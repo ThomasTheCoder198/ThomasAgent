@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
 )
@@ -218,4 +219,35 @@ func TestNewLogger_RedactsCamelCaseSecretKeysInBothSinks(t *testing.T) {
 			require.Equal(t, RedactedPlaceholder, details[key])
 		}
 	}
+}
+
+type namedStatus string
+
+type recordingHandler struct{ attrs map[string]slog.Value }
+
+func (recordingHandler) Enabled(context.Context, slog.Level) bool { return true }
+func (h recordingHandler) Handle(_ context.Context, r slog.Record) error {
+	r.Attrs(func(a slog.Attr) bool { h.attrs[a.Key] = a.Value; return true })
+	return nil
+}
+func (h recordingHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+func (h recordingHandler) WithGroup(string) slog.Handler      { return h }
+
+// The OTel bridge renders a uuid array as numbers and a named string type as "unhandled: ...", so both must reach
+// every sink as plain strings.
+func TestNewLogger_UUIDAndNamedStringsAreLoggedAsStrings(t *testing.T) {
+	id := uuid.New()
+	var local bytes.Buffer
+	sink := recordingHandler{attrs: map[string]slog.Value{}}
+	l := testLogger(t, &local, "info", "thomas-core", sink)
+
+	l.Info("run", "run_id", id, "status", namedStatus("completed"))
+
+	m := lastLine(t, &local)
+	require.Equal(t, id.String(), m["run_id"])
+	require.Equal(t, "completed", m["status"])
+	require.Equal(t, slog.KindString, sink.attrs["run_id"].Kind())
+	require.Equal(t, id.String(), sink.attrs["run_id"].String())
+	require.Equal(t, slog.KindString, sink.attrs["status"].Kind())
+	require.Equal(t, "completed", sink.attrs["status"].String())
 }

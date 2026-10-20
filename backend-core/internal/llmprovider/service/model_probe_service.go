@@ -46,7 +46,8 @@ type ProbeResult struct {
 	LatencyMS int64
 }
 
-// ModelProbeService is the Settings page's Test button: one tiny real call to a chat or decision model.
+// ModelProbeService is the Settings page's Test button: one tiny real call to a chat or decision model. It is built
+// with a registry that has no retry budget, so one Test is one attempt and the timeout is its only bound.
 type ModelProbeService interface {
 	Probe(ctx context.Context, modelID uuid.UUID) (ProbeResult, error)
 }
@@ -78,6 +79,7 @@ func (s *ModelProbeServiceImpl) Probe(ctx context.Context, modelID uuid.UUID) (P
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
+	ctx, attempts := genkitx.WithAttempts(ctx)
 	start := time.Now()
 	usage, err := call(ctx, resolved)
 	elapsed := time.Since(start)
@@ -85,7 +87,7 @@ func (s *ModelProbeServiceImpl) Probe(ctx context.Context, modelID uuid.UUID) (P
 	s.calls.LLM(ctx, calllog.LLMCall{
 		Provider: string(resolved.ProviderKind), Model: resolved.ModelRef, Role: probeRole,
 		InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens, Duration: elapsed,
-		Attempt: 1, ErrorCode: codeOf(err),
+		Attempt: attempts.Count(), ErrorCode: codeOf(err),
 	})
 	if err != nil {
 		return ProbeResult{}, err

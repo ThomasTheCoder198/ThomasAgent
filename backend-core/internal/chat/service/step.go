@@ -32,7 +32,8 @@ func (r *run) modelStep(messages []*ai.Message, tools []ai.ToolRef) (stepResult,
 	stream := &answerStream{r: r}
 	var response *ai.ModelResponse
 	var streamErr error
-	for value, err := range genkit.GenerateStream(r.ctx, r.chat.G, opts...) {
+	callCtx, attempts := genkitx.WithAttempts(r.ctx)
+	for value, err := range genkit.GenerateStream(callCtx, r.chat.G, opts...) {
 		if err != nil {
 			streamErr = err
 			break
@@ -48,7 +49,7 @@ func (r *run) modelStep(messages []*ai.Message, tools []ai.ToolRef) (stepResult,
 	stream.end()
 	usage := genkitx.UsageOf(response)
 	err := r.stepError(streamErr, response)
-	r.logLLM(llmmodel.RoleChatDefault, r.resolved, usage, started, finishReason(response), err)
+	r.logLLM(llmmodel.RoleChatDefault, r.resolved, usage, llmTiming{started: started, firstChunk: stream.firstChunk, attempts: attempts.Count()}, finishReason(response), err)
 	r.addUsage(usage)
 	outcome := outcomeSuccess
 	if err != nil {
@@ -61,6 +62,20 @@ func (r *run) modelStep(messages []*ai.Message, tools []ai.ToolRef) (stepResult,
 	return stepResult{response: response, reasoned: stream.reasoned}, nil
 }
 
+// llmTiming is what llm.call needs to know about when a model call ran: its start, the first streamed chunk (zero
+// when nothing streamed) and how many HTTP attempts the SDK made.
+type llmTiming struct {
+	started, firstChunk time.Time
+	attempts            int
+}
+
+func (t llmTiming) ttft() time.Duration {
+	if t.firstChunk.IsZero() {
+		return 0
+	}
+	return t.firstChunk.Sub(t.started)
+}
+
 // answerStream turns the chunks of one model call into events and keeps the reasoning and text parts it has open.
 type answerStream struct {
 	r                *run
@@ -68,9 +83,13 @@ type answerStream struct {
 	reasoningStarted time.Time
 	textID           string
 	reasoned         bool
+	firstChunk       time.Time
 }
 
 func (s *answerStream) part(part *ai.Part) {
+	if s.firstChunk.IsZero() && (part.IsReasoning() || part.IsText()) && part.Text != "" {
+		s.firstChunk = s.r.svc.deps.Now()
+	}
 	switch {
 	case part.IsReasoning() && part.Text != "":
 		s.reasoning(part.Text)
@@ -143,7 +162,7 @@ func finishReason(resp *ai.ModelResponse) string {
 
 // logLLM writes llm.call (content stays off unless CORE_LLM_LOG_CONTENT; calllog applies the switch). It runs on the
 // run context's values, so the call carries the run's request id.
-func (r *run) logLLM(role llmmodel.Role, m llmmodel.ResolvedModel, usage genkitx.Usage, started time.Time, finish string, err error) {
+func (r *run) logLLM(role llmmodel.Role, m llmmodel.ResolvedModel, usage genkitx.Usage, timing llmTiming, finish string, err error) {
 	var cost float64
 	if usage.CostUSD != nil {
 		cost = *usage.CostUSD
@@ -152,7 +171,7 @@ func (r *run) logLLM(role llmmodel.Role, m llmmodel.ResolvedModel, usage genkitx
 		RunID: r.in.Run.ID.String(), Step: r.currentStep() + 1, Provider: string(m.ProviderKind), Model: m.ModelRef,
 		Role: string(role), InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens,
 		CachedTokens: usage.CachedTokens, ReasoningTokens: usage.ReasoningTokens, CostUSD: cost,
-		Duration: r.svc.deps.Now().Sub(started), Attempt: 1, FinishReason: finish,
+		Duration: r.svc.deps.Now().Sub(timing.started), TTFT: timing.ttft(), Attempt: timing.attempts, FinishReason: finish,
 	}
 	if err != nil {
 		call.ErrorCode = stepErrorCode(err)

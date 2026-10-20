@@ -27,6 +27,7 @@ func TestLoad_AppliesDefaults(t *testing.T) {
 	require.Equal(t, "info", cfg.LogLevel)
 	require.Equal(t, 100, cfg.OutboxRelay.BatchSize)
 	require.Equal(t, 500*time.Millisecond, cfg.OutboxRelay.PollInterval)
+	require.EqualValues(t, 10000, cfg.OutboxRelay.StreamMaxLen)
 	require.Equal(t, 720*time.Hour, cfg.Conversation.Retention)
 	require.Equal(t, time.Hour, cfg.Conversation.RetentionPurgeInterval)
 	require.Equal(t, 500, cfg.Conversation.RetentionPurgeBatch)
@@ -501,4 +502,12 @@ func TestConfig_ChatRejectsOutOfRangeRatios(t *testing.T) {
 	cfg = loadDefaultsForTest(t)
 	cfg.Chat.CitationFlagBelow = -0.1
 	require.ErrorContains(t, cfg.validate(), "CORE_CHAT_CITATION_FLAG_BELOW")
+}
+
+func TestLoad_StreamMaxLenComesFromTheEnvironmentOverYAML(t *testing.T) {
+	setRequired(t)
+	t.Setenv("CORE_RELAY_STREAM_MAX_LEN", "250")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.EqualValues(t, 250, cfg.OutboxRelay.StreamMaxLen)
 }

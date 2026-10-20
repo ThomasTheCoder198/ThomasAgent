@@ -35,6 +35,8 @@ Consumers register their configured stream before processing jobs. This creates 
 idempotent and preserves an existing counter. Prometheus must scrape the baseline before the increment
 to count that event with `increase`.
 
+New worker-boundary metrics (E2E fix round B2), all low-cardinality (no request_id, run_id or tenant label): `job_duration_seconds{stream,outcome}` (stream consumers and `periodic:<name>` jobs), `chat_runs_total{outcome}` and `chat_run_duration_seconds{outcome}` (outcome: completed, cancelled, failed, lease_lost), `tool_calls_total{app,tool,outcome}` and `tool_call_duration_seconds{app,tool,outcome}`, `outbox_publish_total{stream,outcome}` and `outbox_publish_duration_seconds{stream,outcome}`. `llm_ttft_seconds` now has samples because `llm.call` carries the time to first token; `llm_cost_usd_total` only moves for providers that report a cost (OpenRouter).
+
 ## Common failures
 - Missing request metrics → inject the registry into the HTTP, outbound and job boundaries; registration alone does not record calls.
 - No exemplars in Grafana → scrape not in OpenMetrics or Prometheus started without `--enable-feature=exemplar-storage`.

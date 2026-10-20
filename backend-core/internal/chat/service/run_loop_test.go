@@ -301,8 +301,17 @@ func TestLoop_KBOutageAtLoadKeepsTools(t *testing.T) {
 			})
 			h.server.Push(genkitxtest.Turn{Text: "ok"})
 
-			h.runAll(t, "x")
+			events := h.runAll(t, "x")
 
+			var labels []string
+			for _, status := range eventsOf[model.Status](events) {
+				labels = append(labels, status.Label)
+			}
+			if tc.missing { // R8: the run says so at its start, not only when a tool call finds out
+				require.Equal(t, []string{"KB đã bị xoá"}, labels)
+			} else {
+				require.NotContains(t, labels, "KB đã bị xoá")
+			}
 			tools := h.server.Requests()[0].Body["tools"]
 			if tc.wantTools {
 				require.NotEmpty(t, tools)
@@ -479,7 +488,7 @@ func TestLoop_StopBetweenStepsSavesPartialAsCancelled(t *testing.T) {
 	terminal, err := h.execute(t, context.Background(), "dừng")
 
 	require.NoError(t, err)
-	require.IsType(t, model.Finish{}, terminal, "a user Stop is not an error")
+	require.Equal(t, model.Finish{Cancelled: true}, terminal, "a user Stop is not an error, and the worker can tell it from an answer")
 	require.Len(t, h.server.Requests(), 1, "no second model call after the stop")
 	require.Equal(t, convmodel.RunStatusCancelled, h.store.finished[0].Status)
 	require.Contains(t, string(h.store.assistant[0].Parts), `"dynamic-tool"`)
@@ -499,7 +508,7 @@ func TestLoop_StopDuringTheModelCallCancelsAtOnce(t *testing.T) {
 	terminal, err := h.execute(t, context.Background(), "dừng ngay")
 
 	require.NoError(t, err)
-	require.IsType(t, model.Finish{}, terminal)
+	require.Equal(t, model.Finish{Cancelled: true}, terminal)
 	require.Less(t, time.Since(started), 5*time.Second)
 	require.Equal(t, convmodel.RunStatusCancelled, h.store.finished[0].Status)
 	require.Empty(t, h.store.assistant, "a run that streamed nothing stores no assistant message")
@@ -635,4 +644,16 @@ func TestPreRun_RejectsBadRequestsBeforeBeginRun(t *testing.T) {
 	err := noTools.service(t).CheckModel(context.Background(), testAgentID, nil)
 	require.ErrorIs(t, err, errors.ErrLLMModelCapabilityMismatch)
 	require.Empty(t, noTools.server.Requests(), "nothing reaches the provider when the request is refused")
+}
+
+// B2: llm_ttft_seconds never had a sample because llm.call carried no TTFT.
+func TestLoop_LLMCallCarriesTimeToFirstTokenAndAttempts(t *testing.T) {
+	h := newHarness(t)
+	h.server.Push(genkitxtest.Turn{Text: "Xin chào.", Hold: 30 * time.Millisecond})
+
+	h.runAll(t, "chào")
+
+	require.Len(t, h.llm.calls, 1)
+	require.Positive(t, h.llm.calls[0].TTFT, "a streamed answer has a time to first token")
+	require.Equal(t, 1, h.llm.calls[0].Attempt)
 }

@@ -196,4 +196,5 @@ async def test_chat_completion_logs_are_safe_on_success_and_failure(monkeypatch:
     calls = [entry for entry in logs if entry["event"] == "chat call completed"]
     assert [entry["outcome"] for entry in calls] == ["success", "error"]
     assert all(entry["kind"] == "openai" and entry["duration_ms"] >= 0 for entry in calls)
+    assert all(isinstance(entry["duration_ms"], int) for entry in calls), "whole milliseconds, like core"
     assert "private" not in str(logs) and "sk-test" not in str(logs)

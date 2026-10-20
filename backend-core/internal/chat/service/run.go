@@ -154,6 +154,9 @@ func (r *run) prepare() error {
 		return err
 	}
 	r.history, r.conv, r.agent, r.resolved, r.chat = history, history.Conversation, agent, resolved, chat
+	if agent.KBMissing { // R8: an Agent whose KB is gone already runs without kb_* tools; the run says so once
+		r.dropKB()
+	}
 	return nil
 }
 
@@ -226,7 +229,7 @@ func (r *run) finish(loopErr error) (model.Event, error) {
 	if status == convmodel.RunStatusFailed {
 		return model.ErrorEvent(failure, r.lang), nil
 	}
-	return model.Finish{}, nil // completed, or cancelled by the user: a Stop is not an error
+	return model.Finish{Cancelled: status == convmodel.RunStatusCancelled}, nil // a Stop is not an error
 }
 
 // outcome decides how the run ends. A cap or deadline that cancelled the run context wins, then a failed Emit, so

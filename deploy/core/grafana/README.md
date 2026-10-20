@@ -31,6 +31,8 @@ OTLP stores log levels in `severity_text`; error filters and level-color rules u
 
 Outbox backlog and lag panels select `job="core-worker"`, the process that updates those gauges. The API registry also exposes their initial zero values; those series are excluded from the jobs dashboard.
 
+The llm dashboard also shows outbound calls, run queue time, run outcome and duration, and tool calls; the jobs dashboard shows job duration and outbox publish. The TTFT panel reads `llm_ttft_seconds`, emitted from `llm.call`; the cost panel needs a provider that reports cost. ragx has no Prometheus (decision: out of scope, ragx stays on logs + Phoenix).
+
 ## Common failures
 - Datasource plugin missing: check `GF_PLUGINS_PREINSTALL`, network access and pinned plugin availability.
 - Empty model/job panels: these series appear when the corresponding call sites or workers record activity.

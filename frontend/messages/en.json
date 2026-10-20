@@ -39,6 +39,7 @@
     "tools": "Tools",
     "usage": "Usage",
     "recents": "Recent",
+    "untitled": "Untitled conversation",
     "settings": "Settings",
     "tenant": "Self-hosted · 1 tenant",
     "nav": "Main navigation",
@@ -102,7 +103,8 @@
     "kbDeletedShort": "KB deleted",
     "noAgentTitle": "No agent yet",
     "noAgentBody": "Create an agent bound to a Knowledge Base to start asking.",
-    "noAgentAction": "Open Agents"
+    "noAgentAction": "Open Agents",
+    "manageAgents": "Manage agents"
   },
   "agents": {
     "title": "Agents",
@@ -130,6 +132,7 @@
     "policyAuto": "Automatic",
     "modelsHint": "Leave on default to use the model assigned to the role at platform level.",
     "inherit": "Platform default · {model}",
+    "inheritOrg": "Org default · {model}",
     "inheritNone": "Platform default · no model assigned",
     "roleChatDefault": "Chat",
     "roleChatFast": "Fast chat",
@@ -148,6 +151,7 @@
     "descriptionTooLong": "Use at most 280 characters.",
     "instructionsTooLong": "Use at most 8,000 characters.",
     "kbDeleted": "This agent's Knowledge Base was deleted. Pick another one.",
+    "toolsNeedKb": "These tools return once you pick a Knowledge Base.",
     "toolsReadOnlyHint": "The agent uses the Knowledge Base's read tools automatically. Per-tool policies come later.",
     "toolKbSearch": "Search the KB",
     "toolKbOutline": "Read a document outline",
@@ -373,6 +377,7 @@
     "edit": "Edit",
     "test": "Test",
     "tested": "Tested · {ms} ms",
+    "testFailed": "Test failed",
     "modelMissing": "Model no longer exists",
     "clearOverride": "Clear",
     "override": "Override",

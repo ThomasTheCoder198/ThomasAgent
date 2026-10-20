@@ -700,7 +700,10 @@
           "name": "One tiny real call to a chat or decision model (Settings Test button)",
           "request": {
             "name": "One tiny real call to a chat or decision model (Settings Test button)",
-            "description": {},
+            "description": {
+              "content": "A single attempt, never retried. A provider that is down or too slow answers 503 PROVIDER_UNAVAILABLE or 504 DEPENDENCY_TIMEOUT with that catalog code (the only 5xx bodies that are not INTERNAL_ERROR); a rejected key or configuration is 400 LLM_PROVIDER_REJECTED.",
+              "type": "text/plain"
+            },
             "url": {
               "path": [
                 "api",
@@ -872,68 +875,6 @@
       "description": "",
       "item": [
         {
-          "name": "create Organization",
-          "request": {
-            "name": "create Organization",
-            "description": {
-              "content": "Creates the organization, then provisions it in ragx synchronously. Always 201 once the row exists; ragxStatus is ready, or failed with ragxErrorCode when ragx refused or was unreachable.",
-              "type": "text/plain"
-            },
-            "url": {
-              "path": [
-                "api",
-                "v1",
-                "orgs"
-              ],
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              },
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "method": "POST",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"API test {{$timestamp}}\",\n  \"externalParsing\": true\n}",
-              "options": {
-                "raw": {
-                  "headerFamily": "json",
-                  "language": "json"
-                }
-              }
-            },
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "response": [],
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(201));",
-                  "if (pm.response.code === 201) pm.collectionVariables.set('orgId', pm.response.json().data.id);"
-                ]
-              }
-            }
-          ],
-          "protocolProfileBehavior": {
-            "disableBodyPruning": true
-          }
-        },
-        {
           "name": "list Organizations",
           "request": {
             "name": "list Organizations",
@@ -969,7 +910,80 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(200));"
+                  "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(200));",
+                  "const shared = (pm.response.json().data || []).find((org) => org.name === 'API test (shared)');",
+                  "if (shared) pm.collectionVariables.set('orgId', shared.id);"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "create Organization",
+          "request": {
+            "name": "create Organization",
+            "description": {
+              "content": "Creates the organization, then provisions it in ragx synchronously. Always 201 once the row exists; ragxStatus is ready, or failed with ragxErrorCode when ragx refused or was unreachable.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"API test (shared)\",\n  \"externalParsing\": true\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.collectionVariables.get('orgId')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('orgId', pm.response.json().data.id);"
                 ]
               }
             }
@@ -2568,6 +2582,120 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(204));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "delete LLM Model (cleanup)",
+          "request": {
+            "name": "delete LLM Model",
+            "description": {},
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "models",
+                ":modelId"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{modelId}}",
+                  "key": "modelId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(200));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "delete LLM Provider (cleanup)",
+          "request": {
+            "name": "delete LLM Provider",
+            "description": {},
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "providers",
+                ":providerId"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{providerId}}",
+                  "key": "providerId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(200));"
                 ]
               }
             }

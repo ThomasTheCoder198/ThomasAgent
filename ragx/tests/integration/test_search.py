@@ -150,6 +150,24 @@ async def test_search_spans_hide_the_query_by_default(
             assert "lõi lọc" not in payload
 
 
+async def test_search_traces_the_sparse_encode_and_the_qdrant_query(
+    pool: Pool, minio_config: dict[str, Any], minio: Minio, qdrant: AsyncQdrantClient, tmp_path: Path
+) -> None:
+    corpus = await indexed_corpus(pool, minio_config, minio, qdrant, tmp_path, ORG)
+    registry = registry_for(pool)
+    await assign_fake_rerank_model(registry)
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    service = search_service_for(pool, qdrant, tmp_path, registry, tracer=provider.get_tracer(__name__))
+    await service.search(ORG, await _kb(pool, corpus.kb_id), "lõi lọc bảo hành", SearchFilters())
+    spans = {s.name: s for s in exporter.get_finished_spans()}
+    parent = spans["rag.retrieval.search"].context.span_id
+    for name in ("rag.retrieval.sparse_encode", "rag.retrieval.hybrid_query"):
+        assert name in spans, "the search step must not leave a gap in the trace"
+        assert spans[name].parent is not None and spans[name].parent.span_id == parent
+
+
 async def test_search_error_spans_hide_content_in_events_and_status(
     pool: Pool,
     minio_config: dict[str, Any],
@@ -179,7 +197,9 @@ async def test_search_error_spans_hide_content_in_events_and_status(
         spans = exporter.get_finished_spans()
         assert {span.name for span in spans} >= {"rag.retrieval.search", "rag.retrieval.rerank"}
         for span in spans:
-            assert span.status.status_code is StatusCode.ERROR
+            # The sparse-encode and Qdrant spans finish before the failing rerank; only its path is an error.
+            if span.name in {"rag.retrieval.search", "rag.retrieval.rerank"}:
+                assert span.status.status_code is StatusCode.ERROR
             for payload in (str(span.attributes), str(span.events), str(span.status.description)):
                 assert marker not in payload
     finally:

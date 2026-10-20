@@ -8,7 +8,9 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import type { Model, Provider } from "@/features/registry/types";
 import type { Locale } from "@/i18n/config";
-import { useNotify } from "@/lib/useNotify";
+import { ApiError } from "@/lib/api/client";
+import { ErrorCode } from "@/lib/errors/codes.gen";
+import { describeError } from "@/lib/notify";
 
 import { testModel } from "../api";
 import type { SettingsScope } from "../contract";
@@ -16,7 +18,7 @@ import type { SettingsRole } from "../role-fit";
 import { ownModelId, type RoleCurrent } from "../role-view";
 import type { RoleChange } from "../useRoleDraft";
 import { RoleControls } from "./RoleControls";
-import { RoleFacts } from "./RoleFacts";
+import { RoleFacts, type TestFailure } from "./RoleFacts";
 
 /** The model the stored or drafted role points at no longer exists (a deleted model or provider). */
 export function MissingModel({ onClear }: { onClear: () => void }) {
@@ -60,22 +62,34 @@ export function InheritedLine({ text, onOverride }: { text: string; onOverride: 
 /** Runs the model Test; the result lives only for this session (it disappears on reload, gate answer 5). */
 function useModelTest(model: Model | undefined) {
   const locale = useLocale() as Locale;
-  const notify = useNotify();
   const [testedMs, setTestedMs] = useState<number | null>(null);
+  const [failure, setFailure] = useState<TestFailure | null>(null);
   const [testing, setTesting] = useState(false);
   async function run() {
     if (!model) return;
     setTesting(true);
+    setFailure(null);
     try {
       setTestedMs((await testModel(model.id, locale)).latencyMs);
     } catch (err) {
+      // The row says why (provider down, too slow, key rejected) instead of the generic error toast.
+      const { requestId } = describeError(err, locale);
       setTestedMs(null);
-      notify.error(err);
+      setFailure({ code: err instanceof ApiError ? err.code : ErrorCode.CLIENT_NETWORK_ERROR, requestId });
     } finally {
       setTesting(false);
     }
   }
-  return { testedMs, testing, run: () => void run(), forget: () => setTestedMs(null) };
+  return {
+    testedMs,
+    failure,
+    testing,
+    run: () => void run(),
+    forget() {
+      setTestedMs(null);
+      setFailure(null);
+    },
+  };
 }
 
 type EditableProps = {
@@ -135,6 +149,7 @@ export function EditableRole(props: EditableProps) {
         role={role}
         model={shown}
         testedMs={test.testedMs}
+        testFailure={test.failure}
         onEditCapabilities={props.onEditCapabilities}
       />
     </>

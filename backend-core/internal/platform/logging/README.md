@@ -34,6 +34,8 @@ A request id stored with `requestid.NewContext` adds `request_id`; absent contex
 
 OTLP records use their native timestamp, severity, and body fields for `ts`, `level`, and `msg`. They receive the same service, environment, and request attributes as JSON records. Both outputs apply the configured level and redaction policy.
 
+Values that are a `uuid.UUID` (any `fmt.Stringer` array) or a named string type (a status enum) are logged as plain strings in every sink, so the OTel export carries `run_id` as text and `status` as the word, not a byte array or `unhandled: ...`.
+
 ## Common failures
 - Invalid log level causes startup to fail; use debug, info, warn, or error.
 - Sink write errors can be inspected from the handler return value with `errors.Is`.

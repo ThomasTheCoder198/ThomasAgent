@@ -65,6 +65,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
             recents: t("shell.recents"),
             recentsEmpty: t("empty.recentsEmpty"),
             recentsRetention: t("shell.recentsRetention"),
+            untitled: t("shell.untitled"),
             tenant: t("shell.tenant"),
             nav: t("shell.nav"),
           }}

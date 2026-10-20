@@ -74,8 +74,15 @@ func (b *logBuffer) find(t *testing.T, msg string) []map[string]any {
 }
 
 type queueRecorder struct {
-	mu    sync.Mutex
-	waits []time.Duration
+	mu       sync.Mutex
+	waits    []time.Duration
+	outcomes []string
+}
+
+func (q *queueRecorder) ObserveChatRun(outcome string, _ time.Duration) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.outcomes = append(q.outcomes, outcome)
 }
 
 func (q *queueRecorder) ObserveChatRunQueue(waited time.Duration) {
@@ -227,6 +234,7 @@ func TestChatWorker_NormalRunRelaysEventsAndTheTerminalEvent(t *testing.T) {
 	require.Nil(t, until)
 	require.Equal(t, 1, countRows(t, f.pool, `SELECT count(*) FROM messages WHERE id = 'a-1' AND role = 'assistant'`))
 	require.Len(t, f.metrics.waits, 1, "the queue wait was observed once")
+	require.Equal(t, []string{"completed"}, f.metrics.outcomes, "the run outcome was counted once")
 
 	claimed := f.logs.find(t, logRunClaimed)
 	require.Len(t, claimed, 1)

@@ -2,33 +2,182 @@
   "uid": "core-jobs",
   "title": "Core jobs",
   "schemaVersion": 41,
-  "time": { "from": "now-6h", "to": "now" },
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
   "refresh": "30s",
   "panels": [
     {
-      "id": 1, "type": "timeseries", "title": "Outbox backlog",
-      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "targets": [{ "refId": "A", "expr": "outbox_pending{job=\"core-worker\"}", "legendFormat": "pending rows" }]
+      "id": 1,
+      "type": "timeseries",
+      "title": "Outbox backlog",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "outbox_pending{job=\"core-worker\"}",
+          "legendFormat": "pending rows"
+        }
+      ]
     },
     {
-      "id": 2, "type": "timeseries", "title": "Oldest unpublished row",
-      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
-      "targets": [{ "refId": "A", "expr": "outbox_relay_lag_seconds{job=\"core-worker\"}", "legendFormat": "lag" }]
+      "id": 2,
+      "type": "timeseries",
+      "title": "Oldest unpublished row",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "outbox_relay_lag_seconds{job=\"core-worker\"}",
+          "legendFormat": "lag"
+        }
+      ]
     },
     {
-      "id": 3, "type": "timeseries", "title": "Jobs per minute by stream and outcome",
-      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "targets": [{ "refId": "A", "expr": "sum by (stream, outcome) (rate(jobs_processed_total[5m])) * 60", "legendFormat": "{{stream}} {{outcome}}" }]
+      "id": 3,
+      "type": "timeseries",
+      "title": "Jobs per minute by stream and outcome",
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (stream, outcome) (rate(jobs_processed_total[5m])) * 60",
+          "legendFormat": "{{stream}} {{outcome}}"
+        }
+      ]
     },
     {
-      "id": 4, "type": "stat", "title": "Moved to DLQ, last 24 h",
-      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 8 },
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "targets": [{ "refId": "A", "expr": "sum(increase(jobs_dlq_total[24h]))" }]
+      "id": 4,
+      "type": "stat",
+      "title": "Moved to DLQ, last 24 h",
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(jobs_dlq_total[24h]))"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Job p95 duration by stream (periodic jobs are periodic:<name>)",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, stream) (rate(job_duration_seconds_bucket[5m])))",
+          "legendFormat": "{{stream}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Outbox rows published per minute by stream and outcome",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (stream, outcome) (rate(outbox_publish_total[5m])) * 60",
+          "legendFormat": "{{stream}} {{outcome}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Outbox publish p95 duration",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(outbox_publish_duration_seconds_bucket[5m])))",
+          "legendFormat": "p95 publish"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
     }
   ]
 }

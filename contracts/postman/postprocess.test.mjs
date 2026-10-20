@@ -201,7 +201,7 @@ test("uses the cookie jar for every request: no collection or request auth heade
   assert.ok(!JSON.stringify(output).includes("serviceToken"));
 });
 
-test("runs the create-organization request first and expects the synchronous provisioning statuses", () => {
+test("looks the shared organization up first and creates it only when it is missing, so a run leaks no organization", () => {
   const request = (name, method, path) => ({
     name,
     request: { method, url: { host: ["{{baseUrl}}"], path } },
@@ -219,11 +219,14 @@ test("runs the create-organization request first and expects the synchronous pro
   const folder = output.item.find((item) => item.name === "Organizations");
   assert.deepEqual(
     folder.item.map((item) => item.name),
-    ["create", "list", "provision"],
+    ["list", "create", "provision"],
   );
-  const script = (item) => item.event[0].script.exec.join("\n");
-  assert.match(script(folder.item[0]), /expected status.*201/);
+  const script = (item, listen = "test") => item.event.find((e) => e.listen === listen).script.exec.join("\n");
+  assert.match(script(folder.item[0]), /API test \(shared\)/);
   assert.match(script(folder.item[0]), /orgId/);
+  assert.match(script(folder.item[1], "prerequest"), /skipRequest/);
+  assert.match(script(folder.item[1]), /expected status.*201/);
+  assert.match(script(folder.item[1]), /orgId/);
   assert.match(script(folder.item[2]), /expected status.*200/);
 });
 
@@ -285,9 +288,10 @@ test("runs the platform role clear in Lifecycle after the in-use guards and acce
   const lifecycle = output.item.find((folder) => folder.name === "Lifecycle");
   assert.deepEqual(
     lifecycle.item.map((item) => item.name),
-    ["delete model", "clear role"],
+    ["delete model", "clear role", "delete model (cleanup)"],
   );
   assert.match(lifecycle.item[1].event[0].script.exec.join("\n"), /expected status.*204/);
+  assert.match(lifecycle.item[2].event[0].script.exec.join("\n"), /expected status.*200/);
   assert.match(output.event.find((e) => e.listen === "test").script.exec.join("\n"), /code === 204\) return/);
 });
 
@@ -311,4 +315,25 @@ test("runs the org model-role requests after the organization is created", () =>
     ["create", "list org roles"],
   );
   assert.equal(output.item.find((folder) => folder.name === "LLM model roles").item.length, 0);
+});
+
+test("deletes the model and the provider it created once the role no longer pins them", () => {
+  const request = (name, method, path) => ({
+    name,
+    request: { method, url: { host: ["{{baseUrl}}"], path } },
+  });
+  const input = structuredClone(raw);
+  input.item.push(
+    { name: "LLM model roles", item: [request("clear role", "DELETE", ["api", "v1", "model-roles", ":role"])] },
+    { name: "LLM models", item: [request("delete model", "DELETE", ["api", "v1", "models", ":modelId"])] },
+    { name: "LLM providers", item: [request("delete provider", "DELETE", ["api", "v1", "providers", ":providerId"])] },
+  );
+  const lifecycle = postprocess(input).item.find((folder) => folder.name === "Lifecycle");
+  assert.deepEqual(lifecycle.item.map((item) => item.name), [
+    "delete model", "delete provider", "clear role", "delete model (cleanup)", "delete provider (cleanup)",
+  ]);
+  assert.notEqual(lifecycle.item[0], lifecycle.item[3], "the cleanup requests are copies, not the guard requests");
+  assert.match(lifecycle.item[0].event[0].script.exec.join("\n"), /expected status.*409/);
+  assert.match(lifecycle.item[3].event[0].script.exec.join("\n"), /expected status.*200/);
+  assert.match(lifecycle.item[4].event[0].script.exec.join("\n"), /expected status.*200/);
 });

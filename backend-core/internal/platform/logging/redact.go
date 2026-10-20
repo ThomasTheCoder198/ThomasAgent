@@ -1,6 +1,8 @@
 package logging
 
 import (
+	"encoding/json"
+	"fmt"
 	"log/slog"
 	"reflect"
 	"regexp"
@@ -58,6 +60,9 @@ func RedactValue(key string, v slog.Value) slog.Value {
 	v = v.Resolve()
 	switch v.Kind() {
 	case slog.KindAny:
+		if text, ok := plainText(v.Any()); ok {
+			return slog.StringValue(secretValuePattern.ReplaceAllString(text, RedactedPlaceholder))
+		}
 		return slog.AnyValue(redactContainer(v.Any()))
 	case slog.KindString:
 		return slog.StringValue(secretValuePattern.ReplaceAllString(v.String(), RedactedPlaceholder))
@@ -71,6 +76,27 @@ func RedactValue(key string, v slog.Value) slog.Value {
 	default:
 		return v
 	}
+}
+
+// plainText renders ids and named string types (uuid.UUID, a status enum) as text. Left as Any, the OTel bridge
+// exports a uuid as a byte array and a named string as "unhandled: ...", so run_id could not be searched.
+func plainText(value any) (string, bool) {
+	if value == nil {
+		return "", false
+	}
+	v := reflect.ValueOf(value)
+	switch {
+	case v.Kind() == reflect.Array:
+		// uuid.UUID is a [16]byte; the Stringer gives the canonical text.
+		if stringer, ok := value.(fmt.Stringer); ok {
+			return stringer.String(), true
+		}
+	case v.Kind() == reflect.String:
+		if _, isNumber := value.(json.Number); !isNumber { // a number stays a number in the JSON output
+			return v.String(), true
+		}
+	}
+	return "", false
 }
 
 func redactContainer(value any) any {

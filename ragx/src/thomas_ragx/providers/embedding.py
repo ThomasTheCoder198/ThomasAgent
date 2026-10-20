@@ -61,7 +61,11 @@ class LiteLLMEmbedder:
             duration = perf_counter() - started
             attributes = {"kind": model.access.kind.value, "outcome": outcome}
             self._metrics.observe_embedding_call(model.access.kind.value, outcome, duration)
-            log.info("embedding call completed", **attributes, duration_ms=duration * MILLISECONDS_PER_SECOND)
+            log.info(
+                "embedding call completed",
+                **attributes,
+                duration_ms=round(duration * MILLISECONDS_PER_SECOND),
+            )
 
     async def embed(self, model: ModelHandle, texts: Sequence[str]) -> list[list[float]]:
         async for attempt in self._retrying():

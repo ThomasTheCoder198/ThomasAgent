@@ -33,7 +33,10 @@ type Job struct {
 	Run      func(context.Context) (int64, error)
 }
 
-type JobRecorder interface{ ObserveJob(string, string) }
+type JobRecorder interface {
+	ObserveJob(stream, outcome string)
+	ObserveJobDuration(stream, outcome string, elapsed time.Duration)
+}
 
 type Runner struct {
 	Redis   *redis.Client
@@ -82,9 +85,10 @@ func (j Job) validate() error {
 	return nil
 }
 
-func (r Runner) observe(job Job, outcome string) {
+func (r Runner) observe(job Job, outcome string, elapsed time.Duration) {
 	if r.Metrics != nil {
 		r.Metrics.ObserveJob(streamPrefix+job.Name, outcome)
+		r.Metrics.ObserveJobDuration(streamPrefix+job.Name, outcome, elapsed)
 	}
 }
 
@@ -92,7 +96,7 @@ func (r Runner) runOne(ctx context.Context, job Job) {
 	key, token := lockPrefix+job.Name, uuid.NewString()
 	locked, err := r.Redis.SetNX(ctx, key, token, job.Timeout).Result()
 	if err != nil {
-		r.observe(job, metrics.OutcomeError)
+		r.observe(job, metrics.OutcomeError, 0)
 		r.Log.ErrorContext(ctx, "periodic lock failed", logKeyJob, job.Name, logging.FieldError, err)
 		return
 	}
@@ -110,7 +114,7 @@ func (r Runner) runOne(ctx context.Context, job Job) {
 	if runErr != nil {
 		outcome = metrics.OutcomeError
 	}
-	r.observe(job, outcome)
+	r.observe(job, outcome, time.Since(start))
 	if runErr != nil {
 		r.Log.ErrorContext(jobCtx, "periodic job failed", logKeyJob, job.Name, logging.FieldCount, count, logging.FieldDurationMS, time.Since(start).Milliseconds(), logging.FieldError, runErr)
 		return

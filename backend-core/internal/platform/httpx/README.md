@@ -43,6 +43,8 @@ Routes return named definitions such as `errors.ErrNotFound`; causes and details
 immutable builder methods. `WriteError` normalizes both named errors and `*AppError` values.
 Callers must supply access logging middleware before registering routes.
 
+Rule 4 exception: `WriteErrorExposing` / `FailExposing` / `RespondExposing` keep the catalog code and localized message of the listed 5xx codes instead of INTERNAL_ERROR. Only the model Test endpoint uses it (PROVIDER_UNAVAILABLE, DEPENDENCY_TIMEOUT: generic messages, cause stays in the log); every other 5xx is still masked.
+
 ## Common failures
 - Stream arrives all at once: a proxy or middleware is buffering — see spike S8.
 - `Send` returns `errors.ErrEventStreamClosed`: the client is gone, stop producing.

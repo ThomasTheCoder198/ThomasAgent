@@ -40,6 +40,7 @@ type Handler func(ctx context.Context, m Message) error
 
 type JobRecorder interface {
 	ObserveJob(stream, outcome string)
+	ObserveJobDuration(stream, outcome string, elapsed time.Duration)
 }
 
 type JobStreamRegistrar interface {
@@ -101,9 +102,10 @@ func (s *inFlightSet) count() int {
 	return len(s.ids)
 }
 
-func (c *Consumer) observe(outcome string) {
+func (c *Consumer) observe(outcome string, elapsed time.Duration) {
 	if c.Metrics != nil {
 		c.Metrics.ObserveJob(c.Stream, outcome)
+		c.Metrics.ObserveJobDuration(c.Stream, outcome, elapsed)
 	}
 }
 
@@ -226,18 +228,19 @@ func (c *Consumer) handle(ctx context.Context, raw redis.XMessage, handler Handl
 	msg := toMessage(c.Stream, raw, requestID, deliveries)
 	start := time.Now()
 	herr := handler(ctx, msg)
-	elapsed := time.Since(start).Milliseconds()
+	took := time.Since(start)
+	elapsed := took.Milliseconds()
 	if herr == nil {
 		c.ack(ctx, raw.ID)
-		c.observe(metrics.OutcomeSuccess)
+		c.observe(metrics.OutcomeSuccess, took)
 		c.Log.InfoContext(ctx, "job handled", "stream", c.Stream, "id", raw.ID, "outbox_id", msg.OutboxID, "deliveries", deliveries, logging.FieldDurationMS, elapsed)
 		return
 	}
 	if deliveries >= int64(c.MaxDeliveries) {
-		c.deadLetter(ctx, msg, herr, elapsed)
+		c.deadLetter(ctx, msg, herr, took)
 		return
 	}
-	c.observe(metrics.OutcomeRetry)
+	c.observe(metrics.OutcomeRetry, took)
 	c.Log.WarnContext(ctx, "job failed, will retry", "stream", c.Stream, "id", raw.ID, "outbox_id", msg.OutboxID, "deliveries", deliveries, "error_code", errors.CodeOf(herr), logging.FieldDurationMS, elapsed)
 }
 
@@ -266,7 +269,7 @@ func (c *Consumer) ack(ctx context.Context, id string) {
 	}
 }
 
-func (c *Consumer) deadLetter(ctx context.Context, m Message, cause error, elapsed int64) {
+func (c *Consumer) deadLetter(ctx context.Context, m Message, cause error, took time.Duration) {
 	values := map[string]any{
 		StreamFieldPayload: string(m.Payload), StreamFieldRequestID: m.RequestID, StreamFieldError: cause.Error(),
 		StreamFieldDeliveries: m.Deliveries, StreamFieldOriginalID: m.StreamEntryID, StreamFieldOutboxID: m.OutboxID,
@@ -277,8 +280,8 @@ func (c *Consumer) deadLetter(ctx context.Context, m Message, cause error, elaps
 		return
 	}
 	c.ack(ctx, m.StreamEntryID)
-	c.Log.ErrorContext(ctx, "job moved to DLQ", "stream", c.Stream, "id", m.StreamEntryID, "outbox_id", m.OutboxID, "deliveries", m.Deliveries, "error_code", errors.CodeOf(cause), logging.FieldDurationMS, elapsed)
-	c.observe(metrics.OutcomeDeadLetter)
+	c.Log.ErrorContext(ctx, "job moved to DLQ", "stream", c.Stream, "id", m.StreamEntryID, "outbox_id", m.OutboxID, "deliveries", m.Deliveries, "error_code", errors.CodeOf(cause), logging.FieldDurationMS, took.Milliseconds())
+	c.observe(metrics.OutcomeDeadLetter, took)
 }
 
 func toMessage(stream string, raw redis.XMessage, requestID string, deliveries int64) Message {

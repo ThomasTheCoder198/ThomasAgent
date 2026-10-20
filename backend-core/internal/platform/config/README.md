@@ -41,6 +41,8 @@ Log levels are validated through `logging.ParseLevel`, the same parser used to c
 
 The logger's field contract is defined in the [logging README](../logging/README.md#log-field-contract). `Config.Environment` supplies every logger's deployment environment.
 
+`CORE_RELAY_STREAM_MAX_LEN` (default 10000, config.yaml; env overrides) caps the acknowledged entries each outbox stream keeps.
+
 ## Common failures
 - Missing or empty vault master key ? generate with `openssl rand -base64 32` and set CORE_VAULT_MASTER_KEY. Format is checked when constructing the vault cipher.
 - Missing or empty database/Redis URL → set both required variables.

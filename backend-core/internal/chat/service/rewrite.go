@@ -93,10 +93,11 @@ func (r *run) rewriteIfEmpty(ctx context.Context, input, data json.RawMessage) (
 func (r *run) rewriteQuery(ctx context.Context, fast *genkitx.ChatModel, query string) (string, genkitx.Usage, error) {
 	started := r.svc.deps.Now()
 	opts := append(fast.Options(rewriteOutputTokens), ai.WithMessages(ai.NewUserTextMessage(rewritePrompt+query)))
-	resp, err := genkit.Generate(ctx, fast.G, opts...)
+	callCtx, attempts := genkitx.WithAttempts(ctx)
+	resp, err := genkit.Generate(callCtx, fast.G, opts...)
 	usage := genkitx.UsageOf(resp)
 	err = genkitx.ToAppError(err)
-	r.logLLM(llmmodel.RoleChatFast, r.fastResolved, usage, started, finishReason(resp), err)
+	r.logLLM(llmmodel.RoleChatFast, r.fastResolved, usage, llmTiming{started: started, attempts: attempts.Count()}, finishReason(resp), err)
 	r.addUsage(usage)
 	if err != nil {
 		return "", usage, err

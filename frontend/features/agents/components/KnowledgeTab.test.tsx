@@ -63,6 +63,8 @@ describe("KnowledgeTab", () => {
   it("says the Knowledge Base was deleted when core flags it missing", () => {
     renderTab({ ok: true, data: [kb("kb-1", "Chính sách")] }, { ...agent, kbMissing: true });
     expect(screen.getByRole("alert")).toHaveTextContent("Knowledge Base của agent này đã bị xoá.");
+    // One message: the "not in your list, pick another" hint would repeat the title's last sentence.
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/không có trong danh sách/);
   });
 
   it("shows the bound KB by name, without a warning, when the list contains it", () => {

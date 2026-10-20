@@ -18,7 +18,19 @@ import (
 
 const testRequestID = "req_3f2b8c1e-9d4a-4b7e-8f21-0c6d5e4a3b21"
 
-type fakeLLMRecorder struct{ observations []metrics.LLMObservation }
+type toolObservation struct {
+	app, tool, outcome string
+	elapsed            time.Duration
+}
+
+type fakeLLMRecorder struct {
+	observations []metrics.LLMObservation
+	tools        []toolObservation
+}
+
+func (f *fakeLLMRecorder) ObserveToolCall(app, tool, outcome string, elapsed time.Duration) {
+	f.tools = append(f.tools, toolObservation{app, tool, outcome, elapsed})
+}
 
 func (f *fakeLLMRecorder) ObserveLLMCall(o metrics.LLMObservation) {
 	f.observations = append(f.observations, o)
@@ -195,4 +207,14 @@ func TestLLM_RedactsCamelCaseStructuredSecrets(t *testing.T) {
 	}
 	require.EqualValues(t, 392, result[0]["inputTokens"])
 	require.EqualValues(t, 412, result[0]["tokenCount"])
+}
+
+func TestTool_RecordsOutcomeAndDurationMetric(t *testing.T) {
+	l, _, recorder := newTestLogger(t, config.LLMLogConfig{ContentMaxBytes: 64})
+	l.Tool(context.Background(), ToolCall{App: "ragx", Tool: "kb_search", Duration: 4 * time.Second})
+	l.Tool(context.Background(), ToolCall{App: "ragx", Tool: "kb_search", Duration: time.Second, ErrorCode: "KB_NOT_FOUND"})
+	require.Equal(t, []toolObservation{
+		{"ragx", "kb_search", metrics.OutcomeSuccess, 4 * time.Second},
+		{"ragx", "kb_search", metrics.OutcomeError, time.Second},
+	}, recorder.tools)
 }

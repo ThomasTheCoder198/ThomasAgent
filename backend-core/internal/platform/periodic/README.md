@@ -24,7 +24,9 @@ Docker Desktop must run for the Redis container.
 - Every run gets a fresh `job_` request id and a context that ends at `Timeout`. Shutdown stops new runs but does not cancel a run that is in flight, so a purge is never cut off; `Timeout` still bounds it. The worker's drain timeout bounds how long the process waits.
 - The lock is best effort: a run past its timeout lets another worker start the job, so jobs must be idempotent. Release is a Lua compare-and-delete with its own short timeout, so a late finisher never deletes a newer run's lock.
 - A panic in `Job.Run` is recovered, logged once as a failed run, counted as an error and the lock is released.
-- Log fields: `job`, `count`, `duration_ms`, `request_id`, `error` (failure only). Failed runs log exactly one error line. Metric: `jobs_processed_total{stream="periodic:<name>", outcome}`; there is no duration histogram yet (logs only).
+- Log fields: `job`, `count`, `duration_ms`, `request_id`, `error` (failure only). Failed runs log exactly one error line. Metrics: `jobs_processed_total{stream="periodic:<name>", outcome}` and `job_duration_seconds{stream="periodic:<name>", outcome}`.
+
+Each run also reports `job_duration_seconds{stream="periodic:<name>"}`; the completion log carries `count` (rows the job deleted) and `duration_ms`.
 
 ## Common failures
 - `periodic job needs a name, a run function, and a positive interval and timeout` → a job was registered with a zero or negative value → fix the config; config validation should reject it first.

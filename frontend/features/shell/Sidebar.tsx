@@ -30,6 +30,8 @@ export type SidebarLabels = {
   recentsEmpty: string;
   /** Conversations are deleted after 30 days without activity (core job, Task 2a-7). */
   recentsRetention: string;
+  /** Name of a conversation whose title is still empty (titles arrive with Task 2b-7). */
+  untitled: string;
   tenant: string;
   nav: string;
 };
@@ -69,6 +71,7 @@ function Recents({ recents, labels, activeHref }: Pick<Props, "recents" | "label
         )}
         {recents.map((r) => {
           const href = `/chat/${r.id}`;
+          const title = r.title.trim() || labels.untitled;
           return (
             <li key={r.id}>
               <NavLink
@@ -77,8 +80,8 @@ function Recents({ recents, labels, activeHref }: Pick<Props, "recents" | "label
                 serverPath={activeHref}
                 className={cn(rowLink, "grid grid-cols-[1fr_auto] gap-2 px-3")}
               >
-                <span className="truncate" title={r.title}>
-                  {r.title}
+                <span className={cn("truncate", !r.title.trim() && "text-muted-foreground")} title={title}>
+                  {title}
                 </span>
                 <LineDots lines={r.lines} />
               </NavLink>

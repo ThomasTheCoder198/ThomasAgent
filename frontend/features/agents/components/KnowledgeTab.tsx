@@ -52,7 +52,8 @@ export function KnowledgeTab({ agent, draft, update, knowledgeBases }: Props) {
         {unknownSelected && (
           <InlineAlert
             title={agent.kbMissing ? t("kbDeleted") : t("kbUnknown")}
-            detail={t("kbUnknownHint", { id: agent.kbId })}
+            // The deleted message already says to pick another one; the hint would repeat it.
+            detail={agent.kbMissing ? undefined : t("kbUnknownHint", { id: agent.kbId })}
           />
         )}
       </div>

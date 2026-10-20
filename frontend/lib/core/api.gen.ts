@@ -207,7 +207,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** One tiny real call to a chat or decision model (Settings Test button) */
+        /**
+         * One tiny real call to a chat or decision model (Settings Test button)
+         * @description A single attempt, never retried. A provider that is down or too slow answers 503 PROVIDER_UNAVAILABLE or 504 DEPENDENCY_TIMEOUT with that catalog code (the only 5xx bodies that are not INTERNAL_ERROR); a rejected key or configuration is 400 LLM_PROVIDER_REJECTED.
+         */
         post: operations["testLLMModel"];
         delete?: never;
         options?: never;

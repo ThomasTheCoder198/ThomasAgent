@@ -73,7 +73,11 @@ type Usage struct{ RunUsage }
 // Error is sent after the stream has started; failures before it are plain HTTP errors (R5).
 type Error struct{ Code, Message string }
 
-type Finish struct{}
+// Finish ends a run that was not a failure. Cancelled marks a user Stop, which the stream shows like an answer but
+// the worker's logs and metrics must tell apart.
+type Finish struct {
+	Cancelled bool `json:",omitempty"`
+}
 
 func (Start) isEvent()               {}
 func (ReasoningStart) isEvent()      {}

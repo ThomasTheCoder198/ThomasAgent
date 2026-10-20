@@ -24,17 +24,22 @@ export function ToolsTab({ agent }: TabProps) {
         <div>
           <LineBadge line="kb">{agent.kbName || t("kbUnknown")}</LineBadge>
         </div>
-        <ul className="border-border divide-border divide-y rounded-sm border">
-          {KB_TOOL_NAMES.map((name) => (
-            <li key={name} className="flex min-h-11 items-center justify-between gap-4 px-3 py-3 text-sm">
-              <span className="min-w-0">
-                <span className="block font-medium">{t(toolKey[name])}</span>
-                <code className="tabular text-muted-foreground text-xs">{name}</code>
-              </span>
-              <span className="text-muted-foreground shrink-0 text-xs">{t("policyAuto")}</span>
-            </li>
-          ))}
-        </ul>
+        {agent.kbMissing ? (
+          // R8: a run of this Agent has no kb_* tools, so the tab does not offer them.
+          <p className="text-muted-foreground text-sm">{t("toolsNeedKb")}</p>
+        ) : (
+          <ul className="border-border divide-border divide-y rounded-sm border">
+            {KB_TOOL_NAMES.map((name) => (
+              <li key={name} className="flex min-h-11 items-center justify-between gap-4 px-3 py-3 text-sm">
+                <span className="min-w-0">
+                  <span className="block font-medium">{t(toolKey[name])}</span>
+                  <code className="tabular text-muted-foreground text-xs">{name}</code>
+                </span>
+                <span className="text-muted-foreground shrink-0 text-xs">{t("policyAuto")}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </SettingsSection>
   );

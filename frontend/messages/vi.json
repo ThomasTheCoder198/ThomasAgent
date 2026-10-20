@@ -39,6 +39,7 @@
     "tools": "Tools",
     "usage": "Usage",
     "recents": "Gần đây",
+    "untitled": "Hội thoại chưa đặt tên",
     "settings": "Cài đặt",
     "tenant": "Self-hosted · 1 tenant",
     "nav": "Điều hướng chính",
@@ -102,7 +103,8 @@
     "kbDeletedShort": "KB đã bị xoá",
     "noAgentTitle": "Chưa có agent",
     "noAgentBody": "Tạo một agent gắn với Knowledge Base để bắt đầu hỏi.",
-    "noAgentAction": "Mở trang Agents"
+    "noAgentAction": "Mở trang Agents",
+    "manageAgents": "Quản lý agent"
   },
   "agents": {
     "title": "Agents",
@@ -130,6 +132,7 @@
     "policyAuto": "Tự động",
     "modelsHint": "Để mặc định thì Agent dùng model được gán cho role ở cấp nền tảng.",
     "inherit": "Mặc định nền tảng · {model}",
+    "inheritOrg": "Mặc định tổ chức · {model}",
     "inheritNone": "Mặc định nền tảng · chưa gán model",
     "roleChatDefault": "Chat",
     "roleChatFast": "Chat nhanh",
@@ -148,6 +151,7 @@
     "descriptionTooLong": "Mô tả tối đa 280 ký tự.",
     "instructionsTooLong": "Chỉ dẫn tối đa 8000 ký tự.",
     "kbDeleted": "Knowledge Base của agent này đã bị xoá. Chọn KB khác.",
+    "toolsNeedKb": "Các công cụ này trở lại khi bạn chọn một Knowledge Base.",
     "toolsReadOnlyHint": "Agent dùng các công cụ đọc của Knowledge Base, tự động. Chính sách cho từng công cụ có ở bản sau.",
     "toolKbSearch": "Tìm trong KB",
     "toolKbOutline": "Xem mục lục tài liệu",
@@ -373,6 +377,7 @@
     "edit": "Sửa",
     "test": "Thử",
     "tested": "Đã thử · {ms} ms",
+    "testFailed": "Test thất bại",
     "modelMissing": "Model không còn tồn tại",
     "clearOverride": "Bỏ chọn",
     "override": "Ghi đè",

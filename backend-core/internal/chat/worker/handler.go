@@ -49,7 +49,10 @@ const (
 	reasonControlUnavailable = "control_unavailable"
 
 	outcomeCompleted = "completed"
+	outcomeCancelled = "cancelled"
 	outcomeError     = "error"
+	outcomeFailed    = "failed"
+	outcomeLeaseLost = "lease_lost"
 
 	// terminalLang words the message of an error the worker writes; the UI stream carries only the code.
 	terminalLang = errors.LangVI
@@ -73,9 +76,11 @@ type Stream interface {
 	WriteTerminal(ctx context.Context, runID uuid.UUID, deadline time.Time, event model.Event) error
 }
 
-// Metrics records how long a run waited for a worker (chat_run_queue_seconds). Nil disables it.
+// Metrics records how long a run waited for a worker (chat_run_queue_seconds) and how a claimed run ended
+// (chat_runs_total). Nil disables it.
 type Metrics interface {
 	ObserveChatRunQueue(waited time.Duration)
+	ObserveChatRun(outcome string, elapsed time.Duration)
 }
 
 // Handler consumes the chat.runs stream: it claims a run under a lease, runs the Executor, relays its events and
@@ -240,6 +245,7 @@ func (h *Handler) conclude(ctx context.Context, run convmodel.Run, started time.
 	case stderrors.Is(execErr, errors.ErrRunLeaseLost) || stderrors.Is(cause, errors.ErrRunLeaseLost):
 		// Whoever took the row over writes its terminal event; this worker may not touch the run any more.
 		h.Log.WarnContext(ctx, logInterrupted, logging.FieldRunID, run.ID, fieldReason, reasonLeaseLost, logging.FieldDurationMS, time.Since(started).Milliseconds())
+		h.observeRun(outcomeLeaseLost, started)
 		return nil
 	case stderrors.Is(cause, errors.ErrRunOutputTooLarge) && execErr == nil && successTerminal:
 		// A success terminal cannot override Emit's cap cancellation while the row is still running.
@@ -278,6 +284,7 @@ func (h *Handler) failRun(ctx context.Context, run convmodel.Run, started time.T
 	if err != nil {
 		return err
 	}
+	h.observeRun(outcomeFailed, started)
 	h.Log.WarnContext(ctx, logInterrupted, logging.FieldRunID, run.ID, fieldReason, reasonExecutorFailed, logging.FieldErrorCode, string(code),
 		logging.FieldError, cause.Error(), logging.FieldDurationMS, time.Since(started).Milliseconds())
 	if flipped {
@@ -305,10 +312,23 @@ func (h *Handler) writeTerminal(ctx context.Context, run convmodel.Run, event mo
 func (h *Handler) logFinished(ctx context.Context, run convmodel.Run, started time.Time, terminal model.Event) {
 	elapsed := time.Since(started).Milliseconds()
 	if failure, isError := terminal.(model.Error); isError {
+		h.observeRun(outcomeFailed, started)
 		h.Log.WarnContext(ctx, logFinished, logging.FieldRunID, run.ID, fieldOutcome, outcomeError, logging.FieldErrorCode, failure.Code, logging.FieldDurationMS, elapsed)
 		return
 	}
-	h.Log.InfoContext(ctx, logFinished, logging.FieldRunID, run.ID, fieldOutcome, outcomeCompleted, logging.FieldDurationMS, elapsed)
+	outcome := outcomeCompleted
+	if finish, ok := terminal.(model.Finish); ok && finish.Cancelled {
+		outcome = outcomeCancelled
+	}
+	h.observeRun(outcome, started)
+	h.Log.InfoContext(ctx, logFinished, logging.FieldRunID, run.ID, fieldOutcome, outcome, logging.FieldDurationMS, elapsed)
+}
+
+// observeRun counts how a claimed run ended; the outcome words are a fixed set, so the metric stays low-cardinality.
+func (h *Handler) observeRun(outcome string, started time.Time) {
+	if h.Metrics != nil {
+		h.Metrics.ObserveChatRun(outcome, time.Since(started))
+	}
 }
 
 // eventSink is the Emit of one run: it writes to the stream and enforces the caps (amendment W4).

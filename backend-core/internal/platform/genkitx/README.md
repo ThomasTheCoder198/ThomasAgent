@@ -30,6 +30,8 @@ go test ./internal/platform/genkitx/... -count=1
 
 A Genkit bump must keep `contract_test.go` green. `genkitxtest` is test support only.
 
+`WithAttempts` + `CountAttempts` (transport wrapper) count the HTTP attempts of one model call, so retries show in `llm.call`. The Settings model Test uses a second registry with no retry budget (`ClientContainer.ProbeRegistry`): one Test is one attempt, bounded only by `CORE_LLM_PROBE_TIMEOUT`.
+
 ## Common failures
 
 - A contract test fails after a bump → read the pinned module source and check the provider wire shape; do not patch the run loop around it.

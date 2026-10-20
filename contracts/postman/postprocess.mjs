@@ -61,6 +61,15 @@ const ORGANIZATIONS_FOLDER = "Organizations";
 // Org model-role requests read {{orgId}}, so they run in the Organizations folder after the create request.
 const ORG_MODEL_ROLES_PREFIX = "/api/v1/orgs/{orgId}/model-roles";
 const CREATE_ORGANIZATION_ROUTE = "POST /api/v1/orgs";
+const LIST_ORGANIZATIONS_ROUTE = "GET /api/v1/orgs";
+// Organizations cannot be deleted, so every run shares one: the list request finds it, and the create request is
+// skipped when it exists. The name is unique per tenant, so a second create would answer 409.
+const SHARED_ORGANIZATION_NAME = "API test (shared)";
+// The model and provider are deleted again once the role stops pinning them; these copies expect the success status.
+const CLEANUP_SUFFIX = " (cleanup)";
+const CLEANUP_ROUTES = ["DELETE /api/v1/models/{modelId}", "DELETE /api/v1/providers/{providerId}"];
+const CLEANUP_STATUS = 200;
+const CLEAR_ROLE_ROUTE = "DELETE /api/v1/model-roles/{role}";
 const JSON_INDENT = 2;
 
 const csrfPreRequest = [
@@ -152,19 +161,28 @@ function orderLifecycle(collection) {
       DELETE_ROUTES.indexOf(routeOf(left)) -
       DELETE_ROUTES.indexOf(routeOf(right)),
   );
+  // Only once the role clear is in the folder: until then the in-use guards still hold the model and provider.
+  const roleCleared = lifecycle.some((request) => routeOf(request) === CLEAR_ROLE_ROUTE);
+  const cleanups = CLEANUP_ROUTES.flatMap((route) =>
+    lifecycle
+      .filter((request) => roleCleared && routeOf(request) === route)
+      .map((request) => ({ ...structuredClone(request), name: `${request.name}${CLEANUP_SUFFIX}` })),
+  );
+  lifecycle.push(...cleanups);
   if (lifecycle.length)
     collection.item.push({ name: "Lifecycle", item: lifecycle });
   if (logout.length) collection.item.push({ name: "Logout", item: logout });
 }
 
 // The other organization requests read {{orgId}}, which only the create request saves.
-function orderFolderFirst(collection, folderName, route) {
+function orderFolderFirst(collection, folderName, routes) {
   const folder = collection.item.find((item) => item.name === folderName);
   if (!folder?.item) return;
-  folder.item.sort(
-    (left, right) =>
-      Number(routeOf(right) === route) - Number(routeOf(left) === route),
-  );
+  const rank = (request) => {
+    const index = routes.indexOf(routeOf(request));
+    return index < 0 ? routes.length : index;
+  };
+  folder.item.sort((left, right) => rank(left) - rank(right));
 }
 
 function moveOrgModelRolesToOrganizations(collection) {
@@ -185,11 +203,7 @@ export function postprocess(collection) {
   // Auth must remain live until role assignment and the in-use deletion guards have run.
   orderLifecycle(collection);
   moveOrgModelRolesToOrganizations(collection);
-  orderFolderFirst(
-    collection,
-    ORGANIZATIONS_FOLDER,
-    CREATE_ORGANIZATION_ROUTE,
-  );
+  orderFolderFirst(collection, ORGANIZATIONS_FOLDER, [LIST_ORGANIZATIONS_ROUTE, CREATE_ORGANIZATION_ROUTE]);
   collection.item.sort(
     (a, b) => FOLDER_ORDER.indexOf(a.name) - FOLDER_ORDER.indexOf(b.name),
   );
@@ -203,7 +217,7 @@ export function postprocess(collection) {
     const route = routeOf(req);
     req.request.auth = { type: "noauth" };
     const tests = [];
-    const expectedStatus = EXPECTED_STATUS_BY_ROUTE[route];
+    const expectedStatus = req.name.endsWith(CLEANUP_SUFFIX) ? CLEANUP_STATUS : EXPECTED_STATUS_BY_ROUTE[route];
     if (expectedStatus)
       tests.push(
         `pm.test('expected status', () => pm.expect(pm.response.code).to.equal(${expectedStatus}));`,
@@ -211,6 +225,12 @@ export function postprocess(collection) {
     if (route === LOGIN_ROUTE) {
       tests.push(
         "if (pm.response.code === 200) pm.collectionVariables.set('csrfToken', pm.response.json().data.csrfToken);",
+      );
+    }
+    if (route === LIST_ORGANIZATIONS_ROUTE) {
+      tests.push(
+        `const shared = (pm.response.json().data || []).find((org) => org.name === '${SHARED_ORGANIZATION_NAME}');`,
+        "if (shared) pm.collectionVariables.set('orgId', shared.id);",
       );
     }
     const idVar = SAVE_ID_BY_ROUTE[route];
@@ -222,7 +242,16 @@ export function postprocess(collection) {
     if (route === "POST /api/v1/orgs/{orgId}/provision") {
       tests.push("if (pm.response.code === 200) pm.collectionVariables.set('kbId', pm.response.json().data.defaultKnowledgeBaseId);");
     }
-    if (tests.length) req.event = [script("test", tests)];
+    const events = [];
+    if (route === CREATE_ORGANIZATION_ROUTE) {
+      if (req.request.body?.raw) {
+        const body = JSON.parse(req.request.body.raw);
+        req.request.body.raw = JSON.stringify({ ...body, name: SHARED_ORGANIZATION_NAME }, null, JSON_INDENT);
+      }
+      events.push(script("prerequest", ["if (pm.collectionVariables.get('orgId')) pm.execution.skipRequest();"]));
+    }
+    if (tests.length) events.push(script("test", tests));
+    if (events.length) req.event = events;
   });
   const keep = (collection.variable ?? []).filter(
     (v) =>

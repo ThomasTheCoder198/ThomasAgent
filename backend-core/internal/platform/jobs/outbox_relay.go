@@ -11,10 +11,19 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/metrics"
 )
+
+// xaddTrimAcked is XADD's ACKED trimming mode (Redis 8.2+): trimming spares entries a group has not acknowledged.
+const xaddTrimAcked = "ACKED"
 
 type BacklogRecorder interface {
 	SetOutboxBacklog(pending int, oldest time.Duration)
+}
+
+// PublishRecorder is the optional metrics side of the relay: one observation per published row.
+type PublishRecorder interface {
+	ObserveOutboxPublish(stream, outcome string, elapsed time.Duration)
 }
 
 type OutboxRelay struct {
@@ -24,6 +33,9 @@ type OutboxRelay struct {
 	PollInterval time.Duration
 	Log          *slog.Logger
 	Metrics      BacklogRecorder
+	// StreamMaxLen bounds every stream the relay writes to (XADD MAXLEN ~ ... ACKED). Only entries every consumer
+	// group has acknowledged are trimmed, so a job a worker has not finished is never lost. 0 leaves streams unbounded.
+	StreamMaxLen int64
 }
 
 func (r *OutboxRelay) Run(ctx context.Context) error {
@@ -83,7 +95,10 @@ func (r *OutboxRelay) publish(ctx context.Context, onlyID string) (int, error) {
 	}
 	for _, entry := range batch {
 		values := map[string]any{StreamFieldPayload: entry.payload, StreamFieldRequestID: entry.requestID, StreamFieldOutboxID: entry.id, StreamFieldTenantID: entry.tenantID, StreamFieldTraceParent: entry.traceParent}
-		if err := r.Redis.XAdd(ctx, &redis.XAddArgs{Stream: entry.stream, Values: values}).Err(); err != nil {
+		published := time.Now()
+		err := r.Redis.XAdd(ctx, r.xaddArgs(entry.stream, values)).Err()
+		r.observePublish(entry.stream, err, time.Since(published))
+		if err != nil {
 			return 0, errors.ToAppError(fmt.Errorf("xadd %s: %w", entry.stream, err))
 		}
 		if _, err := tx.Exec(ctx, `UPDATE outbox SET published_at = now() WHERE id = $1 AND tenant_id=$2`, entry.id, entry.tenantID); err != nil {
@@ -94,6 +109,26 @@ func (r *OutboxRelay) publish(ctx context.Context, onlyID string) (int, error) {
 		return 0, errors.ToAppError(fmt.Errorf("commit relay tx: %w", err))
 	}
 	return len(batch), nil
+}
+
+func (r *OutboxRelay) xaddArgs(stream string, values map[string]any) *redis.XAddArgs {
+	args := &redis.XAddArgs{Stream: stream, Values: values}
+	if r.StreamMaxLen > 0 {
+		args.MaxLen, args.Approx, args.Mode = r.StreamMaxLen, true, xaddTrimAcked
+	}
+	return args
+}
+
+func (r *OutboxRelay) observePublish(stream string, err error, elapsed time.Duration) {
+	recorder, ok := r.Metrics.(PublishRecorder)
+	if !ok {
+		return
+	}
+	outcome := metrics.OutcomeSuccess
+	if err != nil {
+		outcome = metrics.OutcomeError
+	}
+	recorder.ObserveOutboxPublish(stream, outcome, elapsed)
 }
 
 type outboxRow struct{ id, tenantID, stream, payload, requestID, traceParent string }

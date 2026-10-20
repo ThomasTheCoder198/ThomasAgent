@@ -43,9 +43,9 @@ export function ModelsTab({ draft, update, models: loadedModels, roles: loadedRo
       <p className="text-muted-foreground max-w-[70ch] text-sm">{t("modelsHint")}</p>
       {agentRoles.map((role, index) => {
         const keys = roleKeys[role];
-        const platformModel = models.find(
-          (m) => m.id === roles.find((r) => r.role === role)?.effectiveModelId,
-        );
+        const inheritedRole = roles.find((r) => r.role === role);
+        const platformModel = models.find((m) => m.id === inheritedRole?.effectiveModelId);
+        const inheritKey = inheritedRole?.source === "org" ? "inheritOrg" : "inherit";
         const choices = models.filter((m) => m.capabilities.includes(roleCapability[role]));
         return (
           <SettingsSection key={role} index={index + 1} title={t(keys.label)} hint={t(keys.hint)}>
@@ -62,7 +62,7 @@ export function ModelsTab({ draft, update, models: loadedModels, roles: loadedRo
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={INHERIT_VALUE}>
-                      {platformModel ? t("inherit", { model: platformModel.displayName }) : t("inheritNone")}
+                      {platformModel ? t(inheritKey, { model: platformModel.displayName }) : t("inheritNone")}
                     </SelectItem>
                     {choices.map((m) => (
                       <SelectItem key={m.id} value={m.id}>

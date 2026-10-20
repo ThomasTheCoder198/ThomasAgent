@@ -11,6 +11,7 @@ const labels = {
   recents: "Gần đây",
   recentsEmpty: "Hội thoại gần đây sẽ hiện ở đây.",
   recentsRetention: "Hội thoại tự xoá sau 30 ngày không hoạt động",
+  untitled: "Hội thoại chưa đặt tên",
   tenant: "Self-hosted · 1 tenant",
   nav: "Điều hướng chính",
 };
@@ -49,6 +50,24 @@ describe("Sidebar", () => {
     const el = screen.getByText(title);
     expect(el.className).toMatch(/truncate/);
     expect(el).toHaveAttribute("title", title);
+  });
+
+  it("labels an untitled conversation, so its link has a visible and an accessible name", () => {
+    render(
+      <Sidebar
+        items={[]}
+        recents={[
+          { id: "c1", title: "", lines: [] },
+          { id: "c2", title: "  ", lines: [] },
+        ]}
+        user={user}
+        labels={labels}
+        activeHref="/chat"
+      />,
+    );
+    const links = screen.getAllByRole("link", { name: labels.untitled });
+    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/chat/c1", "/chat/c2"]);
+    expect(screen.getAllByText(labels.untitled)[0]).toBeVisible();
   });
 
   it("places the org plate between the brand and the New chat link", () => {

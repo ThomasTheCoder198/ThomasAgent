@@ -205,3 +205,34 @@ func TestRespondPage_WritesMetaPage(t *testing.T) {
 	RespondPage(ctx, http.StatusOK, nil, PageInfo{Limit: 1}, errors.ErrNotFound)
 	require.Equal(t, http.StatusNotFound, res.Code, "an error is answered like Respond, without a page")
 }
+
+func TestWriteErrorExposing_KeepsTheCatalogCodeOfAnAllowedServerError(t *testing.T) {
+	var logged []*errors.AppError
+	req := httptest.NewRequestWithContext(withErrorLogger(context.Background(), func(_ context.Context, e *errors.AppError) { logged = append(logged, e) }),
+		http.MethodPost, "/test", nil)
+	req.Header.Set("Accept-Language", "en")
+	cause := context.DeadlineExceeded
+	for name, tc := range map[string]struct {
+		err    error
+		status int
+		code   errors.Code
+	}{
+		"unavailable": {errors.ErrProviderUnavailable.WithCause(cause), http.StatusServiceUnavailable, errors.CodeProviderUnavailable},
+		"timeout":     {errors.ErrDependencyTimeout.WithCause(cause), http.StatusGatewayTimeout, errors.CodeDependencyTimeout},
+		"not allowed": {errors.ErrRagxUnavailable.WithCause(cause), http.StatusServiceUnavailable, errors.CodeInternalError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logged = nil
+			rec := httptest.NewRecorder()
+
+			WriteErrorExposing(rec, req, tc.err, errors.CodeProviderUnavailable, errors.CodeDependencyTimeout)
+
+			require.Equal(t, tc.status, rec.Code)
+			body := decodeResponse(t, rec).Error
+			require.Equal(t, string(tc.code), body.Code)
+			require.NotContains(t, rec.Body.String(), "deadline exceeded", "the cause stays in the log")
+			require.Nil(t, body.Details)
+			require.Len(t, logged, 1, "a server error is still logged once, at the boundary")
+		})
+	}
+}

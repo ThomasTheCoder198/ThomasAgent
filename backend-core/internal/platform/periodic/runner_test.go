@@ -26,8 +26,15 @@ import (
 const waitFor = 5 * time.Second
 
 type recorder struct {
-	mu       sync.Mutex
-	outcomes []string
+	mu        sync.Mutex
+	outcomes  []string
+	durations []string
+}
+
+func (r *recorder) ObserveJobDuration(stream, outcome string, _ time.Duration) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.durations = append(r.durations, stream+"/"+outcome)
 }
 
 func (r *recorder) ObserveJob(stream, outcome string) {
@@ -260,6 +267,7 @@ func TestRunnerFailureLogsOnceAndReleasesLock(t *testing.T) {
 	require.Contains(t, errs[0], logging.FieldDurationMS)
 	require.Zero(t, runner.Redis.Exists(t.Context(), lockPrefix+job.Name).Val())
 	require.Equal(t, []string{streamPrefix + job.Name + "/" + metrics.OutcomeError}, rec.seen())
+	require.Equal(t, []string{streamPrefix + job.Name + "/" + metrics.OutcomeError}, rec.durations, "a run reports its duration with its outcome")
 }
 
 func TestRunnerSuccessLogsCountJobIDAndDuration(t *testing.T) {

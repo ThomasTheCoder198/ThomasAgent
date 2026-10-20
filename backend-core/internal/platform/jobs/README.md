@@ -66,6 +66,8 @@ redis-cli XADD thomas.ingest.requested '*' payload '<json>' request_id '<req_or_
 Keep the deduplication policy explicit when replaying an already completed job.
 The replay UI comes in M4. Replay starts a fresh pending delivery count.
 
+The consumer reports each handled job's duration next to its outcome (`job_duration_seconds`). The relay writes every stream with `XADD MAXLEN ~ CORE_RELAY_STREAM_MAX_LEN ACKED` (default 10000, Redis 8.2+): only entries every consumer group has acknowledged are trimmed, so a job a worker has not finished is never dropped; 0 disables the trim. It also reports `outbox_publish_*` per row.
+
 ## Common failures
 - BUSYGROUP is harmless on EnsureGroup; other group errors are returned.
 - Redis or DB failures leave outbox rows unpublished for the next relay cycle.

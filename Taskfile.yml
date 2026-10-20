@@ -136,7 +136,8 @@ tasks:
           api_test_password="${CORE_AUTH_OWNER_PASSWORD:-}"
           if [ -z "$api_test_email" ] || [ -z "$api_test_password" ]; then
             set -a
-            source ../deploy/core/.env
+            # Bash source treats CRLF line endings from Windows editors as commands.
+            source <(sed "s/\r$//" ../deploy/core/.env)
             set +a
           fi
           export CORE_AUTH_OWNER_EMAIL="${api_test_email:-$CORE_AUTH_OWNER_EMAIL}"

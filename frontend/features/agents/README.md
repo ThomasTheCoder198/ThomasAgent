@@ -57,6 +57,8 @@ npm run e2e -- e2e/agents.spec.ts
 - Creating needs a KB: with none in the org the dialog explains it and Create stays disabled. Core still checks `kbId` (`AGENT_KB_INVALID` 422).
 - An empty or whitespace-only name never reaches the network: Save is disabled and the field shows an inline error.
 
+An Agent whose KB is deleted advertises no tools (`AgentMeta` shows 0 and no tool dots; R8). The Models tab says "Org default" when the org's own role supplies the inherited model, "Platform default" otherwise; the deleted-KB alert is one message.
+
 ## Common failures
 
 - Save bar never appears → the draft equals the stored Agent after normalising (trimmed name, empty description).

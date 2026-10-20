@@ -49,6 +49,8 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
 - A run that streamed nothing and did not complete stores no assistant message, only its row.
 - Every `errors.CodeOf` call sits behind an `err != nil` check or goes through `codeOf`.
 
+R8 at start: an Agent whose KB is gone (`KBMissing`) emits the `data-status` "KB đã bị xoá" once at the start of the run and runs without kb_* tools. `llm.call` carries the SDK's attempt count and the time to first token of the streamed answer.
+
 ## Common failures
 - `ErrToolSchemaMissing` at startup → `task gen:ragx-client` lost `embedded-spec: true` → restore it in
   `internal/platform/ragx/oapi-codegen.yaml` and regenerate.

@@ -120,7 +120,7 @@ func (rt *coreRuntime) serveWorker(ctx context.Context, pool *pgxpool.Pool, redi
 	if err := chatConsumer.EnsureGroup(ctx); err != nil {
 		return err
 	}
-	relay := &platformjobs.OutboxRelay{Pool: pool, Redis: redisClient, BatchSize: rt.cfg.OutboxRelay.BatchSize, PollInterval: rt.cfg.OutboxRelay.PollInterval, Log: rt.log, Metrics: rt.metrics}
+	relay := &platformjobs.OutboxRelay{Pool: pool, Redis: redisClient, BatchSize: rt.cfg.OutboxRelay.BatchSize, PollInterval: rt.cfg.OutboxRelay.PollInterval, StreamMaxLen: rt.cfg.OutboxRelay.StreamMaxLen, Log: rt.log, Metrics: rt.metrics}
 	runner := periodic.Runner{Redis: redisClient, Log: rt.log, Metrics: rt.metrics}
 	server := &http.Server{Addr: rt.cfg.Worker.Addr, Handler: rt.workerHandler(pool, redisClient), ReadHeaderTimeout: rt.cfg.ReadHeaderTimeout}
 	loopCtx, stopLoops := context.WithCancel(ctx)

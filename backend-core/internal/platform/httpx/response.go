@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 
@@ -81,7 +82,30 @@ func WriteSuccess(w http.ResponseWriter, r *http.Request, status int, data any) 
 	writeJSON(w, status, successResponse{Data: data, Meta: ResponseMeta{RequestID: requestid.FromContext(r.Context())}})
 }
 
+// FailExposing is Fail for an endpoint whose purpose is to report an upstream failure (the model Test button): the
+// listed 5xx codes keep their catalog code and message instead of INTERNAL_ERROR. Their messages are generic, and the
+// cause still goes to the log only.
+func FailExposing(c *gin.Context, err error, exposed ...errors.Code) {
+	WriteErrorExposing(c.Writer, c.Request, err, exposed...)
+	c.Abort()
+}
+
+// RespondExposing is Respond with FailExposing's error handling.
+func RespondExposing(c *gin.Context, status int, data any, err error, exposed ...errors.Code) {
+	if err != nil {
+		FailExposing(c, err, exposed...)
+		return
+	}
+	Success(c, status, data)
+}
+
 func WriteError(w http.ResponseWriter, r *http.Request, err error) {
+	WriteErrorExposing(w, r, err)
+}
+
+// WriteErrorExposing writes err like WriteError, except that a 5xx error whose code is in exposed keeps its catalog
+// code and localized message (rule 4 otherwise masks every 5xx as INTERNAL_ERROR).
+func WriteErrorExposing(w http.ResponseWriter, r *http.Request, err error, exposed ...errors.Code) {
 	appErr := errors.ToAppError(err)
 	if ResponseCommitted(w) {
 		// The client already holds part of a response; the failure can only be recorded.
@@ -94,9 +118,12 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 		Message:   appErr.LocalizedMessage(errors.LangFromHeader(r.Header.Get(HeaderAcceptLanguage))),
 		RequestID: requestid.FromContext(r.Context()),
 	}
-	if status < http.StatusInternalServerError {
+	switch {
+	case status < http.StatusInternalServerError:
 		body.Details = appErr.Details
-	} else {
+	case slices.Contains(exposed, appErr.Code):
+		logBoundaryError(r, appErr)
+	default:
 		internal := errors.ToAppError(errors.ErrInternalError)
 		body.Code = string(internal.Code)
 		body.Message = internal.LocalizedMessage(errors.LangFromHeader(r.Header.Get(HeaderAcceptLanguage)))

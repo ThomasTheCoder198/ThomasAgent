@@ -62,6 +62,8 @@ Sync rejects malformed remote entries atomically, caps catalog size (CORE_PROVID
 
 Each provider ID owns its circuit breaker. CORE_PROVIDER_MAX_BREAKERS bounds cached circuits (default 256); cache pressure discards only inactive closed circuits, least recently used first. If every cached circuit is protected, new provider calls return PROVIDER_UNAVAILABLE.
 
+Model Test: one attempt (no SDK retries), bounded by `CORE_LLM_PROBE_TIMEOUT`. A provider that is down or too slow answers 503 `PROVIDER_UNAVAILABLE` / 504 `DEPENDENCY_TIMEOUT` with that catalog code in the body (httpx `RespondExposing`); the Settings row shows the localized reason.
+
 ## Common failures
 
 - Provider rejected: invalid credential/endpoint, blocked destination, or malformed/oversized catalog response; correct settings before retrying.

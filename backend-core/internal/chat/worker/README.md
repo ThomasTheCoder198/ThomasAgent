@@ -52,6 +52,8 @@ and `TESTCONTAINERS_RYUK_DISABLED=true`.
 - Logs: `chat run claimed|finished|interrupted|dropped`, each with `run_id`; `finished` and `interrupted` carry
   `duration_ms`. `request_id` comes from the job's ctx, so it matches the API's logs for the same chat request.
 
+`chat run finished` logs `outcome=completed|cancelled|error` (a user Stop is `model.Finish{Cancelled: true}`); the handler counts every claimed run in `chat_runs_total{outcome}` and `chat_run_duration_seconds` (completed, cancelled, failed, lease_lost).
+
 ## Common failures
 - `chat run interrupted` with `reason=lease_lost` → a heartbeat was refused (the lease expired or another executor
   took over) → whoever holds the row writes the terminal event; check that worker's log for the same `run_id`.

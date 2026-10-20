@@ -44,9 +44,11 @@ npm run e2e -- e2e/settings.spec.ts --project=desktop   # needs `npm run dev:moc
 - An org decision role with a fallback source names the fast chat model in that org, even when its fast chat role overrides the platform.
 - Providers and models are platform-wide; only role assignments change with the scope.
 
+A failed model Test shows its reason inline in the row. `RoleBody` stores the catalog code and request id; `RoleFacts` translates the code when it renders, so an existing failure follows a language switch.
+
 ## Common failures
 
-- A failed Test keeps its catalog error toast visible; desktop toasts clear the shared SaveBar so Save remains reachable.
+- A failed Test keeps its inline alert visible until the next Test or model choice; other mutation errors use the shared toast.
 - A model appears under "Không đủ năng lực" → its capabilities lack what the role needs, or are unknown (use "Sửa" if core allows it).
 - Test answers "Provider từ chối key hoặc cấu hình" → the provider has no valid key; add one from the provider's menu.
 - The org tab says there is no organization → core lists none; create one on `/orgs`.

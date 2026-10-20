@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	stderrors "errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -178,4 +179,58 @@ func TestOutboxRelay_PublishOneCarriesTraceAndRequestID(t *testing.T) {
 	require.Equal(t, "00-01000000000000000000000000000000-0200000000000000-01", entries[0].Values[StreamFieldTraceParent])
 	message := toMessage(testStream, entries[0], requestID, 1)
 	require.Equal(t, entries[0].Values[StreamFieldTraceParent], message.TraceParent)
+}
+
+type fakePublishMetrics struct {
+	fakeJobMetrics
+	published []string
+}
+
+func (f *fakePublishMetrics) ObserveOutboxPublish(stream, outcome string, _ time.Duration) {
+	f.published = append(f.published, stream+"/"+outcome)
+}
+
+func TestOutboxRelay_RecordsEachPublishedRow(t *testing.T) {
+	ctx := tenant.WithID(context.Background(), tenant.PlatformID)
+	pool, redisClient := startPool(t), startRedis(t)
+	require.NoError(t, enqueueTestOutbox(ctx, pool, testStream, map[string]string{"file_id": "f1"}))
+	require.NoError(t, enqueueTestOutbox(ctx, pool, testStream, map[string]string{"file_id": "f2"}))
+	fake := &fakePublishMetrics{}
+	relay := &OutboxRelay{Pool: pool, Redis: redisClient, BatchSize: 10, PollInterval: time.Millisecond, Log: quietLog, Metrics: fake}
+
+	_, err := relay.PublishBatch(ctx)
+
+	require.NoError(t, err)
+	require.Equal(t, []string{testStream + "/success", testStream + "/success"}, fake.published)
+}
+
+// B7: chat.runs grew forever. The trim is approximate and ACKED, so an entry a worker has not acknowledged yet
+// (still pending in the group) is never dropped, however long the stream is.
+func TestOutboxRelay_TrimsAcknowledgedEntriesOnly(t *testing.T) {
+	ctx := tenant.WithID(context.Background(), tenant.PlatformID)
+	pool, redisClient := startPool(t), startRedis(t)
+	require.NoError(t, redisClient.XGroupCreateMkStream(ctx, testStream, "workers", "0").Err())
+	relay := &OutboxRelay{Pool: pool, Redis: redisClient, BatchSize: 300, PollInterval: time.Millisecond, Log: quietLog, StreamMaxLen: 5}
+	for i := range 250 { // Redis trims whole macro nodes (100 entries) with "~", so the stream must outgrow one
+		require.NoError(t, enqueueTestOutbox(ctx, pool, testStream, map[string]string{"file_id": fmt.Sprint(i)}))
+	}
+	_, err := relay.PublishBatch(ctx)
+	require.NoError(t, err)
+
+	// Nobody has read the group yet: every entry is undelivered, so none may be trimmed.
+	require.EqualValues(t, 250, redisClient.XLen(ctx, testStream).Val())
+
+	streams, err := redisClient.XReadGroup(ctx, &redis.XReadGroupArgs{Group: "workers", Consumer: "w1", Streams: []string{testStream, ">"}, Count: 250}).Result()
+	require.NoError(t, err)
+	ids := make([]string, 0, 250)
+	for _, message := range streams[0].Messages {
+		ids = append(ids, message.ID)
+	}
+	require.NoError(t, redisClient.XAck(ctx, testStream, "workers", ids...).Err())
+	require.NoError(t, enqueueTestOutbox(ctx, pool, testStream, map[string]string{"file_id": "last"}))
+	_, err = relay.PublishBatch(ctx)
+	require.NoError(t, err)
+
+	require.Less(t, redisClient.XLen(ctx, testStream).Val(), int64(251), "acknowledged entries beyond the limit are trimmed")
+	require.GreaterOrEqual(t, redisClient.XLen(ctx, testStream).Val(), int64(5))
 }

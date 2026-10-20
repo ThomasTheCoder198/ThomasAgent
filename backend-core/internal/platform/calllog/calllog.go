@@ -48,6 +48,11 @@ type LLMRecorder interface {
 	ObserveLLMCall(metrics.LLMObservation)
 }
 
+// ToolRecorder is the optional metrics side of Tool; a recorder that also implements it counts tool calls.
+type ToolRecorder interface {
+	ObserveToolCall(app, tool, outcome string, elapsed time.Duration)
+}
+
 type LLMContent struct {
 	Prompt, Response, ToolArgs, ToolResult string
 }
@@ -129,6 +134,9 @@ func (l *Logger) Tool(ctx context.Context, call ToolCall) {
 		level = slog.LevelWarn
 	}
 	l.log.LogAttrs(ctx, level, eventToolCall, attrs...)
+	if recorder, ok := l.recorder.(ToolRecorder); ok {
+		recorder.ObserveToolCall(call.App, call.Tool, outcome, call.Duration)
+	}
 }
 
 func (l *Logger) contentAttrs(content LLMContent) []slog.Attr {

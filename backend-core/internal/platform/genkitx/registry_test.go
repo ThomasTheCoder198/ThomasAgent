@@ -3,6 +3,7 @@ package genkitx_test
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"testing"
 
 	"github.com/firebase/genkit/go/ai"
@@ -139,4 +140,44 @@ func TestRegistry_KeyNeverInRequestBodyOrHeaders(t *testing.T) {
 			require.NotContains(t, value, "sk-secret-value", name)
 		}
 	}
+}
+
+func TestAttempts_CountEveryHTTPRequestOfOneCall(t *testing.T) {
+	for name, tc := range map[string]struct {
+		maxRetries int
+		want       int
+	}{
+		"the SDK retries a 5xx":         {maxRetries: 2, want: 3},
+		"a probe has no retry budget":   {maxRetries: 0, want: 1},
+		"retries stop at their own cap": {maxRetries: 1, want: 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := genkitxtest.NewOpenAIServer(t, genkitxtest.Turn{Status: 503}, genkitxtest.Turn{Status: 503}, genkitxtest.Turn{Status: 503})
+			registry := genkitx.NewModelRegistry(genkitx.Config{
+				CacheSize: testCacheSize, MaxRetries: tc.maxRetries,
+				HTTPClient: &http.Client{Transport: genkitx.CountAttempts(http.DefaultTransport)},
+			})
+			ctx, attempts := genkitx.WithAttempts(context.Background())
+			m, err := registry.Chat(ctx, resolved(llmmodel.KindOpenAICompatible, server.URL, "k", "v1"))
+			require.NoError(t, err)
+
+			_, err = genkit.GenerateText(ctx, m.G, append(m.Options(16), ai.WithMessages(ai.NewUserTextMessage("hi")))...)
+
+			require.Error(t, err)
+			require.Equal(t, tc.want, attempts.Count())
+			require.Len(t, server.Requests(), tc.want)
+		})
+	}
+}
+
+func TestAttempts_ACallWithoutACounterIsUntouched(t *testing.T) {
+	server := genkitxtest.NewOpenAIServer(t, genkitxtest.Turn{Text: "ok"})
+	registry := genkitx.NewModelRegistry(genkitx.Config{
+		CacheSize: testCacheSize, HTTPClient: &http.Client{Transport: genkitx.CountAttempts(http.DefaultTransport)},
+	})
+	m, err := registry.Chat(context.Background(), resolved(llmmodel.KindOpenAICompatible, server.URL, "k", "v1"))
+	require.NoError(t, err)
+	require.Equal(t, "ok", reply(t, context.Background(), m))
+	var none *genkitx.Attempts
+	require.Equal(t, 1, none.Count(), "a missing counter reports the one attempt every call makes")
 }

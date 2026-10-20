@@ -17,6 +17,9 @@ type Props = {
 /** What defines an Agent at a glance: its Knowledge Base, its tools and the model; shared by the list rows and the settings header. */
 export function AgentMeta({ kbName, lines, toolCount, model, kbMissing }: Props) {
   const t = useTranslations("agents");
+  // An Agent whose KB is gone runs without kb_* tools (R8), so it advertises none.
+  const shownLines = kbMissing ? [] : lines;
+  const shownTools = kbMissing ? 0 : toolCount;
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
       <Badge variant={kbMissing ? "destructive" : undefined} className="max-w-full min-w-0">
@@ -25,8 +28,8 @@ export function AgentMeta({ kbName, lines, toolCount, model, kbMissing }: Props)
         <span className="truncate">{kbMissing ? t("kbDeletedShort") : kbName}</span>
       </Badge>
       <span className="text-muted-foreground inline-flex items-center gap-2 text-sm">
-        <LineDots lines={lines} size="md" />
-        {t("toolCount", { count: toolCount })}
+        <LineDots lines={shownLines} size="md" />
+        {t("toolCount", { count: shownTools })}
       </span>
       {model && <span className="tabular text-muted-foreground min-w-0 truncate text-xs">{model}</span>}
     </span>

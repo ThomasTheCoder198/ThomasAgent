@@ -53,7 +53,7 @@ class LiteLLMChat:
                 "chat call completed",
                 kind=model.access.kind.value,
                 outcome=outcome,
-                duration_ms=duration * MILLISECONDS_PER_SECOND,
+                duration_ms=round(duration * MILLISECONDS_PER_SECOND),
             )
 
     async def complete(self, model: ModelHandle, prompt: str, max_tokens: int) -> str:

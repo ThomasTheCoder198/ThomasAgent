@@ -29,5 +29,7 @@ Complete JSON content is decoded with number precision retained, recursively red
 
 Structured JSON uses the shared camelCase/acronym secret policy, including `accessToken`, `refreshToken`, `clientSecret`, `APIKey` and `privateKey`; token usage counters retain their numeric values.
 
+`Tool` also feeds `tool_calls_total` / `tool_call_duration_seconds` when the recorder implements `ToolRecorder`. `llm.call` carries `attempt` (HTTP attempts the provider SDK made, counted by `genkitx.CountAttempts`) and `ttft_ms` for streamed answers.
+
 ## Common failures
 - Prompts missing from logs → the content switch is off (default) → set `CORE_LLM_LOG_CONTENT=true` while debugging.

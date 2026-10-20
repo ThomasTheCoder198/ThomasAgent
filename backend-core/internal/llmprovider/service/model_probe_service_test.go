@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
@@ -96,4 +97,42 @@ func TestProbe_DecisionModelAnswersOverSystemOne(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Equal(t, "/api/alpha/decisions", server.Requests()[0].Path)
+}
+
+func countingRegistry(maxRetries int) *genkitx.Registry {
+	return genkitx.NewModelRegistry(genkitx.Config{
+		CacheSize: 1, MaxRetries: maxRetries,
+		HTTPClient: &http.Client{Transport: genkitx.CountAttempts(http.DefaultTransport)},
+	})
+}
+
+func TestProbe_LogsHowManyAttemptsTheSDKMade(t *testing.T) {
+	server := genkitxtest.NewOpenAIServer(t, genkitxtest.Turn{Status: 503}, genkitxtest.Turn{Status: 503})
+	calls := &recordedCalls{}
+	probe := service.NewModelProbeService(fakeProbeResolver{model.ResolvedModel{
+		ProviderKind: model.KindOpenAICompatible, BaseURL: server.URL, APIKey: "k", ModelRef: "m",
+		Capabilities: []model.Capability{model.CapabilityChat},
+	}}, countingRegistry(1), calls, 10*time.Second)
+
+	_, err := probe.Probe(context.Background(), uuid.New())
+
+	require.ErrorIs(t, err, errors.ErrProviderUnavailable)
+	require.Len(t, server.Requests(), 2)
+	require.Equal(t, 2, calls.calls[0].Attempt, "llm.call reports the retry the SDK made")
+	require.Equal(t, string(errors.CodeProviderUnavailable), calls.calls[0].ErrorCode)
+}
+
+func TestProbe_ASingleAttemptRegistryMakesOneRequest(t *testing.T) {
+	server := genkitxtest.NewOpenAIServer(t, genkitxtest.Turn{Status: 503}, genkitxtest.Turn{Status: 503})
+	calls := &recordedCalls{}
+	probe := service.NewModelProbeService(fakeProbeResolver{model.ResolvedModel{
+		ProviderKind: model.KindOpenAICompatible, BaseURL: server.URL, APIKey: "k", ModelRef: "m",
+		Capabilities: []model.Capability{model.CapabilityChat},
+	}}, countingRegistry(0), calls, 10*time.Second)
+
+	_, err := probe.Probe(context.Background(), uuid.New())
+
+	require.ErrorIs(t, err, errors.ErrProviderUnavailable)
+	require.Len(t, server.Requests(), 1, "the Test button never multiplies its bound by retries")
+	require.Equal(t, 1, calls.calls[0].Attempt)
 }

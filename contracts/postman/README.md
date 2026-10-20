@@ -46,12 +46,14 @@ Run the complete collection against an isolated backend: it assigns `chat.fast`.
 The example provider uses a denied loopback HTTP endpoint so connection/sync
 checks deterministically return 400 without calling a real external provider.
 Positive catalog/sync behavior is covered by LLM provider integration tests.
-The `Organizations` folder runs after the model roles, with `POST /api/v1/orgs` first (it saves `orgId`). Each run creates one
-`API test <timestamp>` organization; organizations cannot be deleted yet. In `TestAPI_GeneratedPostmanCollection` ragx is a
+The `Organizations` folder runs after the model roles, with `POST /api/v1/orgs` first (it saves `orgId`). Organizations cannot be deleted yet, so every run shares
+one `API test (shared)` organization (see the leak-free note below). In `TestAPI_GeneratedPostmanCollection` ragx is a
 small in-process fake that answers provisioning and the default KB read, so the organization ends `ready` and the Agents folder passes `RequireOrg`; against a dev stack with ragx up it ends `ready` too.
 The `Conversations` folder documents the conversation routes (list, get, rename, delete) but `run.mjs` does not run it yet: a conversation exists only after a chat (M2b), so get, rename and delete would read `{{conversationId}}` with nothing to read. M2b's chat request saves it and adds the folder to the run.
 The `Apps` folder documents the generic ragx proxy (`/api/v1/orgs/{orgId}/apps/ragx/{path}`) but `run.mjs` does not run it: the proxy is pinned by Go integration tests (`backend-core/tests/integration/appproxy_http_test.go`), not by Newman.
 Keep credentials out of committed environments and generated artifacts. See the parent README for environment overrides.
+
+Leak-free runs: the Organizations folder looks up the shared `API test (shared)` organization first (`GET /orgs` saves `orgId`) and the create request skips itself when it exists, so organizations stop piling up (they still cannot be deleted; older `API test <timestamp>` rows remain). After the role clear, `delete model (cleanup)` and `delete provider (cleanup)` remove what the run created.
 
 ## Common failures
 

@@ -42,6 +42,8 @@ type ConsumerConfig struct {
 type OutboxRelayConfig struct {
 	BatchSize    int           `env:"BATCH_SIZE"`
 	PollInterval time.Duration `env:"POLL_INTERVAL"`
+	// StreamMaxLen caps the entries each outbox stream keeps once acknowledged (XADD MAXLEN ~).
+	StreamMaxLen int64 `env:"STREAM_MAX_LEN"`
 }
 
 type WorkerConfig struct {

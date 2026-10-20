@@ -1,14 +1,21 @@
 package worker
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	stderrors "errors"
+	"log/slog"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
+	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 )
 
 func TestDecodeJob_NeedsARunAndAUser(t *testing.T) {
@@ -40,4 +47,70 @@ func TestCauseCode_NamesOnlyCapAndDeadline(t *testing.T) {
 	require.Equal(t, "RUN_OUTPUT_TOO_LARGE", CauseCode(cancelled(errors.ErrRunOutputTooLarge)))
 	require.Equal(t, "RUN_DEADLINE_EXCEEDED", CauseCode(cancelled(errors.ErrRunDeadlineExceeded)))
 	require.Empty(t, CauseCode(cancelled(errors.ErrRunLeaseLost)), "a lost lease writes nothing")
+}
+
+func TestLogFinished_NamesTheOutcomeOfTheRun(t *testing.T) {
+	for name, tc := range map[string]struct {
+		terminal model.Event
+		want     string
+	}{
+		"an answer":     {model.Finish{}, outcomeCompleted},
+		"a stopped run": {model.Finish{Cancelled: true}, outcomeCancelled},
+		"a failed run":  {model.Error{Code: "PROVIDER_UNAVAILABLE"}, outcomeError},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+			log, err := logging.NewLogger(&out, "info", "core-test", "test", nil)
+			require.NoError(t, err)
+			h := &Handler{Log: log}
+			run := convmodel.Run{ID: uuid.New()}
+
+			h.logFinished(context.Background(), run, time.Now(), tc.terminal)
+
+			var line map[string]any
+			require.NoError(t, json.Unmarshal(out.Bytes(), &line))
+			require.Equal(t, tc.want, line[fieldOutcome])
+			require.Equal(t, run.ID.String(), line[logging.FieldRunID])
+		})
+	}
+}
+
+type runMetrics struct{ outcomes []string }
+
+func (*runMetrics) ObserveChatRunQueue(time.Duration) {}
+func (m *runMetrics) ObserveChatRun(outcome string, _ time.Duration) {
+	m.outcomes = append(m.outcomes, outcome)
+}
+
+type endStore struct{ Store }
+
+func (endStore) FailRun(context.Context, uuid.UUID, string, bool) (bool, error) { return true, nil }
+
+type endStream struct{ Stream }
+
+func (endStream) WriteTerminal(context.Context, uuid.UUID, time.Time, model.Event) error { return nil }
+
+func TestConclude_CountsHowEveryClaimedRunEnded(t *testing.T) {
+	for name, tc := range map[string]struct {
+		terminal model.Event
+		execErr  error
+		cause    error
+		want     string
+	}{
+		"an answer":          {terminal: model.Finish{}, want: "completed"},
+		"a stopped run":      {terminal: model.Finish{Cancelled: true}, want: "cancelled"},
+		"an error terminal":  {terminal: model.Error{Code: "PROVIDER_UNAVAILABLE"}, want: "failed"},
+		"an executor error":  {execErr: errors.ErrProviderUnavailable, want: "failed"},
+		"a lost lease":       {execErr: errors.ErrRunLeaseLost, want: "lease_lost"},
+		"an output over cap": {terminal: model.Finish{}, cause: errors.ErrRunOutputTooLarge, want: "failed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			metrics := &runMetrics{}
+			h := &Handler{Store: endStore{}, Stream: endStream{}, Log: slog.New(slog.DiscardHandler), Metrics: metrics}
+
+			require.NoError(t, h.conclude(context.Background(), convmodel.Run{ID: uuid.New()}, time.Now(), tc.terminal, tc.execErr, tc.cause))
+
+			require.Equal(t, []string{tc.want}, metrics.outcomes)
+		})
+	}
 }

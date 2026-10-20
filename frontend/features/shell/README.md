@@ -30,6 +30,8 @@ npx vitest run features/shell
 npm run e2e -- e2e/agents.spec.ts   # includes the rail collapse test
 ```
 
+A conversation with an empty title shows the `shell.untitled` label in the Recent list, so the link has a visible and an accessible name.
+
 ## Common failures
 
 - Long recent titles wrap -> each title is `truncate` with a `title` tooltip; keep the grid `1fr auto`.

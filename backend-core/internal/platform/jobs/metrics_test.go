@@ -15,6 +15,7 @@ import (
 
 type fakeJobMetrics struct {
 	outcomes          []string
+	durations         []string
 	registeredStreams []string
 	pending           int
 	oldest            time.Duration
@@ -39,6 +40,9 @@ func TestConsumer_RegistersJobStreamBeforeHandling(t *testing.T) {
 func (f *fakeJobMetrics) ObserveJob(_ string, outcome string) {
 	f.outcomes = append(f.outcomes, outcome)
 }
+func (f *fakeJobMetrics) ObserveJobDuration(stream, outcome string, _ time.Duration) {
+	f.durations = append(f.durations, stream+"/"+outcome)
+}
 func (f *fakeJobMetrics) SetOutboxBacklog(pending int, oldest time.Duration) {
 	f.pending, f.oldest = pending, oldest
 }
@@ -60,6 +64,8 @@ func TestConsumer_RecordsJobOutcomes(t *testing.T) {
 		return nil
 	}))
 	require.Equal(t, []string{metrics.OutcomeSuccess, metrics.OutcomeDeadLetter}, fake.outcomes)
+	require.Equal(t, []string{testStream + "/" + metrics.OutcomeSuccess, testStream + "/" + metrics.OutcomeDeadLetter}, fake.durations,
+		"every handled job also reports its duration under the same outcome")
 }
 
 func TestOutboxRelay_RecordsBacklogAfterEachBatch(t *testing.T) {

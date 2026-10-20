@@ -16,6 +16,7 @@ from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.tracing import (
     ATTR_INPUT_VALUE,
     ATTR_SPAN_KIND,
+    SPAN_KIND_CHAIN,
     SPAN_KIND_RERANKER,
     SPAN_KIND_RETRIEVER,
 )
@@ -184,21 +185,26 @@ class SearchService:
             rerank_model = await self._rerank_model()
             embedding_model = await self._models.model_handle(kb.embedding_model_id)
             dense = (await self._embedder.embed(embedding_model, [query]))[0]
-            sparse = await asyncio.to_thread(self._sparse.encode_query, query)
+            # The sparse encode and the Qdrant query were ~0.6 s of untraced time inside this span.
+            with _safe_span(self._tracer, "rag.retrieval.sparse_encode", {ATTR_SPAN_KIND: SPAN_KIND_CHAIN}):
+                sparse = await asyncio.to_thread(self._sparse.encode_query, query)
             conditions = []
             if filters.file_ids:
                 conditions.append(any_condition(FIELD_FILE, [str(f) for f in filters.file_ids]))
             if filters.doc_types:
                 conditions.append(any_condition(FIELD_DOC_TYPE, list(filters.doc_types)))
-            points = await self._store.hybrid_query(
-                kb.collection_name,
-                tenant_filter(org_id, kb.id, *conditions),
-                dense,
-                sparse,
-                dense_limit=self._dense_limit,
-                sparse_limit=self._sparse_limit,
-                limit=self._fused_limit,
-            )
+            with _safe_span(
+                self._tracer, "rag.retrieval.hybrid_query", {ATTR_SPAN_KIND: SPAN_KIND_RETRIEVER}
+            ):
+                points = await self._store.hybrid_query(
+                    kb.collection_name,
+                    tenant_filter(org_id, kb.id, *conditions),
+                    dense,
+                    sparse,
+                    dense_limit=self._dense_limit,
+                    sparse_limit=self._sparse_limit,
+                    limit=self._fused_limit,
+                )
             candidates = await self._live(org_id, points)
             span.set_attribute(ATTR_CANDIDATES, len(candidates))
             if not candidates:

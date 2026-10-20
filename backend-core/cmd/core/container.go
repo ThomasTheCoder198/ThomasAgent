@@ -51,6 +51,7 @@ type ClientContainer struct {
 	Ragx          *ragx.Caller
 	CallLog       *calllog.Logger
 	ModelRegistry *genkitx.Registry
+	ProbeRegistry *genkitx.Registry
 }
 
 func (rt *coreRuntime) initClientContainer(signingKey ed25519.PrivateKey) (ClientContainer, error) {
@@ -69,16 +70,19 @@ func (rt *coreRuntime) initClientContainer(signingKey ed25519.PrivateKey) (Clien
 	llmHTTP := *httpClient
 	llmHTTP.Timeout = 0
 	llmHTTP.Transport = outbound.Instrument(httpClient.Transport, outbound.TargetLLM, recorder, false)
+	llmHTTP.Transport = genkitx.CountAttempts(llmHTTP.Transport)
 	modelRegistry := genkitx.NewModelRegistry(genkitx.Config{
 		CacheSize: rt.cfg.LLM.GenkitCacheSize, HTTPClient: &llmHTTP, MaxRetries: rt.cfg.Retry.MaxAttempts - 1,
 	})
+	// The Settings Test button is one attempt bounded by its timeout, so it never uses the run's retry budget.
+	probeRegistry := genkitx.NewModelRegistry(genkitx.Config{CacheSize: rt.cfg.LLM.GenkitCacheSize, HTTPClient: &llmHTTP})
 	callLog := calllog.New(rt.log, llmRecorder, rt.cfg.LLMLog)
 	signer := apptoken.NewAppTokenSigner(signingKey, rt.cfg.App, time.Now, uuid.NewString)
 	ragxCaller, err := ragx.NewRagxCaller(rt.cfg.Ragx, signer, recorder, rt.log, callLog)
 	if err != nil {
 		return ClientContainer{}, fmt.Errorf("ragx client: %w", err)
 	}
-	return ClientContainer{ModelCatalog: modelCatalog, Ragx: ragxCaller, CallLog: callLog, ModelRegistry: modelRegistry}, nil
+	return ClientContainer{ModelCatalog: modelCatalog, Ragx: ragxCaller, CallLog: callLog, ModelRegistry: modelRegistry, ProbeRegistry: probeRegistry}, nil
 }
 
 type RepositoryContainer struct {
@@ -192,7 +196,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		ModelSyncService:  llmservice.NewModelSyncService(pool, providerService, repositories.LLMModelRepo, clients.ModelCatalog, rt.cfg.ProviderMaxRemoteModels),
 		RoleService:       llmservice.NewRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
 		ResolveService:    resolveService,
-		ModelProbeService: llmservice.NewModelProbeService(resolveService, clients.ModelRegistry, clients.CallLog, rt.cfg.LLM.ProbeTimeout),
+		ModelProbeService: llmservice.NewModelProbeService(resolveService, clients.ProbeRegistry, clients.CallLog, rt.cfg.LLM.ProbeTimeout),
 		OrgRoleService:    llmservice.NewOrgRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
 
 		OrganizationService: organizationService,

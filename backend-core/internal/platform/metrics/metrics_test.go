@@ -99,3 +99,44 @@ func TestObserveChatRunQueue_RecordsTheWaitWithoutLabels(t *testing.T) {
 	require.Contains(t, body, "chat_run_queue_seconds_count 1")
 	require.Contains(t, body, "chat_run_queue_seconds_sum 0.25")
 }
+
+func TestObserveJobDuration_LabelsStreamAndOutcomeOnly(t *testing.T) {
+	m := New(testHTTPBuckets, testLLMBuckets)
+	m.ObserveJobDuration("chat.runs", OutcomeSuccess, 3*time.Second)
+	m.ObserveJobDuration("periodic:session_purge", OutcomeError, time.Millisecond)
+	body := scrape(t, m)
+	require.Contains(t, body, `job_duration_seconds_count{outcome="success",stream="chat.runs"} 1`)
+	require.Contains(t, body, `job_duration_seconds_count{outcome="error",stream="periodic:session_purge"} 1`)
+}
+
+func TestObserveChatRun_CountsOutcomeAndDuration(t *testing.T) {
+	m := New(testHTTPBuckets, testLLMBuckets)
+	m.ObserveChatRun("completed", 5*time.Second)
+	m.ObserveChatRun("cancelled", time.Second)
+	m.ObserveChatRun("cancelled", time.Second)
+	body := scrape(t, m)
+	require.Contains(t, body, `chat_runs_total{outcome="cancelled"} 2`)
+	require.Contains(t, body, `chat_runs_total{outcome="completed"} 1`)
+	require.Contains(t, body, `chat_run_duration_seconds_count{outcome="completed"} 1`)
+	require.NotContains(t, body, "run_id")
+}
+
+func TestObserveToolCall_CountsByAppToolAndOutcome(t *testing.T) {
+	m := New(testHTTPBuckets, testLLMBuckets)
+	m.ObserveToolCall("ragx", "kb_search", OutcomeSuccess, 4*time.Second)
+	m.ObserveToolCall("ragx", "kb_search", OutcomeError, time.Second)
+	body := scrape(t, m)
+	require.Contains(t, body, `tool_calls_total{app="ragx",outcome="success",tool="kb_search"} 1`)
+	require.Contains(t, body, `tool_calls_total{app="ragx",outcome="error",tool="kb_search"} 1`)
+	require.Contains(t, body, `tool_call_duration_seconds_count{app="ragx",outcome="success",tool="kb_search"} 1`)
+}
+
+func TestObserveOutboxPublish_CountsByStreamAndOutcome(t *testing.T) {
+	m := New(testHTTPBuckets, testLLMBuckets)
+	m.ObserveOutboxPublish("chat.runs", OutcomeSuccess, 2*time.Millisecond)
+	m.ObserveOutboxPublish("chat.runs", OutcomeError, 2*time.Millisecond)
+	body := scrape(t, m)
+	require.Contains(t, body, `outbox_publish_total{outcome="success",stream="chat.runs"} 1`)
+	require.Contains(t, body, `outbox_publish_total{outcome="error",stream="chat.runs"} 1`)
+	require.Contains(t, body, `outbox_publish_duration_seconds_count{outcome="success",stream="chat.runs"} 1`)
+}

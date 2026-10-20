@@ -36,6 +36,8 @@ const (
 	labelKind        = "kind"
 	labelTarget      = "target"
 	labelStream      = "stream"
+	labelApp         = "app"
+	labelTool        = "tool"
 
 	httpRequestsName     = "http_server_requests_total"
 	httpDurationName     = "http_server_request_duration_seconds"
@@ -51,6 +53,13 @@ const (
 	llmDurationName      = "llm_call_duration_seconds"
 	llmTTFTName          = "llm_ttft_seconds"
 	chatRunQueueName     = "chat_run_queue_seconds"
+	chatRunsName         = "chat_runs_total"
+	chatRunDurationName  = "chat_run_duration_seconds"
+	jobDurationName      = "job_duration_seconds"
+	toolCallsName        = "tool_calls_total"
+	toolDurationName     = "tool_call_duration_seconds"
+	outboxPublishName    = "outbox_publish_total"
+	outboxPublishDurName = "outbox_publish_duration_seconds"
 )
 
 // Unknown client verbs share one label so arbitrary text cannot add series.
@@ -88,14 +97,21 @@ type Metrics struct {
 	llmDuration      *prometheus.HistogramVec
 	llmTTFT          *prometheus.HistogramVec
 	chatRunQueue     prometheus.Histogram
+	chatRuns         *prometheus.CounterVec
+	chatRunDuration  *prometheus.HistogramVec
+	jobDuration      *prometheus.HistogramVec
+	toolCalls        *prometheus.CounterVec
+	toolDuration     *prometheus.HistogramVec
+	outboxPublish    *prometheus.CounterVec
+	outboxPublishDur *prometheus.HistogramVec
 }
 
 func New(httpBuckets, llmBuckets []float64) *Metrics {
 	collector := &Metrics{registry: prometheus.NewRegistry()}
 	collector.addHTTP(httpBuckets)
-	collector.addJobs()
+	collector.addJobs(llmBuckets, httpBuckets)
 	collector.addLLM(llmBuckets)
-	collector.addChat(httpBuckets)
+	collector.addChat(httpBuckets, llmBuckets)
 	collector.registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return collector
 }
@@ -116,7 +132,9 @@ func (m *Metrics) addHTTP(buckets []float64) {
 	m.registry.MustRegister(m.httpRequests, m.httpDuration, m.outboundRequests, m.outboundDuration)
 }
 
-func (m *Metrics) addJobs() {
+// addJobs registers the worker's job and relay metrics. Jobs, runs and tool calls last seconds, so they share the LLM
+// buckets; an outbox publish is one XADD, so it shares the HTTP buckets.
+func (m *Metrics) addJobs(longBuckets, shortBuckets []float64) {
 	m.outboxPending = prometheus.NewGauge(prometheus.GaugeOpts{Name: outboxPendingName, Help: "Unpublished outbox rows."})
 	m.outboxLag = prometheus.NewGauge(prometheus.GaugeOpts{
 		Name: outboxLagName, Help: "Age of the oldest unpublished outbox row in seconds.",
@@ -127,7 +145,23 @@ func (m *Metrics) addJobs() {
 	m.jobsDeadLettered = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: jobsDeadLetteredName, Help: "Stream jobs moved to the dead-letter stream.",
 	}, []string{labelStream})
-	m.registry.MustRegister(m.outboxPending, m.outboxLag, m.jobsProcessed, m.jobsDeadLettered)
+	m.jobDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name: jobDurationName, Help: "Stream and periodic job duration in seconds, by outcome.", Buckets: longBuckets,
+	}, []string{labelStream, labelOutcome})
+	m.outboxPublish = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: outboxPublishName, Help: "Outbox rows the relay published to a stream, by outcome.",
+	}, []string{labelStream, labelOutcome})
+	m.outboxPublishDur = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name: outboxPublishDurName, Help: "Seconds the relay needed to publish one outbox row.", Buckets: shortBuckets,
+	}, []string{labelStream, labelOutcome})
+	m.toolCalls = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: toolCallsName, Help: "Agent tool calls, by outcome.",
+	}, []string{labelApp, labelTool, labelOutcome})
+	m.toolDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name: toolDurationName, Help: "Agent tool call duration in seconds.", Buckets: longBuckets,
+	}, []string{labelApp, labelTool, labelOutcome})
+	m.registry.MustRegister(m.outboxPending, m.outboxLag, m.jobsProcessed, m.jobsDeadLettered, m.jobDuration,
+		m.outboxPublish, m.outboxPublishDur, m.toolCalls, m.toolDuration)
 }
 
 func (m *Metrics) addLLM(buckets []float64) {
@@ -151,11 +185,17 @@ func (m *Metrics) addLLM(buckets []float64) {
 }
 
 // addChat registers the worker-side chat run metrics; the queue wait is small when healthy, so it shares the HTTP buckets.
-func (m *Metrics) addChat(buckets []float64) {
+func (m *Metrics) addChat(buckets, runBuckets []float64) {
 	m.chatRunQueue = prometheus.NewHistogram(prometheus.HistogramOpts{
 		Name: chatRunQueueName, Help: "Seconds a chat run waited between its outbox insert and a worker claim.", Buckets: buckets,
 	})
-	m.registry.MustRegister(m.chatRunQueue)
+	m.chatRuns = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: chatRunsName, Help: "Chat runs a worker settled, by outcome (completed, cancelled, failed, lease_lost).",
+	}, []string{labelOutcome})
+	m.chatRunDuration = prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name: chatRunDurationName, Help: "Seconds from a worker's claim to the run's end, by outcome.", Buckets: runBuckets,
+	}, []string{labelOutcome})
+	m.registry.MustRegister(m.chatRunQueue, m.chatRuns, m.chatRunDuration)
 }
 
 // Handler serves OpenMetrics so Prometheus receives the request_id exemplars.
@@ -221,4 +261,24 @@ func observe(observer prometheus.Observer, value float64, requestID string) {
 // ObserveChatRunQueue records how long a run waited for a worker (amendment W9).
 func (m *Metrics) ObserveChatRunQueue(waited time.Duration) {
 	m.chatRunQueue.Observe(waited.Seconds())
+}
+
+func (m *Metrics) ObserveJobDuration(stream, outcome string, elapsed time.Duration) {
+	m.jobDuration.WithLabelValues(stream, outcome).Observe(elapsed.Seconds())
+}
+
+// ObserveChatRun records how a claimed run ended; the outcome is one of a few fixed words, never an error message.
+func (m *Metrics) ObserveChatRun(outcome string, elapsed time.Duration) {
+	m.chatRuns.WithLabelValues(outcome).Inc()
+	m.chatRunDuration.WithLabelValues(outcome).Observe(elapsed.Seconds())
+}
+
+func (m *Metrics) ObserveToolCall(app, tool, outcome string, elapsed time.Duration) {
+	m.toolCalls.WithLabelValues(app, tool, outcome).Inc()
+	m.toolDuration.WithLabelValues(app, tool, outcome).Observe(elapsed.Seconds())
+}
+
+func (m *Metrics) ObserveOutboxPublish(stream, outcome string, elapsed time.Duration) {
+	m.outboxPublish.WithLabelValues(stream, outcome).Inc()
+	m.outboxPublishDur.WithLabelValues(stream, outcome).Observe(elapsed.Seconds())
 }

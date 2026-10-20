@@ -212,16 +212,57 @@ func (r *recordedLLM) LLM(_ context.Context, call calllog.LLMCall) {
 	r.calls = append(r.calls, call)
 }
 
-// fakeControl is the run's Stop subscription: the test fires it, or scripts what Check answers.
+// fakeControl is the run's control subscription: the test fires Stop, scripts what Check answers, and queues steer
+// texts the way the bus would (a wake token plus a list that DrainSteer takes).
 type fakeControl struct {
-	stopped   chan struct{}
-	once      sync.Once
-	mu        sync.Mutex
-	checks    int
-	stopAfter int // Check reports a stop from this call on (1-based); 0 = never
+	stopped    chan struct{}
+	steered    chan struct{}
+	once       sync.Once
+	mu         sync.Mutex
+	checks     int
+	stopAfter  int // Check reports a stop from this call on (1-based); 0 = never
+	steerTexts []string
+	drains     int
+	drainErr   error // DrainSteer fails with it while set
 }
 
-func newFakeControl() *fakeControl { return &fakeControl{stopped: make(chan struct{})} }
+func newFakeControl() *fakeControl {
+	return &fakeControl{stopped: make(chan struct{}), steered: make(chan struct{}, 1)}
+}
+
+// queueSteer adds texts; woken says whether a wake token is pending (a push the run was told about) or not (a push
+// the run only finds by its last look).
+func (c *fakeControl) queueSteer(woken bool, texts ...string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.steerTexts = append(c.steerTexts, texts...)
+	if woken {
+		select {
+		case c.steered <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (c *fakeControl) Steered() <-chan struct{} { return c.steered }
+
+func (c *fakeControl) DrainSteer(context.Context) ([]string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.drains++
+	if c.drainErr != nil {
+		return nil, c.drainErr
+	}
+	out := c.steerTexts
+	c.steerTexts = nil
+	return out, nil
+}
+
+func (c *fakeControl) drainCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.drains
+}
 
 func (c *fakeControl) Stopped() <-chan struct{} { return c.stopped }
 

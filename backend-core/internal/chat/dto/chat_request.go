@@ -1,4 +1,4 @@
-// Package dto holds the chat HTTP shapes (contracts/openapi/core.v1.yaml ChatRequest, RunStopAccepted).
+// Package dto holds the chat HTTP shapes (contracts/openapi/core.v1.yaml ChatRequest, RunStopAccepted, SteerRequest, SteerAccepted).
 package dto
 
 import (

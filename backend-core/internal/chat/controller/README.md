@@ -2,20 +2,24 @@
 
 ## Purpose
 The HTTP layer of a chat run: `POST /api/v1/orgs/{orgId}/chat` (JSON errors until the run has begun, then the AI SDK
-UI Message Stream v1 over SSE) and `POST /api/v1/orgs/{orgId}/runs/{runId}/stop`. It decodes, calls `ChatService` and
-writes; it never runs a model, reads a repository or builds a message. The run executes in `core worker`.
+UI Message Stream v1 over SSE), `POST /api/v1/orgs/{orgId}/runs/{runId}/stop` and `POST …/runs/{runId}/steer`. It decodes,
+calls `ChatService` or `SteerService` and writes; it never runs a model, reads a repository or builds a message. The run executes in `core worker`.
 
 ## Entry points
 - `ChatController.HandleChat` (`chat_controller.go`): decode `dto.ChatRequest` (body read bounded, see Conventions) → `ToModel` → `ChatService.Begin` →
   `httpx.NewEventStream` → `ChatService.Follow` encoding each event with `uistream.Encoder` → `[DONE]`.
 - `ChatController.HandleStopRun`: idempotent `202 {runId, status}`; a malformed id and a run the caller cannot see are 404.
+- `SteerController.HandleSteer` (`steer_controller.go`): decode `dto.SteerRequest` → `SteerService.Steer` → `202 {queued: true}`.
+  A malformed run id is 404 (as on stop); a run that is missing, another org's or user's, or finished is `RUN_NOT_ACTIVE`
+  (409), the same answer for all of them (Q8); `STEER_QUEUE_FULL` is 429.
 - Routes (`cmd/core/routes.go`): chat sits **outside** `LimitRequestDuration` (its lifetime is the run deadline) but behind
-  the same session, CSRF and `RequireOrg` as every org route; stop is a normal JSON route under the org group.
+  the same session, CSRF and `RequireOrg` as every org route; stop and steer are normal JSON routes under the org group (steer keeps `LimitRequestDuration`: it is a short call, so it
+  needs no body-read deadline of its own).
 
 ## Dependencies
-- Uses: `chat/service` (`ChatService`), `chat/dto`, `chat/uistream`, `auth/middleware` (user from ctx), `platform/httpx`
+- Uses: `chat/service` (`ChatService`, `SteerService`), `chat/dto`, `chat/uistream`, `auth/middleware` (user from ctx), `platform/httpx`
   (`DecodeJSON`, `NewEventStream`, `Respond`), `platform/requestid`.
-- Used by: `cmd/core` (`ControllerContainer.ChatController`).
+- Used by: `cmd/core` (`ControllerContainer.ChatController`, `.SteerController`).
 
 ## Run & test
 ```bash

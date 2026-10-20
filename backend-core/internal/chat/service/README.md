@@ -18,8 +18,10 @@ an HTTP handler. It does not claim runs, heartbeat, write the terminal event or 
 
 `ChatService` (`chat_service.go`, ports in `chat_deps.go`) is the API half: `Begin` validates, checks the model, begins the run, then publishes its job. For a new conversation, `BeginRun` creates the row in the same transaction as the message, run and outbox job; an existing conversation without an `agentId` is resolved before the model check. `Follow` relays the run's events and ends the relay truthfully; `Stop` asks a run to stop. It never runs a model.
 
+`SteerService` (`steer_service.go`) is the steer endpoint's service: it trims and checks the text (non-empty, at most `CORE_CHAT_STEER_MAX_RUNES` runes), proves the run is the caller's and `running` through the tenant-scoped `ActiveRun`, then queues the text on `control.Bus.Steer` (cap `CORE_CHAT_STEER_MAX_PENDING`, expiry `deadline_at + CORE_CHAT_FINISH_TIMEOUT`). Every outcome logs `chat steer requested` with `request_id`, `run_id`, `error_code` and `duration_ms` (never the text).
+
 ## Dependencies
-- Uses (declared in `deps.go`): `RunStore` (`LoadHistory`, `RecordStep`, `FinishRun` of `ChatStore`), `AgentReader`,
+- Uses (declared in `deps.go`, `steer_service.go`): `ActiveRunReader` and `SteerPusher` (the steer endpoint), `RunStore` (`LoadHistory`, `RecordStep`, `FinishRun` of `ChatStore`), `AgentReader`,
   `ModelResolver`, `ModelRegistry` (`genkitx`), `ToolCaller` (`ragx.Caller.CallTool`), `CallLogger` (`calllog`).
   `chat/worker` (`Executor`, `ExecuteInput`, `CauseCode`), `chat/uistream` (`MessageBuilder`), `chat/model`.
 - Used by: `cmd/core` (`core worker` registers it as the `chat.runs` executor; `ServiceContainer.RunService`).
@@ -40,6 +42,13 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
 - **Stop** arrives through `ExecuteInput.Control`: the loop checks it before each model step and each tool batch, and a
   watcher cancels the executor's own context when a Stop is published, so a model stream or ragx call aborts at once.
   A stopped run saves the parts so far and ends `cancelled`; its terminal event is `Finish` (a Stop is not an error).
+- **Steer** arrives through the same `ExecuteInput.Control` subscription (R17, B2-10): before each model step the loop drains
+  only when the bus woke the run, and once more after a step that returned no tool requests (the last look, which always
+  drains and so also finds a text pushed before the worker subscribed). Each text becomes one user turn in the model's
+  input and one `data-steer` event, which is stored with the answer and read back as a user turn by later turns. A drain that
+  finds texts after an answer costs one more model step; the last look is skipped when no step is left
+  (`CORE_CHAT_MAX_STEPS`), so a complete answer is never failed for a late text. A failed drain is logged
+  (`chat steer drain failed`) and the run goes on; the worker logs `chat steer applied` (`run_id`, `count`) when it uses texts.
 - **A lost lease stops the run.** A fenced `RecordStep` or `FinishRun` that returns `ErrRunLeaseLost`, or a handler
   heartbeat that cancelled the context with that cause, makes `Execute` return it and write nothing more.
 - **Request id.** The ctx carries the run's request id: `llm.call` and `tool.call` logs and the ragx `X-Request-Id`
@@ -61,6 +70,7 @@ R8 at start: an Agent whose KB is gone (`KBMissing`) emits the `data-status` "KB
 - **Follow ends truthfully**: after the worker's own terminal event nothing more is sent (`RelayEnd` is never called then, so a relayed `error` is not turned into `finish`); without one, the run row decides (`RelayEnd`: reload, the row's own code, or `RUN_INTERRUPTED` past the finish window).
 - **Disconnect = Stop** (W6): when the request context ends, or a write fails, before a terminal event, the relay rereads the row on a detached context and publishes Stop only if it is still `running`. The AI SDK's `stop()` only aborts the fetch, so this is how the browser's Stop button works until the UI also calls the stop endpoint (2c-3).
 - **Stop** is idempotent and tenant + user scoped: a finished run changes nothing; a run the caller cannot see is `NOT_FOUND`.
+- **Steer** has no `NOT_FOUND`: `ActiveRun` answers `RUN_NOT_ACTIVE` for a missing, foreign or finished run alike, so nothing tells a caller which of them it hit (Q8). Tenant never reaches the bus; the lookup is what isolates orgs (rule 11).
 
 ## Common failures
 - `ErrToolSchemaMissing` at startup → `task gen:ragx-client` lost `embedded-spec: true` → restore it in

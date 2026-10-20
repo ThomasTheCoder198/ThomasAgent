@@ -35,8 +35,12 @@ const (
 	logRunCloseError = "chat run close after save failure failed"
 	logStepError     = "chat run step record failed"
 	logStopCheck     = "chat run stop check failed"
-	fieldStatus      = "status"
-	fieldSteps       = "steps"
+	// logSteerDrainFailed is a warning only: steer is best effort and never fails a run.
+	logSteerDrainFailed = "chat steer drain failed"
+	logSteerApplied     = "chat steer applied"
+	fieldStatus         = "status"
+	fieldSteps          = "steps"
+	fieldCount          = "count"
 
 	// errorCodeCancelled is the error_code of a step or tool part that a Stop or an interruption cut short.
 	errorCodeCancelled = "CANCELLED"
@@ -396,7 +400,8 @@ func (r *run) currentStep() int {
 }
 
 // loop is R4: one model step, then the step's tools in parallel, until the model answers without tools. The stop key
-// is checked before each model step and each tool batch (PW-2b4).
+// is checked before each model step and each tool batch (PW-2b4). Steer texts join the input before a step (when the
+// bus woke the run) and once more after an answer (B2-10).
 func (r *run) loop(messages []*ai.Message) error {
 	for step := 0; ; step++ {
 		if step >= r.svc.deps.Config.MaxSteps {
@@ -405,6 +410,7 @@ func (r *run) loop(messages []*ai.Message) error {
 		if r.stopRequested() {
 			return errors.ErrRunStopped
 		}
+		messages, _ = r.applySteer(messages, false)
 		result, err := r.modelStep(messages, r.toolRefs())
 		if err != nil {
 			return err
@@ -415,7 +421,11 @@ func (r *run) loop(messages []*ai.Message) error {
 		messages = append(messages, result.response.Message)
 		requests := result.response.ToolRequests()
 		if len(requests) == 0 {
-			return nil
+			var steered bool
+			if messages, steered = r.lastLook(step, messages); !steered {
+				return nil
+			}
+			continue
 		}
 		if r.stopRequested() {
 			return errors.ErrRunStopped
@@ -425,6 +435,46 @@ func (r *run) loop(messages []*ai.Message) error {
 		}
 		messages = append(messages, ai.NewMessage(ai.RoleTool, nil, r.runTools(requests)...))
 	}
+}
+
+// lastLook is B2-10: after an answer the run drains steer once more, and a text found there gets one more step. It is
+// skipped when no step is left, so a complete answer is never failed (RUN_STEP_LIMIT) for a text the run could not
+// use; that text expires with the run.
+func (r *run) lastLook(step int, messages []*ai.Message) ([]*ai.Message, bool) {
+	if step+1 >= r.svc.deps.Config.MaxSteps {
+		return messages, false
+	}
+	return r.applySteer(messages, true)
+}
+
+// applySteer adds the waiting steer texts to the model input, one user turn each, and tells the stream (R17). Between
+// steps it drains only when woken; the last look (final) always drains, which also finds a text whose wake nobody
+// heard. Steer is best effort: a failed drain is logged and the run goes on.
+func (r *run) applySteer(messages []*ai.Message, final bool) ([]*ai.Message, bool) {
+	if r.in.Control == nil {
+		return messages, false
+	}
+	if !final {
+		select {
+		case <-r.in.Control.Steered():
+		default:
+			return messages, false
+		}
+	}
+	texts, err := r.in.Control.DrainSteer(r.ctx)
+	if err != nil {
+		r.svc.deps.Log.WarnContext(r.ctx, logSteerDrainFailed, logging.FieldRunID, r.in.Run.ID, logging.FieldErrorCode, codeOf(err))
+		return messages, false
+	}
+	if len(texts) == 0 {
+		return messages, false
+	}
+	for _, text := range texts {
+		messages = append(messages, ai.NewUserTextMessage(text))
+		r.emit(model.Steer{Text: text})
+	}
+	r.svc.deps.Log.InfoContext(r.ctx, logSteerApplied, logging.FieldRunID, r.in.Run.ID, fieldCount, len(texts))
+	return messages, true
 }
 
 func (r *run) toolRefs() []ai.ToolRef {

@@ -2155,6 +2155,92 @@
           "protocolProfileBehavior": {
             "disableBodyPruning": true
           }
+        },
+        {
+          "name": "Send a steer instruction to a running run (any replica)",
+          "request": {
+            "name": "Send a steer instruction to a running run (any replica)",
+            "description": {
+              "content": "Queues the text for the run, which reads it between its steps and once more after an answer, adds it to the model's input as a user turn and shows it as a `data-steer` part (stored with the answer). 202 means queued, not yet read. A run that is missing, another org's, another user's or finished is 409 RUN_NOT_ACTIVE, the same answer for all of them, so a caller learns nothing about runs it cannot see. At most CORE_CHAT_STEER_MAX_PENDING texts wait per run (429 STEER_QUEUE_FULL; the queue empties at each step boundary). A malformed run id is 404. The text is trimmed; empty or longer than CORE_CHAT_STEER_MAX_RUNES is 400.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "runs",
+                ":runId",
+                "steer"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "00000000-0000-4000-8000-000000000000",
+                  "key": "runId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Chỉ cần bảng giá\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(409));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
         }
       ]
     },

@@ -652,6 +652,43 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/runs/{runId}/steer:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: runId, in: path, required: true, schema: { type: string, format: uuid }, example: "00000000-0000-4000-8000-000000000000" }
+    post:
+      tags: [Chat]
+      operationId: steerRun
+      summary: Send a steer instruction to a running run (any replica)
+      description: >-
+        Queues the text for the run, which reads it between its steps and once more after an answer, adds it to the
+        model's input as a user turn and shows it as a `data-steer` part (stored with the answer). 202 means queued,
+        not yet read. A run that is missing, another org's, another user's or finished is 409 RUN_NOT_ACTIVE, the same
+        answer for all of them, so a caller learns nothing about runs it cannot see. At most
+        CORE_CHAT_STEER_MAX_PENDING texts wait per run (429 STEER_QUEUE_FULL; the queue empties at each step
+        boundary). A malformed run id is 404. The text is trimmed; empty or longer than CORE_CHAT_STEER_MAX_RUNES is 400.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SteerRequest" }
+            example: { text: "Chỉ cần bảng giá" }
+      responses:
+        "202":
+          description: Queued.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { $ref: "#/components/schemas/SteerAccepted" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "429": { $ref: "#/components/responses/Error" }
   /api/v1/orgs/{orgId}/conversations:
     parameters:
       - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
@@ -1169,6 +1206,17 @@ components:
       properties:
         runId: { type: string, format: uuid }
         status: { type: string, enum: [running, completed, failed, cancelled], description: The run row's status once the call returns }
+    SteerRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: { type: string, minLength: 1, maxLength: 2000, description: "Trimmed by core; at most CORE_CHAT_STEER_MAX_RUNES runes." }
+    SteerAccepted:
+      type: object
+      required: [queued]
+      properties:
+        queued: { type: boolean, description: The text is queued for the run; it is read at the run's next step boundary }
     CitationLocator:
       type: object
       description: providerMetadata.thomas of a source-document stream part. Locators are ragx's Locator objects passed through as they came.

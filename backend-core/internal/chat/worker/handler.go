@@ -65,7 +65,7 @@ type Store interface {
 	FailRun(ctx context.Context, runID uuid.UUID, code string, onlyIfExpired bool) (bool, error)
 }
 
-// Control subscribes a worker to a run's stop channel.
+// Control subscribes a worker to a run's control channel: Stop and Steer.
 type Control interface {
 	Subscribe(ctx context.Context, runID uuid.UUID) (control.Subscription, error)
 }

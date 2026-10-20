@@ -1,13 +1,14 @@
 # Chat dto
 
 ## Purpose
-The JSON shapes of the chat HTTP endpoints: `ChatRequest` (`contracts/openapi/core.v1.yaml`) and `RunStopAccepted`. It
+The JSON shapes of the chat HTTP endpoints: `ChatRequest`, `RunStopAccepted`, `SteerRequest` and `SteerAccepted` (`contracts/openapi/core.v1.yaml`). It
 validates the shape of the browser's body and turns it into `model.ChatRequest`; it holds no business rule.
 
 ## Entry points
 - `ChatRequest.ToModel(userID, lang)` — called by the chat controller; keeps only the text of a user message and stores it as
   plain text parts, so client JSON never reaches the database verbatim.
 - `RunStopAccepted` — the `data` of the stop response.
+- `SteerRequest{text}` / `SteerAccepted{queued}` (`steer.go`) — the steer body and the `data` of its 202; the text's rules (trim, non-empty, rune limit) live in `SteerService`.
 
 ## Dependencies
 - Uses: `chat/model`, `internal/errors`.

@@ -17,7 +17,8 @@ import (
 //
 // The ctx ends when the run deadline passes, the heartbeat fails, or the stream cap is exceeded; context.Cause tells
 // which, and CauseCode gives the catalog code to finish a failed run with. A user Stop does not cancel the ctx: it
-// arrives through ExecuteInput.Control, to be checked between steps and before each tool batch.
+// arrives through ExecuteInput.Control, to be checked between steps and before each tool batch; steer texts arrive
+// through the same subscription (Steered, DrainSteer).
 type Executor interface {
 	Execute(ctx context.Context, in ExecuteInput) (model.Event, error)
 }

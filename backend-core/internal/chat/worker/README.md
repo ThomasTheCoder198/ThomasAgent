@@ -17,7 +17,7 @@ is ended, not re-executed.
 - `Executor`, `ExecuteInput`, `CauseCode` (`executor.go`): the contract the run loop (`chat/service.RunService`) implements.
 
 ## Dependencies
-- Uses: `chat/control` (stop subscription), `chat/runstream` (event codec, writer), `chat/model`,
+- Uses: `chat/control` (stop and steer subscription), `chat/runstream` (event codec, writer), `chat/model`,
   `conversation/model`, `auth/middleware` (user in ctx), `platform/jobs` (`Message`), `platform/config`, OpenTelemetry
   propagation.
 - Used by: `cmd/core` (`core worker` registers it on the `chat.runs` consumer).

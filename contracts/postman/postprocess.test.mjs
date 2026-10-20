@@ -270,7 +270,7 @@ test("orders the Conversations folder after Agents and declares conversationId",
   assert.ok(output.variable.some((v) => v.key === "conversationId" && v.value === ""));
 });
 
-test("puts the Chat folder after Conversations and checks its two requests without starting a run", () => {
+test("puts the Chat folder after Conversations and checks its three requests without starting a run", () => {
   const request = (name, method, path, body) => ({
     name,
     request: { method, url: { host: ["{{baseUrl}}"], path }, body: body && { mode: "raw", raw: JSON.stringify(body) } },
@@ -285,6 +285,7 @@ test("puts the Chat folder after Conversations and checks its two requests witho
       item: [
         request("chat", "POST", ["api", "v1", "orgs", ":orgId", "chat"], { id: "c", trigger: "submit-message" }),
         request("stop", "POST", ["api", "v1", "orgs", ":orgId", "runs", ":runId", "stop"]),
+        request("steer", "POST", ["api", "v1", "orgs", ":orgId", "runs", ":runId", "steer"], { text: "x" }),
       ],
     },
   );
@@ -292,10 +293,11 @@ test("puts the Chat folder after Conversations and checks its two requests witho
   const names = output.item.map((folder) => folder.name);
   assert.equal(names.indexOf("Chat"), names.indexOf("Conversations") + 1);
   assert.ok(names.indexOf("Chat") < names.indexOf("Apps"));
-  const [chat, stop] = output.item.find((folder) => folder.name === "Chat").item;
+  const [chat, stop, steer] = output.item.find((folder) => folder.name === "Chat").item;
   assert.equal(JSON.parse(chat.request.body.raw).trigger, "unsupported", "an unsupported trigger never starts a run");
   assert.match(script(chat), /expected status.*400/);
   assert.match(script(stop), /expected status.*404/);
+  assert.match(script(steer), /expected status.*409/, "no run has the example run id, so a steer never queues");
 });
 
 test("runs the platform role clear in Lifecycle after the in-use guards and accepts its 204", () => {

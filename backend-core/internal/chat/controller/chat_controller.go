@@ -1,4 +1,4 @@
-// Package controller serves the chat stream and the stop endpoint (the steer endpoint joins it in 2b-6).
+// Package controller serves the chat stream, the stop endpoint and the steer endpoint (steer_controller.go).
 package controller
 
 import (

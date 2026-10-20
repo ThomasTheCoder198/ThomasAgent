@@ -35,6 +35,7 @@ import (
 const (
 	chatPathFormat    = "/api/v1/orgs/%s/chat"
 	stopPathFormat    = "/api/v1/orgs/%s/runs/%s/stop"
+	steerPathFormat   = "/api/v1/orgs/%s/runs/%s/steer"
 	chatTestKey       = "sk-chat-http-key"
 	chatQuestion      = "Chính sách hoàn tiền bí mật là gì?"
 	chatEvidenceText  = "Hoàn tiền trong 7 ngày."
@@ -44,6 +45,9 @@ const (
 	chatStatusCheck   = 200 * time.Millisecond
 	chatEventuallyFor = 15 * time.Second
 	chatEventuallyGap = 50 * time.Millisecond
+	// The steer queue cap and text limit the fixture's config carries (the production defaults).
+	chatSteerMaxPending = 5
+	chatSteerMaxRunes   = 2000
 )
 
 // chatHTTPFixture is the whole chat path of one process pair: the real chat route (ChatService, relay, stop bus) over
@@ -85,6 +89,7 @@ func newChatHTTPFixture(t *testing.T, options chatHTTPOptions) *chatHTTPFixture 
 	f := &chatHTTPFixture{llm: genkitxtest.NewOpenAIServer(t), ragx: newFakeRagx(t)}
 	f.workerFixture = newWorkerFixture(t, func(cfg *config.ChatConfig) {
 		cfg.MessageMaxRunes, cfg.RelayStatusCheck = 8000, chatStatusCheck
+		cfg.SteerMaxPending, cfg.SteerMaxRunes = chatSteerMaxPending, chatSteerMaxRunes
 		if options.mutate != nil {
 			options.mutate(cfg)
 		}
@@ -118,6 +123,8 @@ func newChatHTTPFixture(t *testing.T, options chatHTTPOptions) *chatHTTPFixture 
 	}, testMaxBodyBytes)
 	router.POST("/api/v1/orgs/:orgId/chat", controller.HandleChat)
 	router.POST("/api/v1/orgs/:orgId/runs/:runId/stop", controller.HandleStopRun)
+	steer := chatservice.NewSteerService(f.store, f.bus, f.cfg, logger(t, f.logs))
+	router.POST("/api/v1/orgs/:orgId/runs/:runId/steer", chatcontroller.NewSteerController(steer, testMaxBodyBytes).HandleSteer)
 	f.server = httptest.NewServer(router)
 	t.Cleanup(f.server.Close)
 	return f
@@ -183,6 +190,14 @@ func (f *chatHTTPFixture) chat(ctx context.Context, t *testing.T, body string, h
 func (f *chatHTTPFixture) stop(t *testing.T, runID string, headers ...string) *http.Response {
 	t.Helper()
 	return f.post(context.Background(), t, fmt.Sprintf(stopPathFormat, testOrgID, runID), "", headers...)
+}
+
+// steer posts one steer text for runID to the org's steer route; headers are optional name, value pairs.
+func (f *chatHTTPFixture) steer(t *testing.T, runID, text string, headers ...string) *http.Response {
+	t.Helper()
+	body, err := json.Marshal(map[string]string{"text": text})
+	require.NoError(t, err)
+	return f.post(context.Background(), t, fmt.Sprintf(steerPathFormat, testOrgID, runID), string(body), headers...)
 }
 
 // sseNext returns the next data payload, skipping heartbeats; "" at the end of the stream.

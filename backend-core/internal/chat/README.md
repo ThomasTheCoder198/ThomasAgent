@@ -13,12 +13,12 @@ everything that moves its events to the browser. It does not own conversations, 
 | `service/` | `RunService`: the run loop, the `worker.Executor` of `core worker` | worker |
 | `worker/` | `Handler`: claims a run under a lease, runs the executor, writes the terminal event | worker |
 | `runstream/` | per-run Redis Stream: `Writer` (worker), `Reader.Follow` and `RelayEnd` (API) | both |
-| `control/` | `Bus`: Stop (and later Steer) from the API to the worker | both |
+| `control/` | `Bus`: Stop and Steer from the API to the worker, one subscription per run | both |
 | `uistream/` | AI SDK UI Message Stream v1 encoder and the stored-message builder | API relay, worker |
-| `controller/` | `POST …/chat` (SSE) and `POST …/runs/{runId}/stop` | API |
-| `dto/` | `ChatRequest` and `RunStopAccepted` JSON shapes | API |
+| `controller/` | `POST …/chat` (SSE), `POST …/runs/{runId}/stop` and `POST …/runs/{runId}/steer` | API |
+| `dto/` | `ChatRequest`, `RunStopAccepted`, `SteerRequest` and `SteerAccepted` JSON shapes | API |
 
-`service/` also holds `ChatService`, the API side of a run (begin, relay, stop). The steer folder arrives with Steer (2b-6).
+`service/` also holds `ChatService`, the API side of a run (begin, relay, stop), and `SteerService` (the steer endpoint). There is no separate steer package: Steer rides `control/` (ruling PW-2b6).
 
 ## Dependencies
 - Uses: `internal/conversation` (`ChatStore`), `internal/agent`, `internal/llmprovider`, `internal/platform/*`.

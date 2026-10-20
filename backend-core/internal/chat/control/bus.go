@@ -25,7 +25,7 @@ func channelKey(runID uuid.UUID) string { return channelKeyPrefix + runID.String
 
 // Bus carries Stop from the API to the worker that runs a run, on any replica (amendment W6). The key survives a
 // message nobody was listening for; the publish wakes a listener at once. Keys are per run id, so a stop never
-// reaches a later run. 2b-6 adds Steer on the same subscription.
+// reaches a later run. Steer rides the same channel and subscription (steer.go).
 type Bus struct{ redis *redis.Client }
 
 func NewBus(client *redis.Client) *Bus { return &Bus{redis: client} }
@@ -57,24 +57,30 @@ type Subscription interface {
 	Stopped() <-chan struct{}
 	// Check reads the stop key; the executor calls it between steps and before each tool batch.
 	Check(ctx context.Context) (bool, error)
+	// Steered carries one token while steer texts wait (a push, or a list that was not empty at Subscribe); however many
+	// texts wait, one token covers them. A receive consumes it.
+	Steered() <-chan struct{}
+	// DrainSteer takes every waiting text, oldest first. Two drains never return the same text.
+	DrainSteer(ctx context.Context) ([]string, error)
 	Close() error
 }
 
 // Subscribe listens to the run's control channel first, waits for Redis to confirm the subscription, and only then
-// checks the stop key: a stop published before the subscription is found by the key, one published after by the
-// channel, and none can fall between them.
+// checks the stop key and the steer list: a stop or steer made before the subscription is found by its key, one made
+// after by the channel, and none can fall between them.
 func (b *Bus) Subscribe(ctx context.Context, runID uuid.UUID) (Subscription, error) {
 	pubsub := b.redis.Subscribe(ctx, channelKey(runID))
 	if _, err := pubsub.Receive(ctx); err != nil {
 		_ = pubsub.Close()
 		return nil, fmt.Errorf("%w: %w", errors.ErrRunControlInvalid, err)
 	}
-	sub := &subscription{bus: b, runID: runID, pubsub: pubsub, stopped: make(chan struct{}), done: make(chan struct{})}
+	sub := &subscription{bus: b, runID: runID, pubsub: pubsub, stopped: make(chan struct{}), steered: make(chan struct{}, 1), done: make(chan struct{})}
 	go sub.listen()
 	if _, err := sub.Check(ctx); err != nil {
 		_ = sub.Close()
 		return nil, err
 	}
+	sub.wakeIfSteerWaiting(ctx)
 	return sub, nil
 }
 
@@ -83,6 +89,7 @@ type subscription struct {
 	runID     uuid.UUID
 	pubsub    *redis.PubSub
 	stopped   chan struct{}
+	steered   chan struct{}
 	fireOnce  sync.Once
 	closeOnce sync.Once
 	done      chan struct{}
@@ -100,8 +107,11 @@ func (s *subscription) listen() {
 			if !ok {
 				return
 			}
-			if message.Payload == stopMessage {
+			switch message.Payload {
+			case stopMessage:
 				s.fire()
+			case steerMessage:
+				s.wake()
 			}
 		case <-s.done:
 			return

@@ -130,6 +130,7 @@ type ServiceContainer struct {
 	ChatStore         convservice.ChatStore
 	RunService        chatservice.RunService
 	ChatService       chatservice.ChatService
+	SteerService      chatservice.SteerService
 	AuthService       authservice.AuthService
 	ProviderService   llmservice.ProviderService
 	LLMModelService   llmservice.LLMModelService
@@ -217,6 +218,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		ChatStore:         chatStore,
 		RunService:        runService,
 		ChatService:       chatService,
+		SteerService:      chatservice.NewSteerService(chatStore, control.NewBus(redisClient), rt.cfg.Chat, rt.log),
 		AuthService:       authService,
 		ProviderService:   providerService,
 		LLMModelService:   llmservice.NewLLMModelService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
@@ -234,6 +236,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 type ControllerContainer struct {
 	AgentController        *agentcontroller.AgentController
 	ChatController         *chatcontroller.ChatController
+	SteerController        *chatcontroller.SteerController
 	ConversationController *convcontroller.ConversationController
 	AuthController         *authcontroller.AuthController
 	ProviderController     *llmcontroller.ProviderController
@@ -255,6 +258,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, redisC
 	return ControllerContainer{
 		AgentController:        agentcontroller.NewAgentController(services.AgentService, maxBodyBytes),
 		ChatController:         chatcontroller.NewChatController(services.ChatService, rt.cfg.HTTP, maxBodyBytes),
+		SteerController:        chatcontroller.NewSteerController(services.SteerService, maxBodyBytes),
 		ConversationController: convcontroller.NewConversationController(services.ConversationService, rt.cfg.Conversation, maxBodyBytes),
 		AuthController: authcontroller.NewAuthController(authcontroller.AuthControllerParams{
 			AuthService:        services.AuthService,

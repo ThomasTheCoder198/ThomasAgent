@@ -442,6 +442,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/runs/{runId}/steer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example 00000000-0000-4000-8000-000000000000 */
+                runId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a steer instruction to a running run (any replica)
+         * @description Queues the text for the run, which reads it between its steps and once more after an answer, adds it to the model's input as a user turn and shows it as a `data-steer` part (stored with the answer). 202 means queued, not yet read. A run that is missing, another org's, another user's or finished is 409 RUN_NOT_ACTIVE, the same answer for all of them, so a caller learns nothing about runs it cannot see. At most CORE_CHAT_STEER_MAX_PENDING texts wait per run (429 STEER_QUEUE_FULL; the queue empties at each step boundary). A malformed run id is 404. The text is trimmed; empty or longer than CORE_CHAT_STEER_MAX_RUNES is 400.
+         */
+        post: operations["steerRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/conversations": {
         parameters: {
             query?: never;
@@ -684,6 +709,14 @@ export interface components {
              * @enum {string}
              */
             status: "running" | "completed" | "failed" | "cancelled";
+        };
+        SteerRequest: {
+            /** @description Trimmed by core; at most CORE_CHAT_STEER_MAX_RUNES runes. */
+            text: string;
+        };
+        SteerAccepted: {
+            /** @description The text is queued for the run; it is read at the run's next step boundary */
+            queued: boolean;
         };
         /** @description providerMetadata.thomas of a source-document stream part. Locators are ragx's Locator objects passed through as they came. */
         CitationLocator: {
@@ -1969,6 +2002,49 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Error"];
+        };
+    };
+    steerRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example 00000000-0000-4000-8000-000000000000 */
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "text": "Chỉ cần bảng giá"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SteerRequest"];
+            };
+        };
+        responses: {
+            /** @description Queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["SteerAccepted"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+            429: components["responses"]["Error"];
         };
     };
     listConversations: {

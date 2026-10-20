@@ -150,6 +150,49 @@ func (p *deadlineProbe) Stop(ctx context.Context, _ uuid.UUID) (convmodel.RunSta
 	return convmodel.RunStatusCancelled, nil
 }
 
+// steerProbe records the request context a steer reached the service with.
+type steerProbe struct {
+	hadDeadline bool
+	calls       int
+}
+
+func (p *steerProbe) Steer(ctx context.Context, _ uuid.UUID, _ string) error {
+	p.calls++
+	_, p.hadDeadline = ctx.Deadline()
+	return nil
+}
+
+// Steer is a short JSON call: it keeps CORE_HTTP_REQUEST_TIMEOUT, and the session, CSRF and org checks run before it.
+func TestRoutes_SteerKeepsTheRequestDurationLimitBehindSessionCSRFAndOrg(t *testing.T) {
+	probe := &steerProbe{}
+	controllers := testControllers()
+	controllers.SteerController = chatcontroller.NewSteerController(probe, 1<<20)
+	r := httpx.NewRouter(nil)
+	registerRoutes(r, controllers, middlewares{authService: sessionStub{}, organizations: readyOrgs{}, requestTimeout: 50 * time.Millisecond})
+	path := "/api/v1/orgs/" + routesTestOrg + "/runs/7a6dc18f-0000-4000-8000-000000000007/steer"
+	send := func(configure func(*http.Request)) int {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"text":"x"}`))
+		configure(req)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	require.Equal(t, http.StatusUnauthorized, send(func(*http.Request) {}), "no session")
+	require.Equal(t, http.StatusForbidden, send(func(req *http.Request) {
+		req.AddCookie(&http.Cookie{Name: "thomas_session", Value: "s"})
+	}), "no CSRF token")
+	require.Zero(t, probe.calls, "neither reached the service")
+
+	require.Equal(t, http.StatusAccepted, send(func(req *http.Request) {
+		req.AddCookie(&http.Cookie{Name: "thomas_session", Value: "s"})
+		req.Header.Set("X-CSRF-Token", testCSRFToken)
+		req.Header.Set("Content-Type", "application/json")
+	}))
+	require.Equal(t, 1, probe.calls)
+	require.True(t, probe.hadDeadline, "POST /runs/{runId}/steer is a short JSON call and keeps the deadline")
+}
+
 const (
 	testCSRFToken = "csrf-token"
 	routesTestOrg = "org-routes"

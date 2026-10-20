@@ -47,8 +47,10 @@ type RunDeps struct {
 	Calls       CallLogger
 	Config      config.ChatConfig
 	ToolTimeout time.Duration
-	Log         *slog.Logger
-	Now         func() time.Time
+	// DecisionTimeout bounds one decision call (CORE_LLM_DECISION_TIMEOUT); a slower decider counts as a failed one.
+	DecisionTimeout time.Duration
+	Log             *slog.Logger
+	Now             func() time.Time
 }
 
 type RunServiceImpl struct {

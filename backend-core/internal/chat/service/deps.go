@@ -34,6 +34,7 @@ type ModelResolver interface {
 
 type ModelRegistry interface {
 	Chat(ctx context.Context, m llmmodel.ResolvedModel) (genkitx.ChatModel, error)
+	Decision(ctx context.Context, m llmmodel.ResolvedModel) (genkitx.DecisionModel, error)
 }
 
 type ToolCaller interface {

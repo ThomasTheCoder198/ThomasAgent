@@ -155,7 +155,7 @@ func newModelServices(pool *pgxpool.Pool, cipher *vault.Cipher, clients ClientCo
 func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentservice.AgentService, resolve llmservice.ResolveService, clients ClientContainer) (chatservice.RunService, error) {
 	return chatservice.NewRunService(chatservice.RunDeps{
 		Store: store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, Calls: clients.CallLog,
-		Config: rt.cfg.Chat, ToolTimeout: rt.cfg.Ragx.ToolTimeout, Log: rt.log,
+		Config: rt.cfg.Chat, ToolTimeout: rt.cfg.Ragx.ToolTimeout, DecisionTimeout: rt.cfg.LLM.DecisionTimeout, Log: rt.log,
 	})
 }
 

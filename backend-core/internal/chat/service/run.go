@@ -62,9 +62,11 @@ type run struct {
 	agent    agentmodel.Agent
 	resolved llmmodel.ResolvedModel
 	chat     genkitx.ChatModel
-	history  convmodel.History
-	builder  *uistream.MessageBuilder
-	sources  *sourceRegistry
+	// role is the role of the model that answers, for llm.call: chat.default, or chat.fast on the fast path.
+	role    llmmodel.Role
+	history convmodel.History
+	builder *uistream.MessageBuilder
+	sources *sourceRegistry
 
 	mu        sync.Mutex
 	open      map[string]string // tool calls started and not finished: call id → tool
@@ -81,6 +83,14 @@ type run struct {
 	fastOnce     sync.Once
 	fast         *genkitx.ChatModel
 	fastResolved llmmodel.ResolvedModel
+
+	// noTools is the fast path (O3): the model offers no tools. fullPath is what upgradeToFullPath restores.
+	noTools  bool
+	fullPath fullPath
+
+	deciderOnce      sync.Once
+	decided          Decider
+	decisionResolved llmmodel.ResolvedModel
 }
 
 func (s *RunServiceImpl) newRun(parent context.Context, in worker.ExecuteInput) *run {
@@ -90,7 +100,7 @@ func (s *RunServiceImpl) newRun(parent context.Context, in worker.ExecuteInput) 
 		lang = errors.LangEN
 	}
 	return &run{
-		svc: s, in: in, parent: parent, ctx: ctx, cancel: cancel, lang: lang,
+		svc: s, in: in, parent: parent, ctx: ctx, cancel: cancel, lang: lang, role: llmmodel.RoleChatDefault,
 		builder: uistream.NewMessageBuilder(), sources: newSourceRegistry(), open: map[string]string{},
 		started: s.deps.Now(), usage: model.RunUsage{RunID: in.Run.ID.String()},
 	}
@@ -137,7 +147,7 @@ func (r *run) execute() (model.Event, error) {
 	r.emit(model.Start{MessageID: r.in.Run.AssistantMessageID, RunID: r.in.Run.ID})
 	err := r.prepare()
 	if err == nil {
-		err = r.loop(r.initialMessages())
+		err = r.answer(r.initialMessages())
 	}
 	return r.finish(err)
 }
@@ -293,7 +303,7 @@ func (r *run) save(status convmodel.RunStatus, failure error) error {
 	ctx, cancel := r.writeContext()
 	defer cancel()
 	r.mu.Lock()
-	row := r.in.Run
+	row := r.in.Run // Route is set on it by the router, under mu
 	row.Status = status
 	row.ModelRef = r.resolved.ModelRef
 	row.InputTokens, row.OutputTokens = r.usage.InputTokens, r.usage.OutputTokens
@@ -474,13 +484,14 @@ func (r *run) applySteer(messages []*ai.Message, final bool) ([]*ai.Message, boo
 		r.emit(model.Steer{Text: text})
 	}
 	r.svc.deps.Log.InfoContext(r.ctx, logSteerApplied, logging.FieldRunID, r.in.Run.ID, fieldCount, len(texts))
+	r.upgradeToFullPath(reasonSteer)
 	return messages, true
 }
 
 func (r *run) toolRefs() []ai.ToolRef {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.kbDropped || r.agent.KBMissing {
+	if r.kbDropped || r.agent.KBMissing || r.noTools {
 		return nil
 	}
 	return r.svc.tools.refs
@@ -504,10 +515,15 @@ func codeOf(err error) string {
 	return string(errors.CodeOf(err))
 }
 
-// contextWindow is R18: the chat model's window, or the configured default when the provider did not report one.
+// contextWindow is R18: the chat model's window, or the configured default when the provider did not report one. It
+// is chat.default's, also on the fast path, because the UI meter and O1 compaction measure that model's context.
 func (r *run) contextWindow() int {
-	if r.resolved.ContextWindow != nil && *r.resolved.ContextWindow > 0 {
-		return *r.resolved.ContextWindow
+	resolved := r.resolved
+	if r.noTools {
+		resolved = r.fullPath.resolved
+	}
+	if resolved.ContextWindow != nil && *resolved.ContextWindow > 0 {
+		return *resolved.ContextWindow
 	}
 	return r.svc.deps.Config.DefaultContextWindow
 }

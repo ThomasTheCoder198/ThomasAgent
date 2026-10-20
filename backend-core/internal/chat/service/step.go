@@ -49,7 +49,7 @@ func (r *run) modelStep(messages []*ai.Message, tools []ai.ToolRef) (stepResult,
 	stream.end()
 	usage := genkitx.UsageOf(response)
 	err := r.stepError(streamErr, response)
-	r.logLLM(llmmodel.RoleChatDefault, r.resolved, usage, llmTiming{started: started, firstChunk: stream.firstChunk, attempts: attempts.Count()}, finishReason(response), err)
+	r.logLLM(r.role, r.resolved, usage, llmTiming{started: started, firstChunk: stream.firstChunk, attempts: attempts.Count()}, finishReason(response), err)
 	r.addUsage(usage)
 	outcome := outcomeSuccess
 	if err != nil {
@@ -140,6 +140,10 @@ func (r *run) stepError(streamErr error, response *ai.ModelResponse) error {
 	}
 	err := genkitx.ToAppError(streamErr)
 	if err == nil && response == nil { // the stream ended without a final response: a broken provider
+		err = errors.ErrProviderUnavailable
+	}
+	if err == nil && r.noTools && len(response.ToolRequests()) > 0 {
+		// A provider must not turn a tool-free fast answer into another model step or a tool response.
 		err = errors.ErrProviderUnavailable
 	}
 	return err

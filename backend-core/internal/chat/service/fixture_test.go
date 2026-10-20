@@ -156,6 +156,7 @@ func (f fakeModels) Resolve(_ context.Context, role llmmodel.Role) (llmmodel.Res
 		if f.fast != nil { // spec §3.3 fallback, as ResolveService does it
 			fallback := *f.fast
 			fallback.Source = llmmodel.ResolvedSourceFallback
+			fallback.FallbackFrom = llmmodel.RoleDecision
 			return fallback, nil
 		}
 	}
@@ -482,5 +483,29 @@ func userRequest(text string) model.ChatRequest {
 		ConversationID: testConversationID, AgentID: &agentID, Trigger: model.TriggerSubmit, UserID: testUserID, Lang: errors.LangVI,
 		Message: model.UserMessage{ID: "u-" + uuid.NewString(), Text: text,
 			Parts: []byte(fmt.Sprintf(`[{"type":"text","text":%q}]`, text))},
+	}
+}
+
+// decisionModel resolves role decision to a System One fixture (R16: an OpenRouter model with capability decision).
+func decisionModel(server *genkitxtest.DecisionsServer) *llmmodel.ResolvedModel {
+	return &llmmodel.ResolvedModel{
+		ProviderID: uuid.New(), ProviderKind: llmmodel.KindOpenRouter, BaseURL: server.URL + "/api/v1",
+		APIKey: "sk-decision", KeyVersion: "v1", ModelRef: "typesafe/jev-1.14",
+		Capabilities: []llmmodel.Capability{llmmodel.CapabilityDecision},
+	}
+}
+
+// withRouter turns the pre-router on with chat.fast assigned; decisions nil leaves role decision to the chat.fast fallback.
+func withRouter(decisions *genkitxtest.DecisionsServer) func(*harness) {
+	return func(h *harness) {
+		h.deps.Config.RouterEnabled = true
+		h.deps.DecisionTimeout = 5 * time.Second
+		fast := fixtureModel(h.server, llmmodel.CapabilityChat)
+		models := h.deps.Models.(fakeModels)
+		models.fast = &fast
+		if decisions != nil {
+			models.decision = decisionModel(decisions)
+		}
+		h.deps.Models = models
 	}
 }

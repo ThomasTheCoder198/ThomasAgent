@@ -1,0 +1,170 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+
+	"github.com/firebase/genkit/go/ai"
+	"github.com/firebase/genkit/go/genkit"
+	systemonex "github.com/firebase/genkit/go/plugins/systemone/exp"
+
+	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
+)
+
+const (
+	RouteSmalltalk  = "smalltalk"
+	RouteKB         = "kb"
+	RouteTool       = "tool"
+	RouteOutOfScope = "out_of_scope"
+
+	pairQuestionPrefix     = "pair_"
+	pairInstructions       = "Does `pairs[%d].evidence` support `pairs[%d].claim`? Answer yes only when the evidence states the claim."
+	pairsStateKey          = "pairs"
+	chatCheckPrompt        = "For each numbered pair, answer whether the evidence supports the claim. Answer yes only when the evidence states the claim.\n\n"
+	chatCheckPairFormat    = "%d. Claim: %s\n   Evidence: %s\n"
+	supportedProbability   = 1.0
+	unsupportedProbability = 0.0
+	chatCheckMaxTokens     = 512
+)
+
+// Decider answers the two small questions the run asks a decision model: which route a message needs (the pre-router,
+// O3) and whether cited evidence supports a claim (the citation check, O4).
+type Decider interface {
+	Route(ctx context.Context, in RouteInput) (RouteDecision, error)
+	CheckCitations(ctx context.Context, pairs []CitationPair) ([]float64, error)
+}
+
+type RouteInput struct {
+	Question          string
+	AgentInstructions string
+	KBName            string
+}
+
+// RouteDecision is a verdict. Calibrated says whether Confidence is a probability the router may trust (R16).
+type RouteDecision struct {
+	Route      string
+	Confidence float64
+	Calibrated bool
+}
+
+type CitationPair struct {
+	SourceID, Claim, Evidence string
+}
+
+// routeOption is the pre-router's question; the criteria are what Jev reads.
+type routeOption string
+
+func (routeOption) Criteria() map[routeOption]string {
+	return map[routeOption]string{
+		RouteSmalltalk:  "Lời chào, cảm ơn, hỏi thăm, hoặc nói chuyện không cần tra tài liệu",
+		RouteKB:         "Cần thông tin trong tài liệu của tổ chức (chính sách, giá, quy trình, hợp đồng…)",
+		RouteTool:       "Yêu cầu thực hiện một hành động trên hệ thống khác",
+		RouteOutOfScope: "Câu hỏi ngoài phạm vi trợ lý của tổ chức này",
+	}
+}
+
+type routeAnswer struct {
+	Route systemonex.Choice[routeOption] `json:"route" jsonschema_description:"Tin nhắn mới nhất (question) cần đường xử lý nào?"`
+}
+
+type routeState struct {
+	Question          string `json:"question"`
+	AgentInstructions string `json:"agentInstructions"`
+	KnowledgeBase     string `json:"knowledgeBase"`
+}
+
+type pairState struct {
+	Claim    string `json:"claim"`
+	Evidence string `json:"evidence"`
+}
+
+// systemoneDecider asks Jev typed questions; its probabilities are calibrated (R16).
+type systemoneDecider struct {
+	model genkitx.DecisionModel
+}
+
+func (d systemoneDecider) Route(ctx context.Context, in RouteInput) (RouteDecision, error) {
+	state := ai.NewUserMessage(ai.NewDataPart(routeState{Question: in.Question, AgentInstructions: in.AgentInstructions, KnowledgeBase: in.KBName}))
+	out, _, err := genkit.GenerateData[routeAnswer](ctx, d.model.G, ai.WithModelName(d.model.Name), ai.WithMessages(state))
+	if err != nil {
+		return RouteDecision{}, genkitx.ToAppError(err)
+	}
+	return RouteDecision{Route: string(out.Route.Choice), Confidence: out.Route.Confidence, Calibrated: true}, nil
+}
+
+func (d systemoneDecider) CheckCitations(ctx context.Context, pairs []CitationPair) ([]float64, error) {
+	questions := make(map[string]systemonex.Question, len(pairs))
+	states := make([]pairState, len(pairs))
+	for i, pair := range pairs {
+		questions[pairQuestionPrefix+strconv.Itoa(i)] = systemonex.NoulQuestion{Instructions: fmt.Sprintf(pairInstructions, i, i)}
+		states[i] = pairState{Claim: pair.Claim, Evidence: pair.Evidence}
+	}
+	state := ai.NewUserMessage(ai.NewDataPart(map[string]any{pairsStateKey: states}))
+	answers, _, err := genkit.GenerateData[map[string]systemonex.Answer](ctx, d.model.G, ai.WithModelName(d.model.Name),
+		ai.WithOutputSchema(systemonex.Schema(questions)), ai.WithMessages(state))
+	if err != nil {
+		return nil, genkitx.ToAppError(err)
+	}
+	probabilities := make([]float64, len(pairs))
+	for i := range pairs {
+		probabilities[i] = (*answers)[pairQuestionPrefix+strconv.Itoa(i)].Probability
+	}
+	return probabilities, nil
+}
+
+// chatDecider is the fallback (spec §3.3): never routes, and checks citations with a structured yes/no.
+type chatDecider struct {
+	model genkitx.ChatModel
+}
+
+type chatVerdicts struct {
+	Verdicts []struct {
+		Index     int  `json:"index"`
+		Supported bool `json:"supported"`
+	} `json:"verdicts"`
+}
+
+func (chatDecider) Route(context.Context, RouteInput) (RouteDecision, error) {
+	return RouteDecision{Route: RouteKB}, nil // uncalibrated: the full path, without a model call
+}
+
+func (d chatDecider) CheckCitations(ctx context.Context, pairs []CitationPair) ([]float64, error) {
+	prompt := chatCheckPrompt
+	for i, pair := range pairs {
+		prompt += fmt.Sprintf(chatCheckPairFormat, i, pair.Claim, pair.Evidence)
+	}
+	opts := append(d.model.Options(chatCheckMaxTokens), ai.WithMessages(ai.NewUserTextMessage(prompt)))
+	out, _, err := genkit.GenerateData[chatVerdicts](ctx, d.model.G, opts...)
+	if err != nil {
+		return nil, genkitx.ToAppError(err)
+	}
+	probabilities := slices.Repeat([]float64{supportedProbability}, len(pairs)) // a missing verdict never flags
+	if out != nil {
+		for _, verdict := range out.Verdicts {
+			if verdict.Index >= 0 && verdict.Index < len(pairs) && !verdict.Supported {
+				probabilities[verdict.Index] = unsupportedProbability
+			}
+		}
+	}
+	return probabilities, nil
+}
+
+// pickDecider is R16: System One for an assigned OpenRouter decision model. A chat.fast fallback remains
+// uncalibrated even if its model advertises both chat and decision capabilities.
+func pickDecider(ctx context.Context, registry ModelRegistry, m llmmodel.ResolvedModel) (Decider, error) {
+	if m.FallbackFrom != llmmodel.RoleDecision && m.ProviderKind == llmmodel.KindOpenRouter && slices.Contains(m.Capabilities, llmmodel.CapabilityDecision) {
+		model, err := registry.Decision(ctx, m)
+		if err != nil {
+			return nil, err
+		}
+		return systemoneDecider{model: model}, nil
+	}
+	model, err := registry.Chat(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	return chatDecider{model: model}, nil
+}

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 )
 
 const (
@@ -22,6 +23,7 @@ type DecisionsServer struct {
 	answers  []map[string]any
 	requests []Request
 	status   int
+	hold     time.Duration
 }
 
 func NewDecisionsServer(t testing.TB, answers ...map[string]any) *DecisionsServer {
@@ -46,6 +48,13 @@ func (s *DecisionsServer) Fail(status int) {
 	s.status = status
 }
 
+// Hold makes every later request wait first (it gives up as soon as the client does), for timeout and Stop tests.
+func (s *DecisionsServer) Hold(d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hold = d
+}
+
 func (s *DecisionsServer) Requests() []Request {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -58,12 +67,19 @@ func (s *DecisionsServer) serve(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(raw, &body)
 	s.mu.Lock()
 	s.requests = append(s.requests, Request{Path: r.URL.Path, Header: r.Header.Clone(), Body: body})
-	status := s.status
+	status, hold := s.status, s.hold
 	var answers map[string]any
 	if status == 0 && len(s.answers) > 0 {
 		answers, s.answers = s.answers[0], s.answers[1:]
 	}
 	s.mu.Unlock()
+	if hold > 0 {
+		select {
+		case <-time.After(hold):
+		case <-r.Context().Done():
+			return
+		}
+	}
 	if status != 0 || answers == nil {
 		if status == 0 {
 			status = http.StatusInternalServerError

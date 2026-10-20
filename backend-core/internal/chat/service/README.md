@@ -14,7 +14,8 @@ an HTTP handler. It does not claim runs, heartbeat, write the terminal event or 
   endpoint (2b-5) makes before `BeginRun`, so a bad request or an unusable model is a plain JSON error (R5).
 - Files: `step.go` (one streamed model call), `tools.go` (the four ragx KB tools: parallel calls, scope scrubbing,
   `<tool_output>` wrapping), `sources.go` (run-wide source numbering and `source-document` events), `rewrite.go`
-  (the one corrective rewrite), `history.go` and `prompt.go` (model input).
+  (the one corrective rewrite), `history.go` and `prompt.go` (model input), `decider.go` (the two deciders) and `router.go`
+  (the pre-router and its fast path).
 
 `ChatService` (`chat_service.go`, ports in `chat_deps.go`) is the API half: `Begin` validates, checks the model, begins the run, then publishes its job. For a new conversation, `BeginRun` creates the row in the same transaction as the message, run and outbox job; an existing conversation without an `agentId` is resolved before the model check. `Follow` relays the run's events and ends the relay truthfully; `Stop` asks a run to stop. It never runs a model.
 
@@ -22,7 +23,7 @@ an HTTP handler. It does not claim runs, heartbeat, write the terminal event or 
 
 ## Dependencies
 - Uses (declared in `deps.go`, `steer_service.go`): `ActiveRunReader` and `SteerPusher` (the steer endpoint), `RunStore` (`LoadHistory`, `RecordStep`, `FinishRun` of `ChatStore`), `AgentReader`,
-  `ModelResolver`, `ModelRegistry` (`genkitx`), `ToolCaller` (`ragx.Caller.CallTool`), `CallLogger` (`calllog`).
+  `ModelResolver`, `ModelRegistry` (`genkitx`: `Chat` and `Decision`), `ToolCaller` (`ragx.Caller.CallTool`), `CallLogger` (`calllog`).
   `chat/worker` (`Executor`, `ExecuteInput`, `CauseCode`), `chat/uistream` (`MessageBuilder`), `chat/model`.
 - Used by: `cmd/core` (`core worker` registers it as the `chat.runs` executor; `ServiceContainer.RunService`).
 
@@ -49,6 +50,21 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
   finds texts after an answer costs one more model step; the last look is skipped when no step is left
   (`CORE_CHAT_MAX_STEPS`), so a complete answer is never failed for a late text. A failed drain is logged
   (`chat steer drain failed`) and the run goes on; the worker logs `chat steer applied` (`run_id`, `count`) when it uses texts.
+- **Deciders (R16)** (`decider.go`). `Decider` has two implementations, picked from the resolved `decision` model by
+  `pickDecider`. `systemoneDecider` is used for an `openrouter` model with capability `decision` (Jev over OpenRouter's
+  Decisions API): typed `Choice`/`Noul` questions, and its confidence is calibrated. `chatDecider` is used for any other
+  model, including the `chat.fast` fallback of an unassigned `decision` role even when that model also advertises `decision`: it never routes (`Route` answers `kb`,
+  uncalibrated, with no model call), and it checks citations with a structured yes/no (supported = probability 1). The
+  citation check (2b-8) runs on both.
+- **Pre-router (O3)** (`router.go`). Before the loop, `routeFast` asks the System One decider for a route (one
+  `router` run step, one `llm.call` with role `decision`, bounded by `CORE_LLM_DECISION_TIMEOUT`). A calibrated
+  `smalltalk` or `out_of_scope` verdict with confidence ≥ `CORE_CHAT_ROUTER_THRESHOLD` answers on `chat.fast` with no
+  tools and a prompt that does not ask for KB search (one model step); a provider response that invents a tool call fails the run without invoking a tool or starting another step. Every other outcome, including a failed or slow decision, takes the full loop. The kill switch is
+  `CORE_CHAT_ROUTER_ENABLED`. The verdict lands in `runs.route` (read by the Inspector in M4); it is kept even when the
+  full path is taken. The router skips itself when it is off, when no decider resolves, on the chat fallback and when a Stop
+  is already pending. The fast path keeps every loop check (Stop, lease, steer). The first steer applied in a fast-path run
+  upgrades it to the full path for the remaining steps (`chat route upgraded`, `reason=steer`): a steer can need the KB, and
+  the router is not asked again.
 - **A lost lease stops the run.** A fenced `RecordStep` or `FinishRun` that returns `ErrRunLeaseLost`, or a handler
   heartbeat that cancelled the context with that cause, makes `Execute` return it and write nothing more.
 - **Request id.** The ctx carries the run's request id: `llm.call` and `tool.call` logs and the ragx `X-Request-Id`
@@ -75,6 +91,9 @@ R8 at start: an Agent whose KB is gone (`KBMissing`) emits the `data-status` "KB
 ## Common failures
 - `ErrToolSchemaMissing` at startup → `task gen:ragx-client` lost `embedded-spec: true` → restore it in
   `internal/platform/ragx/oapi-codegen.yaml` and regenerate.
+- Every turn takes the full path → role `decision` is unassigned (the chat fallback never routes), the router is off
+  (`CORE_CHAT_ROUTER_ENABLED`), or the verdicts are below `CORE_CHAT_ROUTER_THRESHOLD`; the `router` run step and the
+  `llm.call` lines with role `decision` show which.
 - `RUN_STEP_LIMIT` → the model kept calling tools → raise `CORE_CHAT_MAX_STEPS` or look at the tool outputs.
 - A run ends `RUN_OUTPUT_TOO_LARGE` or `RUN_DEADLINE_EXCEEDED` with a partial answer saved → a stream cap or the run
   deadline cancelled the run context → `CORE_CHAT_RUN_STREAM_MAX_*`, `CORE_CHAT_RUN_DEADLINE`.

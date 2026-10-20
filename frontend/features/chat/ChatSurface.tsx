@@ -12,7 +12,6 @@ import type { ModelChoice } from "@/features/registry/types";
 import { cn } from "@/lib/cn";
 import type { Agent } from "@/lib/core/types";
 
-import { AgentPicker } from "./components/AgentPicker";
 import { AssistantMessage, PendingReply, UserMessage } from "./components/AssistantMessage";
 import { ChatHeader } from "./components/ChatHeader";
 import { HeroIntro, heroStep, heroStyle, HeroSources } from "./components/ChatHero";
@@ -108,9 +107,6 @@ type BodyProps = {
   session: Session;
   evidence: Evidence;
   lastView: RunView | undefined;
-  agents: Agent[];
-  agentId: string | undefined;
-  onAgentChange: (id: string) => void;
   scope: ChatScope | null;
   modelChoice: ModelChoice;
 };
@@ -118,19 +114,10 @@ type BodyProps = {
 /**
  * The hero (empty thread) or the thread, with the composer between them. The composer keeps one place in the
  * tree and only changes its layout, so its focus survives the first send.
- * Empty: from md the hero, picker, composer and source chips gather in the vertical middle; below md the hero and
- * picker take the top and the composer stays docked at the bottom so the keyboard never covers it.
+ * Empty: from md the hero, composer and source chips gather in the vertical middle; below md the hero
+ * takes the top and the composer stays docked at the bottom so the keyboard never covers it.
  */
-function ChatBody({
-  session,
-  evidence,
-  lastView,
-  agents,
-  agentId,
-  onAgentChange,
-  scope,
-  modelChoice,
-}: BodyProps) {
+function ChatBody({ session, evidence, lastView, scope, modelChoice }: BodyProps) {
   const threadRef = useStickToBottom<HTMLDivElement>(session.messages);
   const empty = session.messages.length === 0;
   return (
@@ -142,11 +129,6 @@ function ChatBody({
       ) : (
         <div ref={threadRef} className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]">
           <Thread session={session} evidence={evidence} />
-        </div>
-      )}
-      {empty && (
-        <div className={cn(CHAT_COLUMN, "order-1 pb-4 empty:hidden md:pb-6")}>
-          <AgentPicker agents={agents} agentId={agentId} onChange={onAgentChange} />
         </div>
       )}
       <div
@@ -207,6 +189,8 @@ export function ChatSurface({
         <ChatHeader
           title={title}
           agentName={liveScope?.agent.name}
+          // A conversation stays bound to its Agent once it has a message, so only the empty chat offers the choice.
+          choice={session.messages.length === 0 ? { agents, agentId, onChange: setAgentId } : undefined}
           runId={lastView?.runId}
           onInspect={lastView ? () => evidence.inspect() : undefined}
         />
@@ -217,9 +201,6 @@ export function ChatSurface({
             session={session}
             evidence={evidence}
             lastView={lastView}
-            agents={agents}
-            agentId={agentId}
-            onAgentChange={setAgentId}
             scope={liveScope}
             modelChoice={modelChoice}
           />

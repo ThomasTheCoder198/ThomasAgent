@@ -16,7 +16,7 @@ anything; core owns history.
 - `transport.ts` — `toChatBody` (pure: newest message only, `modelId` and `agentId` kept only when strings) and `createChatTransport`.
 - `server.ts` — `listRecents(orgId)`, `getConversation(orgId, id)` (another org's id answers not-found) and `getModelChoice(orgId)` (default model = the org's effective `chat.default`; never the first listed model).
 - `components/` — ChatHeader, ChatHero (`HeroIntro`, `HeroSources`), Composer, AssistantMessage (+ `PendingReply`, `UserMessage`), RunLine, StationMarker, StationContent, ApprovalSign, SummaryRow + MiniLine, Answer (+ `remark-citations.ts`), CitationRoundel, MessageFoot, SourceBadge.
-- `components/AgentPicker.tsx` — Select of the org's Agents (name + KB name, or "KB deleted"), shown only on an empty new chat with two or more Agents; the thread, a stored conversation and a single Agent never show it.
+- `components/AgentPicker.tsx` — the header's Agent chip as a menu (Radix DropdownMenu, `menuitemradio` rows: name, KB name or "KB deleted", check on the current one, link to `/agents`; opening moves focus to the current Agent, not Radix's first row); `ChatHeader` mounts it only on an empty new chat with two or more Agents. A conversation with messages, a stored one or a single Agent keeps a plain chip.
 - `components/AgentOrb.tsx` + `OrbNote.tsx` — the only places a Thinking Orb is mounted; `useCssColor.ts` resolves the theme token the orb needs as a hex.
 - `evidence/` — EvidencePanel (docked column from xl, right Sheet md–xl, bottom Sheet 85dvh on phones), DocumentPageView, SourceList, RunInspector.
 
@@ -44,6 +44,7 @@ npm run e2e -- e2e/chat.spec.ts
 - Tool line colour and name plate come from `toolMetadata` (`{ line, source, durationMs }`), reasoning timing from `providerMetadata.thomas.durationMs`, citation locators from `source-document.providerMetadata.thomas`. Never infer a line from a tool name.
 - The transport posts to `/api/v1/orgs/{orgId}/chat` and sends only the newest message (`ChatRequestBody`); the chosen model and, for a new conversation, the Agent (`agentId`, R12) ride in the request `body`.
 - `ChatHeader` shows the Agent's name (Bot icon); the Composer's KB pill reads "KB deleted" in destructive text when `scope.kb.missing`. The run still works without the KB (R8).
+- An empty stored conversation uses `shell.untitled` for the header title. The Agent picker's Manage agents row is at least 44px tall on phones.
 - When models exist but none is chosen (the org has no `chat.default`), the composer waits for an explicit pick.
 - `[n]` markers become roundels only when a source numbered `n` exists in the same message.
 - Tool colours come only from `components/lines.ts`; an approval card uses its own station's line colour and icon.

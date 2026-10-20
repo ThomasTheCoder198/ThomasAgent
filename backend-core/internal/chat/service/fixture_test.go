@@ -48,7 +48,7 @@ func testChatConfig() config.ChatConfig {
 		RouterThreshold: 0.85, CitationFlagBelow: 0.5, CitationMaxPairs: 16, ToolOutputMaxChars: 32000,
 		TitleMaxRunes: 60, MessageMaxRunes: 8000, SteerMaxPending: 5, SteerMaxRunes: 2000, DefaultContextWindow: 128000,
 		FinishTimeout: 5 * time.Second, MaxParallelTools: 4, MaxToolCallsPerStep: 8, MaxOutputTokens: 512,
-		TitleMaxOutputTokens: 32, SummaryMaxOutputTokens: 256,
+		TitleMaxOutputTokens: 32, SummaryMaxOutputTokens: 256, HousekeepingTimeout: 5 * time.Second,
 	}
 }
 
@@ -62,6 +62,11 @@ type memoryStore struct {
 	finishes  int
 	summary   string
 	peak      int64
+	// conv is the stored conversation a test seeds (seedConversation); summaryThrough and title are what SaveSummary and
+	// SetTitle wrote.
+	conv           convmodel.Conversation
+	summaryThrough int64
+	title          string
 	// finishErr, when set, fails FinishRun for the messages it returns an error for (save-failure tests). It gets
 	// the call's context so a test can block until the write times out.
 	finishErr func(ctx context.Context, assistant convmodel.Message) error
@@ -69,11 +74,48 @@ type memoryStore struct {
 	stepErr func(step convmodel.RunStep) error
 }
 
-func (s *memoryStore) LoadHistory(_ context.Context, conversationID uuid.UUID, _ int) (convmodel.History, error) {
+// LoadHistory mirrors M2a (A2-15): the latest turns×2 messages, then only those after the summary.
+func (s *memoryStore) LoadHistory(_ context.Context, conversationID uuid.UUID, turns int) (convmodel.History, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	conv := convmodel.Conversation{ID: conversationID, AgentID: testAgentID, UserID: testUserID, Summary: s.summary}
-	return convmodel.History{Conversation: conv, Messages: append([]convmodel.Message(nil), s.messages...), PeakInputTokens: s.peak}, nil
+	latest := s.messages[max(0, len(s.messages)-turns*2):] // a turn is a user message and its answer
+	var kept []convmodel.Message
+	for _, m := range latest {
+		if m.Seq > s.summaryThrough {
+			kept = append(kept, m)
+		}
+	}
+	conv := s.conv
+	conv.ID, conv.AgentID, conv.UserID = conversationID, testAgentID, testUserID
+	conv.Summary, conv.SummaryThroughSeq = s.summary, s.summaryThrough
+	return convmodel.History{Conversation: conv, Messages: kept, PeakInputTokens: s.peak}, nil
+}
+
+// ListMessagesRange pages afterSeq < seq <= throughSeq, oldest first, as the repository does.
+func (s *memoryStore) ListMessagesRange(_ context.Context, _ uuid.UUID, afterSeq, throughSeq int64, limit int) ([]convmodel.Message, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []convmodel.Message
+	for _, m := range s.messages {
+		if m.Seq > afterSeq && m.Seq <= throughSeq && len(out) < limit {
+			out = append(out, m)
+		}
+	}
+	return out, nil
+}
+
+func (s *memoryStore) SaveSummary(_ context.Context, _ uuid.UUID, summary string, throughSeq int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.summary, s.summaryThrough = summary, throughSeq
+	return nil
+}
+
+func (s *memoryStore) SetTitleIfUntitled(_ context.Context, _ uuid.UUID, title string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.title, s.conv.Title = title, title
+	return nil
 }
 
 func (s *memoryStore) RecordStep(_ context.Context, _ convmodel.Lease, step convmodel.RunStep) error {
@@ -508,4 +550,48 @@ func withRouter(decisions *genkitxtest.DecisionsServer) func(*harness) {
 		}
 		h.deps.Models = models
 	}
+}
+
+// withFast assigns chat.fast to the fixture; role decision then falls back to it (spec §3.3).
+func withFast(h *harness) {
+	fast := fixtureModel(h.server, llmmodel.CapabilityChat)
+	models := h.deps.Models.(fakeModels)
+	models.fast = &fast
+	h.deps.Models = models
+}
+
+// seedConversation stores an existing conversation with n finished turns ("câu i" / "đáp i") and the largest
+// step input of its latest run (B2-5).
+func seedConversation(h *harness, title string, turns int, peak int64) {
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	h.store.conv = convmodel.Conversation{Title: title}
+	h.store.peak = peak
+	for i := 1; i <= turns; i++ {
+		for _, m := range []struct{ role, text string }{{"user", fmt.Sprintf("câu %d", i)}, {"assistant", fmt.Sprintf("đáp %d", i)}} {
+			parts, _ := json.Marshal([]map[string]string{{"type": "text", "text": m.text}})
+			h.store.messages = append(h.store.messages, convmodel.Message{
+				ID: uuid.NewString(), Seq: int64(len(h.store.messages) + 1), Role: m.role, Parts: parts,
+			})
+		}
+	}
+}
+
+// stepOutcome is the outcome of the first run_steps row of kind, "" when there is none.
+func stepOutcome(h *harness, kind string) string {
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	for _, step := range h.store.steps {
+		if string(step.Kind) == kind {
+			return string(step.Outcome)
+		}
+	}
+	return ""
+}
+
+// forget drops what earlier runs of the same test emitted, so a second run's events can be asserted alone.
+func (e *emitSink) forget() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.events = nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	stderrors "errors"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -74,8 +75,10 @@ type run struct {
 	ids       int
 	step      int
 	usage     model.RunUsage
-	ttft      time.Duration
-	started   time.Time
+	// answerText is every text delta the run streamed, for the citation check and the run's span (2b-9).
+	answerText strings.Builder
+	ttft       time.Duration
+	started    time.Time
 	// emitErr is the first error Emit returned. After it nothing more is written to the stream, and the run can no
 	// longer end completed (ruling F2bW2-6): the browser may have missed events the stored message contains.
 	emitErr error
@@ -113,6 +116,8 @@ func (r *run) emit(event model.Event) {
 	defer r.mu.Unlock()
 	r.builder.Apply(event)
 	switch ev := event.(type) {
+	case model.TextDelta:
+		r.answerText.WriteString(ev.Delta)
 	case model.ToolInputAvailable:
 		r.open[ev.CallID] = ev.Tool
 	case model.ToolOutputAvailable:
@@ -147,9 +152,27 @@ func (r *run) execute() (model.Event, error) {
 	r.emit(model.Start{MessageID: r.in.Run.AssistantMessageID, RunID: r.in.Run.ID})
 	err := r.prepare()
 	if err == nil {
-		err = r.answer(r.initialMessages())
+		r.compactIfNeeded() // before the router, which may swap the model to chat.fast
+		if err = r.answer(r.initialMessages()); err == nil {
+			// Housekeeping never fails a turn, and it runs before finish so the title is stored before the stream ends.
+			r.checkCitations()
+			r.titleIfNew()
+		}
 	}
 	return r.finish(err)
+}
+
+// answerSoFar is every text delta the run has streamed, steer follow-ups included.
+func (r *run) answerSoFar() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.answerText.String()
+}
+
+// mayHousekeep gates every housekeeping model call (compaction, citation check, title): none starts once the run
+// context ended (Stop, lease loss, deadline, stream failure) or a Stop is pending.
+func (r *run) mayHousekeep() bool {
+	return r.ctx.Err() == nil && !r.stopRequested()
 }
 
 // prepare loads what the loop needs: the conversation with its history (the user message BeginRun stored is the last

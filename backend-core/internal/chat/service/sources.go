@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -51,6 +52,13 @@ func (s *sourceRegistry) remember(n int, blocks []evidenceBlock) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.blocks[n] = blocks
+}
+
+// evidence is the blocks the run returned for source n, in label order; none for a source it never returned.
+func (s *sourceRegistry) evidence(n int) []evidenceBlock {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.blocks[n])
 }
 
 // present returns the tool data both the model and the tool part see (B2-2, index amendment 7): kb_search is

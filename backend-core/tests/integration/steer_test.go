@@ -185,12 +185,27 @@ func TestSteer_APushBeforeTheWorkerClaimsReachesTheFirstStep(t *testing.T) {
 	require.NoError(t, relay.PublishOne(context.Background(), outboxID))
 
 	f.waitForRunStatuses(t, "completed")
-	requests := f.llm.Requests()
+	requests := answerRequests(t, f.llm.Requests())
 	require.Len(t, requests, 1)
 	require.Equal(t, steerText, lastUserTextOf(t, requests[0]))
 	_, parts := f.assistantMessage(t)
 	require.Contains(t, parts, `"data-steer"`)
 	require.Zero(t, f.redis.LLen(context.Background(), steerKeyFor(run.ID)).Val(), "drained")
+}
+
+// titlePromptStart opens the chat.fast title request the run makes after a completed first turn (2b-8).
+const titlePromptStart = "Đặt một tiêu đề"
+
+// answerRequests drops the title request, so a test counts only the answering model steps.
+func answerRequests(t *testing.T, requests []genkitxtest.Request) []genkitxtest.Request {
+	t.Helper()
+	var out []genkitxtest.Request
+	for _, request := range requests {
+		if !strings.HasPrefix(lastUserTextOf(t, request), titlePromptStart) {
+			out = append(out, request)
+		}
+	}
+	return out
 }
 
 func lastUserTextOf(t *testing.T, request genkitxtest.Request) string {
@@ -259,7 +274,7 @@ func TestSteer_ARunningRunTakesTheSteerIntoItsNextStep(t *testing.T) {
 	require.Equal(t, "finish", sseType(seen[len(seen)-2]))
 	f.waitForRunStatuses(t, "completed")
 
-	requests := f.llm.Requests()
+	requests := answerRequests(t, f.llm.Requests())
 	require.Len(t, requests, 2, "the steer adds no model call of its own")
 	require.Equal(t, chatQuestion, lastUserTextOf(t, requests[0]))
 	require.Equal(t, steerText, lastUserTextOf(t, requests[1]), "the second model step ends with the steer as a user turn")

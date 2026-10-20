@@ -141,7 +141,7 @@ func TestTenantIsolation_ChatStoreWritesNeverCrossOrgs(t *testing.T) {
 	_, err = f.store.RunStatus(ctxB, run.ID)
 	require.Equal(t, errors.CodeNotFound, errors.CodeOf(err))
 	require.Equal(t, errors.CodeConversationNotFound, errors.CodeOf(f.store.SaveSummary(ctxB, conv, "tóm tắt giả", 1)))
-	require.Equal(t, errors.CodeConversationNotFound, errors.CodeOf(f.store.SetTitle(ctxB, conv, "stolen")))
+	require.Equal(t, errors.CodeConversationNotFound, errors.CodeOf(f.store.SetTitleIfUntitled(ctxB, conv, "stolen")))
 
 	history, err := f.store.LoadHistory(ctxA, conv, 10)
 	require.NoError(t, err)

@@ -46,7 +46,8 @@ type ChatStore interface {
 	RunStatus(ctx context.Context, runID uuid.UUID) (model.Run, error)
 	SaveSummary(ctx context.Context, conversationID uuid.UUID, summary string, throughSeq int64) error
 	ListMessagesRange(ctx context.Context, conversationID uuid.UUID, afterSeq, throughSeq int64, limit int) ([]model.Message, error)
-	SetTitle(ctx context.Context, conversationID uuid.UUID, title string) error
+	// SetTitleIfUntitled names a conversation that has no title; one the user already named is left alone.
+	SetTitleIfUntitled(ctx context.Context, conversationID uuid.UUID, title string) error
 	ActiveRun(ctx context.Context, runID uuid.UUID) (model.Run, error)
 }
 
@@ -378,8 +379,16 @@ func (s *ChatStoreImpl) ListMessagesRange(ctx context.Context, conversationID uu
 	return messages, errors.Normalize(err)
 }
 
-func (s *ChatStoreImpl) SetTitle(ctx context.Context, conversationID uuid.UUID, title string) error {
-	return errors.Normalize(s.conversations.SetTitle(ctx, s.pool, conversationID, title))
+// SetTitleIfUntitled is the auto title (R13). The title may have been set meanwhile (a rename during the first run), and
+// then the write changes nothing; only a conversation the caller cannot see is NOT_FOUND.
+func (s *ChatStoreImpl) SetTitleIfUntitled(ctx context.Context, conversationID uuid.UUID, title string) error {
+	err := s.conversations.SetTitleIfUntitled(ctx, s.pool, conversationID, title)
+	if stderrors.Is(err, errors.ErrConversationNotFound) {
+		if _, getErr := s.conversations.GetConversation(ctx, s.pool, conversationID); getErr == nil {
+			return nil
+		}
+	}
+	return errors.Normalize(err)
 }
 
 func (s *ChatStoreImpl) ActiveRun(ctx context.Context, runID uuid.UUID) (model.Run, error) {

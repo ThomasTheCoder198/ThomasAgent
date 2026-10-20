@@ -1,0 +1,200 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
+	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+)
+
+const (
+	stepKindCitationCheck  = convmodel.StepKindCitationCheck
+	logCitationCheckFailed = "chat citation check failed"
+	evidenceSeparator      = "\n"
+	sentenceTerminators    = "!?…\n"
+	fullStop               = '.'
+	bracketOpen            = '['
+	bracketClose           = ']'
+)
+
+var (
+	// citationMarker is a model citation, [n] or [n.k] (R10 labels).
+	citationMarker = regexp.MustCompile(`\[(\d+)(?:\.(\d+))?\]`)
+	// markerWithSpace removes a marker and the space before it, so "đổi trả [2.1]." reads "đổi trả.".
+	markerWithSpace = regexp.MustCompile(`\s*\[\d+(?:\.\d+)?\]`)
+	// leadingMarkers are markers written after the previous sentence's full stop.
+	leadingMarkers = regexp.MustCompile(`^\s*(?:\[\d+(?:\.\d+)?\]\s*)+`)
+)
+
+// checkCitations is O4: one yes/no question per (claim, cited evidence) pair on role decision. It only flags; no
+// citations, no decider or any failure leaves the answer as it is (index Review Focus #5).
+func (r *run) checkCitations() {
+	if !r.svc.deps.Config.CitationCheckEnabled {
+		return
+	}
+	pairs := r.citationPairs(r.answerSoFar())
+	decider := r.decider()
+	if len(pairs) == 0 || decider == nil || !r.mayHousekeep() {
+		return
+	}
+	probabilities, err := r.askCitations(decider, pairs)
+	if err != nil {
+		return
+	}
+	if flags := r.flagsFor(pairs, probabilities); len(flags) > 0 {
+		r.emit(model.CitationFlags{Flags: flags})
+	}
+}
+
+// askCitations makes the one decision call and records it as a citation_check step.
+func (r *run) askCitations(decider Decider, pairs []CitationPair) ([]float64, error) {
+	r.status(model.StatusCheckingCitations)
+	started := r.svc.deps.Now()
+	checkCtx, cancel := context.WithTimeout(r.ctx, r.svc.deps.DecisionTimeout)
+	defer cancel()
+	callCtx, attempts := genkitx.WithAttempts(checkCtx)
+	probabilities, err := decider.CheckCitations(callCtx, pairs)
+	if err == nil && len(probabilities) != len(pairs) {
+		err = errors.ErrProviderUnavailable
+	}
+	if r.ctx.Err() != nil { // a Stop or lost lease meanwhile; an expired DecisionTimeout is a failed check
+		err = context.Canceled
+	}
+	r.logLLM(llmmodel.RoleDecision, r.decisionResolved, genkitx.Usage{}, llmTiming{started: started, attempts: attempts.Count()}, "", err)
+	if err != nil {
+		r.recordStep(stepKindCitationCheck, "", outcomeError, err, genkitx.Usage{}, started)
+		if r.ctx.Err() == nil {
+			r.svc.deps.Log.WarnContext(r.ctx, logCitationCheckFailed, logging.FieldRunID, r.in.Run.ID, logging.FieldErrorCode, codeOf(err))
+		}
+		return nil, err
+	}
+	r.recordStep(stepKindCitationCheck, "", outcomeSuccess, nil, genkitx.Usage{}, started)
+	return probabilities, nil
+}
+
+// flagsFor keeps the pairs whose support probability is under CORE_CHAT_CITATION_FLAG_BELOW.
+func (r *run) flagsFor(pairs []CitationPair, probabilities []float64) []model.CitationFlag {
+	var flags []model.CitationFlag
+	for i, probability := range probabilities {
+		if probability < r.svc.deps.Config.CitationFlagBelow {
+			flags = append(flags, model.CitationFlag{SourceID: pairs[i].SourceID, Claim: pairs[i].Claim, Probability: probability})
+		}
+	}
+	return flags
+}
+
+// citationPairs is B2-11: each marker of a sentence pairs the sentence, markers removed, with the cited block or
+// with all blocks of the cited source. Capped at CORE_CHAT_CITATION_MAX_PAIRS.
+func (r *run) citationPairs(answer string) []CitationPair {
+	var pairs []CitationPair
+	previous := ""
+	for _, sentence := range splitSentences(answer) {
+		if lead := leadingMarkers.FindString(sentence); lead != "" {
+			pairs = r.appendPairs(pairs, previous, lead)
+			sentence = sentence[len(lead):]
+		}
+		claim := cleanClaim(sentence)
+		if claim == "" {
+			continue
+		}
+		pairs = r.appendPairs(pairs, claim, sentence)
+		previous = claim
+	}
+	return pairs
+}
+
+func (r *run) appendPairs(pairs []CitationPair, claim, text string) []CitationPair {
+	if claim == "" {
+		return pairs
+	}
+	seen := map[string]bool{}
+	for _, match := range citationMarker.FindAllStringSubmatch(text, -1) {
+		if len(pairs) >= r.svc.deps.Config.CitationMaxPairs {
+			return pairs
+		}
+		n, err := strconv.Atoi(match[1])
+		if err != nil || seen[match[0]] {
+			continue
+		}
+		seen[match[0]] = true
+		evidence := evidenceText(r.sources.evidence(n), n, match[2])
+		if evidence == "" { // a source this run never returned: nothing to check against
+			continue
+		}
+		pairs = append(pairs, CitationPair{SourceID: sourceIDPrefix + strconv.Itoa(n), Claim: claim, Evidence: evidence})
+	}
+	return pairs
+}
+
+// evidenceText is the cited block ([n.k]) or every block of source n ([n]).
+func evidenceText(blocks []evidenceBlock, n int, block string) string {
+	if block != "" {
+		k, err := strconv.Atoi(block)
+		if err != nil {
+			return ""
+		}
+		label := fmt.Sprintf(labelFormat, n, k)
+		for _, b := range blocks {
+			if b.Label == label {
+				return b.Text
+			}
+		}
+		return ""
+	}
+	texts := make([]string, 0, len(blocks))
+	for _, b := range blocks {
+		texts = append(texts, b.Text)
+	}
+	return strings.Join(texts, evidenceSeparator)
+}
+
+// splitSentences ends a sentence at ! ? … or a newline, and at a full stop followed by whitespace or the end,
+// never inside [...] (labels like [1.2]) and never inside a number like 7.5.
+func splitSentences(text string) []string {
+	runes := []rune(text)
+	var sentences []string
+	start, depth := 0, 0
+	for i, c := range runes {
+		switch {
+		case c == bracketOpen:
+			depth++
+		case c == bracketClose && depth > 0:
+			depth--
+		}
+		if depth == 0 && endsSentence(runes, i) {
+			sentences = append(sentences, string(runes[start:i+1]))
+			start = i + 1
+		}
+	}
+	if start < len(runes) {
+		sentences = append(sentences, string(runes[start:]))
+	}
+	return sentences
+}
+
+// endsSentence reports that runes[i] closes a sentence: a terminator, or a full stop before whitespace or the end.
+func endsSentence(runes []rune, i int) bool {
+	c := runes[i]
+	if strings.ContainsRune(sentenceTerminators, c) {
+		return true
+	}
+	return c == fullStop && (i+1 == len(runes) || unicode.IsSpace(runes[i+1]))
+}
+
+// cleanClaim removes markers and outer space; a sentence of only punctuation is no claim.
+func cleanClaim(sentence string) string {
+	claim := strings.TrimSpace(markerWithSpace.ReplaceAllString(sentence, ""))
+	if strings.TrimFunc(claim, func(c rune) bool { return unicode.IsSpace(c) || unicode.IsPunct(c) }) == "" {
+		return ""
+	}
+	return claim
+}

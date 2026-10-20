@@ -273,7 +273,8 @@ func TestChatHTTP_AWorkerThatNeverAnswersEndsTheStreamWithRunInterrupted(t *test
 
 func TestChatHTTP_RegenerateReplacesTheLastAnswerUnderTheSameID(t *testing.T) {
 	f := newChatHTTPFixture(t, chatHTTPOptions{})
-	f.llm.Push(genkitxtest.Turn{Text: "Lần một."}, genkitxtest.Turn{Text: "Lần hai."})
+	// The first run's chat.fast title call (2b-8) takes the second turn.
+	f.llm.Push(genkitxtest.Turn{Text: "Lần một."}, genkitxtest.Turn{Text: "Tiêu đề"}, genkitxtest.Turn{Text: "Lần hai."})
 	first := f.chat(context.Background(), t, f.submitBody(f.conv, "câu hỏi"))
 	start, _ := sseUntil(t, bufio.NewReader(first.Body), "start")
 	_, _ = io.Copy(io.Discard, first.Body)

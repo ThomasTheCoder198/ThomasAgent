@@ -490,6 +490,13 @@ func TestConfig_ChatDefaults(t *testing.T) {
 	require.Equal(t, 4096, c.MaxOutputTokens)
 	require.Equal(t, 64, c.TitleMaxOutputTokens)
 	require.Equal(t, 1024, c.SummaryMaxOutputTokens)
+	require.Equal(t, 30*time.Second, c.HousekeepingTimeout)
+}
+
+func TestConfig_ChatRejectsNonPositiveHousekeepingTimeout(t *testing.T) {
+	cfg := loadDefaultsForTest(t)
+	cfg.Chat.HousekeepingTimeout = 0
+	require.ErrorContains(t, cfg.validate(), "CORE_CHAT_HOUSEKEEPING_TIMEOUT")
 }
 
 func TestConfig_ChatRejectsOutOfRangeRatios(t *testing.T) {

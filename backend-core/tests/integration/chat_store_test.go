@@ -231,7 +231,7 @@ func TestChatStore_ConversationLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, history.Messages, "u1 is before the summary point; a1 is gone")
 
-	require.NoError(t, store.SetTitle(ctx, conv, "Giá gói Pro"))
+	require.NoError(t, store.SetTitleIfUntitled(ctx, conv, "Giá gói Pro"))
 }
 
 func TestChatStore_BeginRunExpiresStaleRun(t *testing.T) {
@@ -680,4 +680,27 @@ func TestChatStore_RunStatusKeepsAnOutageAnOutage(t *testing.T) {
 	_, err := store.RunStatus(conversationContext("org-a", owner), uuid.New())
 	require.Error(t, err)
 	require.NotEqual(t, errors.CodeNotFound, errors.CodeOf(err))
+}
+
+// R13: the auto title never replaces a name the user set while the first run was still going.
+func TestChatStore_SetTitleIfUntitledKeepsAUserTitle(t *testing.T) {
+	pool := pgtest.Start(t)
+	seedReadyOrg(t, pool, "org-a")
+	user := seedUser(t, pool, "owner@test.local")
+	store := newChatStore(pool)
+	ctx := conversationContext("org-a", user)
+	conv := uuid.New()
+	agent := seedAgent(t, pool, "org-a", "A")
+	_, _, err := store.EnsureConversation(ctx, conv, agent, user)
+	require.NoError(t, err)
+
+	require.NoError(t, store.SetTitleIfUntitled(ctx, conv, "Tiêu đề tự động"))
+	_, err = pool.Exec(ctx, `UPDATE conversations SET title = 'Tên của tôi' WHERE id = $1`, conv)
+	require.NoError(t, err)
+	require.NoError(t, store.SetTitleIfUntitled(ctx, conv, "Tiêu đề khác"), "a titled conversation is left alone, not an error")
+
+	var title string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT title FROM conversations WHERE id = $1`, conv).Scan(&title))
+	require.Equal(t, "Tên của tôi", title)
+	require.Equal(t, errors.CodeConversationNotFound, errors.CodeOf(store.SetTitleIfUntitled(conversationContext("org-b", user), conv, "x")))
 }

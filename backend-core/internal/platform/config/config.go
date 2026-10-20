@@ -77,6 +77,8 @@ type ChatConfig struct {
 	RunStreamMaxBytes    int64         `env:"RUN_STREAM_MAX_BYTES"`
 	RunStreamGrace       time.Duration `env:"RUN_STREAM_GRACE"`
 	RelayStatusCheck     time.Duration `env:"RELAY_STATUS_CHECK"`
+	// HousekeepingTimeout bounds one compaction summary page or title call; a slower one is skipped, never failing the run.
+	HousekeepingTimeout time.Duration `env:"HOUSEKEEPING_TIMEOUT"`
 
 	// The run loop's own tunables (plan M2b, index Global Constraints).
 	MaxSteps            int     `env:"MAX_STEPS"`
@@ -108,6 +110,9 @@ const HeartbeatDivisor = 3
 
 func (c ChatConfig) validate() []error {
 	var errs []error
+	if c.HousekeepingTimeout <= 0 {
+		errs = append(errs, errors.New("CORE_CHAT_HOUSEKEEPING_TIMEOUT must be > 0"))
+	}
 	if c.RunDeadline <= 0 || c.FinishTimeout <= 0 {
 		errs = append(errs, errors.New("CORE_CHAT_RUN_DEADLINE and CORE_CHAT_FINISH_TIMEOUT must be > 0"))
 	}

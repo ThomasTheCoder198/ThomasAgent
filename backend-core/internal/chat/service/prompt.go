@@ -50,9 +50,16 @@ func (r *run) systemPrompt() string {
 			b.WriteString(r.agent.KBName)
 		}
 	}
-	if summary := strings.TrimSpace(r.history.Conversation.Summary); summary != "" {
+	summary, gap := strings.TrimSpace(r.history.Conversation.Summary), r.historyGap()
+	if summary != "" || gap {
 		b.WriteString(summaryHeading)
 		b.WriteString(summary)
+	}
+	if gap {
+		if summary != "" {
+			b.WriteString(paragraphBreak)
+		}
+		b.WriteString(SummaryPartialNote)
 	}
 	return b.String()
 }

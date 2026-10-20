@@ -87,7 +87,7 @@ func TestChatRunLoop_ARunBegunByTheAPIAnswersThroughTheWorkerWithOneRequestID(t 
 	require.Equal(t, "test/chat", modelRef)
 	require.EqualValues(t, 170, inputTokens)
 	require.EqualValues(t, 17, outputTokens)
-	require.Equal(t, 3, countRows(t, f.pool, `SELECT count(*) FROM run_steps WHERE run_id = $1`, started.ID), "model, tool, model")
+	require.Equal(t, 4, countRows(t, f.pool, `SELECT count(*) FROM run_steps WHERE run_id = $1`, started.ID), "model, tool, model, title")
 	var parts string
 	require.NoError(t, f.pool.QueryRow(context.Background(), `SELECT parts::text FROM messages WHERE id = 'a-1' AND role = 'assistant'`).Scan(&parts))
 	require.Contains(t, parts, "source-document")
@@ -107,7 +107,7 @@ func TestChatRunLoop_ARunBegunByTheAPIAnswersThroughTheWorkerWithOneRequestID(t 
 	require.JSONEq(t, `{"query":"hoàn tiền"}`, string(calls[0].body))
 
 	// The provider never saw the request id (rule 6).
-	require.Len(t, provider.Requests(), 2)
+	require.Len(t, provider.Requests(), 3, "two answering steps and the chat.fast title call (2b-8)")
 	for _, request := range provider.Requests() {
 		require.Empty(t, request.Header.Get("X-Request-Id"))
 	}
@@ -133,7 +133,7 @@ func TestChatRunLoop_ARunBegunByTheAPIAnswersThroughTheWorkerWithOneRequestID(t 
 			require.Equal(t, requestID, record["request_id"], msg)
 		}
 	}
-	require.Len(t, f.logs.find(t, "llm.call"), 2)
+	require.Len(t, f.logs.find(t, "llm.call"), 3, "two answering steps and the chat.fast title call (2b-8)")
 	require.False(t, strings.Contains(f.logs.buf.String(), "sk-test"), "the provider key is never logged")
 }
 

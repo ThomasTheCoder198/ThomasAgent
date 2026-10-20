@@ -2,7 +2,9 @@
 
 ## Purpose
 The agent run, and the API side that starts it: the loop that answers one user message with the Agent's Knowledge Base tools (R4, R7–R10,
-B2-1…B2-14). `RunService.Execute` is the `worker.Executor` of `core worker`, so it runs inside a claimed run, never in
+B2-1…B2-14), and the housekeeping around an answer: the citation check (O4: unsupported claims are flagged in
+`data-citations`, the answer is never edited), context compaction (O1, R18, B2-5: older turns are folded into a stored
+summary, `data-compaction`) and conversation titles (R13). `RunService.Execute` is the `worker.Executor` of `core worker`, so it runs inside a claimed run, never in
 an HTTP handler. It does not claim runs, heartbeat, write the terminal event or relay events to the browser (those are
 `chat/worker`, `chat/runstream`); it does not own run rows (`ChatStore`).
 
@@ -15,14 +17,15 @@ an HTTP handler. It does not claim runs, heartbeat, write the terminal event or 
 - Files: `step.go` (one streamed model call), `tools.go` (the four ragx KB tools: parallel calls, scope scrubbing,
   `<tool_output>` wrapping), `sources.go` (run-wide source numbering and `source-document` events), `rewrite.go`
   (the one corrective rewrite), `history.go` and `prompt.go` (model input), `decider.go` (the two deciders) and `router.go`
-  (the pre-router and its fast path).
+  (the pre-router and its fast path), `citations.go` (claim splitting and the check), `compaction.go` (summary pages)
+  and `title.go`.
 
 `ChatService` (`chat_service.go`, ports in `chat_deps.go`) is the API half: `Begin` validates, checks the model, begins the run, then publishes its job. For a new conversation, `BeginRun` creates the row in the same transaction as the message, run and outbox job; an existing conversation without an `agentId` is resolved before the model check. `Follow` relays the run's events and ends the relay truthfully; `Stop` asks a run to stop. It never runs a model.
 
 `SteerService` (`steer_service.go`) is the steer endpoint's service: it trims and checks the text (non-empty, at most `CORE_CHAT_STEER_MAX_RUNES` runes), proves the run is the caller's and `running` through the tenant-scoped `ActiveRun`, then queues the text on `control.Bus.Steer` (cap `CORE_CHAT_STEER_MAX_PENDING`, expiry `deadline_at + CORE_CHAT_FINISH_TIMEOUT`). Every outcome logs `chat steer requested` with `request_id`, `run_id`, `error_code` and `duration_ms` (never the text).
 
 ## Dependencies
-- Uses (declared in `deps.go`, `steer_service.go`): `ActiveRunReader` and `SteerPusher` (the steer endpoint), `RunStore` (`LoadHistory`, `RecordStep`, `FinishRun` of `ChatStore`), `AgentReader`,
+- Uses (declared in `deps.go`, `steer_service.go`): `ActiveRunReader` and `SteerPusher` (the steer endpoint), `RunStore` (`LoadHistory`, `RecordStep`, `FinishRun`, `ListMessagesRange`, `SaveSummary`, `SetTitleIfUntitled` of `ChatStore`), `AgentReader`,
   `ModelResolver`, `ModelRegistry` (`genkitx`: `Chat` and `Decision`), `ToolCaller` (`ragx.Caller.CallTool`), `CallLogger` (`calllog`).
   `chat/worker` (`Executor`, `ExecuteInput`, `CauseCode`), `chat/uistream` (`MessageBuilder`), `chat/model`.
 - Used by: `cmd/core` (`core worker` registers it as the `chat.runs` executor; `ServiceContainer.RunService`).
@@ -65,6 +68,29 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
   is already pending. The fast path keeps every loop check (Stop, lease, steer). The first steer applied in a fast-path run
   upgrades it to the full path for the remaining steps (`chat route upgraded`, `reason=steer`): a steer can need the KB, and
   the router is not asked again.
+- **Housekeeping never fails a turn** (B2-13). `execute` runs compaction → answer → citation check → title → `finish`. A
+  `run_steps` row (`compaction`, `citation_check`, `title`) is written only when a model call was made, so a run
+  without `chat.fast` or `decision` records none. Every housekeeping call sits behind `mayHousekeep`: none starts after
+  a Stop, a lost lease, the deadline or a failed `Emit`, and none runs when the answer itself failed or was stopped.
+  Each summary page and title call also runs under `CORE_CHAT_HOUSEKEEPING_TIMEOUT` (derived from the run context, so Stop,
+  lease and deadline still cancel it); one that times out is skipped (`llm.call` with `DEPENDENCY_TIMEOUT`, no partial summary,
+  title falls back to the question) and the complete answer stays `completed`. Decider calls keep `CORE_LLM_DECISION_TIMEOUT`.
+  The title and the summary are stored before the stream ends, so a recents refetch after `finish` sees them.
+- **Citation check (O4, B2-11)** (`citations.go`). After a completed answer each `[n]` / `[n.k]` marker pairs its
+  sentence (markers removed) with the cited block, or all blocks of the cited source, on role `decision` (System One
+  Noul, or the chat fallback's yes/no), at most `CORE_CHAT_CITATION_MAX_PAIRS`. `.` ends a sentence only before
+  whitespace or the end and never inside `[...]`; markers written after the full stop belong to the sentence before; a
+  source the run never returned is skipped. `data-citations` is emitted only when a pair falls under
+  `CORE_CHAT_CITATION_FLAG_BELOW`; its absence means "nothing flagged, or not checked".
+- **Compaction (O1, R18, B2-5)** (`compaction.go`). When the latest finished run's largest step input reached
+  `CORE_CHAT_COMPACTION_RATIO` of `chat.default`'s window, or a backlog lies before the loaded window (`historyGap`),
+  `chat.fast` folds everything before the last `CORE_CHAT_COMPACTION_KEEP_TURNS` user turns into the stored summary,
+  `HistoryTurns × 2` messages per page, at most `CORE_CHAT_COMPACTION_MAX_PAGES` pages (one `compaction` step each). The
+  stored `summary_through_seq` is the last message actually folded, so the summary is always a contiguous prefix. After a
+  page-cap hit the system prompt carries `SummaryPartialNote` and the next turn folds on without the ratio.
+- **Titles (R13)** (`title.go`). Only when the conversation has no title and the run completed (also a later turn after a
+  failed first one). `chat.fast` (the Agent's pin first) names it from the last user message, at most
+  `CORE_CHAT_TITLE_MAX_RUNES`; without `chat.fast`, or on a failure, the title is the start of the question. `SetTitleIfUntitled` only writes while the title is still empty, so a rename made during the first run wins.
 - **A lost lease stops the run.** A fenced `RecordStep` or `FinishRun` that returns `ErrRunLeaseLost`, or a handler
   heartbeat that cancelled the context with that cause, makes `Execute` return it and write nothing more.
 - **Request id.** The ctx carries the run's request id: `llm.call` and `tool.call` logs and the ragx `X-Request-Id`
@@ -94,6 +120,10 @@ R8 at start: an Agent whose KB is gone (`KBMissing`) emits the `data-status` "KB
 - Every turn takes the full path → role `decision` is unassigned (the chat fallback never routes), the router is off
   (`CORE_CHAT_ROUTER_ENABLED`), or the verdicts are below `CORE_CHAT_ROUTER_THRESHOLD`; the `router` run step and the
   `llm.call` lines with role `decision` show which.
+- No `data-citations` ever → `CORE_CHAT_CITATION_CHECK_ENABLED` is off, role `decision` (and `chat.fast`) is unassigned,
+  or the model writes no `[n]` markers; a `citation_check` step with `error` means the decider failed (log `chat citation check failed`).
+- Summary never written → `chat.fast` is unassigned (log `chat compaction skipped`), or the peak input stays under
+  `CORE_CHAT_COMPACTION_RATIO` × the window; `chat compaction partial` means the page cap left a backlog.
 - `RUN_STEP_LIMIT` → the model kept calling tools → raise `CORE_CHAT_MAX_STEPS` or look at the tool outputs.
 - A run ends `RUN_OUTPUT_TOO_LARGE` or `RUN_DEADLINE_EXCEEDED` with a partial answer saved → a stream cap or the run
   deadline cancelled the run context → `CORE_CHAT_RUN_STREAM_MAX_*`, `CORE_CHAT_RUN_DEADLINE`.

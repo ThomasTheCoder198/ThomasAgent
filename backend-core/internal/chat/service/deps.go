@@ -21,6 +21,10 @@ type RunStore interface {
 	LoadHistory(ctx context.Context, conversationID uuid.UUID, turns int) (convmodel.History, error)
 	RecordStep(ctx context.Context, lease convmodel.Lease, step convmodel.RunStep) error
 	FinishRun(ctx context.Context, lease convmodel.Lease, run convmodel.Run, assistant convmodel.Message) error
+	// ListMessagesRange pages the messages compaction folds: afterSeq < seq <= throughSeq, oldest first.
+	ListMessagesRange(ctx context.Context, conversationID uuid.UUID, afterSeq, throughSeq int64, limit int) ([]convmodel.Message, error)
+	SaveSummary(ctx context.Context, conversationID uuid.UUID, summary string, throughSeq int64) error
+	SetTitleIfUntitled(ctx context.Context, conversationID uuid.UUID, title string) error
 }
 
 type AgentReader interface {

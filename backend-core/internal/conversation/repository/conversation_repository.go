@@ -27,6 +27,7 @@ type ConversationRepo interface {
 	// ListPage returns up to limit+1 rows after (afterUpdated, afterID); the extra row tells the caller a next page exists.
 	ListPage(ctx context.Context, db postgres.DBTX, afterUpdated *time.Time, afterID uuid.UUID, limit int) ([]model.Conversation, error)
 	SetTitle(ctx context.Context, db postgres.DBTX, id uuid.UUID, title string) error
+	SetTitleIfUntitled(ctx context.Context, db postgres.DBTX, id uuid.UUID, title string) error
 	SaveSummary(ctx context.Context, db postgres.DBTX, id uuid.UUID, summary string, throughSeq int64) error
 	Touch(ctx context.Context, db postgres.DBTX, id uuid.UUID) error
 	DeleteConversation(ctx context.Context, db postgres.DBTX, id uuid.UUID) error
@@ -148,6 +149,11 @@ func (conversationRepo) ListPage(ctx context.Context, db postgres.DBTX, afterUpd
 
 func (conversationRepo) SetTitle(ctx context.Context, db postgres.DBTX, id uuid.UUID, title string) error {
 	return execOne(ctx, db, `UPDATE conversations SET title = $4, updated_at = now() WHERE id = $1 AND tenant_id = $2 AND user_id = $3`, id, title)
+}
+
+// SetTitleIfUntitled reports ErrConversationNotFound both for a missing conversation and for one already titled.
+func (conversationRepo) SetTitleIfUntitled(ctx context.Context, db postgres.DBTX, id uuid.UUID, title string) error {
+	return execOne(ctx, db, `UPDATE conversations SET title = $4, updated_at = now() WHERE id = $1 AND tenant_id = $2 AND user_id = $3 AND title = ''`, id, title)
 }
 
 func (conversationRepo) SaveSummary(ctx context.Context, db postgres.DBTX, id uuid.UUID, summary string, throughSeq int64) error {

@@ -37,6 +37,13 @@ test("runner includes the Agents folder after Organizations", () => {
   assert.ok(folder.indexOf("Agents") < folder.indexOf("Lifecycle"));
 });
 
+// The Chat requests read {{orgId}} and run after the shared organization exists; they never start a run.
+test("runner includes the Chat folder after Organizations", () => {
+  const { folder } = buildRunOptions(fixtureEnvironment);
+  assert.ok(folder.indexOf("Organizations") < folder.indexOf("Chat"));
+  assert.ok(folder.indexOf("Chat") < folder.indexOf("Lifecycle"));
+});
+
 test("runner has no Internal folder and no service token variable even when one is set", () => {
   const options = buildRunOptions({
     ...fixtureEnvironment,

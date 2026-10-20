@@ -21,6 +21,7 @@ const conversationColumns = `id, agent_id, user_id, title, summary, summary_thro
 // ConversationRepo stores an org's conversations; every method scopes by tenant and authenticated user in ctx.
 type ConversationRepo interface {
 	InsertConversation(ctx context.Context, db postgres.DBTX, c model.Conversation) (model.Conversation, error)
+	InsertConversationIfAbsent(ctx context.Context, db postgres.DBTX, c model.Conversation) (bool, error)
 	GetConversation(ctx context.Context, db postgres.DBTX, id uuid.UUID) (model.Conversation, error)
 	GetConversationForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (model.Conversation, error)
 	// ListPage returns up to limit+1 rows after (afterUpdated, afterID); the extra row tells the caller a next page exists.
@@ -68,6 +69,29 @@ func (conversationRepo) InsertConversation(ctx context.Context, db postgres.DBTX
 		return model.Conversation{}, errors.ErrAgentNotFound
 	}
 	return inserted, err
+}
+
+// InsertConversationIfAbsent keeps a concurrent first send from aborting the transaction on the id conflict.
+func (conversationRepo) InsertConversationIfAbsent(ctx context.Context, db postgres.DBTX, c model.Conversation) (bool, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return false, err
+	}
+	userID, err := authenticatedUserID(ctx)
+	if err != nil {
+		return false, err
+	}
+	if c.UserID != uuid.Nil && c.UserID != userID {
+		return false, errors.ErrConversationNotFound
+	}
+	var insertedID uuid.UUID
+	err = db.QueryRow(ctx, `INSERT INTO conversations (id, tenant_id, agent_id, user_id, title)
+		SELECT $1, a.tenant_id, a.id, $4, $5 FROM agents a WHERE a.id = $3 AND a.tenant_id = $2
+		ON CONFLICT (id) DO NOTHING RETURNING id`, c.ID, tenantID, c.AgentID, userID, c.Title).Scan(&insertedID)
+	if stderrors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (conversationRepo) GetConversation(ctx context.Context, db postgres.DBTX, id uuid.UUID) (model.Conversation, error) {

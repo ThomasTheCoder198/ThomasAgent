@@ -127,6 +127,38 @@ func TestChatStore_SameOrgDifferentUserCannotWrite(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestChatStore_BeginRunCreatesConversationWithTenantAndUserScope(t *testing.T) {
+	pool := pgtest.Start(t)
+	seedReadyOrg(t, pool, "org-a")
+	seedReadyOrg(t, pool, "org-b")
+	owner := seedUser(t, pool, "owner@test.local")
+	other := seedUser(t, pool, "other@test.local")
+	agentA := seedAgent(t, pool, "org-a", "A")
+	agentB := seedAgent(t, pool, "org-b", "B")
+	store := newChatStore(pool)
+	conversationID := uuid.New()
+	ownerCtx := conversationContext("org-a", owner)
+	in := submitInput(conversationID, agentB, "u-1", "x", "a-1")
+	in.CreateConversation = true
+
+	_, _, err := store.BeginRun(ownerCtx, in)
+	require.ErrorIs(t, err, errors.ErrAgentNotFound)
+	require.Zero(t, countRows(t, pool, `SELECT count(*) FROM conversations WHERE id = $1`, conversationID))
+
+	in.AgentID = agentA
+	_, _, err = store.BeginRun(ownerCtx, in)
+	require.NoError(t, err)
+	require.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM conversations WHERE id = $1 AND tenant_id = $2 AND user_id = $3 AND agent_id = $4`,
+		conversationID, "org-a", owner, agentA))
+
+	_, _, err = store.BeginRun(conversationContext("org-a", other), in)
+	require.ErrorIs(t, err, errors.ErrConversationNotFound)
+	in.AgentID = agentB
+	_, _, err = store.BeginRun(conversationContext("org-b", owner), in)
+	require.ErrorIs(t, err, errors.ErrConversationNotFound)
+	require.Equal(t, 1, countRows(t, pool, `SELECT count(*) FROM runs WHERE conversation_id = $1`, conversationID))
+}
+
 func TestChatStore_ConversationLifecycle(t *testing.T) {
 	pool := pgtest.Start(t)
 	seedReadyOrg(t, pool, "org-a")

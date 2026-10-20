@@ -3,6 +3,7 @@ package service
 import (
 	"cmp"
 	"context"
+	stderrors "errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,7 +36,7 @@ const (
 type ChatStore interface {
 	EnsureConversation(ctx context.Context, id, agentID uuid.UUID, userID uuid.UUID) (model.Conversation, bool, error)
 	LoadHistory(ctx context.Context, conversationID uuid.UUID, turns int) (model.History, error)
-	// BeginRun applies the message mutation, inserts the run and enqueues its chat.runs job in one transaction.
+	// BeginRun optionally creates the conversation, applies the message mutation, inserts the run and enqueues its chat.runs job in one transaction.
 	BeginRun(ctx context.Context, in model.BeginRunInput) (model.Run, string, error)
 	ClaimRun(ctx context.Context, runID uuid.UUID, owner string, lease time.Duration) (model.Run, model.Lease, model.ClaimResult, error)
 	RenewLease(ctx context.Context, lease model.Lease, d time.Duration) error
@@ -164,21 +165,9 @@ func (s *ChatStoreImpl) BeginRun(ctx context.Context, in model.BeginRunInput) (m
 		Status: model.RunStatusRunning, DeadlineAt: in.Deadline, RequestID: requestid.FromContext(ctx),
 		RequestedModelID: in.RequestedModelID, Locale: cmp.Or(in.Locale, model.LocaleVI)}
 	var outboxID string
-	err := s.locked(ctx, in.ConversationID, func(tx pgx.Tx, conversation model.Conversation) error {
-		if err := checkConversationAgent(conversation, in.AgentID); err != nil {
-			return err
-		}
-		if _, err := s.runs.ExpireStale(ctx, tx, in.ConversationID, s.finishTimeout); err != nil {
-			return err
-		}
-		if err := s.mutateMessages(ctx, tx, in); err != nil {
-			return err
-		}
-		if err := s.runs.InsertRun(ctx, tx, run); err != nil {
-			return err
-		}
-		id, err := jobs.EnqueueOutbox(ctx, tx, model.StreamChatRuns, model.ChatRunJob{RunID: run.ID, ConversationID: in.ConversationID, UserID: user.ID})
-		outboxID = id
+	err := postgres.WithTransaction(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		outboxID, err = s.writeBeginRun(ctx, tx, in, run, user.ID)
 		return err
 	})
 	if err != nil {
@@ -187,7 +176,54 @@ func (s *ChatStoreImpl) BeginRun(ctx context.Context, in model.BeginRunInput) (m
 	return run, outboxID, nil
 }
 
+func (s *ChatStoreImpl) writeBeginRun(ctx context.Context, tx pgx.Tx, in model.BeginRunInput, run model.Run, userID uuid.UUID) (string, error) {
+	conversation, err := s.conversationForBegin(ctx, tx, in, userID)
+	if err != nil {
+		return "", err
+	}
+	if err := checkConversationAgent(conversation, in.AgentID); err != nil {
+		return "", err
+	}
+	if _, err := s.runs.ExpireStale(ctx, tx, in.ConversationID, s.finishTimeout); err != nil {
+		return "", err
+	}
+	if err := s.mutateMessages(ctx, tx, in); err != nil {
+		return "", err
+	}
+	if err := s.runs.InsertRun(ctx, tx, run); err != nil {
+		return "", err
+	}
+	return jobs.EnqueueOutbox(ctx, tx, model.StreamChatRuns, model.ChatRunJob{RunID: run.ID, ConversationID: in.ConversationID, UserID: userID})
+}
+
+func (s *ChatStoreImpl) conversationForBegin(ctx context.Context, tx pgx.Tx, in model.BeginRunInput, userID uuid.UUID) (model.Conversation, error) {
+	conversation, err := s.conversations.GetConversationForUpdate(ctx, tx, in.ConversationID)
+	if err == nil || !in.CreateConversation || !stderrors.Is(err, errors.ErrConversationNotFound) {
+		return conversation, err
+	}
+	if in.AgentID == uuid.Nil {
+		return model.Conversation{}, errors.FieldError(fieldAgentID, errors.FieldCodeRequired)
+	}
+	if _, err := s.agents.GetAgent(ctx, tx, in.AgentID); err != nil {
+		return model.Conversation{}, errors.Normalize(err)
+	}
+	created, err := s.conversations.InsertConversationIfAbsent(ctx, tx, model.Conversation{
+		ID: in.ConversationID, AgentID: in.AgentID, UserID: userID,
+	})
+	if err != nil {
+		return model.Conversation{}, errors.Normalize(err)
+	}
+	if created {
+		return model.Conversation{ID: in.ConversationID, AgentID: in.AgentID, UserID: userID}, nil
+	}
+	// A concurrent creator committed first. The new snapshot may see it only for this tenant and user.
+	return s.conversations.GetConversationForUpdate(ctx, tx, in.ConversationID)
+}
+
 func validateBeginRun(in model.BeginRunInput) error {
+	if in.CreateConversation && in.RegenerateMessageID != "" {
+		return errors.FieldError(fieldMessage, errors.FieldCodeInvalid)
+	}
 	if in.UserMessage == nil && in.RegenerateMessageID == "" {
 		return errors.FieldError(fieldMessage, errors.FieldCodeRequired)
 	}

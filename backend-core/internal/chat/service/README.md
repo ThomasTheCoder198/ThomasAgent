@@ -1,7 +1,7 @@
 # Chat service
 
 ## Purpose
-The agent run: the loop that answers one user message with the Agent's Knowledge Base tools (R4, R7–R10,
+The agent run, and the API side that starts it: the loop that answers one user message with the Agent's Knowledge Base tools (R4, R7–R10,
 B2-1…B2-14). `RunService.Execute` is the `worker.Executor` of `core worker`, so it runs inside a claimed run, never in
 an HTTP handler. It does not claim runs, heartbeat, write the terminal event or relay events to the browser (those are
 `chat/worker`, `chat/runstream`); it does not own run rows (`ChatStore`).
@@ -15,6 +15,8 @@ an HTTP handler. It does not claim runs, heartbeat, write the terminal event or 
 - Files: `step.go` (one streamed model call), `tools.go` (the four ragx KB tools: parallel calls, scope scrubbing,
   `<tool_output>` wrapping), `sources.go` (run-wide source numbering and `source-document` events), `rewrite.go`
   (the one corrective rewrite), `history.go` and `prompt.go` (model input).
+
+`ChatService` (`chat_service.go`, ports in `chat_deps.go`) is the API half: `Begin` validates, checks the model, begins the run, then publishes its job. For a new conversation, `BeginRun` creates the row in the same transaction as the message, run and outbox job; an existing conversation without an `agentId` is resolved before the model check. `Follow` relays the run's events and ends the relay truthfully; `Stop` asks a run to stop. It never runs a model.
 
 ## Dependencies
 - Uses (declared in `deps.go`): `RunStore` (`LoadHistory`, `RecordStep`, `FinishRun` of `ChatStore`), `AgentReader`,
@@ -50,6 +52,15 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
 - Every `errors.CodeOf` call sits behind an `err != nil` check or goes through `codeOf`.
 
 R8 at start: an Agent whose KB is gone (`KBMissing`) emits the `data-status` "KB đã bị xoá" once at the start of the run and runs without kb_* tools. `llm.call` carries the SDK's attempt count and the time to first token of the streamed answer.
+
+### Chat endpoint rules (ChatService)
+- **A model the request names is checked before any row exists** (finding F2b4-1): a new conversation is checked with the request's Agent before `BeginRun` can create it, so an unknown model, one without chat and tools, or an Agent that may not use it leaves no conversation, message, run or job behind. A stored conversation without an `agentId` takes its Agent from the store, then is checked.
+- **First send is atomic** (finding M2): a submit with `agentId` passes `CreateConversation` to `BeginRun`; the store creates the conversation in its run transaction. A failed `BeginRun` rolls back all rows, including the conversation. A submit without `agentId` still looks up its existing conversation before checking the model.
+- **Regenerate** reads the last turn (`LoadHistory`): when the target is the last assistant message the new answer reuses its id (R6); when it is the last user message (a run stopped before saving an answer, W7) the answer gets a new id, because a user id would collide in `messages`.
+- **`PublishOne` failing is logged, not fatal**: the run row and its outbox row are committed, and the outbox relay in `core worker` delivers the job within its poll interval.
+- **Follow ends truthfully**: after the worker's own terminal event nothing more is sent (`RelayEnd` is never called then, so a relayed `error` is not turned into `finish`); without one, the run row decides (`RelayEnd`: reload, the row's own code, or `RUN_INTERRUPTED` past the finish window).
+- **Disconnect = Stop** (W6): when the request context ends, or a write fails, before a terminal event, the relay rereads the row on a detached context and publishes Stop only if it is still `running`. The AI SDK's `stop()` only aborts the fetch, so this is how the browser's Stop button works until the UI also calls the stop endpoint (2c-3).
+- **Stop** is idempotent and tenant + user scoped: a finished run changes nothing; a run the caller cannot see is `NOT_FOUND`.
 
 ## Common failures
 - `ErrToolSchemaMissing` at startup → `task gen:ragx-client` lost `embedded-spec: true` → restore it in

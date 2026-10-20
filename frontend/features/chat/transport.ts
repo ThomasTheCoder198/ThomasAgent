@@ -16,6 +16,9 @@ type BodyArgs = {
   options: Record<string, unknown> | undefined;
 };
 
+/** `Array.at` index of the message before the last one. */
+const SECOND_LAST = -2;
+
 const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 
 /** Only the newest message goes up; core rebuilds history itself (spec §7.1) and binds a new chat to `agentId` (R12). */
@@ -30,6 +33,18 @@ export function toChatBody({ id, trigger, messageId, messages, options }: BodyAr
     modelId: text(options?.modelId),
     agentId: text(options?.agentId),
   };
+}
+
+/**
+ * What a retry asks core to regenerate: the AI SDK sends no `messageId` unless `regenerate()` is given one, and core
+ * needs it (W7). The last message is the answer to replace, or the user's own message when the run stopped before an
+ * answer was saved (an assistant message without parts counts as not saved); core accepts exactly those two.
+ */
+export function regenerateTarget(messages: ChatMessage[]): string | undefined {
+  const last = messages.at(-1);
+  // A run that failed before its first part leaves an empty assistant message here that core never stored.
+  const target = last?.role === "assistant" && last.parts.length === 0 ? messages.at(SECOND_LAST) : last;
+  return target?.id;
 }
 
 /** Real HTTP transport to core's chat stream, through the same-origin `/api/v1` rewrite. */

@@ -55,7 +55,7 @@ func TestAPI_GeneratedPostmanCollection(t *testing.T) {
 	require.NoError(t, err)
 	clients, err := app.initClientContainer(signingKey)
 	require.NoError(t, err)
-	services, err := app.initServiceContainer(t.Context(), pool, cipher, clients, app.initRepositoryContainer(pool))
+	services, err := app.initServiceContainer(t.Context(), pool, redisClient, cipher, clients, app.initRepositoryContainer(pool))
 	require.NoError(t, err)
 	controllers, err := app.initControllerContainer(services, redisClient)
 	require.NoError(t, err)

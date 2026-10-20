@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,14 +10,25 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
 	appcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/controller"
 	authcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/controller"
+	authmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
+	authservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
+	chatcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/controller"
+	chatmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
+	chatservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
+	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	llmcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/controller"
 	orgcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/controller"
+	orgmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
 const openAPIPath = "../../../contracts/openapi/core.v1.yaml"
@@ -105,4 +117,65 @@ func TestRoutes_AppProxyServesOnlySixMethodsBehindTheSession(t *testing.T) {
 	rec := httptest.NewRecorder()
 	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 	require.Equal(t, http.StatusUnauthorized, rec.Code, "the session check runs before RequireOrg and the proxy")
+}
+
+// sessionStub authenticates every request as one user of one org; the routes under test only need the middleware chain.
+type sessionStub struct {
+	authservice.AuthService
+}
+
+func (sessionStub) Authenticate(context.Context, string) (authmodel.User, authmodel.Session, error) {
+	return authmodel.User{ID: uuid.New()}, authmodel.Session{TenantID: tenant.PlatformID, CSRFToken: testCSRFToken}, nil
+}
+
+type readyOrgs struct{}
+
+func (readyOrgs) GetOrganization(_ context.Context, id string) (orgmodel.Organization, error) {
+	return orgmodel.Organization{ID: id, RagxStatus: orgmodel.RagxStatusReady}, nil
+}
+
+// deadlineProbe records whether the request context it received carries a deadline.
+type deadlineProbe struct {
+	chatservice.ChatService
+	beginHadDeadline, stopHadDeadline bool
+}
+
+func (p *deadlineProbe) Begin(ctx context.Context, _ chatmodel.ChatRequest) (chatmodel.StartedRun, error) {
+	_, p.beginHadDeadline = ctx.Deadline()
+	return chatmodel.StartedRun{}, errors.ErrRunAlreadyActive // ends the request without a stream
+}
+
+func (p *deadlineProbe) Stop(ctx context.Context, _ uuid.UUID) (convmodel.RunStatus, error) {
+	_, p.stopHadDeadline = ctx.Deadline()
+	return convmodel.RunStatusCancelled, nil
+}
+
+const (
+	testCSRFToken = "csrf-token"
+	routesTestOrg = "org-routes"
+)
+
+// The chat stream lives as long as a run (CORE_CHAT_RUN_DEADLINE), so it must not inherit CORE_HTTP_REQUEST_TIMEOUT;
+// every other route keeps the limit.
+func TestRoutes_TheChatStreamIsOutsideTheRequestDurationLimit(t *testing.T) {
+	probe := &deadlineProbe{}
+	controllers := testControllers()
+	controllers.ChatController = chatcontroller.NewChatController(probe, config.HTTPConfig{}, 1<<20)
+	r := httpx.NewRouter(nil)
+	registerRoutes(r, controllers, middlewares{authService: sessionStub{}, organizations: readyOrgs{}, requestTimeout: 50 * time.Millisecond})
+	body := `{"id":"6f5cb07e-0000-4000-8000-000000000006","agentId":"4d3a9e5c-0000-4000-8000-000000000004","trigger":"submit-message",` +
+		`"message":{"id":"u1","role":"user","parts":[{"type":"text","text":"x"}]}}`
+	send := func(path, payload string) {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(payload))
+		req.AddCookie(&http.Cookie{Name: "thomas_session", Value: "s"})
+		req.Header.Set("X-CSRF-Token", testCSRFToken)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+	}
+
+	send("/api/v1/orgs/"+routesTestOrg+"/chat", body)
+	send("/api/v1/orgs/"+routesTestOrg+"/runs/7a6dc18f-0000-4000-8000-000000000007/stop", "")
+
+	require.False(t, probe.beginHadDeadline, "POST /chat must not carry the request-duration deadline")
+	require.True(t, probe.stopHadDeadline, "POST /runs/{runId}/stop is a short JSON call and keeps it")
 }

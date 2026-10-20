@@ -124,6 +124,26 @@ func TestEncoder_ErrorPartCarriesTheCatalogCodeOnly(t *testing.T) {
 	requireSameFrames(t, goldenFrames(t, "error.sse"), encodeAll(t, events))
 }
 
+// W9: a user who sees a failed run can quote the request id, so every streamed error part carries it.
+func TestEncoder_ErrorPartCarriesTheRequestIDWhenGiven(t *testing.T) {
+	encoder := uistream.NewEncoder(uistream.WithRequestID("req_abc"))
+
+	frames, err := encoder.Encode(model.Error{Code: "RUN_INTERRUPTED", Message: "m"})
+
+	require.NoError(t, err)
+	require.Len(t, frames, 1)
+	require.JSONEq(t, `{"type":"error","errorText":"RUN_INTERRUPTED","requestId":"req_abc"}`, string(frames[0]))
+}
+
+func TestEncoder_OtherPartsNeverCarryTheRequestID(t *testing.T) {
+	encoder := uistream.NewEncoder(uistream.WithRequestID("req_abc"))
+
+	frames, err := encoder.Encode(model.Finish{})
+
+	require.NoError(t, err)
+	require.JSONEq(t, `{"type":"finish"}`, string(frames[0]))
+}
+
 func TestEncoder_StatusIDsAreStablePerRun(t *testing.T) {
 	encoder := uistream.NewEncoder()
 	_, err := encoder.Encode(model.Start{MessageID: "m", RunID: uuid.MustParse(goldenRunID)})

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChatMessage } from "./contract";
-import { toChatBody } from "./transport";
+import { regenerateTarget, toChatBody } from "./transport";
 
 const message: ChatMessage = { id: "m1", role: "user", parts: [{ type: "text", text: "Xin chào" }] };
 
@@ -35,5 +35,28 @@ describe("toChatBody", () => {
     });
     expect(body.modelId).toBeUndefined();
     expect(body.agentId).toBeUndefined();
+  });
+});
+
+describe("regenerateTarget", () => {
+  const answer: ChatMessage = { id: "a1", role: "assistant", parts: [{ type: "text", text: "Trả lời" }] };
+
+  it("names the last answer, which core replaces under the same id", () => {
+    expect(regenerateTarget([message, answer])).toBe("a1");
+  });
+
+  it("names the user's message when the run stopped before saving an answer", () => {
+    expect(regenerateTarget([message])).toBe("m1");
+  });
+
+  // A run that fails before its first part leaves an empty assistant message in the SDK (its `start` chunk created
+  // it) but none in core, which would answer NOT_FOUND to that id.
+  it("skips an assistant message that has no parts, because core never stored it", () => {
+    const empty: ChatMessage = { id: "a2", role: "assistant", parts: [] };
+    expect(regenerateTarget([message, empty])).toBe("m1");
+  });
+
+  it("names nothing for an empty thread", () => {
+    expect(regenerateTarget([])).toBeUndefined();
   });
 });

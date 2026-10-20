@@ -1,0 +1,237 @@
+package service
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/runstream"
+	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+)
+
+const (
+	// historyProbeTurns is how much history regenerate reads: the last turn holds the message it targets.
+	historyProbeTurns = 1
+	fieldAgentID      = "agentId"
+
+	logRunBegun      = "chat run begun"
+	logPublishFailed = "chat job publish failed; the outbox relay will deliver it"
+	logStreamEnded   = "chat stream ended"
+	logStopFailed    = "chat stop failed"
+	logStopRequested = "chat stop requested"
+	logFieldStatus   = "status"
+	logStatusFailed  = "chat run status unreadable"
+	logRelayFailed   = "chat relay lost the run stream"
+	logFieldOutcome  = "outcome"
+
+	outcomeClientGone = "client_gone"
+	outcomeRelayed    = "terminal_relayed"
+	outcomeNoTerminal = "no_terminal"
+)
+
+// ChatService is the API side of a chat run: it starts the run and relays what the worker streams (amendment W,
+// ruling PW-2b5). The loop itself is RunService, executed by `core worker`.
+type ChatService interface {
+	// Begin makes every pre-run check, then starts the run and publishes its job. Every failure is returned before any
+	// stream exists, so the controller can answer plain JSON (index R5).
+	Begin(ctx context.Context, req model.ChatRequest) (model.StartedRun, error)
+	// Follow relays the run's events to emit until the stream ends. It always ends the relay truthfully (RelayEnd):
+	// the worker's own terminal event, else an error part. A client that left (ctx done or emit failed) stops a run
+	// that is still running.
+	Follow(ctx context.Context, run model.StartedRun, emit func(model.Event) error)
+	// Stop asks a running run to stop and returns the row's status once the call returns. Stopping a finished run
+	// changes nothing; a run the caller cannot see is NOT_FOUND.
+	Stop(ctx context.Context, runID uuid.UUID) (convmodel.RunStatus, error)
+}
+
+type ChatDeps struct {
+	Checks  ChatChecks
+	Store   ChatStarter
+	Jobs    JobPublisher
+	Stream  StreamFollower
+	Control RunStopper
+	Config  config.ChatConfig
+	Log     *slog.Logger
+	Now     func() time.Time
+}
+
+type ChatServiceImpl struct{ deps ChatDeps }
+
+func NewChatService(deps ChatDeps) ChatService {
+	if deps.Now == nil {
+		deps.Now = time.Now
+	}
+	return &ChatServiceImpl{deps: deps}
+}
+
+func (s *ChatServiceImpl) Begin(ctx context.Context, req model.ChatRequest) (model.StartedRun, error) {
+	if err := s.deps.Checks.Validate(req); err != nil {
+		return model.StartedRun{}, err
+	}
+	target, err := s.prepare(ctx, req)
+	if err != nil {
+		return model.StartedRun{}, err
+	}
+	in := convmodel.BeginRunInput{
+		ConversationID: req.ConversationID, AgentID: target.agentID, Trigger: string(req.Trigger),
+		CreateConversation: target.createConversation,
+		AssistantMessageID: target.assistantID, Deadline: s.deps.Now().Add(s.deps.Config.RunDeadline),
+		RequestedModelID: req.ModelID, Locale: string(req.Lang),
+	}
+	if req.Trigger == model.TriggerRegenerate {
+		in.RegenerateMessageID = req.MessageID
+	} else {
+		in.UserMessage = &convmodel.Message{ID: req.Message.ID, Parts: req.Message.Parts}
+	}
+	run, outboxID, err := s.deps.Store.BeginRun(ctx, in)
+	if err != nil {
+		return model.StartedRun{}, err
+	}
+	s.publish(ctx, run, outboxID)
+	return model.StartedRun{RunID: run.ID, AssistantMessageID: run.AssistantMessageID, DeadlineAt: run.DeadlineAt}, nil
+}
+
+// runTarget is what the pre-run checks settle: the Agent that answers and the id the answer will have.
+type runTarget struct {
+	agentID            uuid.UUID
+	assistantID        string
+	createConversation bool
+}
+
+// prepare runs the model check and settles the conversation. A new conversation is checked first, so a model the Agent
+// may not use never leaves an empty conversation behind (finding F2b4-1).
+func (s *ChatServiceImpl) prepare(ctx context.Context, req model.ChatRequest) (runTarget, error) {
+	if req.Trigger == model.TriggerRegenerate {
+		return s.prepareRegenerate(ctx, req)
+	}
+	if req.AgentID != nil {
+		if err := s.deps.Checks.CheckModel(ctx, *req.AgentID, req.ModelID); err != nil {
+			return runTarget{}, err
+		}
+		return runTarget{agentID: *req.AgentID, assistantID: uuid.NewString(), createConversation: true}, nil
+	}
+	conversation, _, err := s.deps.Store.EnsureConversation(ctx, req.ConversationID, uuid.Nil, req.UserID)
+	if err != nil {
+		return runTarget{}, err
+	}
+	if err := s.deps.Checks.CheckModel(ctx, conversation.AgentID, req.ModelID); err != nil {
+		return runTarget{}, err
+	}
+	return runTarget{agentID: conversation.AgentID, assistantID: uuid.NewString()}, nil
+}
+
+// prepareRegenerate keeps the dropped answer's id for the new answer (R6). When the last message is the user's (the
+// run stopped before it saved an answer, W7) nothing is dropped and the answer needs an id of its own.
+func (s *ChatServiceImpl) prepareRegenerate(ctx context.Context, req model.ChatRequest) (runTarget, error) {
+	history, err := s.deps.Store.LoadHistory(ctx, req.ConversationID, historyProbeTurns)
+	if err != nil {
+		return runTarget{}, err
+	}
+	agentID := history.Conversation.AgentID
+	if req.AgentID != nil && *req.AgentID != agentID {
+		return runTarget{}, errors.FieldError(fieldAgentID, errors.FieldCodeInvalid)
+	}
+	if err := s.deps.Checks.CheckModel(ctx, agentID, req.ModelID); err != nil {
+		return runTarget{}, err
+	}
+	assistantID := uuid.NewString()
+	if n := len(history.Messages); n > 0 && history.Messages[n-1].ID == req.MessageID && history.Messages[n-1].Role == convmodel.RoleAssistant {
+		assistantID = req.MessageID
+	}
+	return runTarget{agentID: agentID, assistantID: assistantID}, nil
+}
+
+// publish moves the job to Redis now. A failure is only logged: the run row and its outbox row are committed, and the
+// outbox relay delivers the job within its poll interval, so the stream just starts a little later.
+func (s *ChatServiceImpl) publish(ctx context.Context, run convmodel.Run, outboxID string) {
+	s.deps.Log.InfoContext(ctx, logRunBegun, logging.FieldRunID, run.ID)
+	if err := s.deps.Jobs.PublishOne(ctx, outboxID); err != nil {
+		s.deps.Log.WarnContext(ctx, logPublishFailed, logging.FieldRunID, run.ID, logging.FieldErrorCode, codeOf(err))
+	}
+}
+
+func (s *ChatServiceImpl) Follow(ctx context.Context, run model.StartedRun, emit func(model.Event) error) {
+	started := s.deps.Now()
+	writeFailed := false
+	relay := func(event model.Event) error {
+		err := emit(event)
+		writeFailed = writeFailed || err != nil
+		return err
+	}
+	outcome, err := s.deps.Stream.Follow(ctx, run.RunID, run.DeadlineAt.Add(s.deps.Config.FinishTimeout), relay)
+	switch {
+	case ctx.Err() != nil || writeFailed:
+		s.stopIfRunning(ctx, run)
+		s.logEnd(ctx, run, outcomeClientGone, started)
+	case outcome == runstream.TerminalRelayed:
+		s.logEnd(ctx, run, outcomeRelayed, started)
+	default:
+		if err != nil {
+			s.deps.Log.WarnContext(ctx, logRelayFailed, logging.FieldRunID, run.RunID, logging.FieldErrorCode, codeOf(err))
+		}
+		_ = emit(s.endWithoutTerminal(ctx, run, outcome))
+		s.logEnd(ctx, run, outcomeNoTerminal, started)
+	}
+}
+
+// endWithoutTerminal is the relay's truthful ending when the worker's terminal event never arrived (W4): the run row
+// says what to tell the client. An unreadable row falls back to "reload", the one answer that is always safe.
+func (s *ChatServiceImpl) endWithoutTerminal(ctx context.Context, run model.StartedRun, outcome runstream.Outcome) model.Event {
+	row, err := s.deps.Store.RunStatus(ctx, run.RunID)
+	if err != nil {
+		s.deps.Log.WarnContext(ctx, logStatusFailed, logging.FieldRunID, run.RunID, logging.FieldErrorCode, codeOf(err))
+		row = convmodel.Run{}
+	}
+	return runstream.RelayEnd(outcome, row, s.deps.Now(), s.deps.Config.FinishTimeout)
+}
+
+// stopIfRunning is the disconnect rule (W6): the browser's Stop aborts its fetch, so a request context that ended
+// before a terminal event means "stop", but only while the row still says running. The request context is already
+// cancelled, so the work runs on a detached context that keeps the tenant and user it carries.
+func (s *ChatServiceImpl) stopIfRunning(ctx context.Context, run model.StartedRun) {
+	detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.deps.Config.FinishTimeout)
+	defer cancel()
+	row, err := s.deps.Store.RunStatus(detached, run.RunID)
+	if err != nil {
+		s.deps.Log.WarnContext(detached, logStatusFailed, logging.FieldRunID, run.RunID, logging.FieldErrorCode, codeOf(err))
+		return
+	}
+	if row.Status != convmodel.RunStatusRunning {
+		return
+	}
+	if err := s.deps.Control.Stop(detached, run.RunID, run.DeadlineAt.Add(s.deps.Config.FinishTimeout)); err != nil {
+		s.deps.Log.WarnContext(detached, logStopFailed, logging.FieldRunID, run.RunID, logging.FieldErrorCode, codeOf(err))
+	}
+}
+
+func (s *ChatServiceImpl) Stop(ctx context.Context, runID uuid.UUID) (status convmodel.RunStatus, err error) {
+	// A stop has its own request id; run_id joins it to the run's trail (W9), also when the run is not found.
+	defer func() {
+		s.deps.Log.InfoContext(ctx, logStopRequested, logging.FieldRunID, runID, logFieldStatus, string(status), logging.FieldErrorCode, codeOf(err))
+	}()
+	row, err := s.deps.Store.RunStatus(ctx, runID)
+	if err != nil {
+		return "", err
+	}
+	if row.Status != convmodel.RunStatusRunning {
+		return row.Status, nil
+	}
+	if err := s.deps.Control.Stop(ctx, runID, row.DeadlineAt.Add(s.deps.Config.FinishTimeout)); err != nil {
+		return "", err
+	}
+	if after, err := s.deps.Store.RunStatus(ctx, runID); err == nil {
+		row = after
+	}
+	return row.Status, nil
+}
+
+func (s *ChatServiceImpl) logEnd(ctx context.Context, run model.StartedRun, outcome string, started time.Time) {
+	s.deps.Log.InfoContext(context.WithoutCancel(ctx), logStreamEnded, logging.FieldRunID, run.RunID, logFieldOutcome, outcome,
+		logging.FieldDurationMS, s.deps.Now().Sub(started).Milliseconds())
+}

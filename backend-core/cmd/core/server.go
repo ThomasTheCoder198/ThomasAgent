@@ -49,7 +49,7 @@ func (rt *coreRuntime) serveHTTP(ctx context.Context) error {
 		return err
 	}
 	repositories := rt.initRepositoryContainer(pool)
-	services, err := rt.initServiceContainer(ctx, pool, cipher, clients, repositories)
+	services, err := rt.initServiceContainer(ctx, pool, redisClient, cipher, clients, repositories)
 	if err != nil {
 		return err
 	}

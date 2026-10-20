@@ -50,6 +50,7 @@ The `Organizations` folder runs after the model roles, with `POST /api/v1/orgs` 
 one `API test (shared)` organization (see the leak-free note below). In `TestAPI_GeneratedPostmanCollection` ragx is a
 small in-process fake that answers provisioning and the default KB read, so the organization ends `ready` and the Agents folder passes `RequireOrg`; against a dev stack with ragx up it ends `ready` too.
 The `Conversations` folder documents the conversation routes (list, get, rename, delete) but `run.mjs` does not run it yet: a conversation exists only after a chat (M2b), so get, rename and delete would read `{{conversationId}}` with nothing to read. M2b's chat request saves it and adds the folder to the run.
+The `Chat` folder (after Agents, so `{{orgId}}` exists) runs two requests that never start a run: `POST …/chat` with an unsupported `trigger` (the postprocessor rewrites the OpenAPI example's trigger) expects 400, and `POST …/runs/{runId}/stop` with the example run id that no run has expects 404. The SSE stream itself, Stop mid-stream and regenerate are pinned by `backend-core/tests/integration/chat_http_test.go`, not by Newman.
 The `Apps` folder documents the generic ragx proxy (`/api/v1/orgs/{orgId}/apps/ragx/{path}`) but `run.mjs` does not run it: the proxy is pinned by Go integration tests (`backend-core/tests/integration/appproxy_http_test.go`), not by Newman.
 Keep credentials out of committed environments and generated artifacts. See the parent README for environment overrides.
 

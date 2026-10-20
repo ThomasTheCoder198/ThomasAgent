@@ -11,6 +11,7 @@ const PUBLIC_FOLDERS = [
   "LLM model roles",
   "Organizations",
   "Agents",
+  "Chat",
 ];
 const FINAL_FOLDERS = ["Lifecycle", "Logout"];
 const FAILED_EXIT_CODE = 1;

@@ -394,6 +394,54 @@ export interface paths {
         patch: operations["updateAgent"];
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start an agent run and stream its answer (AI SDK UI Message Stream v1, SSE)
+         * @description Every failure found before the run begins (a bad body, an unknown or disabled model, a missing Agent, a run already active in the conversation) is a JSON error with its catalog status, and no run exists. After 200 the body is text/event-stream with x-vercel-ai-ui-message-stream v1; the run itself executes in the worker, and a failure after 200 is an `error` part whose errorText is a catalog code and whose requestId is this request's X-Request-Id. The stream ends with [DONE]. A client that disconnects while the run is still running stops the run (the partial answer is saved and the run is cancelled). Streaming is not exercised by the API collection; its item sends an unsupported trigger and expects 400.
+         */
+        post: operations["chat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/runs/{runId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example 00000000-0000-4000-8000-000000000000 */
+                runId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a run
+         * @description Asks the run to stop, on any replica. Idempotent: 202 whatever the run's state, with the status its row has once the call returns (a run that was running usually still reads running; the worker ends it a moment later as cancelled and saves the partial answer). A run the caller cannot see (another org, another user, unknown or malformed id) is 404.
+         */
+        post: operations["stopRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/conversations": {
         parameters: {
             query?: never;
@@ -590,6 +638,52 @@ export interface components {
             errorCode: string;
             /** @description The X-Request-Id of the chat request that started the run; empty for runs created before it was stored */
             requestId: string;
+        };
+        /** @description Only the newest message goes up; core rebuilds the history itself. */
+        ChatRequest: {
+            /**
+             * Format: uuid
+             * @description Conversation id; the client generates it for a new chat
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description Required when the conversation is new; must match its Agent otherwise
+             */
+            agentId?: string;
+            /** @enum {string} */
+            trigger: "submit-message" | "regenerate-message";
+            /** @description regenerate-message: the last assistant message to replace, or the last user message when no answer was saved */
+            messageId?: string;
+            /**
+             * Format: uuid
+             * @description The composer's model for this run; it must have the chat and tools capabilities
+             */
+            modelId?: string;
+            /** @description submit-message only. Text parts are the only part type accepted until attachments (M5). */
+            message?: {
+                id: string;
+                /** @enum {string} */
+                role: "user";
+                parts: ({
+                    type: string;
+                    text?: string;
+                } & {
+                    [key: string]: unknown;
+                })[];
+                metadata?: {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        RunStopAccepted: {
+            /** Format: uuid */
+            runId: string;
+            /**
+             * @description The run row's status once the call returns
+             * @enum {string}
+             */
+            status: "running" | "completed" | "failed" | "cancelled";
         };
         /** @description providerMetadata.thomas of a source-document stream part. Locators are ragx's Locator objects passed through as they came. */
         CitationLocator: {
@@ -1793,6 +1887,88 @@ export interface operations {
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
+        };
+    };
+    chat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "id": "6f5cb07e-0000-4000-8000-000000000006",
+                 *       "agentId": "4d3a9e5c-0000-4000-8000-000000000004",
+                 *       "trigger": "submit-message",
+                 *       "message": {
+                 *         "id": "u-1",
+                 *         "role": "user",
+                 *         "parts": [
+                 *           {
+                 *             "type": "text",
+                 *             "text": "Chính sách hoàn tiền là gì?"
+                 *           }
+                 *         ]
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["ChatRequest"];
+            };
+        };
+        responses: {
+            /** @description UI Message Stream v1. */
+            200: {
+                headers: {
+                    "x-vercel-ai-ui-message-stream"?: "v1";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    stopRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example 00000000-0000-4000-8000-000000000000 */
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stop accepted. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["RunStopAccepted"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
         };
     };
     listConversations: {

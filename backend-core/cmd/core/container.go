@@ -19,8 +19,12 @@ import (
 	authlimiter "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/limiter"
 	authrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/repository"
 	authservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/control"
+	chatcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/controller"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/runstream"
 	chatservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
 	convcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/controller"
+	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	convrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
 	convservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/service"
 	llmclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/client"
@@ -34,6 +38,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/calllog"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
+	platformjobs "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/retry"
@@ -120,10 +125,11 @@ type ServiceContainer struct {
 	AgentService        agentservice.AgentService
 	ConversationService convservice.ConversationService
 	RetentionService    convservice.RetentionService
-	// ChatStore is the persistence port of the chat run; RunService is its loop and pre-run checks (the chat endpoint,
-	// 2b-5, calls Validate and CheckModel before BeginRun; `core worker` runs Execute).
+	// ChatStore is the persistence port of the chat run; RunService is its loop and pre-run checks (`core worker` runs
+	// Execute, ChatService calls Validate and CheckModel before BeginRun); ChatService is the API side: begin, relay, stop.
 	ChatStore         convservice.ChatStore
 	RunService        chatservice.RunService
+	ChatService       chatservice.ChatService
 	AuthService       authservice.AuthService
 	ProviderService   llmservice.ProviderService
 	LLMModelService   llmservice.LLMModelService
@@ -152,6 +158,25 @@ func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentse
 	})
 }
 
+// newChatService wires the API side of a chat run. The relay here only publishes the one job a run just enqueued
+// (PublishOne); the batch loop that backs it up runs in `core worker`.
+func (rt *coreRuntime) newChatService(pool *pgxpool.Pool, redisClient *redis.Client, store convservice.ChatStore, checks chatservice.RunService) chatservice.ChatService {
+	publisher := &platformjobs.OutboxRelay{Pool: pool, Redis: redisClient, BatchSize: rt.cfg.OutboxRelay.BatchSize, StreamMaxLen: rt.cfg.OutboxRelay.StreamMaxLen, Log: rt.log}
+	if rt.metrics != nil { // a nil *Metrics inside the interface would panic on the first publish
+		publisher.Metrics = rt.metrics
+	}
+	reader := &runstream.Reader{
+		Redis: redisClient, BlockTimeout: rt.cfg.Stream.BlockTimeout, StatusCheck: rt.cfg.Chat.RelayStatusCheck,
+		Status: func(ctx context.Context, runID uuid.UUID) (convmodel.RunStatus, error) {
+			run, err := store.RunStatus(ctx, runID)
+			return run.Status, err
+		},
+	}
+	return chatservice.NewChatService(chatservice.ChatDeps{
+		Checks: checks, Store: store, Jobs: publisher, Stream: reader, Control: control.NewBus(redisClient), Config: rt.cfg.Chat, Log: rt.log,
+	})
+}
+
 // initWorkerRunService builds the run loop for `core worker` without the API's owner bootstrap.
 func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, cipher *vault.Cipher, signingKey ed25519.PrivateKey) (chatservice.RunService, error) {
 	clients, err := rt.initClientContainer(signingKey)
@@ -166,7 +191,7 @@ func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, cipher *vault.Ci
 }
 
 // initServiceContainer also bootstraps the owner account, so startup fails before serving if it cannot.
-func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.Pool, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) (ServiceContainer, error) {
+func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) (ServiceContainer, error) {
 	authService := authservice.NewAuthService(repositories.UserRepo, repositories.SessionRepo, pool, rt.cfg.Auth, time.Now)
 	if err := authService.EnsureOwner(tenant.WithID(ctx, tenant.PlatformID)); err != nil {
 		return ServiceContainer{}, err
@@ -183,6 +208,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	if err != nil {
 		return ServiceContainer{}, err
 	}
+	chatService := rt.newChatService(pool, redisClient, chatStore, runService)
 	return ServiceContainer{
 		AgentService: agentService,
 		ConversationService: convservice.NewConversationService(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo,
@@ -190,6 +216,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		RetentionService:  convservice.NewRetentionService(pool, repositories.ConversationRepo, rt.cfg.Conversation, time.Now),
 		ChatStore:         chatStore,
 		RunService:        runService,
+		ChatService:       chatService,
 		AuthService:       authService,
 		ProviderService:   providerService,
 		LLMModelService:   llmservice.NewLLMModelService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
@@ -206,6 +233,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 
 type ControllerContainer struct {
 	AgentController        *agentcontroller.AgentController
+	ChatController         *chatcontroller.ChatController
 	ConversationController *convcontroller.ConversationController
 	AuthController         *authcontroller.AuthController
 	ProviderController     *llmcontroller.ProviderController
@@ -226,6 +254,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, redisC
 	maxBodyBytes := rt.cfg.HTTP.MaxBodyBytes
 	return ControllerContainer{
 		AgentController:        agentcontroller.NewAgentController(services.AgentService, maxBodyBytes),
+		ChatController:         chatcontroller.NewChatController(services.ChatService, rt.cfg.HTTP, maxBodyBytes),
 		ConversationController: convcontroller.NewConversationController(services.ConversationService, rt.cfg.Conversation, maxBodyBytes),
 		AuthController: authcontroller.NewAuthController(authcontroller.AuthControllerParams{
 			AuthService:        services.AuthService,

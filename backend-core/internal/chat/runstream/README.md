@@ -24,7 +24,7 @@ the UI Message Stream (that is `uistream`) or decide what a run is (that is `con
 
 ## Dependencies
 - Uses: go-redis, `chat/model`, `conversation/model` (run status), `platform/requestid`, named catalog errors.
-- Used by: `chat/worker` (writer), `cmd/core` (wiring), the chat controller of 2b-5 (reader and `RelayEnd`).
+- Used by: `chat/worker` (writer), `cmd/core` (wiring), `chat/service.ChatService` (reader and `RelayEnd`, wired in `cmd/core`).
 
 ## Run & test
 ```bash

@@ -4,7 +4,7 @@
 Encodes run events as AI SDK UI Message Stream v1 chunks and rebuilds the assistant message the browser builds. It does not write SSE (`httpx.NewEventStream` does) and does not localize `errorText`: that is the catalog code and the web words it.
 
 ## Entry points
-- `NewEncoder` and `Encoder.Encode` — produce JSON payloads for SSE data lines.
+- `NewEncoder(opts...)` and `Encoder.Encode` — produce JSON payloads for SSE data lines. `WithRequestID` stamps the stream's request id on every `error` part (`requestId`, W9); the SDK's chunk schema is a loose object, so the extra key is accepted and a user can quote it.
 - `NewMessageBuilder`, `MessageBuilder.Apply`, `Parts`, and `Metadata` — assemble stored assistant messages.
 
 ## Dependencies

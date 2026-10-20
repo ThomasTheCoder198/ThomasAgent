@@ -1,6 +1,8 @@
 package model
 
 import (
+	"time"
+
 	"github.com/google/uuid"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
@@ -30,4 +32,12 @@ type ChatRequest struct {
 	ModelID        *uuid.UUID
 	UserID         uuid.UUID
 	Lang           errors.Lang
+}
+
+// StartedRun is what the chat endpoint learns when a run has begun: enough to relay its stream and to end the relay
+// without a terminal event (RelayEnd). DeadlineAt is the run's deadline; the relay window adds the finish timeout.
+type StartedRun struct {
+	RunID              uuid.UUID
+	AssistantMessageID string
+	DeadlineAt         time.Time
 }

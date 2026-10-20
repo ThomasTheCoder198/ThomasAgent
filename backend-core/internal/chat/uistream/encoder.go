@@ -127,9 +127,12 @@ type dataChunk struct {
 	Data any    `json:"data"`
 }
 
+// errorChunk's requestId is an extra key on purpose: the SDK's chunk schema is a loose object, and the id is what a
+// user quotes to support (W9).
 type errorChunk struct {
 	Type      string `json:"type"`
 	ErrorText string `json:"errorText"`
+	RequestID string `json:"requestId,omitempty"`
 }
 
 type labelData struct {
@@ -151,14 +154,27 @@ type steerData struct {
 // Encoder is per stream: it remembers the run id (for data part ids) and each tool call's metadata (the output
 // chunks repeat it, as the mock does).
 type Encoder struct {
-	runID    string
-	tools    map[string]toolMetadata
-	statuses int
-	steers   int
+	runID     string
+	requestID string
+	tools     map[string]toolMetadata
+	statuses  int
+	steers    int
 }
 
-func NewEncoder() *Encoder {
-	return &Encoder{tools: map[string]toolMetadata{}}
+// Option configures an Encoder.
+type Option func(*Encoder)
+
+// WithRequestID stamps every error part with the request id of the stream's HTTP request (W9).
+func WithRequestID(requestID string) Option {
+	return func(e *Encoder) { e.requestID = requestID }
+}
+
+func NewEncoder(options ...Option) *Encoder {
+	encoder := &Encoder{tools: map[string]toolMetadata{}}
+	for _, option := range options {
+		option(encoder)
+	}
+	return encoder
 }
 
 // Encode returns the JSON payload of each chunk the event becomes, in order.
@@ -250,7 +266,7 @@ func (e *Encoder) finalChunks(event model.Event) ([]any, error) {
 	case model.Usage:
 		return []any{dataChunk{Type: chunkDataUsage, ID: e.runID + idUsageSuffix, Data: ev.RunUsage}}, nil
 	case model.Error: // B2-7: the code only; Message stays server-side for logs
-		return []any{errorChunk{Type: chunkError, ErrorText: ev.Code}}, nil
+		return []any{errorChunk{Type: chunkError, ErrorText: ev.Code, RequestID: e.requestID}}, nil
 	case model.Finish:
 		return []any{typeChunk{Type: chunkFinish}}, nil
 	default:

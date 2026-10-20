@@ -9,6 +9,7 @@ const FOLDER_ORDER = [
   "Organizations",
   "Agents",
   "Conversations",
+  "Chat",
   "Apps",
   "Lifecycle",
   "Logout",
@@ -56,7 +57,12 @@ const EXPECTED_STATUS_BY_ROUTE = {
   "GET /api/v1/orgs/{orgId}/agents/{agentId}": 200,
   "PATCH /api/v1/orgs/{orgId}/agents/{agentId}": 200,
   "DELETE /api/v1/orgs/{orgId}/agents/{agentId}": 204,
+  // Neither request starts a run: the chat item sends an unsupported trigger, and no run has the example run id.
+  "POST /api/v1/orgs/{orgId}/chat": 400,
+  "POST /api/v1/orgs/{orgId}/runs/{runId}/stop": 404,
 };
+const CHAT_ROUTE = "POST /api/v1/orgs/{orgId}/chat";
+const UNSUPPORTED_TRIGGER = "unsupported";
 const ORGANIZATIONS_FOLDER = "Organizations";
 // Org model-role requests read {{orgId}}, so they run in the Organizations folder after the create request.
 const ORG_MODEL_ROLES_PREFIX = "/api/v1/orgs/{orgId}/model-roles";
@@ -249,6 +255,10 @@ export function postprocess(collection) {
         req.request.body.raw = JSON.stringify({ ...body, name: SHARED_ORGANIZATION_NAME }, null, JSON_INDENT);
       }
       events.push(script("prerequest", ["if (pm.collectionVariables.get('orgId')) pm.execution.skipRequest();"]));
+    }
+    if (route === CHAT_ROUTE && req.request.body?.raw) {
+      const body = JSON.parse(req.request.body.raw);
+      req.request.body.raw = JSON.stringify({ ...body, trigger: UNSUPPORTED_TRIGGER }, null, JSON_INDENT);
     }
     if (tests.length) events.push(script("test", tests));
     if (events.length) req.event = events;

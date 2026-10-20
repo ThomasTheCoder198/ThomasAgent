@@ -15,8 +15,10 @@ everything that moves its events to the browser. It does not own conversations, 
 | `runstream/` | per-run Redis Stream: `Writer` (worker), `Reader.Follow` and `RelayEnd` (API) | both |
 | `control/` | `Bus`: Stop (and later Steer) from the API to the worker | both |
 | `uistream/` | AI SDK UI Message Stream v1 encoder and the stored-message builder | API relay, worker |
+| `controller/` | `POST …/chat` (SSE) and `POST …/runs/{runId}/stop` | API |
+| `dto/` | `ChatRequest` and `RunStopAccepted` JSON shapes | API |
 
-Controller, dto and steer folders arrive with the chat endpoint (2b-5) and Steer (2b-6).
+`service/` also holds `ChatService`, the API side of a run (begin, relay, stop). The steer folder arrives with Steer (2b-6).
 
 ## Dependencies
 - Uses: `internal/conversation` (`ChatStore`), `internal/agent`, `internal/llmprovider`, `internal/platform/*`.

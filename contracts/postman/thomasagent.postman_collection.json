@@ -2006,6 +2006,159 @@
       ]
     },
     {
+      "name": "Chat",
+      "description": "",
+      "item": [
+        {
+          "name": "Start an agent run and stream its answer (AI SDK UI Message Stream v1, SSE)",
+          "request": {
+            "name": "Start an agent run and stream its answer (AI SDK UI Message Stream v1, SSE)",
+            "description": {
+              "content": "Every failure found before the run begins (a bad body, an unknown or disabled model, a missing Agent, a run already active in the conversation) is a JSON error with its catalog status, and no run exists. After 200 the body is text/event-stream with x-vercel-ai-ui-message-stream v1; the run itself executes in the worker, and a failure after 200 is an `error` part whose errorText is a catalog code and whose requestId is this request's X-Request-Id. The stream ends with [DONE]. A client that disconnects while the run is still running stops the run (the partial answer is saved and the run is cancelled). Streaming is not exercised by the API collection; its item sends an unsupported trigger and expects 400.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "chat"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"id\": \"6f5cb07e-0000-4000-8000-000000000006\",\n  \"agentId\": \"4d3a9e5c-0000-4000-8000-000000000004\",\n  \"trigger\": \"unsupported\",\n  \"message\": {\n    \"id\": \"u-1\",\n    \"role\": \"user\",\n    \"parts\": [\n      {\n        \"type\": \"text\",\n        \"text\": \"Chính sách hoàn tiền là gì?\"\n      }\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(400));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Stop a run",
+          "request": {
+            "name": "Stop a run",
+            "description": {
+              "content": "Asks the run to stop, on any replica. Idempotent: 202 whatever the run's state, with the status its row has once the call returns (a run that was running usually still reads running; the worker ends it a moment later as cancelled and saves the partial answer). A run the caller cannot see (another org, another user, unknown or malformed id) is 404.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "runs",
+                ":runId",
+                "stop"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "00000000-0000-4000-8000-000000000000",
+                  "key": "runId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(404));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ]
+    },
+    {
       "name": "Apps",
       "description": "",
       "item": [

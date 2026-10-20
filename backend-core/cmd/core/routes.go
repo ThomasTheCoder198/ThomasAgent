@@ -57,6 +57,16 @@ func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 	for _, method := range appmodel.ForwardedMethods() {
 		orgScoped.Handle(method, appProxyRoute, c.AppProxyController.HandleForward)
 	}
+	registerOrgRoutes(orgScoped, c)
+
+	// The chat stream lives as long as a run (CORE_CHAT_RUN_DEADLINE), so it sits outside LimitRequestDuration; its
+	// session, CSRF and org checks are the same as every org route's.
+	stream := engine.Group("", authmiddleware.RequireSession(mw.authService, mw.cookieSecure), orgmiddleware.RequireOrg(mw.organizations))
+	stream.POST("/api/v1/orgs/:orgId/chat", c.ChatController.HandleChat)
+}
+
+// registerOrgRoutes registers the business routes that run behind RequireOrg.
+func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.GET("/api/v1/orgs/:orgId/model-roles", c.OrgRoleController.HandleListOrgRoles)
 	orgScoped.PUT("/api/v1/orgs/:orgId/model-roles/:role", c.OrgRoleController.HandleAssignOrgRole)
 	orgScoped.DELETE("/api/v1/orgs/:orgId/model-roles/:role", c.OrgRoleController.HandleClearOrgRole)
@@ -65,6 +75,7 @@ func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId", c.AgentController.HandleGetAgent)
 	orgScoped.PATCH("/api/v1/orgs/:orgId/agents/:agentId", c.AgentController.HandleUpdateAgent)
 	orgScoped.DELETE("/api/v1/orgs/:orgId/agents/:agentId", c.AgentController.HandleDeleteAgent)
+	orgScoped.POST("/api/v1/orgs/:orgId/runs/:runId/stop", c.ChatController.HandleStopRun)
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations", c.ConversationController.HandleListConversations)
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleGetConversation)
 	orgScoped.PATCH("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleRenameConversation)

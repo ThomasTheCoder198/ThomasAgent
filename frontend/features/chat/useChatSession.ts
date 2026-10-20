@@ -12,7 +12,7 @@ import { useNotify } from "@/lib/useNotify";
 import type { ApprovalDecision } from "./components/ApprovalSign";
 import type { ChatMessage } from "./contract";
 import { toRunView, type RunView } from "./run-view";
-import { createChatTransport, type ChatSendOptions } from "./transport";
+import { createChatTransport, regenerateTarget, type ChatSendOptions } from "./transport";
 
 const ALWAYS_ALLOW_REASON = "always-allow";
 
@@ -77,7 +77,7 @@ export function useChatSession({
     send,
     decide,
     stop: () => void chat.stop(),
-    retry: () => void chat.regenerate(requestOptions),
+    retry: () => void chat.regenerate({ messageId: regenerateTarget(chat.messages), ...requestOptions }),
   };
 }
 

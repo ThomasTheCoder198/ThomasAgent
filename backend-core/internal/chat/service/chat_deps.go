@@ -1,0 +1,42 @@
+package service
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/runstream"
+	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
+)
+
+// ChatChecks are the pre-run checks of RunService (the consumer declares them, rule 2).
+type ChatChecks interface {
+	Validate(req model.ChatRequest) error
+	CheckModel(ctx context.Context, agentID uuid.UUID, requestedModelID *uuid.UUID) error
+}
+
+// ChatStarter is the API side of conversationservice.ChatStore: the conversation, the run and the user's view of it.
+type ChatStarter interface {
+	EnsureConversation(ctx context.Context, id, agentID uuid.UUID, userID uuid.UUID) (convmodel.Conversation, bool, error)
+	LoadHistory(ctx context.Context, conversationID uuid.UUID, turns int) (convmodel.History, error)
+	BeginRun(ctx context.Context, in convmodel.BeginRunInput) (convmodel.Run, string, error)
+	RunStatus(ctx context.Context, runID uuid.UUID) (convmodel.Run, error)
+}
+
+// JobPublisher moves one outbox row to its Redis Stream at once (jobs.OutboxRelay.PublishOne), so a run starts
+// without waiting for the relay's next poll.
+type JobPublisher interface {
+	PublishOne(ctx context.Context, id string) error
+}
+
+// StreamFollower reads a run's events as the worker writes them (runstream.Reader.Follow).
+type StreamFollower interface {
+	Follow(ctx context.Context, runID uuid.UUID, deadline time.Time, onEvent func(model.Event) error) (runstream.Outcome, error)
+}
+
+// RunStopper asks the worker that runs a run to stop it, on any replica (control.Bus.Stop).
+type RunStopper interface {
+	Stop(ctx context.Context, runID uuid.UUID, until time.Time) error
+}

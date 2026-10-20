@@ -89,6 +89,8 @@ type ChatRunJob struct {
 type BeginRunInput struct {
 	ConversationID, AgentID uuid.UUID
 	Trigger                 string
+	// CreateConversation lets the first submit create its conversation inside BeginRun's transaction.
+	CreateConversation bool
 	// UserMessage is set for submit-message; RegenerateMessageID for regenerate-message.
 	UserMessage         *Message
 	RegenerateMessageID string

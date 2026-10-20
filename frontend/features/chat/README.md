@@ -4,7 +4,7 @@
 
 The chat surface in the Editorial Trust system (`DESIGN.md`): the agent's run drawn as a line inside each message
 (stations, Thinking Orbs, approvals), the answer with numbered citation roundels, the composer, and the evidence
-panel (page with highlighted block, sources, Run Inspector). An empty thread opens on a hero. It does not persist
+panel (ragx preview with highlighted blocks, sources, Run Inspector). An empty thread opens on a hero. It does not persist
 anything; core owns history.
 
 ## Entry points
@@ -12,13 +12,13 @@ anything; core owns history.
 - `ChatPage.tsx` — server half for `/chat` and `/chat/[id]`; resolves the current org (`getCurrentOrg`, a failed org list is the retryable service error, no org is `NoOrgState`), then loads the conversation, the org's Agents and the model choice. A failed Agent list shows the service error with its request ID. A stored conversation brings its own scope; a new one starts on the org's first Agent (`scope.ts` `scopeOfAgent`).
 - `ChatSurface.tsx` — client orchestrator; keeps the chosen Agent in state and derives the live scope from it (`scopeOfAgent`) for a new chat, while a stored conversation keeps core's scope (R12). A new chat in an org without Agents gets an `EmptyState` linking to `/agents` instead of the composer; `useChatSession.ts` wires AI SDK `useChat` to `transport.ts` and reports failures with `useNotify().error`.
 - `run-view.ts` — the only module that knows the UI Message Stream parts; maps a message to stations, text, citations, usage.
-- `contract.ts` — org-scoped paths (`CHAT_PATHS`), constants (`KB_TOOL_NAMES`, `SOURCE_ID_PATTERN`, `MESSAGE_MAX_RUNES`, `STEER_MAX_RUNES`) and the AI SDK message typing. Wire types are aliases of core's generated ones in `lib/core/types.ts`; the page-based `CitationLocator`/`DocumentPage` stay PROVISIONAL until Task 2c-4.
+- `contract.ts` — org-scoped paths (`CHAT_PATHS`), constants (`KB_TOOL_NAMES`, `SOURCE_ID_PATTERN`, `MESSAGE_MAX_RUNES`, `STEER_MAX_RUNES`) and the AI SDK message typing. `CitationLocator` aliases the core wire shape with file, version and block identifiers.
 - `transport.ts` — `toChatBody` (pure: newest message only, `modelId` and `agentId` kept only when strings), `regenerateTarget` (pure: the last message's id, which `retry` passes to `regenerate()` because the AI SDK sends no `messageId` otherwise and core answers 400 without it; core replaces the last answer, or keeps the user's message when no answer was saved) and `createChatTransport`.
 - `server.ts` — `listRecents(orgId)`, `getConversation(orgId, id)` (another org's id answers not-found) and `getModelChoice(orgId)` (default model = the org's effective `chat.default`; never the first listed model).
 - `components/` — ChatHeader, ChatHero (`HeroIntro`, `HeroSources`), Composer, AssistantMessage (+ `PendingReply`, `UserMessage`), RunLine, StationMarker, StationContent, ApprovalSign, SummaryRow + MiniLine, Answer (+ `remark-citations.ts`), CitationRoundel, MessageFoot, SourceBadge.
 - `components/AgentPicker.tsx` — the header's Agent chip as a menu (Radix DropdownMenu, `menuitemradio` rows: name, KB name or "KB deleted", check on the current one, link to `/agents`; opening moves focus to the current Agent, not Radix's first row); `ChatHeader` mounts it only on an empty new chat with two or more Agents. A conversation with messages, a stored one or a single Agent keeps a plain chip.
 - `components/AgentOrb.tsx` + `OrbNote.tsx` — the only places a Thinking Orb is mounted; `useCssColor.ts` resolves the theme token the orb needs as a hex.
-- `evidence/` — EvidencePanel (docked column from xl, right Sheet md–xl, bottom Sheet 85dvh on phones), DocumentPageView, SourceList, RunInspector.
+- `evidence/` — EvidencePanel (docked column from xl, right Sheet md–xl, bottom Sheet 85dvh on phones), cached raw file preview loader, block-based PreviewView, SourceList, RunInspector. A version mismatch or missing cited block shows the document-changed note; failed preview fetches may be retried.
 
 ## Layout
 

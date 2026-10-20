@@ -29,6 +29,10 @@ test("streams a run, waits for approval, then cites its evidence", async ({ page
   });
   await expect(evidence.getByRole("heading", { name: "chinh-sach-hoan-tien-2026.pdf" })).toBeVisible();
   await expect(evidence.getByText(/14 \(mười bốn\) ngày/)).toBeVisible();
+  await expect(evidence.locator('[data-hit="true"]').first()).toContainText(/14 \(mười bốn\) ngày/);
+  await evidence.getByRole("button", { name: "Nguồn 3" }).first().click();
+  await expect(evidence.locator('[data-hit="true"]').first()).toContainText(/Chứng từ hợp lệ/);
+  await expect(evidence.locator('[aria-busy="true"]')).toHaveCount(0);
 });
 
 test("opens a stored conversation from recents", async ({ page }, testInfo) => {

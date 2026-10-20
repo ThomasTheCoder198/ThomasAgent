@@ -1,6 +1,15 @@
 import { describe, expectTypeOf, it } from "vitest";
 
-import type { DownloadUrl, FileStatus, KbFile, KnowledgeBase, UploadTicket } from "./types";
+import type {
+  DownloadUrl,
+  FilePreview,
+  FileStatus,
+  KbFile,
+  KnowledgeBase,
+  Locator,
+  PreviewBlock,
+  UploadTicket,
+} from "./types";
 
 describe("ragx types generated from contracts/openapi/ragx.v1.yaml", () => {
   it("expose the shapes the Knowledge Base screens use", () => {
@@ -19,5 +28,7 @@ describe("ragx types generated from contracts/openapi/ragx.v1.yaml", () => {
     >();
     expectTypeOf<UploadTicket["upload"]["fields"]>().toEqualTypeOf<{ [key: string]: string }>();
     expectTypeOf<DownloadUrl["url"]>().toEqualTypeOf<string>();
+    expectTypeOf<FilePreview["blocks"][number]>().toEqualTypeOf<PreviewBlock>();
+    expectTypeOf<PreviewBlock["locator"]>().toEqualTypeOf<Locator>();
   });
 });

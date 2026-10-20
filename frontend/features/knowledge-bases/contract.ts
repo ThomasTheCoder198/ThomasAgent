@@ -23,6 +23,7 @@ export const RAGX_PATHS = {
   knowledgeBase: (orgId: string, kbId: string) => `${app(orgId)}/knowledge-bases/${enc(kbId)}`,
   files: (orgId: string, kbId: string) => `${RAGX_PATHS.knowledgeBase(orgId, kbId)}/files`,
   file: (orgId: string, kbId: string, fileId: string) => `${RAGX_PATHS.files(orgId, kbId)}/${enc(fileId)}`,
+  preview: (orgId: string, kbId: string, fileId: string) => `${RAGX_PATHS.file(orgId, kbId, fileId)}/preview`,
   retry: (orgId: string, kbId: string, fileId: string) => `${RAGX_PATHS.file(orgId, kbId, fileId)}/retry`,
   uploads: (orgId: string, kbId: string) => `${RAGX_PATHS.knowledgeBase(orgId, kbId)}/uploads`,
   confirm: (orgId: string, kbId: string, fileId: string) => `${RAGX_PATHS.file(orgId, kbId, fileId)}/confirm`,

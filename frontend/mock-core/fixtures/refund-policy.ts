@@ -1,76 +1,79 @@
 /**
  * SYNTHETIC demo content for the fake core. Nothing here is a real policy, document or customer;
- * it exists so the Metro chat surface can be built and reviewed before M1/M2 deliver real data.
+ * it exists so the chat surface can be reviewed without real data.
  */
-import type { CitationLocator, DocumentPage } from "../../features/chat/contract.ts";
+import type { CitationLocator } from "../../features/chat/contract.ts";
+import type { FilePreview, PreviewBlock } from "../../lib/ragx/types.ts";
 
 export const KB = { id: "kb-chinh-sach", name: "Chính sách nội bộ" } as const;
 
 export const DOC_2026 = "doc-hoan-tien-2026";
 export const DOC_2024 = "doc-hoan-tien-2024";
 
-export const documentPages: DocumentPage[] = [
-  {
-    documentId: DOC_2026,
-    fileName: "chinh-sach-hoan-tien-2026.pdf",
-    kbName: KB.name,
-    page: 3,
-    pageCount: 12,
-    section: "§2 Điều kiện hoàn tiền",
-    version: "v2",
-    blocks: [
-      { id: "b0", kind: "heading", text: "Điều 2. Điều kiện hoàn tiền" },
-      {
-        id: "b1",
-        kind: "paragraph",
-        text: "2.1 Khách hàng có quyền yêu cầu hoàn tiền trong vòng 14 (mười bốn) ngày kể từ ngày nhận hàng, căn cứ theo thời điểm giao hàng thành công ghi nhận trên hệ thống vận chuyển.",
-      },
-      {
-        id: "b3",
-        kind: "paragraph",
-        text: "2.2 Chứng từ hợp lệ gồm hoá đơn điện tử hoặc mã đơn hàng còn hiệu lực; không yêu cầu bản giấy.",
-      },
-      {
-        id: "b4",
-        kind: "paragraph",
-        text: "2.3 Đơn hàng giao quốc tế chịu phí xử lý bằng 5% giá trị đơn, tối thiểu 50.000 đồng.",
-      },
-      {
-        id: "b6",
-        kind: "paragraph",
-        text: "2.4 Thời gian xử lý hoàn tiền tối đa 7 ngày làm việc kể từ khi yêu cầu được chấp thuận.",
-      },
-      {
-        id: "b5",
-        kind: "paragraph",
-        text: "2.5 Sản phẩm lỗi do nhà sản xuất được đổi mới hoặc hoàn tiền 100% không phụ thuộc thời hạn tại mục 2.1.",
-      },
-    ],
-  },
-  {
-    documentId: DOC_2024,
-    fileName: "chinh-sach-hoan-tien-2024.pdf",
-    kbName: KB.name,
-    page: 5,
-    pageCount: 9,
-    section: "§4 Hoàn tiền",
-    version: "v1",
-    blocks: [
-      { id: "c0", kind: "heading", text: "Điều 4. Hoàn tiền" },
-      {
-        id: "c1",
-        kind: "paragraph",
-        text: "4.1 Khách hàng được yêu cầu hoàn tiền trong vòng 30 (ba mươi) ngày kể từ ngày mua, kèm hoá đơn giấy bản gốc do cửa hàng phát hành.",
-      },
-      {
-        id: "c2",
-        kind: "paragraph",
-        text: "4.2 Đơn hàng quốc tế được xử lý như đơn trong nước, không phát sinh phí.",
-      },
-      { id: "c3", kind: "paragraph", text: "4.3 Tiền hoàn được chuyển về phương thức thanh toán ban đầu." },
-    ],
-  },
-];
+type SourceBlock = { id: string; kind: "heading" | "paragraph"; text: string };
+const file2026 = "chinh-sach-hoan-tien-2026.pdf";
+const file2024 = "chinh-sach-hoan-tien-2024.pdf";
+
+function makePreview(fileId: string, pageCount: number, page: number, blocks: SourceBlock[]): FilePreview {
+  return {
+    fileId,
+    version: 1,
+    provider: "local",
+    pageCount,
+    blocks: blocks.map((block): PreviewBlock => ({
+      blockId: block.id,
+      nodeId: `n-${fileId}`,
+      type: block.kind === "heading" ? "heading" : "text",
+      text: block.text,
+      locator: { kind: "pdf_bbox", page },
+    })),
+  };
+}
+
+export const previews: Record<string, FilePreview> = {
+  [DOC_2026]: makePreview(DOC_2026, 12, 3, [
+    { id: "b0", kind: "heading", text: "Điều 2. Điều kiện hoàn tiền" },
+    {
+      id: "b1",
+      kind: "paragraph",
+      text: "2.1 Khách hàng có quyền yêu cầu hoàn tiền trong vòng 14 (mười bốn) ngày kể từ ngày nhận hàng, căn cứ theo thời điểm giao hàng thành công ghi nhận trên hệ thống vận chuyển.",
+    },
+    {
+      id: "b3",
+      kind: "paragraph",
+      text: "2.2 Chứng từ hợp lệ gồm hoá đơn điện tử hoặc mã đơn hàng còn hiệu lực; không yêu cầu bản giấy.",
+    },
+    {
+      id: "b4",
+      kind: "paragraph",
+      text: "2.3 Đơn hàng giao quốc tế chịu phí xử lý bằng 5% giá trị đơn, tối thiểu 50.000 đồng.",
+    },
+    {
+      id: "b6",
+      kind: "paragraph",
+      text: "2.4 Thời gian xử lý hoàn tiền tối đa 7 ngày làm việc kể từ khi yêu cầu được chấp thuận.",
+    },
+    {
+      id: "b5",
+      kind: "paragraph",
+      text: "2.5 Sản phẩm lỗi do nhà sản xuất được đổi mới hoặc hoàn tiền 100% không phụ thuộc thời hạn tại mục 2.1.",
+    },
+  ]),
+  [DOC_2024]: makePreview(DOC_2024, 9, 5, [
+    { id: "c0", kind: "heading", text: "Điều 4. Hoàn tiền" },
+    {
+      id: "c1",
+      kind: "paragraph",
+      text: "4.1 Khách hàng được yêu cầu hoàn tiền trong vòng 30 (ba mươi) ngày kể từ ngày mua, kèm hoá đơn giấy bản gốc do cửa hàng phát hành.",
+    },
+    {
+      id: "c2",
+      kind: "paragraph",
+      text: "4.2 Đơn hàng quốc tế được xử lý như đơn trong nước, không phát sinh phí.",
+    },
+    { id: "c3", kind: "paragraph", text: "4.3 Tiền hoàn được chuyển về phương thức thanh toán ban đầu." },
+  ]),
+};
 
 type Citation = {
   sourceId: string;
@@ -80,32 +83,42 @@ type Citation = {
   locator: CitationLocator;
 };
 
-function citation(n: number, doc: DocumentPage, blockId: string, section: string, score: number): Citation {
+function citation(
+  n: number,
+  fileId: string,
+  fileName: string,
+  page: number,
+  blockId: string,
+  section: string,
+  score: number,
+): Citation {
   return {
     sourceId: String(n),
-    documentId: doc.documentId,
-    fileName: doc.fileName,
+    documentId: fileId,
+    fileName,
     title: section,
     locator: {
-      documentId: doc.documentId,
-      kbName: doc.kbName,
-      page: doc.page,
-      pageCount: doc.pageCount,
-      section,
+      fileId,
+      kbId: KB.id,
+      fileName,
+      fileVersion: 1,
+      kbName: KB.name,
+      section: [section],
+      pageStart: page,
+      pageEnd: page,
       blockIds: [blockId],
       score,
+      locators: [{ kind: "pdf_bbox", page }],
     },
   };
 }
 
-const [page2026, page2024] = documentPages as [DocumentPage, DocumentPage];
-
 export const citations: Citation[] = [
-  citation(1, page2026, "b1", "§2.1", 0.91),
-  citation(2, page2024, "c1", "§4.1", 0.87),
-  citation(3, page2026, "b3", "§2.2", 0.84),
-  citation(4, page2026, "b4", "§2.3", 0.82),
-  citation(5, page2026, "b5", "§2.5", 0.79),
+  citation(1, DOC_2026, file2026, 3, "b1", "§2.1", 0.91),
+  citation(2, DOC_2024, file2024, 5, "c1", "§4.1", 0.87),
+  citation(3, DOC_2026, file2026, 3, "b3", "§2.2", 0.84),
+  citation(4, DOC_2026, file2026, 3, "b4", "§2.3", 0.82),
+  citation(5, DOC_2026, file2026, 3, "b5", "§2.5", 0.79),
 ];
 
 export const refundScript = {
@@ -114,7 +127,7 @@ export const refundScript = {
   reasoningPlan:
     "Cần so sánh hai phiên bản chính sách, nên phải tìm cả bản 2024 lẫn 2026 trong KB Chính sách nội bộ trước khi trả lời.",
   kbQuery: "thời hạn, chứng từ, phí hoàn tiền 2024 vs 2026",
-  readSection: { section: "§4 Hoàn tiền", fileName: page2024.fileName },
+  readSection: { section: "§4 Hoàn tiền", fileName: file2024 },
   reasoningCompose:
     "Đủ bằng chứng cho ba điều khoản thay đổi: thời hạn, chứng từ, phí quốc tế. Sẽ trình bày dạng bảng, rồi gọi Linear để tạo issue cho đội CS.",
   answer: [

@@ -22,6 +22,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for FilePreviewProvider.
+const (
+	Datalab FilePreviewProvider = "datalab"
+	Local   FilePreviewProvider = "local"
+)
+
+// Valid indicates whether the value is a known member of the FilePreviewProvider enum.
+func (e FilePreviewProvider) Valid() bool {
+	switch e {
+	case Datalab:
+		return true
+	case Local:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for KbFileStatus.
 const (
 	Chunking  KbFileStatus = "chunking"
@@ -85,6 +103,42 @@ func (e LocatorKind) Valid() bool {
 	}
 }
 
+// Defines values for PreviewBlockType.
+const (
+	Caption PreviewBlockType = "caption"
+	Code    PreviewBlockType = "code"
+	Figure  PreviewBlockType = "figure"
+	Formula PreviewBlockType = "formula"
+	Heading PreviewBlockType = "heading"
+	List    PreviewBlockType = "list"
+	Table   PreviewBlockType = "table"
+	Text    PreviewBlockType = "text"
+)
+
+// Valid indicates whether the value is a known member of the PreviewBlockType enum.
+func (e PreviewBlockType) Valid() bool {
+	switch e {
+	case Caption:
+		return true
+	case Code:
+		return true
+	case Figure:
+		return true
+	case Formula:
+		return true
+	case Heading:
+		return true
+	case List:
+		return true
+	case Table:
+		return true
+	case Text:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ToolDefinitionFailureMode.
 const (
 	Abort ToolDefinitionFailureMode = "abort"
@@ -119,6 +173,18 @@ type ErrorBody struct {
 	} `json:"error"`
 }
 
+// FilePreview defines model for FilePreview.
+type FilePreview struct {
+	Blocks    []PreviewBlock      `json:"blocks"`
+	FileId    openapi_types.UUID  `json:"fileId"`
+	PageCount *int                `json:"pageCount"`
+	Provider  FilePreviewProvider `json:"provider"`
+	Version   int                 `json:"version"`
+}
+
+// FilePreviewProvider defines model for FilePreview.Provider.
+type FilePreviewProvider string
+
 // KbDocument defines model for KbDocument.
 type KbDocument struct {
 	CreatedAt time.Time          `json:"createdAt"`
@@ -151,7 +217,9 @@ type KbFileStatus string
 
 // KbListDocumentsInput defines model for KbListDocumentsInput.
 type KbListDocumentsInput struct {
-	Cursor       *string `json:"cursor,omitempty"`
+	Cursor *string `json:"cursor,omitempty"`
+
+	// DocType File extension, with or without its dot, any case (".PDF" and "pdf" both match pdf files)
 	DocType      *string `json:"docType,omitempty"`
 	Limit        *int    `json:"limit,omitempty"`
 	NameContains *string `json:"nameContains,omitempty"`
@@ -288,6 +356,18 @@ type PageMeta struct {
 	} `json:"page"`
 	RequestId string `json:"requestId"`
 }
+
+// PreviewBlock defines model for PreviewBlock.
+type PreviewBlock struct {
+	BlockId string             `json:"blockId"`
+	Locator Locator            `json:"locator"`
+	NodeId  openapi_types.UUID `json:"nodeId"`
+	Text    string             `json:"text"`
+	Type    PreviewBlockType   `json:"type"`
+}
+
+// PreviewBlockType defines model for PreviewBlock.Type.
+type PreviewBlockType string
 
 // SearchResult defines model for SearchResult.
 type SearchResult struct {
@@ -645,7 +725,7 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/knowledge-bases/{kbId}/files/{fileId}/download-url (the `GetDownloadUrl` operationId).
 	GetDownloadUrl(ctx context.Context, kbId KbId, fileId FileId, params *GetDownloadUrlParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetFilePreview Stream the preview JSON produced by ingest (scope kb:read); 404 until ingest writes it (M1.3)
+	// GetFilePreview Stream the preview JSON produced by ingest (scope kb:read); 404 until ingest writes it (M1.3). The body is the preview object itself, not a {data, meta} envelope.
 	//
 	// Corresponds with GET /v1/knowledge-bases/{kbId}/files/{fileId}/preview (the `GetFilePreview` operationId).
 	GetFilePreview(ctx context.Context, kbId KbId, fileId FileId, params *GetFilePreviewParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -948,7 +1028,7 @@ func (c *Client) GetDownloadUrl(ctx context.Context, kbId KbId, fileId FileId, p
 	return c.Client.Do(req)
 }
 
-// GetFilePreview Stream the preview JSON produced by ingest (scope kb:read); 404 until ingest writes it (M1.3)
+// GetFilePreview Stream the preview JSON produced by ingest (scope kb:read); 404 until ingest writes it (M1.3). The body is the preview object itself, not a {data, meta} envelope.
 //
 // Corresponds with GET /v1/knowledge-bases/{kbId}/files/{fileId}/preview (the `GetFilePreview` operationId).
 func (c *Client) GetFilePreview(ctx context.Context, kbId KbId, fileId FileId, params *GetFilePreviewParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -2408,7 +2488,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/knowledge-bases/{kbId}/files/{fileId}/download-url (the `GetDownloadUrl` operationId).
 	GetDownloadUrlWithResponse(ctx context.Context, kbId KbId, fileId FileId, params *GetDownloadUrlParams, reqEditors ...RequestEditorFn) (*GetDownloadUrlResponse, error)
 
-	// GetFilePreviewWithResponse Stream the preview JSON produced by ingest (scope kb:read); 404 until ingest writes it (M1.3)
+	// GetFilePreviewWithResponse Stream the preview JSON produced by ingest (scope kb:read); 404 until ingest writes it (M1.3). The body is the preview object itself, not a {data, meta} envelope.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -3239,7 +3319,7 @@ type GetFilePreviewResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *map[string]interface{}
+	JSON200 *FilePreview
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *Error
 	// JSON403 the response for an HTTP 403 `application/json` response
@@ -3249,7 +3329,7 @@ type GetFilePreviewResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r GetFilePreviewResponse) GetJSON200() *map[string]interface{} {
+func (r GetFilePreviewResponse) GetJSON200() *FilePreview {
 	return r.JSON200
 }
 
@@ -4151,7 +4231,7 @@ func (c *ClientWithResponses) GetDownloadUrlWithResponse(ctx context.Context, kb
 	return ParseGetDownloadUrlResponse(rsp)
 }
 
-// GetFilePreviewWithResponse Stream the preview JSON produced by ingest (scope kb:read); 404 until ingest writes it (M1.3)
+// GetFilePreviewWithResponse Stream the preview JSON produced by ingest (scope kb:read); 404 until ingest writes it (M1.3). The body is the preview object itself, not a {data, meta} envelope.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -4914,7 +4994,7 @@ func ParseGetFilePreviewResponse(rsp *http.Response) (*GetFilePreviewResponse, e
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest map[string]interface{}
+		var dest FilePreview
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -5495,68 +5575,72 @@ func ParseKbSearchResponse(rsp *http.Response) (*KbSearchResponse, error) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"b5drf7frOmuvioK/8oHhqfagzFMtzhf/PwA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

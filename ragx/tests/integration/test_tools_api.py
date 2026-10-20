@@ -61,6 +61,22 @@ async def test_list_documents_filters_by_name_and_type(tool_client) -> None:  # 
     assert listed.json()["meta"]["page"]["limit"] == 20
 
 
+async def test_list_documents_doc_type_ignores_case_and_leading_dot(tool_client) -> None:  # type: ignore[no-untyped-def]
+    client, corpus = tool_client
+    for doc_type in ("CSV", ".csv", " .Csv "):
+        listed = await _call(client, "kb_list_documents", {"docType": doc_type}, str(corpus.kb_id))
+        names = [d["name"] for d in listed.json()["data"]]
+        assert listed.status_code == 200 and names == ["bang-gia-dich-vu.csv"], doc_type
+
+
+async def test_list_documents_doc_type_rejects_what_search_rejects(tool_client) -> None:  # type: ignore[no-untyped-def]
+    client, corpus = tool_client
+    for doc_type in ("c.sv", "csv!", "."):
+        answer = await _call(client, "kb_list_documents", {"docType": doc_type}, str(corpus.kb_id))
+        assert answer.status_code == 400, doc_type
+        assert answer.json()["error"]["code"] == "VALIDATION_FAILED", doc_type
+
+
 async def test_tool_routes_need_their_own_scope_and_a_kb_claim(tool_client) -> None:  # type: ignore[no-untyped-def]
     client, corpus = tool_client
     wrong_scope = await client.post(

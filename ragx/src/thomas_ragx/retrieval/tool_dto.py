@@ -57,7 +57,7 @@ class KbReadSectionInput(CamelModel):
 
 class KbListDocumentsInput(CamelModel):
     name_contains: Annotated[str, StringConstraints(max_length=NAME_FILTER_MAX_LENGTH)] | None = None
-    doc_type: DocType | None = None
+    doc_type: StoredDocType | None = None
     cursor: str | None = None
     limit: StrictInt | None = None
 

@@ -238,7 +238,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Stream the preview JSON produced by ingest (scope kb:read); 404 until ingest writes it (M1.3) */
+        /** Stream the preview JSON produced by ingest (scope kb:read); 404 until ingest writes it (M1.3). The body is the preview object itself, not a {data, meta} envelope. */
         get: operations["getFilePreview"];
         put?: never;
         post?: never;
@@ -452,6 +452,24 @@ export interface components {
             lineEnd?: number;
             paragraph?: number;
         };
+        PreviewBlock: {
+            blockId: string;
+            /** Format: uuid */
+            nodeId: string;
+            /** @enum {string} */
+            type: "heading" | "text" | "list" | "table" | "figure" | "code" | "caption" | "formula";
+            text: string;
+            locator: components["schemas"]["Locator"];
+        };
+        FilePreview: {
+            /** Format: uuid */
+            fileId: string;
+            version: number;
+            /** @enum {string} */
+            provider: "datalab" | "local";
+            pageCount: number | null;
+            blocks: components["schemas"]["PreviewBlock"][];
+        };
         KbSearchInput: {
             query: string;
             filters?: {
@@ -538,6 +556,7 @@ export interface components {
         };
         KbListDocumentsInput: {
             nameContains?: string;
+            /** @description File extension, with or without its dot, any case (".PDF" and "pdf" both match pdf files) */
             docType?: string;
             cursor?: string;
             limit?: number;
@@ -991,7 +1010,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["FilePreview"];
                 };
             };
             401: components["responses"]["Error"];

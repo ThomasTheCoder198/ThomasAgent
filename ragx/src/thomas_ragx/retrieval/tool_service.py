@@ -10,7 +10,7 @@ from psycopg.rows import DictRow
 from thomas_ragx.auth.caller import Caller
 from thomas_ragx.db.pool import Pool
 from thomas_ragx.kb import repository as kbs
-from thomas_ragx.kb.file_service import CODE_INVALID, CODE_OUT_OF_RANGE, decode_cursor, encode_cursor_values
+from thomas_ragx.kb.file_service import CODE_OUT_OF_RANGE, decode_cursor, encode_cursor_values
 from thomas_ragx.kb.model import KnowledgeBase
 from thomas_ragx.kb.repository import Connection
 from thomas_ragx.kb.service import require_org
@@ -159,8 +159,6 @@ class KbToolService:
         size = self._page_default if limit is None else limit
         if size < 1 or size > self._page_max:
             raise field_error("limit", CODE_OUT_OF_RANGE)
-        if doc_type is not None and not doc_type.isalnum():
-            raise field_error("docType", CODE_INVALID)
 
         async def run() -> tuple[list[DictRow], str | None, int]:
             kb = await self._kb(caller)

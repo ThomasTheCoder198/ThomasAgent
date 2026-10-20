@@ -10,6 +10,7 @@ import type { ToolLine } from "@/components/lines";
 import type {
   ChatRequest,
   ChatScope as ChatScopeWire,
+  CitationLocatorWire,
   ConversationDetail as ConversationDetailWire,
   ConversationSummary as ConversationSummaryWire,
   RunUsage as RunUsageWire,
@@ -23,8 +24,6 @@ export const CHAT_PATHS = {
   steer: (orgId: string, runId: string) => `${org(orgId)}/runs/${enc(runId)}/steer`,
   conversations: (orgId: string) => `${org(orgId)}/conversations`,
   conversation: (orgId: string, id: string) => `${org(orgId)}/conversations/${enc(id)}`,
-  // Removed in Task 2c-4, when the Evidence Viewer reads ragx's file preview instead.
-  documentPage: (documentId: string, page: number) => `/api/v1/documents/${enc(documentId)}/pages/${page}`,
 } as const;
 
 /** Namespace our runtime uses inside AI SDK `providerMetadata`; `toolMetadata` is unnamespaced (M2b Q5, the mock). */
@@ -54,19 +53,7 @@ export type ToolMeta = {
 /** `providerMetadata.thomas` on a finished reasoning part. */
 export type ReasoningMeta = { durationMs: number };
 
-/**
- * PROVISIONAL until Task 2c-4: the page-based locator the current Evidence Viewer draws. Task 2c-4 replaces it
- * with `CitationLocatorWire` (file, block ids, ragx locators).
- */
-export type CitationLocator = {
-  documentId: string;
-  kbName: string;
-  page: number;
-  pageCount: number;
-  section?: string;
-  blockIds: string[];
-  score: number;
-};
+export type CitationLocator = CitationLocatorWire;
 
 export type RunUsage = RunUsageWire;
 export type CitationFlag = { sourceId: string; claim: string; probability: number };
@@ -92,20 +79,6 @@ export type ConversationSummary = ConversationSummaryWire;
 export type ChatScope = ChatScopeWire;
 /** The wire detail carries messages as free-form JSON; they are AI SDK messages in exactly the stored shape. */
 export type ConversationDetail = Omit<ConversationDetailWire, "messages"> & { messages: ChatMessage[] };
-
-export type DocumentBlock = { id: string; text: string; kind: "heading" | "paragraph" };
-
-/** PROVISIONAL until Task 2c-4 (see `CitationLocator`). */
-export type DocumentPage = {
-  documentId: string;
-  fileName: string;
-  kbName: string;
-  page: number;
-  pageCount: number;
-  section?: string;
-  version?: string;
-  blocks: DocumentBlock[];
-};
 
 /** The body our transport sends: only the newest message; core rebuilds history itself (spec §7.1). */
 export type ChatRequestBody = Omit<ChatRequest, "message"> & { message: ChatMessage };

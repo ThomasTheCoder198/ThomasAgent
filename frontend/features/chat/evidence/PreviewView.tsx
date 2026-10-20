@@ -1,0 +1,86 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useEffect, useRef } from "react";
+
+import { cn } from "@/lib/cn";
+import type { FilePreview, PreviewBlock } from "@/lib/ragx/types";
+
+import { CitationRoundel } from "../components/CitationRoundel";
+import type { Citation } from "../run-view";
+
+type Props = {
+  preview: FilePreview;
+  citations: Citation[];
+  selected: number | undefined;
+  onSelect: (n: number) => void;
+};
+
+const PREFORMATTED = new Set<PreviewBlock["type"]>(["table", "code", "formula"]);
+
+/** Render the source in block order; page images with bbox overlays wait for M5. */
+export function PreviewView({ preview, citations, selected, onSelect }: Props) {
+  const t = useTranslations("evidence");
+  const tChat = useTranslations("chat");
+  const firstHit = useRef<HTMLDivElement>(null);
+  // A version mismatch can preserve positional ids but change their content, so it never highlights.
+  const sameVersion = (c: Citation) =>
+    c.locator?.fileVersion === undefined || c.locator.fileVersion === preview.version;
+  const current = citations.filter(sameVersion);
+  const picked = citations.find((c) => c.n === selected);
+  const selectedBlocks = new Set(picked && sameVersion(picked) ? (picked.locator?.blockIds ?? []) : []);
+  const present = new Set(preview.blocks.map((b) => b.blockId));
+  const staleVersion = picked !== undefined && !sameVersion(picked);
+  const changed =
+    staleVersion || (selectedBlocks.size > 0 && ![...selectedBlocks].some((id) => present.has(id)));
+  const firstHitId = preview.blocks.find((block) => selectedBlocks.has(block.blockId))?.blockId;
+
+  useEffect(() => {
+    firstHit.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [selected, preview.fileId]);
+
+  return (
+    <div className="bg-page text-page-ink shadow-page relative rounded-sm px-6 pt-6 pb-8 text-[0.8125rem] leading-relaxed">
+      {changed && <p className="text-muted-foreground mb-4 text-[0.8125rem]">{t("changed")}</p>}
+      {preview.blocks.map((block) => {
+        const tags = current.filter((c) => c.locator?.blockIds.includes(block.blockId));
+        const hit = selectedBlocks.has(block.blockId);
+        return (
+          <div
+            key={block.blockId}
+            ref={hit && firstHitId === block.blockId ? firstHit : undefined}
+            data-hit={hit}
+            className={cn(
+              "outline-kb relative mb-2 rounded-sm transition-[background-color,outline-color] duration-300",
+              hit && "bg-page-hit animate-hit outline-2",
+            )}
+          >
+            {tags.length > 0 && (
+              <span className="absolute top-0 -left-8 flex flex-col gap-1">
+                {tags.map((c) => (
+                  <CitationRoundel
+                    key={c.n}
+                    n={c.n}
+                    label={tChat("citation", { n: c.n })}
+                    selected={c.n === selected}
+                    onSelect={onSelect}
+                    className="mx-0"
+                  />
+                ))}
+              </span>
+            )}
+            <BlockText block={block} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function BlockText({ block }: { block: PreviewBlock }) {
+  if (block.type === "heading") return <h3 className="mt-1 mb-2 font-semibold">{block.text}</h3>;
+  if (PREFORMATTED.has(block.type))
+    return <pre className="tabular overflow-x-auto text-xs whitespace-pre-wrap">{block.text}</pre>;
+  if (block.type === "caption") return <p className="text-xs italic opacity-80">{block.text}</p>;
+  return <p>{block.text}</p>;
+}

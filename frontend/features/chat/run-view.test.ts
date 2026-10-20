@@ -3,7 +3,18 @@ import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "./contract";
 import { runLines, toolCount, toRunView } from "./run-view";
 
-const locator = { documentId: "d1", kbName: "KB", page: 3, pageCount: 12, blockIds: ["b1"], score: 0.9 };
+const locator = {
+  fileId: "d1",
+  kbId: "k1",
+  fileName: "a.pdf",
+  kbName: "KB",
+  section: [],
+  pageStart: 3,
+  pageEnd: 3,
+  blockIds: ["b1"],
+  score: 0.9,
+  locators: [],
+};
 
 const message: ChatMessage = {
   id: "a1",

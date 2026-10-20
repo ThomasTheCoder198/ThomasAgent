@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, apiFetch, apiFetchPage, describeApiError, mutationHeaders } from "./client";
+import { ApiError, apiFetch, apiFetchJson, apiFetchPage, describeApiError, mutationHeaders } from "./client";
 import { REQUEST_ID_PATTERN } from "./request-id";
 
 function mockFetch(response: Response | Error) {
@@ -142,5 +142,28 @@ describe("apiFetchPage", () => {
     });
     mockFetch(new TypeError("Failed to fetch"));
     await expect(apiFetchPage("/api/v1/files")).rejects.toMatchObject({ code: "CLIENT_NETWORK_ERROR" });
+  });
+});
+
+describe("apiFetchJson", () => {
+  it("returns a raw JSON body on success", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ fileId: "f1", blocks: [] }), { status: 200 })),
+    );
+    await expect(apiFetchJson<{ fileId: string }>("/x")).resolves.toEqual({ fileId: "f1", blocks: [] });
+  });
+
+  it("reads the catalog envelope on failure", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ error: { code: "KB_FILE_NOT_FOUND", message: "x" } }), {
+            status: 404,
+          }),
+      ),
+    );
+    await expect(apiFetchJson("/x")).rejects.toMatchObject({ code: "KB_FILE_NOT_FOUND", status: 404 });
   });
 });

@@ -114,6 +114,18 @@ export async function apiFetch<T>(path: string, init?: FetchInit): Promise<T> {
   return parseResponse<T>(await send(path, init, locale), locale);
 }
 
+/** Ragx's preview is raw JSON on success; failures still use the shared catalog envelope. */
+export async function apiFetchJson<T>(path: string, init?: FetchInit): Promise<T> {
+  const locale = init?.locale ?? defaultLocale;
+  const res = await send(path, init, locale);
+  if (!res.ok) return parseResponse<T>(res, locale);
+  try {
+    return (await res.json()) as T;
+  } catch {
+    throw networkError(locale);
+  }
+}
+
 /** Like apiFetch, for list endpoints whose `meta.page` carries the next cursor (main spec §18.2). */
 export async function apiFetchPage<T>(path: string, init?: FetchInit): Promise<{ data: T; page: Page }> {
   const locale = init?.locale ?? defaultLocale;

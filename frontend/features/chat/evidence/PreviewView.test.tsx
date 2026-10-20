@@ -1,0 +1,95 @@
+import { render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { describe, expect, it, vi } from "vitest";
+
+import messages from "@/messages/en.json";
+
+import type { Citation } from "../run-view";
+import { PreviewView } from "./PreviewView";
+
+const preview = {
+  fileId: "f1",
+  version: 1,
+  provider: "local" as const,
+  pageCount: 2,
+  blocks: [
+    {
+      blockId: "h",
+      nodeId: "n",
+      type: "heading" as const,
+      text: "Điều 2",
+      locator: { kind: "text_lines" as const },
+    },
+    {
+      blockId: "b1",
+      nodeId: "n",
+      type: "text" as const,
+      text: "14 ngày",
+      locator: { kind: "text_lines" as const },
+    },
+    {
+      blockId: "b2",
+      nodeId: "n",
+      type: "table" as const,
+      text: "a | b",
+      locator: { kind: "text_lines" as const },
+    },
+  ],
+};
+
+const cite = (n: number, blockIds: string[]): Citation => ({
+  n,
+  sourceId: `S${n}`,
+  title: "§2",
+  fileName: "a.pdf",
+  locator: {
+    fileId: "f1",
+    kbId: "k1",
+    fileName: "a.pdf",
+    kbName: "KB",
+    section: ["Điều 2"],
+    pageStart: 1,
+    pageEnd: 1,
+    blockIds,
+    score: 0.9,
+    locators: [],
+  },
+});
+
+const wrap = (node: React.ReactNode) =>
+  render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      {node}
+    </NextIntlClientProvider>,
+  );
+
+describe("PreviewView", () => {
+  it("highlights the selected citation's blocks and tags every citation of the file", () => {
+    wrap(
+      <PreviewView
+        preview={preview}
+        citations={[cite(1, ["b1"]), cite(2, ["b2"])]}
+        selected={1}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("14 ngày").closest("[data-hit]")).toHaveAttribute("data-hit", "true");
+    expect(screen.getByText("a | b").closest("[data-hit]")).toHaveAttribute("data-hit", "false");
+    expect(screen.getAllByRole("button", { name: /Source [12]/ })).toHaveLength(2);
+  });
+
+  it("says the document changed when no cited block is found", () => {
+    wrap(<PreviewView preview={preview} citations={[cite(1, ["gone"])]} selected={1} onSelect={vi.fn()} />);
+    expect(screen.getByText(messages.evidence.changed)).toBeVisible();
+    expect(screen.getByText("14 ngày")).toBeVisible();
+  });
+
+  it("does not highlight a citation from another file version, even when its block ids still exist", () => {
+    const cited = cite(1, ["b1"]);
+    const old = { ...cited, locator: { ...cited.locator!, fileVersion: preview.version + 1 } };
+    wrap(<PreviewView preview={preview} citations={[old]} selected={1} onSelect={vi.fn()} />);
+    expect(screen.getByText(messages.evidence.changed)).toBeVisible();
+    expect(screen.getByText("14 ngày").closest("[data-hit]")).toHaveAttribute("data-hit", "false");
+    expect(screen.queryAllByRole("button", { name: /Source 1/ })).toHaveLength(0);
+  });
+});

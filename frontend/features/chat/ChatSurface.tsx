@@ -206,14 +206,23 @@ export function ChatSurface({
           />
         )}
       </div>
-      <EvidenceDock evidence={evidence} view={panelView} />
+      <EvidenceDock orgId={orgId} evidence={evidence} view={panelView} />
     </div>
   );
 }
 
-function EvidenceDock({ evidence, view }: { evidence: Evidence; view: RunView | undefined }) {
+function EvidenceDock({
+  orgId,
+  evidence,
+  view,
+}: {
+  orgId: string;
+  evidence: Evidence;
+  view: RunView | undefined;
+}) {
   return (
     <EvidencePanel
+      orgId={orgId}
       open={evidence.open}
       tab={evidence.tab}
       onTab={evidence.setTab}

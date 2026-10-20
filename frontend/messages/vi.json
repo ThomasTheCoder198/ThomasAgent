@@ -181,7 +181,6 @@
     "tabSources": "Nguồn",
     "tabInspector": "Inspector",
     "close": "Đóng panel",
-    "page": "Trang {page}/{total}",
     "pageShort": "tr.{page}",
     "score": "Điểm khớp",
     "pickCitation": "Chọn một roundel trích dẫn để xem đúng đoạn nguồn.",
@@ -190,7 +189,8 @@
     "duration": "Thời gian",
     "total": "Tổng",
     "cost": "Chi phí",
-    "loadFailed": "Không mở được tài liệu nguồn."
+    "loadFailed": "Không mở được tài liệu nguồn.",
+    "changed": "Tài liệu đã được cập nhật; vị trí trích có thể đã đổi."
   },
   "errors": {
     "requestId": "(Mã yêu cầu: {id})",

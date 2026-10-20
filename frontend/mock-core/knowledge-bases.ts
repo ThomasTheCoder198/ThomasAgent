@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Organization } from "../features/orgs/contract.ts";
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
 import type { KbFile, KnowledgeBase, UploadTicket } from "../lib/ragx/types.ts";
+import { previews } from "./fixtures/refund-policy.ts";
 import { deleteObject, getObject, putObject, resetObjects } from "./fake-s3.ts";
 import { mockConfig } from "./config.ts";
 import {
@@ -34,6 +35,7 @@ const EMBEDDING_DIMS = 1536;
 const SEEDED_AT = "2026-10-10T08:00:00Z";
 const POLICY_KEY_FIELD = "$key";
 const OCTET_TYPE = "application/octet-stream";
+const PREVIEW_PATH = /^knowledge-bases\/[^/]+\/files\/([^/]+)\/preview$/;
 /** Each list call moves an in-progress file one step, so polling shows it walking to ready. */
 const NEXT_STATUS: Partial<Record<KbFile["status"], KbFile["status"]>> = {
   pending: "parsing",
@@ -340,8 +342,18 @@ const ragxRoutes: RagxRoute[] = [
     handler: ragxDownloadUrl,
   },
   { method: "POST", pattern: new RegExp(`^${KB}/([^/]+)/files/([^/]+)/retry$`), handler: ragxRetryFile },
+  { method: "GET", pattern: PREVIEW_PATH, handler: ragxPreview },
   { method: "DELETE", pattern: new RegExp(`^${KB}/([^/]+)/files/([^/]+)$`), handler: ragxDeleteFile },
 ];
+
+function ragxPreview({ req, res, params }: Ctx) {
+  const found = previews[params[0] ?? ""];
+  if (!found) sendError(req, res, ErrorCode.KB_FILE_NOT_FOUND);
+  else {
+    res.writeHead(HTTP_OK, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(found));
+  }
+}
 
 /** Core's app proxy: an unknown org is 404, an org ragx has not prepared is 409, anything else is dispatched like ragx would. */
 export function ragxProxy(

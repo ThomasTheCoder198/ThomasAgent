@@ -1,7 +1,7 @@
 "use client";
 
 import { LibraryBig, X } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { ElementType } from "react";
 
 import { Button } from "@/components/ui/Button";
@@ -9,15 +9,17 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { useIsBelowMd, useMediaQuery } from "@/hooks/useMediaQuery";
+import type { Locale } from "@/i18n/config";
 import { cn } from "@/lib/cn";
+import { describeError } from "@/lib/notify";
 
 import { SourceBadge } from "../components/SourceBadge";
 import type { RunUsage } from "../contract";
 import type { Citation, Station } from "../run-view";
-import { DocumentPageView } from "./DocumentPageView";
+import { PreviewView } from "./PreviewView";
 import { RunInspector } from "./RunInspector";
 import { SourceList } from "./SourceList";
-import { useDocumentPage } from "./useDocumentPage";
+import { useFilePreview } from "./useFilePreview";
 
 export type EvidenceTab = "evidence" | "sources" | "inspector";
 
@@ -29,6 +31,7 @@ const XL_MIN_WIDTH_PX = 1280;
 const DOCKED_QUERY = `(min-width: ${XL_MIN_WIDTH_PX}px)`;
 
 type Props = {
+  orgId: string;
   open: boolean;
   tab: EvidenceTab;
   onTab: (tab: EvidenceTab) => void;
@@ -69,8 +72,8 @@ function PanelHeader({
             {locator.kbName}
           </SourceBadge>
           <span className="tabular truncate">
-            {t("page", { page: locator.page, total: locator.pageCount })}
-            {locator.section && ` · ${locator.section}`}
+            {locator.pageStart ? t("pageShort", { page: locator.pageStart }) : null}
+            {locator.section.length > 0 && ` · ${locator.section.join(" › ")}`}
           </span>
         </p>
       )}
@@ -79,43 +82,53 @@ function PanelHeader({
 }
 
 function EvidenceBody({
+  orgId,
   citation,
   citations,
   selected,
   onSelect,
-}: { citation: Citation | undefined } & Pick<Props, "citations" | "selected" | "onSelect">) {
+}: { orgId: string; citation: Citation | undefined } & Pick<Props, "citations" | "selected" | "onSelect">) {
   const t = useTranslations("evidence");
-  if (!citation?.locator) return <p className="text-muted-foreground p-4 text-sm">{t("pickCitation")}</p>;
-  const { documentId, page } = citation.locator;
+  const locator = citation?.locator;
+  if (!locator) return <p className="text-muted-foreground p-4 text-sm">{t("pickCitation")}</p>;
+  const ofFile = citations.filter((c) => c.locator?.fileId === locator.fileId);
   return (
-    <LoadedPage
-      key={`${documentId}:${page}`}
-      documentId={documentId}
-      page={page}
-      citations={citations}
+    <LoadedPreview
+      key={`${locator.fileId}@${locator.fileVersion ?? ""}`}
+      orgId={orgId}
+      kbId={locator.kbId}
+      fileId={locator.fileId}
+      fileVersion={locator.fileVersion}
+      citations={ofFile}
       selected={selected}
       onSelect={onSelect}
     />
   );
 }
 
-function LoadedPage({
-  documentId,
-  page,
+function LoadedPreview({
+  orgId,
+  kbId,
+  fileId,
+  fileVersion,
   ...rest
-}: { documentId: string; page: number } & Pick<Props, "citations" | "selected" | "onSelect">) {
+}: { orgId: string; kbId: string; fileId: string; fileVersion: number | undefined } & Pick<
+  Props,
+  "citations" | "selected" | "onSelect"
+>) {
   const t = useTranslations("evidence");
-  const state = useDocumentPage(documentId, page);
+  const locale = useLocale() as Locale;
+  const state = useFilePreview(orgId, kbId, fileId, fileVersion);
   if (state.status === "loading") return <Skeleton aria-busy className="bg-page/60 m-4 ml-10 h-80" />;
   if (state.status === "error")
     return (
       <p className="text-destructive p-4 text-sm" role="alert">
-        {state.message || t("loadFailed")}
+        {describeError(state.error, locale).title || t("loadFailed")}
       </p>
     );
   return (
     <div className="p-4 pl-10">
-      <DocumentPageView page={state.page} {...rest} />
+      <PreviewView preview={state.preview} {...rest} />
     </div>
   );
 }
@@ -136,7 +149,7 @@ function EvidenceTabList({ sourceCount }: { sourceCount: number }) {
 const isEvidenceTab = (value: string): value is EvidenceTab =>
   value === "evidence" || value === "sources" || value === "inspector";
 
-function PanelTabs({ tab, onTab, citations, selected, onSelect, stations, usage, runId }: Props) {
+function PanelTabs({ orgId, tab, onTab, citations, selected, onSelect, stations, usage, runId }: Props) {
   const citation = citations.find((c) => c.n === selected);
   return (
     <Tabs
@@ -147,7 +160,13 @@ function PanelTabs({ tab, onTab, citations, selected, onSelect, stations, usage,
       <EvidenceTabList sourceCount={citations.length} />
       {/* The cited document stays light paper in both themes: it stands for the source file, not the UI. */}
       <TabsContent value="evidence" className="bg-pageview min-h-0 flex-1 overflow-y-auto">
-        <EvidenceBody citation={citation} citations={citations} selected={selected} onSelect={onSelect} />
+        <EvidenceBody
+          orgId={orgId}
+          citation={citation}
+          citations={citations}
+          selected={selected}
+          onSelect={onSelect}
+        />
       </TabsContent>
       <TabsContent value="sources" className="min-h-0 flex-1 overflow-y-auto">
         <SourceList citations={citations} selected={selected} onSelect={onSelect} />

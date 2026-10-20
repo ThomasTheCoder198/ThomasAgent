@@ -8,7 +8,6 @@ import { chat, resetRuns, stopRun } from "./chat/handler.ts";
 import { mockConfig } from "./config.ts";
 import { getObjectResponse, postObject, preflight } from "./fake-s3.ts";
 import { getConversation, listConversations, resetConversations } from "./conversations.ts";
-import { documentPages } from "./fixtures/refund-policy.ts";
 import { sendData, sendError } from "./http.ts";
 import { ragxProxy, resetKnowledgeBases } from "./knowledge-bases.ts";
 import { createOrg, getOrg, listOrgs, patchOrg, provisionOrg, resetOrgs } from "./orgs.ts";
@@ -186,14 +185,6 @@ const routes: Route[] = [
     method: "DELETE",
     pattern: new RegExp(`^${ORG}/model-roles/([^/]+)$`),
     handler: (q, r, [o, role]) => deleteRole({ req: q, res: r }, idOf(role), orgOf(o)),
-  },
-  {
-    method: "GET",
-    pattern: /^\/api\/v1\/documents\/([^/]+)\/pages\/(\d+)$/,
-    handler: (req, res, [documentId, page]) => {
-      const found = documentPages.find((p) => p.documentId === documentId && String(p.page) === page);
-      return found ? sendData(res, found) : sendError(req, res, ErrorCode.NOT_FOUND);
-    },
   },
 ];
 

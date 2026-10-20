@@ -181,7 +181,6 @@
     "tabSources": "Sources",
     "tabInspector": "Inspector",
     "close": "Close panel",
-    "page": "Page {page}/{total}",
     "pageShort": "p.{page}",
     "score": "Match score",
     "pickCitation": "Pick a citation roundel to see the exact source passage.",
@@ -190,7 +189,8 @@
     "duration": "Duration",
     "total": "Total",
     "cost": "Cost",
-    "loadFailed": "Could not open the source document."
+    "loadFailed": "Could not open the source document.",
+    "changed": "The document was updated; the cited spot may have moved."
   },
   "errors": {
     "requestId": "(Request ID: {id})",

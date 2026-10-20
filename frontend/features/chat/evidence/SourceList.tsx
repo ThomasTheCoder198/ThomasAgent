@@ -35,7 +35,7 @@ export function SourceList({ citations, selected, onSelect, compact }: Props) {
               {c.fileName}
               {c.locator && (
                 <small className="text-muted-foreground ml-2 text-xs">
-                  {t("pageShort", { page: c.locator.page })} {c.title}
+                  {c.locator.pageStart ? t("pageShort", { page: c.locator.pageStart }) : null} {c.title}
                 </small>
               )}
             </span>

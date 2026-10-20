@@ -11,3 +11,6 @@ export type UploadRequest = Schemas["UploadRequest"];
 export type UploadTicket = Schemas["UploadTicket"];
 export type DownloadUrl = Schemas["DownloadUrl"];
 export type FilePage = Schemas["PageMeta"]["page"];
+export type FilePreview = Schemas["FilePreview"];
+export type PreviewBlock = Schemas["PreviewBlock"];
+export type Locator = Schemas["Locator"];

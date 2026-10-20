@@ -4,10 +4,12 @@ import json
 import uuid
 from collections.abc import Sequence
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
 import pytest
+import yaml
 from minio import Minio
 from qdrant_client import AsyncQdrantClient
 from redis.asyncio import Redis
@@ -32,6 +34,7 @@ from thomas_ragx.worker.handlers import IngestDeadLetter, IngestHandler, PurgeHa
 from thomas_ragx.worker.relay import OutboxRelay
 
 pytestmark = pytest.mark.integration
+CONTRACT = Path(__file__).resolve().parents[3] / "contracts" / "openapi" / "ragx.v1.yaml"
 
 
 def _job(kb_id: str, file_id: str) -> IngestJob:
@@ -259,6 +262,12 @@ async def test_ingest_indexes_chunks_with_tenant_payload_and_writes_the_preview(
     assert {p.payload["org_id"] for p in points} == {ORG}
     preview = json.loads(minio.get_object(PREVIEW_BUCKET, f"{ORG}/{kb_id}/{file_id}.json").read())
     assert preview["fileId"] == file_id and preview["blocks"][0]["locator"]["kind"] == "text_lines"
+    schemas = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))["components"]["schemas"]
+    assert set(preview) == set(schemas["FilePreview"]["required"])
+    assert all(set(block) == set(schemas["PreviewBlock"]["required"]) for block in preview["blocks"])
+    assert {block["type"] for block in preview["blocks"]} <= set(
+        schemas["PreviewBlock"]["properties"]["type"]["enum"]
+    )
 
 
 async def test_ingest_uses_the_kbs_model_after_the_role_changes(

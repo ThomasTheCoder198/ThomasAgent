@@ -518,3 +518,24 @@ func TestLoad_StreamMaxLenComesFromTheEnvironmentOverYAML(t *testing.T) {
 	require.NoError(t, err)
 	require.EqualValues(t, 250, cfg.OutboxRelay.StreamMaxLen)
 }
+
+func TestLoad_TracesDefaultsOff(t *testing.T) {
+	setRequired(t)
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Empty(t, cfg.Traces.OTLPEndpoint)
+	require.Empty(t, cfg.Traces.APIKey)
+	require.Equal(t, "thomas-core", cfg.Traces.Project)
+}
+
+func TestLoad_TracesEndpointMustBeAFullURL(t *testing.T) {
+	setRequired(t)
+	t.Setenv("CORE_TRACES_OTLP_ENDPOINT", "http://localhost:6006")
+	_, err := Load()
+	require.ErrorContains(t, err, "CORE_TRACES_OTLP_ENDPOINT")
+
+	t.Setenv("CORE_TRACES_OTLP_ENDPOINT", "http://localhost:6006/v1/traces")
+	t.Setenv("CORE_TRACES_API_KEY", "key with space")
+	_, err = Load()
+	require.ErrorContains(t, err, "CORE_TRACES_API_KEY")
+}

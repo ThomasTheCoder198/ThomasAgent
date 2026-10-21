@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
@@ -113,4 +114,20 @@ func TestConclude_CountsHowEveryClaimedRunEnded(t *testing.T) {
 			require.Equal(t, []string{tc.want}, metrics.outcomes)
 		})
 	}
+}
+
+// The worker opens no span of its own: it only hands the request's span context on, so the executor's chat.run is a
+// direct child of the API's server span (B2-4).
+func TestWithTraceParent_PutsTheRequestSpanContextIntoCtx(t *testing.T) {
+	const traceParent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
+	ctx := withTraceParent(context.Background(), traceParent)
+	remote := trace.SpanContextFromContext(ctx)
+	require.True(t, remote.IsValid())
+	require.True(t, remote.IsRemote())
+	require.Equal(t, "0af7651916cd43dd8448eb211c80319c", remote.TraceID().String())
+	require.Equal(t, "b7ad6b7169203331", remote.SpanID().String())
+	require.False(t, trace.SpanFromContext(ctx).IsRecording(), "the handler records nothing")
+
+	require.False(t, trace.SpanContextFromContext(withTraceParent(context.Background(), "")).IsValid(), "no traceparent, no parent")
+	require.False(t, trace.SpanContextFromContext(withTraceParent(context.Background(), "garbage")).IsValid())
 }

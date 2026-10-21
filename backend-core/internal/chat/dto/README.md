@@ -1,7 +1,7 @@
 # Chat dto
 
 ## Purpose
-The JSON shapes of the chat HTTP endpoints: `ChatRequest`, `RunStopAccepted`, `SteerRequest` and `SteerAccepted` (`contracts/openapi/core.v1.yaml`). It
+The JSON shapes of the chat and steer HTTP endpoints: `ChatRequest`, `RunStopAccepted`, `SteerRequest` and `SteerAccepted` (`contracts/openapi/core.v1.yaml`). It
 validates the shape of the browser's body and turns it into `model.ChatRequest`; it holds no business rule.
 
 ## Entry points

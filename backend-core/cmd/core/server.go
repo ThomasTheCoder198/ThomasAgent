@@ -65,6 +65,7 @@ func (rt *coreRuntime) serveHTTP(ctx context.Context) error {
 		health:         rt.readinessChecks(pool, redisClient),
 		requestTimeout: rt.cfg.HTTP.RequestTimeout,
 		organizations:  services.OrganizationService,
+		tracer:         rt.tracer(),
 	})
 	go rt.serveMetrics(ctx)
 	return rt.listenAndServe(ctx, engine)

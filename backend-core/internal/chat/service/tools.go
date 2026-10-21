@@ -162,6 +162,7 @@ func (r *run) fetchTool(ctx context.Context, request *ai.ToolRequest) toolFetch 
 // presentTool numbers sources and emits the output for one fetched request; runTools calls it in request order.
 func (r *run) presentTool(f toolFetch) *ai.Part {
 	request, callID, started, duration, err := f.request, f.callID, f.started, f.duration, f.err
+	finished := started.Add(time.Duration(duration) * time.Millisecond) // the end of the ragx call, not of the batch
 	var modelOutput json.RawMessage
 	if err == nil {
 		modelOutput, err = r.present(f.tool, f.data)
@@ -172,10 +173,12 @@ func (r *run) presentTool(f toolFetch) *ai.Part {
 		}
 		r.emit(model.ToolOutputError{CallID: callID, ErrorText: toolErrorText(err), DurationMS: duration})
 		r.recordStep(stepKindTool, request.Name, outcomeError, err, genkitx.Usage{}, started)
+		r.traceTool(request.Name, started, finished, err)
 		return toolError(request, err, hintFor(err))
 	}
 	r.emit(model.ToolOutputAvailable{CallID: callID, Output: modelOutput, DurationMS: duration}) // B2-2
 	r.recordStep(stepKindTool, request.Name, outcomeSuccess, nil, genkitx.Usage{}, started)
+	r.traceTool(request.Name, started, finished, nil)
 	return ai.NewToolResponsePart(&ai.ToolResponse{Name: request.Name, Ref: request.Ref,
 		Output: modelText(r.wrapForModel(request.Name, modelOutput))})
 }

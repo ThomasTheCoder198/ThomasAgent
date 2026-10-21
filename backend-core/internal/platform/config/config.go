@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/caarlos0/env/v11"
 	"github.com/joho/godotenv"
@@ -456,6 +457,7 @@ type Config struct {
 	LLMLog                            LLMLogConfig       `envPrefix:"LLM_LOG_"`
 	LLM                               LLMConfig          `envPrefix:"LLM_"`
 	Chat                              ChatConfig         `envPrefix:"CHAT_"`
+	Traces                            TracesConfig       `envPrefix:"TRACES_"`
 	Environment                       string             `env:"ENV"`
 	ServiceName                       string             `env:"SERVICE_NAME"`
 	HTTPAddr                          string             `env:"HTTP_ADDR"`
@@ -580,6 +582,7 @@ func (c Config) validate() error {
 	}
 	errs = append(errs, c.LLM.validate()...)
 	errs = append(errs, c.Chat.validate()...)
+	errs = append(errs, c.Traces.validate()...)
 	errs = append(errs, c.Auth.validate()...)
 	errs = append(errs, c.App.validate()...)
 	errs = append(errs, c.Ragx.validate()...)
@@ -641,13 +644,38 @@ const (
 
 // validateLogsEndpoint wants the complete logs URL: a bare collector base URL would silently post to the wrong path.
 func (c Config) validateLogsEndpoint() []error {
-	if c.LogsOTLPEndpoint == "" {
+	return validateOTLPURL("CORE_LOGS_OTLP_ENDPOINT", c.LogsOTLPEndpoint)
+}
+
+// validateOTLPURL wants the complete signal URL: a bare collector base URL would silently post to the wrong path.
+func validateOTLPURL(name, value string) []error {
+	if value == "" {
 		return nil
 	}
-	parsed, err := url.Parse(c.LogsOTLPEndpoint)
+	parsed, err := url.Parse(value)
 	if err != nil || (parsed.Scheme != schemeHTTP && parsed.Scheme != schemeHTTPS) || parsed.Host == "" ||
 		parsed.Path == "" || parsed.Path == rootPath {
-		return []error{errors.New("CORE_LOGS_OTLP_ENDPOINT must be a full http(s) URL including the logs path")}
+		return []error{errors.New(name + " must be a full http(s) URL including the signal path")}
 	}
 	return nil
+}
+
+// TracesConfig is core's trace export (plan M2b B2-4); an empty endpoint disables it.
+type TracesConfig struct {
+	OTLPEndpoint string `env:"OTLP_ENDPOINT"`
+	APIKey       string `env:"API_KEY"`
+	Project      string `env:"PROJECT"`
+}
+
+func (c TracesConfig) validate() []error {
+	var errs []error
+	errs = append(errs, validateOTLPURL("CORE_TRACES_OTLP_ENDPOINT", c.OTLPEndpoint)...)
+	// The key becomes an Authorization header; exporter errors can echo a malformed header value.
+	if strings.ContainsFunc(c.APIKey, func(r rune) bool { return r > unicode.MaxASCII || !unicode.IsPrint(r) || unicode.IsSpace(r) }) {
+		errs = append(errs, errors.New("CORE_TRACES_API_KEY must be printable ASCII without spaces"))
+	}
+	if c.Project == "" {
+		errs = append(errs, errors.New("CORE_TRACES_PROJECT must not be empty"))
+	}
+	return errs
 }

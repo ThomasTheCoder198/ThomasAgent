@@ -27,6 +27,8 @@ the source of truth for cost. A ragx trace id is logged only in its 32-hex form 
 
 Complete JSON content is decoded with number precision retained, recursively redacted using the shared key/value policy, then serialized and truncated. Plain text uses the shared value policy. This applies to prompt, response, tool arguments and tool results when content logging is enabled.
 
+`SanitizeContent` exposes the same redaction and UTF-8 byte limit for the gated OpenTelemetry prompt/answer attributes.
+
 Structured JSON uses the shared camelCase/acronym secret policy, including `accessToken`, `refreshToken`, `clientSecret`, `APIKey` and `privateKey`; token usage counters retain their numeric values.
 
 `Tool` also feeds `tool_calls_total` / `tool_call_duration_seconds` when the recorder implements `ToolRecorder`. `llm.call` carries `attempt` (HTTP attempts the provider SDK made, counted by `genkitx.CountAttempts`) and `ttft_ms` for streamed answers.

@@ -9,6 +9,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/trace/noop"
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
@@ -51,11 +53,18 @@ type RunDeps struct {
 	DecisionTimeout time.Duration
 	Log             *slog.Logger
 	Now             func() time.Time
+	// Tracer opens chat.run, llm.call and tool.call (B2-4); nil traces nothing.
+	Tracer trace.Tracer
+	// LogContent is CORE_LLM_LOG_CONTENT: prompt and answer text in llm.call logs and span attributes (R14).
+	LogContent bool
+	// LogContentMaxBytes is CORE_LLM_LOG_CONTENT_MAX_BYTES, shared by call logs and span content.
+	LogContentMaxBytes int
 }
 
 type RunServiceImpl struct {
-	deps  RunDeps
-	tools *toolCatalog
+	deps   RunDeps
+	tools  *toolCatalog
+	tracer trace.Tracer
 }
 
 func NewRunService(deps RunDeps) (RunService, error) {
@@ -66,7 +75,11 @@ func NewRunService(deps RunDeps) (RunService, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &RunServiceImpl{deps: deps, tools: catalog}, nil
+	tracer := deps.Tracer
+	if tracer == nil {
+		tracer = noop.NewTracerProvider().Tracer(tracerName)
+	}
+	return &RunServiceImpl{deps: deps, tools: catalog, tracer: tracer}, nil
 }
 
 // Validate checks the shape of a chat request. Failures are VALIDATION_FAILED with the offending field.
@@ -129,5 +142,7 @@ func (s *RunServiceImpl) chatModel(ctx context.Context, agent agentmodel.Agent, 
 // Execute runs one claimed run to its end and returns the terminal event the handler writes (the run's end is stored
 // first, by the fenced FinishRun). A lost lease returns errors.ErrRunLeaseLost and writes nothing.
 func (s *RunServiceImpl) Execute(ctx context.Context, in worker.ExecuteInput) (model.Event, error) {
+	ctx, span := s.startRunSpan(ctx, in) // before newRun: the run's own ctx and parent both carry chat.run
+	defer span.End()
 	return s.newRun(ctx, in).execute()
 }

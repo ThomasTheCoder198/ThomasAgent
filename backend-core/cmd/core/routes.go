@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/otel/trace"
 
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/model"
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
@@ -22,6 +23,8 @@ type middlewares struct {
 	requestTimeout time.Duration
 	// organizations is kept for RequireOrg, which the app proxy route adds behind the session group.
 	organizations orgmiddleware.OrganizationLookup
+	// tracer opens the chat route's server span (B2-4); nil leaves the route untraced.
+	tracer trace.Tracer
 }
 
 func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
@@ -61,7 +64,9 @@ func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 
 	// The chat stream lives as long as a run (CORE_CHAT_RUN_DEADLINE), so it sits outside LimitRequestDuration; its
 	// session, CSRF and org checks are the same as every org route's.
-	stream := engine.Group("", authmiddleware.RequireSession(mw.authService, mw.cookieSecure), orgmiddleware.RequireOrg(mw.organizations))
+	// TraceRequests runs first, so a 401 or 403 on the chat route is traced too.
+	stream := engine.Group("", httpx.TraceRequests(mw.tracer),
+		authmiddleware.RequireSession(mw.authService, mw.cookieSecure), orgmiddleware.RequireOrg(mw.organizations))
 	stream.POST("/api/v1/orgs/:orgId/chat", c.ChatController.HandleChat)
 }
 

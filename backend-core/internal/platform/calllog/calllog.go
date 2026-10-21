@@ -149,8 +149,7 @@ func (l *Logger) contentAttrs(content LLMContent) []slog.Attr {
 		if field.value == "" {
 			continue
 		}
-		redacted := redactContent(field.key, field.value)
-		value, cut := truncateUTF8(redacted, l.cfg.ContentMaxBytes)
+		value, cut := SanitizeContent(field.key, field.value, l.cfg.ContentMaxBytes)
 		truncated = truncated || cut
 		attrs = append(attrs, slog.String(field.key, value))
 	}
@@ -158,6 +157,16 @@ func (l *Logger) contentAttrs(content LLMContent) []slog.Attr {
 		attrs = append(attrs, slog.Bool(fieldTruncated, true))
 	}
 	return attrs
+}
+
+// SanitizeContent applies the same secret redaction and UTF-8 byte limit used for LLM log content. Tracing uses it
+// because prompt and answer attributes follow the same content policy as call logs.
+func SanitizeContent(key, value string, maxBytes int) (string, bool) {
+	redacted := redactContent(key, value)
+	if maxBytes <= 0 {
+		return redacted, false
+	}
+	return truncateUTF8(redacted, maxBytes)
 }
 
 func redactContent(key, value string) string {

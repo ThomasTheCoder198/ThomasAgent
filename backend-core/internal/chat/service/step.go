@@ -49,7 +49,8 @@ func (r *run) modelStep(messages []*ai.Message, tools []ai.ToolRef) (stepResult,
 	stream.end()
 	usage := genkitx.UsageOf(response)
 	err := r.stepError(streamErr, response)
-	r.logLLM(r.role, r.resolved, usage, llmTiming{started: started, firstChunk: stream.firstChunk, attempts: attempts.Count()}, finishReason(response), err)
+	r.logLLM(r.role, r.resolved, usage, llmTiming{started: started, firstChunk: stream.firstChunk, attempts: attempts.Count()}, finishReason(response), err,
+		calllog.LLMContent{Prompt: lastUserText(messages), Response: responseText(response)})
 	r.addUsage(usage)
 	outcome := outcomeSuccess
 	if err != nil {
@@ -157,6 +158,13 @@ func (r *run) markFirstToken() {
 	}
 }
 
+func responseText(resp *ai.ModelResponse) string {
+	if resp == nil {
+		return ""
+	}
+	return resp.Text()
+}
+
 func finishReason(resp *ai.ModelResponse) string {
 	if resp == nil {
 		return ""
@@ -166,7 +174,7 @@ func finishReason(resp *ai.ModelResponse) string {
 
 // logLLM writes llm.call (content stays off unless CORE_LLM_LOG_CONTENT; calllog applies the switch). It runs on the
 // run context's values, so the call carries the run's request id.
-func (r *run) logLLM(role llmmodel.Role, m llmmodel.ResolvedModel, usage genkitx.Usage, timing llmTiming, finish string, err error) {
+func (r *run) logLLM(role llmmodel.Role, m llmmodel.ResolvedModel, usage genkitx.Usage, timing llmTiming, finish string, err error, content ...calllog.LLMContent) {
 	var cost float64
 	if usage.CostUSD != nil {
 		cost = *usage.CostUSD
@@ -180,5 +188,9 @@ func (r *run) logLLM(role llmmodel.Role, m llmmodel.ResolvedModel, usage genkitx
 	if err != nil {
 		call.ErrorCode = stepErrorCode(err)
 	}
+	if r.svc.deps.LogContent && len(content) > 0 {
+		call.Content = content[0]
+	}
 	r.svc.deps.Calls.LLM(context.WithoutCancel(r.ctx), call)
+	r.traceLLM(call, timing.started)
 }

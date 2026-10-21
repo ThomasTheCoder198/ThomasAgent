@@ -130,7 +130,7 @@ func baseChatConfig() config.ChatConfig {
 	return config.ChatConfig{
 		RunDeadline: time.Minute, FinishTimeout: 5 * time.Second, JobVisibilityTimeout: 2 * time.Minute, RunLease: testRunLease,
 		RunHeartbeatTimeout: 5 * time.Second, RunStreamMaxEvents: 100, RunStreamMaxBytes: 1 << 20, RunStreamGrace: 2 * time.Minute,
-		RelayStatusCheck: 5 * time.Second,
+		RelayStatusCheck: 5 * time.Second, HousekeepingTimeout: 30 * time.Second,
 	}
 }
 

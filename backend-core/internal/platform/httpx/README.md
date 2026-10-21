@@ -2,7 +2,7 @@
 
 ## Purpose
 Owns JSON responses, request IDs and Gin error boundaries.
-Structured logger setup is injected by the application. Core has no tracing middleware.
+Structured logger setup is injected by the application. Core traces only the chat route, through `TraceRequests`.
 
 ## Entry points
 
@@ -17,11 +17,12 @@ Structured logger setup is injected by the application. Core has no tracing midd
 - `PathUUID(c, name)` parses a UUID path parameter into a field error named after the parameter.
 - `NewRouter` registers assignRequestID → caller middleware → injectErrorLogger → recoverPanics.
 - `WriteSuccess` serializes success data and request ID metadata.
+- `TraceRequests(tracer)` opens the server span `METHOD /contract/route` (attributes `request_id`, `http.route`, status) of the routes that mount it; only the chat route does (plan M2b B2-4). It runs before the session check, so a refused request is traced too; a nil tracer passes through.
 - `WriteError` localizes catalog errors and sanitizes server errors.
 - `requestid.FromContext` retrieves the shared request ID for callers that need it; logging receives it automatically.
 
 ## Dependencies
-- Uses: `internal/errors`, platform logging, Gin v1.10.0, and `internal/platform/requestid`.
+- Uses: `internal/errors`, platform logging, Gin v1.10.0, `internal/platform/requestid` and `go.opentelemetry.io/otel/trace`.
 - Used by: domain controllers and the core router.
 
 ## Run & test

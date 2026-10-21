@@ -12,6 +12,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"gopkg.in/yaml.v3"
 
 	appcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/controller"
@@ -28,6 +30,7 @@ import (
 	orgmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/telemetry"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
@@ -221,4 +224,40 @@ func TestRoutes_TheChatStreamIsOutsideTheRequestDurationLimit(t *testing.T) {
 
 	require.False(t, probe.beginHadDeadline, "POST /chat must not carry the request-duration deadline")
 	require.True(t, probe.stopHadDeadline, "POST /runs/{runId}/stop is a short JSON call and keeps it")
+}
+
+// B2-4: only the chat route is traced, and TraceRequests runs before the session check, so a refused request has a span.
+func TestRoutes_OnlyTheChatRouteOpensAServerSpan(t *testing.T) {
+	exporter := tracetest.NewInMemoryExporter()
+	tracer := sdktrace.NewTracerProvider(sdktrace.WithSyncer(exporter)).Tracer("test")
+	r := httpx.NewRouter(nil)
+	registerRoutes(r, testControllers(), middlewares{requestTimeout: time.Second, tracer: tracer})
+
+	for _, path := range []string{"/api/v1/providers", "/api/v1/orgs/org-a/chat"} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, nil))
+		require.Equal(t, http.StatusUnauthorized, rec.Code, path)
+	}
+
+	spans := exporter.GetSpans()
+	require.Len(t, spans, 1)
+	require.Equal(t, "POST /api/v1/orgs/{orgId}/chat", spans[0].Name)
+}
+
+func TestCoreRuntime_WithoutTracingHasANoopTracerAndNothingToFlush(t *testing.T) {
+	rt := &coreRuntime{cfg: config.Config{ShutdownTimeout: time.Second}, telemetry: telemetry.Telemetry{Shutdown: func(context.Context) error { return nil }}}
+	_, span := rt.tracer().Start(context.Background(), "x")
+	require.False(t, span.IsRecording())
+	require.NoError(t, rt.shutdownTelemetry())
+}
+
+func TestCoreRuntime_ShutdownFlushesTracing(t *testing.T) {
+	flushed := false
+	rt := &coreRuntime{
+		cfg:       config.Config{ShutdownTimeout: time.Second},
+		telemetry: telemetry.Telemetry{Shutdown: func(context.Context) error { return nil }},
+		tracing:   telemetry.Tracing{Shutdown: func(context.Context) error { flushed = true; return nil }},
+	}
+	require.NoError(t, rt.shutdownTelemetry())
+	require.True(t, flushed)
 }

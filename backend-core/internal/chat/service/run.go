@@ -248,10 +248,13 @@ func (r *run) noteLeaseLost(err error) {
 // finish ends the run: it decides the outcome, closes tool parts nobody answered, reports usage, stores the run's end
 // with the fenced FinishRun, and returns the terminal event for the handler to write after that.
 func (r *run) finish(loopErr error) (model.Event, error) {
+	status, failure := convmodel.RunStatusFailed, loopErr
+	defer func() { r.endRunSpan(status, failure) }() // every return path, with the final status
 	if r.leaseLost() {
+		failure = errors.ErrRunLeaseLost
 		return nil, errors.ErrRunLeaseLost
 	}
-	status, failure := r.outcome(loopErr)
+	status, failure = r.outcome(loopErr)
 	r.closeOpenTools(status, failure)
 	if status == convmodel.RunStatusCompleted {
 		r.emitUsage()
@@ -259,6 +262,7 @@ func (r *run) finish(loopErr error) (model.Event, error) {
 		status, failure = r.outcome(nil)
 	}
 	if err := r.save(status, failure); err != nil {
+		status, failure = convmodel.RunStatusFailed, err
 		return r.saveFailed(err)
 	}
 	r.svc.deps.Log.InfoContext(r.ctx, logRunFinished, logging.FieldRunID, r.in.Run.ID, fieldStatus, status, fieldSteps, r.currentStep(),

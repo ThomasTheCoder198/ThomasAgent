@@ -26,7 +26,7 @@ an HTTP handler. It does not claim runs, heartbeat, write the terminal event or 
 
 ## Dependencies
 - Uses (declared in `deps.go`, `steer_service.go`): `ActiveRunReader` and `SteerPusher` (the steer endpoint), `RunStore` (`LoadHistory`, `RecordStep`, `FinishRun`, `ListMessagesRange`, `SaveSummary`, `SetTitleIfUntitled` of `ChatStore`), `AgentReader`,
-  `ModelResolver`, `ModelRegistry` (`genkitx`: `Chat` and `Decision`), `ToolCaller` (`ragx.Caller.CallTool`), `CallLogger` (`calllog`).
+  `ModelResolver`, `ModelRegistry` (`genkitx`: `Chat` and `Decision`), `ToolCaller` (`ragx.Caller.CallTool`), `CallLogger` (`calllog`), OpenTelemetry `trace.Tracer` (`tracing.go`).
   `chat/worker` (`Executor`, `ExecuteInput`, `CauseCode`), `chat/uistream` (`MessageBuilder`), `chat/model`.
 - Used by: `cmd/core` (`core worker` registers it as the `chat.runs` executor; `ServiceContainer.RunService`).
 
@@ -114,7 +114,12 @@ R8 at start: an Agent whose KB is gone (`KBMissing`) emits the `data-status` "KB
 - **Stop** is idempotent and tenant + user scoped: a finished run changes nothing; a run the caller cannot see is `NOT_FOUND`.
 - **Steer** has no `NOT_FOUND`: `ActiveRun` answers `RUN_NOT_ACTIVE` for a missing, foreign or finished run alike, so nothing tells a caller which of them it hit (Q8). Tenant never reaches the bus; the lookup is what isolates orgs (rule 11).
 
+### Tracing (B2-4)
+The chat route's trace is `POST /api/v1/orgs/{orgId}/chat` (API process, `httpx.TraceRequests`) → `chat.run` (kind `AGENT`, opened by `RunService.Execute` in `core worker`) → `llm.call` (kind `LLM`, one per model call, including router, rewrite, citation check, compaction and title) and `tool.call` (kind `TOOL`, one per ragx call). The two processes share one trace: the API's span context travels with the job (`traceparent` in the outbox row and the stream entry), the worker handler puts it into ctx without opening a span, and `chat.run` becomes the server span's child. `request_id` and `run_id` are also attributes on every span, so a trace and its logs find each other. `llm.call` and `tool.call` are recorded after the call with its real start and end.
+- `RunDeps.Tracer` nil traces nothing; `RunDeps.LogContent` is `CORE_LLM_LOG_CONTENT` and gates prompt and answer text everywhere: `llm.call` log content and the `input.value` / `output.value` span attributes (chat steps only; router, rewrite, citation, summary and title spans carry tokens and timing, never text). Trace attributes use the same secret redaction and `CORE_LLM_LOG_CONTENT_MAX_BYTES` UTF-8 limit as call logs. Tool payloads are document content and never go on a span.
+
 ## Common failures
+- No `chat.run` under the request's server span in Phoenix → the worker has no `CORE_TRACES_OTLP_ENDPOINT`, or the request was untraced (no server span, so the job has no `traceparent` and `chat.run` is a new root with the same `request_id`) → configure both containers.
 - `ErrToolSchemaMissing` at startup → `task gen:ragx-client` lost `embedded-spec: true` → restore it in
   `internal/platform/ragx/oapi-codegen.yaml` and regenerate.
 - Every turn takes the full path → role `decision` is unassigned (the chat fallback never routes), the router is off

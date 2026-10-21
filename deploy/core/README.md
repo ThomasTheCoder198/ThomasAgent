@@ -33,10 +33,22 @@ Core exports OTLP logs to VictoriaLogs and internal `/metrics` for Prometheus. A
 
 Provider, login, Argon, HTTP, retry, stream and relay tuning lives in `config.yaml`; environment variables can override individual values. Trusted proxy headers default to disabled and must be configured together with trusted CIDRs. Provider private network exceptions require exact `host:port` entries. The [config module](../../backend-core/internal/platform/config/README.md) describes validation and precedence. Compose config tests use the example file without exposing local credentials.
 
+### Traces
+
+Core traces only the chat route: `POST /api/v1/orgs/{orgId}/chat` (API) → `chat.run` → `llm.call` / `tool.call` (worker, a child of the request's span through the job's `traceparent`). Export is off until you set, in `.env` (both `core` and `core-worker` read it):
+
+```bash
+CORE_TRACES_OTLP_ENDPOINT=http://host.docker.internal:6006/v1/traces
+CORE_TRACES_API_KEY=   # a Phoenix system API key when PHOENIX_ENABLE_AUTH is on
+```
+
+Spans appear in Phoenix under project `thomas-core` (`CORE_TRACES_PROJECT`). Prompt and answer text are on spans only when `CORE_LLM_LOG_CONTENT=true`.
+
 ## Common failures
 
 - Startup fails when secrets or owner bootstrap credentials are missing or invalid.
 - An empty custom `CORE_DATABASE_URL`/`CORE_REDIS_URL` in `.env` uses Compose's service URL; a host-run core needs reachable URLs in its environment.
+- No spans in Phoenix: the endpoint must be the full `/v1/traces` URL, a 401 means `CORE_TRACES_API_KEY` is missing, and a run only exports after the `core-worker` has the same settings.
 - An unavailable log backend leaves stdout logs available; check Docker's daemon log rotation settings for long-running deployments.
 
 ## Startup order and the App signing key

@@ -156,6 +156,7 @@ func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentse
 	return chatservice.NewRunService(chatservice.RunDeps{
 		Store: store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, Calls: clients.CallLog,
 		Config: rt.cfg.Chat, ToolTimeout: rt.cfg.Ragx.ToolTimeout, DecisionTimeout: rt.cfg.LLM.DecisionTimeout, Log: rt.log,
+		Tracer: rt.tracer(), LogContent: rt.cfg.LLMLog.Content, LogContentMaxBytes: rt.cfg.LLMLog.ContentMaxBytes,
 	})
 }
 

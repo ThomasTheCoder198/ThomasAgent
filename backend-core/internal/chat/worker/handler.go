@@ -10,9 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
-	"go.opentelemetry.io/otel/trace"
 
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	authmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
@@ -27,8 +25,6 @@ import (
 )
 
 const (
-	tracerName      = "thomas/chat/worker"
-	spanName        = "chat.run"
 	traceParentName = "traceparent"
 
 	logClaimed     = "chat run claimed"
@@ -106,8 +102,7 @@ func (h *Handler) Handle(ctx context.Context, msg jobs.Message) error {
 		return err
 	}
 	ctx = authmiddleware.WithUser(ctx, authmodel.User{ID: job.UserID})
-	ctx, span := startSpan(ctx, msg.TraceParent)
-	defer span.End()
+	ctx = withTraceParent(ctx, msg.TraceParent)
 
 	run, lease, result, err := h.Store.ClaimRun(ctx, job.RunID, h.Owner, h.Cfg.RunLease)
 	if err != nil {
@@ -144,13 +139,14 @@ func decodeJob(payload []byte) (convmodel.ChatRunJob, error) {
 	return job, nil
 }
 
-// startSpan makes the run's span a child of the HTTP request's (amendment W9). Without an installed tracer the span
-// is non-recording but still carries the trace id, so outgoing calls keep joining the trace.
-func startSpan(ctx context.Context, traceParent string) (context.Context, trace.Span) {
-	if traceParent != "" {
-		ctx = propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{traceParentName: traceParent})
+// withTraceParent puts the HTTP request's span context into ctx (amendment W9). The handler opens no span of its own:
+// the global provider exports nothing (B2-4), so a span here would be the unexported parent of chat.run. The
+// executor's chat.run (chat/service) therefore becomes a direct child of the API's server span, in the same trace.
+func withTraceParent(ctx context.Context, traceParent string) context.Context {
+	if traceParent == "" {
+		return ctx
 	}
-	return otel.Tracer(tracerName).Start(ctx, spanName)
+	return propagation.TraceContext{}.Extract(ctx, propagation.MapCarrier{traceParentName: traceParent})
 }
 
 // endUnclaimed finishes a run nobody can execute any more. Only the process that really changed the row writes the

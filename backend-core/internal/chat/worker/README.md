@@ -8,7 +8,8 @@ is ended, not re-executed.
 
 ## Entry points
 - `Handler.Handle` (`handler.go`): a `jobs.Handler`. Decodes the `ChatRunJob` payload, puts the job's user and the
-  `traceparent` into ctx, then `ClaimRun`:
+  `traceparent` (the HTTP request's span context; the handler opens no span of its own, so `chat/service`'s `chat.run`
+  is a direct child of the API's server span) into ctx, then `ClaimRun`:
   - `Claimed`: subscribe to the control channel first and check the stop key, heartbeat every lease/3, run the
     executor under the run deadline, then write its terminal event;
   - `HeldElsewhere`: an initial duplicate is acked and dropped; a redelivery stays pending until the old lease lapses, so a failed settlement remains recoverable. `NotRunning`: ack and drop;

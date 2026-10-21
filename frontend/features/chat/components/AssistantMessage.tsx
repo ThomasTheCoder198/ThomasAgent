@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import type { ChatMessage } from "../contract";
 import {
   isAwaitingApproval,
+  isThinking,
   settledSegments,
   toRunView,
   travelled,
@@ -45,10 +46,10 @@ export function PendingReply() {
   );
 }
 
-/** While streaming, the newest station is live unless the answer text has taken over. */
-function liveStationId(segments: Segment[], streaming: boolean): string | undefined {
+/** While streaming, the newest station is live unless the answer text has taken over or the thinking row is. */
+function liveStationId(segments: Segment[], streaming: boolean, thinking: boolean): string | undefined {
   const last = segments.at(-1);
-  if (!streaming || last?.kind !== "steps") return undefined;
+  if (!streaming || thinking || last?.kind !== "steps") return undefined;
   return last.stations.at(-1)?.id;
 }
 
@@ -81,15 +82,34 @@ type StepsProps = {
   travelled: Station[];
   pendingLine: Line | undefined;
   liveId: string | undefined;
+  /** Draw the thinking row after the last station: the model is working and nothing else is live. */
+  thinking: boolean;
   streaming: boolean;
   onDecide: (decision: ApprovalDecision) => void;
 };
 
-function Steps({ segment, fold, travelled: ran, pendingLine, liveId, streaming, onDecide }: StepsProps) {
+function Steps({
+  segment,
+  fold,
+  travelled: ran,
+  pendingLine,
+  liveId,
+  thinking,
+  streaming,
+  onDecide,
+}: StepsProps) {
   const [expanded, setExpanded] = useState(false);
   const stepsId = useId();
   if (!fold) {
-    return <RunLine stations={segment.stations} liveId={liveId} onDecide={onDecide} deciding={streaming} />;
+    return (
+      <RunLine
+        stations={segment.stations}
+        liveId={liveId}
+        thinking={thinking}
+        onDecide={onDecide}
+        deciding={streaming}
+      />
+    );
   }
   return (
     <div>
@@ -118,12 +138,13 @@ function Steps({ segment, fold, travelled: ran, pendingLine, liveId, streaming, 
 }
 
 /** What the render needs to know about the message's shape, decided once per update. */
-function shapeOf(view: RunView, streaming: boolean) {
-  const { segments } = view;
+function shapeOf(view: RunView, segments: Segment[], streaming: boolean) {
   const hasText = segments.some((s) => s.kind === "text");
   const pending = view.stations.find((s) => s.kind === "tool" && s.state === "awaiting");
+  const thinking = isThinking(segments, streaming);
   return {
-    liveId: liveStationId(segments, streaming),
+    liveId: liveStationId(segments, streaming, thinking),
+    thinking,
     hasText,
     // Once the answer exists the opening stations fold into the summary row; later tool stations stay in place.
     foldFirst: hasText && !streaming,
@@ -145,8 +166,8 @@ export function AssistantMessage({
   const view = useMemo(() => toRunView(message), [message]);
   const flagged = useMemo(() => new Set(view.flags.keys()), [view]);
   const citationNumbers = useMemo(() => view.citations.map((c) => c.n), [view]);
-  const shape = shapeOf(view, streaming);
   const segments = settledSegments(view.segments, streaming);
+  const shape = shapeOf(view, segments, streaming);
   if (segments.length === 0 && streaming) return <PendingReply />;
 
   return (
@@ -173,6 +194,7 @@ export function AssistantMessage({
             travelled={travelled(view.stations)}
             pendingLine={shape.pendingLine}
             liveId={shape.liveId}
+            thinking={shape.thinking && index === segments.length - 1}
             streaming={streaming}
             onDecide={onDecide}
           />

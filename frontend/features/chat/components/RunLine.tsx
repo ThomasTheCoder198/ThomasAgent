@@ -72,10 +72,52 @@ function StationHeading({
   );
 }
 
+type StationBodyProps = {
+  station: Station;
+  live: boolean;
+  onDecide: (decision: ApprovalDecision) => void;
+  deciding?: boolean;
+};
+
+function StationBody({ station, live, onDecide, deciding }: StationBodyProps) {
+  if (station.kind === "steer") return <SteerNote text={station.text} />;
+  return (
+    <>
+      <StationHeading station={station} live={live} />
+      {station.kind === "reasoning" && station.text && <ReasoningBody station={{ ...station, live }} />}
+      {station.kind === "tool" && station.state === "awaiting" && (
+        <ApprovalSign station={station} onDecide={onDecide} disabled={deciding} />
+      )}
+      {station.kind === "tool" && station.state !== "awaiting" && <ToolBody station={station} />}
+    </>
+  );
+}
+
+/**
+ * The model is working and nothing on the line is live yet. A transient station of the model's own line, never part
+ * of the stored message; it mounts once per wait, so the polite announcement is read once.
+ */
+function ThinkingStop() {
+  const t = useTranslations("chat");
+  return (
+    <li className="animate-rise grid grid-cols-[1.75rem_1fr] gap-x-3">
+      <span aria-hidden className="grid h-7 place-items-center">
+        <StationMarker line="model" live />
+      </span>
+      <div role="status" aria-live="polite" className="flex min-h-7 min-w-0 items-center gap-2 text-sm">
+        <Brain aria-hidden className={iconClass} />
+        <span className="font-semibold">{t("thinkingLive")}</span>
+      </div>
+    </li>
+  );
+}
+
 type RunLineProps = {
   stations: Station[];
   /** The id of the station that is streaming right now, if any. */
   liveId?: string;
+  /** Draw the thinking stop after the last station. */
+  thinking?: boolean;
   onDecide: (decision: ApprovalDecision) => void;
   deciding?: boolean;
 };
@@ -90,13 +132,13 @@ function isLive(station: Station, liveId: string | undefined) {
  * part. Each station is its own two-column grid (marker + stem | content), so the stem always reaches the
  * next marker however tall the content grows.
  */
-export function RunLine({ stations, liveId, onDecide, deciding }: RunLineProps) {
+export function RunLine({ stations, liveId, thinking = false, onDecide, deciding }: RunLineProps) {
   return (
     <ol className="mb-4">
       {stations.map((station, index) => {
         const line = stationLine(station);
         const live = isLive(station, liveId);
-        const last = index === stations.length - 1;
+        const last = index === stations.length - 1 && !thinking;
         return (
           <li key={station.id} className="animate-rise grid grid-cols-[1.75rem_1fr] gap-x-3">
             <div aria-hidden className="flex flex-col items-center">
@@ -112,24 +154,12 @@ export function RunLine({ stations, liveId, onDecide, deciding }: RunLineProps) 
               )}
             </div>
             <div className={cn("min-w-0", !last && "pb-4")}>
-              {station.kind === "steer" ? (
-                <SteerNote text={station.text} />
-              ) : (
-                <>
-                  <StationHeading station={station} live={live} />
-                  {station.kind === "reasoning" && station.text && (
-                    <ReasoningBody station={{ ...station, live }} />
-                  )}
-                  {station.kind === "tool" && station.state === "awaiting" && (
-                    <ApprovalSign station={station} onDecide={onDecide} disabled={deciding} />
-                  )}
-                  {station.kind === "tool" && station.state !== "awaiting" && <ToolBody station={station} />}
-                </>
-              )}
+              <StationBody station={station} live={live} onDecide={onDecide} deciding={deciding} />
             </div>
           </li>
         );
       })}
+      {thinking && <ThinkingStop />}
     </ol>
   );
 }

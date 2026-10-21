@@ -113,6 +113,21 @@ test("steers a running run and shows the note on its line", async ({ page }) => 
   await expect(page.getByText("Bạn đã nhắc: Chỉ cần bảng giá")).toBeVisible();
 });
 
+test("shows a thinking row while the model works between steps, then drops it", async ({ page }) => {
+  await ask(page, "Chính sách hoàn tiền 2026 thay đổi gì?");
+  const thinking = "Đang suy nghĩ…";
+  // Before the first part there is only the pending line; the run line does not exist yet.
+  await expect(page.getByRole("status").filter({ hasText: thinking })).toBeVisible();
+  // The mock goes quiet after the KB search returns: the row sits on the run line, then the next step replaces it.
+  const row = page.locator('article ol [role="status"]').filter({ hasText: thinking });
+  await expect(page.getByText(/\d+ đoạn từ \d+ tài liệu/).first()).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(row).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(row).toHaveCount(0, { timeout: RUN_TIMEOUT });
+  // Once the run pauses at the approval nothing is working any more.
+  await expect(page.getByRole("region", { name: "Cần bạn duyệt" })).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(page.getByRole("status").filter({ hasText: thinking })).toHaveCount(0);
+});
+
 test("steer to a finished run is refused with RUN_NOT_ACTIVE", async ({ page }) => {
   await signIn(page);
   const csrf = (await page.context().cookies()).find((cookie) => cookie.name === "thomas_csrf")?.value ?? "";

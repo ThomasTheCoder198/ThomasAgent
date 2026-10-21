@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChatMessage } from "./contract";
-import { citationNumber, runLines, settledSegments, toolCount, toRunView } from "./run-view";
+import { citationNumber, isThinking, runLines, settledSegments, toolCount, toRunView } from "./run-view";
 
 const locator = {
   fileId: "d1",
@@ -240,5 +240,67 @@ describe("settledSegments", () => {
       ],
     });
     expect(settledSegments(withTool.segments, false)).toBe(withTool.segments);
+  });
+});
+
+describe("isThinking", () => {
+  const tool = (state: "input-available" | "output-available" | "output-error" | "output-denied") =>
+    ({
+      type: "dynamic-tool",
+      toolName: "kb_search",
+      toolCallId: "t1",
+      state,
+      input: {},
+      ...(state === "output-available" ? { output: {} } : {}),
+      ...(state === "output-error" ? { errorText: "TOOL_FAILED" } : {}),
+    }) as ChatMessage["parts"][number];
+  const thinking = (parts: ChatMessage["parts"], streaming = true) =>
+    isThinking(toRunView({ id: "a", role: "assistant", parts }).segments, streaming);
+
+  it("shows right after send, before the first part arrives", () => {
+    expect(thinking([])).toBe(true);
+  });
+
+  it("shows after a finished tool station, whether it returned or failed, and after a denied one", () => {
+    expect(thinking([tool("output-available")])).toBe(true);
+    expect(thinking([tool("output-error")])).toBe(true);
+    expect(thinking([tool("output-denied")])).toBe(true);
+  });
+
+  it("shows after a steer note and after a finished reasoning part", () => {
+    expect(thinking([{ type: "data-steer", id: "s", data: { text: "x" } }])).toBe(true);
+    expect(thinking([{ type: "reasoning", id: "r", text: "Plan", state: "done" }])).toBe(true);
+  });
+
+  it("looks past parts that draw nothing on the line", () => {
+    expect(
+      thinking([
+        tool("output-available"),
+        { type: "source-document", sourceId: "S1", mediaType: "application/pdf", title: "§1" },
+        { type: "data-compaction", id: "c", data: { summarizedTurns: 2 } },
+      ]),
+    ).toBe(true);
+  });
+
+  it("stays quiet while reasoning streams, a tool runs or text streams", () => {
+    expect(thinking([{ type: "reasoning", id: "r", text: "Pl", state: "streaming" }])).toBe(false);
+    expect(thinking([tool("input-available")])).toBe(false);
+    expect(thinking([{ type: "text", text: "Đáp", state: "streaming" }])).toBe(false);
+  });
+
+  it("stays quiet after the answer text ended: the writing note already says the run is working", () => {
+    expect(thinking([{ type: "text", text: "Đáp.", state: "done" }])).toBe(false);
+  });
+
+  it("shows while a trailing progress station is active, until the next output arrives", () => {
+    expect(thinking([{ type: "data-status", id: "p", data: { label: "Đang kiểm tra trích dẫn…" } }])).toBe(
+      true,
+    );
+  });
+
+  it("never shows once the message is settled, whatever its last part is", () => {
+    expect(thinking([], false)).toBe(false);
+    expect(thinking([tool("output-available")], false)).toBe(false);
+    expect(thinking([{ type: "reasoning", id: "r", text: "Plan", state: "done" }], false)).toBe(false);
   });
 });

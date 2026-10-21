@@ -22,11 +22,12 @@ export const mockConfig = {
 
 /** Scripted pacing of a run, in milliseconds before `speed` is applied. */
 export const pacing = {
-  firstChunk: 450,
+  /** The model's silence before its first part and after a tool returns: long enough to see the thinking row. */
+  firstChunk: 900,
   reasoningWord: 38,
   textWord: 26,
   kbSearch: 620,
   kbRead: 240,
   toolCall: 900,
-  betweenStations: 180,
+  betweenStations: 900,
 } as const;

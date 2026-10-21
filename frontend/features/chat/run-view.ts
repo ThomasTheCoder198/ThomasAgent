@@ -242,6 +242,34 @@ export function settledSegments(segments: Segment[], streaming: boolean): Segmen
   return segments.slice(0, -1);
 }
 
+/**
+ * A busy run with nothing live to look at: the model is working on its next step. True before the first part, and
+ * after a finished reasoning or tool station or a steer note; false while reasoning streams, a tool runs or text
+ * streams. Two cues already say "working", so they stay as they are: a trailing progress label (core's own status,
+ * drawn live) and a finished text part (the "writing the answer" note stays under it).
+ */
+export function isThinking(segments: Segment[], streaming: boolean): boolean {
+  if (!streaming) return false;
+  const last = segments.at(-1);
+  if (!last) return true;
+  if (last.kind === "text") return false;
+  const station = last.stations.at(-1);
+  return station === undefined || hasNothingLive(station);
+}
+
+function hasNothingLive(station: Station): boolean {
+  switch (station.kind) {
+    case "steer":
+      return true;
+    case "status":
+      return true;
+    case "reasoning":
+      return !station.live;
+    case "tool":
+      return station.state === "done" || station.state === "error" || station.state === "denied";
+  }
+}
+
 /** Stations that actually ran: a tool still waiting for approval (or denied) is not part of the route yet. */
 export function travelled(stations: readonly Station[]): Station[] {
   return stations.filter((s) => s.kind !== "tool" || s.state === "done" || s.state === "error");

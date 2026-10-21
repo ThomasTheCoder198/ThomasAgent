@@ -69,6 +69,65 @@ describe("AssistantMessage", () => {
   });
 });
 
+describe("AssistantMessage thinking indicator", () => {
+  const finishedSearch: ChatMessage["parts"][number] = {
+    type: "dynamic-tool",
+    toolName: "kb_search",
+    toolCallId: "k1",
+    state: "output-available",
+    input: { query: "refund" },
+    output: { results: [], insufficientEvidence: true },
+    toolMetadata: { line: "kb", source: "Policy" },
+  };
+  const messageOf = (parts: ChatMessage["parts"]): ChatMessage => ({ id: "a", role: "assistant", parts });
+
+  it("announces one thinking row on the run line after a tool station finished", () => {
+    orbs.mockClear();
+    renderIntl(<AssistantMessage message={messageOf([finishedSearch])} streaming {...handlers} />);
+    const row = screen.getByRole("status");
+    expect(row).toHaveTextContent("Thinking…");
+    expect(row).toHaveAttribute("aria-live", "polite");
+    expect(screen.getByRole("list")).toContainElement(row);
+    // The finished tool keeps its roundel; the only orb is the thinking row's.
+    expect(orbs).toHaveBeenCalledTimes(1);
+    expect(orbs).toHaveBeenCalledWith(expect.objectContaining({ state: "solving", size: 20 }));
+  });
+
+  it("keeps drawing it under reduced motion: the orb is slowed, never swapped for nothing", () => {
+    const matchMedia = vi.fn((query: string) => ({
+      matches: query.includes("reduce"),
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    vi.stubGlobal("matchMedia", matchMedia);
+    orbs.mockClear();
+    renderIntl(<AssistantMessage message={messageOf([finishedSearch])} streaming {...handlers} />);
+    vi.unstubAllGlobals();
+    expect(screen.getByRole("status")).toHaveTextContent("Thinking…");
+    expect(orbs).toHaveBeenCalledWith(expect.objectContaining({ state: "solving" }));
+  });
+
+  it("is not drawn while a tool runs, reasoning streams or text streams", () => {
+    for (const part of [
+      { ...finishedSearch, state: "input-available" },
+      { type: "reasoning", id: "r", text: "Pl", state: "streaming" },
+      { type: "text", text: "Đáp", state: "streaming" },
+    ] as ChatMessage["parts"]) {
+      const { unmount } = renderIntl(
+        <AssistantMessage message={messageOf([part])} streaming {...handlers} />,
+      );
+      expect(screen.queryByRole("status")).toBeNull();
+      unmount();
+    }
+  });
+
+  it("is not drawn on a settled message", () => {
+    renderIntl(<AssistantMessage message={messageOf([finishedSearch])} streaming={false} {...handlers} />);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+});
+
 describe("AssistantMessage citations, flags and compaction", () => {
   const cited = (extra: ChatMessage["parts"] = []): ChatMessage => ({
     id: "a9",

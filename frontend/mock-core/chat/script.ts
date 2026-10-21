@@ -92,7 +92,7 @@ async function searchKb(c: Step) {
   const found: KbSearchOutput = { results: citations.map(toResult), insufficientEvidence: false };
   const ok = await runTool(c.writer, c.clock, call, found, pacing.kbSearch);
   await c.steers();
-  return ok;
+  return ok && (await c.clock.wait(pacing.betweenStations));
 }
 
 async function readSection(c: Step) {

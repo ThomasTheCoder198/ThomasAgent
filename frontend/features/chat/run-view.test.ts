@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChatMessage } from "./contract";
-import { runLines, toolCount, toRunView } from "./run-view";
+import { citationNumber, runLines, toolCount, toRunView } from "./run-view";
 
 const locator = {
   fileId: "d1",
@@ -34,12 +34,12 @@ const message: ChatMessage = {
       toolCallId: "k1",
       state: "output-available",
       input: { query: "q" },
-      output: { chunks: 8, documents: ["a.pdf"] },
+      output: { results: [], insufficientEvidence: false },
       toolMetadata: { line: "kb", source: "Chính sách", durationMs: 600 },
     },
     {
       type: "source-document",
-      sourceId: "1",
+      sourceId: "S1",
       mediaType: "application/pdf",
       title: "§2.1",
       filename: "a.pdf",
@@ -88,9 +88,9 @@ describe("toRunView", () => {
     });
   });
 
-  it("numbers citations in arrival order with their locator", () => {
+  it("numbers a citation from its sourceId with its locator", () => {
     const view = toRunView(message);
-    expect(view.citations).toEqual([{ n: 1, sourceId: "1", title: "§2.1", fileName: "a.pdf", locator }]);
+    expect(view.citations).toEqual([{ n: 1, sourceId: "S1", title: "§2.1", fileName: "a.pdf", locator }]);
   });
 
   it("summarises tool count and the lines touched", () => {
@@ -114,5 +114,91 @@ describe("toRunView", () => {
       ],
     });
     expect(view.stations[0]).toMatchObject({ line: "app", source: "x", state: "running" });
+  });
+});
+
+const locatorWire = {
+  fileId: "f1",
+  kbId: "k1",
+  fileName: "a.pdf",
+  kbName: "KB",
+  section: [],
+  pageStart: 1,
+  pageEnd: 1,
+  blockIds: ["b1"],
+  score: 0.9,
+  locators: [],
+};
+
+function source(sourceId: string) {
+  return {
+    type: "source-document" as const,
+    sourceId,
+    mediaType: "application/pdf",
+    title: sourceId,
+    filename: "a.pdf",
+    providerMetadata: { thomas: locatorWire },
+  };
+}
+
+describe("citations, flags, compaction and steer", () => {
+  it("numbers citations from sourceId, not order", () => {
+    const view = toRunView({
+      id: "a2",
+      role: "assistant",
+      parts: [
+        source("S4"),
+        source("S1"),
+        source("bogus"),
+        { type: "text", text: "x [4] y [1]", state: "done" },
+      ],
+    } as ChatMessage);
+    expect(view.citations.map((c) => c.n)).toEqual([4, 1]);
+    expect(citationNumber("S12")).toBe(12);
+    expect(citationNumber("12")).toBeUndefined();
+  });
+
+  it("collects citation flags by source number", () => {
+    const view = toRunView({
+      id: "a3",
+      role: "assistant",
+      parts: [
+        source("S2"),
+        {
+          type: "data-citations",
+          id: "f",
+          data: { flags: [{ sourceId: "S2", claim: "Giá 500k", probability: 0.12 }] },
+        },
+      ],
+    } as ChatMessage);
+    expect(view.flags.get(2)).toEqual([{ sourceId: "S2", claim: "Giá 500k", probability: 0.12 }]);
+  });
+
+  it("keeps the compaction notice, the context window and steer stations", () => {
+    const view = toRunView({
+      id: "a4",
+      role: "assistant",
+      metadata: { runId: "r1" },
+      parts: [
+        { type: "data-compaction", id: "c", data: { summarizedTurns: 6 } },
+        { type: "data-steer", id: "s", data: { text: "Chỉ cần bảng giá" } },
+        {
+          type: "data-usage",
+          id: "u",
+          data: {
+            runId: "r1",
+            inputTokens: 900,
+            outputTokens: 100,
+            costUsd: null,
+            ttftMs: 1,
+            durationMs: 2,
+            contextWindow: 10_000,
+          },
+        },
+      ],
+    } as ChatMessage);
+    expect(view.compaction).toEqual({ summarizedTurns: 6 });
+    expect(view.contextWindow).toBe(10_000);
+    expect(view.stations).toContainEqual({ kind: "steer", id: "s", text: "Chỉ cần bảng giá" });
   });
 });

@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 import { formatSeconds } from "@/lib/format";
 
 import { KB_TOOLS } from "../contract";
-import type { Station, ToolStation } from "../run-view";
+import type { ReasoningStation, Station, StatusStation, ToolStation } from "../run-view";
 import { ApprovalSign, type ApprovalDecision } from "./ApprovalSign";
 import { ReasoningBody, ToolBody, ToolLabel } from "./StationContent";
 import { StationMarker } from "./StationMarker";
@@ -18,9 +18,18 @@ function stationLine(station: Station): Line {
   return station.kind === "tool" ? station.line : "model";
 }
 
+function SteerNote({ text }: { text: string }) {
+  const t = useTranslations("chat");
+  return (
+    <p className="text-muted-foreground flex min-h-7 items-center text-[0.8125rem]">
+      {t("steerNote", { text })}
+    </p>
+  );
+}
+
 const iconClass = "text-muted-foreground size-4 shrink-0";
 
-function StationIcon({ station }: { station: Station }) {
+function StationIcon({ station }: { station: ToolStation | ReasoningStation | StatusStation }) {
   if (station.kind !== "tool") return <Brain aria-hidden className={iconClass} />;
   if (station.name === KB_TOOLS.readSection) return <BookOpen aria-hidden className={iconClass} />;
   const Icon = lineIcons[station.line];
@@ -28,6 +37,7 @@ function StationIcon({ station }: { station: Station }) {
 }
 
 function markerTone(station: Station) {
+  if (station.kind === "steer") return "note";
   if (station.kind !== "tool") return "default";
   if (station.state === "error") return "error";
   if (station.state === "denied") return "muted";
@@ -35,7 +45,13 @@ function markerTone(station: Station) {
   return "default";
 }
 
-function StationHeading({ station, live }: { station: Station; live: boolean }) {
+function StationHeading({
+  station,
+  live,
+}: {
+  station: ToolStation | ReasoningStation | StatusStation;
+  live: boolean;
+}) {
   const t = useTranslations("chat");
   const locale = useLocale();
   const duration = station.kind === "status" ? undefined : station.durationMs;
@@ -96,14 +112,20 @@ export function RunLine({ stations, liveId, onDecide, deciding }: RunLineProps) 
               )}
             </div>
             <div className={cn("min-w-0", !last && "pb-4")}>
-              <StationHeading station={station} live={live} />
-              {station.kind === "reasoning" && station.text && (
-                <ReasoningBody station={{ ...station, live }} />
+              {station.kind === "steer" ? (
+                <SteerNote text={station.text} />
+              ) : (
+                <>
+                  <StationHeading station={station} live={live} />
+                  {station.kind === "reasoning" && station.text && (
+                    <ReasoningBody station={{ ...station, live }} />
+                  )}
+                  {station.kind === "tool" && station.state === "awaiting" && (
+                    <ApprovalSign station={station} onDecide={onDecide} disabled={deciding} />
+                  )}
+                  {station.kind === "tool" && station.state !== "awaiting" && <ToolBody station={station} />}
+                </>
               )}
-              {station.kind === "tool" && station.state === "awaiting" && (
-                <ApprovalSign station={station as ToolStation} onDecide={onDecide} disabled={deciding} />
-              )}
-              {station.kind === "tool" && station.state !== "awaiting" && <ToolBody station={station} />}
             </div>
           </li>
         );

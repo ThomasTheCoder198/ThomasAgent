@@ -2,26 +2,32 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { createUIMessageStream, pipeUIMessageStreamToResponse } from "ai";
 
-import type { ChatMessage, ChatRequestBody } from "../../features/chat/contract.ts";
-import type { RunSummary } from "../../lib/core/types.ts";
+import { STEER_MAX_RUNES, type ChatMessage, type ChatRequestBody } from "../../features/chat/contract.ts";
+import type { RunSummary, SteerRequest } from "../../lib/core/types.ts";
 import { ErrorCode } from "../../lib/errors/codes.gen.ts";
 import { listAgentsOf } from "../agents.ts";
 import { currentUserId } from "../auth.ts";
 import { getConversation, saveConversation } from "../conversations.ts";
-import { readJson, sendData, sendError } from "../http.ts";
-import { runPhaseOne, runPhaseTwo } from "./script.ts";
+import { readJson, sendData, sendError, sendFieldError } from "../http.ts";
+import { runFailure, runPhaseOne, runPhaseTwo } from "./script.ts";
+import { COMPACTED_TURNS, FAILURE_CODE, scenarioOf } from "./scenarios.ts";
 import { RunClock } from "./writer.ts";
 
 const SSE_HEADERS = { "Cache-Control": "no-cache, no-transform" };
 const HTTP_ACCEPTED = 202;
+/** Core's `CORE_CHAT_STEER_MAX_PENDING`: texts waiting for the run's next step boundary. */
+const STEER_MAX_PENDING = 5;
 const RUN_BASE = 143;
 const RUN_ID_DIGITS = 4;
 let runCounter = RUN_BASE;
 
-/** Runs the fake core has seen, by id: Stop must check the same org and user that began each run. */
+/**
+ * Runs the fake core has seen, by id: Stop and Steer must check the same org and user that began each run.
+ * `steers` is the run's pending instruction queue (R17); it drains between stations.
+ */
 const runs = new Map<
   string,
-  { clock: RunClock; status: RunSummary["status"]; orgId: string; userId: string }
+  { clock: RunClock; status: RunSummary["status"]; orgId: string; userId: string; steers: string[] }
 >();
 
 /** `POST /__mock/reset`: forget every run. */
@@ -53,6 +59,26 @@ function history(orgId: string, chatId: string, incoming: ChatMessage): ChatMess
   return index === -1 ? [...previous, incoming] : [...previous.slice(0, index), incoming];
 }
 
+type Play = {
+  writer: Parameters<typeof runPhaseOne>[0];
+  clock: RunClock;
+  runId: string;
+  /** The owner's answer to a pending approval, which resumes the run (phase two). */
+  decision: boolean | undefined;
+  scenario: ReturnType<typeof scenarioOf>;
+  run: { steers: string[] };
+};
+
+/** What the scripted run does for this request: resume after an approval, fail, or answer (optionally compacted). */
+async function playRun({ writer, clock, runId, decision, scenario, run }: Play) {
+  if (decision !== undefined) await runPhaseTwo(writer, clock, runId, decision);
+  else if (scenario === "failure") await runFailure(writer, clock, runId, FAILURE_CODE);
+  else {
+    const summarizedTurns = scenario === "compaction" ? COMPACTED_TURNS : undefined;
+    await runPhaseOne(writer, clock, runId, () => run.steers.splice(0), { summarizedTurns });
+  }
+}
+
 export async function chat(req: IncomingMessage, res: ServerResponse, orgId: string) {
   const body = await readJson<ChatRequestBody>(req);
   if (!body?.message) {
@@ -71,23 +97,30 @@ export async function chat(req: IncomingMessage, res: ServerResponse, orgId: str
   const decision = body.message.role === "assistant" ? approvalDecision(body.message) : undefined;
   const runId = body.message.metadata?.runId ?? nextRunId();
   const requestId = req.headers["x-request-id"];
-  const run = { clock, status: "running" as RunSummary["status"], orgId, userId: runOwner(req) };
+  const run = {
+    clock,
+    status: "running" as RunSummary["status"],
+    orgId,
+    userId: runOwner(req),
+    steers: [] as string[],
+  };
   runs.set(runId, run);
   const originalMessages = history(orgId, body.id, body.message);
+  const scenario = scenarioOf(body.message);
 
   const stream = createUIMessageStream<ChatMessage>({
     originalMessages,
     execute: async ({ writer }) => {
-      if (decision === undefined) await runPhaseOne(writer, clock, runId);
-      else await runPhaseTwo(writer, clock, runId, decision);
+      await playRun({ writer, clock, runId, decision, scenario, run });
     },
     onEnd: ({ messages }) => {
-      const status = clock.stopped ? "cancelled" : "completed";
+      const failed = scenario === "failure" && !clock.stopped;
+      const status = clock.stopped ? "cancelled" : failed ? "failed" : "completed";
       run.status = status;
       saveConversation(orgId, body.id, agentId, messages, {
         id: runId,
         status,
-        errorCode: "",
+        errorCode: failed ? FAILURE_CODE : "",
         requestId: typeof requestId === "string" ? requestId : "",
       });
     },
@@ -97,11 +130,17 @@ export async function chat(req: IncomingMessage, res: ServerResponse, orgId: str
   await pipeUIMessageStreamToResponse({ response: res, stream, headers: SSE_HEADERS });
 }
 
+/** Core answers `NOT_FOUND` for a run it does not know in the caller's org and user scope (ruling W6). */
+function ownedRun(req: IncomingMessage, orgId: string, runId: string) {
+  const run = runs.get(runId);
+  return run && run.orgId === orgId && run.userId === currentUserId(req) ? run : undefined;
+}
+
 /** `POST /api/v1/orgs/{orgId}/runs/{runId}/stop` (ruling PW-2c1): idempotent `202 {runId, status}`. */
 export function stopRun(req: IncomingMessage, res: ServerResponse, orgId: string, runId: string) {
-  const run = runs.get(runId);
-  if (!run || run.orgId !== orgId || run.userId !== currentUserId(req)) {
-    sendError(req, res, ErrorCode.RUN_NOT_ACTIVE);
+  const run = ownedRun(req, orgId, runId);
+  if (!run) {
+    sendError(req, res, ErrorCode.NOT_FOUND);
     return;
   }
   if (run.status === "running") {
@@ -109,4 +148,30 @@ export function stopRun(req: IncomingMessage, res: ServerResponse, orgId: string
     run.status = "cancelled";
   }
   sendData(res, { runId, status: run.status }, HTTP_ACCEPTED);
+}
+
+/**
+ * `POST /api/v1/orgs/{orgId}/runs/{runId}/steer` (R17): `202 {queued}` while the run runs; a missing, foreign or
+ * finished run all answer `RUN_NOT_ACTIVE`, indistinguishably (2b-6 deviation 8).
+ */
+export async function steerMock(req: IncomingMessage, res: ServerResponse, orgId: string, runId: string) {
+  const body = await readJson<SteerRequest>(req);
+  const run = ownedRun(req, orgId, runId);
+  if (!run || run.status !== "running") {
+    sendError(req, res, ErrorCode.RUN_NOT_ACTIVE);
+    return;
+  }
+  const text = typeof body?.text === "string" ? body.text.trim() : "";
+  if (text === "" || [...text].length > STEER_MAX_RUNES) {
+    sendFieldError(req, res, ErrorCode.VALIDATION_FAILED, [
+      { field: "text", code: text === "" ? "REQUIRED" : "TOO_LONG" },
+    ]);
+    return;
+  }
+  if (run.steers.length >= STEER_MAX_PENDING) {
+    sendError(req, res, ErrorCode.STEER_QUEUE_FULL);
+    return;
+  }
+  run.steers.push(text);
+  sendData(res, { queued: true }, HTTP_ACCEPTED);
 }

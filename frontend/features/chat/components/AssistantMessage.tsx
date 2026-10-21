@@ -1,12 +1,21 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { TriangleAlert } from "lucide-react";
+import { Fragment, useId, useMemo, useState } from "react";
 
+import type { Line } from "@/components/lines";
 import { cn } from "@/lib/cn";
 
 import type { ChatMessage } from "../contract";
-import { isAwaitingApproval, toRunView, travelled, type Segment } from "../run-view";
+import {
+  isAwaitingApproval,
+  toRunView,
+  travelled,
+  type RunView,
+  type Segment,
+  type Station,
+} from "../run-view";
 import { Answer } from "./Answer";
 import type { ApprovalDecision } from "./ApprovalSign";
 import { MessageFoot } from "./MessageFoot";
@@ -46,6 +55,83 @@ function plainText(segments: Segment[]) {
   return segments.flatMap((s) => (s.kind === "text" ? [s.text] : [])).join("\n\n");
 }
 
+function CompactionNote({ turns }: { turns: number }) {
+  const t = useTranslations("chat");
+  return <p className="text-muted-foreground mb-3 text-[0.8125rem]">{t("compacted", { count: turns })}</p>;
+}
+
+/** O4: flags only mark; the count says how many claims to double-check, and the text stays whole. */
+function FlagSummary({ count }: { count: number }) {
+  const t = useTranslations("chat");
+  if (count === 0) return null;
+  return (
+    <p className="text-muted-foreground mt-2 flex items-center gap-2 text-[0.8125rem]">
+      <TriangleAlert aria-hidden className="text-warning size-3.5" />
+      {t("flaggedSummary", { count })}
+    </p>
+  );
+}
+
+type StepsProps = {
+  segment: Extract<Segment, { kind: "steps" }>;
+  /** True for the opening stations of a finished answer, which fold into the summary row. */
+  fold: boolean;
+  /** The run's stations that actually ran, for the summary row. */
+  travelled: Station[];
+  pendingLine: Line | undefined;
+  liveId: string | undefined;
+  streaming: boolean;
+  onDecide: (decision: ApprovalDecision) => void;
+};
+
+function Steps({ segment, fold, travelled: ran, pendingLine, liveId, streaming, onDecide }: StepsProps) {
+  const [expanded, setExpanded] = useState(false);
+  const stepsId = useId();
+  if (!fold) {
+    return <RunLine stations={segment.stations} liveId={liveId} onDecide={onDecide} deciding={streaming} />;
+  }
+  return (
+    <div>
+      <SummaryRow
+        stations={ran}
+        pendingLine={pendingLine}
+        expanded={expanded}
+        onToggle={() => setExpanded((v) => !v)}
+        controls={stepsId}
+      />
+      {/* Unfolds by animating grid rows 0fr → 1fr; `inert` keeps folded stations out of tab order. */}
+      <div
+        id={stepsId}
+        inert={!expanded}
+        className={cn(
+          "ease-out-expo grid transition-[grid-template-rows,opacity] duration-300",
+          expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+        )}
+      >
+        <div className="min-h-0 overflow-hidden">
+          <RunLine stations={segment.stations} onDecide={onDecide} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** What the render needs to know about the message's shape, decided once per update. */
+function shapeOf(view: RunView, streaming: boolean) {
+  const { segments } = view;
+  const hasText = segments.some((s) => s.kind === "text");
+  const pending = view.stations.find((s) => s.kind === "tool" && s.state === "awaiting");
+  return {
+    liveId: liveStationId(segments, streaming),
+    hasText,
+    // Once the answer exists the opening stations fold into the summary row; later tool stations stay in place.
+    foldFirst: hasText && !streaming,
+    paused: isAwaitingApproval(view.stations),
+    pendingLine: pending?.kind === "tool" ? pending.line : undefined,
+    lastTextId: segments.findLast((s) => s.kind === "text")?.id,
+  };
+}
+
 export function AssistantMessage({
   message,
   streaming,
@@ -55,77 +141,44 @@ export function AssistantMessage({
   onInspect,
   onRegenerate,
 }: Props) {
-  const t = useTranslations("chat");
-  const view = toRunView(message);
-  const [expanded, setExpanded] = useState(false);
-  const stepsId = useId();
-  const segments = view.segments;
-  const liveId = liveStationId(segments, streaming);
-  const hasText = segments.some((s) => s.kind === "text");
-  // Once the answer exists the opening stations fold into the summary row; later tool stations stay in place.
-  const foldFirst = hasText && !streaming;
-  const paused = isAwaitingApproval(view.stations);
-  const pendingLine = view.stations.find((s) => s.kind === "tool" && s.state === "awaiting");
-  const citationNumbers = view.citations.map((c) => c.n);
+  const view = useMemo(() => toRunView(message), [message]);
+  const flagged = useMemo(() => new Set(view.flags.keys()), [view]);
+  const citationNumbers = useMemo(() => view.citations.map((c) => c.n), [view]);
+  const shape = shapeOf(view, streaming);
+  const { segments } = view;
   if (segments.length === 0 && streaming) return <PendingReply />;
 
   return (
     <article className="animate-rise mb-8" aria-busy={streaming}>
-      {segments.map((segment, index) => {
-        if (segment.kind === "text") {
-          return (
+      {view.compaction && <CompactionNote turns={view.compaction.summarizedTurns} />}
+      {segments.map((segment, index) =>
+        segment.kind === "text" ? (
+          <Fragment key={segment.id}>
             <Answer
-              key={segment.id}
               text={segment.text}
               streaming={segment.streaming && streaming}
               citationNumbers={citationNumbers}
+              flagged={flagged}
               selected={selectedCitation}
               onCite={onCite}
             />
-          );
-        }
-        if (index === 0 && foldFirst) {
-          return (
-            <div key={segment.id}>
-              <SummaryRow
-                stations={travelled(view.stations)}
-                pendingLine={pendingLine?.kind === "tool" ? pendingLine.line : undefined}
-                expanded={expanded}
-                onToggle={() => setExpanded((v) => !v)}
-                controls={stepsId}
-              />
-              {/* Unfolds by animating grid rows 0fr → 1fr; `inert` keeps folded stations out of tab order. */}
-              <div
-                id={stepsId}
-                inert={!expanded}
-                className={cn(
-                  "ease-out-expo grid transition-[grid-template-rows,opacity] duration-300",
-                  expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
-                )}
-              >
-                <div className="min-h-0 overflow-hidden">
-                  <RunLine stations={segment.stations} onDecide={onDecide} />
-                </div>
-              </div>
-            </div>
-          );
-        }
-        return (
-          <RunLine
+            {segment.id === shape.lastTextId && !streaming && <FlagSummary count={view.flags.size} />}
+          </Fragment>
+        ) : (
+          <Steps
             key={segment.id}
-            stations={segment.stations}
-            liveId={liveId}
+            segment={segment}
+            fold={index === 0 && shape.foldFirst}
+            travelled={travelled(view.stations)}
+            pendingLine={shape.pendingLine}
+            liveId={shape.liveId}
+            streaming={streaming}
             onDecide={onDecide}
-            deciding={streaming}
           />
-        );
-      })}
-      {streaming && segments.at(-1)?.kind === "text" && (
-        <OrbNote state="composing" size={20} className="mt-2 text-[0.8125rem]">
-          {t("writingLive")}
-        </OrbNote>
+        ),
       )}
-      {!streaming && hasText && !paused && (
+      {streaming && segments.at(-1)?.kind === "text" && <WritingNote />}
+      {!streaming && shape.hasText && !shape.paused && (
         <MessageFoot
           text={plainText(segments)}
           usage={view.usage}
@@ -134,6 +187,15 @@ export function AssistantMessage({
         />
       )}
     </article>
+  );
+}
+
+function WritingNote() {
+  const t = useTranslations("chat");
+  return (
+    <OrbNote state="composing" size={20} className="mt-2 text-[0.8125rem]">
+      {t("writingLive")}
+    </OrbNote>
   );
 }
 

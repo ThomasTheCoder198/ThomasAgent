@@ -1,17 +1,18 @@
 "use client";
 
 import { Check, ExternalLink, FileText } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
+import type { Locale } from "@/i18n/config";
 import { cn } from "@/lib/cn";
+import type { KbOutlineOutput, KbReadSectionOutput, KbSearchInput, KbSearchOutput } from "@/lib/ragx/types";
 
 import { KB_TOOLS } from "../contract";
 import type { ReasoningStation, ToolStation } from "../run-view";
+import { toolErrorText } from "../stream-error";
 
 const FILE_TAIL = 18;
-
-const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 
 /** Long file names keep their distinguishing tail: "…hoan-tien-2026.pdf". */
 function tail(fileName: string) {
@@ -43,36 +44,36 @@ export function ReasoningBody({ station }: { station: ReasoningStation }) {
 
 function KbSearchBody({ station }: { station: ToolStation }) {
   const t = useTranslations("chat");
-  // Until Task 2c-3 types the real ragx payloads, the output is read defensively.
-  const input = (station.input ?? {}) as Record<string, unknown>;
-  const output = station.output as Record<string, unknown> | undefined;
-  const query = text(input.query);
-  const chunks = typeof output?.chunks === "number" ? output.chunks : 0;
-  const documents = Array.isArray(output?.documents)
-    ? output.documents.filter((doc): doc is string => typeof doc === "string")
-    : [];
+  const input = station.input as Partial<KbSearchInput>;
+  const output = station.output as KbSearchOutput | undefined;
+  const known = Array.isArray(output?.results);
+  const files = output && known ? [...new Set(output.results.map((r) => r.fileName))] : [];
   return (
     <div className="mt-1 text-sm">
-      {query && (
+      {input.query && (
         <span className="bg-kb-tint text-foreground inline-block rounded-sm px-2 py-1 text-[0.8125rem]">
-          “{query}”
+          “{input.query}”
         </span>
       )}
-      {output && (
-        <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-2 text-[0.8125rem]">
-          {t("chunks", { chunks, docs: documents.length })}
-          {documents.map((doc) => (
-            <span
-              key={doc}
-              title={doc}
-              className="border-border bg-card inline-flex items-center gap-1 rounded-sm border px-2 py-1 text-xs"
-            >
-              <FileText aria-hidden className="size-3" />
-              {tail(doc)}
-            </span>
-          ))}
-        </div>
-      )}
+      {output &&
+        known &&
+        (output.insufficientEvidence || output.results.length === 0 ? (
+          <p className="text-muted-foreground mt-2 text-[0.8125rem]">{t("noEvidence")}</p>
+        ) : (
+          <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-2 text-[0.8125rem]">
+            {t("chunks", { chunks: output.results.length, docs: files.length })}
+            {files.map((file) => (
+              <span
+                key={file}
+                title={file}
+                className="border-border bg-card inline-flex items-center gap-1 rounded-sm border px-2 py-1 text-xs"
+              >
+                <FileText aria-hidden className="size-3" />
+                {tail(file)}
+              </span>
+            ))}
+          </div>
+        ))}
     </div>
   );
 }
@@ -118,13 +119,22 @@ function ToolOutcome({ station }: { station: ToolStation }) {
   );
 }
 
+/** Reading a section, an outline or a document list shows only its label: the evidence is in the answer's roundels. */
+const KB_QUIET = new Set<string>([KB_TOOLS.readSection, KB_TOOLS.outline, KB_TOOLS.listDocuments]);
+
 export function ToolBody({ station }: { station: ToolStation }) {
   const t = useTranslations("chat");
-  if (station.state === "error") return <p className="text-destructive mt-1 text-sm">{station.errorText}</p>;
+  const locale = useLocale() as Locale;
+  if (station.state === "error")
+    return (
+      <p className="text-destructive mt-1 text-sm">
+        {toolErrorText(station.errorText, locale, t("toolFailed"))}
+      </p>
+    );
   if (station.state === "denied")
     return <p className="text-muted-foreground mt-1 text-sm">{t("toolDenied")}</p>;
   if (station.name === KB_TOOLS.search) return <KbSearchBody station={station} />;
-  if (station.name === KB_TOOLS.readSection) return null;
+  if (KB_QUIET.has(station.name)) return null;
   return <ToolOutcome station={station} />;
 }
 
@@ -133,8 +143,23 @@ export function ToolLabel({ station }: { station: ToolStation }) {
   const b = (chunks: ReactNode) => <b className="font-semibold">{chunks}</b>;
   if (station.name === KB_TOOLS.search) return t.rich("toolKbSearch", { source: station.source, b });
   if (station.name === KB_TOOLS.readSection) {
-    const input = (station.input ?? {}) as Record<string, unknown>;
-    return t.rich("toolKbRead", { section: text(input.section) ?? "", file: text(input.fileName) ?? "", b });
+    const output = station.output as KbReadSectionOutput | undefined;
+    return output
+      ? t.rich("toolKbRead", { section: output.title, file: output.fileName, b })
+      : t.rich("toolKbReading", { source: station.source, b });
+  }
+  if (station.name === KB_TOOLS.outline) {
+    const output = station.output as KbOutlineOutput | undefined;
+    return t.rich("toolKbOutline", { file: output?.fileName ?? "", b });
+  }
+  if (station.name === KB_TOOLS.listDocuments) {
+    // ragx's `data` for this tool is the document array itself (Q8).
+    const output = station.output as unknown[] | undefined;
+    return t.rich("toolKbList", {
+      count: Array.isArray(output) ? output.length : 0,
+      source: station.source,
+      b,
+    });
   }
   return t.rich("toolGeneric", { source: station.source, title: station.title, b });
 }

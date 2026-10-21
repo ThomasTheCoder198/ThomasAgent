@@ -2,6 +2,7 @@ import { DefaultChatTransport } from "ai";
 
 import type { Locale } from "@/i18n/config";
 import { mutationHeaders } from "@/lib/api/client";
+import { REQUEST_ID_HEADER } from "@/lib/api/request-id";
 
 import { CHAT_PATHS, type ChatMessage, type ChatRequestBody } from "./contract";
 
@@ -47,12 +48,21 @@ export function regenerateTarget(messages: ChatMessage[]): string | undefined {
   return target?.id;
 }
 
-/** Real HTTP transport to core's chat stream, through the same-origin `/api/v1` rewrite. */
+/**
+ * Real HTTP transport to core's chat stream, through the same-origin `/api/v1` rewrite. `requestId()` is the id sent
+ * with the latest request: core stores it on the run and echoes it, and the SDK drops an `error` part's own
+ * `requestId`, so this is how a failure toast names the request for support.
+ */
 export function createChatTransport(orgId: string, locale: Locale) {
-  return new DefaultChatTransport<ChatMessage>({
+  let latestRequestId: string | undefined;
+  const transport = new DefaultChatTransport<ChatMessage>({
     api: CHAT_PATHS.chat(orgId),
     credentials: "same-origin",
-    headers: () => mutationHeaders(locale),
+    headers: () => {
+      const headers = mutationHeaders(locale);
+      latestRequestId = headers[REQUEST_ID_HEADER];
+      return headers;
+    },
     prepareSendMessagesRequest: ({ id, messages, trigger, messageId, body }) => ({
       body: toChatBody({
         id,
@@ -63,4 +73,5 @@ export function createChatTransport(orgId: string, locale: Locale) {
       }),
     }),
   });
+  return { transport, requestId: () => latestRequestId };
 }

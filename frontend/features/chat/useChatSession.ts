@@ -1,93 +1,76 @@
 "use client";
 
-import { useChat } from "@ai-sdk/react";
-import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
-import { useLocale } from "next-intl";
 import { useMemo, useState } from "react";
 
 import type { ModelChoice } from "@/features/registry/types";
-import type { Locale } from "@/i18n/config";
+import type { RunSummary } from "@/lib/core/types";
 import { useNotify } from "@/lib/useNotify";
 
-import type { ApprovalDecision } from "./components/ApprovalSign";
 import type { ChatMessage } from "./contract";
+import { runNoticeOf } from "./run-notice";
 import { toRunView, type RunView } from "./run-view";
-import { createChatTransport, regenerateTarget, type ChatSendOptions } from "./transport";
-
-const ALWAYS_ALLOW_REASON = "always-allow";
+import { useChatActions } from "./useChatActions";
+import { useChatStream } from "./useChatStream";
+import { useRunState, useRunSync } from "./useRunRecord";
+import { useRunControls } from "./useRunControls";
 
 type Options = {
   orgId: string;
   agentId: string | undefined;
   chatId: string;
   initialMessages: ChatMessage[];
+  /** The stored conversation's latest run; null for a new chat or one that never ran. */
+  initialRun: RunSummary | null;
   modelChoice: ModelChoice;
   conversationPath: string;
 };
 
-/** AI SDK `useChat` wired to core's stream, plus the model choice and the approval answer. */
+function useRunViews(messages: ChatMessage[]) {
+  return useMemo(() => new Map<string, RunView>(messages.map((m) => [m.id, toRunView(m)])), [messages]);
+}
+
+/** AI SDK `useChat` wired to core's stream, plus the model choice, Stop, Steer, the approval answer and W7's notices. */
 export function useChatSession({
   orgId,
   agentId,
   chatId,
   initialMessages,
+  initialRun,
   modelChoice,
   conversationPath,
 }: Options) {
-  const locale = useLocale() as Locale;
-  const notify = useNotify();
+  const { error: onError } = useNotify();
   const [modelId, setModelId] = useState(modelChoice.defaultModelId);
-  const transport = useMemo(() => createChatTransport(orgId, locale), [orgId, locale]);
-  const chat = useChat<ChatMessage>({
-    id: chatId,
-    messages: initialMessages,
-    transport,
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses,
-    // One handler covers a dropped stream and a failed resume after an approval: both end in `status: "error"`,
-    // where the thread also offers an inline retry.
-    onError: notify.error,
-  });
-  const views = useMemo(
-    () => new Map<string, RunView>(chat.messages.map((m) => [m.id, toRunView(m)])),
-    [chat.messages],
-  );
+  const run = useRunState(initialRun);
+  const { chat, requestId, busy } = useChatStream({ orgId, chatId, initialMessages, run, onError });
+  useRunSync({ orgId, chatId, busy, run, setMessages: chat.setMessages });
+  const abort = chat.stop;
+  const controls = useRunControls({ orgId, busy, messages: chat.messages, abort, requestId, run, onError });
   // agentId only matters on the first send of a new conversation; core ignores it for a stored one (R12).
-  const requestOptions = { body: { modelId, agentId } satisfies ChatSendOptions };
-
-  function send(text: string) {
-    // The URL follows the conversation without remounting the stream (Next syncs native history calls).
-    if (chat.messages.length === 0) window.history.replaceState(null, "", conversationPath);
-    void chat.sendMessage({ text }, requestOptions);
-  }
-
-  function decide({ approvalId, approved, always }: ApprovalDecision) {
-    const reason = always ? ALWAYS_ALLOW_REASON : undefined;
-    Promise.resolve(
-      chat.addToolApprovalResponse({ id: approvalId, approved, reason, options: requestOptions }),
-    ).catch(notify.error);
-  }
+  const send = { modelId, agentId };
+  const actions = useChatActions({ chat, run, send, conversationPath, onError });
+  const views = useRunViews(chat.messages);
 
   return {
     messages: chat.messages,
     status: chat.status,
-    busy: chat.status === "submitted" || chat.status === "streaming",
+    busy,
     views,
     modelId,
     setModelId,
-    send,
-    decide,
-    stop: () => void chat.stop(),
-    retry: () => void chat.regenerate({ messageId: regenerateTarget(chat.messages), ...requestOptions }),
+    ...actions,
+    ...controls,
+    notice: runNoticeOf({ lastRun: run.lastRun, streamError: run.streamError, busy }),
   };
 }
 
-/** Fraction of the chosen model's context window the last finished run used. */
+/** Fraction of the model's context window the last finished run's input used (O1, R18). */
 export function contextRatio(
   view: RunView | undefined,
   modelChoice: ModelChoice,
   modelId: string | undefined,
 ): number {
-  const window = modelChoice.models.find((m) => m.id === modelId)?.contextWindow ?? 0;
+  const window = view?.contextWindow ?? modelChoice.models.find((m) => m.id === modelId)?.contextWindow ?? 0;
   if (!view?.usage || window <= 0) return 0;
-  return (view.usage.inputTokens + view.usage.outputTokens) / window;
+  return view.usage.inputTokens / window;
 }

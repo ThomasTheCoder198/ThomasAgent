@@ -93,7 +93,7 @@ function citation(
   score: number,
 ): Citation {
   return {
-    sourceId: String(n),
+    sourceId: `S${n}`,
     documentId: fileId,
     fileName,
     title: section,
@@ -127,7 +127,9 @@ export const refundScript = {
   reasoningPlan:
     "Cần so sánh hai phiên bản chính sách, nên phải tìm cả bản 2024 lẫn 2026 trong KB Chính sách nội bộ trước khi trả lời.",
   kbQuery: "thời hạn, chứng từ, phí hoàn tiền 2024 vs 2026",
-  readSection: { section: "§4 Hoàn tiền", fileName: file2024 },
+  readSection: { nodeId: "n-2-1", section: "§4 Hoàn tiền", fileName: file2024 },
+  /** The one claim the mock's citation check doubts (O4): a sentence of the answer that cites [3]. */
+  flaggedClaim: "Hoá đơn điện tử hoặc mã đơn hàng thay cho hoá đơn giấy",
   reasoningCompose:
     "Đủ bằng chứng cho ba điều khoản thay đổi: thời hạn, chứng từ, phí quốc tế. Sẽ trình bày dạng bảng, rồi gọi Linear để tạo issue cho đội CS.",
   answer: [

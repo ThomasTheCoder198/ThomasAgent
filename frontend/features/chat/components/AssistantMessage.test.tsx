@@ -69,6 +69,59 @@ describe("AssistantMessage", () => {
   });
 });
 
+describe("AssistantMessage citations, flags and compaction", () => {
+  const cited = (extra: ChatMessage["parts"] = []): ChatMessage => ({
+    id: "a9",
+    role: "assistant",
+    parts: [
+      {
+        type: "source-document",
+        sourceId: "S1",
+        mediaType: "application/pdf",
+        title: "§1",
+        filename: "a.pdf",
+      },
+      { type: "text", text: "Giá 500k [1].", state: "done" },
+      ...extra,
+    ],
+  });
+
+  it("rings flagged roundels and counts them under the answer", () => {
+    renderIntl(
+      <AssistantMessage
+        message={cited([
+          {
+            type: "data-citations",
+            id: "f",
+            data: { flags: [{ sourceId: "S1", claim: "Giá 500k", probability: 0.1 }] },
+          },
+        ])}
+        streaming={false}
+        {...handlers}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /Source 1\. .*may not match/ })).toBeVisible();
+    expect(screen.getByText(/1 citation may not match/)).toBeVisible();
+  });
+
+  it("draws an unflagged roundel plainly and says nothing about flags", () => {
+    renderIntl(<AssistantMessage message={cited()} streaming={false} {...handlers} />);
+    expect(screen.getByRole("button", { name: "Source 1" })).toBeVisible();
+    expect(screen.queryByText(/may not match/)).toBeNull();
+  });
+
+  it("tells the reader older turns were summarized", () => {
+    renderIntl(
+      <AssistantMessage
+        message={cited([{ type: "data-compaction", id: "c", data: { summarizedTurns: 6 } }])}
+        streaming={false}
+        {...handlers}
+      />,
+    );
+    expect(screen.getByText("Summarized 6 earlier turns to keep the context short.")).toBeVisible();
+  });
+});
+
 describe("HeroSources", () => {
   it("names every source the agent can reach", () => {
     renderIntl(<HeroSources />);

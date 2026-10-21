@@ -10,7 +10,7 @@ import type { ToolLine } from "@/components/lines";
 import type {
   ChatRequest,
   ChatScope as ChatScopeWire,
-  CitationLocatorWire,
+  CitationLocator as CitationLocatorWire,
   ConversationDetail as ConversationDetailWire,
   ConversationSummary as ConversationSummaryWire,
   RunUsage as RunUsageWire,
@@ -22,6 +22,7 @@ const org = (orgId: string) => `/api/v1/orgs/${enc(orgId)}`;
 export const CHAT_PATHS = {
   chat: (orgId: string) => `${org(orgId)}/chat`,
   steer: (orgId: string, runId: string) => `${org(orgId)}/runs/${enc(runId)}/steer`,
+  stop: (orgId: string, runId: string) => `${org(orgId)}/runs/${enc(runId)}/stop`,
   conversations: (orgId: string) => `${org(orgId)}/conversations`,
   conversation: (orgId: string, id: string) => `${org(orgId)}/conversations/${enc(id)}`,
 } as const;
@@ -32,10 +33,18 @@ export const METADATA_NS = "thomas";
 /** The KB tools core gives every Agent (ragx manifest); the run line draws them with richer stations. */
 export const KB_TOOL_NAMES = ["kb_search", "kb_outline", "kb_read_section", "kb_list_documents"] as const;
 export type KbToolName = (typeof KB_TOOL_NAMES)[number];
-export const KB_TOOLS = { search: "kb_search", readSection: "kb_read_section" } as const;
+export const KB_TOOLS = {
+  search: "kb_search",
+  readSection: "kb_read_section",
+  outline: "kb_outline",
+  listDocuments: "kb_list_documents",
+} as const;
 
 /** `source-document` ids are `S{n}`: core numbers sources run-wide (index R10, ruling C2-4). */
 export const SOURCE_ID_PATTERN = /^S(\d+)$/;
+
+/** PW-2c3: how often a conversation whose latest run is still running elsewhere is read again (`chat.runningPollMs`). */
+export const RUNNING_POLL_INTERVAL_MS = 3000;
 
 /** Mirror core's caps (index Global Constraints) so the composer refuses early; core stays the authority. */
 export const MESSAGE_MAX_RUNES = 8000;

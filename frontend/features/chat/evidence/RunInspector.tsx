@@ -10,9 +10,10 @@ import { runLines, totalDurationMs, type Station } from "../run-view";
 
 type Props = { stations: Station[]; usage: RunUsage | undefined; runId: string | undefined };
 
-function stationName(station: Station, thought: string) {
+function stationName(station: Station, chat: ReturnType<typeof useTranslations<"chat">>) {
   if (station.kind === "status") return station.label;
-  if (station.kind === "reasoning") return thought;
+  if (station.kind === "steer") return chat("steerNote", { text: station.text });
+  if (station.kind === "reasoning") return chat("thinking");
   return `${station.source} · ${station.title}`;
 }
 
@@ -40,9 +41,11 @@ export function RunInspector({ stations, usage, runId }: Props) {
         <tbody>
           {stations.map((station) => (
             <tr key={station.id} className="border-border border-t">
-              <td className="py-2 pr-4">{stationName(station, tChat("thinking"))}</td>
+              <td className="py-2 pr-4">{stationName(station, tChat)}</td>
               <td className="tabular text-muted-foreground py-2 text-right text-xs">
-                {seconds(station.kind === "status" ? undefined : station.durationMs)}
+                {seconds(
+                  station.kind === "reasoning" || station.kind === "tool" ? station.durationMs : undefined,
+                )}
               </td>
             </tr>
           ))}

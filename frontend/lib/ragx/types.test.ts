@@ -5,6 +5,7 @@ import type {
   FilePreview,
   FileStatus,
   KbFile,
+  KbSearchOutput,
   KnowledgeBase,
   Locator,
   PreviewBlock,
@@ -30,5 +31,6 @@ describe("ragx types generated from contracts/openapi/ragx.v1.yaml", () => {
     expectTypeOf<DownloadUrl["url"]>().toEqualTypeOf<string>();
     expectTypeOf<FilePreview["blocks"][number]>().toEqualTypeOf<PreviewBlock>();
     expectTypeOf<PreviewBlock["locator"]>().toEqualTypeOf<Locator>();
+    expectTypeOf<KbSearchOutput["insufficientEvidence"]>().toEqualTypeOf<boolean>();
   });
 });

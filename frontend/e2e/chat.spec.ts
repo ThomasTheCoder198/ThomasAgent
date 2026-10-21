@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { RUN_TIMEOUT, signIn } from "./helpers";
 
@@ -43,7 +43,7 @@ test("opens a stored conversation from recents", async ({ page }, testInfo) => {
   await expect(page.getByRole("table")).toContainText("14 ngày");
 });
 
-test("Stop rejects another org's run and an unknown run", async ({ page }, testInfo) => {
+test("Stop answers NOT_FOUND for another org's run and an unknown run", async ({ page }, testInfo) => {
   await signIn(page);
   const csrf = (await page.context().cookies()).find((cookie) => cookie.name === "thomas_csrf")?.value ?? "";
   const headers = { "X-CSRF-Token": csrf, "Content-Type": "application/json" };
@@ -77,12 +77,96 @@ test("Stop rejects another org's run and an unknown run", async ({ page }, testI
   const foreignOrgId = (await created.json()).data.id as string;
 
   const foreign = await page.request.post(`/api/v1/orgs/${foreignOrgId}/runs/${runId}/stop`, { headers });
-  expect(foreign.status()).toBe(409);
-  expect((await foreign.json()).error.code).toBe("RUN_NOT_ACTIVE");
+  expect(foreign.status()).toBe(404);
+  expect((await foreign.json()).error.code).toBe("NOT_FOUND");
   const unknown = await page.request.post(`/api/v1/orgs/${orgId}/runs/R-never-started/stop`, { headers });
-  expect(unknown.status()).toBe(409);
-  expect((await unknown.json()).error.code).toBe("RUN_NOT_ACTIVE");
+  expect(unknown.status()).toBe(404);
+  expect((await unknown.json()).error.code).toBe("NOT_FOUND");
   const own = await page.request.post(`/api/v1/orgs/${orgId}/runs/${runId}/stop`, { headers });
   expect(own.status()).toBe(202);
   expect((await own.json()).data.status).toBe("completed");
+});
+
+/** The composer's text field, whose label is the same while a run streams. */
+const field = (page: Page) => page.getByLabel("Tin nhắn");
+
+async function ask(page: Page, text: string) {
+  await signIn(page);
+  await field(page).fill(text);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/chat\/[\w-]+$/);
+}
+
+test("steers a running run and shows the note on its line", async ({ page }) => {
+  await ask(page, "Chính sách hoàn tiền 2026 thay đổi gì?");
+  // The run id arrives with the first chunk; until then the steer button stays disabled.
+  const steer = page.getByRole("button", { name: "Gửi chỉ dẫn" });
+  await expect(page.getByRole("button", { name: "Dừng" })).toBeVisible();
+  await field(page).fill("Chỉ cần bảng giá");
+  await expect(steer).toBeEnabled({ timeout: RUN_TIMEOUT });
+  await steer.click();
+  await expect(page.getByText("Bạn đã nhắc: Chỉ cần bảng giá")).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(field(page)).toHaveValue("");
+  // The note is part of the folded steps once the answer lands.
+  await expect(page.getByRole("region", { name: "Cần bạn duyệt" })).toBeVisible({ timeout: RUN_TIMEOUT });
+  await page.getByRole("button", { name: /Đã suy nghĩ và dùng 2 công cụ/ }).click();
+  await expect(page.getByText("Bạn đã nhắc: Chỉ cần bảng giá")).toBeVisible();
+});
+
+test("steer to a finished run is refused with RUN_NOT_ACTIVE", async ({ page }) => {
+  await signIn(page);
+  const csrf = (await page.context().cookies()).find((cookie) => cookie.name === "thomas_csrf")?.value ?? "";
+  const headers = { "X-CSRF-Token": csrf, "Content-Type": "application/json" };
+  const orgId = ((await (await page.request.get("/api/v1/orgs")).json()).data as { id: string }[])[0]?.id;
+  const res = await page.request.post(`/api/v1/orgs/${orgId}/runs/R-never-started/steer`, {
+    headers,
+    data: { text: "hello" },
+  });
+  expect(res.status()).toBe(409);
+  expect((await res.json()).error.code).toBe("RUN_NOT_ACTIVE");
+});
+
+test("Stop ends the run, keeps the partial answer and offers to retry", async ({ page }) => {
+  await ask(page, "Chính sách hoàn tiền 2026 thay đổi gì?");
+  const stop = page.getByRole("button", { name: "Dừng" });
+  await expect(stop).toBeVisible();
+  const stopped = page.waitForResponse(
+    (res) => /\/runs\/[^/]+\/stop$/.test(res.url()) && res.status() === 202,
+  );
+  // Wait for the run id, which the stop endpoint needs, then stop mid-run.
+  await field(page).fill("x");
+  await expect(page.getByRole("button", { name: "Gửi chỉ dẫn" })).toBeEnabled({ timeout: RUN_TIMEOUT });
+  await stop.click();
+  await stopped;
+  const notice = page.getByRole("status").filter({ hasText: "Câu trả lời bị dừng giữa chừng" });
+  await expect(notice).toBeVisible();
+  await expect(notice.getByText(/^req_/)).toBeVisible();
+  await expect(notice.getByRole("button", { name: "Thử lại" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Gửi", exact: true })).toBeVisible();
+});
+
+test("a stored conversation rings the flagged citation and counts it", async ({ page }, testInfo) => {
+  await signIn(page);
+  if (testInfo.project.name === "mobile") await page.getByRole("button", { name: "Mở menu" }).click();
+  await page.getByRole("link", { name: "Chính sách hoàn tiền 2026", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Nguồn 3. Trích dẫn này có thể không khớp nguồn" }).first(),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Nguồn 1", exact: true }).first()).toBeVisible();
+  await expect(page.getByText("1 trích dẫn có thể không khớp nguồn")).toBeVisible();
+});
+
+test("a compacted run says how many earlier turns were summarized", async ({ page }) => {
+  await ask(page, "[mock:compact] Chính sách hoàn tiền 2026?");
+  await expect(page.getByText("Đã tóm tắt 6 lượt trước để giữ ngữ cảnh gọn.")).toBeVisible({
+    timeout: RUN_TIMEOUT,
+  });
+});
+
+test("a streamed error shows its catalog message, the request id and a retry", async ({ page }) => {
+  await ask(page, "[mock:error] Chính sách hoàn tiền 2026?");
+  const alert = page.getByRole("alert").filter({ hasText: "Lượt trả lời quá thời gian cho phép." });
+  await expect(alert.first()).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(alert.first().getByText(/^req_/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Thử lại" })).toBeVisible();
 });

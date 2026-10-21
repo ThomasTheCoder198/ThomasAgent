@@ -1,8 +1,8 @@
 "use client";
 
-import { ArrowUp, Paperclip, Square } from "lucide-react";
+import { ArrowUp, CornerDownRight, Paperclip, Square } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { isToolLine, lineBg } from "@/components/lines";
 import { Badge } from "@/components/ui/Badge";
@@ -14,12 +14,17 @@ import type { Model } from "@/features/registry/types";
 import { cn } from "@/lib/cn";
 import { formatPercent, PERCENT } from "@/lib/format";
 
-import type { ChatScope } from "../contract";
+import { MESSAGE_MAX_RUNES, STEER_MAX_RUNES, type ChatScope } from "../contract";
+import { toolCountOf } from "../tool-count";
 
 type Props = {
   busy: boolean;
   onSend: (text: string) => void;
   onStop: () => void;
+  /** R17: an instruction for the run that is streaming right now. */
+  onSteer: (text: string) => void;
+  /** False until the run id has streamed; there is nothing to address before it. */
+  canSteer: boolean;
   models: Model[];
   modelId: string | undefined;
   onModelChange: (id: string) => void;
@@ -88,7 +93,7 @@ function ScopePills({ scope }: { scope: ChatScope }) {
             />
           ))}
         </span>
-        {t("toolScope", { count: scope.toolSources.length })}
+        {t("toolScope", { count: toolCountOf(scope) })}
       </Badge>
     </>
   );
@@ -98,6 +103,8 @@ function ContextMeter({ ratio }: { ratio: number }) {
   const t = useTranslations("chat");
   const locale = useLocale();
   const percent = formatPercent(ratio, locale);
+  // Nothing measured yet (no finished run, or no known window): a 0% meter would claim an empty context.
+  if (ratio === 0) return null;
   return (
     <div
       role="meter"
@@ -119,29 +126,21 @@ function ContextMeter({ ratio }: { ratio: number }) {
   );
 }
 
-/** The one surface with a sticker: a card with an ink outline that blooms a soft halo (no ring offset) on focus. */
-export function Composer({
-  busy,
-  onSend,
-  onStop,
-  models,
-  modelId,
-  onModelChange,
-  scope,
-  contextRatio,
-}: Props) {
-  const t = useTranslations("chat");
-  // The tool hint does not fit a phone's line, and a wrapped placeholder leaves one word stranded.
-  const compact = useIsBelowMd();
+type Draft = Pick<Props, "busy" | "canSteer" | "onSend" | "onSteer"> & { needsModel: boolean };
+
+/** The text field's state and the send/steer rules: which action Enter takes, and the caps core enforces. */
+function useDraft({ busy, canSteer, needsModel, onSend, onSteer }: Draft) {
   const [text, setText] = useState("");
-  // Models exist but none is chosen (no `chat.default` for this org): sending waits for an explicit pick.
-  const needsModel = models.length > 0 && modelId === undefined;
-  const canSend = text.trim().length > 0 && !busy && !needsModel;
+  const length = [...text.trim()].length;
+  const tooLong = length > (busy ? STEER_MAX_RUNES : MESSAGE_MAX_RUNES);
+  const canSend = length > 0 && !tooLong && !busy && !needsModel;
+  const canSteerNow = length > 0 && !tooLong && busy && canSteer;
 
   function submit(event?: FormEvent) {
     event?.preventDefault();
-    if (!canSend) return;
-    onSend(text.trim());
+    if (canSend) onSend(text.trim());
+    else if (canSteerNow) onSteer(text.trim());
+    else return;
     setText("");
   }
 
@@ -150,20 +149,110 @@ export function Composer({
     if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) submit(event);
   }
 
+  return { text, setText, tooLong, canSend, canSteerNow, submit, onKeyDown };
+}
+
+type ActionProps = {
+  busy: boolean;
+  canSend: boolean;
+  canSteerNow: boolean;
+  onStop: () => void;
+  pushRight: string;
+};
+
+/** Send while idle; while a run streams, Steer (an instruction for that run) beside Stop. */
+function Actions({ busy, canSend, canSteerNow, onStop, pushRight }: ActionProps) {
+  const t = useTranslations("chat");
+  if (!busy) {
+    return (
+      <Button
+        type="submit"
+        size="icon"
+        aria-label={t("send")}
+        title={t("send")}
+        disabled={!canSend}
+        className={cn("rounded-full", pushRight)}
+      >
+        <ArrowUp aria-hidden />
+      </Button>
+    );
+  }
+  return (
+    <div className={cn("flex items-center gap-2", pushRight)}>
+      <Button
+        type="submit"
+        variant="secondary"
+        size="icon"
+        aria-label={t("steer")}
+        title={t("steer")}
+        disabled={!canSteerNow}
+        className="rounded-full"
+      >
+        <CornerDownRight aria-hidden />
+      </Button>
+      <Button
+        type="button"
+        size="icon"
+        aria-label={t("stop")}
+        title={t("stop")}
+        onClick={onStop}
+        className="rounded-full"
+      >
+        <Square aria-hidden className="size-3.5 fill-current" />
+      </Button>
+    </div>
+  );
+}
+
+/** While a run streams the field is a steer box; on a phone the tool hint is dropped, as a wrapped line strands a word. */
+function placeholderKey(busy: boolean, compact: boolean) {
+  if (busy) return "steerPlaceholder";
+  return compact ? "placeholderShort" : "placeholder";
+}
+
+/** The one surface with a sticker: a card with an ink outline that blooms a soft halo (no ring offset) on focus. */
+export function Composer({
+  busy,
+  onSend,
+  onStop,
+  onSteer,
+  canSteer,
+  models,
+  modelId,
+  onModelChange,
+  scope,
+  contextRatio,
+}: Props) {
+  const t = useTranslations("chat");
+  const compact = useIsBelowMd();
+  // Models exist but none is chosen (no `chat.default` for this org): sending waits for an explicit pick.
+  const needsModel = models.length > 0 && modelId === undefined;
+  const limitId = useId();
+  const draft = useDraft({ busy, canSteer, needsModel, onSend, onSteer });
+  // The meter's own auto margin right-aligns the buttons from sm; without a meter the buttons take it over.
+  const pushRight = contextRatio === 0 ? "ml-auto" : "ml-auto sm:ml-0";
+
   return (
     <form
-      onSubmit={submit}
+      onSubmit={draft.submit}
       className="border-outline bg-card shadow-sticker-lg focus-within:ring-halo rounded-lg border-[1.5px] transition-shadow duration-150 focus-within:ring-[3px]"
     >
       <Textarea
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={onKeyDown}
+        value={draft.text}
+        onChange={(event) => draft.setText(event.target.value)}
+        onKeyDown={draft.onKeyDown}
         rows={1}
         aria-label={t("inputLabel")}
-        placeholder={t(compact ? "placeholderShort" : "placeholder")}
+        aria-invalid={draft.tooLong}
+        aria-describedby={draft.tooLong ? limitId : undefined}
+        placeholder={t(placeholderKey(busy, compact))}
         className="max-h-48 min-h-12 resize-none rounded-none border-0 bg-transparent px-4 pt-4 pb-2 focus-visible:ring-0"
       />
+      {draft.tooLong && (
+        <p id={limitId} className="text-destructive px-4 pb-2 text-[0.8125rem]">
+          {t("tooLong")}
+        </p>
+      )}
       <div className="flex items-center gap-2 px-3 pb-3">
         <Button variant="ghost" size="icon" aria-label={t("attachSoon")} title={t("attachSoon")} disabled>
           <Paperclip aria-hidden />
@@ -171,28 +260,13 @@ export function Composer({
         <ModelPicker models={models} modelId={modelId} onModelChange={onModelChange} />
         {scope && <ScopePills scope={scope} />}
         <ContextMeter ratio={contextRatio} />
-        {busy ? (
-          <Button
-            size="icon"
-            aria-label={t("stop")}
-            title={t("stop")}
-            onClick={onStop}
-            className="ml-auto rounded-full sm:ml-0"
-          >
-            <Square aria-hidden className="size-3.5 fill-current" />
-          </Button>
-        ) : (
-          <Button
-            type="submit"
-            size="icon"
-            aria-label={t("send")}
-            title={t("send")}
-            disabled={!canSend}
-            className="ml-auto rounded-full sm:ml-0"
-          >
-            <ArrowUp aria-hidden />
-          </Button>
-        )}
+        <Actions
+          busy={busy}
+          canSend={draft.canSend}
+          canSteerNow={draft.canSteerNow}
+          onStop={onStop}
+          pushRight={pushRight}
+        />
       </div>
     </form>
   );

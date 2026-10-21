@@ -1,21 +1,20 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/Button";
-import { InlineAlert } from "@/components/ui/InlineAlert";
 import { EmptyState } from "@/features/shell/EmptyState";
 import type { ModelChoice } from "@/features/registry/types";
 import { cn } from "@/lib/cn";
-import type { Agent } from "@/lib/core/types";
+import type { Agent, RunSummary } from "@/lib/core/types";
 
 import { AssistantMessage, PendingReply, UserMessage } from "./components/AssistantMessage";
 import { ChatHeader } from "./components/ChatHeader";
 import { HeroIntro, heroStep, heroStyle, HeroSources } from "./components/ChatHero";
 import { Composer } from "./components/Composer";
+import { RunNotice } from "./components/RunNotice";
 import type { ChatMessage, ChatScope } from "./contract";
 import { EvidencePanel } from "./evidence/EvidencePanel";
 import type { RunView } from "./run-view";
@@ -28,6 +27,8 @@ export type ChatSurfaceProps = {
   orgId: string;
   chatId: string;
   initialMessages: ChatMessage[];
+  /** The stored conversation's latest run (W7): a stopped, failed or still-running one gets its own notice. */
+  lastRun?: RunSummary | null;
   title: string;
   /** The org's Agents a new chat can start on; empty for a stored conversation, which stays bound to its Agent (R12). */
   agents: Agent[];
@@ -44,8 +45,7 @@ type Session = ReturnType<typeof useChatSession>;
 type Evidence = ReturnType<typeof useEvidence>;
 
 function Thread({ session, evidence }: { session: Session; evidence: Evidence }) {
-  const t = useTranslations("chat");
-  const { messages, busy, status } = session;
+  const { messages, busy, status, notice } = session;
   const lastIndex = messages.length - 1;
   const awaitingFirstChunk = status === "submitted" && messages.at(-1)?.role === "user";
   return (
@@ -62,21 +62,13 @@ function Thread({ session, evidence }: { session: Session; evidence: Evidence })
             onCite={(n) => evidence.cite(message.id, n)}
             onDecide={session.decide}
             onInspect={() => evidence.inspect(message.id)}
-            // The inline alert below already offers the retry after a failed stream.
-            onRegenerate={index === lastIndex && status === "ready" ? session.retry : undefined}
+            // The notice below already offers the retry after a stopped, failed or dropped run.
+            onRegenerate={index === lastIndex && status === "ready" && !notice ? session.retry : undefined}
           />
         ),
       )}
       {awaitingFirstChunk && <PendingReply />}
-      {status === "error" && (
-        <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <InlineAlert title={t("streamFailed")} />
-          <Button variant="outline" onClick={session.retry}>
-            <RotateCcw aria-hidden />
-            {t("regenerate")}
-          </Button>
-        </div>
-      )}
+      {notice && <RunNotice notice={notice} onRetry={session.retry} />}
     </div>
   );
 }
@@ -143,7 +135,9 @@ function ChatBody({ session, evidence, lastView, scope, modelChoice }: BodyProps
         <Composer
           busy={session.busy}
           onSend={session.send}
-          onStop={session.stop}
+          onStop={() => void session.stop()}
+          onSteer={(text) => void session.steer(text)}
+          canSteer={session.canSteer}
           models={modelChoice.models}
           modelId={session.modelId}
           onModelChange={session.setModelId}
@@ -161,6 +155,7 @@ export function ChatSurface({
   orgId,
   chatId,
   initialMessages,
+  lastRun = null,
   title,
   agents,
   scope,
@@ -176,6 +171,7 @@ export function ChatSurface({
     agentId,
     chatId,
     initialMessages,
+    initialRun: lastRun,
     modelChoice,
     conversationPath,
   });

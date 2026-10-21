@@ -1,4 +1,7 @@
+import type { ProviderMetadata } from "ai";
+
 import type { RunUsage } from "../../features/chat/contract.ts";
+import type { KbReadSectionOutput, KbSearchOutput, SearchResult } from "../../lib/ragx/types.ts";
 import { pacing } from "../config.ts";
 import { citations, KB, refundScript } from "../fixtures/refund-policy.ts";
 import {
@@ -25,62 +28,153 @@ const USAGE = {
   contextWindow: 200_000,
 } as const;
 const RUN_DURATION_MS = 4_100;
-const SEARCH_CHUNKS = 8;
-const READ_BLOCKS = 4;
+/** The citation check's doubt about the flagged claim (O4); only its flag matters to the UI. */
+const FLAG_PROBABILITY = 0.18;
+const FLAGGED_SOURCE = "S3";
+
+/** What ragx's `kb_search` returns for a fixture citation (the Q8 payload, numbered run-wide). */
+function toResult(c: (typeof citations)[number]): SearchResult {
+  const { locator } = c;
+  return {
+    source: Number(c.sourceId.slice(1)),
+    chunkId: `${c.sourceId}-chunk`,
+    fileId: c.documentId,
+    fileName: c.fileName,
+    fileVersion: locator.fileVersion ?? 1,
+    nodeId: `n-${c.documentId}`,
+    section: locator.section,
+    pageStart: locator.pageStart,
+    pageEnd: locator.pageEnd,
+    score: locator.score,
+    blocks: [],
+  };
+}
+
+/** `providerMetadata` is JSON on the wire; the locator's open-ended `locators` need the round trip to type as such. */
+function thomasMetadata(value: unknown): ProviderMetadata {
+  return { thomas: JSON.parse(JSON.stringify(value)) };
+}
+
+/** Texts the owner steered in since the last look, in order; the handler owns the queue (R17). */
+export type SteerDrain = () => string[];
+const noSteer: SteerDrain = () => [];
+
+async function relaySteers(writer: Writer, runId: string, drain: SteerDrain, sent: { count: number }) {
+  for (const text of drain()) {
+    sent.count += 1;
+    writer.write({ type: "data-steer", id: `${runId}-steer-${sent.count}`, data: { text } });
+  }
+}
 
 function linearCall(runId: string) {
   const { title, input } = refundScript.linear;
   return { id: `${runId}-linear`, name: "linear_create_issue", title, meta: LINEAR_META, input };
 }
 
-export async function runPhaseOne(writer: Writer, clock: RunClock, runId: string): Promise<boolean> {
-  writer.write({ type: "start", messageMetadata: { runId } });
-  if (!(await clock.wait(pacing.firstChunk))) return false;
-  if (
-    !(await streamReasoning(writer, clock, `${runId}-r1`, refundScript.reasoningPlan, pacing.reasoningWord))
-  )
-    return false;
-  const search = {
-    id: `${runId}-kb1`,
+type Step = {
+  writer: Writer;
+  clock: RunClock;
+  runId: string;
+  steers: () => Promise<void>;
+};
+
+/** Each step returns false once the browser hung up, which ends the run where it stands. */
+const think = (id: string, text: string) => (c: Step) =>
+  streamReasoning(c.writer, c.clock, `${c.runId}-${id}`, text, pacing.reasoningWord);
+
+async function searchKb(c: Step) {
+  const call = {
+    id: `${c.runId}-kb1`,
     name: "kb_search",
     meta: KB_META,
     input: { query: refundScript.kbQuery },
   };
-  const found = { chunks: SEARCH_CHUNKS, documents: [...new Set(citations.map((c) => c.fileName))] };
-  if (!(await runTool(writer, clock, search, found, pacing.kbSearch))) return false;
-  const read = {
-    id: `${runId}-kb2`,
-    name: "kb_read_section",
-    meta: KB_META,
-    input: refundScript.readSection,
+  const found: KbSearchOutput = { results: citations.map(toResult), insufficientEvidence: false };
+  const ok = await runTool(c.writer, c.clock, call, found, pacing.kbSearch);
+  await c.steers();
+  return ok;
+}
+
+async function readSection(c: Step) {
+  const { nodeId, section, fileName } = refundScript.readSection;
+  const call = { id: `${c.runId}-kb2`, name: "kb_read_section", meta: KB_META, input: { nodeId } };
+  const output: KbReadSectionOutput = {
+    nodeId,
+    fileId: citations[1]?.documentId ?? "",
+    fileName,
+    title: section,
+    path: [],
+    blocks: [],
+    truncated: false,
   };
-  if (!(await runTool(writer, clock, read, { blocks: READ_BLOCKS }, pacing.kbRead))) return false;
-  if (!(await clock.wait(pacing.betweenStations))) return false;
-  if (
-    !(await streamReasoning(
-      writer,
-      clock,
-      `${runId}-r2`,
-      refundScript.reasoningCompose,
-      pacing.reasoningWord,
-    ))
-  )
-    return false;
-  for (const c of citations) {
-    writer.write({
+  const ok = await runTool(c.writer, c.clock, call, output, pacing.kbRead);
+  await c.steers();
+  return ok && (await c.clock.wait(pacing.betweenStations));
+}
+
+async function answer(c: Step) {
+  for (const cite of citations) {
+    c.writer.write({
       type: "source-document",
-      sourceId: c.sourceId,
+      sourceId: cite.sourceId,
       mediaType: "application/pdf",
-      title: c.title,
-      filename: c.fileName,
-      providerMetadata: { thomas: c.locator },
+      title: cite.title,
+      filename: cite.fileName,
+      providerMetadata: thomasMetadata(cite.locator),
     });
   }
-  if (!(await streamText(writer, clock, `${runId}-t1`, refundScript.answer, pacing.textWord))) return false;
+  await c.steers();
+  if (!(await streamText(c.writer, c.clock, `${c.runId}-t1`, refundScript.answer, pacing.textWord)))
+    return false;
+  const flag = { sourceId: FLAGGED_SOURCE, claim: refundScript.flaggedClaim, probability: FLAG_PROBABILITY };
+  c.writer.write({ type: "data-citations", id: `${c.runId}-cite`, data: { flags: [flag] } });
+  return true;
+}
+
+/** Scenario knobs a test can ask the scripted run for; none is set for an ordinary question. */
+export type RunOptions = {
+  /** O1: the run starts by saying how many earlier turns were summarized. */
+  summarizedTurns?: number;
+};
+
+export async function runPhaseOne(
+  writer: Writer,
+  clock: RunClock,
+  runId: string,
+  drainSteer: SteerDrain = noSteer,
+  options: RunOptions = {},
+): Promise<boolean> {
+  writer.write({ type: "start", messageMetadata: { runId } });
+  if (options.summarizedTurns !== undefined) {
+    writer.write({
+      type: "data-compaction",
+      id: `${runId}-compaction`,
+      data: { summarizedTurns: options.summarizedTurns },
+    });
+  }
+  const sent = { count: 0 };
+  const ctx: Step = { writer, clock, runId, steers: () => relaySteers(writer, runId, drainSteer, sent) };
+  if (!(await clock.wait(pacing.firstChunk))) return false;
+  const steps = [
+    think("r1", refundScript.reasoningPlan),
+    searchKb,
+    readSection,
+    think("r2", refundScript.reasoningCompose),
+    answer,
+  ];
+  for (const step of steps) if (!(await step(ctx))) return false;
   const linear = linearCall(runId);
   startTool(writer, linear);
   writer.write({ type: "tool-approval-request", approvalId: `${runId}-approval`, toolCallId: linear.id });
   writer.write({ type: "finish" });
+  return true;
+}
+
+/** A run that fails mid-way: core's `error` part carries only the catalog code (Q9). */
+export async function runFailure(writer: Writer, clock: RunClock, runId: string, code: string) {
+  writer.write({ type: "start", messageMetadata: { runId } });
+  if (!(await clock.wait(pacing.firstChunk))) return false;
+  writer.write({ type: "error", errorText: code });
   return true;
 }
 

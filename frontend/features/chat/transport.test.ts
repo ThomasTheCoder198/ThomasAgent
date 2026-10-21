@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChatMessage } from "./contract";
-import { regenerateTarget, toChatBody } from "./transport";
+import { createChatTransport, regenerateTarget, toChatBody } from "./transport";
 
 const message: ChatMessage = { id: "m1", role: "user", parts: [{ type: "text", text: "Xin chào" }] };
 
@@ -58,5 +58,15 @@ describe("regenerateTarget", () => {
 
   it("names nothing for an empty thread", () => {
     expect(regenerateTarget([])).toBeUndefined();
+  });
+});
+
+describe("createChatTransport", () => {
+  it("remembers the request id it sends, so a stream failure can quote it", () => {
+    const { transport, requestId } = createChatTransport("o1", "vi");
+    expect(requestId()).toBeUndefined();
+    const headers = (transport as unknown as { headers: () => Record<string, string> }).headers();
+    expect(requestId()).toBe(headers["X-Request-Id"]);
+    expect(requestId()).toMatch(/^req_/);
   });
 });

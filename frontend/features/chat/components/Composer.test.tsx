@@ -12,6 +12,8 @@ function renderComposer(overrides: Partial<React.ComponentProps<typeof Composer>
     busy: false,
     onSend: vi.fn(),
     onStop: vi.fn(),
+    onSteer: vi.fn(),
+    canSteer: false,
     models: [],
     modelId: undefined,
     onModelChange: vi.fn(),
@@ -82,5 +84,75 @@ describe("Composer", () => {
     expect(screen.getByRole("button", { name: /send/i })).toBeDisabled();
     expect(screen.getByText("Choose a model to send")).toBeInTheDocument();
     expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("steers the running run on Enter while busy", async () => {
+    const { onSteer, onSend } = renderComposer({ busy: true, canSteer: true });
+    const field = screen.getByRole("textbox", { name: "Message" });
+    await userEvent.type(field, "only the price table{Enter}");
+    expect(onSteer).toHaveBeenCalledExactlyOnceWith("only the price table");
+    expect(onSend).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: messages.chat.stop })).toBeVisible();
+  });
+
+  it("steer is disabled until the run id streams", async () => {
+    const { onSteer } = renderComposer({ busy: true, canSteer: false });
+    await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "too early{Enter}");
+    expect(onSteer).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: messages.chat.steer })).toBeDisabled();
+  });
+
+  it("refuses a message longer than core accepts", () => {
+    const { onSend } = renderComposer();
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
+      target: { value: "x".repeat(8001) },
+    });
+    expect(screen.getByRole("button", { name: messages.chat.send })).toBeDisabled();
+    expect(screen.getByText(messages.chat.tooLong)).toBeVisible();
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("holds a steer to its own, shorter cap", () => {
+    const { onSteer } = renderComposer({ busy: true, canSteer: true });
+    fireEvent.change(screen.getByRole("textbox", { name: "Message" }), {
+      target: { value: "x".repeat(2001) },
+    });
+    expect(screen.getByRole("button", { name: messages.chat.steer })).toBeDisabled();
+    expect(onSteer).not.toHaveBeenCalled();
+  });
+
+  it("hides the context meter until a run has measured something", () => {
+    renderComposer({ contextRatio: 0 });
+    expect(screen.queryByRole("meter")).toBeNull();
+  });
+
+  it("counts the tools the Agent really has", () => {
+    renderComposer({
+      scope: {
+        agent: { id: "a", name: "A" },
+        kb: { id: "k", name: "KB", missing: false },
+        toolSources: [{ line: "kb", name: "KB" }],
+      },
+    });
+    expect(screen.getByText("4 tools")).toBeInTheDocument();
+  });
+
+  it("shows no tools when the Agent's KB was deleted", () => {
+    renderComposer({
+      scope: {
+        agent: { id: "a", name: "A" },
+        kb: { id: "k", name: "KB", missing: true },
+        toolSources: [{ line: "kb", name: "KB" }],
+      },
+    });
+    expect(screen.getByText("0 tools")).toBeInTheDocument();
+  });
+
+  it("ties the too-long message to the field for assistive tech", () => {
+    renderComposer();
+    const field = screen.getByRole("textbox", { name: "Message" });
+    fireEvent.change(field, { target: { value: "x".repeat(8001) } });
+    expect(field).toBeInvalid();
+    expect(field).toHaveAccessibleDescription(messages.chat.tooLong);
   });
 });

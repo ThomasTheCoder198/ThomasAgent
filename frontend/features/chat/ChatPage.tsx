@@ -20,12 +20,19 @@ function startOf(conversation: ConversationDetail | null, agents: Agent[], newTi
   if (conversation) {
     return {
       initialMessages: conversation.messages,
+      lastRun: conversation.lastRun,
       title: conversation.title,
       scope: conversation.scope,
       agents: [],
     };
   }
-  return { initialMessages: [], title: newTitle, scope: agents[0] ? scopeOfAgent(agents[0]) : null, agents };
+  return {
+    initialMessages: [],
+    lastRun: null,
+    title: newTitle,
+    scope: agents[0] ? scopeOfAgent(agents[0]) : null,
+    agents,
+  };
 }
 
 /** Server half of a chat route: resolves the org, loads what core knows, then hands over to the stream. */

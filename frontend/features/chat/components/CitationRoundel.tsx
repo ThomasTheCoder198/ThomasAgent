@@ -6,21 +6,36 @@ type Props = {
   label: string;
   line?: Line;
   selected?: boolean;
+  /** O4: the citation check doubts the claim this roundel backs; flagged, never hidden. */
+  flagged?: boolean;
+  flagLabel?: string;
   onSelect?: (n: number) => void;
   className?: string;
 };
 
 /** A 20px numbered roundel in its source line's colour; selecting it opens the exact cited block. */
-export function CitationRoundel({ n, label, line = "kb", selected = false, onSelect, className }: Props) {
+export function CitationRoundel({
+  n,
+  label,
+  line = "kb",
+  selected = false,
+  flagged = false,
+  flagLabel,
+  onSelect,
+  className,
+}: Props) {
+  const spoken = flagged && flagLabel ? `${label}. ${flagLabel}` : label;
   const look = cn(
     "tabular inline-grid size-5 place-items-center rounded-full text-[0.6875rem] leading-none font-semibold",
     lineBg[line],
     onLine[line],
+    // A selected ring (aria-pressed, primary) replaces this one; the warning then lives in the label alone.
+    flagged && "ring-warning ring-offset-background ring-2 ring-offset-1",
     className,
   );
   if (!onSelect) {
     return (
-      <span className={look} aria-label={label}>
+      <span className={look} aria-label={spoken}>
         {n}
       </span>
     );
@@ -28,7 +43,7 @@ export function CitationRoundel({ n, label, line = "kb", selected = false, onSel
   return (
     <button
       type="button"
-      aria-label={label}
+      aria-label={spoken}
       aria-pressed={selected}
       onClick={() => onSelect(n)}
       className={cn(

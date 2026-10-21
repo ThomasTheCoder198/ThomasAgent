@@ -4,7 +4,7 @@ import { ErrorCode } from "../lib/errors/codes.gen.ts";
 import { createAgent, deleteAgent, getAgent, listAgents, patchAgent, resetAgents } from "./agents.ts";
 import { guard, login, logout, me } from "./auth.ts";
 import { resetCatalog, roles } from "./catalog.ts";
-import { chat, resetRuns, stopRun } from "./chat/handler.ts";
+import { chat, resetRuns, steerMock, stopRun } from "./chat/handler.ts";
 import { mockConfig } from "./config.ts";
 import { getObjectResponse, postObject, preflight } from "./fake-s3.ts";
 import { getConversation, listConversations, resetConversations } from "./conversations.ts";
@@ -170,6 +170,11 @@ const routes: Route[] = [
     method: "POST",
     pattern: new RegExp(`^${ORG}/runs/([^/]+)/stop$`),
     handler: (q, r, [o, id]) => stopRun(q, r, orgOf(o), idOf(id)),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^${ORG}/runs/([^/]+)/steer$`),
+    handler: (q, r, [o, id]) => steerMock(q, r, orgOf(o), idOf(id)),
   },
   {
     method: "GET",

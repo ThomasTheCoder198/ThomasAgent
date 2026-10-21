@@ -5,7 +5,7 @@ import type {
   AgentPatch,
   ChatRequest,
   ChatScope,
-  CitationLocatorWire,
+  CitationLocator,
   OrgModelRole,
   RunUsage,
 } from "./types";
@@ -20,6 +20,6 @@ describe("core types generated from contracts/openapi/core.v1.yaml", () => {
     expectTypeOf<ChatScope["kb"]>().toHaveProperty("missing");
     expectTypeOf<OrgModelRole["source"]>().toEqualTypeOf<"org" | "platform" | "fallback" | "none">();
     expectTypeOf<RunUsage>().toHaveProperty("ttftMs");
-    expectTypeOf<CitationLocatorWire["fileVersion"]>().toEqualTypeOf<number | undefined>();
+    expectTypeOf<CitationLocator["fileVersion"]>().toEqualTypeOf<number | undefined>();
   });
 });

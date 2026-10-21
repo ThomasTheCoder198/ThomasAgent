@@ -7,6 +7,6 @@ export function scopeOfAgent(agent: Agent): ChatScope {
   return {
     agent: { id: agent.id, name: agent.name },
     kb: { id: agent.kbId, name: agent.kbName, missing: agent.kbMissing === true },
-    toolSources: [{ line: "kb", name: agent.kbName }],
+    toolSources: agent.kbMissing === true ? [] : [{ line: "kb", name: agent.kbName }],
   };
 }

@@ -6,8 +6,10 @@ import { isToolLine, type ToolLine } from "@/components/lines";
 
 import {
   METADATA_NS,
+  SOURCE_ID_PATTERN,
   type ChatMessage,
   type ChatPart,
+  type CitationFlag,
   type CitationLocator,
   type RunUsage,
   type ToolMeta,
@@ -40,7 +42,9 @@ export type ToolStation = {
   /** True when the owner explicitly allowed this call at its approval sign. */
   ownerApproved: boolean;
 };
-export type Station = ReasoningStation | StatusStation | ToolStation;
+/** R17: an instruction the operator sent while the run streamed; a note on the line, not a station of any line. */
+export type SteerStation = { kind: "steer"; id: string; text: string };
+export type Station = ReasoningStation | StatusStation | ToolStation | SteerStation;
 
 export type Segment =
   | { kind: "steps"; id: string; stations: Station[] }
@@ -57,7 +61,13 @@ export type Citation = {
 export type RunView = {
   segments: Segment[];
   citations: Citation[];
+  /** O4 flags by citation number; a number with flags draws a warning ring on its roundels. */
+  flags: Map<number, CitationFlag[]>;
+  /** O1: older turns were summarized before this run. */
+  compaction: { summarizedTurns: number } | undefined;
   usage: RunUsage | undefined;
+  /** R18: the effective window core measured this run against (Q2); undefined on older messages. */
+  contextWindow: number | undefined;
   runId: string | undefined;
   /** Every tool call in the run, for the summary row and the inspector. */
   stations: Station[];
@@ -119,10 +129,19 @@ function toStation(part: ChatPart, index: number): Station | undefined {
   if (part.type === "dynamic-tool") return toToolStation(part);
   if (part.type === "data-status")
     return { kind: "status", id: part.id ?? `s${index}`, label: part.data.label };
+  if (part.type === "data-steer") return { kind: "steer", id: part.id ?? `st${index}`, text: part.data.text };
   return undefined;
 }
 
-function toCitation(part: Extract<ChatPart, { type: "source-document" }>, n: number): Citation {
+/** `S{n}` → n (ruling C2-4); anything else is not a citation the answer can point at. */
+export function citationNumber(sourceId: string): number | undefined {
+  const match = SOURCE_ID_PATTERN.exec(sourceId);
+  return match?.[1] ? Number(match[1]) : undefined;
+}
+
+function toCitation(part: Extract<ChatPart, { type: "source-document" }>): Citation | undefined {
+  const n = citationNumber(part.sourceId);
+  if (n === undefined) return undefined;
   return {
     n,
     sourceId: part.sourceId,
@@ -138,38 +157,75 @@ function pushStation(segments: Segment[], station: Station) {
   else segments.push({ kind: "steps", id: `steps-${station.id}`, stations: [station] });
 }
 
+/** Adds a flagged `S{n}` to its citation number; a flag on an unknown id points at nothing the answer can cite. */
+function addFlags(view: RunView, flags: CitationFlag[]) {
+  for (const flag of flags) {
+    const n = citationNumber(flag.sourceId);
+    if (n !== undefined) view.flags.set(n, [...(view.flags.get(n) ?? []), flag]);
+  }
+}
+
+function addCitation(view: RunView, part: Extract<ChatPart, { type: "source-document" }>) {
+  const citation = toCitation(part);
+  if (citation && !view.citations.some((c) => c.n === citation.n)) view.citations.push(citation);
+}
+
+function addUsage(view: RunView, usage: RunUsage) {
+  view.usage = usage;
+  const window = (usage as { contextWindow?: unknown }).contextWindow;
+  view.contextWindow = typeof window === "number" && window > 0 ? window : undefined;
+}
+
+function addText(view: RunView, part: Extract<ChatPart, { type: "text" }>, index: number) {
+  if (part.text.length === 0) return;
+  view.segments.push({
+    kind: "text",
+    id: `t${index}`,
+    text: part.text,
+    streaming: part.state === "streaming",
+  });
+}
+
+/** The parts that are not stations of the run line: the answer, its sources and the run's measurements. */
+function addPart(view: RunView, part: ChatPart, index: number): boolean {
+  switch (part.type) {
+    case "text":
+      addText(view, part, index);
+      return true;
+    case "source-document":
+      addCitation(view, part);
+      return true;
+    case "data-usage":
+      addUsage(view, part.data);
+      return true;
+    case "data-compaction":
+      view.compaction = part.data;
+      return true;
+    case "data-citations":
+      addFlags(view, part.data.flags);
+      return true;
+    default:
+      return false;
+  }
+}
+
 export function toRunView(message: ChatMessage): RunView {
   const view: RunView = {
     segments: [],
     citations: [],
+    flags: new Map(),
+    compaction: undefined,
     usage: undefined,
+    contextWindow: undefined,
     runId: message.metadata?.runId,
     stations: [],
   };
   message.parts.forEach((part, index) => {
-    if (part.type === "text") {
-      if (part.text.length > 0)
-        view.segments.push({
-          kind: "text",
-          id: `t${index}`,
-          text: part.text,
-          streaming: part.state === "streaming",
-        });
-      return;
-    }
-    if (part.type === "source-document") {
-      view.citations.push(toCitation(part, view.citations.length + 1));
-      return;
-    }
-    if (part.type === "data-usage") {
-      view.usage = part.data;
-      return;
-    }
+    if (addPart(view, part, index)) return;
     const station = toStation(part, index);
-    if (station) {
-      pushStation(view.segments, station);
-      view.stations.push(station);
-    }
+    if (!station) return;
+    pushStation(view.segments, station);
+    view.stations.push(station);
   });
   return view;
 }
@@ -189,10 +245,13 @@ export function toolCount(stations: readonly Station[]): number {
 }
 
 export function totalDurationMs(stations: readonly Station[]): number {
-  return stations.reduce((sum, s) => sum + (s.kind === "status" ? 0 : (s.durationMs ?? 0)), 0);
+  return stations.reduce(
+    (sum, s) => sum + (s.kind === "reasoning" || s.kind === "tool" ? (s.durationMs ?? 0) : 0),
+    0,
+  );
 }
 
-/** The line colours a run touched, in order, for the collapsed mini line. */
+/** The line colours a run touched, in order, for the collapsed mini line; steer notes are not stations of a line. */
 export function runLines(stations: readonly Station[]): Array<ToolLine | "model"> {
-  return stations.map((s) => (s.kind === "tool" ? s.line : "model"));
+  return stations.flatMap((s) => (s.kind === "steer" ? [] : [s.kind === "tool" ? s.line : "model"]));
 }

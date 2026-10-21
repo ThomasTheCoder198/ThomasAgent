@@ -13,27 +13,31 @@ type Props = {
   text: string;
   streaming: boolean;
   citationNumbers: readonly number[];
+  /** Citation numbers the check flagged. */
+  flagged: ReadonlySet<number>;
   selected?: number;
   onCite: (n: number) => void;
 };
 
-type CiteState = { selected?: number; onCite: (n: number) => void };
+type CiteState = { selected?: number; flagged: ReadonlySet<number>; onCite: (n: number) => void };
 
 /**
  * Selection travels by context so the Markdown `components` map below stays a module constant: a map
  * rebuilt per render would give React a new component type on every streamed delta and remount each roundel.
  */
-const CiteContext = createContext<CiteState>({ onCite: () => undefined });
+const CiteContext = createContext<CiteState>({ flagged: new Set(), onCite: () => undefined });
 
 function CiteRef({ n }: { n: string | number }) {
   const t = useTranslations("chat");
-  const { selected, onCite } = useContext(CiteContext);
+  const { selected, flagged, onCite } = useContext(CiteContext);
   const value = Number(n);
   return (
     <CitationRoundel
       n={value}
       label={t("citation", { n: value })}
       selected={selected === value}
+      flagged={flagged.has(value)}
+      flagLabel={t("citationFlagged")}
       onSelect={onCite}
       className="animate-pop"
     />
@@ -70,10 +74,17 @@ const components = {
 } as Components;
 
 /** The answer as Markdown, its `[n]` markers drawn as roundels that open the cited block. */
-export const Answer = memo(function Answer({ text, streaming, citationNumbers, selected, onCite }: Props) {
+export const Answer = memo(function Answer({
+  text,
+  streaming,
+  citationNumbers,
+  flagged,
+  selected,
+  onCite,
+}: Props) {
   const known = useMemo(() => new Set(citationNumbers), [citationNumbers]);
   const plugins = useMemo<Options["remarkPlugins"]>(() => [remarkGfm, [remarkCitations, { known }]], [known]);
-  const cite = useMemo(() => ({ selected, onCite }), [selected, onCite]);
+  const cite = useMemo(() => ({ selected, flagged, onCite }), [selected, flagged, onCite]);
   return (
     <CiteContext.Provider value={cite}>
       <div className="animate-fade text-base leading-[1.7]">

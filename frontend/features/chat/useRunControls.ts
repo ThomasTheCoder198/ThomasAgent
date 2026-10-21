@@ -32,7 +32,10 @@ export function useRunControls({ orgId, busy, messages, abort, requestId, run, o
   const locale = useLocale() as Locale;
   const [steering, setSteering] = useState(false);
   // Both need the run id from the `start` part; before it arrives there is nothing to address (Review Focus 2).
-  const runId = busy ? messages.findLast((m) => m.role === "assistant")?.metadata?.runId : undefined;
+  // Only the thread's last message can be the streaming run's: until `start` adds it, the latest assistant message
+  // belongs to the previous, finished run, and addressing that one answers RUN_NOT_ACTIVE.
+  const last = messages.at(-1);
+  const runId = busy && last?.role === "assistant" ? last.metadata?.runId : undefined;
   const canSteer = busy && !!runId && !steering;
 
   async function steer(text: string) {

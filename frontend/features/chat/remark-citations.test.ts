@@ -35,4 +35,35 @@ describe("remarkCitations", () => {
     remarkCitations({ known: new Set([1]) })(tree);
     expect(inline(tree)).toEqual([{ type: "text", value: "Không có nguồn [9]." }]);
   });
+
+  it("reads a block label [n.k] as a roundel of source n and keeps the block", () => {
+    const tree = paragraph("Thời hạn kéo dài lên 30 ngày [1.2].");
+    remarkCitations({ known: new Set([1]) })(tree);
+    const [, grouped] = inline(tree);
+    expect(grouped?.children?.map((c) => c.value ?? c.type)).toEqual(["ngày ", "citeRef", "."]);
+    expect(grouped?.children?.[1]).toMatchObject({
+      data: { hName: "cite-ref", hProperties: { n: 1, block: 2 } },
+    });
+  });
+
+  it("keeps [n] without a block and leaves [n.k] of an unknown source as plain text", () => {
+    const tree = paragraph("Có nguồn [1], không có nguồn [9.1].");
+    remarkCitations({ known: new Set([1]) })(tree);
+    const children = inline(tree);
+    expect(children.map((c) => c.type)).toEqual(["text", "citeGroup", "text"]);
+    expect(children[1]?.children?.[1]).toMatchObject({ data: { hProperties: { n: 1 } } });
+    expect(children[1]?.children?.[1]?.data?.hProperties).not.toHaveProperty("block");
+    expect(children[2]).toEqual({ type: "text", value: " không có nguồn [9.1]." });
+  });
+
+  it("does not rewrite a marker inside a Markdown link or URL", () => {
+    const link = {
+      type: "link",
+      url: "https://example.test/[1]",
+      children: [{ type: "text", value: "https://example.test/[1]" }],
+    };
+    const tree = { type: "root", children: [{ type: "paragraph", children: [link] }] };
+    remarkCitations({ known: new Set([1]) })(tree);
+    expect(link.children).toEqual([{ type: "text", value: "https://example.test/[1]" }]);
+  });
 });

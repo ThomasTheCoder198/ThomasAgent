@@ -2,7 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { realEnv, REAL_RUN_TIMEOUT, signIn } from "./helpers";
 
-test.describe.configure({ mode: "serial" });
+// A test waits for a whole real run (up to the run deadline) plus the steps around it; the 30 s default is for mocks.
+const REAL_TEST_TIMEOUT = REAL_RUN_TIMEOUT * 2;
+
+test.describe.configure({ mode: "serial", timeout: REAL_TEST_TIMEOUT });
 
 /** Visiting an org page makes it the current org (proxy.ts sets the cookie). */
 async function visitOrg(page: Page, orgId: string) {
@@ -12,6 +15,8 @@ async function visitOrg(page: Page, orgId: string) {
 const agentName = `e2e-${Date.now()}`;
 const agentNamePattern = new RegExp(agentName);
 const stoppedNotice = "Câu trả lời bị dừng giữa chừng";
+const PICKER_MOUNT_TIMEOUT = 10_000;
+const LIST_LOAD_TIMEOUT = 10_000;
 let conversationUrl = "";
 let agentRemoved = false;
 
@@ -23,6 +28,11 @@ async function removeAgent(page: Page): Promise<boolean> {
   await visitOrg(page, realEnv.orgId);
   await page.goto("/agents");
   const link = page.getByRole("link", { name: agentNamePattern });
+  // The list loads after the page does; count() does not wait, so give our Agent time to show before concluding it is gone.
+  await link
+    .first()
+    .waitFor({ timeout: LIST_LOAD_TIMEOUT })
+    .catch(() => undefined);
   if ((await link.count()) === 0) return false;
   await link.click();
   await page.getByRole("button", { name: "Xoá agent" }).click();
@@ -66,6 +76,8 @@ test("@real asks, streams stations, cites, and opens the cited block", async ({ 
   // A new chat starts on the org's first Agent, so the chip names that one, not ours. With a single Agent there is
   // no picker and the chip is a plain label.
   const picker = page.getByRole("button", { name: /^Agent(:|$)/ });
+  // The Agents load after the page does; isVisible() does not wait, so give the picker time to mount first.
+  await picker.waitFor({ timeout: PICKER_MOUNT_TIMEOUT }).catch(() => undefined);
   if (await picker.isVisible()) {
     await picker.click();
     await page.getByRole("menuitemradio", { name: agentNamePattern }).click();
@@ -79,8 +91,9 @@ test("@real asks, streams stations, cites, and opens the cited block", async ({ 
   await expect(page.getByRole("button", { name: /Đã suy nghĩ và dùng \d+ công cụ/ })).toBeVisible({
     timeout: REAL_RUN_TIMEOUT,
   });
+  // The roundels replace the plain [n.m] markers once the citation check has ended, a moment after the steps fold.
   const roundel = page.getByRole("button", { name: /^Nguồn \d+/ }).first();
-  await expect(roundel).toBeVisible();
+  await expect(roundel).toBeVisible({ timeout: REAL_RUN_TIMEOUT });
   await roundel.click();
   // Docked panel from 1280px wide, a sheet below it (desktop and mobile projects differ).
   const evidence = page

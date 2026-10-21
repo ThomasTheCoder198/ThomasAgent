@@ -49,7 +49,8 @@ npm run e2e -- e2e/chat.spec.ts
 - `ChatHeader` shows the Agent's name (Bot icon); the Composer's KB pill reads "KB deleted" in destructive text when `scope.kb.missing`. The run still works without the KB (R8).
 - An empty stored conversation uses `shell.untitled` for the header title. The Agent picker's Manage agents row is at least 44px tall on phones.
 - When models exist but none is chosen (the org has no `chat.default`), the composer waits for an explicit pick.
-- `[n]` markers become roundels only when a source numbered `n` exists in the same message.
+- `[n]` and `[n.k]` (block k of source n, R10) markers become roundels of source `n` only when a source numbered `n` exists in the same message; `k` rides along as `block` and the viewer does not use it yet.
+- Steer and Stop address the run of the thread's last message only when that message is the assistant's (`useRunControls`): until `start` adds it, the previous assistant message belongs to a finished run. A finished message drops a trailing status-only segment (`settledSegments`), such as the citation check's "checking citations…".
 - Tool colours come only from `components/lines.ts`; an approval card uses its own station's line colour and icon.
 - `ChatHeader` renders the shell's menu button only when `pageOwnsHeader(pathname)` says chat owns the mobile bar, so phones never get two bars.
 - **Steer** (R17): while a run streams the field stays editable; Enter or the "Gửi chỉ dẫn" button posts the text to `…/runs/{runId}/steer` with the run id from the streaming message's `metadata.runId`. Until that id arrives `canSteer` is false and nothing is posted. The text is capped at `STEER_MAX_RUNES` (`MESSAGE_MAX_RUNES` for a message). `RUN_NOT_ACTIVE` and `STEER_QUEUE_FULL` are catalog toasts. Each `data-steer` part draws as a muted "Bạn đã nhắc: …" note on the run line with a small hollow dot (not a roundel).

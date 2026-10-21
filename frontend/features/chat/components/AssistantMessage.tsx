@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import type { ChatMessage } from "../contract";
 import {
   isAwaitingApproval,
+  settledSegments,
   toRunView,
   travelled,
   type RunView,
@@ -145,7 +146,7 @@ export function AssistantMessage({
   const flagged = useMemo(() => new Set(view.flags.keys()), [view]);
   const citationNumbers = useMemo(() => view.citations.map((c) => c.n), [view]);
   const shape = shapeOf(view, streaming);
-  const { segments } = view;
+  const segments = settledSegments(view.segments, streaming);
   if (segments.length === 0 && streaming) return <PendingReply />;
 
   return (

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChatMessage } from "./contract";
-import { citationNumber, runLines, toolCount, toRunView } from "./run-view";
+import { citationNumber, runLines, settledSegments, toolCount, toRunView } from "./run-view";
 
 const locator = {
   fileId: "d1",
@@ -200,5 +200,45 @@ describe("citations, flags, compaction and steer", () => {
     expect(view.compaction).toEqual({ summarizedTurns: 6 });
     expect(view.contextWindow).toBe(10_000);
     expect(view.stations).toContainEqual({ kind: "steer", id: "s", text: "Chỉ cần bảng giá" });
+  });
+});
+
+describe("settledSegments", () => {
+  const view = toRunView({
+    id: "a2",
+    role: "assistant",
+    parts: [
+      { type: "data-status", data: { label: "Đang tìm trong KB…" } },
+      { type: "text", text: "Đáp [1].", state: "done" },
+      { type: "data-status", data: { label: "Đang kiểm tra trích dẫn…" } },
+    ],
+  });
+
+  it("drops a progress label that trails the answer once the run is over", () => {
+    expect(view.segments.map((s) => s.kind)).toEqual(["steps", "text", "steps"]);
+    expect(settledSegments(view.segments, false).map((s) => s.kind)).toEqual(["steps", "text"]);
+  });
+
+  it("keeps it while the run is still streaming", () => {
+    expect(settledSegments(view.segments, true)).toBe(view.segments);
+  });
+
+  it("keeps a trailing tool station: it is a result, not a progress label", () => {
+    const withTool = toRunView({
+      id: "a3",
+      role: "assistant",
+      parts: [
+        { type: "text", text: "Đáp.", state: "done" },
+        {
+          type: "dynamic-tool",
+          toolName: "kb_search",
+          toolCallId: "c1",
+          state: "output-available",
+          input: {},
+          output: {},
+        },
+      ],
+    });
+    expect(settledSegments(withTool.segments, false)).toBe(withTool.segments);
   });
 });

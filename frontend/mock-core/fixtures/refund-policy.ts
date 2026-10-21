@@ -141,7 +141,7 @@ export const refundScript = {
     "| Chứng từ | Hoá đơn giấy [2] | Hoá đơn điện tử / mã đơn [3] |",
     "| Phí quốc tế | Không có [2] | **5%**, tối thiểu 50.000đ [4] |",
     "",
-    "Hàng lỗi do nhà sản xuất vẫn được đổi mới hoặc hoàn tiền 100%, không phụ thuộc thời hạn [5].",
+    "Hàng lỗi do nhà sản xuất vẫn được đổi mới hoặc hoàn tiền 100%, không phụ thuộc thời hạn [5.1].",
   ].join("\n"),
   linear: {
     source: "Linear",

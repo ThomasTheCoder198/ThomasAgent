@@ -230,6 +230,18 @@ export function toRunView(message: ChatMessage): RunView {
   return view;
 }
 
+/**
+ * A finished run leaves no progress label behind: core ends the answer with "checking citations…" and nothing clears
+ * it, so a settled message would show a stale status after its text. Only a trailing steps segment made of status
+ * stations goes; tool and reasoning stations are results and stay.
+ */
+export function settledSegments(segments: Segment[], streaming: boolean): Segment[] {
+  const last = segments.at(-1);
+  if (streaming || last?.kind !== "steps" || !last.stations.every((s) => s.kind === "status"))
+    return segments;
+  return segments.slice(0, -1);
+}
+
 /** Stations that actually ran: a tool still waiting for approval (or denied) is not part of the route yet. */
 export function travelled(stations: readonly Station[]): Station[] {
   return stations.filter((s) => s.kind !== "tool" || s.state === "done" || s.state === "error");

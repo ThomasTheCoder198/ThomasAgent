@@ -26,6 +26,12 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `${out}/${name}.png` });
 }
 
+async function openAgent(page: Page, name: string, tab: string) {
+  await page.goto("/agents");
+  await page.getByRole("link", { name: new RegExp(name) }).click();
+  if (tab !== "Tổng quan") await page.getByRole("tab", { name: tab, exact: true }).click();
+}
+
 test("@screens capture", async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize(desktop);
@@ -37,6 +43,7 @@ test("@screens capture", async ({ page }) => {
   await page.setViewportSize(desktop);
   await signIn(page);
   await theme(page, "light");
+  await shot(page, "m2-chat-empty-agent-picker-desktop-light");
   await shot(page, "chat-new-desktop-light");
 
   await page
@@ -57,6 +64,7 @@ test("@screens capture", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Chính sách hoàn tiền 2026" })).toBeVisible();
   await page.getByRole("button", { name: "Nguồn 1" }).first().click();
   await shot(page, "chat-done-desktop-light");
+  await shot(page, "m2-chat-evidence-desktop-light");
   await page.getByRole("button", { name: /Đã suy nghĩ và dùng/ }).click();
   await shot(page, "chat-done-expanded-desktop-light");
   await page.getByRole("button", { name: /Đã suy nghĩ và dùng/ }).click();
@@ -82,28 +90,31 @@ test("@screens capture", async ({ page }) => {
   await page.request.post(`${process.env.MOCK_CORE_URL ?? "http://localhost:8787"}/__mock/reset`);
   await page.goto("/agents");
   await shot(page, "agents-list-desktop-light");
-  await page.goto("/agents/agent-phap-che?tab=overview");
+  await page.getByRole("button", { name: "Tạo agent" }).click();
+  await shot(page, "m2-agents-create-dialog-desktop-light");
+  await page.keyboard.press("Escape");
+  await openAgent(page, "Trợ lý pháp chế", "Tổng quan");
   await shot(page, "agent-savebar-hidden-desktop-light");
   await page.getByRole("textbox", { name: "Tên" }).fill(" ");
   await shot(page, "agent-empty-name-desktop-light");
   await page.getByRole("button", { name: "Hoàn tác" }).click();
-  await page.goto("/agents/agent-nhap-khau?tab=knowledge");
-  await shot(page, "agent-unknown-kb-desktop-light");
-  await page.goto("/agents/agent-phap-che?tab=tools");
+  await openAgent(page, "CSKH đơn hàng", "Knowledge");
+  await shot(page, "agent-knowledge-desktop-light");
+  await openAgent(page, "Trợ lý pháp chế", "Tools");
   await shot(page, "agent-tools-desktop-light");
-  await page
-    .getByRole("group", { name: "Chính sách cho Huỷ hoá đơn" })
-    .getByRole("radio", { name: "Hỏi trước" })
-    .click();
-  await shot(page, "agent-unsaved-desktop-light");
-  await page.getByRole("button", { name: "Hoàn tác" }).click();
   await theme(page, "dark");
-  await page.goto("/agents/agent-phap-che?tab=models");
+  await openAgent(page, "Trợ lý pháp chế", "Models");
   await shot(page, "agent-models-desktop-dark");
   await theme(page, "light");
   await page.setViewportSize(mobile);
-  await page.goto("/agents/agent-phap-che?tab=tools");
+  await openAgent(page, "Trợ lý pháp chế", "Tools");
   await shot(page, "agent-tools-mobile-light");
+
+  await page.setViewportSize(desktop);
+  await page.goto("/settings");
+  await shot(page, "m2-settings-platform-desktop-light");
+  await page.getByRole("tab", { name: /Công ty Demo/ }).click();
+  await shot(page, "m2-settings-org-desktop-light");
 
   await page.setViewportSize(wide);
   await page.goto("/chat/c-hoan-tien-2026");

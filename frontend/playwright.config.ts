@@ -2,8 +2,12 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
-  // Review captures run only on demand: `SCREENS=1 npx playwright test --grep @screens --project desktop`.
-  grepInvert: process.env.SCREENS ? undefined : /@screens/,
+  // Review captures run on demand (`SCREENS=1`); the real-core suite needs the full stack and real keys (`REAL_CORE=1`).
+  grepInvert: new RegExp(
+    [process.env.SCREENS ? null : "@screens", process.env.REAL_CORE ? null : "@real"]
+      .filter(Boolean)
+      .join("|") || "$^",
+  ),
   // The app picks its locale from Accept-Language; the owner's default is Vietnamese.
   use: { baseURL: process.env.WEB_BASE_URL ?? "http://localhost:3000", locale: "vi-VN" },
   projects: [

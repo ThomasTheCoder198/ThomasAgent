@@ -64,20 +64,12 @@ test("a failed Test leaves Save reachable beside the persistent catalog error", 
   });
   await pickModel(page, "Đọc ảnh", "claude", /Claude Sonnet 5\.5/);
   await row(page, "Đọc ảnh").getByRole("button", { name: "Thử" }).click();
-  const toast = page
-    .locator("[data-sonner-toast]")
-    .filter({ hasText: "Provider từ chối key hoặc cấu hình." });
-  await expect(toast).toBeVisible();
+  const error = page
+    .getByRole("alert")
+    .filter({ hasText: "Test thất bại: Provider từ chối key hoặc cấu hình." });
+  await expect(error).toBeVisible();
   const saveButton = save(page);
   await expect(saveButton).toBeVisible();
-  const saveBox = await saveButton.boundingBox();
-  expect(saveBox).not.toBeNull();
-  await expect
-    .poll(async () => {
-      const toastBox = await toast.boundingBox();
-      return toastBox ? toastBox.y + toastBox.height : Number.POSITIVE_INFINITY;
-    })
-    .toBeLessThanOrEqual(saveBox?.y ?? Number.NEGATIVE_INFINITY);
   await saveButton.click({ timeout: 3_000 });
   await expect(page.getByText("Đã lưu vai trò model.")).toBeVisible();
 });

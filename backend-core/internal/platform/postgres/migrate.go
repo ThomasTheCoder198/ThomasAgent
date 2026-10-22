@@ -37,6 +37,37 @@ func Migrate(ctx context.Context, url string, fsys fs.FS, direction Direction) e
 	return nil
 }
 
+// MigrateDownTo reverts migrations newer than the named applied migration. Tests use
+// the migration filename so they remain stable as new migrations are appended.
+func MigrateDownTo(ctx context.Context, url string, fsys fs.FS, migrationName string) error {
+	provider, db, err := newMigrationProvider(url, fsys)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+
+	statuses, err := provider.Status(ctx)
+	if err != nil {
+		return fmt.Errorf("migration status: %w", err)
+	}
+	var targetVersion int64
+	targetApplied := false
+	for _, status := range statuses {
+		if status.Source.Path == migrationName {
+			targetVersion = status.Source.Version
+			targetApplied = status.State == goose.StateApplied
+			break
+		}
+	}
+	if !targetApplied {
+		return fmt.Errorf("migration %q is missing or not applied", migrationName)
+	}
+	if _, err := provider.DownTo(ctx, targetVersion); err != nil {
+		return fmt.Errorf("migrate down to %s: %w", migrationName, err)
+	}
+	return nil
+}
+
 func MigrationStatuses(ctx context.Context, url string, fsys fs.FS) ([]*goose.MigrationStatus, error) {
 	provider, db, err := newMigrationProvider(url, fsys)
 	if err != nil {

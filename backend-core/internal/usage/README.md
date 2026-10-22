@@ -1,0 +1,46 @@
+# usage
+
+## Purpose
+The LLM cost ledger of core: one `llm_usage` row per model call, priced when it is written. It does not decide whether
+a run may start or continue (that is `internal/budget`, M4.1-3), and it does not own the run loop that makes the calls.
+
+## Entry points
+- `model/entry.go`: `Entry` (one ledgered call), `CostSource` (`provider`, `price_table`, `unknown`) and the two outcomes.
+- `repository/usage_repository.go`: `UsageRepo`. `InsertEntry` is idempotent on `call_key`; `SumCostAcrossTenants` is the
+  only cross-tenant read; `ListByRun` and `SumByRun` read the tenant in ctx.
+- `service/ledger_service.go`: `LedgerService.Record` prices a call, stores it and returns the priced `Entry`.
+  `NewModelPriceLookup` adapts `llmprovider`'s `LLMModelRepo.PriceFor` to the consumer-declared `PriceLookup`.
+- Migration `20261021000001_llm_usage_budget.sql` also creates `budget_limits` and `budget_overrides` (used from 4.1-3)
+  and adds `runs.cost_usd`.
+
+## Dependencies
+- Uses: `internal/platform/genkitx` (`Usage`), `platform/postgres`, `platform/tenant`, `platform/requestid`.
+- Used by: the chat run loop and the model probe (4.1-2), `BudgetService` and `UsageService` (4.1-3, 4.1-5).
+
+## Run & test
+```bash
+cd backend-core
+go test ./internal/usage/... -count=1
+go test ./tests/integration -run 'TestUsageRepo|TestUsageMigration' -p 1 -count=1
+```
+The integration tests start Postgres with testcontainers; on the Windows host set `DOCKER_HOST`,
+`TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE` and `TESTCONTAINERS_RYUK_DISABLED=true` first.
+
+## Conventions
+- **Cost source (R3).** `provider` when the response carries `usage.cost`. Otherwise `price_table`: tokens times the
+  `input_price_per_mtok` / `output_price_per_mtok` of the platform model with the call's `(provider_id, model_ref)`.
+  Otherwise `unknown`, stored as NULL, never 0. Sums treat NULL as 0 and count those rows separately (`unpriced`).
+  Costs are rounded to the column scale (6 decimals) before the insert, so the entry `Record` returns equals the stored row.
+- **Call keys (R4).** `call_key` is unique: run calls use `run:{runId}:c{n}`, probes `probe:{uuid}`. A repeat is
+  `ON CONFLICT DO NOTHING` and is not an error.
+- **Platform keys only (D6).** A call whose provider belongs to an org (`KeyOwnerTenantID` other than `tenant.PlatformID`)
+  is neither priced nor stored: `Record` returns `recorded=false`. Today every provider is a platform provider.
+  An empty `KeyOwnerTenantID` is also not ledgered, so a caller must always set it from the resolved provider. `LedgerCall.Outcome` is ignored: the outcome is `error` when `ErrorCode` is set, else `success`.
+- **Tenancy (R1).** `Entry.TenantID` is the tenant in ctx (the org that ran the call). The budget is platform-wide, so
+  the daily sum goes through `SumCostAcrossTenants`, which only `BudgetService` and `UsageService` may call. Every other
+  read filters by `tenant.ID(ctx)`.
+- **Time.** Ranges are half-open `[from, to)` and callers pass UTC bounds (D3).
+
+## Common failures
+- A ledger write fails → the caller logs it once and carries on; spend is never dropped silently by the run (R4).
+- `cost_usd` is NULL → no provider cost and no price row for that model; set the model's prices to price it.

@@ -5,7 +5,7 @@ SQL for providers, models and role assignments. Pure data access: every method t
 
 ## Entry points
 - `ProviderRepo` (`provider_repository.go`)
-- `LLMModelRepo` (`llm_model_repository.go`): the sync upsert keeps capabilities when `capabilities_edited`; `UpdateCapabilities` is the operator's edit; `GetModelForShare` (role assignment) and `GetModelForUpdate` (capability edit) take conflicting row locks so the two serialize
+- `LLMModelRepo` (`llm_model_repository.go`): the sync upsert keeps capabilities when `capabilities_edited`; `UpdateCapabilities` is the operator's edit; `GetModelForShare` (role assignment) and `GetModelForUpdate` (capability edit) take conflicting row locks so the two serialize; `PriceFor` reads one model's input and output price (USD per million tokens) for a tenant passed explicitly (the cost ledger passes `tenant.PlatformID`), and a missing model or a NULL price is `ok=false`
 - `RoleRepo` (`role_repository.go`): `RolesUsingModel` lists the roles any tenant pinned to a model
 
 ## Dependencies

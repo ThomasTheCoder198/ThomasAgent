@@ -24,25 +24,26 @@ const (
 	tenantContextMigration     = "20261004000002_tenant_context_required.sql"
 	identityHardeningMigration = "20261004000001_identity_hardening.sql"
 	vaultAADVersionMigration   = "20261005000001_vault_aad_version.sql"
+	requestIDColumnsMigration  = "20261006000001_request_id_columns.sql"
+	dropTraceColumnsMigration  = "20261007000001_drop_trace_columns.sql"
+	organizationsMigration     = "20261010000001_organizations.sql"
+	platformMigration          = "20261003000001_platform.sql"
+	identityRegistryMigration  = "20261003000002_identity_registry.sql"
+	orgSettingsMigration       = "20261015000001_org_settings_version.sql"
+	agentsChatMigration        = "20261017000001_agents_chat.sql"
+	retentionIndexMigration    = "20261018000001_conversations_retention_index.sql"
+	outboxTraceparentMigration = "20261018000002_outbox_traceparent.sql"
+	runsLeaseMigration         = "20261018000003_runs_lease.sql"
+	runsModelMigration         = "20261019000001_runs_model_locale.sql"
+	usageLedgerMigration       = "20261021000001_llm_usage_budget.sql"
 )
 
-// migrateDownThrough runs Down one step at a time until the named migration is rolled back too.
+// migrateDownThrough rolls newer migrations back by target, then removes the named migration.
 func migrateDownThrough(t *testing.T, url, name string) {
 	t.Helper()
 	ctx := t.Context()
-	statuses, err := MigrationStatuses(ctx, url, migrations.FS)
-	require.NoError(t, err)
-	for range statuses {
-		require.NoError(t, Migrate(ctx, url, migrations.FS, Down))
-		statuses, err = MigrationStatuses(ctx, url, migrations.FS)
-		require.NoError(t, err)
-		for _, status := range statuses {
-			if status.Source.Path == name && status.State == goose.StatePending {
-				return
-			}
-		}
-	}
-	require.FailNow(t, "migration was never rolled back", name)
+	require.NoError(t, MigrateDownTo(ctx, url, migrations.FS, name))
+	require.NoError(t, Migrate(ctx, url, migrations.FS, Down))
 }
 
 func embeddedMigrationCount(t *testing.T) int {
@@ -127,30 +128,30 @@ func TestMigrate_UpAndDown(t *testing.T) {
 	}
 	require.Equal(t, 2, runModelColumns(), "the run model migration adds the requested model and the locale")
 
-	// Down removes the run model columns, then the run lease columns, the outbox traceparent column, the retention
-	// index, agents/chat tables, org version, organizations, trace columns, request IDs, AAD expansion, tenant
-	// defaults, hardening, identity/registry and platform.
-	require.NoError(t, Migrate(ctx, url, migrations.FS, Down))
-	require.Zero(t, runModelColumns(), "the first Down removes the run model columns")
+	// Each rollback targets its migration explicitly so newer migrations do not change these assertions.
+	migrateDownThrough(t, url, usageLedgerMigration)
+	require.Equal(t, 2, runModelColumns(), "the first Down removes only the usage ledger")
+	migrateDownThrough(t, url, runsModelMigration)
+	require.Zero(t, runModelColumns(), "the second Down removes the run model columns")
 	require.Equal(t, 4, runLeaseColumns())
-	require.NoError(t, Migrate(ctx, url, migrations.FS, Down))
-	require.Zero(t, runLeaseColumns(), "the second Down removes the run lease columns")
+	migrateDownThrough(t, url, runsLeaseMigration)
+	require.Zero(t, runLeaseColumns(), "the next Down removes the run lease columns")
 	require.True(t, traceparentColumn())
-	require.NoError(t, Migrate(ctx, url, migrations.FS, Down))
-	require.False(t, traceparentColumn(), "the second Down removes the outbox traceparent column")
-	require.NoError(t, Migrate(ctx, url, migrations.FS, Down))
-	require.NoError(t, Migrate(ctx, url, migrations.FS, Down))
+	migrateDownThrough(t, url, outboxTraceparentMigration)
+	require.False(t, traceparentColumn(), "the next Down removes the outbox traceparent column")
+	migrateDownThrough(t, url, retentionIndexMigration)
+	migrateDownThrough(t, url, agentsChatMigration)
 	var agentsExist bool
 	require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('agents') IS NOT NULL`).Scan(&agentsExist))
-	require.False(t, agentsExist, "the fourth Down removes the agents/chat tables")
+	require.False(t, agentsExist, "rolling back the agents/chat migration removes its tables")
 	var versionColumns int
-	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM organizations`).Scan(&n), "organizations survive the agents/chat Down")
-	require.NoError(t, Migrate(ctx, url, migrations.FS, Down))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM organizations`).Scan(&n), "organizations survive the agents/chat rollback")
+	migrateDownThrough(t, url, orgSettingsMigration)
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_name='organizations' AND column_name='settings_version'`).Scan(&versionColumns))
 	require.Zero(t, versionColumns)
-	require.NoError(t, Migrate(ctx, url, migrations.FS, Down))
+	migrateDownThrough(t, url, organizationsMigration)
 	require.Error(t, pool.QueryRow(ctx, "SELECT count(*) FROM organizations").Scan(&n))
-	require.NoError(t, Migrate(ctx, url, migrations.FS, Down))
+	migrateDownThrough(t, url, dropTraceColumnsMigration)
 	var requestID, traceParent string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT request_id,trace_parent FROM outbox`).Scan(&requestID, &traceParent))
 	require.Equal(t, "req_m052migration-0001", requestID)
@@ -159,12 +160,12 @@ func TestMigrate_UpAndDown(t *testing.T) {
 		WHERE (table_name = 'outbox' AND column_name = 'trace_parent') OR (table_name = 'audit_events' AND column_name = 'trace_id')`).Scan(&traceColumns))
 	require.Equal(t, 2, traceColumns)
 	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM outbox").Scan(&n), "platform tables survive the first Down")
-	require.NoError(t, Migrate(ctx, url, migrations.FS, Down))
-	require.NoError(t, Migrate(ctx, url, migrations.FS, Down))
-	require.NoError(t, Migrate(ctx, url, migrations.FS, Down))
-	require.NoError(t, Migrate(ctx, url, migrations.FS, Down))
-	require.NoError(t, Migrate(ctx, url, migrations.FS, Down))
-	require.NoError(t, Migrate(ctx, url, migrations.FS, Down))
+	migrateDownThrough(t, url, requestIDColumnsMigration)
+	migrateDownThrough(t, url, vaultAADVersionMigration)
+	migrateDownThrough(t, url, tenantContextMigration)
+	migrateDownThrough(t, url, identityHardeningMigration)
+	migrateDownThrough(t, url, identityRegistryMigration)
+	migrateDownThrough(t, url, platformMigration)
 	err = pool.QueryRow(ctx, "SELECT count(*) FROM outbox").Scan(&n)
 	require.Error(t, err)
 }

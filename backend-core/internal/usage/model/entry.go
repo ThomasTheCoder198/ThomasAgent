@@ -1,0 +1,48 @@
+package model
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// CostSource says where an Entry's cost came from (R3).
+type CostSource string
+
+const (
+	CostSourceProvider   CostSource = "provider"
+	CostSourcePriceTable CostSource = "price_table"
+	CostSourceUnknown    CostSource = "unknown"
+)
+
+// The two outcomes the llm_usage CHECK constraint allows.
+const (
+	OutcomeSuccess = "success"
+	OutcomeError   = "error"
+)
+
+// Entry is one LLM call on the ledger. CostUSD is nil when the cost is unknown: a missing price is never stored as 0.
+type Entry struct {
+	CallKey         string
+	TenantID        string
+	RunID           *uuid.UUID
+	ConversationID  *uuid.UUID
+	Step            int
+	Provider        string
+	ModelRef        string
+	Role            string
+	ProviderID      *uuid.UUID
+	InputTokens     int64
+	OutputTokens    int64
+	CachedTokens    int64
+	ReasoningTokens int64
+	Attempts        int
+	CostUSD         *float64
+	CostSource      CostSource
+	Outcome         string
+	ErrorCode       string
+	DurationMS      int64
+	TTFTMS          int64
+	RequestID       string
+	CreatedAt       time.Time
+}

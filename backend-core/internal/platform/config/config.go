@@ -160,6 +160,45 @@ func (c ChatConfig) validateLeaseAndStream() []error {
 	return errs
 }
 
+// BudgetConfig seeds the cost caps (D4): they apply until the operator saves limits in Settings. MaxUSD bounds every
+// cap and override that is set later.
+type BudgetConfig struct {
+	DailyUSD float64 `env:"DAILY_USD"`
+	RunUSD   float64 `env:"RUN_USD"`
+	MaxUSD   float64 `env:"MAX_USD"`
+}
+
+func (c BudgetConfig) validate() []error {
+	var errs []error
+	if c.MaxUSD <= 0 {
+		errs = append(errs, errors.New("CORE_BUDGET_MAX_USD must be > 0"))
+	}
+	if c.DailyUSD <= 0 || c.DailyUSD > c.MaxUSD {
+		errs = append(errs, errors.New("CORE_BUDGET_DAILY_USD must be > 0 and <= CORE_BUDGET_MAX_USD"))
+	}
+	if c.RunUSD <= 0 || c.RunUSD > c.MaxUSD {
+		errs = append(errs, errors.New("CORE_BUDGET_RUN_USD must be > 0 and <= CORE_BUDGET_MAX_USD"))
+	}
+	return errs
+}
+
+// UsageConfig bounds the Usage API's date range.
+type UsageConfig struct {
+	MaxRangeDays     int `env:"MAX_RANGE_DAYS"`
+	DefaultRangeDays int `env:"DEFAULT_RANGE_DAYS"`
+}
+
+func (c UsageConfig) validate() []error {
+	var errs []error
+	if c.MaxRangeDays < 1 {
+		errs = append(errs, errors.New("CORE_USAGE_MAX_RANGE_DAYS must be >= 1"))
+	}
+	if c.DefaultRangeDays < 1 || c.DefaultRangeDays > c.MaxRangeDays {
+		errs = append(errs, errors.New("CORE_USAGE_DEFAULT_RANGE_DAYS must be >= 1 and <= CORE_USAGE_MAX_RANGE_DAYS"))
+	}
+	return errs
+}
+
 type HTTPConfig struct {
 	MaxBodyBytes            int64         `env:"MAX_BODY_BYTES"`
 	RequestTimeout          time.Duration `env:"REQUEST_TIMEOUT"`
@@ -458,6 +497,8 @@ type Config struct {
 	LLM                               LLMConfig          `envPrefix:"LLM_"`
 	Chat                              ChatConfig         `envPrefix:"CHAT_"`
 	Traces                            TracesConfig       `envPrefix:"TRACES_"`
+	Budget                            BudgetConfig       `envPrefix:"BUDGET_"`
+	Usage                             UsageConfig        `envPrefix:"USAGE_"`
 	Environment                       string             `env:"ENV"`
 	ServiceName                       string             `env:"SERVICE_NAME"`
 	HTTPAddr                          string             `env:"HTTP_ADDR"`
@@ -583,6 +624,8 @@ func (c Config) validate() error {
 	errs = append(errs, c.LLM.validate()...)
 	errs = append(errs, c.Chat.validate()...)
 	errs = append(errs, c.Traces.validate()...)
+	errs = append(errs, c.Budget.validate()...)
+	errs = append(errs, c.Usage.validate()...)
 	errs = append(errs, c.Auth.validate()...)
 	errs = append(errs, c.App.validate()...)
 	errs = append(errs, c.Ragx.validate()...)

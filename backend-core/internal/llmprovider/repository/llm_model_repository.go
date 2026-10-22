@@ -27,6 +27,9 @@ type LLMModelRepo interface {
 	ListModels(ctx context.Context, db postgres.DBTX, providerID *uuid.UUID, capability *model.Capability) ([]model.LLMModel, error)
 	DeleteModel(ctx context.Context, db postgres.DBTX, id uuid.UUID) error
 	UpdateCapabilities(ctx context.Context, db postgres.DBTX, id uuid.UUID, capabilities []model.Capability) (model.LLMModel, error)
+	// PriceFor reads USD per million input/output tokens of one model of the given tenant (the cost ledger passes
+	// tenant.PlatformID); ok=false when the model is missing or either price is NULL.
+	PriceFor(ctx context.Context, db postgres.DBTX, tenantID string, providerID uuid.UUID, modelRef string) (inPerMTok, outPerMTok float64, ok bool, err error)
 }
 
 // rowLock is a SQL row-locking clause; only the two constants below are ever interpolated.
@@ -215,4 +218,20 @@ func (llmModelRepo) UpdateCapabilities(ctx context.Context, db postgres.DBTX, id
 	}
 	return scanLLMModel(db.QueryRow(ctx, `UPDATE models SET capabilities = $3, capabilities_edited = true, updated_at = now()
 		WHERE id = $1 AND tenant_id = $2 RETURNING `+llmModelColumns, id, tenantID, capabilityStrings(capabilities)))
+}
+
+func (llmModelRepo) PriceFor(ctx context.Context, db postgres.DBTX, tenantID string, providerID uuid.UUID, modelRef string) (float64, float64, bool, error) {
+	var inPrice, outPrice *float64
+	err := db.QueryRow(ctx, `SELECT input_price_per_mtok::float8, output_price_per_mtok::float8 FROM models
+		WHERE provider_id = $1 AND model_ref = $2 AND tenant_id = $3`, providerID, modelRef, tenantID).Scan(&inPrice, &outPrice)
+	if stderrors.Is(err, pgx.ErrNoRows) {
+		return 0, 0, false, nil
+	}
+	if err != nil {
+		return 0, 0, false, fmt.Errorf("read model price: %w", err)
+	}
+	if inPrice == nil || outPrice == nil {
+		return 0, 0, false, nil
+	}
+	return *inPrice, *outPrice, true, nil
 }

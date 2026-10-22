@@ -539,3 +539,42 @@ func TestLoad_TracesEndpointMustBeAFullURL(t *testing.T) {
 	_, err = Load()
 	require.ErrorContains(t, err, "CORE_TRACES_API_KEY")
 }
+
+func TestConfig_BudgetAndUsageDefaults(t *testing.T) {
+	cfg := loadDefaultsForTest(t)
+	require.InDelta(t, 5, cfg.Budget.DailyUSD, 1e-9)
+	require.InDelta(t, 0.5, cfg.Budget.RunUSD, 1e-9)
+	require.InDelta(t, 1000, cfg.Budget.MaxUSD, 1e-9)
+	require.Equal(t, 92, cfg.Usage.MaxRangeDays)
+	require.Equal(t, 30, cfg.Usage.DefaultRangeDays)
+}
+
+func TestLoad_BudgetComesFromTheEnvironmentOverYAML(t *testing.T) {
+	setRequired(t)
+	t.Setenv("CORE_BUDGET_DAILY_USD", "12.5")
+	t.Setenv("CORE_USAGE_DEFAULT_RANGE_DAYS", "7")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.InDelta(t, 12.5, cfg.Budget.DailyUSD, 1e-9)
+	require.Equal(t, 7, cfg.Usage.DefaultRangeDays)
+}
+
+func TestConfig_BudgetRejectsInvalidCaps(t *testing.T) {
+	cases := map[string]func(*Config){
+		"CORE_BUDGET_DAILY_USD":         func(c *Config) { c.Budget.DailyUSD = 0 },
+		"CORE_BUDGET_RUN_USD":           func(c *Config) { c.Budget.RunUSD = -1 },
+		"CORE_BUDGET_MAX_USD":           func(c *Config) { c.Budget.MaxUSD = 0 },
+		"daily above the maximum":       func(c *Config) { c.Budget.DailyUSD = c.Budget.MaxUSD + 1 },
+		"run above the maximum":         func(c *Config) { c.Budget.RunUSD = c.Budget.MaxUSD + 1 },
+		"CORE_USAGE_MAX_RANGE_DAYS":     func(c *Config) { c.Usage.MaxRangeDays = 0 },
+		"CORE_USAGE_DEFAULT_RANGE_DAYS": func(c *Config) { c.Usage.DefaultRangeDays = 0 },
+		"default range above the max":   func(c *Config) { c.Usage.DefaultRangeDays = c.Usage.MaxRangeDays + 1 },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			cfg := loadDefaultsForTest(t)
+			mutate(&cfg)
+			require.ErrorContains(t, cfg.validate(), "CORE_")
+		})
+	}
+}

@@ -11,8 +11,22 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/migrations"
 )
 
-// Down rolls back the run model columns, then the run lease columns, then the outbox traceparent column, the retention index, and the agents/chat migration;
-// both directions run on the throwaway container of pgtest, never on a dev database.
+const (
+	usageLedgerMigration = "20261021000001_llm_usage_budget.sql"
+	runsModelMigration   = "20261019000001_runs_model_locale.sql"
+	runsLeaseMigration   = "20261018000003_runs_lease.sql"
+	outboxTraceMigration = "20261018000002_outbox_traceparent.sql"
+	retentionMigration   = "20261018000001_conversations_retention_index.sql"
+	agentsChatMigration  = "20261017000001_agents_chat.sql"
+)
+
+func downThroughMigration(t *testing.T, ctx context.Context, url, migration string) {
+	t.Helper()
+	require.NoError(t, postgres.MigrateDownTo(ctx, url, migrations.FS, migration))
+	require.NoError(t, postgres.Migrate(ctx, url, migrations.FS, postgres.Down))
+}
+
+// Both directions run on the throwaway container of pgtest, never on a dev database.
 func TestChatMigration_DownAndUpAgain(t *testing.T) {
 	pool := pgtest.Start(t)
 	ctx := context.Background()
@@ -59,19 +73,21 @@ func TestChatMigration_DownAndUpAgain(t *testing.T) {
 	require.True(t, traceparentColumn())
 	require.True(t, runLeaseColumns() == 4)
 	require.Equal(t, 2, runModelColumns())
-	require.NoError(t, postgres.Migrate(ctx, url, migrations.FS, postgres.Down))
-	require.Zero(t, runModelColumns(), "the run model migration is the latest")
+	downThroughMigration(t, ctx, url, usageLedgerMigration)
+	require.Equal(t, 2, runModelColumns(), "the first Down removes only the usage ledger")
+	downThroughMigration(t, ctx, url, runsModelMigration)
+	require.Zero(t, runModelColumns(), "the run model migration is next")
 	require.Equal(t, 4, runLeaseColumns())
-	require.NoError(t, postgres.Migrate(ctx, url, migrations.FS, postgres.Down))
+	downThroughMigration(t, ctx, url, runsLeaseMigration)
 	require.Zero(t, runLeaseColumns(), "the run lease migration is next")
 	require.True(t, traceparentColumn())
-	require.NoError(t, postgres.Migrate(ctx, url, migrations.FS, postgres.Down))
+	downThroughMigration(t, ctx, url, outboxTraceMigration)
 	require.False(t, traceparentColumn())
 	require.True(t, present("idx_conversations_updated_at"))
-	require.NoError(t, postgres.Migrate(ctx, url, migrations.FS, postgres.Down))
+	downThroughMigration(t, ctx, url, retentionMigration)
 	require.False(t, present("idx_conversations_updated_at"))
 
-	require.NoError(t, postgres.Migrate(ctx, url, migrations.FS, postgres.Down))
+	downThroughMigration(t, ctx, url, agentsChatMigration)
 	for _, table := range chatTables {
 		require.False(t, present(table), table)
 	}

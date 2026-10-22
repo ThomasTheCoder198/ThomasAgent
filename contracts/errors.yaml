@@ -185,3 +185,19 @@ errors:
     status: 503
     retryable: true
     message: { vi: "Kết nối bị gián đoạn — tải lại để xem câu trả lời", en: "The connection was interrupted — reload to see the answer" }
+  - code: BUDGET_DAILY_EXCEEDED
+    status: 402
+    retryable: false
+    message: { vi: "Đã dùng hết ngân sách hôm nay.", en: "Today's budget is used up." }
+  - code: RUN_BUDGET_EXCEEDED
+    status: 422
+    retryable: false
+    message: { vi: "Lượt trả lời vượt trần chi phí cho phép.", en: "The run reached its cost cap." }
+  - code: DEAD_LETTER_NOT_FOUND
+    status: 404
+    retryable: false
+    message: { vi: "Không tìm thấy job lỗi này.", en: "Dead letter not found." }
+  - code: DEAD_LETTER_NOT_REPLAYABLE
+    status: 409
+    retryable: false
+    message: { vi: "Job này không chạy lại được, chỉ có thể bỏ.", en: "This job cannot be replayed, only discarded." }

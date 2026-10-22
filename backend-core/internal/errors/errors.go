@@ -11,9 +11,12 @@ const (
 	CodeAuthCsrfInvalid            Code = "AUTH_CSRF_INVALID"
 	CodeAuthInvalidCredentials     Code = "AUTH_INVALID_CREDENTIALS"
 	CodeAuthSessionExpired         Code = "AUTH_SESSION_EXPIRED"
+	CodeBudgetDailyExceeded        Code = "BUDGET_DAILY_EXCEEDED"
 	CodeClientNetworkError         Code = "CLIENT_NETWORK_ERROR"
 	CodeConflict                   Code = "CONFLICT"
 	CodeConversationNotFound       Code = "CONVERSATION_NOT_FOUND"
+	CodeDeadLetterNotFound         Code = "DEAD_LETTER_NOT_FOUND"
+	CodeDeadLetterNotReplayable    Code = "DEAD_LETTER_NOT_REPLAYABLE"
 	CodeDependencyTimeout          Code = "DEPENDENCY_TIMEOUT"
 	CodeForbidden                  Code = "FORBIDDEN"
 	CodeIngestContentChanged       Code = "INGEST_CONTENT_CHANGED"
@@ -41,6 +44,7 @@ const (
 	CodeRagxUnavailable            Code = "RAGX_UNAVAILABLE"
 	CodeRateLimited                Code = "RATE_LIMITED"
 	CodeRunAlreadyActive           Code = "RUN_ALREADY_ACTIVE"
+	CodeRunBudgetExceeded          Code = "RUN_BUDGET_EXCEEDED"
 	CodeRunDeadlineExceeded        Code = "RUN_DEADLINE_EXCEEDED"
 	CodeRunInterrupted             Code = "RUN_INTERRUPTED"
 	CodeRunNotActive               Code = "RUN_NOT_ACTIVE"
@@ -60,9 +64,12 @@ const (
 	ErrAuthCsrfInvalid            NamedError = NamedError(CodeAuthCsrfInvalid)
 	ErrAuthInvalidCredentials     NamedError = NamedError(CodeAuthInvalidCredentials)
 	ErrAuthSessionExpired         NamedError = NamedError(CodeAuthSessionExpired)
+	ErrBudgetDailyExceeded        NamedError = NamedError(CodeBudgetDailyExceeded)
 	ErrClientNetworkError         NamedError = NamedError(CodeClientNetworkError)
 	ErrConflict                   NamedError = NamedError(CodeConflict)
 	ErrConversationNotFound       NamedError = NamedError(CodeConversationNotFound)
+	ErrDeadLetterNotFound         NamedError = NamedError(CodeDeadLetterNotFound)
+	ErrDeadLetterNotReplayable    NamedError = NamedError(CodeDeadLetterNotReplayable)
 	ErrDependencyTimeout          NamedError = NamedError(CodeDependencyTimeout)
 	ErrForbidden                  NamedError = NamedError(CodeForbidden)
 	ErrIngestContentChanged       NamedError = NamedError(CodeIngestContentChanged)
@@ -90,6 +97,7 @@ const (
 	ErrRagxUnavailable            NamedError = NamedError(CodeRagxUnavailable)
 	ErrRateLimited                NamedError = NamedError(CodeRateLimited)
 	ErrRunAlreadyActive           NamedError = NamedError(CodeRunAlreadyActive)
+	ErrRunBudgetExceeded          NamedError = NamedError(CodeRunBudgetExceeded)
 	ErrRunDeadlineExceeded        NamedError = NamedError(CodeRunDeadlineExceeded)
 	ErrRunInterrupted             NamedError = NamedError(CodeRunInterrupted)
 	ErrRunNotActive               NamedError = NamedError(CodeRunNotActive)
@@ -116,12 +124,18 @@ func LookupDefinition(code Code) ErrorDefinition {
 		return ErrorDefinition{HTTPStatus: 401, Retryable: false, MessageVI: "Email hoặc mật khẩu không đúng.", MessageEN: "Incorrect email or password."}
 	case CodeAuthSessionExpired:
 		return ErrorDefinition{HTTPStatus: 401, Retryable: false, MessageVI: "Phiên đăng nhập đã hết hạn.", MessageEN: "Your session has expired."}
+	case CodeBudgetDailyExceeded:
+		return ErrorDefinition{HTTPStatus: 402, Retryable: false, MessageVI: "Đã dùng hết ngân sách hôm nay.", MessageEN: "Today's budget is used up."}
 	case CodeClientNetworkError:
 		return ErrorDefinition{HTTPStatus: 503, Retryable: true, MessageVI: "Không kết nối được tới máy chủ.", MessageEN: "Could not reach the server."}
 	case CodeConflict:
 		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Dữ liệu bị xung đột với trạng thái hiện tại.", MessageEN: "The request conflicts with the current state."}
 	case CodeConversationNotFound:
 		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy hội thoại.", MessageEN: "Conversation not found."}
+	case CodeDeadLetterNotFound:
+		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy job lỗi này.", MessageEN: "Dead letter not found."}
+	case CodeDeadLetterNotReplayable:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Job này không chạy lại được, chỉ có thể bỏ.", MessageEN: "This job cannot be replayed, only discarded."}
 	case CodeDependencyTimeout:
 		return ErrorDefinition{HTTPStatus: 504, Retryable: true, MessageVI: "Dịch vụ phụ thuộc phản hồi quá chậm.", MessageEN: "A dependency timed out."}
 	case CodeForbidden:
@@ -176,6 +190,8 @@ func LookupDefinition(code Code) ErrorDefinition {
 		return ErrorDefinition{HTTPStatus: 429, Retryable: true, MessageVI: "Quá nhiều yêu cầu, vui lòng thử lại sau.", MessageEN: "Too many requests, please retry later."}
 	case CodeRunAlreadyActive:
 		return ErrorDefinition{HTTPStatus: 409, Retryable: true, MessageVI: "Hội thoại đang có lượt trả lời chạy.", MessageEN: "A run is already in progress in this conversation."}
+	case CodeRunBudgetExceeded:
+		return ErrorDefinition{HTTPStatus: 422, Retryable: false, MessageVI: "Lượt trả lời vượt trần chi phí cho phép.", MessageEN: "The run reached its cost cap."}
 	case CodeRunDeadlineExceeded:
 		return ErrorDefinition{HTTPStatus: 504, Retryable: true, MessageVI: "Lượt trả lời quá thời gian cho phép.", MessageEN: "The run took too long."}
 	case CodeRunInterrupted:

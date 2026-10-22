@@ -10,6 +10,8 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/migrations"
 )
 
+const outboxTraceparentMigration = "20261018000002_outbox_traceparent.sql"
+
 func TestOutboxTraceparentMigration_UpDownUp(t *testing.T) {
 	container, err := tcpostgres.Run(t.Context(), "postgres:18.6-alpine", tcpostgres.WithDatabase("thomas"), tcpostgres.WithUsername("thomas"), tcpostgres.WithPassword("thomas"), tcpostgres.BasicWaitStrategies())
 	require.NoError(t, err)
@@ -23,12 +25,10 @@ func TestOutboxTraceparentMigration_UpDownUp(t *testing.T) {
 	var count int
 	require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FROM information_schema.columns WHERE table_name='outbox' AND column_name='traceparent'`).Scan(&count))
 	require.Equal(t, 1, count)
-	// The run model and run lease migrations sit on top of it, so they are rolled back first.
-	for range 2 {
-		require.NoError(t, postgres.Migrate(t.Context(), url, migrations.FS, postgres.Down))
-		require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FROM information_schema.columns WHERE table_name='outbox' AND column_name='traceparent'`).Scan(&count))
-		require.Equal(t, 1, count, "the first two Downs remove only run columns")
-	}
+	// Roll back every newer migration by target, regardless of how many are added later.
+	require.NoError(t, postgres.MigrateDownTo(t.Context(), url, migrations.FS, outboxTraceparentMigration))
+	require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FROM information_schema.columns WHERE table_name='outbox' AND column_name='traceparent'`).Scan(&count))
+	require.Equal(t, 1, count, "newer migrations leave the outbox column alone")
 	require.NoError(t, postgres.Migrate(t.Context(), url, migrations.FS, postgres.Down))
 	require.NoError(t, pool.QueryRow(t.Context(), `SELECT count(*) FROM information_schema.columns WHERE table_name='outbox' AND column_name='traceparent'`).Scan(&count))
 	require.Zero(t, count)

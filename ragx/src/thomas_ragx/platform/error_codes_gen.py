@@ -11,9 +11,12 @@ class ErrorCode(StrEnum):
     AUTH_CSRF_INVALID = "AUTH_CSRF_INVALID"
     AUTH_INVALID_CREDENTIALS = "AUTH_INVALID_CREDENTIALS"
     AUTH_SESSION_EXPIRED = "AUTH_SESSION_EXPIRED"
+    BUDGET_DAILY_EXCEEDED = "BUDGET_DAILY_EXCEEDED"
     CLIENT_NETWORK_ERROR = "CLIENT_NETWORK_ERROR"
     CONFLICT = "CONFLICT"
     CONVERSATION_NOT_FOUND = "CONVERSATION_NOT_FOUND"
+    DEAD_LETTER_NOT_FOUND = "DEAD_LETTER_NOT_FOUND"
+    DEAD_LETTER_NOT_REPLAYABLE = "DEAD_LETTER_NOT_REPLAYABLE"
     DEPENDENCY_TIMEOUT = "DEPENDENCY_TIMEOUT"
     FORBIDDEN = "FORBIDDEN"
     INGEST_CONTENT_CHANGED = "INGEST_CONTENT_CHANGED"
@@ -41,6 +44,7 @@ class ErrorCode(StrEnum):
     RAGX_UNAVAILABLE = "RAGX_UNAVAILABLE"
     RATE_LIMITED = "RATE_LIMITED"
     RUN_ALREADY_ACTIVE = "RUN_ALREADY_ACTIVE"
+    RUN_BUDGET_EXCEEDED = "RUN_BUDGET_EXCEEDED"
     RUN_DEADLINE_EXCEEDED = "RUN_DEADLINE_EXCEEDED"
     RUN_INTERRUPTED = "RUN_INTERRUPTED"
     RUN_NOT_ACTIVE = "RUN_NOT_ACTIVE"
@@ -68,9 +72,12 @@ ERROR_DEFINITIONS: Final[dict[ErrorCode, ErrorDefinition]] = {
     ErrorCode.AUTH_CSRF_INVALID: ErrorDefinition(http_status=403, retryable=False, message_vi="Yêu cầu không hợp lệ, vui lòng tải lại trang.", message_en="Invalid request, please reload the page."),
     ErrorCode.AUTH_INVALID_CREDENTIALS: ErrorDefinition(http_status=401, retryable=False, message_vi="Email hoặc mật khẩu không đúng.", message_en="Incorrect email or password."),
     ErrorCode.AUTH_SESSION_EXPIRED: ErrorDefinition(http_status=401, retryable=False, message_vi="Phiên đăng nhập đã hết hạn.", message_en="Your session has expired."),
+    ErrorCode.BUDGET_DAILY_EXCEEDED: ErrorDefinition(http_status=402, retryable=False, message_vi="Đã dùng hết ngân sách hôm nay.", message_en="Today's budget is used up."),
     ErrorCode.CLIENT_NETWORK_ERROR: ErrorDefinition(http_status=503, retryable=True, message_vi="Không kết nối được tới máy chủ.", message_en="Could not reach the server."),
     ErrorCode.CONFLICT: ErrorDefinition(http_status=409, retryable=False, message_vi="Dữ liệu bị xung đột với trạng thái hiện tại.", message_en="The request conflicts with the current state."),
     ErrorCode.CONVERSATION_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy hội thoại.", message_en="Conversation not found."),
+    ErrorCode.DEAD_LETTER_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy job lỗi này.", message_en="Dead letter not found."),
+    ErrorCode.DEAD_LETTER_NOT_REPLAYABLE: ErrorDefinition(http_status=409, retryable=False, message_vi="Job này không chạy lại được, chỉ có thể bỏ.", message_en="This job cannot be replayed, only discarded."),
     ErrorCode.DEPENDENCY_TIMEOUT: ErrorDefinition(http_status=504, retryable=True, message_vi="Dịch vụ phụ thuộc phản hồi quá chậm.", message_en="A dependency timed out."),
     ErrorCode.FORBIDDEN: ErrorDefinition(http_status=403, retryable=False, message_vi="Bạn không có quyền thực hiện thao tác này.", message_en="You are not allowed to do this."),
     ErrorCode.INGEST_CONTENT_CHANGED: ErrorDefinition(http_status=409, retryable=False, message_vi="Nội dung tệp đã thay đổi sau khi tải lên. Vui lòng tải lại.", message_en="The file changed after upload. Please upload it again."),
@@ -98,6 +105,7 @@ ERROR_DEFINITIONS: Final[dict[ErrorCode, ErrorDefinition]] = {
     ErrorCode.RAGX_UNAVAILABLE: ErrorDefinition(http_status=503, retryable=True, message_vi="Dịch vụ tài liệu đang không khả dụng. Vui lòng thử lại.", message_en="The document service is unavailable. Please try again."),
     ErrorCode.RATE_LIMITED: ErrorDefinition(http_status=429, retryable=True, message_vi="Quá nhiều yêu cầu, vui lòng thử lại sau.", message_en="Too many requests, please retry later."),
     ErrorCode.RUN_ALREADY_ACTIVE: ErrorDefinition(http_status=409, retryable=True, message_vi="Hội thoại đang có lượt trả lời chạy.", message_en="A run is already in progress in this conversation."),
+    ErrorCode.RUN_BUDGET_EXCEEDED: ErrorDefinition(http_status=422, retryable=False, message_vi="Lượt trả lời vượt trần chi phí cho phép.", message_en="The run reached its cost cap."),
     ErrorCode.RUN_DEADLINE_EXCEEDED: ErrorDefinition(http_status=504, retryable=True, message_vi="Lượt trả lời quá thời gian cho phép.", message_en="The run took too long."),
     ErrorCode.RUN_INTERRUPTED: ErrorDefinition(http_status=503, retryable=True, message_vi="Lượt trả lời bị gián đoạn. Vui lòng thử lại.", message_en="The run was interrupted. Please try again."),
     ErrorCode.RUN_NOT_ACTIVE: ErrorDefinition(http_status=409, retryable=False, message_vi="Lượt trả lời đã kết thúc.", message_en="The run has already finished."),

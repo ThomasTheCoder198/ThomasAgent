@@ -26,6 +26,7 @@ uv run pytest -q
 See the [RAG service conventions](../../README.md#conventions) for Config, credentials, shared naming, and boundary logging.
 
 CLI bootstrap initializes logging with Config's service and `environment` before storage setup, so bucket creation and bootstrap lifecycle logs share the configured context. See [platform configuration aliases](platform/README.md#conventions) for preserved environment variable names. Logging follows the [shared field contract](../../../backend-core/internal/platform/logging/README.md#log-field-contract).
+`ragx dlq replay` logs catalog failures by code and exits 1 without a traceback when an explicit entry ID is missing or malformed.
 
 ## Common failures
 - Missing credentials: supply the required RAG_ environment variables.

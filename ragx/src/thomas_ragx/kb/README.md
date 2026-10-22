@@ -10,6 +10,7 @@ Owns org spaces, Knowledge Bases and file storage. The org is always the App tok
 - `upload.normalize_file_name` and `content_type_for` validate names and map extensions to types.
 - `require_org` checks that an org space exists.
 - `storage.ObjectStorage` provides MinIO access for files, including `list_objects` for the worker's sweeper.
+- `file_repository.count_by_status` returns org-scoped file counts and the oldest pending file timestamp for the Jobs ingest summary; deleted rows and internal `uploading` slots are excluded.
 
 ## Dependencies
 - Uses: `RegistryService` for the embedding role, `db.outbox` for ingest and purge jobs, MinIO for file storage and presigned URLs.

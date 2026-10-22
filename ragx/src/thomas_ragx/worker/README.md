@@ -11,6 +11,7 @@ Publishes ragx's outbox to ragx Redis and consumes `thomas.ingest.requested` and
 - `run.heartbeat` touches the heartbeat file on its own timer.
 - `IngestDeadLetter` is the ingest dead-letter hook: it marks the file `failed` with a catalog code.
 - `dlq.DeadLetterReplayer` backs `ragx dlq replay`.
+- `dead_letters.DeadLetterAdmin` org-filters DLQ inspection and replay/discard for the Jobs API; explicit replay batches validate all IDs before one atomic move, and discard validates the ID before Redis.
 - `sweeper.Sweeper` removes expired upload slots and row-less objects, and runs `recovery.IngestRecovery` each pass.
 - `recovery.IngestRecovery` re-drives stalled ingests: in-progress files whose lease ended more than `Config.ingest_recovery_grace_seconds` (the stream visibility timeout, 60 s) ago.
 - `IngestHandler` receives uploads; `PurgeHandler` removes deleted files and KBs.
@@ -46,6 +47,8 @@ OpenTelemetry metrics `ragx_worker_jobs_total` and `ragx_worker_job_duration_sec
 ## Common failures
 - `outbox relay batch failed` means ragx Redis is down. Rows remain unpublished until Redis returns.
 - Entries in `*.dlq` need inspection by error code, then replay: `ragx dlq replay <stream> --all` or `--entry-id <id> [--entry-id <id> ...]` (run it in the worker container; streams are `thomas.ingest.requested` and `thomas.kb.purge.requested`). It moves entries back with their original `payload`, `request_id`, `org_id` and `outbox_id`, and the delivery count starts again at 1; the claim in the handler keeps a rerun safe (ruling A14).
+- A mistyped or already replayed `--entry-id` logs the catalog error code and exits 1 without a traceback.
+- The scoped Jobs API additionally requires the signed organization to match before listing, replaying or discarding an entry.
 - `sweep failed` means MinIO or Postgres was unreachable; the next period retries.
 - `stream poll failed` with `error_type=TimeoutError` while idle means `RAG_REDIS_SOCKET_TIMEOUT_SECONDS` is not above `RAG_STREAM_BLOCK_MILLISECONDS` / 1000; `Config` rejects that pairing at load, so it normally only shows on an old build; otherwise suspect a network stall longer than the timeout.
 

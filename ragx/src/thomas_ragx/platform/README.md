@@ -12,7 +12,7 @@ Owns typed config, catalog errors, safe structured logging, tracing, and retry h
 - `request_id.py`: shared request id header, pattern and prefixes (mirrored from `contracts/request-id.json`, checked by `test_request_id.py`), `is_valid_request_id`, `accept_request_id`, and `new_job_id` (the `job_` id for work with no inbound request: worker jobs, sweeps, CLI replays).
 - `request_state.py`: request.state names shared by auth and the access log.
 - `logging.py`, `retry.py`: shared logging and retry infrastructure; `retry.backoff_seconds` is the full-jitter delay for callers that sleep between requeues themselves (the stream consumer).
-- `timing.py`: `MILLISECONDS_PER_SECOND` and `elapsed_ms(started)`, the one way to compute a `duration_ms` log field from a `perf_counter()` reading.
+- `timing.py`: `MILLISECONDS_PER_SECOND` and `elapsed_ms(started)`, the one way to compute a `duration_ms` log field from a `perf_counter()` reading; `UTC_OFFSET_SUFFIX` and `UTC_SUFFIX` provide shared UTC ISO timestamp suffixes, including the `Z` form used by jobs API and dead-letter timestamps.
 - `tracing.py`: tracer provider exporting to Phoenix (`RAG_OTLP_ENDPOINT` + `/v1/traces`, bearer `RAG_PHOENIX_API_KEY`, project `RAG_PHOENIX_PROJECT`), `install_global_tracer_provider` (CLI only), and `apply_trace_content_policy` (`RAG_TRACE_CONTENT`, default off).
 
 ## Dependencies
@@ -48,6 +48,7 @@ RAG pipeline settings (M1.3, defaults in `config.yaml`):
 `RAG_REDIS_SOCKET_TIMEOUT_SECONDS` (`redis_socket_timeout_seconds`, default 15.0, must be positive) is the read timeout of every ragx Redis client (`resources.create_redis`). redis-py applies it to blocking reads, so `Config` rejects a value at or below `RAG_STREAM_BLOCK_MILLISECONDS` / 1000 (default 5): otherwise each idle `XREADGROUP BLOCK` raises `TimeoutError` (redis-py defaults to 5 s) and the worker logs `stream poll failed` every cycle. Keep it well above the block (the default is 3x): `Config` only checks `>`, so 5.01 s passes yet times out under any network delay. It still bounds a dead connection.
 
 Model registry and admin UI settings (defaults in `config.yaml`): `RAG_MODEL_LISTING_TIMEOUT_SECONDS` (30.0) bounds OpenRouter's two list calls during Sync; `RAG_MODEL_PROBE_TIMEOUT_SECONDS` (30.0) bounds each Test call and the embedding-size probe; `RAG_UI_MODELS_PAGE_SIZE` (50) is the number of rows on one page of the Models list. All must be positive.
+`RAG_JOBS_DEAD_LETTER_PAGE_LIMIT` (`jobs_dead_letter_page_limit`, default 100) caps each stream's dead-letter list page and must be positive.
 
 `HTTP_STATUS_CLIENT_ERROR`, `HTTP_STATUS_RATE_LIMITED` and `HTTP_STATUS_SERVER_ERROR` in `constants.py` provide the shared logging, retry and HTTP response thresholds.
 

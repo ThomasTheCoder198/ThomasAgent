@@ -5,6 +5,7 @@ from typing import Final
 SCOPE_ORG_PROVISION: Final = "org:provision"
 SCOPE_KB_READ: Final = "kb:read"
 SCOPE_KB_WRITE: Final = "kb:write"
+SCOPE_JOBS_ADMIN: Final = "jobs:admin"
 TOOL_SCOPE_PREFIX: Final = "tool:"
 TOOL_KB_SEARCH: Final = "kb_search"
 TOOL_KB_OUTLINE: Final = "kb_outline"

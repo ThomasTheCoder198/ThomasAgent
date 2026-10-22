@@ -105,6 +105,7 @@ class Config(BaseSettings):
     idempotency_ttl_seconds: int
     page_default_limit: int
     page_max_limit: int
+    jobs_dead_letter_page_limit: int = Field(gt=0)
     retry_max_attempts: int
     outbox_batch_size: int
     outbox_poll_interval_seconds: float

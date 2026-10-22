@@ -13,6 +13,7 @@ from thomas_ragx.admin.service import AdminService
 from thomas_ragx.api.files import router as files_router
 from thomas_ragx.api.files import uploads_router
 from thomas_ragx.api.health import router as health_router
+from thomas_ragx.api.jobs import router as jobs_router
 from thomas_ragx.api.knowledge_bases import router as knowledge_bases_router
 from thomas_ragx.api.manifest import router as manifest_router
 from thomas_ragx.api.orgs import router as orgs_router
@@ -141,6 +142,7 @@ def create_app(config: Config | None = None, resources: Resources | None = None)
 
     app = FastAPI(title="thomas-ragx", lifespan=lifespan)
     app.state.resources = resources
+    app.state.config = config
     app.state.app_token_verifier = app_token_verifier
     app.state.registry_service = registry_service
     app.state.kb_service = kb_service
@@ -224,5 +226,6 @@ def create_app(config: Config | None = None, resources: Resources | None = None)
     app.include_router(uploads_router)
     app.include_router(files_router)
     app.include_router(manifest_router)
+    app.include_router(jobs_router)
     install_ui(app, config, admin_service)
     return app

@@ -14,6 +14,7 @@ Checks config, errors, logging redaction, tracing, retries, API responses, and b
 - `test_cli_eval.py`: `ragx eval run` exit codes, `error_code` logging, provider shutdown and completion log fields.
 - `test_search_factory.py`: `create_search_service` hands the metrics recorder to the embedder and reranker.
 - `test_worker_metrics.py`: worker job counter and duration export to stdout with bounded labels.
+- `test_dlq_entry_ids.py`: rejects non-canonical leading-zero Redis stream entry ID components.
 
 ## Dependencies
 - Uses: pytest, service modules, and injected fakes.

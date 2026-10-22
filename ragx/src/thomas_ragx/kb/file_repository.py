@@ -162,6 +162,27 @@ async def list_files(
     return [to_file(row) for row in await cursor.fetchall()]
 
 
+async def count_by_status(conn: Connection, org_id: str) -> tuple[dict[str, int], datetime | None]:
+    rows = await (
+        await conn.execute(
+            b"SELECT status, count(*) AS count FROM kb_files "
+            b"WHERE org_id = %s AND deleted_at IS NULL AND status <> 'uploading' "
+            b"GROUP BY status ORDER BY status",
+            (org_id,),
+        )
+    ).fetchall()
+    pending = await (
+        await conn.execute(
+            b"SELECT min(created_at) AS oldest_pending_at FROM kb_files "
+            b"WHERE org_id = %s AND deleted_at IS NULL AND status = 'pending'",
+            (org_id,),
+        )
+    ).fetchone()
+    counts = {str(row["status"]): int(row["count"]) for row in rows}
+    oldest_pending = pending["oldest_pending_at"] if pending else None
+    return counts, oldest_pending
+
+
 async def mark_file_deleted(conn: Connection, org_id: str, kb_id: UUID, file_id: UUID) -> bool:
     cursor = await conn.execute(
         b"UPDATE kb_files SET deleted_at = now(), updated_at = now() "

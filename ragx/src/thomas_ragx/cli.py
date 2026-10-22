@@ -153,7 +153,11 @@ async def _replay(config: Config, stream: str, entry_ids: list[str] | None) -> N
     redis = create_redis(config)
     try:
         with structlog.contextvars.bound_contextvars(request_id=new_job_id()):
-            replayed = await DeadLetterReplayer(redis).replay(stream, entry_ids)
+            try:
+                replayed = await DeadLetterReplayer(redis).replay(stream, entry_ids)
+            except AppError as exc:
+                log.warning("dlq replay failed", stream=stream, code=exc.code.value)
+                raise typer.Exit(code=1) from None
             log.info("dlq replay finished", stream=stream, count=replayed)
     finally:
         await redis.aclose()

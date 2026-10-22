@@ -22,6 +22,42 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for DeadLetterStream.
+const (
+	DeadLetterStreamThomasIngestRequested  DeadLetterStream = "thomas.ingest.requested"
+	DeadLetterStreamThomasKbPurgeRequested DeadLetterStream = "thomas.kb.purge.requested"
+)
+
+// Valid indicates whether the value is a known member of the DeadLetterStream enum.
+func (e DeadLetterStream) Valid() bool {
+	switch e {
+	case DeadLetterStreamThomasIngestRequested:
+		return true
+	case DeadLetterStreamThomasKbPurgeRequested:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DeadLetterReplayStream.
+const (
+	DeadLetterReplayStreamThomasIngestRequested  DeadLetterReplayStream = "thomas.ingest.requested"
+	DeadLetterReplayStreamThomasKbPurgeRequested DeadLetterReplayStream = "thomas.kb.purge.requested"
+)
+
+// Valid indicates whether the value is a known member of the DeadLetterReplayStream enum.
+func (e DeadLetterReplayStream) Valid() bool {
+	switch e {
+	case DeadLetterReplayStreamThomasIngestRequested:
+		return true
+	case DeadLetterReplayStreamThomasKbPurgeRequested:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FilePreviewProvider.
 const (
 	Datalab FilePreviewProvider = "datalab"
@@ -157,6 +193,73 @@ func (e ToolDefinitionFailureMode) Valid() bool {
 	}
 }
 
+// Defines values for ListDeadLettersParamsStream.
+const (
+	ListDeadLettersParamsStreamThomasIngestRequested  ListDeadLettersParamsStream = "thomas.ingest.requested"
+	ListDeadLettersParamsStreamThomasKbPurgeRequested ListDeadLettersParamsStream = "thomas.kb.purge.requested"
+)
+
+// Valid indicates whether the value is a known member of the ListDeadLettersParamsStream enum.
+func (e ListDeadLettersParamsStream) Valid() bool {
+	switch e {
+	case ListDeadLettersParamsStreamThomasIngestRequested:
+		return true
+	case ListDeadLettersParamsStreamThomasKbPurgeRequested:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiscardDeadLetterParamsStream.
+const (
+	DiscardDeadLetterParamsStreamThomasIngestRequested  DiscardDeadLetterParamsStream = "thomas.ingest.requested"
+	DiscardDeadLetterParamsStreamThomasKbPurgeRequested DiscardDeadLetterParamsStream = "thomas.kb.purge.requested"
+)
+
+// Valid indicates whether the value is a known member of the DiscardDeadLetterParamsStream enum.
+func (e DiscardDeadLetterParamsStream) Valid() bool {
+	switch e {
+	case DiscardDeadLetterParamsStreamThomasIngestRequested:
+		return true
+	case DiscardDeadLetterParamsStreamThomasKbPurgeRequested:
+		return true
+	default:
+		return false
+	}
+}
+
+// DeadLetter defines model for DeadLetter.
+type DeadLetter struct {
+	Deliveries int              `json:"deliveries"`
+	EntryId    string           `json:"entryId"`
+	ErrorCode  string           `json:"errorCode"`
+	FailedAt   time.Time        `json:"failedAt"`
+	Ids        DeadLetterIds    `json:"ids"`
+	RequestId  string           `json:"requestId"`
+	Stream     DeadLetterStream `json:"stream"`
+}
+
+// DeadLetterStream defines model for DeadLetter.Stream.
+type DeadLetterStream string
+
+// DeadLetterIds defines model for DeadLetterIds.
+type DeadLetterIds struct {
+	ConversationId *string `json:"conversationId,omitempty"`
+	FileId         *string `json:"fileId,omitempty"`
+	KbId           *string `json:"kbId,omitempty"`
+	RunId          *string `json:"runId,omitempty"`
+}
+
+// DeadLetterReplay defines model for DeadLetterReplay.
+type DeadLetterReplay struct {
+	EntryIds *[]string              `json:"entryIds"`
+	Stream   DeadLetterReplayStream `json:"stream"`
+}
+
+// DeadLetterReplayStream defines model for DeadLetterReplay.Stream.
+type DeadLetterReplayStream string
+
 // DownloadUrl defines model for DownloadUrl.
 type DownloadUrl struct {
 	ExpiresAt time.Time `json:"expiresAt"`
@@ -184,6 +287,13 @@ type FilePreview struct {
 
 // FilePreviewProvider defines model for FilePreview.Provider.
 type FilePreviewProvider string
+
+// IngestSummary defines model for IngestSummary.
+type IngestSummary struct {
+	// ByStatus Counts keyed by KbFileStatus; presigned uploading slots are excluded.
+	ByStatus        map[string]int `json:"byStatus"`
+	OldestPendingAt *time.Time     `json:"oldestPendingAt"`
+}
 
 // KbDocument defines model for KbDocument.
 type KbDocument struct {
@@ -461,6 +571,34 @@ type KnowledgeBaseResponse struct {
 	Meta Meta          `json:"meta"`
 }
 
+// ListDeadLettersParams defines parameters for ListDeadLetters.
+type ListDeadLettersParams struct {
+	Stream     *ListDeadLettersParamsStream `form:"stream,omitempty" json:"stream,omitempty"`
+	Limit      *int                         `form:"limit,omitempty" json:"limit,omitempty"`
+	XRequestId *RequestId                   `json:"X-Request-Id,omitempty"`
+}
+
+// ListDeadLettersParamsStream defines parameters for ListDeadLetters.
+type ListDeadLettersParamsStream string
+
+// ReplayDeadLettersParams defines parameters for ReplayDeadLetters.
+type ReplayDeadLettersParams struct {
+	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
+}
+
+// DiscardDeadLetterParams defines parameters for DiscardDeadLetter.
+type DiscardDeadLetterParams struct {
+	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
+}
+
+// DiscardDeadLetterParamsStream defines parameters for DiscardDeadLetter.
+type DiscardDeadLetterParamsStream string
+
+// GetIngestSummaryParams defines parameters for GetIngestSummary.
+type GetIngestSummaryParams struct {
+	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
+}
+
 // ListKnowledgeBasesParams defines parameters for ListKnowledgeBases.
 type ListKnowledgeBasesParams struct {
 	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
@@ -553,6 +691,9 @@ type KbReadSectionParams struct {
 type KbSearchParams struct {
 	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
 }
+
+// ReplayDeadLettersJSONRequestBody defines body for ReplayDeadLetters for application/json ContentType.
+type ReplayDeadLettersJSONRequestBody = DeadLetterReplay
 
 // CreateKnowledgeBaseJSONRequestBody defines body for CreateKnowledgeBase for application/json ContentType.
 type CreateKnowledgeBaseJSONRequestBody = KnowledgeBaseWrite
@@ -661,6 +802,35 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /readyz (the `GetReadiness` operationId).
 	GetReadiness(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListDeadLetters List this org's dead letters (scope jobs:admin)
+	//
+	// Corresponds with GET /v1/jobs/dead-letters (the `ListDeadLetters` operationId).
+	ListDeadLetters(ctx context.Context, params *ListDeadLettersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplayDeadLettersWithBody Replay this org's dead letters from one stream (scope jobs:admin)
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/jobs/dead-letters/replay (the `ReplayDeadLetters` operationId).
+	ReplayDeadLettersWithBody(ctx context.Context, params *ReplayDeadLettersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplayDeadLetters Replay this org's dead letters from one stream (scope jobs:admin)
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/jobs/dead-letters/replay (the `ReplayDeadLetters` operationId).
+	ReplayDeadLetters(ctx context.Context, params *ReplayDeadLettersParams, body ReplayDeadLettersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DiscardDeadLetter Discard this org's dead letter (scope jobs:admin)
+	//
+	// Corresponds with DELETE /v1/jobs/dead-letters/{stream}/{entryId} (the `DiscardDeadLetter` operationId).
+	DiscardDeadLetter(ctx context.Context, stream DiscardDeadLetterParamsStream, entryId string, params *DiscardDeadLetterParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetIngestSummary File ingest status counts and oldest pending file (scope jobs:admin)
+	//
+	// Corresponds with GET /v1/jobs/ingest-summary (the `GetIngestSummary` operationId).
+	GetIngestSummary(ctx context.Context, params *GetIngestSummaryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListKnowledgeBases List the org's Knowledge Bases (scope kb:read)
 	//
@@ -845,6 +1015,85 @@ func (c *Client) GetLiveness(ctx context.Context, reqEditors ...RequestEditorFn)
 // Corresponds with GET /readyz (the `GetReadiness` operationId).
 func (c *Client) GetReadiness(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetReadinessRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListDeadLetters List this org's dead letters (scope jobs:admin)
+//
+// Corresponds with GET /v1/jobs/dead-letters (the `ListDeadLetters` operationId).
+func (c *Client) ListDeadLetters(ctx context.Context, params *ListDeadLettersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListDeadLettersRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplayDeadLettersWithBody Replay this org's dead letters from one stream (scope jobs:admin)
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/jobs/dead-letters/replay (the `ReplayDeadLetters` operationId).
+func (c *Client) ReplayDeadLettersWithBody(ctx context.Context, params *ReplayDeadLettersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplayDeadLettersRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplayDeadLetters Replay this org's dead letters from one stream (scope jobs:admin)
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/jobs/dead-letters/replay (the `ReplayDeadLetters` operationId).
+func (c *Client) ReplayDeadLetters(ctx context.Context, params *ReplayDeadLettersParams, body ReplayDeadLettersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplayDeadLettersRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DiscardDeadLetter Discard this org's dead letter (scope jobs:admin)
+//
+// Corresponds with DELETE /v1/jobs/dead-letters/{stream}/{entryId} (the `DiscardDeadLetter` operationId).
+func (c *Client) DiscardDeadLetter(ctx context.Context, stream DiscardDeadLetterParamsStream, entryId string, params *DiscardDeadLetterParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDiscardDeadLetterRequest(c.Server, stream, entryId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetIngestSummary File ingest status counts and oldest pending file (scope jobs:admin)
+//
+// Corresponds with GET /v1/jobs/ingest-summary (the `GetIngestSummary` operationId).
+func (c *Client) GetIngestSummary(ctx context.Context, params *GetIngestSummaryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetIngestSummaryRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1326,6 +1575,240 @@ func NewGetReadinessRequest(server string) (*http.Request, error) {
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListDeadLettersRequest constructs an http.Request for the ListDeadLetters method
+func NewListDeadLettersRequest(server string, params *ListDeadLettersParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/jobs/dead-letters")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Stream != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "stream", *params.Stream, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.XRequestId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Request-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewReplayDeadLettersRequest calls the generic ReplayDeadLetters builder with application/json body
+func NewReplayDeadLettersRequest(server string, params *ReplayDeadLettersParams, body ReplayDeadLettersJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReplayDeadLettersRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewReplayDeadLettersRequestWithBody constructs an http.Request for the ReplayDeadLetters method, with any body, and a specified content type
+func NewReplayDeadLettersRequestWithBody(server string, params *ReplayDeadLettersParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/jobs/dead-letters/replay")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XRequestId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Request-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewDiscardDeadLetterRequest constructs an http.Request for the DiscardDeadLetter method
+func NewDiscardDeadLetterRequest(server string, stream DiscardDeadLetterParamsStream, entryId string, params *DiscardDeadLetterParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "stream", stream, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "entryId", entryId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/jobs/dead-letters/%s/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.XRequestId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Request-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetIngestSummaryRequest constructs an http.Request for the GetIngestSummary method
+func NewGetIngestSummaryRequest(server string, params *GetIngestSummaryParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/jobs/ingest-summary")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.XRequestId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Request-Id", headerParam0)
+		}
+
 	}
 
 	return req, nil
@@ -2411,6 +2894,41 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /readyz (the `GetReadiness` operationId).
 	GetReadinessWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetReadinessResponse, error)
 
+	// ListDeadLettersWithResponse List this org's dead letters (scope jobs:admin)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/jobs/dead-letters (the `ListDeadLetters` operationId).
+	ListDeadLettersWithResponse(ctx context.Context, params *ListDeadLettersParams, reqEditors ...RequestEditorFn) (*ListDeadLettersResponse, error)
+
+	// ReplayDeadLettersWithBodyWithResponse Replay this org's dead letters from one stream (scope jobs:admin)
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/jobs/dead-letters/replay (the `ReplayDeadLetters` operationId).
+	ReplayDeadLettersWithBodyWithResponse(ctx context.Context, params *ReplayDeadLettersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplayDeadLettersResponse, error)
+
+	// ReplayDeadLettersWithResponse Replay this org's dead letters from one stream (scope jobs:admin)
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/jobs/dead-letters/replay (the `ReplayDeadLetters` operationId).
+	ReplayDeadLettersWithResponse(ctx context.Context, params *ReplayDeadLettersParams, body ReplayDeadLettersJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplayDeadLettersResponse, error)
+
+	// DiscardDeadLetterWithResponse Discard this org's dead letter (scope jobs:admin)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/jobs/dead-letters/{stream}/{entryId} (the `DiscardDeadLetter` operationId).
+	DiscardDeadLetterWithResponse(ctx context.Context, stream DiscardDeadLetterParamsStream, entryId string, params *DiscardDeadLetterParams, reqEditors ...RequestEditorFn) (*DiscardDeadLetterResponse, error)
+
+	// GetIngestSummaryWithResponse File ingest status counts and oldest pending file (scope jobs:admin)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/jobs/ingest-summary (the `GetIngestSummary` operationId).
+	GetIngestSummaryWithResponse(ctx context.Context, params *GetIngestSummaryParams, reqEditors ...RequestEditorFn) (*GetIngestSummaryResponse, error)
+
 	// ListKnowledgeBasesWithResponse List the org's Knowledge Bases (scope kb:read)
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -2677,6 +3195,276 @@ func (r GetReadinessResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetReadinessResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListDeadLettersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []DeadLetter `json:"data"`
+		Meta Meta         `json:"meta"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListDeadLettersResponse) GetJSON200() *struct {
+	Data []DeadLetter `json:"data"`
+	Meta Meta         `json:"meta"`
+} {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ListDeadLettersResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListDeadLettersResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListDeadLettersResponse) GetJSON403() *Error {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r ListDeadLettersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListDeadLettersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListDeadLettersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListDeadLettersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReplayDeadLettersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data struct {
+			Replayed int `json:"replayed"`
+		} `json:"data"`
+		Meta Meta `json:"meta"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReplayDeadLettersResponse) GetJSON200() *struct {
+	Data struct {
+		Replayed int `json:"replayed"`
+	} `json:"data"`
+	Meta Meta `json:"meta"`
+} {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ReplayDeadLettersResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ReplayDeadLettersResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ReplayDeadLettersResponse) GetJSON403() *Error {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ReplayDeadLettersResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r ReplayDeadLettersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReplayDeadLettersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReplayDeadLettersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReplayDeadLettersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DiscardDeadLetterResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r DiscardDeadLetterResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DiscardDeadLetterResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r DiscardDeadLetterResponse) GetJSON403() *Error {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r DiscardDeadLetterResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r DiscardDeadLetterResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DiscardDeadLetterResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DiscardDeadLetterResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DiscardDeadLetterResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetIngestSummaryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data IngestSummary `json:"data"`
+		Meta Meta          `json:"meta"`
+	}
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetIngestSummaryResponse) GetJSON200() *struct {
+	Data IngestSummary `json:"data"`
+	Meta Meta          `json:"meta"`
+} {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetIngestSummaryResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetIngestSummaryResponse) GetJSON403() *Error {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r GetIngestSummaryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetIngestSummaryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetIngestSummaryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetIngestSummaryResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -4088,6 +4876,71 @@ func (c *ClientWithResponses) GetReadinessWithResponse(ctx context.Context, reqE
 	return ParseGetReadinessResponse(rsp)
 }
 
+// ListDeadLettersWithResponse List this org's dead letters (scope jobs:admin)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/jobs/dead-letters (the `ListDeadLetters` operationId).
+func (c *ClientWithResponses) ListDeadLettersWithResponse(ctx context.Context, params *ListDeadLettersParams, reqEditors ...RequestEditorFn) (*ListDeadLettersResponse, error) {
+	rsp, err := c.ListDeadLetters(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListDeadLettersResponse(rsp)
+}
+
+// ReplayDeadLettersWithBodyWithResponse Replay this org's dead letters from one stream (scope jobs:admin)
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/jobs/dead-letters/replay (the `ReplayDeadLetters` operationId).
+func (c *ClientWithResponses) ReplayDeadLettersWithBodyWithResponse(ctx context.Context, params *ReplayDeadLettersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplayDeadLettersResponse, error) {
+	rsp, err := c.ReplayDeadLettersWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplayDeadLettersResponse(rsp)
+}
+
+// ReplayDeadLettersWithResponse Replay this org's dead letters from one stream (scope jobs:admin)
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/jobs/dead-letters/replay (the `ReplayDeadLetters` operationId).
+func (c *ClientWithResponses) ReplayDeadLettersWithResponse(ctx context.Context, params *ReplayDeadLettersParams, body ReplayDeadLettersJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplayDeadLettersResponse, error) {
+	rsp, err := c.ReplayDeadLetters(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplayDeadLettersResponse(rsp)
+}
+
+// DiscardDeadLetterWithResponse Discard this org's dead letter (scope jobs:admin)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/jobs/dead-letters/{stream}/{entryId} (the `DiscardDeadLetter` operationId).
+func (c *ClientWithResponses) DiscardDeadLetterWithResponse(ctx context.Context, stream DiscardDeadLetterParamsStream, entryId string, params *DiscardDeadLetterParams, reqEditors ...RequestEditorFn) (*DiscardDeadLetterResponse, error) {
+	rsp, err := c.DiscardDeadLetter(ctx, stream, entryId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDiscardDeadLetterResponse(rsp)
+}
+
+// GetIngestSummaryWithResponse File ingest status counts and oldest pending file (scope jobs:admin)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/jobs/ingest-summary (the `GetIngestSummary` operationId).
+func (c *ClientWithResponses) GetIngestSummaryWithResponse(ctx context.Context, params *GetIngestSummaryParams, reqEditors ...RequestEditorFn) (*GetIngestSummaryResponse, error) {
+	rsp, err := c.GetIngestSummary(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetIngestSummaryResponse(rsp)
+}
+
 // ListKnowledgeBasesWithResponse List the org's Knowledge Bases (scope kb:read)
 //
 // Returns a wrapper object for the known response body format(s).
@@ -4479,6 +5332,208 @@ func ParseGetReadinessResponse(rsp *http.Response) (*GetReadinessResponse, error
 			return nil, err
 		}
 		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListDeadLettersResponse parses an HTTP response from a ListDeadLettersWithResponse call
+func ParseListDeadLettersResponse(rsp *http.Response) (*ListDeadLettersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListDeadLettersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []DeadLetter `json:"data"`
+			Meta Meta         `json:"meta"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReplayDeadLettersResponse parses an HTTP response from a ReplayDeadLettersWithResponse call
+func ParseReplayDeadLettersResponse(rsp *http.Response) (*ReplayDeadLettersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReplayDeadLettersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data struct {
+				Replayed int `json:"replayed"`
+			} `json:"data"`
+			Meta Meta `json:"meta"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDiscardDeadLetterResponse parses an HTTP response from a DiscardDeadLetterWithResponse call
+func ParseDiscardDeadLetterResponse(rsp *http.Response) (*DiscardDeadLetterResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DiscardDeadLetterResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetIngestSummaryResponse parses an HTTP response from a GetIngestSummaryWithResponse call
+func ParseGetIngestSummaryResponse(rsp *http.Response) (*GetIngestSummaryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetIngestSummaryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data IngestSummary `json:"data"`
+			Meta Meta          `json:"meta"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	}
 
@@ -5575,72 +6630,80 @@ func ParseKbSearchResponse(rsp *http.Response) (*KbSearchResponse, error) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"b5drf7frOmuvioK/8oHhqfagzFMtzhf/PwA=",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

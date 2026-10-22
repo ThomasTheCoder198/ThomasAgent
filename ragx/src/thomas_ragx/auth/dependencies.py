@@ -11,6 +11,7 @@ from thomas_ragx.auth.app_token import (
     TokenRejectedError,
 )
 from thomas_ragx.auth.caller import (
+    SCOPE_JOBS_ADMIN,
     SCOPE_KB_READ,
     SCOPE_KB_WRITE,
     SCOPE_ORG_PROVISION,
@@ -65,6 +66,7 @@ def require_scope(scope: str) -> Callable[[Request], Awaitable[Caller]]:
 ProvisionCaller = Annotated[Caller, Depends(require_scope(SCOPE_ORG_PROVISION))]
 KbReadCaller = Annotated[Caller, Depends(require_scope(SCOPE_KB_READ))]
 KbWriteCaller = Annotated[Caller, Depends(require_scope(SCOPE_KB_WRITE))]
+JobsAdminCaller = Annotated[Caller, Depends(require_scope(SCOPE_JOBS_ADMIN))]
 
 
 def require_tool(name: str) -> Callable[[Request], Awaitable[Caller]]:

@@ -18,7 +18,109 @@ tags:
   - name: files
   - name: tools
   - name: manifest
+  - name: jobs
 paths:
+  /v1/jobs/dead-letters:
+    get:
+      tags: [jobs]
+      operationId: listDeadLetters
+      summary: List this org's dead letters (scope jobs:admin)
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+        - name: stream
+          in: query
+          required: false
+          schema: { type: string, enum: [thomas.ingest.requested, thomas.kb.purge.requested] }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Dead letters, newest first, limited per stream
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/DeadLetter" } }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+  /v1/jobs/dead-letters/replay:
+    post:
+      tags: [jobs]
+      operationId: replayDeadLetters
+      summary: Replay this org's dead letters from one stream (scope jobs:admin)
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeadLetterReplay" }
+      responses:
+        "200":
+          description: Replay count
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: object
+                    required: [replayed]
+                    properties:
+                      replayed: { type: integer, minimum: 0 }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/jobs/dead-letters/{stream}/{entryId}:
+    delete:
+      tags: [jobs]
+      operationId: discardDeadLetter
+      summary: Discard this org's dead letter (scope jobs:admin)
+      parameters:
+        - name: stream
+          in: path
+          required: true
+          schema: { type: string, enum: [thomas.ingest.requested, thomas.kb.purge.requested] }
+        - name: entryId
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "204": { description: Discarded }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/jobs/ingest-summary:
+    get:
+      tags: [jobs]
+      operationId: getIngestSummary
+      summary: File ingest status counts and oldest pending file (scope jobs:admin)
+      parameters:
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "200":
+          description: Ingest health summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { $ref: "#/components/schemas/IngestSummary" }
+                  meta: { $ref: "#/components/schemas/Meta" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
   /healthz:
     get:
       tags: [health]
@@ -592,6 +694,40 @@ components:
         expiresAt: { type: string, format: date-time }
     KbFileStatus:
       { type: string, enum: [pending, parsing, enriching, chunking, embedding, indexing, ready, failed, degraded] }
+    DeadLetterIds:
+      type: object
+      properties:
+        fileId: { type: string }
+        kbId: { type: string }
+        runId: { type: string }
+        conversationId: { type: string }
+    DeadLetter:
+      type: object
+      required: [stream, entryId, failedAt, errorCode, deliveries, requestId, ids]
+      properties:
+        stream: { type: string, enum: [thomas.ingest.requested, thomas.kb.purge.requested] }
+        entryId: { type: string }
+        failedAt: { type: string, format: date-time }
+        errorCode: { type: string }
+        deliveries: { type: integer, minimum: 0 }
+        requestId: { type: string }
+        ids: { $ref: "#/components/schemas/DeadLetterIds" }
+    DeadLetterReplay:
+      type: object
+      additionalProperties: false
+      required: [stream, entryIds]
+      properties:
+        stream: { type: string, enum: [thomas.ingest.requested, thomas.kb.purge.requested] }
+        entryIds: { type: [array, "null"], items: { type: string } }
+    IngestSummary:
+      type: object
+      required: [byStatus, oldestPendingAt]
+      properties:
+        byStatus:
+          type: object
+          description: Counts keyed by KbFileStatus; presigned uploading slots are excluded.
+          additionalProperties: { type: integer, minimum: 0 }
+        oldestPendingAt: { type: [string, "null"], format: date-time }
     KbFile:
       type: object
       required: [id, kbId, name, version, contentType, sizeBytes, sha256, status, errorCode, degraded, createdAt, updatedAt]

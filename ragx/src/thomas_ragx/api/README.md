@@ -11,6 +11,7 @@ Owns FastAPI construction, request tracing, error responses, and health endpoint
 - `files.py`: `POST /v1/knowledge-bases/{kbId}/uploads` (presign), `POST …/files/{fileId}/confirm`, `GET …/files/{fileId}/download-url`, file listing, deletion, retry and preview. The preview streams the typed `FilePreview` object directly, without a `{data, meta}` envelope; `HEAD` answers from a `stat` (status and `Content-Length`, no read of the object).
 - `routing.py`: `api_router`, whose routes answer `HEAD` like `GET`.
 - `manifest.py`: app manifest.
+- `jobs.py`: `jobs:admin` dead-letter list/replay/discard and org-scoped ingest summary routes.
 - `services.py`: dependency access to application services.
 
 ## Dependencies
@@ -31,6 +32,8 @@ Every GET route also serves `HEAD` (`HeadCapableRoute`; FastAPI does not do it):
 
 Every `/v1` route takes a scoped `Caller` from `auth.dependencies`; services read `app.state.*_service` through `api/services.py`.
 `ragx/tests/unit/test_openapi_contract.py` keeps served routes and `contracts/openapi/ragx.v1.yaml` identical.
+Jobs routes take their organization only from the signed `oid` claim, limit each stream independently, and return parsed identifiers rather than raw payloads.
+Successful jobs operations log their affected count; failed requests use the access log's status and request context without an additional success-shaped jobs event.
 
 The application passes `Config.environment` to logging configuration, preserving the `env` log field. Middleware binds only the request ID; handler logs inherit it and the active request span, including synchronous handlers. Logging fields follow the [shared contract](../../../../backend-core/internal/platform/logging/README.md#log-field-contract). `/readyz` checks Postgres, Redis, MinIO and Qdrant with `RAG_READINESS_TIMEOUT_SECONDS` each; failures are logged by name and the 503 body shows only `INTERNAL_ERROR`. `create_app` takes `Resources`; tests pass `tests/support.FakeResources`.
 

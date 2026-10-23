@@ -22,6 +22,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx/genkitxtest"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
 // repoAgents reads the seeded Agent straight from its repository and names its KB, as AgentService.Get does.
@@ -66,6 +67,7 @@ func TestChatRunLoop_ARunBegunByTheAPIAnswersThroughTheWorkerWithOneRequestID(t 
 	model := llmmodel.ResolvedModel{
 		ProviderID: uuid.New(), ProviderKind: llmmodel.KindOpenRouter, BaseURL: provider.URL + "/api/v1", APIKey: "sk-test", KeyVersion: "v1",
 		ModelRef: "test/chat", Capabilities: []llmmodel.Capability{llmmodel.CapabilityChat, llmmodel.CapabilityTools},
+		ProviderTenantID: tenant.PlatformID,
 	}
 	callLog := calllog.New(logger(t, f.logs), nil, config.LLMLogConfig{})
 	run := newRunServiceUnderTest(t, f, repoAgents{pool: f.pool}, chatOnlyModels{model: model}, ragxServer.caller(t, f.logs), callLog)
@@ -137,15 +139,19 @@ func TestChatRunLoop_ARunBegunByTheAPIAnswersThroughTheWorkerWithOneRequestID(t 
 	require.False(t, strings.Contains(f.logs.buf.String(), "sk-test"), "the provider key is never logged")
 }
 
-func newRunServiceUnderTest(t *testing.T, f *workerFixture, agents chatservice.AgentReader, models chatservice.ModelResolver, tools chatservice.ToolCaller, calls chatservice.CallLogger) chatservice.RunService {
+func newRunServiceUnderTest(t *testing.T, f *workerFixture, agents chatservice.AgentReader, models chatservice.ModelResolver, tools chatservice.ToolCaller, calls chatservice.CallLogger, adjust ...func(*chatservice.RunDeps)) chatservice.RunService {
 	t.Helper()
 	cfg := f.cfg
 	cfg.MaxSteps, cfg.HistoryTurns, cfg.ToolOutputMaxChars = 6, 20, 32000
 	cfg.MaxParallelTools, cfg.MaxToolCallsPerStep, cfg.MaxOutputTokens, cfg.DefaultContextWindow = 4, 8, 512, 128000
-	service, err := chatservice.NewRunService(chatservice.RunDeps{
+	deps := chatservice.RunDeps{
 		Store: f.store, Agents: agents, Models: models, Registry: genkitx.NewModelRegistry(genkitx.Config{CacheSize: 4}),
 		Tools: tools, Calls: calls, Config: cfg, ToolTimeout: 5 * time.Second, Log: logger(t, f.logs),
-	})
+	}
+	for _, change := range adjust {
+		change(&deps)
+	}
+	service, err := chatservice.NewRunService(deps)
 	require.NoError(t, err)
 	return service
 }

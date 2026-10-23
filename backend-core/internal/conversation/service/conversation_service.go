@@ -126,7 +126,7 @@ func (s *ConversationServiceImpl) lastRun(ctx context.Context, conversationID uu
 	if !ok {
 		return nil, nil
 	}
-	return &model.RunSummary{ID: run.ID, Status: run.Status, ErrorCode: run.ErrorCode, RequestID: run.RequestID}, nil
+	return &model.RunSummary{ID: run.ID, Status: run.Status, ErrorCode: run.ErrorCode, RequestID: run.RequestID, CostUSD: run.CostUSD}, nil
 }
 
 // lookupKB never fails a read. Index amendment 18: only KB_NOT_FOUND marks the KB missing; an outage leaves the name

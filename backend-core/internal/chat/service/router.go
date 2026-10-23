@@ -111,26 +111,27 @@ func (r *run) routeFast(messages []*ai.Message) bool {
 	if r.stopRequested() {
 		return false
 	}
+	step := r.beginStep()
+	callKey := r.nextCallKey()
 	started := r.svc.deps.Now()
 	routeCtx, cancel := context.WithTimeout(r.ctx, r.svc.deps.DecisionTimeout)
 	defer cancel()
 	callCtx, attempts := genkitx.WithAttempts(routeCtx)
-	decision, err := decider.Route(callCtx, RouteInput{
+	decision, usage, err := decider.Route(callCtx, RouteInput{
 		Question: lastUserText(messages), AgentInstructions: r.agent.Instructions, KBName: r.agent.KBName,
 	})
 	if r.ctx.Err() != nil { // the run ended meanwhile; an expired DecisionTimeout is a failed decision, not a cancellation
 		err = context.Canceled
 	}
-	// The decider API does not surface token usage; M4 can add it.
-	r.logLLM(llmmodel.RoleDecision, r.decisionResolved, genkitx.Usage{}, llmTiming{started: started, attempts: attempts.Count()}, "", err)
+	r.addUsage(r.logLLM(step, callKey, llmmodel.RoleDecision, r.decisionResolved, usage, llmTiming{started: started, attempts: attempts.Count()}, "", err))
 	if err != nil {
-		r.recordStep(stepKindRouter, "", outcomeError, err, genkitx.Usage{}, started)
+		r.recordStep(step, stepKindRouter, "", outcomeError, err, usage, started)
 		if r.ctx.Err() == nil {
 			r.svc.deps.Log.WarnContext(r.ctx, logRouterFailed, logging.FieldRunID, r.in.Run.ID, logging.FieldErrorCode, codeOf(err))
 		}
 		return false
 	}
-	r.recordStep(stepKindRouter, decision.Route, outcomeSuccess, nil, genkitx.Usage{}, started)
+	r.recordStep(step, stepKindRouter, decision.Route, outcomeSuccess, nil, usage, started)
 	r.mu.Lock()
 	r.in.Run.Route = decision.Route
 	r.mu.Unlock()

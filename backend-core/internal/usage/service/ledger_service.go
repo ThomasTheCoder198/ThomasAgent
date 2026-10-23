@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
@@ -25,7 +26,8 @@ const microsPerUSD = 1_000_000
 // LedgerService is what the run loop and the model probe depend on to put one LLM call on the cost ledger.
 type LedgerService interface {
 	// Record prices the call (R3), stores it idempotently (R4) and returns the priced entry. A call on an org's own
-	// key (D6) is neither priced nor stored: recorded=false, nil error.
+	// key (D6) is neither priced nor stored: recorded=false, nil error. A call with no KeyOwnerTenantID is a caller
+	// bug and returns errors.ErrLedgerKeyOwnerMissing.
 	Record(ctx context.Context, call LedgerCall) (entry model.Entry, recorded bool, err error)
 }
 
@@ -38,6 +40,7 @@ type LedgerCall struct {
 	Usage                             genkitx.Usage
 	Attempts                          int
 	// KeyOwnerTenantID is the tenant of the provider whose key made the call; only tenant.PlatformID is ledgered (D6).
+	// It is required: Record refuses an empty one.
 	KeyOwnerTenantID   string
 	Outcome, ErrorCode string
 	Duration, TTFT     time.Duration
@@ -61,6 +64,9 @@ func NewLedgerService(db postgres.DBTX, repo repository.UsageRepo, prices PriceL
 }
 
 func (s *LedgerServiceImpl) Record(ctx context.Context, call LedgerCall) (model.Entry, bool, error) {
+	if call.KeyOwnerTenantID == "" { // checked before D6, or a forgotten owner would pass as an org key and skip the budget
+		return model.Entry{}, false, errors.ErrLedgerKeyOwnerMissing
+	}
 	if call.KeyOwnerTenantID != tenant.PlatformID {
 		return model.Entry{}, false, nil
 	}

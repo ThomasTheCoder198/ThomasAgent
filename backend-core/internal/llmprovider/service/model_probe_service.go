@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -14,6 +15,9 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/calllog"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
+	usageservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/service"
 )
 
 const (
@@ -22,6 +26,10 @@ const (
 	probeRole            = "probe"
 	reasonNotTestable    = "not_testable_in_core"
 	detailReasonKey      = "reason"
+	// probeCallKeyPrefix starts the ledger key of a Test call; the suffix is a fresh uuid, so each Test is its own row (R4).
+	probeCallKeyPrefix = "probe:"
+	logLedgerFailed    = "model probe ledger write failed"
+	fieldProbeModel    = "model"
 )
 
 // probeDecision is the smallest System One question: one yes/no.
@@ -56,11 +64,18 @@ type ModelProbeServiceImpl struct {
 	resolver ModelProbeResolver
 	models   ProbeModels
 	calls    LLMCallLogger
+	ledger   usageservice.LedgerService
 	timeout  time.Duration
+	log      *slog.Logger
 }
 
-func NewModelProbeService(resolver ModelProbeResolver, models ProbeModels, calls LLMCallLogger, timeout time.Duration) ModelProbeService {
-	return &ModelProbeServiceImpl{resolver: resolver, models: models, calls: calls, timeout: timeout}
+// NewModelProbeService builds the Test button. A nil ledger records nothing. log reports a failed ledger write, which
+// never fails the probe.
+func NewModelProbeService(resolver ModelProbeResolver, models ProbeModels, calls LLMCallLogger, ledger usageservice.LedgerService, timeout time.Duration, log *slog.Logger) ModelProbeService {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	return &ModelProbeServiceImpl{resolver: resolver, models: models, calls: calls, ledger: ledger, timeout: timeout, log: log}
 }
 
 func (s *ModelProbeServiceImpl) Probe(ctx context.Context, modelID uuid.UUID) (ProbeResult, error) {
@@ -77,22 +92,41 @@ func (s *ModelProbeServiceImpl) Probe(ctx context.Context, modelID uuid.UUID) (P
 	default: // embedding and rerank models belong to ragx's registry
 		return ProbeResult{}, errors.ErrLLMModelCapabilityMismatch.WithDetails(map[string]any{detailReasonKey: reasonNotTestable})
 	}
-	ctx, cancel := context.WithTimeout(ctx, s.timeout)
+	callCtx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
-	ctx, attempts := genkitx.WithAttempts(ctx)
+	callCtx, attempts := genkitx.WithAttempts(callCtx)
 	start := time.Now()
-	usage, err := call(ctx, resolved)
+	usage, err := call(callCtx, resolved)
 	elapsed := time.Since(start)
 	err = genkitx.ToAppError(err)
-	s.calls.LLM(ctx, calllog.LLMCall{
+	s.calls.LLM(callCtx, calllog.LLMCall{
 		Provider: string(resolved.ProviderKind), Model: resolved.ModelRef, Role: probeRole,
 		InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens, Duration: elapsed,
 		Attempt: attempts.Count(), ErrorCode: codeOf(err),
 	})
+	s.record(ctx, resolved, usage, attempts.Count(), elapsed, codeOf(err))
 	if err != nil {
 		return ProbeResult{}, err
 	}
 	return ProbeResult{LatencyMS: elapsed.Milliseconds()}, nil
+}
+
+// record puts the Test call on the ledger (R2): a probe is a platform call with no run. It runs on the request's
+// context without its cancellation, because the probe's own timeout is the common failure and its spend still counts.
+func (s *ModelProbeServiceImpl) record(ctx context.Context, m model.ResolvedModel, usage genkitx.Usage, attempts int, elapsed time.Duration, errorCode string) {
+	if s.ledger == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(tenant.WithID(context.WithoutCancel(ctx), tenant.PlatformID), s.timeout)
+	defer cancel()
+	providerID := m.ProviderID
+	_, _, err := s.ledger.Record(ctx, usageservice.LedgerCall{
+		CallKey: probeCallKeyPrefix + uuid.NewString(), ProviderID: &providerID, Provider: string(m.ProviderKind), ModelRef: m.ModelRef,
+		Role: probeRole, Usage: usage, Attempts: attempts, KeyOwnerTenantID: m.ProviderTenantID, ErrorCode: errorCode, Duration: elapsed,
+	})
+	if err != nil {
+		s.log.WarnContext(ctx, logLedgerFailed, fieldProbeModel, m.ModelRef, logging.FieldError, err.Error())
+	}
 }
 
 func (s *ModelProbeServiceImpl) probeChat(ctx context.Context, m model.ResolvedModel) (genkitx.Usage, error) {

@@ -12,6 +12,9 @@ import (
 	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/calllog"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	usagemodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/model"
+	usageservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/service"
 )
 
 type stepResult struct {
@@ -28,6 +31,8 @@ func (r *run) modelStep(messages []*ai.Message, tools []ai.ToolRef) (stepResult,
 	if len(tools) > 0 {
 		opts = append(opts, ai.WithTools(tools...))
 	}
+	step := r.beginStep()
+	callKey := r.nextCallKey()
 	started := r.svc.deps.Now()
 	stream := &answerStream{r: r}
 	var response *ai.ModelResponse
@@ -49,14 +54,13 @@ func (r *run) modelStep(messages []*ai.Message, tools []ai.ToolRef) (stepResult,
 	stream.end()
 	usage := genkitx.UsageOf(response)
 	err := r.stepError(streamErr, response)
-	r.logLLM(r.role, r.resolved, usage, llmTiming{started: started, firstChunk: stream.firstChunk, attempts: attempts.Count()}, finishReason(response), err,
-		calllog.LLMContent{Prompt: lastUserText(messages), Response: responseText(response)})
-	r.addUsage(usage)
+	r.addUsage(r.logLLM(step, callKey, r.role, r.resolved, usage, llmTiming{started: started, firstChunk: stream.firstChunk, attempts: attempts.Count()},
+		finishReason(response), err, calllog.LLMContent{Prompt: lastUserText(messages), Response: responseText(response)}))
 	outcome := outcomeSuccess
 	if err != nil {
 		outcome = outcomeError
 	}
-	r.recordStep(stepKindModel, r.resolved.ModelRef, outcome, err, usage, started)
+	r.recordStep(step, stepKindModel, r.resolved.ModelRef, outcome, err, usage, started)
 	if err != nil {
 		return stepResult{}, err
 	}
@@ -172,15 +176,17 @@ func finishReason(resp *ai.ModelResponse) string {
 	return string(resp.FinishReason)
 }
 
-// logLLM writes llm.call (content stays off unless CORE_LLM_LOG_CONTENT; calllog applies the switch). It runs on the
-// run context's values, so the call carries the run's request id.
-func (r *run) logLLM(role llmmodel.Role, m llmmodel.ResolvedModel, usage genkitx.Usage, timing llmTiming, finish string, err error, content ...calllog.LLMContent) {
+// logLLM writes llm.call (content stays off unless CORE_LLM_LOG_CONTENT; calllog applies the switch) and puts the call
+// on the cost ledger. step is the number beginStep reserved for the logical step the call belongs to. It runs on the
+// run context's values, so the call carries the run's request id. The usage it returns is what the run adds to its
+// totals: the tokens, and the cost the ledger priced (R3).
+func (r *run) logLLM(step int, callKey string, role llmmodel.Role, m llmmodel.ResolvedModel, usage genkitx.Usage, timing llmTiming, finish string, err error, content ...calllog.LLMContent) genkitx.Usage {
 	var cost float64
 	if usage.CostUSD != nil {
 		cost = *usage.CostUSD
 	}
 	call := calllog.LLMCall{
-		RunID: r.in.Run.ID.String(), Step: r.currentStep() + 1, Provider: string(m.ProviderKind), Model: m.ModelRef,
+		RunID: r.in.Run.ID.String(), Step: step, Provider: string(m.ProviderKind), Model: m.ModelRef,
 		Role: string(role), InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens,
 		CachedTokens: usage.CachedTokens, ReasoningTokens: usage.ReasoningTokens, CostUSD: cost,
 		Duration: r.svc.deps.Now().Sub(timing.started), TTFT: timing.ttft(), Attempt: timing.attempts, FinishReason: finish,
@@ -193,4 +199,41 @@ func (r *run) logLLM(role llmmodel.Role, m llmmodel.ResolvedModel, usage genkitx
 	}
 	r.svc.deps.Calls.LLM(context.WithoutCancel(r.ctx), call)
 	r.traceLLM(call, timing.started)
+	return r.recordLedger(callKey, call, m, usage, timing)
+}
+
+// recordLedger writes one LLM call to the ledger (R2) and returns the usage to add to the run. It is not fenced by the
+// lease and survives a cancelled run context (R5): the money is spent even when the run stops. A failure is logged and
+// never fails the run (R4).
+func (r *run) recordLedger(callKey string, call calllog.LLMCall, m llmmodel.ResolvedModel, usage genkitx.Usage, timing llmTiming) genkitx.Usage {
+	ledger := r.svc.deps.Ledger
+	if ledger == nil {
+		return usage
+	}
+	runID, conversationID, providerID := r.in.Run.ID, r.in.Run.ConversationID, m.ProviderID
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.ctx), r.svc.deps.Config.FinishTimeout)
+	defer cancel()
+	entry, recorded, err := ledger.Record(ctx, usageservice.LedgerCall{
+		CallKey: callKey, RunID: &runID, ConversationID: &conversationID, ProviderID: &providerID, Step: call.Step,
+		Provider: call.Provider, ModelRef: call.Model, Role: call.Role, Usage: usage, Attempts: timing.attempts,
+		KeyOwnerTenantID: m.ProviderTenantID, ErrorCode: call.ErrorCode, Duration: call.Duration, TTFT: call.TTFT,
+	})
+	if err != nil {
+		r.svc.deps.Log.WarnContext(r.ctx, logLedgerFailed, logging.FieldRunID, runID, logging.FieldError, err.Error())
+	}
+	return billedUsage(usage, entry, recorded, err)
+}
+
+// billedUsage is the usage a call adds to the run totals. Tokens always count. The cost is the ledger entry's priced
+// one (R3); a call on an org's key (D6) is not on the ledger and adds none; a ledger that failed leaves the provider's
+// own figure, so spend that could not be written is still counted toward the run cap.
+func billedUsage(usage genkitx.Usage, entry usagemodel.Entry, recorded bool, err error) genkitx.Usage {
+	if err != nil {
+		return usage
+	}
+	usage.CostUSD = nil
+	if recorded {
+		usage.CostUSD = entry.CostUSD
+	}
+	return usage
 }

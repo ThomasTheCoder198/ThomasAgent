@@ -8,6 +8,7 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
 func TestResolveReturnsDecryptedKeyAndFallsBack(t *testing.T) {
@@ -29,6 +30,27 @@ func TestResolveReturnsDecryptedKeyAndFallsBack(t *testing.T) {
 
 	_, err = s.Resolve(ctx, model.RoleEmbedding)
 	require.Equal(t, errors.CodeLLMRoleNotAssigned, code(t, err))
+}
+
+// D6: the ledger and the budget count a call by the tenant that owns the provider key, which is the platform today.
+func TestResolveNamesThePlatformTenantAsTheKeyOwner(t *testing.T) {
+	s := newTestService(t, &fakeCatalog{})
+	ctx := platformContext(context.Background())
+	p := seedProvider(t, s)
+	m, err := s.CreateModel(ctx, model.LLMModelInput{ProviderID: p.ID, ModelRef: "x/fast", DisplayName: "Fast", Capabilities: []model.Capability{model.CapabilityChat}})
+	require.NoError(t, err)
+	require.NoError(t, s.AssignRole(ctx, model.RoleChatFast, m.ID))
+
+	byRole, err := s.Resolve(ctx, model.RoleChatFast)
+	require.NoError(t, err)
+	byID, err := s.ResolveModel(ctx, m.ID)
+	require.NoError(t, err)
+	underOrg, err := s.Resolve(tenant.WithID(context.Background(), "org-a"), model.RoleChatFast)
+	require.NoError(t, err)
+
+	require.Equal(t, tenant.PlatformID, byRole.ProviderTenantID)
+	require.Equal(t, tenant.PlatformID, byID.ProviderTenantID)
+	require.Equal(t, tenant.PlatformID, underOrg.ProviderTenantID, "an org run still uses the platform's provider key")
 }
 
 func TestResolveDisabledProviderIsUnavailable(t *testing.T) {

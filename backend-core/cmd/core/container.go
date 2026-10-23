@@ -44,6 +44,8 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/retry"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/vault"
+	usagerepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/repository"
+	usageservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/service"
 )
 
 // The containers below are the composition root, one per layer, built in this order:
@@ -100,6 +102,7 @@ type RepositoryContainer struct {
 	ProviderRepo     llmrepository.ProviderRepo
 	LLMModelRepo     llmrepository.LLMModelRepo
 	RoleRepo         llmrepository.RoleRepo
+	UsageRepo        usagerepository.UsageRepo
 
 	OrganizationRepo orgrepository.OrganizationRepo
 }
@@ -116,6 +119,7 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 		ProviderRepo:     providerRepo,
 		LLMModelRepo:     llmrepository.NewLLMModelRepo(providerRepo),
 		RoleRepo:         llmrepository.NewRoleRepo(),
+		UsageRepo:        usagerepository.NewUsageRepo(),
 
 		OrganizationRepo: orgrepository.NewOrganizationRepo(),
 	}
@@ -150,11 +154,17 @@ func newModelServices(pool *pgxpool.Pool, cipher *vault.Cipher, clients ClientCo
 	return providerService, llmservice.NewResolveService(pool, providerService, repositories.LLMModelRepo, repositories.RoleRepo)
 }
 
+// newLedgerService is the cost ledger the run loop and the model Test write to; it prices a call without a provider
+// cost from the platform's models table (R3).
+func newLedgerService(pool *pgxpool.Pool, repositories RepositoryContainer) usageservice.LedgerService {
+	return usageservice.NewLedgerService(pool, repositories.UsageRepo, usageservice.NewModelPriceLookup(pool, repositories.LLMModelRepo), time.Now)
+}
+
 // newRunService is the one place the run loop is assembled, so the API's pre-run checks and the worker's executor use
 // the same model resolution and ragx caller.
-func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentservice.AgentService, resolve llmservice.ResolveService, clients ClientContainer) (chatservice.RunService, error) {
+func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, clients ClientContainer) (chatservice.RunService, error) {
 	return chatservice.NewRunService(chatservice.RunDeps{
-		Store: store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, Calls: clients.CallLog,
+		Store: store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, Calls: clients.CallLog, Ledger: ledger,
 		Config: rt.cfg.Chat, ToolTimeout: rt.cfg.Ragx.ToolTimeout, DecisionTimeout: rt.cfg.LLM.DecisionTimeout, Log: rt.log,
 		Tracer: rt.tracer(), LogContent: rt.cfg.LLMLog.Content, LogContentMaxBytes: rt.cfg.LLMLog.ContentMaxBytes,
 	})
@@ -189,7 +199,7 @@ func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, cipher *vault.Ci
 	_, resolveService := newModelServices(pool, cipher, clients, repositories)
 	agentService := agentservice.NewAgentService(pool, repositories.AgentRepo, clients.Ragx, resolveService, rt.log)
 	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, rt.cfg.Chat.FinishTimeout)
-	return rt.newRunService(chatStore, agentService, resolveService, clients)
+	return rt.newRunService(chatStore, agentService, resolveService, newLedgerService(pool, repositories), clients)
 }
 
 // initServiceContainer also bootstraps the owner account, so startup fails before serving if it cannot.
@@ -206,7 +216,8 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	organizationService := orgservice.NewOrganizationService(pool, repositories.OrganizationRepo, clients.Ragx, provisionPolicy, uuid.NewString)
 	agentService := agentservice.NewAgentService(pool, repositories.AgentRepo, clients.Ragx, resolveService, rt.log)
 	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, rt.cfg.Chat.FinishTimeout)
-	runService, err := rt.newRunService(chatStore, agentService, resolveService, clients)
+	ledger := newLedgerService(pool, repositories)
+	runService, err := rt.newRunService(chatStore, agentService, resolveService, ledger, clients)
 	if err != nil {
 		return ServiceContainer{}, err
 	}
@@ -226,7 +237,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		ModelSyncService:  llmservice.NewModelSyncService(pool, providerService, repositories.LLMModelRepo, clients.ModelCatalog, rt.cfg.ProviderMaxRemoteModels),
 		RoleService:       llmservice.NewRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
 		ResolveService:    resolveService,
-		ModelProbeService: llmservice.NewModelProbeService(resolveService, clients.ProbeRegistry, clients.CallLog, rt.cfg.LLM.ProbeTimeout),
+		ModelProbeService: llmservice.NewModelProbeService(resolveService, clients.ProbeRegistry, clients.CallLog, ledger, rt.cfg.LLM.ProbeTimeout, rt.log),
 		OrgRoleService:    llmservice.NewOrgRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
 
 		OrganizationService: organizationService,

@@ -50,6 +50,8 @@ func (r *run) modelTitle(question string) string {
 	if fast == nil || strings.TrimSpace(question) == "" || !r.mayHousekeep() {
 		return ""
 	}
+	step := r.beginStep()
+	callKey := r.nextCallKey()
 	started := r.svc.deps.Now()
 	opts := append(fast.Options(r.svc.deps.Config.TitleMaxOutputTokens),
 		ai.WithMessages(ai.NewUserTextMessage(titlePrompt+question)))
@@ -62,8 +64,7 @@ func (r *run) modelTitle(question string) string {
 	if r.ctx.Err() != nil {
 		err = context.Canceled
 	}
-	r.logLLM(llmmodel.RoleChatFast, r.fastResolved, usage, llmTiming{started: started, attempts: attempts.Count()}, finishReason(resp), err)
-	r.addUsage(usage)
+	r.addUsage(r.logLLM(step, callKey, llmmodel.RoleChatFast, r.fastResolved, usage, llmTiming{started: started, attempts: attempts.Count()}, finishReason(resp), err))
 	title := ""
 	if err == nil {
 		title = clipTitle(resp.Text(), r.svc.deps.Config.TitleMaxRunes)
@@ -75,7 +76,7 @@ func (r *run) modelTitle(question string) string {
 	case title == "":
 		outcome = outcomeSkipped
 	}
-	r.recordStep(stepKindTitle, "", outcome, err, usage, started)
+	r.recordStep(step, stepKindTitle, "", outcome, err, usage, started)
 	return title
 }
 

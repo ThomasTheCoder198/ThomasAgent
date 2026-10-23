@@ -58,7 +58,8 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
   Decisions API): typed `Choice`/`Noul` questions, and its confidence is calibrated. `chatDecider` is used for any other
   model, including the `chat.fast` fallback of an unassigned `decision` role even when that model also advertises `decision`: it never routes (`Route` answers `kb`,
   uncalibrated, with no model call), and it checks citations with a structured yes/no (supported = probability 1). The
-  citation check (2b-8) runs on both.
+  citation check (2b-8) runs on both. Both return the call's `genkitx.Usage` next to the answer (R6, also when the call
+  failed after the provider answered); `routeFast` and `askCitations` pass it to `logLLM`, `addUsage` and the step row.
 - **Pre-router (O3)** (`router.go`). Before the loop, `routeFast` asks the System One decider for a route (one
   `router` run step, one `llm.call` with role `decision`, bounded by `CORE_LLM_DECISION_TIMEOUT`). A calibrated
   `smalltalk` or `out_of_scope` verdict with confidence ≥ `CORE_CHAT_ROUTER_THRESHOLD` answers on `chat.fast` with no
@@ -91,6 +92,25 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
 - **Titles (R13)** (`title.go`). Only when the conversation has no title and the run completed (also a later turn after a
   failed first one). `chat.fast` (the Agent's pin first) names it from the last user message, at most
   `CORE_CHAT_TITLE_MAX_RUNES`; without `chat.fast`, or on a failure, the title is the start of the question. `SetTitleIfUntitled` only writes while the title is still empty, so a rename made during the first run wins.
+- **Cost ledger (M4.1-2: R2-R6, R13, D6).** `RunDeps.Ledger` (nil-safe: nil records nothing and the run counts the
+  provider's own cost) gets one `LedgerCall` per LLM call from `logLLM`: model, router, citation check, compaction page,
+  rewrite and title, failed calls included. The key is `run:{runId}:c{n}` from `nextCallKey`, reserved under `mu` as the
+  provider call starts (one run-wide counter, so parallel rewrites and compaction pages each get their own), `Step` is
+  the number `beginStep` reserved for the logical step, and `KeyOwnerTenantID` is `ResolvedModel.ProviderTenantID` of
+  the model that was called. Tests pin the start-time reservation at every call site (an in-flight probe through
+  `genkitxtest` `OnRequest`) and for parallel rewrites that finish out of order. A call with no
+  owner is a bug: `Record` returns `errors.ErrLedgerKeyOwnerMissing`, the run logs it once and goes on. The write runs under
+  `context.WithoutCancel(r.ctx)` and `CORE_CHAT_FINISH_TIMEOUT` and is not lease-fenced (R5): a Stop or a lost lease keeps
+  the row of a call already made. `logLLM` returns the usage the run adds to its totals (`billedUsage`): tokens always,
+  cost from the priced entry `Record` returns (R3); a call on an org's key (`recorded=false`, D6) adds none; a failed write
+  (`chat run ledger write failed`, a warning) keeps the provider's figure so the spend still counts toward the run cap.
+  `save` stores the total in `runs.cost_usd` (NULL when nothing was priced). `Record` answers `recorded=true` even for a
+  repeated `call_key`, so the run adds the returned entry's cost once per call and never retries a write.
+- **Step numbers (R13).** `beginStep` reserves the number when a logical step begins and the step's `llm.call`, ledger row
+  and `run_steps` row all carry it, so cost joins steps by `(run_id, step)` even with parallel tools. Model, router,
+  citation check, compaction page, title and rewrite reserve before their call; each tool step reserves at the start of
+  `fetchTool` and carries that number through `presentTool` (including validation failures), and a call over
+  `CORE_CHAT_MAX_TOOL_CALLS_PER_STEP` has no step. `recordStep` no longer counts; it takes the reserved number.
 - **A lost lease stops the run.** A fenced `RecordStep` or `FinishRun` that returns `ErrRunLeaseLost`, or a handler
   heartbeat that cancelled the context with that cause, makes `Execute` return it and write nothing more.
 - **Request id.** The ctx carries the run's request id: `llm.call` and `tool.call` logs and the ragx `X-Request-Id`

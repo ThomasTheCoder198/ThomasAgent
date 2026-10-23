@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
@@ -227,6 +228,21 @@ func TestLedger_OrgKeyCallIsNotRecorded(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, recorded)
 	require.Len(t, f.repo.inserted, 1)
+}
+
+// A caller that forgets the owner would bypass the budget unnoticed, so the ledger refuses the call loudly (4.1-2 ruling).
+func TestLedger_EmptyKeyOwnerIsAnErrorNotASkip(t *testing.T) {
+	f := newLedgerFixture(&fakePrices{in: 2, out: 8, ok: true})
+	call := baseCall()
+	call.KeyOwnerTenantID = ""
+
+	entry, recorded, err := f.ledger.Record(platformCtx(), call)
+
+	require.ErrorIs(t, err, errors.ErrLedgerKeyOwnerMissing)
+	require.False(t, recorded)
+	require.Equal(t, model.Entry{}, entry)
+	require.Empty(t, f.repo.inserted)
+	require.Zero(t, f.prices.calls)
 }
 
 func TestLedger_TenantAndRequestIDFromContext(t *testing.T) {

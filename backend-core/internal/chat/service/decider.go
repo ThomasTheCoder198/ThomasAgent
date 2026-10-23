@@ -31,10 +31,11 @@ const (
 )
 
 // Decider answers the two small questions the run asks a decision model: which route a message needs (the pre-router,
-// O3) and whether cited evidence supports a claim (the citation check, O4).
+// O3) and whether cited evidence supports a claim (the citation check, O4). Each call also reports what it spent
+// (R6), even when it failed after the provider answered.
 type Decider interface {
-	Route(ctx context.Context, in RouteInput) (RouteDecision, error)
-	CheckCitations(ctx context.Context, pairs []CitationPair) ([]float64, error)
+	Route(ctx context.Context, in RouteInput) (RouteDecision, genkitx.Usage, error)
+	CheckCitations(ctx context.Context, pairs []CitationPair) ([]float64, genkitx.Usage, error)
 }
 
 type RouteInput struct {
@@ -86,16 +87,17 @@ type systemoneDecider struct {
 	model genkitx.DecisionModel
 }
 
-func (d systemoneDecider) Route(ctx context.Context, in RouteInput) (RouteDecision, error) {
+func (d systemoneDecider) Route(ctx context.Context, in RouteInput) (RouteDecision, genkitx.Usage, error) {
 	state := ai.NewUserMessage(ai.NewDataPart(routeState{Question: in.Question, AgentInstructions: in.AgentInstructions, KnowledgeBase: in.KBName}))
-	out, _, err := genkit.GenerateData[routeAnswer](ctx, d.model.G, ai.WithModelName(d.model.Name), ai.WithMessages(state))
+	out, resp, err := genkit.GenerateData[routeAnswer](ctx, d.model.G, ai.WithModelName(d.model.Name), ai.WithMessages(state))
+	usage := genkitx.UsageOf(resp)
 	if err != nil {
-		return RouteDecision{}, genkitx.ToAppError(err)
+		return RouteDecision{}, usage, genkitx.ToAppError(err)
 	}
-	return RouteDecision{Route: string(out.Route.Choice), Confidence: out.Route.Confidence, Calibrated: true}, nil
+	return RouteDecision{Route: string(out.Route.Choice), Confidence: out.Route.Confidence, Calibrated: true}, usage, nil
 }
 
-func (d systemoneDecider) CheckCitations(ctx context.Context, pairs []CitationPair) ([]float64, error) {
+func (d systemoneDecider) CheckCitations(ctx context.Context, pairs []CitationPair) ([]float64, genkitx.Usage, error) {
 	questions := make(map[string]systemonex.Question, len(pairs))
 	states := make([]pairState, len(pairs))
 	for i, pair := range pairs {
@@ -103,16 +105,17 @@ func (d systemoneDecider) CheckCitations(ctx context.Context, pairs []CitationPa
 		states[i] = pairState{Claim: pair.Claim, Evidence: pair.Evidence}
 	}
 	state := ai.NewUserMessage(ai.NewDataPart(map[string]any{pairsStateKey: states}))
-	answers, _, err := genkit.GenerateData[map[string]systemonex.Answer](ctx, d.model.G, ai.WithModelName(d.model.Name),
+	answers, resp, err := genkit.GenerateData[map[string]systemonex.Answer](ctx, d.model.G, ai.WithModelName(d.model.Name),
 		ai.WithOutputSchema(systemonex.Schema(questions)), ai.WithMessages(state))
+	usage := genkitx.UsageOf(resp)
 	if err != nil {
-		return nil, genkitx.ToAppError(err)
+		return nil, usage, genkitx.ToAppError(err)
 	}
 	probabilities := make([]float64, len(pairs))
 	for i := range pairs {
 		probabilities[i] = (*answers)[pairQuestionPrefix+strconv.Itoa(i)].Probability
 	}
-	return probabilities, nil
+	return probabilities, usage, nil
 }
 
 // chatDecider is the fallback (spec §3.3): never routes, and checks citations with a structured yes/no.
@@ -127,19 +130,20 @@ type chatVerdicts struct {
 	} `json:"verdicts"`
 }
 
-func (chatDecider) Route(context.Context, RouteInput) (RouteDecision, error) {
-	return RouteDecision{Route: RouteKB}, nil // uncalibrated: the full path, without a model call
+func (chatDecider) Route(context.Context, RouteInput) (RouteDecision, genkitx.Usage, error) {
+	return RouteDecision{Route: RouteKB}, genkitx.Usage{}, nil // uncalibrated: the full path, without a model call
 }
 
-func (d chatDecider) CheckCitations(ctx context.Context, pairs []CitationPair) ([]float64, error) {
+func (d chatDecider) CheckCitations(ctx context.Context, pairs []CitationPair) ([]float64, genkitx.Usage, error) {
 	prompt := chatCheckPrompt
 	for i, pair := range pairs {
 		prompt += fmt.Sprintf(chatCheckPairFormat, i, pair.Claim, pair.Evidence)
 	}
 	opts := append(d.model.Options(chatCheckMaxTokens), ai.WithMessages(ai.NewUserTextMessage(prompt)))
-	out, _, err := genkit.GenerateData[chatVerdicts](ctx, d.model.G, opts...)
+	out, resp, err := genkit.GenerateData[chatVerdicts](ctx, d.model.G, opts...)
+	usage := genkitx.UsageOf(resp)
 	if err != nil {
-		return nil, genkitx.ToAppError(err)
+		return nil, usage, genkitx.ToAppError(err)
 	}
 	probabilities := slices.Repeat([]float64{supportedProbability}, len(pairs)) // a missing verdict never flags
 	if out != nil {
@@ -149,7 +153,7 @@ func (d chatDecider) CheckCitations(ctx context.Context, pairs []CitationPair) (
 			}
 		}
 	}
-	return probabilities, nil
+	return probabilities, usage, nil
 }
 
 // pickDecider is R16: System One for an assigned OpenRouter decision model. A chat.fast fallback remains

@@ -58,26 +58,28 @@ func (r *run) checkCitations() {
 // askCitations makes the one decision call and records it as a citation_check step.
 func (r *run) askCitations(decider Decider, pairs []CitationPair) ([]float64, error) {
 	r.status(model.StatusCheckingCitations)
+	step := r.beginStep()
+	callKey := r.nextCallKey()
 	started := r.svc.deps.Now()
 	checkCtx, cancel := context.WithTimeout(r.ctx, r.svc.deps.DecisionTimeout)
 	defer cancel()
 	callCtx, attempts := genkitx.WithAttempts(checkCtx)
-	probabilities, err := decider.CheckCitations(callCtx, pairs)
+	probabilities, usage, err := decider.CheckCitations(callCtx, pairs)
 	if err == nil && len(probabilities) != len(pairs) {
 		err = errors.ErrProviderUnavailable
 	}
 	if r.ctx.Err() != nil { // a Stop or lost lease meanwhile; an expired DecisionTimeout is a failed check
 		err = context.Canceled
 	}
-	r.logLLM(llmmodel.RoleDecision, r.decisionResolved, genkitx.Usage{}, llmTiming{started: started, attempts: attempts.Count()}, "", err)
+	r.addUsage(r.logLLM(step, callKey, llmmodel.RoleDecision, r.decisionResolved, usage, llmTiming{started: started, attempts: attempts.Count()}, "", err))
 	if err != nil {
-		r.recordStep(stepKindCitationCheck, "", outcomeError, err, genkitx.Usage{}, started)
+		r.recordStep(step, stepKindCitationCheck, "", outcomeError, err, usage, started)
 		if r.ctx.Err() == nil {
 			r.svc.deps.Log.WarnContext(r.ctx, logCitationCheckFailed, logging.FieldRunID, r.in.Run.ID, logging.FieldErrorCode, codeOf(err))
 		}
 		return nil, err
 	}
-	r.recordStep(stepKindCitationCheck, "", outcomeSuccess, nil, genkitx.Usage{}, started)
+	r.recordStep(step, stepKindCitationCheck, "", outcomeSuccess, nil, usage, started)
 	return probabilities, nil
 }
 

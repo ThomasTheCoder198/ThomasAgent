@@ -10,7 +10,8 @@ Business rules and transactions: provider CRUD and key rotation, manual models, 
 - `RoleService` (`role_service.go`)
 - `OrgRoleService` (`org_role_service.go`): list, assign and clear the org's chat-role overrides; audited as `model_role.assign_org` / `model_role.clear_org`
 - `ResolveService` (`resolve_service.go`): role (org → platform → decision→chat.fast) or Agent-pinned model → model with its decrypted key and `KeyVersion`, for the M2 agent runtime; no HTTP route. `RoleService.ClearRole` clears a platform role (idempotent, audited)
-- `ModelProbeService` (`model_probe_service.go`): bounded chat or decision call for the Settings Test button, logged as one `llm.call`.
+- `ModelProbeService` (`model_probe_service.go`): bounded chat or decision call for the Settings Test button, logged as one `llm.call` and put on the cost ledger (role `probe`, key `probe:{uuid}`, no run, tenant `default`, `KeyOwnerTenantID` from the resolved model). The ledger write uses the request's context without its cancellation, so a probe that timed out is still recorded; a failed write is logged once (`model probe ledger write failed`) and never fails the Test. `NewModelProbeService(resolver, models, calls, ledger, timeout, log)`; a nil ledger records nothing.
+- `ResolveService` also sets `ResolvedModel.ProviderTenantID` (the platform tenant until BYOK), which every ledgered call passes as its key owner (D6).
 - Audit action names (`audit_events.go`)
 
 ## Dependencies

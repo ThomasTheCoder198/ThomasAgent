@@ -19,7 +19,7 @@ import (
 
 const (
 	runColumns = `id, conversation_id, assistant_message_id, status, route, model_ref, error_code, input_tokens,
-		output_tokens, deadline_at, started_at, finished_at, request_id, requested_model_id, locale`
+		output_tokens, deadline_at, started_at, finished_at, request_id, requested_model_id, locale, cost_usd::float8`
 	// constraintOneActiveRun is the partial unique index of migration 20261017000001.
 	constraintOneActiveRun = "uq_runs_one_active"
 )
@@ -117,7 +117,7 @@ func (runRepo) GetRun(ctx context.Context, db postgres.DBTX, id uuid.UUID) (mode
 func scanRun(row pgx.Row, run *model.Run) error {
 	return row.Scan(&run.ID, &run.ConversationID, &run.AssistantMessageID, &run.Status, &run.Route, &run.ModelRef, &run.ErrorCode,
 		&run.InputTokens, &run.OutputTokens, &run.DeadlineAt, &run.StartedAt, &run.FinishedAt, &run.RequestID,
-		&run.RequestedModelID, &run.Locale)
+		&run.RequestedModelID, &run.Locale, &run.CostUSD)
 }
 
 // FinishRun writes the terminal state once; a run that is no longer running is RUN_NOT_ACTIVE.
@@ -203,7 +203,7 @@ func (runRepo) ClaimRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID, 
 		RETURNING `+runColumns+`, EXTRACT(EPOCH FROM now() - started_at)::float8`,
 		runID, tenantID, userID, lease.Owner, lease.Token, d.Seconds()).Scan(
 		&run.ID, &run.ConversationID, &run.AssistantMessageID, &run.Status, &run.Route, &run.ModelRef, &run.ErrorCode,
-		&run.InputTokens, &run.OutputTokens, &run.DeadlineAt, &run.StartedAt, &run.FinishedAt, &run.RequestID, &run.RequestedModelID, &run.Locale, &queuedSeconds)
+		&run.InputTokens, &run.OutputTokens, &run.DeadlineAt, &run.StartedAt, &run.FinishedAt, &run.RequestID, &run.RequestedModelID, &run.Locale, &run.CostUSD, &queuedSeconds)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return model.Run{}, false, nil
 	}
@@ -270,9 +270,9 @@ func (runRepo) FinishFencedRun(ctx context.Context, db postgres.DBTX, lease mode
 		return false, err
 	}
 	tag, err := db.Exec(ctx, `UPDATE runs SET status = $4, route = $5, model_ref = $6, error_code = $7, input_tokens = $8,
-		output_tokens = $9, finished_at = now(), lease_token = NULL, lease_until = NULL
+		output_tokens = $9, cost_usd = $10, finished_at = now(), lease_token = NULL, lease_until = NULL
 		WHERE id = $1 AND tenant_id = $2 AND lease_token = $3 AND status = 'running' AND lease_until > now()`,
-		lease.RunID, tenantID, lease.Token, run.Status, run.Route, run.ModelRef, run.ErrorCode, run.InputTokens, run.OutputTokens)
+		lease.RunID, tenantID, lease.Token, run.Status, run.Route, run.ModelRef, run.ErrorCode, run.InputTokens, run.OutputTokens, run.CostUSD)
 	if err != nil {
 		return false, fmt.Errorf("finish fenced run: %w", err)
 	}

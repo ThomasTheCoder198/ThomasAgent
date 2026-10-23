@@ -86,9 +86,10 @@ func (s *ResolveServiceImpl) load(ctx context.Context, modelID uuid.UUID, role m
 	if role != "" && !llmModel.FitsRole(role) {
 		return model.ResolvedModel{}, capabilityMismatch(role)
 	}
+	// The provider was read under the platform scope above, so its row belongs to the platform tenant.
 	return model.ResolvedModel{Role: role, ProviderID: access.ID, ProviderKind: access.Kind, BaseURL: access.BaseURL,
 		APIKey: access.APIKey, KeyVersion: access.KeyVersion, ModelRef: llmModel.ModelRef, Capabilities: llmModel.Capabilities,
-		ContextWindow: llmModel.ContextWindow, EmbeddingDims: llmModel.EmbeddingDims}, nil
+		ContextWindow: llmModel.ContextWindow, EmbeddingDims: llmModel.EmbeddingDims, ProviderTenantID: tenant.PlatformID}, nil
 }
 
 // findAssignment reads org then platform for role, and for an unassigned decision role does the same for chat.fast.

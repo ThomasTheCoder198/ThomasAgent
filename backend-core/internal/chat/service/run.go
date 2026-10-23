@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	stderrors "errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,6 +37,10 @@ const (
 	logRunCloseError = "chat run close after save failure failed"
 	logStepError     = "chat run step record failed"
 	logStopCheck     = "chat run stop check failed"
+	// logLedgerFailed is a warning: a ledger failure never fails the run or the probe (R4).
+	logLedgerFailed = "chat run ledger write failed"
+	// callKeyFormat is the ledger's idempotency key of a run's nth LLM call (R4).
+	callKeyFormat = "run:%s:c%d"
 	// logSteerDrainFailed is a warning only: steer is best effort and never fails a run.
 	logSteerDrainFailed = "chat steer drain failed"
 	logSteerApplied     = "chat steer applied"
@@ -74,7 +79,9 @@ type run struct {
 	kbDropped bool
 	ids       int
 	step      int
-	usage     model.RunUsage
+	// calls counts the run's LLM calls for their ledger keys, so parallel rewrites and compaction pages each get one.
+	calls int
+	usage model.RunUsage
 	// answerText is every text delta the run streamed, for the citation check and the run's span (2b-9).
 	answerText strings.Builder
 	ttft       time.Duration
@@ -333,7 +340,7 @@ func (r *run) save(status convmodel.RunStatus, failure error) error {
 	row := r.in.Run // Route is set on it by the router, under mu
 	row.Status = status
 	row.ModelRef = r.resolved.ModelRef
-	row.InputTokens, row.OutputTokens = r.usage.InputTokens, r.usage.OutputTokens
+	row.InputTokens, row.OutputTokens, row.CostUSD = r.usage.InputTokens, r.usage.OutputTokens, r.usage.CostUSD
 	var assistant convmodel.Message
 	if status == convmodel.RunStatusCompleted || !r.builder.Empty() {
 		parts, err := r.builder.Parts()
@@ -385,17 +392,31 @@ func (r *run) writeContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(r.parent), r.svc.deps.Config.FinishTimeout)
 }
 
-// recordStep stores one run_steps row. A lost lease stops the run; any other storage failure is logged and never
-// fails it.
-func (r *run) recordStep(kind convmodel.StepKind, name string, outcome convmodel.StepOutcome, err error, usage genkitx.Usage, started time.Time) {
+// beginStep reserves the number of a logical step (R13). Its LLM call and its run_steps row both carry it, so the
+// ledger and the Inspector join on (run_id, step) even when tools and rewrites run in parallel.
+func (r *run) beginStep() int {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	r.step++
+	return r.step
+}
+
+// nextCallKey is the ledger key of the run's next LLM call (R4).
+func (r *run) nextCallKey() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.calls++
+	return fmt.Sprintf(callKeyFormat, r.in.Run.ID, r.calls)
+}
+
+// recordStep stores one run_steps row under the number beginStep reserved. A lost lease stops the run; any other
+// storage failure is logged and never fails it.
+func (r *run) recordStep(number int, kind convmodel.StepKind, name string, outcome convmodel.StepOutcome, err error, usage genkitx.Usage, started time.Time) {
 	step := convmodel.RunStep{
-		RunID: r.in.Run.ID, Step: r.step, Kind: kind, Name: name, Outcome: outcome, ErrorCode: stepErrorCode(err),
+		RunID: r.in.Run.ID, Step: number, Kind: kind, Name: name, Outcome: outcome, ErrorCode: stepErrorCode(err),
 		InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens,
 		DurationMS: r.svc.deps.Now().Sub(started).Milliseconds(), StartedAt: started,
 	}
-	r.mu.Unlock()
 	ctx, cancel := r.writeContext()
 	defer cancel()
 	if storeErr := r.svc.deps.Store.RecordStep(ctx, r.in.Lease, step); storeErr != nil {
@@ -416,6 +437,8 @@ func stepErrorCode(err error) string {
 	}
 }
 
+// addUsage adds one call's usage to the run totals. The caller passes what logLLM returned, so the cost is the
+// ledger's priced one (R3) and run, ledger and data-usage always agree.
 func (r *run) addUsage(u genkitx.Usage) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

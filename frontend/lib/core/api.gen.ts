@@ -663,6 +663,8 @@ export interface components {
             errorCode: string;
             /** @description The X-Request-Id of the chat request that started the run; empty for runs created before it was stored */
             requestId: string;
+            /** @description What the run's LLM calls cost, from the priced ledger entries; null while the run is open or when nothing was priced (never 0 for unknown). Core always sends the key; it is not required so earlier clients keep compiling. */
+            costUsd?: number | null;
         };
         /** @description Only the newest message goes up; core rebuilds the history itself. */
         ChatRequest: {

@@ -4,7 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	stderrors "errors"
+	"fmt"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,11 +18,16 @@ import (
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/calllog"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx/genkitxtest"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
+	usagemodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/model"
+	usageservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/service"
 )
 
 func searchCall(id, query string) genkitxtest.ToolCall {
@@ -656,4 +666,457 @@ func TestLoop_LLMCallCarriesTimeToFirstTokenAndAttempts(t *testing.T) {
 	require.Len(t, h.llm.calls, 1)
 	require.Positive(t, h.llm.calls[0].TTFT, "a streamed answer has a time to first token")
 	require.Equal(t, 1, h.llm.calls[0].Attempt)
+}
+
+// ledgerKeyOf is the run-wide call counter's key for call n (index R4).
+func ledgerKeyOf(h *harness, n int) string { return fmt.Sprintf("run:%s:c%d", h.run.ID, n) }
+
+// R2, R4, R13: every llm.call is one ledger call with its own key, its role and the step it belongs to.
+func TestRun_EveryLLMCallIsLedgered(t *testing.T) {
+	decisions := genkitxtest.NewDecisionsServer(t, routeAnswer("kb", 0.99), noul(0.9))
+	h := newHarness(t, withRouter(decisions), withFakeLedger(t, nil), func(h *harness) { h.deps.Config.CitationCheckEnabled = true })
+	h.server.Push(
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{searchCall("call_1", "hoàn tiền")}},
+		genkitxtest.Turn{Text: "hoàn tiền trong bảy ngày"}, // the rewrite
+		genkitxtest.Turn{Text: "Được hoàn tiền trong 7 ngày [1]."},
+		genkitxtest.Turn{Text: "Hoàn tiền"}, // the title
+	)
+	h.tools.answer = func(n int, _ ragx.ToolName, _ map[string]any) (json.RawMessage, error) {
+		if n == 1 {
+			return searchData(true), nil
+		}
+		return searchData(false, chunkSpec{"c-1", 1, "Hoàn tiền trong 7 ngày."}), nil
+	}
+
+	h.runAll(t, "Chính sách hoàn tiền?")
+
+	calls := h.ledger.seen()
+	require.Len(t, calls, len(h.llm.calls), "one ledger call per llm.call")
+	wantRoles := []string{"decision", "chat.default", "chat.fast", "chat.default", "decision", "chat.fast"}
+	wantKinds := []string{"router", "model", "rewrite", "model", "citation_check", "title"}
+	require.Len(t, calls, len(wantRoles))
+	kindOfStep := h.stepKindsByNumber()
+	for i, call := range calls {
+		require.Equal(t, ledgerKeyOf(h, i+1), call.CallKey, "keys are run:{id}:c1…cN")
+		require.Equal(t, wantRoles[i], call.Role)
+		require.Equal(t, h.llm.calls[i].Role, call.Role, "the ledger role is the llm.call role")
+		require.Equal(t, wantKinds[i], kindOfStep[call.Step], "call %d is on the run_steps step it belongs to", i+1)
+		require.Equal(t, h.run.ID, *call.RunID)
+		require.Equal(t, testConversationID, *call.ConversationID)
+		require.NotNil(t, call.ProviderID)
+		require.Equal(t, tenant.PlatformID, call.KeyOwnerTenantID)
+		require.GreaterOrEqual(t, call.Attempts, 1)
+	}
+	require.Equal(t, "typesafe/jev-1.14", calls[0].ModelRef)
+	require.Equal(t, string(llmmodel.KindOpenRouter), calls[0].Provider)
+}
+
+// Review Focus 6: two kb_search calls in one batch, each rewritten, leave their own chat.fast row on their own step.
+func TestRun_ParallelRewritesLedgerSeparately(t *testing.T) {
+	h := newHarness(t, withFast, withFakeLedger(t, nil))
+	seedConversation(h, existingTitle, 0, 0) // titled: no title call
+	h.server.Push(
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{searchCall("call_1", "a"), searchCall("call_2", "b")}},
+		genkitxtest.Turn{Text: "truy vấn khác một"},
+		genkitxtest.Turn{Text: "truy vấn khác hai"},
+		genkitxtest.Turn{Text: "A và B [1]."},
+	)
+	// Both tools must be inside their ragx call, so both reserved their step, before either result can trigger a rewrite.
+	var bothTools sync.WaitGroup
+	bothTools.Add(2)
+	h.tools.answer = func(_ int, _ ragx.ToolName, input map[string]any) (json.RawMessage, error) {
+		if input["query"] == "a" || input["query"] == "b" {
+			bothTools.Done()
+			bothTools.Wait()
+			return searchData(true), nil
+		}
+		return searchData(false, chunkSpec{"c-1", 1, "A"}), nil
+	}
+
+	h.runAll(t, "a và b?")
+
+	rewrites := h.ledger.callsOfRole(llmmodel.RoleChatFast)
+	require.Len(t, rewrites, 2)
+	require.NotEqual(t, rewrites[0].CallKey, rewrites[1].CallKey)
+	require.NotEqual(t, rewrites[0].Step, rewrites[1].Step, "parallel calls never share a step")
+	steps := []int{rewrites[0].Step, rewrites[1].Step}
+	slices.Sort(steps)
+	require.Equal(t, h.stepsOfKind("rewrite"), steps, "each row's step is its own rewrite step")
+	toolSteps := h.stepsOfKind("tool")
+	require.Len(t, toolSteps, 2)
+	require.Less(t, toolSteps[1], steps[0], "R13: a tool's step is reserved when its fetch begins, before the rewrite it triggers")
+	require.Len(t, h.ledger.seen(), len(h.llm.calls))
+	keys := map[string]bool{}
+	for _, call := range h.ledger.seen() {
+		require.False(t, keys[call.CallKey], "call keys are distinct")
+		keys[call.CallKey] = true
+	}
+}
+
+// gateTimeout only turns a broken gate into a failure instead of a hang; every ordering below is a channel, never a
+// sleep.
+const gateTimeout = 10 * time.Second
+
+// awaitGate waits for a gate to open, or for the client to give up, or for the guard to expire.
+func awaitGate(ctx context.Context, gate <-chan struct{}) bool {
+	select {
+	case <-gate:
+		return true
+	case <-ctx.Done():
+		return false
+	case <-time.After(gateTimeout):
+		return false
+	}
+}
+
+// callNumber is n of a run:{id}:c{n} key.
+func callNumber(t *testing.T, key string) int {
+	t.Helper()
+	n, err := strconv.Atoi(key[strings.LastIndex(key, ":c")+len(":c"):])
+	require.NoError(t, err, "key %q ends in c{n}", key)
+	return n
+}
+
+// isRewriteOf reports whether req is the chat.fast rewrite call for query: the only non-streamed call whose prompt
+// carries the query.
+func isRewriteOf(req genkitxtest.Request, query string) bool {
+	if streamed, _ := req.Body["stream"].(bool); streamed {
+		return false
+	}
+	prompt, _ := json.Marshal(req.Body["messages"])
+	return strings.Contains(string(prompt), query)
+}
+
+// R4 + R13: rewrite alpha starts before rewrite beta but finishes after it. Each keeps the key and the run_steps
+// number it took when it started. Reserving the key when the call returns would give beta the lower key.
+func TestRun_ParallelRewritesKeepStartOrderKeysWhenTheyFinishOutOfOrder(t *testing.T) {
+	const alpha, beta = "alpha", "beta"
+	h := newHarness(t, withFast, withFakeLedger(t, nil))
+	seedConversation(h, existingTitle, 0, 0) // titled: no title call
+	h.server.Push(
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{searchCall("call_a", alpha), searchCall("call_b", beta)}},
+		genkitxtest.Turn{Text: "truy vấn khác một"},
+		genkitxtest.Turn{Text: "truy vấn khác hai"},
+		genkitxtest.Turn{Text: "A và B [1]."},
+	)
+	var (
+		bothTools        sync.WaitGroup // both tool steps are reserved before any rewrite starts
+		alphaRewriteSent = make(chan struct{})
+		betaRecorded     = make(chan struct{})
+		alphaGateResult  = make(chan bool, 1)
+		alphaOnce        sync.Once
+		betaOnce         sync.Once
+	)
+	bothTools.Add(2)
+	h.tools.answer = func(_ int, _ ragx.ToolName, input map[string]any) (json.RawMessage, error) {
+		switch input["query"] {
+		case alpha:
+			bothTools.Done()
+			bothTools.Wait()
+			return searchData(true), nil
+		case beta:
+			bothTools.Done()
+			bothTools.Wait()
+			if !awaitGate(context.Background(), alphaRewriteSent) { // beta's rewrite starts after alpha's is in flight
+				return nil, stderrors.New("alpha's rewrite request never reached the provider")
+			}
+			return searchData(true), nil
+		}
+		return searchData(false, chunkSpec{"c-1", 1, "A"}), nil
+	}
+	h.ledger.onRecord = func(call usageservice.LedgerCall) {
+		if call.Role == string(llmmodel.RoleChatFast) {
+			betaOnce.Do(func() { close(betaRecorded) }) // alpha is held back, so the first rewrite on the ledger is beta's
+		}
+	}
+	h.server.OnRequest(func(ctx context.Context, req genkitxtest.Request) {
+		if !isRewriteOf(req, alpha) {
+			return
+		}
+		alphaOnce.Do(func() { close(alphaRewriteSent) })
+		alphaGateResult <- awaitGate(ctx, betaRecorded) // alpha's answer waits until beta is on the ledger
+	})
+
+	h.runAll(t, "alpha và beta?")
+	require.True(t, <-alphaGateResult, "alpha's rewrite gate must open before the guard expires or the request is canceled")
+
+	rewrites := h.ledger.callsOfRole(llmmodel.RoleChatFast)
+	require.Len(t, rewrites, 2)
+	finishedFirst, finishedLast := rewrites[0], rewrites[1] // ledger order is completion order: beta, then alpha
+	require.Less(t, callNumber(t, finishedLast.CallKey), callNumber(t, finishedFirst.CallKey),
+		"the rewrite that started first (alpha) keeps the lower key although it finished last")
+	rewriteSteps := h.stepsOfKind("rewrite")
+	require.Len(t, rewriteSteps, 2)
+	require.Equal(t, rewriteSteps[0], finishedLast.Step, "alpha's ledger row is on alpha's rewrite step")
+	require.Equal(t, rewriteSteps[1], finishedFirst.Step, "beta's ledger row is on beta's rewrite step")
+	toolSteps := h.stepsOfKind("tool")
+	require.Len(t, toolSteps, 2)
+	require.Less(t, toolSteps[1], rewriteSteps[0], "R13: both tool steps were reserved before either rewrite")
+}
+
+// inflightProbe reads the run's reserved-key counter each time a provider is called.
+type inflightProbe struct {
+	run     atomic.Pointer[service.ObservedRun]
+	mu      sync.Mutex
+	started []int
+}
+
+func (p *inflightProbe) hook(_ context.Context, _ genkitxtest.Request) {
+	reserved := p.run.Load().CallsStarted()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.started = append(p.started, reserved)
+}
+
+// R4: a call reserves its key when it starts. From inside each provider call the run must already count that call;
+// a key taken after the call returns shows one short. One run walks all six call sites, in a fixed order.
+func TestRun_EveryCallSiteReservesItsKeyBeforeTheProviderCall(t *testing.T) {
+	sites := []string{"compaction", "router", "model", "rewrite", "model after the tool", "citation check", "title"}
+	decisions := genkitxtest.NewDecisionsServer(t, routeAnswer("kb", 0.99), noul(0.9))
+	h := newHarness(t, withRouter(decisions), withWindow(1000), withFakeLedger(t, nil), func(h *harness) {
+		h.deps.Config.CitationCheckEnabled = true
+	})
+	seedConversation(h, "", 6, 750) // untitled and past the compaction ratio
+	h.server.Push(
+		genkitxtest.Turn{Text: "Tóm tắt."}, // compaction
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{searchCall("call_1", "hoàn tiền")}},
+		genkitxtest.Turn{Text: "hoàn tiền trong bảy ngày"}, // rewrite
+		genkitxtest.Turn{Text: "Được hoàn tiền trong 7 ngày [1]."},
+		genkitxtest.Turn{Text: "Hoàn tiền"}, // title
+	)
+	h.tools.answer = func(n int, _ ragx.ToolName, _ map[string]any) (json.RawMessage, error) {
+		if n == 1 {
+			return searchData(true), nil
+		}
+		return searchData(false, chunkSpec{"c-1", 1, "Hoàn tiền trong 7 ngày."}), nil
+	}
+	probe := &inflightProbe{}
+	h.server.OnRequest(probe.hook)
+	decisions.OnRequest(probe.hook)
+
+	h.runObserved(t, "Chính sách hoàn tiền?", &probe.run)
+
+	probe.mu.Lock()
+	defer probe.mu.Unlock()
+	require.Len(t, probe.started, len(sites), "one provider request per call site, in order")
+	for i, site := range sites {
+		require.Equal(t, i+1, probe.started[i], "the %s call must be counted by the run before it reaches the provider", site)
+	}
+}
+
+// Review Focus 6: compaction folding two pages leaves two chat.fast rows, one per compaction step.
+func TestRun_CompactionPagesLedgerSeparately(t *testing.T) {
+	h := newHarness(t, withFast, withWindow(1000), withFakeLedger(t, nil), func(h *harness) {
+		h.deps.Config.HistoryTurns, h.deps.Config.CompactionKeepTurns = 3, 2
+	})
+	seedConversation(h, existingTitle, 6, 750)
+	h.server.Push(genkitxtest.Turn{Text: "Tóm tắt 1–3."}, genkitxtest.Turn{Text: summaryText}, genkitxtest.Turn{Text: "ok"})
+
+	h.runAll(t, "câu 7")
+
+	fast := h.ledger.callsOfRole(llmmodel.RoleChatFast)
+	require.Len(t, fast, 2)
+	require.Equal(t, []int{fast[0].Step, fast[1].Step}, h.stepsOfKind("compaction"), "one row on each compaction step, in order")
+	require.NotEqual(t, fast[0].CallKey, fast[1].CallKey)
+}
+
+// D6: a call made with an org's own key is neither ledgered nor priced into the run.
+func TestRun_OrgKeyCallsAreNotLedgeredOrCapped(t *testing.T) {
+	cost := 0.05
+	h := newHarness(t, withLedger(t, noPrices{}), withKeyOwner("org-a"))
+	h.server.Push(genkitxtest.Turn{Text: "Xin chào.", InputTokens: 10, OutputTokens: 3, Cost: &cost})
+
+	events := h.runAll(t, "chào")
+
+	require.Empty(t, h.ledgerRepo.all(), "no ledger row for a call on an org's key")
+	require.Len(t, h.store.finished, 1)
+	require.Nil(t, h.store.finished[0].CostUSD, "runs.cost_usd stays NULL: the run cap can never trip on BYOK spend")
+	usage := eventsOf[model.Usage](events)
+	require.Len(t, usage, 1)
+	require.Nil(t, usage[0].CostUSD)
+	require.Equal(t, int64(10), usage[0].InputTokens, "tokens still count")
+}
+
+// R3: a model whose provider reports no cost is priced from the models table, and the run agrees with the ledger.
+func TestRun_PriceTableCostReachesRunTotals(t *testing.T) {
+	h := newHarness(t, withLedger(t, tablePrices{inPerMTok: 2, outPerMTok: 8}), func(h *harness) {
+		models := h.deps.Models.(fakeModels)
+		models.chat.ProviderKind, models.chat.BaseURL = llmmodel.KindOpenAICompatible, h.server.URL
+		h.deps.Models = models
+	})
+	seedConversation(h, existingTitle, 0, 0)
+	h.server.Push(genkitxtest.Turn{Text: "Xin chào.", InputTokens: 1000, OutputTokens: 500})
+
+	events := h.runAll(t, "chào")
+
+	entries := h.ledgerRepo.all()
+	require.Len(t, entries, 1)
+	require.Equal(t, usagemodel.CostSourcePriceTable, entries[0].CostSource)
+	require.NotNil(t, entries[0].CostUSD)
+	require.InDelta(t, 0.006, *entries[0].CostUSD, 1e-12)
+	usage := eventsOf[model.Usage](events)
+	require.NotNil(t, usage[0].CostUSD)
+	require.Equal(t, *entries[0].CostUSD, *usage[0].CostUSD, "data-usage carries the priced cost")
+	require.NotNil(t, h.store.finished[0].CostUSD)
+	require.Equal(t, *entries[0].CostUSD, *h.store.finished[0].CostUSD, "runs.cost_usd carries the priced cost")
+}
+
+// R3: no provider cost and no price row is unknown, never $0.
+func TestRun_UnpricedCallLeavesTheRunCostUnknown(t *testing.T) {
+	h := newHarness(t, withLedger(t, noPrices{}))
+	seedConversation(h, existingTitle, 0, 0)
+	h.server.Push(genkitxtest.Turn{Text: "Xin chào.", InputTokens: 10, OutputTokens: 3})
+
+	events := h.runAll(t, "chào")
+
+	require.Len(t, h.ledgerRepo.all(), 1)
+	require.Nil(t, h.ledgerRepo.all()[0].CostUSD)
+	require.Nil(t, eventsOf[model.Usage](events)[0].CostUSD)
+	require.Nil(t, h.store.finished[0].CostUSD)
+}
+
+// R6: the decider's tokens and cost join the run's usage next to the model's.
+func TestRun_DeciderCostReachesUsage(t *testing.T) {
+	decisions := genkitxtest.NewDecisionsServer(t, routeAnswer("kb", 0.99))
+	decisions.ReportCost(0.001)
+	modelCost := 0.01
+	h := newHarness(t, withRouter(decisions), withLedger(t, noPrices{}))
+	seedConversation(h, existingTitle, 0, 0)
+	h.server.Push(genkitxtest.Turn{Text: "Trả lời.", InputTokens: 100, OutputTokens: 20, Cost: &modelCost})
+
+	events := h.runAll(t, "chính sách?")
+
+	usage := eventsOf[model.Usage](events)
+	require.Len(t, usage, 1)
+	require.NotNil(t, usage[0].CostUSD)
+	require.InDelta(t, 0.011, *usage[0].CostUSD, 1e-9)
+	require.NotNil(t, h.store.finished[0].CostUSD)
+	require.InDelta(t, 0.011, *h.store.finished[0].CostUSD, 1e-9)
+	require.Equal(t, int64(105), usage[0].InputTokens, "the router's 5 input tokens are counted")
+	require.Equal(t, int64(21), usage[0].OutputTokens)
+	require.Len(t, h.ledgerRepo.all(), 2, "router and model")
+}
+
+// R4: a ledger failure is logged once and never fails the run; the run still counts what the provider charged.
+func TestRun_LedgerFailureNeverFailsTheRun(t *testing.T) {
+	sink := &logSink{}
+	cost := 0.02
+	h := newHarness(t, withLogSink(sink), withFakeLedger(t, stderrors.New("db down")))
+	h.server.Push(genkitxtest.Turn{Text: "Xin chào.", Cost: &cost})
+	seedConversation(h, existingTitle, 0, 0)
+
+	events := h.runAll(t, "chào")
+
+	require.IsType(t, model.Finish{}, events[len(events)-1])
+	require.Equal(t, convmodel.RunStatusCompleted, h.store.finished[0].Status)
+	require.Equal(t, 1, sink.count("chat run ledger write failed"))
+	require.NotNil(t, h.store.finished[0].CostUSD)
+	require.InDelta(t, cost, *h.store.finished[0].CostUSD, 1e-12, "an unrecorded call still counts at the provider's cost")
+}
+
+// cancelOnLLM ends the run's context from inside the llm.call log, the moment between a finished call and its ledger write.
+type cancelOnLLM struct {
+	service.CallLogger
+	cancel context.CancelFunc
+}
+
+func (c cancelOnLLM) LLM(ctx context.Context, call calllog.LLMCall) {
+	c.CallLogger.LLM(ctx, call)
+	c.cancel()
+}
+
+// R5: a Stop, a deadline or a lost lease ends the run context, but the money of a call already made is still written.
+func TestRun_LedgerWriteSurvivesACancelledRunContext(t *testing.T) {
+	h := newHarness(t, withFakeLedger(t, nil))
+	ctx, cancel := context.WithCancel(tenant.WithID(context.Background(), testOrgID))
+	h.deps.Calls = cancelOnLLM{CallLogger: h.llm, cancel: cancel}
+	h.server.Push(genkitxtest.Turn{Text: "Xin chào.", InputTokens: 10, OutputTokens: 3})
+
+	_, err := h.execute(t, ctx, "chào")
+
+	require.NoError(t, err)
+	require.Len(t, h.ledger.seen(), 1, "the call is on the ledger although the run context ended")
+	require.NoError(t, h.ledger.ctxErrs[0], "the write runs without the run's cancellation")
+}
+
+// R2: failed calls cost too.
+func TestRun_FailedCallIsLedgered(t *testing.T) {
+	h := newHarness(t, withLedger(t, noPrices{}))
+	h.server.Push(genkitxtest.Turn{Status: 503})
+
+	_, err := h.execute(t, tenant.WithID(context.Background(), testOrgID), "chào")
+
+	require.NoError(t, err, "a provider failure is a failed run, not an executor error")
+	entries := h.ledgerRepo.all()
+	require.Len(t, entries, 1)
+	require.Equal(t, usagemodel.OutcomeError, entries[0].Outcome)
+	require.Equal(t, string(errors.CodeProviderUnavailable), entries[0].ErrorCode)
+}
+
+// 4.1-2 ruling: every call path names the owner of the key it used. Each model carries a distinct owner, and the
+// ledger fixture fails the test for a call with none, so a path that drops or hard-codes it is caught.
+func TestRun_EveryLedgerCallCarriesTheKeyOwner(t *testing.T) {
+	const owner = "owner-x"
+	paths := map[string]struct {
+		configure func(t *testing.T) []func(*harness)
+		push      func(h *harness)
+		roles     []string
+	}{
+		"System One decider": {
+			configure: func(t *testing.T) []func(*harness) {
+				decisions := genkitxtest.NewDecisionsServer(t, routeAnswer("kb", 0.99), noul(0.9))
+				return []func(*harness){withRouter(decisions)}
+			},
+			push: func(h *harness) {
+				h.server.Push(
+					genkitxtest.Turn{Text: "Tóm tắt."}, // compaction
+					genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{searchCall("call_1", "hoàn tiền")}},
+					genkitxtest.Turn{Text: "hoàn tiền trong bảy ngày"}, // rewrite
+					genkitxtest.Turn{Text: "Được hoàn tiền trong 7 ngày [1]."},
+					genkitxtest.Turn{Text: "Hoàn tiền"}, // title
+				)
+			},
+			roles: []string{"chat.fast", "decision", "chat.default", "chat.fast", "chat.default", "decision", "chat.fast"},
+		},
+		"chat.fast fallback decider": {
+			configure: func(*testing.T) []func(*harness) { return []func(*harness){withFast} },
+			push: func(h *harness) {
+				h.server.Push(
+					genkitxtest.Turn{Text: "Tóm tắt."}, // compaction
+					genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{searchCall("call_1", "hoàn tiền")}},
+					genkitxtest.Turn{Text: "hoàn tiền trong bảy ngày"}, // rewrite
+					genkitxtest.Turn{Text: "Được hoàn tiền trong 7 ngày [1]."},
+					genkitxtest.Turn{Text: `{"verdicts":[]}`}, // citation check
+					genkitxtest.Turn{Text: "Hoàn tiền"},       // title
+				)
+			},
+			roles: []string{"chat.fast", "chat.default", "chat.fast", "chat.default", "decision", "chat.fast"}, // the fallback logs as role decision
+		},
+	}
+	for name, path := range paths {
+		t.Run(name, func(t *testing.T) {
+			configure := append(path.configure(t), withWindow(1000), withFakeLedger(t, nil), func(h *harness) {
+				h.deps.Config.CitationCheckEnabled = true
+			}, withKeyOwner(owner))
+			h := newHarness(t, configure...)
+			seedConversation(h, "", 6, 750) // untitled and past the compaction ratio
+			path.push(h)
+			h.tools.answer = func(n int, _ ragx.ToolName, _ map[string]any) (json.RawMessage, error) {
+				if n == 1 {
+					return searchData(true), nil
+				}
+				return searchData(false, chunkSpec{"c-1", 1, "Hoàn tiền trong 7 ngày."}), nil
+			}
+
+			h.runAll(t, "Chính sách hoàn tiền?")
+
+			var roles []string
+			for _, call := range h.ledger.seen() {
+				require.Equal(t, owner, call.KeyOwnerTenantID, "%s call must name the owner of the key it used", call.Role)
+				roles = append(roles, call.Role)
+			}
+			require.Equal(t, path.roles, roles, "every kind of call ran")
+			require.Len(t, h.ledger.seen(), len(h.llm.calls))
+		})
+	}
 }

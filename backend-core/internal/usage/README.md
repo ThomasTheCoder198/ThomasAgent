@@ -35,7 +35,10 @@ The integration tests start Postgres with testcontainers; on the Windows host se
   `ON CONFLICT DO NOTHING` and is not an error.
 - **Platform keys only (D6).** A call whose provider belongs to an org (`KeyOwnerTenantID` other than `tenant.PlatformID`)
   is neither priced nor stored: `Record` returns `recorded=false`. Today every provider is a platform provider.
-  An empty `KeyOwnerTenantID` is also not ledgered, so a caller must always set it from the resolved provider. `LedgerCall.Outcome` is ignored: the outcome is `error` when `ErrorCode` is set, else `success`.
+  An empty `KeyOwnerTenantID` is a caller bug: `Record` returns `errors.ErrLedgerKeyOwnerMissing` (checked before the D6
+  skip) and the caller logs it once, so a forgotten owner can never bypass the budget silently. Callers set it from
+  `ResolvedModel.ProviderTenantID`. `LedgerCall.Outcome` is ignored: the outcome is `error` when `ErrorCode` is set,
+  else `success`.
 - **Tenancy (R1).** `Entry.TenantID` is the tenant in ctx (the org that ran the call). The budget is platform-wide, so
   the daily sum goes through `SumCostAcrossTenants`, which only `BudgetService` and `UsageService` may call. Every other
   read filters by `tenant.ID(ctx)`.

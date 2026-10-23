@@ -3,6 +3,7 @@
 package genkitxtest
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -33,8 +34,11 @@ type Turn struct {
 	Text                      string
 	ToolCalls                 []ToolCall
 	InputTokens, OutputTokens int
-	Status                    int
-	Hold                      time.Duration
+	// Cost is the usage.cost a gateway such as OpenRouter reports; nil leaves the field out, like a provider that
+	// does not price requests.
+	Cost   *float64
+	Status int
+	Hold   time.Duration
 }
 
 // Request is what the fixture received.
@@ -44,11 +48,16 @@ type Request struct {
 	Body   map[string]any
 }
 
+// RequestHook runs for one request, in the handler goroutine, after the request is recorded and before its answer
+// is written. ctx ends when the client gives up, so a hook that blocks must also wait on it.
+type RequestHook func(ctx context.Context, req Request)
+
 type OpenAIServer struct {
 	URL      string
 	mu       sync.Mutex
 	turns    []Turn
 	requests []Request
+	hook     RequestHook
 }
 
 func NewOpenAIServer(t testing.TB, turns ...Turn) *OpenAIServer {
@@ -66,29 +75,41 @@ func (s *OpenAIServer) Push(turns ...Turn) {
 	s.turns = append(s.turns, turns...)
 }
 
+// OnRequest makes every later request run hook first: a test reads state at the moment the provider is called, or
+// holds an answer back until something else happened, without sleeping.
+func (s *OpenAIServer) OnRequest(hook RequestHook) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.hook = hook
+}
+
 func (s *OpenAIServer) Requests() []Request {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]Request(nil), s.requests...)
 }
 
-func (s *OpenAIServer) next(r *http.Request, body map[string]any) (Turn, bool) {
+func (s *OpenAIServer) next(r *http.Request, body map[string]any) (Turn, Request, RequestHook, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.requests = append(s.requests, Request{Path: r.URL.Path, Header: r.Header.Clone(), Body: body})
+	req := Request{Path: r.URL.Path, Header: r.Header.Clone(), Body: body}
+	s.requests = append(s.requests, req)
 	if len(s.turns) == 0 {
-		return Turn{}, false
+		return Turn{}, req, s.hook, false
 	}
 	turn := s.turns[0]
 	s.turns = s.turns[1:]
-	return turn, true
+	return turn, req, s.hook, true
 }
 
 func (s *OpenAIServer) serve(w http.ResponseWriter, r *http.Request) {
 	raw, _ := io.ReadAll(r.Body)
 	body := map[string]any{}
 	_ = json.Unmarshal(raw, &body)
-	turn, ok := s.next(r, body)
+	turn, req, hook, ok := s.next(r, body)
+	if hook != nil {
+		hook(r.Context(), req)
+	}
 	if !ok {
 		writeError(w, http.StatusInternalServerError)
 		return
@@ -128,10 +149,14 @@ func finishReason(turn Turn) string {
 }
 
 func usage(turn Turn) map[string]any {
-	return map[string]any{
+	out := map[string]any{
 		"prompt_tokens": turn.InputTokens, "completion_tokens": turn.OutputTokens,
 		"total_tokens": turn.InputTokens + turn.OutputTokens,
 	}
+	if turn.Cost != nil {
+		out["cost"] = *turn.Cost
+	}
+	return out
 }
 
 func toolCalls(turn Turn) []map[string]any {

@@ -21,3 +21,4 @@ go build ./internal/llmprovider/model
 
 ## Conventions
 `StoredProvider` carries the vault reference and never leaves the service layer.
+`ResolvedModel.ProviderTenantID` is the tenant that owns the provider key; the cost ledger and budget only count calls whose key owner is `tenant.PlatformID` (D6). Every caller that ledgers a call passes it as `LedgerCall.KeyOwnerTenantID`.

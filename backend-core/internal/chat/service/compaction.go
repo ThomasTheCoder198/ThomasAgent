@@ -108,6 +108,8 @@ func (r *run) foldPages(fast *genkitx.ChatModel, cutSeq int64) (string, int64, i
 // summarizePage folds one page of older messages into the running summary with one chat.fast call, recorded as
 // one compaction step.
 func (r *run) summarizePage(fast *genkitx.ChatModel, previous string, older []convmodel.Message) (string, error) {
+	step := r.beginStep()
+	callKey := r.nextCallKey()
 	started := r.svc.deps.Now()
 	opts := append(fast.Options(r.svc.deps.Config.SummaryMaxOutputTokens),
 		ai.WithMessages(ai.NewUserTextMessage(summaryRequest(previous, older))))
@@ -126,13 +128,12 @@ func (r *run) summarizePage(fast *genkitx.ChatModel, previous string, older []co
 	if r.ctx.Err() != nil {
 		err = context.Canceled
 	}
-	r.logLLM(llmmodel.RoleChatFast, r.fastResolved, usage, llmTiming{started: started, attempts: attempts.Count()}, finishReason(resp), err)
-	r.addUsage(usage)
+	r.addUsage(r.logLLM(step, callKey, llmmodel.RoleChatFast, r.fastResolved, usage, llmTiming{started: started, attempts: attempts.Count()}, finishReason(resp), err))
 	if err != nil {
-		r.recordStep(stepKindCompaction, "", outcomeError, err, usage, started)
+		r.recordStep(step, stepKindCompaction, "", outcomeError, err, usage, started)
 		return "", err
 	}
-	r.recordStep(stepKindCompaction, "", outcomeSuccess, nil, usage, started)
+	r.recordStep(step, stepKindCompaction, "", outcomeSuccess, nil, usage, started)
 	return summary, nil
 }
 

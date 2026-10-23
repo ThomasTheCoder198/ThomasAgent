@@ -135,17 +135,17 @@ func TestConversationHTTP_LastRunIsNullThenFollowsTheLatestRun(t *testing.T) {
 
 	first, _, err := f.store.BeginRun(ctx, submitInput(conv, agentID, "u1", "hỏi", "a1"))
 	require.NoError(t, err)
-	require.Equal(t, map[string]any{"id": first.ID.String(), "status": "running", "errorCode": "", "requestId": firstRequestID}, lastRun())
+	require.Equal(t, map[string]any{"id": first.ID.String(), "status": "running", "errorCode": "", "requestId": firstRequestID, "costUsd": nil}, lastRun())
 
 	flipped, err := f.store.FailRun(ctx, first.ID, "RUN_INTERRUPTED", false)
 	require.NoError(t, err)
 	require.True(t, flipped)
-	require.Equal(t, map[string]any{"id": first.ID.String(), "status": "failed", "errorCode": "RUN_INTERRUPTED", "requestId": firstRequestID}, lastRun())
+	require.Equal(t, map[string]any{"id": first.ID.String(), "status": "failed", "errorCode": "RUN_INTERRUPTED", "requestId": firstRequestID, "costUsd": nil}, lastRun())
 
 	secondCtx, secondRequestID := withRequestID(conversationContext("org-a", f.user))
 	second, _, err := f.store.BeginRun(secondCtx, regenerateInput(conv, agentID, "u1", "a1"))
 	require.NoError(t, err)
-	require.Equal(t, map[string]any{"id": second.ID.String(), "status": "running", "errorCode": "", "requestId": secondRequestID}, lastRun(),
+	require.Equal(t, map[string]any{"id": second.ID.String(), "status": "running", "errorCode": "", "requestId": secondRequestID, "costUsd": nil}, lastRun(),
 		"the latest run wins")
 
 	other := seedUser(t, f.llm.pool, "other@test.local")

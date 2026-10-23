@@ -1171,6 +1171,7 @@ components:
         status: { type: string, enum: [running, completed, failed, cancelled] }
         errorCode: { type: string, description: Catalog code of a failed run; empty otherwise }
         requestId: { type: string, description: The X-Request-Id of the chat request that started the run; empty for runs created before it was stored }
+        costUsd: { type: [number, "null"], description: "What the run's LLM calls cost, from the priced ledger entries; null while the run is open or when nothing was priced (never 0 for unknown). Core always sends the key; it is not required so earlier clients keep compiling." }
     ChatRequest:
       type: object
       description: Only the newest message goes up; core rebuilds the history itself.

@@ -77,6 +77,8 @@ type RunSummaryResponse struct {
 	Status    model.RunStatus `json:"status"`
 	ErrorCode string          `json:"errorCode"`
 	RequestID string          `json:"requestId"`
+	// CostUSD has no omitempty: null means nothing was priced, which is not the same as free.
+	CostUSD *float64 `json:"costUsd"`
 }
 
 type ConversationDetailResponse struct {

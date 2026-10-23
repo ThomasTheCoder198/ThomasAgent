@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,6 +27,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx/genkitxtest"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
 var (
@@ -37,6 +39,7 @@ var (
 
 const (
 	testRequestID      = "req_run-loop-test"
+	testOrgID          = "org-a" // the org whose run the harness executes; the ledger takes its tenant from ctx
 	testAssistantID    = "a-run-1"
 	saveTimeoutForTest = 50 * time.Millisecond // short so the hung-write test finishes quickly
 	testFileVersion    = 2                     // the ingested version searchData's results report (Codex round 2 #4)
@@ -362,6 +365,9 @@ type harness struct {
 	deps    service.RunDeps
 	// run is the row the worker claimed; tests adjust it (locale, requested model) before executing.
 	run convmodel.Run
+	// ledger and ledgerRepo are set by withLedger; deps.Ledger stays nil (nothing is recorded) otherwise.
+	ledger     *captureLedger
+	ledgerRepo *memoryUsageRepo
 }
 
 func fixtureModel(server *genkitxtest.OpenAIServer, capabilities ...llmmodel.Capability) llmmodel.ResolvedModel {
@@ -371,6 +377,7 @@ func fixtureModel(server *genkitxtest.OpenAIServer, capabilities ...llmmodel.Cap
 	return llmmodel.ResolvedModel{
 		ProviderID: uuid.New(), ProviderKind: llmmodel.KindOpenRouter, BaseURL: server.URL + "/api/v1",
 		APIKey: "sk-test-key", KeyVersion: "v1", ModelRef: "test/chat", Capabilities: capabilities,
+		ProviderTenantID: tenant.PlatformID,
 	}
 }
 
@@ -432,11 +439,24 @@ func (h *harness) execute(t *testing.T, ctx context.Context, text string) (model
 	return h.service(t).Execute(ctx, h.input())
 }
 
+// runObserved executes like runAll, but through the run the test can read from inside a provider call: observed holds
+// the run before its first call starts. An atomic pointer, since the provider hooks read it from server goroutines.
+func (h *harness) runObserved(t *testing.T, text string, observed *atomic.Pointer[service.ObservedRun]) []model.Event {
+	t.Helper()
+	h.seed(text)
+	run := service.NewObservedRun(h.service(t), tenant.WithID(context.Background(), testOrgID), h.input())
+	observed.Store(run)
+	terminal, err := run.Execute()
+	require.NoError(t, err)
+	require.NotNil(t, terminal)
+	return append(h.sink.all(), terminal)
+}
+
 // run executes under a plain context and returns the emitted events with the terminal event appended, which is the
 // order the browser sees them in.
 func (h *harness) runAll(t *testing.T, text string) []model.Event {
 	t.Helper()
-	terminal, err := h.execute(t, context.Background(), text)
+	terminal, err := h.execute(t, tenant.WithID(context.Background(), testOrgID), text)
 	require.NoError(t, err)
 	require.NotNil(t, terminal, "an executor that ends the run returns the terminal event")
 	return append(h.sink.all(), terminal)
@@ -533,7 +553,7 @@ func decisionModel(server *genkitxtest.DecisionsServer) *llmmodel.ResolvedModel 
 	return &llmmodel.ResolvedModel{
 		ProviderID: uuid.New(), ProviderKind: llmmodel.KindOpenRouter, BaseURL: server.URL + "/api/v1",
 		APIKey: "sk-decision", KeyVersion: "v1", ModelRef: "typesafe/jev-1.14",
-		Capabilities: []llmmodel.Capability{llmmodel.CapabilityDecision},
+		Capabilities: []llmmodel.Capability{llmmodel.CapabilityDecision}, ProviderTenantID: tenant.PlatformID,
 	}
 }
 

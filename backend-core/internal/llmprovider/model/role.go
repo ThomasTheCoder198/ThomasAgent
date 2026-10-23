@@ -66,6 +66,9 @@ type ResolvedModel struct {
 	EmbeddingDims *int
 	FallbackFrom  Role
 	Source        string
+	// ProviderTenantID is the tenant of the provider row whose key makes the calls. Only tenant.PlatformID is ledgered
+	// and counted by the budget (D6); every provider is a platform provider until BYOK exists.
+	ProviderTenantID string
 }
 
 // OrgRoleView is one row of GET /orgs/{orgId}/model-roles (ruling A2-4).

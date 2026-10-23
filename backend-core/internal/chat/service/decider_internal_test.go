@@ -32,7 +32,7 @@ func TestPickDecider_SystemOneForAnOpenRouterDecisionModel(t *testing.T) {
 
 	require.NoError(t, err)
 	require.IsType(t, systemoneDecider{}, decider)
-	probabilities, err := decider.CheckCitations(context.Background(), citationPairs)
+	probabilities, _, err := decider.CheckCitations(context.Background(), citationPairs)
 	require.NoError(t, err)
 	require.Equal(t, []float64{0.93, 0.08}, probabilities, "one probability per pair, in order")
 	body := server.Requests()[0].Body
@@ -51,11 +51,11 @@ func TestPickDecider_ChatDeciderForAnyOtherModel(t *testing.T) {
 
 	require.NoError(t, err)
 	require.IsType(t, chatDecider{}, decider)
-	decision, err := decider.Route(context.Background(), RouteInput{Question: "xin chào"})
+	decision, _, err := decider.Route(context.Background(), RouteInput{Question: "xin chào"})
 	require.NoError(t, err)
 	require.Equal(t, RouteDecision{Route: RouteKB}, decision, "uncalibrated and never a fast route")
 	require.Empty(t, server.Requests(), "the fallback's Route makes no model call")
-	probabilities, err := decider.CheckCitations(context.Background(), citationPairs)
+	probabilities, _, err := decider.CheckCitations(context.Background(), citationPairs)
 	require.NoError(t, err)
 	require.Equal(t, []float64{supportedProbability, unsupportedProbability}, probabilities, "a missing verdict never flags")
 }
@@ -66,4 +66,67 @@ func TestPickDecider_RejectsAKindWithNoAdapter(t *testing.T) {
 	_, err := pickDecider(context.Background(), genkitx.NewModelRegistry(genkitx.Config{CacheSize: 2}), resolved)
 
 	require.Error(t, err)
+}
+
+const reportedCost = 0.0004
+
+func systemOneDeciderOn(t *testing.T, server *genkitxtest.DecisionsServer) Decider {
+	t.Helper()
+	resolved := llmmodel.ResolvedModel{
+		ProviderID: uuid.New(), ProviderKind: llmmodel.KindOpenRouter, BaseURL: server.URL + "/api/v1", APIKey: "sk-decision",
+		KeyVersion: "v1", ModelRef: "typesafe/jev-1.14", Capabilities: []llmmodel.Capability{llmmodel.CapabilityDecision},
+	}
+	decider, err := pickDecider(context.Background(), genkitx.NewModelRegistry(genkitx.Config{CacheSize: 2}), resolved)
+	require.NoError(t, err)
+	return decider
+}
+
+// R6: the decision API's usage (tokens and the gateway's cost) reaches the caller instead of being discarded.
+func TestSystemOneDecider_RouteReturnsUsage(t *testing.T) {
+	server := genkitxtest.NewDecisionsServer(t, map[string]any{"route": map[string]any{"type": "choice", "choice": RouteKB, "confidence": 0.9}})
+	server.ReportCost(reportedCost)
+
+	decision, usage, err := systemOneDeciderOn(t, server).Route(context.Background(), RouteInput{Question: "chính sách?"})
+
+	require.NoError(t, err)
+	require.Equal(t, RouteKB, decision.Route)
+	require.NotNil(t, usage.CostUSD)
+	require.InDelta(t, reportedCost, *usage.CostUSD, 1e-12)
+	require.Positive(t, usage.InputTokens)
+}
+
+func TestSystemOneDecider_CheckCitationsReturnsUsage(t *testing.T) {
+	server := genkitxtest.NewDecisionsServer(t, map[string]any{"pair_0": noulAnswer(0.93), "pair_1": noulAnswer(0.08)})
+	server.ReportCost(reportedCost)
+
+	_, usage, err := systemOneDeciderOn(t, server).CheckCitations(context.Background(), citationPairs)
+
+	require.NoError(t, err)
+	require.NotNil(t, usage.CostUSD)
+	require.InDelta(t, reportedCost, *usage.CostUSD, 1e-12)
+	require.Positive(t, usage.OutputTokens)
+}
+
+func TestChatDecider_ReturnsUsage(t *testing.T) {
+	server := genkitxtest.NewOpenAIServer(t, genkitxtest.Turn{Text: `{"verdicts":[]}`, InputTokens: 42, OutputTokens: 7})
+	resolved := llmmodel.ResolvedModel{
+		ProviderID: uuid.New(), ProviderKind: llmmodel.KindOpenAICompatible, BaseURL: server.URL, APIKey: "sk-test",
+		KeyVersion: "v1", ModelRef: "test/fast", Capabilities: []llmmodel.Capability{llmmodel.CapabilityChat},
+	}
+	decider, err := pickDecider(context.Background(), genkitx.NewModelRegistry(genkitx.Config{CacheSize: 2}), resolved)
+	require.NoError(t, err)
+
+	_, usage, err := decider.CheckCitations(context.Background(), citationPairs)
+
+	require.NoError(t, err)
+	require.Equal(t, int64(42), usage.InputTokens, "tokens are passed through")
+	require.Equal(t, int64(7), usage.OutputTokens)
+	require.Nil(t, usage.CostUSD, "a provider that reports no cost leaves it unknown")
+}
+
+func TestChatDecider_RouteMakesNoCallAndReportsNoUsage(t *testing.T) {
+	_, usage, err := chatDecider{}.Route(context.Background(), RouteInput{})
+
+	require.NoError(t, err)
+	require.Equal(t, genkitx.Usage{}, usage)
 }

@@ -19,6 +19,7 @@ import (
 	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
+	usageservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/service"
 )
 
 const (
@@ -41,12 +42,15 @@ type RunService interface {
 }
 
 type RunDeps struct {
-	Store       RunStore
-	Agents      AgentReader
-	Models      ModelResolver
-	Registry    ModelRegistry
-	Tools       ToolCaller
-	Calls       CallLogger
+	Store    RunStore
+	Agents   AgentReader
+	Models   ModelResolver
+	Registry ModelRegistry
+	Tools    ToolCaller
+	Calls    CallLogger
+	// Ledger puts every LLM call of a run on the cost ledger (R2); nil records nothing and the run counts the
+	// provider's own cost.
+	Ledger      usageservice.LedgerService
 	Config      config.ChatConfig
 	ToolTimeout time.Duration
 	// DecisionTimeout bounds one decision call (CORE_LLM_DECISION_TIMEOUT); a slower decider counts as a failed one.

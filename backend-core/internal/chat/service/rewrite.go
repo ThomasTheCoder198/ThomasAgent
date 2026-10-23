@@ -66,13 +66,15 @@ func (r *run) rewriteIfEmpty(ctx context.Context, input, data json.RawMessage) (
 	if fast == nil {
 		return data, nil
 	}
+	step := r.beginStep() // reserved here, not at record time: parallel rewrites each own their step
 	started := r.svc.deps.Now()
-	rewritten, usage, err := r.rewriteQuery(ctx, fast, query)
+	callKey := r.nextCallKey()
+	rewritten, usage, err := r.rewriteQuery(ctx, step, callKey, fast, query)
 	if rewritten == "" || rewritten == query || utf8.RuneCountInString(rewritten) > rewriteMaxRunes {
-		r.recordStep(stepKindRewrite, string(ragx.ToolKBSearch), outcomeSkipped, err, usage, started)
+		r.recordStep(step, stepKindRewrite, string(ragx.ToolKBSearch), outcomeSkipped, err, usage, started)
 		return data, nil
 	}
-	r.recordStep(stepKindRewrite, string(ragx.ToolKBSearch), outcomeSuccess, nil, usage, started)
+	r.recordStep(step, stepKindRewrite, string(ragx.ToolKBSearch), outcomeSuccess, nil, usage, started)
 	r.status(model.StatusRetryingSearch)
 	object[queryField] = rewritten
 	retried, err := json.Marshal(object)
@@ -89,16 +91,16 @@ func (r *run) rewriteIfEmpty(ctx context.Context, input, data json.RawMessage) (
 	return again, nil
 }
 
-// rewriteQuery asks chat.fast for another query; a failure is returned with an empty rewrite.
-func (r *run) rewriteQuery(ctx context.Context, fast *genkitx.ChatModel, query string) (string, genkitx.Usage, error) {
+// rewriteQuery asks chat.fast for another query; a failure is returned with an empty rewrite. step is the one
+// rewriteIfEmpty reserved for this rewrite.
+func (r *run) rewriteQuery(ctx context.Context, step int, callKey string, fast *genkitx.ChatModel, query string) (string, genkitx.Usage, error) {
 	started := r.svc.deps.Now()
 	opts := append(fast.Options(rewriteOutputTokens), ai.WithMessages(ai.NewUserTextMessage(rewritePrompt+query)))
 	callCtx, attempts := genkitx.WithAttempts(ctx)
 	resp, err := genkit.Generate(callCtx, fast.G, opts...)
 	usage := genkitx.UsageOf(resp)
 	err = genkitx.ToAppError(err)
-	r.logLLM(llmmodel.RoleChatFast, r.fastResolved, usage, llmTiming{started: started, attempts: attempts.Count()}, finishReason(resp), err)
-	r.addUsage(usage)
+	r.addUsage(r.logLLM(step, callKey, llmmodel.RoleChatFast, r.fastResolved, usage, llmTiming{started: started, attempts: attempts.Count()}, finishReason(resp), err))
 	if err != nil {
 		return "", usage, err
 	}

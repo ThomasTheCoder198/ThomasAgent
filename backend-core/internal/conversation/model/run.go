@@ -45,6 +45,7 @@ type Run struct {
 	ErrorCode          string
 	InputTokens        int64
 	OutputTokens       int64
+	CostUSD            *float64 // the run's LLM spend, from its priced ledger entries (R3); nil when nothing was priced
 	DeadlineAt         time.Time
 	StartedAt          time.Time
 	FinishedAt         *time.Time
@@ -119,6 +120,7 @@ type RunSummary struct {
 	Status    RunStatus
 	ErrorCode string
 	RequestID string
+	CostUSD   *float64
 }
 
 type RunStep struct {

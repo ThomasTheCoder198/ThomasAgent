@@ -39,4 +39,7 @@ var (
 	ErrRunStopped               = stderrors.New("run stopped by the user")
 	ErrToolRunsInCore           = stderrors.New("chat tools run in core's loop; Genkit only returns the requests")
 	ErrToolSchemaMissing        = stderrors.New("ragx spec has no schema for a chat tool")
+	// ErrLedgerKeyOwnerMissing is a core bug: a ledgered LLM call must name the tenant of the provider whose key made it
+	// (D6); a call that forgot would bypass the budget unnoticed.
+	ErrLedgerKeyOwnerMissing = stderrors.New("ledger call names no key owner tenant: set it from the resolved provider")
 )

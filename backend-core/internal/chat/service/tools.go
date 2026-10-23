@@ -96,6 +96,7 @@ type toolFetch struct {
 	request  *ai.ToolRequest
 	tool     ragx.ToolName
 	callID   string
+	step     int
 	started  time.Time
 	duration int64
 	data     json.RawMessage
@@ -135,15 +136,16 @@ func (r *run) runTools(requests []*ai.Part) []*ai.Part {
 
 // fetchTool validates one request and calls ragx; it runs concurrently and never numbers sources.
 func (r *run) fetchTool(ctx context.Context, request *ai.ToolRequest) toolFetch {
+	step := r.beginStep()
 	tool, known := r.svc.tools.byName[request.Name]
 	started := r.svc.deps.Now()
 	if !known || r.toolRefs() == nil {
-		r.recordStep(stepKindTool, request.Name, outcomeError, errors.ErrValidationFailed, genkitx.Usage{}, started)
+		r.recordStep(step, stepKindTool, request.Name, outcomeError, errors.ErrValidationFailed, genkitx.Usage{}, started)
 		return toolFetch{done: toolError(request, errors.ErrValidationFailed, hintUnknownTool)}
 	}
 	input, err := scrubInput(request.Input)
 	if err != nil {
-		r.recordStep(stepKindTool, request.Name, outcomeError, errors.ErrValidationFailed, genkitx.Usage{}, started)
+		r.recordStep(step, stepKindTool, request.Name, outcomeError, errors.ErrValidationFailed, genkitx.Usage{}, started)
 		return toolFetch{done: toolError(request, errors.ErrValidationFailed, hintBadInput)}
 	}
 	callID := request.Ref
@@ -155,13 +157,14 @@ func (r *run) fetchTool(ctx context.Context, request *ai.ToolRequest) toolFetch 
 	if err == nil && tool.name == ragx.ToolKBSearch {
 		data, err = r.rewriteIfEmpty(ctx, input, data)
 	}
-	return toolFetch{request: request, tool: tool.name, callID: callID, started: started,
+	return toolFetch{request: request, tool: tool.name, callID: callID, step: step, started: started,
 		duration: r.svc.deps.Now().Sub(started).Milliseconds(), data: data, err: err}
 }
 
 // presentTool numbers sources and emits the output for one fetched request; runTools calls it in request order.
 func (r *run) presentTool(f toolFetch) *ai.Part {
 	request, callID, started, duration, err := f.request, f.callID, f.started, f.duration, f.err
+	step := f.step
 	finished := started.Add(time.Duration(duration) * time.Millisecond) // the end of the ragx call, not of the batch
 	var modelOutput json.RawMessage
 	if err == nil {
@@ -172,12 +175,12 @@ func (r *run) presentTool(f toolFetch) *ai.Part {
 			r.dropKB()
 		}
 		r.emit(model.ToolOutputError{CallID: callID, ErrorText: toolErrorText(err), DurationMS: duration})
-		r.recordStep(stepKindTool, request.Name, outcomeError, err, genkitx.Usage{}, started)
+		r.recordStep(step, stepKindTool, request.Name, outcomeError, err, genkitx.Usage{}, started)
 		r.traceTool(request.Name, started, finished, err)
 		return toolError(request, err, hintFor(err))
 	}
 	r.emit(model.ToolOutputAvailable{CallID: callID, Output: modelOutput, DurationMS: duration}) // B2-2
-	r.recordStep(stepKindTool, request.Name, outcomeSuccess, nil, genkitx.Usage{}, started)
+	r.recordStep(step, stepKindTool, request.Name, outcomeSuccess, nil, genkitx.Usage{}, started)
 	r.traceTool(request.Name, started, finished, nil)
 	return ai.NewToolResponsePart(&ai.ToolResponse{Name: request.Name, Ref: request.Ref,
 		Output: modelText(r.wrapForModel(request.Name, modelOutput))})

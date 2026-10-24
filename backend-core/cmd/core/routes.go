@@ -52,6 +52,7 @@ func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 	session.GET("/api/v1/budget", c.BudgetController.HandleGetBudget)
 	session.PUT("/api/v1/budget", c.BudgetController.HandleUpdateLimits)
 	session.POST("/api/v1/budget/raise-today", c.BudgetController.HandleRaiseToday)
+	session.GET("/api/v1/usage", c.UsageController.HandleGetUsage)
 	session.GET("/api/v1/orgs", c.OrganizationController.HandleListOrganizations)
 	session.POST("/api/v1/orgs", c.OrganizationController.HandleCreateOrganization)
 	session.GET("/api/v1/orgs/:orgId", c.OrganizationController.HandleGetOrganization)

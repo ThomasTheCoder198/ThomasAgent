@@ -60,6 +60,9 @@ func (r *run) logDeciderMissing(err error) {
 // other outcome, including any failure, takes the full loop (index Review Focus #5). The loop keeps its own Stop,
 // lease and steer checks on both paths.
 func (r *run) answer(messages []*ai.Message) error {
+	if r.overRunCap() { // compaction may already have spent the cap: no router call either
+		return errors.ErrRunBudgetExceeded
+	}
 	if r.routeFast(messages) {
 		r.takeFastPath()
 	}

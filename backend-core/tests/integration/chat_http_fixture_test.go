@@ -65,6 +65,8 @@ type chatHTTPOptions struct {
 	// noWorker leaves chat.runs unconsumed, like a worker that is down.
 	noWorker bool
 	mutate   func(*config.ChatConfig)
+	// runDeps changes what the run loop is built from (a ledger, a budget guard); it sees the fixture's pool.
+	runDeps func(f *workerFixture, deps *chatservice.RunDeps)
 }
 
 // chatModels resolves the one chat model, and by id the others a test registers; an unregistered id is LLM_MODEL_NOT_FOUND.
@@ -101,7 +103,11 @@ func newChatHTTPFixture(t *testing.T, options chatHTTPOptions) *chatHTTPFixture 
 		byID: map[uuid.UUID]llmmodel.ResolvedModel{},
 	}
 	calls := calllog.New(logger(t, f.logs), nil, config.LLMLogConfig{})
-	run := newRunServiceUnderTest(t, f.workerFixture, repoAgents{pool: f.pool}, f.models, f.ragx.caller(t, f.logs), calls)
+	var adjust []func(*chatservice.RunDeps)
+	if options.runDeps != nil {
+		adjust = append(adjust, func(deps *chatservice.RunDeps) { options.runDeps(f.workerFixture, deps) })
+	}
+	run := newRunServiceUnderTest(t, f.workerFixture, repoAgents{pool: f.pool}, f.models, f.ragx.caller(t, f.logs), calls, adjust...)
 	f.handler.Executor = run
 	if !options.noWorker {
 		f.startWorker(t)

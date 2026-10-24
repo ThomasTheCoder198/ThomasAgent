@@ -74,6 +74,11 @@ func (s *ChatServiceImpl) Begin(ctx context.Context, req model.ChatRequest) (mod
 	if err := s.deps.Checks.Validate(req); err != nil {
 		return model.StartedRun{}, err
 	}
+	// D1: after Validate (a malformed request keeps VALIDATION_FAILED), before anything is stored or queued, so a refusal
+	// is a plain JSON 402. It is not a reservation (Review Focus 1).
+	if err := s.deps.Checks.CheckBudget(ctx); err != nil {
+		return model.StartedRun{}, err
+	}
 	target, err := s.prepare(ctx, req)
 	if err != nil {
 		return model.StartedRun{}, err

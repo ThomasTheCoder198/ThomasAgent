@@ -27,6 +27,15 @@ type RunStore interface {
 	SetTitleIfUntitled(ctx context.Context, conversationID uuid.UUID, title string) error
 }
 
+// BudgetGuard is what the chat reads from the budget domain (the consumer declares it, rule 2): the daily check
+// before a run starts and the run cap the loop enforces. budget BudgetService satisfies it.
+type BudgetGuard interface {
+	// CheckDaily returns BUDGET_DAILY_EXCEEDED, with its details, once today's spend has reached the effective cap.
+	CheckDaily(ctx context.Context) error
+	// RunCapUSD is the per-run cost cap in USD.
+	RunCapUSD(ctx context.Context) (float64, error)
+}
+
 type AgentReader interface {
 	Get(ctx context.Context, id uuid.UUID) (agentmodel.Agent, error)
 }

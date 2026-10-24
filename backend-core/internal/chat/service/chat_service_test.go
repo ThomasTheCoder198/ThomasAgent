@@ -35,17 +35,20 @@ type chatFakes struct {
 	mu    sync.Mutex
 	order []string
 
-	validateErr, checkErr, ensureErr, historyErr, beginErr, publishErr, followErr, stopErr error
-	checkedAgent                                                                           uuid.UUID
-	checkedModel                                                                           *uuid.UUID
-	conversation                                                                           convmodel.Conversation
-	history                                                                                convmodel.History
-	begun                                                                                  convmodel.BeginRunInput
-	published                                                                              []string
-	rows                                                                                   []convmodel.Run // RunStatus answers in order, then repeats the last
-	statusCalls                                                                            int
-	statusErr                                                                              error
-	stopped                                                                                []time.Time
+	validateErr, checkErr, ensureErr, historyErr, beginErr, publishErr, followErr, stopErr, budgetErr error
+	// budgetCalls counts CheckBudget calls; stepsBeforeBudget is what had run when the first one came.
+	budgetCalls       int
+	stepsBeforeBudget []string
+	checkedAgent      uuid.UUID
+	checkedModel      *uuid.UUID
+	conversation      convmodel.Conversation
+	history           convmodel.History
+	begun             convmodel.BeginRunInput
+	published         []string
+	rows              []convmodel.Run // RunStatus answers in order, then repeats the last
+	statusCalls       int
+	statusErr         error
+	stopped           []time.Time
 
 	events    []model.Event
 	outcome   runstream.Outcome
@@ -67,6 +70,17 @@ func (f *chatFakes) steps() []string {
 func (f *chatFakes) Validate(model.ChatRequest) error {
 	f.record(stepValidate)
 	return f.validateErr
+}
+
+// CheckBudget is kept out of the call order the other tests pin; it records what had run before it instead.
+func (f *chatFakes) CheckBudget(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.budgetCalls == 0 {
+		f.stepsBeforeBudget = append([]string(nil), f.order...)
+	}
+	f.budgetCalls++
+	return f.budgetErr
 }
 
 func (f *chatFakes) CheckModel(_ context.Context, agentID uuid.UUID, requested *uuid.UUID) error {
@@ -196,6 +210,43 @@ func TestChatBegin_ARejectedModelStartsNothing(t *testing.T) {
 
 	require.ErrorIs(t, err, errors.ErrLLMModelCapabilityMismatch)
 	require.Equal(t, []string{stepValidate, stepCheck}, f.steps(), "no conversation row, no run, no job")
+}
+
+// 4.1-4 / D1: over the daily cap the request is refused before anything is stored or queued, so the controller can
+// still answer plain JSON. The check runs after Validate, so a malformed request keeps VALIDATION_FAILED.
+func TestBegin_RefusesOverDailyBudgetBeforeBeginRun(t *testing.T) {
+	f := &chatFakes{budgetErr: errors.ErrBudgetDailyExceeded}
+	agent := testAgentID
+
+	_, err := newChatService(f).Begin(context.Background(), submitRequest(&agent))
+
+	require.ErrorIs(t, err, errors.ErrBudgetDailyExceeded)
+	require.Equal(t, 1, f.budgetCalls)
+	require.Equal(t, []string{stepValidate}, f.stepsBeforeBudget, "the budget is checked right after Validate")
+	require.Equal(t, []string{stepValidate}, f.steps(), "no model check, conversation, BeginRun or publish after a refusal")
+	require.Empty(t, f.published, "no outbox row, so no job")
+}
+
+func TestBegin_AMalformedRequestKeepsValidationFailedOverTheBudget(t *testing.T) {
+	f := &chatFakes{
+		validateErr: errors.FieldError("message", errors.FieldCodeRequired), budgetErr: errors.ErrBudgetDailyExceeded,
+	}
+
+	_, err := newChatService(f).Begin(context.Background(), submitRequest(nil))
+
+	require.ErrorIs(t, err, errors.ErrValidationFailed)
+	require.Zero(t, f.budgetCalls, "Validate refuses first")
+}
+
+func TestBegin_UnderTheDailyBudgetStartsTheRun(t *testing.T) {
+	f := &chatFakes{}
+	agent := testAgentID
+
+	_, err := newChatService(f).Begin(context.Background(), submitRequest(&agent))
+
+	require.NoError(t, err)
+	require.Equal(t, 1, f.budgetCalls)
+	require.Equal(t, []string{stepValidate, stepCheck, stepBegin, stepPublish}, f.steps())
 }
 
 func TestChatBegin_AnInvalidRequestStartsNothing(t *testing.T) {

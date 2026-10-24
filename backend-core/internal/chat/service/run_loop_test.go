@@ -1120,3 +1120,199 @@ func TestRun_EveryLedgerCallCarriesTheKeyOwner(t *testing.T) {
 		})
 	}
 }
+
+// fakeBudget is the BudgetGuard the run loop reads its cap from.
+type fakeBudget struct {
+	mu       sync.Mutex
+	dailyErr error
+	cap      float64
+	capErr   error
+	capCalls int
+}
+
+func (b *fakeBudget) CheckDaily(context.Context) error { return b.dailyErr }
+
+func (b *fakeBudget) RunCapUSD(context.Context) (float64, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.capCalls++
+	return b.cap, b.capErr
+}
+
+func (b *fakeBudget) loads() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.capCalls
+}
+
+func withRunCap(budget *fakeBudget) func(*harness) {
+	return func(h *harness) { h.deps.Budget = budget }
+}
+
+// capSearchTurn is a model step that asks for n kb_search calls, so a tool batch runs after it.
+// id names its calls, so two steps never reuse a tool call id.
+func capSearchTurn(id string, cost float64, n int, text string) genkitxtest.Turn {
+	turn := genkitxtest.Turn{Text: text, Cost: &cost}
+	for i := 0; i < n; i++ {
+		turn.ToolCalls = append(turn.ToolCalls, searchCall(fmt.Sprintf("%s_%d", id, i+1), fmt.Sprintf("truy vấn %d", i+1)))
+	}
+	return turn
+}
+
+func answerSearches(h *harness) {
+	h.tools.answer = func(int, ragx.ToolName, map[string]any) (json.RawMessage, error) {
+		return searchData(false, chunkSpec{"c-1", 1, "Hoàn tiền trong 7 ngày."}), nil
+	}
+}
+
+// D2, Review Focus 5: the cap is checked before each model step. The batch that is running finishes and its tool
+// parts are saved; no further model call starts, and housekeeping (citation check, title) is skipped.
+func TestRun_RunCapStopsBeforeNextModelStepAfterTools(t *testing.T) {
+	decisions := genkitxtest.NewDecisionsServer(t, noul(0.1))
+	budget := &fakeBudget{cap: 0.02}
+	h := newHarness(t, withFast, withCitationCheck(decisions), withFakeLedger(t, nil), withRunCap(budget))
+	answerSearches(h)
+	h.server.Push(
+		capSearchTurn("s1", 0.015, 2, "Đang tra cứu chính sách [1]."), // 0.015 < 0.02: step 2 may start
+		capSearchTurn("s2", 0.01, 1, ""),                              // 0.025 >= 0.02 after its tool: no step 3
+		genkitxtest.Turn{Text: "không bao giờ tới"},
+	)
+
+	events := h.runAll(t, "Chính sách hoàn tiền?")
+
+	last, ok := events[len(events)-1].(model.Error)
+	require.True(t, ok, "a budget stop ends the stream with an error part, not finish")
+	require.Equal(t, string(errors.CodeRunBudgetExceeded), last.Code)
+	require.Len(t, h.server.Requests(), 2, "no third model step and no title call after the cap")
+	require.Empty(t, decisions.Requests(), "no citation check after a budget stop")
+	require.Equal(t, []string{"model", "tool", "tool", "model", "tool"}, h.store.stepKinds())
+	require.Empty(t, h.store.title, "no title after a budget stop")
+	require.Len(t, h.store.finished, 1)
+	require.Equal(t, convmodel.RunStatusFailed, h.store.finished[0].Status)
+	require.Equal(t, string(errors.CodeRunBudgetExceeded), h.store.finished[0].ErrorCode)
+	require.NotNil(t, h.store.finished[0].CostUSD)
+	require.InDelta(t, 0.025, *h.store.finished[0].CostUSD, 1e-12)
+	require.Len(t, h.store.assistant, 1, "what streamed so far is saved")
+	parts := string(h.store.assistant[0].Parts)
+	require.Contains(t, parts, "Đang tra cứu chính sách [1].")
+	require.Equal(t, 3, strings.Count(parts, `"dynamic-tool"`), "every tool of both batches is saved")
+	require.Len(t, eventsOf[model.ToolOutputAvailable](events), 3, "the batch that was running finished")
+	require.Equal(t, 1, budget.loads(), "the cap is read once, in prepare")
+}
+
+// R3: unknown cost counts as 0, so a run on a model nobody priced is never stopped by the cap.
+func TestRun_UnknownCostDoesNotTripRunCap(t *testing.T) {
+	h := newHarness(t, withFast, withLedger(t, noPrices{}), withRunCap(&fakeBudget{cap: 0.02}))
+	answerSearches(h)
+	h.server.Push(
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{searchCall("call_1", "a")}, InputTokens: 900000, OutputTokens: 900000},
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{searchCall("call_2", "b")}, InputTokens: 900000, OutputTokens: 900000},
+		genkitxtest.Turn{Text: "Hoàn tiền trong 7 ngày [1].", InputTokens: 900000, OutputTokens: 900000},
+		genkitxtest.Turn{Text: "Tiêu đề"},
+	)
+
+	events := h.runAll(t, "Chính sách hoàn tiền?")
+
+	require.IsType(t, model.Finish{}, events[len(events)-1])
+	require.Equal(t, convmodel.RunStatusCompleted, h.store.finished[0].Status)
+	require.Nil(t, h.store.finished[0].CostUSD, "nothing was priced")
+	require.Equal(t, "Tiêu đề", h.store.title, "housekeeping still runs on a run the cap never tripped")
+}
+
+// R3: a cost taken from the models table counts toward the cap like a provider cost.
+func TestRun_PriceTableCostTripsRunCap(t *testing.T) {
+	h := newHarness(t, withLedger(t, tablePrices{inPerMTok: 2, outPerMTok: 8}), withRunCap(&fakeBudget{cap: 0.01}), func(h *harness) {
+		models := h.deps.Models.(fakeModels)
+		models.chat.ProviderKind, models.chat.BaseURL = llmmodel.KindOpenAICompatible, h.server.URL
+		h.deps.Models = models
+	})
+	answerSearches(h)
+	h.server.Push(
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{searchCall("call_1", "a")}, InputTokens: 2000, OutputTokens: 1000}, // 0.012
+		genkitxtest.Turn{Text: "không bao giờ tới"},
+	)
+
+	events := h.runAll(t, "Chính sách hoàn tiền?")
+
+	last, ok := events[len(events)-1].(model.Error)
+	require.True(t, ok)
+	require.Equal(t, string(errors.CodeRunBudgetExceeded), last.Code)
+	require.Len(t, h.server.Requests(), 1)
+	entries := h.ledgerRepo.all()
+	require.Len(t, entries, 1)
+	require.Equal(t, usagemodel.CostSourcePriceTable, entries[0].CostSource)
+	require.Equal(t, convmodel.RunStatusFailed, h.store.finished[0].Status)
+	require.Equal(t, string(errors.CodeRunBudgetExceeded), h.store.finished[0].ErrorCode)
+	require.Contains(t, string(h.store.assistant[0].Parts), `"dynamic-tool"`, "the tool that ran is saved")
+}
+
+// A cap that cannot be read never stops a run: one warning, no cap.
+func TestRun_RunCapLoadFailureMeansNoCap(t *testing.T) {
+	sink := &logSink{}
+	budget := &fakeBudget{capErr: stderrors.New("db down")}
+	h := newHarness(t, withLogSink(sink), withFakeLedger(t, nil), withRunCap(budget))
+	answerSearches(h)
+	h.server.Push(capSearchTurn("s1", 5, 1, ""), genkitxtest.Turn{Text: "Hoàn tiền trong 7 ngày [1]."})
+	seedConversation(h, existingTitle, 0, 0)
+
+	events := h.runAll(t, "Chính sách hoàn tiền?")
+
+	require.IsType(t, model.Finish{}, events[len(events)-1])
+	require.Equal(t, convmodel.RunStatusCompleted, h.store.finished[0].Status)
+	require.Equal(t, 1, sink.count("chat run cap unavailable; the run has no cap"), "one warning, not one per step")
+	require.Equal(t, 1, budget.loads())
+}
+
+// The router's own cost counts: a decision that reaches the cap stops the run before the fast-path answer.
+func TestRun_RunCapStopsBeforeTheFastPathAnswer(t *testing.T) {
+	decisions := genkitxtest.NewDecisionsServer(t, routeAnswer("smalltalk", 0.95))
+	decisions.ReportCost(0.05)
+	h := newHarness(t, withRouter(decisions), withFakeLedger(t, nil), withRunCap(&fakeBudget{cap: 0.02}))
+	h.server.Push(genkitxtest.Turn{Text: "không bao giờ tới"})
+
+	events := h.runAll(t, "xin chào")
+
+	last, ok := events[len(events)-1].(model.Error)
+	require.True(t, ok)
+	require.Equal(t, string(errors.CodeRunBudgetExceeded), last.Code)
+	require.Empty(t, h.server.Requests(), "no fast-path answer after the router spent the cap")
+	require.Equal(t, []string{"router"}, h.store.stepKinds())
+	require.Equal(t, string(errors.CodeRunBudgetExceeded), h.store.finished[0].ErrorCode)
+}
+
+// Compaction is a model call too: a page that reaches the cap ends the folding, and the run stops before it answers.
+func TestRun_RunCapStopsCompactionBeforeTheNextPage(t *testing.T) {
+	h := newHarness(t, withFast, withWindow(1000), withFakeLedger(t, nil), withRunCap(&fakeBudget{cap: 0.02}), func(h *harness) {
+		h.deps.Config.HistoryTurns, h.deps.Config.CompactionKeepTurns = 3, 2
+	})
+	seedConversation(h, existingTitle, 6, 750)
+	cost := 0.05
+	h.server.Push(genkitxtest.Turn{Text: "Tóm tắt 1–3.", Cost: &cost}, genkitxtest.Turn{Text: summaryText}, genkitxtest.Turn{Text: "không bao giờ tới"})
+
+	events := h.runAll(t, "câu 7")
+
+	last, ok := events[len(events)-1].(model.Error)
+	require.True(t, ok)
+	require.Equal(t, string(errors.CodeRunBudgetExceeded), last.Code)
+	require.Len(t, h.server.Requests(), 1, "one summary page, then neither a second page nor the answer")
+	require.Equal(t, []string{"compaction"}, h.store.stepKinds())
+	require.Equal(t, "Tóm tắt 1–3.", h.store.summary, "the page already folded is kept")
+}
+
+// A run whose last answer reached the cap completes (no model step was left to refuse), but it makes no housekeeping
+// call either: the title and the citation check are model calls past the cap.
+func TestRun_CompletedRunAtTheCapSkipsHousekeeping(t *testing.T) {
+	decisions := genkitxtest.NewDecisionsServer(t, noul(0.1))
+	h := newHarness(t, withFast, withCitationCheck(decisions), withFakeLedger(t, nil), withRunCap(&fakeBudget{cap: 0.02}))
+	answerSearches(h)
+	cost := 0.05
+	h.server.Push(capSearchTurn("s1", 0.001, 1, ""), genkitxtest.Turn{Text: "Hoàn tiền trong 7 ngày [1].", Cost: &cost}, genkitxtest.Turn{Text: "Tiêu đề"})
+
+	events := h.runAll(t, "Chính sách hoàn tiền?")
+
+	require.IsType(t, model.Finish{}, events[len(events)-1])
+	require.Equal(t, convmodel.RunStatusCompleted, h.store.finished[0].Status)
+	require.Len(t, h.server.Requests(), 2, "no title call past the cap")
+	require.Empty(t, decisions.Requests(), "no citation check past the cap")
+	require.NotEqual(t, "Tiêu đề", h.store.title)
+}

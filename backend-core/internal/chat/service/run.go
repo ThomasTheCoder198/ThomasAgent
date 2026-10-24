@@ -37,6 +37,11 @@ const (
 	logRunCloseError = "chat run close after save failure failed"
 	logStepError     = "chat run step record failed"
 	logStopCheck     = "chat run stop check failed"
+	// logRunCapUnavailable is a warning: a cap that cannot be read is no cap, so the run is never stopped by guesswork.
+	logRunCapUnavailable = "chat run cap unavailable; the run has no cap"
+	logRunCapReached     = "chat run stopped at its cost cap"
+	fieldCapUSD          = "cap_usd"
+	fieldCostUSD         = "cost_usd"
 	// logLedgerFailed is a warning: a ledger failure never fails the run or the probe (R4).
 	logLedgerFailed = "chat run ledger write failed"
 	// callKeyFormat is the ledger's idempotency key of a run's nth LLM call (R4).
@@ -82,6 +87,10 @@ type run struct {
 	// calls counts the run's LLM calls for their ledger keys, so parallel rewrites and compaction pages each get one.
 	calls int
 	usage model.RunUsage
+	// runCap is the per-run cost cap in USD (D2), read once in prepare; 0 means no cap (none configured, none readable,
+	// or no Budget). budgetStopped latches when the run reached it, and from then on no model call starts.
+	runCap        float64
+	budgetStopped bool
 	// answerText is every text delta the run streamed, for the citation check and the run's span (2b-9).
 	answerText strings.Builder
 	ttft       time.Duration
@@ -177,9 +186,39 @@ func (r *run) answerSoFar() string {
 }
 
 // mayHousekeep gates every housekeeping model call (compaction, citation check, title): none starts once the run
-// context ended (Stop, lease loss, deadline, stream failure) or a Stop is pending.
+// context ended (Stop, lease loss, deadline, stream failure), a Stop is pending, or the run reached its cost cap (D2).
 func (r *run) mayHousekeep() bool {
-	return r.ctx.Err() == nil && !r.stopRequested()
+	return r.ctx.Err() == nil && !r.stopRequested() && !r.overRunCap()
+}
+
+// overRunCap is D2: the run's priced cost so far (the total that feeds runs.cost_usd, R3; unknown counts as 0) has
+// reached the cap. The loop asks before every model call, so a tool batch that is running finishes and the next model
+// step is the one that does not start. It latches, so housekeeping stays off for the rest of the run.
+func (r *run) overRunCap() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.budgetStopped {
+		return true
+	}
+	if r.runCap <= 0 || r.usage.CostUSD == nil || *r.usage.CostUSD < r.runCap {
+		return false
+	}
+	r.budgetStopped = true
+	r.svc.deps.Log.InfoContext(r.ctx, logRunCapReached, logging.FieldRunID, r.in.Run.ID, fieldCostUSD, *r.usage.CostUSD, fieldCapUSD, r.runCap)
+	return true
+}
+
+// loadRunCap reads the run cap once. A failure is one warning and the run goes on with no cap.
+func (r *run) loadRunCap() float64 {
+	if r.svc.deps.Budget == nil {
+		return 0
+	}
+	capUSD, err := r.svc.deps.Budget.RunCapUSD(r.ctx)
+	if err != nil {
+		r.svc.deps.Log.WarnContext(r.ctx, logRunCapUnavailable, logging.FieldRunID, r.in.Run.ID, logging.FieldErrorCode, codeOf(err))
+		return 0
+	}
+	return capUSD
 }
 
 // prepare loads what the loop needs: the conversation with its history (the user message BeginRun stored is the last
@@ -198,6 +237,7 @@ func (r *run) prepare() error {
 		return err
 	}
 	r.history, r.conv, r.agent, r.resolved, r.chat = history, history.Conversation, agent, resolved, chat
+	r.runCap = r.loadRunCap()
 	if agent.KBMissing { // R8: an Agent whose KB is gone already runs without kb_* tools; the run says so once
 		r.dropKB()
 	}
@@ -467,8 +507,8 @@ func (r *run) loop(messages []*ai.Message) error {
 		if step >= r.svc.deps.Config.MaxSteps {
 			return errors.ErrRunStepLimit
 		}
-		if r.stopRequested() {
-			return errors.ErrRunStopped
+		if err := r.stepBlocker(); err != nil { // before steer, so a text the run will not use stays queued
+			return err
 		}
 		messages, _ = r.applySteer(messages, false)
 		result, err := r.modelStep(messages, r.toolRefs())
@@ -494,6 +534,18 @@ func (r *run) loop(messages []*ai.Message) error {
 			r.status(r.svc.tools.statusFor(requests[0].ToolRequest.Name))
 		}
 		messages = append(messages, ai.NewMessage(ai.RoleTool, nil, r.runTools(requests)...))
+	}
+}
+
+// stepBlocker is why the next model step must not start: a Stop is pending, or the run reached its cost cap (D2).
+func (r *run) stepBlocker() error {
+	switch {
+	case r.stopRequested():
+		return errors.ErrRunStopped
+	case r.overRunCap():
+		return errors.ErrRunBudgetExceeded
+	default:
+		return nil
 	}
 }
 

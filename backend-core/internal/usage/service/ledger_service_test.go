@@ -37,6 +37,10 @@ func (*fakeUsageRepo) ListByRun(context.Context, postgres.DBTX, uuid.UUID) ([]mo
 	return nil, nil
 }
 
+func (*fakeUsageRepo) SummaryAcrossTenants(context.Context, postgres.DBTX, time.Time, time.Time, string) (model.Summary, error) {
+	return model.Summary{}, nil
+}
+
 func (*fakeUsageRepo) SumByRun(context.Context, postgres.DBTX, uuid.UUID) (float64, int64, error) {
 	return 0, 0, nil
 }

@@ -1,6 +1,75 @@
 {
   "item": [
     {
+      "name": "Usage",
+      "description": "",
+      "item": [
+        {
+          "name": "Aggregate LLM usage over a half-open UTC interval",
+          "request": {
+            "name": "Aggregate LLM usage over a half-open UTC interval",
+            "description": {},
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "usage"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "Inclusive UTC start. Omit both bounds to use CORE_USAGE_DEFAULT_RANGE_DAYS; supplying only one bound is VALIDATION_FAILED.",
+                    "type": "text/plain"
+                  },
+                  "key": "from",
+                  "value": ""
+                },
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "Exclusive UTC end. Omit both bounds to use CORE_USAGE_DEFAULT_RANGE_DAYS; supplying only one bound is VALIDATION_FAILED. The range is capped by CORE_USAGE_MAX_RANGE_DAYS.",
+                    "type": "text/plain"
+                  },
+                  "key": "to",
+                  "value": ""
+                },
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "Omitted or empty means all tenants. An unknown orgId returns an all-zero summary.",
+                    "type": "text/plain"
+                  },
+                  "key": "orgId",
+                  "value": ""
+                }
+              ],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ]
+    },
+    {
       "name": "Budget",
       "description": "",
       "item": [

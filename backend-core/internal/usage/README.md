@@ -5,9 +5,10 @@ The LLM cost ledger of core: one `llm_usage` row per model call, priced when it 
 a run may start or continue (that is `internal/budget`, M4.1-3), and it does not own the run loop that makes the calls.
 
 ## Entry points
+- `service/usage_service.go` validates half-open UTC ranges and computes the default range; `controller/usage_controller.go` serves the session-only GET `/api/v1/usage` route; `repository/usage_repository.go` aggregates cost, tokens, latency and tool steps, optionally filtered by explicit `orgId`.
+- `dto/usage.go` defines the UsageSummary wire response.
 - `model/entry.go`: `Entry` (one ledgered call), `CostSource` (`provider`, `price_table`, `unknown`) and the two outcomes.
-- `repository/usage_repository.go`: `UsageRepo`. `InsertEntry` is idempotent on `call_key`; `SumCostAcrossTenants` is the
-  only cross-tenant read; `ListByRun` and `SumByRun` read the tenant in ctx.
+- `repository/usage_repository.go`: `UsageRepo`. `InsertEntry` is idempotent on `call_key`; `SummaryAcrossTenants` is called only by `UsageService`; `ListByRun` and `SumByRun` read the tenant in ctx.
 - `service/ledger_service.go`: `LedgerService.Record` prices a call, stores it and returns the priced `Entry`.
   `NewModelPriceLookup` adapts `llmprovider`'s `LLMModelRepo.PriceFor` to the consumer-declared `PriceLookup`.
 - Migration `20261021000001_llm_usage_budget.sql` also creates `budget_limits` and `budget_overrides` (used from 4.1-3)
@@ -40,8 +41,12 @@ The integration tests start Postgres with testcontainers; on the Windows host se
   `ResolvedModel.ProviderTenantID`. `LedgerCall.Outcome` is ignored: the outcome is `error` when `ErrorCode` is set,
   else `success`.
 - **Tenancy (R1).** `Entry.TenantID` is the tenant in ctx (the org that ran the call). The budget is platform-wide, so
-  the daily sum goes through `SumCostAcrossTenants`, which only `BudgetService` and `UsageService` may call. Every other
-  read filters by `tenant.ID(ctx)`.
+  the daily sum goes through `SumCostAcrossTenants`, which only `BudgetService` may call. `SummaryAcrossTenants` is only
+  called by `UsageService`; every other read filters by `tenant.ID(ctx)`.
+- **Usage API.** `CORE_USAGE_DEFAULT_RANGE_DAYS` selects the default (30 days); `CORE_USAGE_MAX_RANGE_DAYS` caps explicit
+  ranges (92 days). Omit both `from` and `to` for the default; supplying only one is `VALIDATION_FAILED`. Explicit bounds
+  must be RFC 3339, are normalised to UTC, and use half-open `[from, to)` semantics. Empty `orgId` means all tenants;
+  unknown org IDs return an all-zero summary.
 - **Time.** Ranges are half-open `[from, to)` and callers pass UTC bounds (D3).
 
 ## Common failures

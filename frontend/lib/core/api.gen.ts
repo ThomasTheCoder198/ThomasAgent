@@ -254,6 +254,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Aggregate LLM usage over a half-open UTC interval */
+        get: operations["getUsageSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/budget": {
         parameters: {
             query?: never;
@@ -907,6 +924,44 @@ export interface components {
             inputPricePerMTok?: number;
             outputPricePerMTok?: number;
         };
+        UsageSummary: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            totalCostUsd: number;
+            unpricedCalls: number;
+            byDay: components["schemas"]["UsageDay"][];
+            byModel: components["schemas"]["UsageModel"][];
+            byRole: components["schemas"]["UsageRole"][];
+            toolErrorRate: components["schemas"]["UsageTool"][];
+        };
+        UsageDay: {
+            /** Format: date-time */
+            day: string;
+            costUsd: number;
+            inputTokens: number;
+            outputTokens: number;
+            calls: number;
+        };
+        UsageModel: {
+            provider: string;
+            modelRef: string;
+            costUsd: number;
+            calls: number;
+            errorCalls: number;
+            p95DurationMs: number;
+        };
+        UsageRole: {
+            role: string;
+            costUsd: number;
+            calls: number;
+        };
+        UsageTool: {
+            tool: string;
+            calls: number;
+            errors: number;
+        };
         BudgetLimits: {
             /** @description Cap on the platform's LLM spend per UTC day, in USD. */
             dailyUsd: number;
@@ -1057,6 +1112,17 @@ export interface components {
                         ok: boolean;
                         modelCount: number;
                     };
+                };
+            };
+        };
+        /** @description Usage totals by day, model, role and tool. */
+        UsageSummary: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessResponse"] & {
+                    data?: components["schemas"]["UsageSummary"];
                 };
             };
         };
@@ -1661,6 +1727,27 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getUsageSummary: {
+        parameters: {
+            query?: {
+                /** @description Inclusive UTC start. Omit both bounds to use CORE_USAGE_DEFAULT_RANGE_DAYS; supplying only one bound is VALIDATION_FAILED. */
+                from?: string;
+                /** @description Exclusive UTC end. Omit both bounds to use CORE_USAGE_DEFAULT_RANGE_DAYS; supplying only one bound is VALIDATION_FAILED. The range is capped by CORE_USAGE_MAX_RANGE_DAYS. */
+                to?: string;
+                /** @description Omitted or empty means all tenants. An unknown orgId returns an all-zero summary. */
+                orgId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["UsageSummary"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
         };
     };
     getBudget: {

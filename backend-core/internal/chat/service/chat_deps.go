@@ -14,6 +14,8 @@ import (
 // ChatChecks are the pre-run checks of RunService (the consumer declares them, rule 2).
 type ChatChecks interface {
 	Validate(req model.ChatRequest) error
+	// CheckBudget refuses a new run once today's spend has reached the daily cap (BUDGET_DAILY_EXCEEDED, D1).
+	CheckBudget(ctx context.Context) error
 	CheckModel(ctx context.Context, agentID uuid.UUID, requestedModelID *uuid.UUID) error
 }
 

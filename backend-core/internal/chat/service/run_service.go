@@ -33,11 +33,13 @@ const (
 )
 
 // RunService is the agent run. Execute is the chat.runs executor of `core worker`: it runs one claimed run (amendment
-// W, ruling PW-2b4). Validate and CheckModel are the pre-run checks the chat endpoint makes before BeginRun, so a bad
-// request or a model that cannot serve it is a plain JSON error instead of a failed run (index R5).
+// W, ruling PW-2b4). Validate, CheckBudget and CheckModel are the pre-run checks the chat endpoint makes before
+// BeginRun, so a bad request, a spent daily budget or a model that cannot serve it is a plain JSON error instead of a
+// failed run (index R5).
 type RunService interface {
 	worker.Executor
 	Validate(req model.ChatRequest) error
+	CheckBudget(ctx context.Context) error
 	CheckModel(ctx context.Context, agentID uuid.UUID, requestedModelID *uuid.UUID) error
 }
 
@@ -50,7 +52,9 @@ type RunDeps struct {
 	Calls    CallLogger
 	// Ledger puts every LLM call of a run on the cost ledger (R2); nil records nothing and the run counts the
 	// provider's own cost.
-	Ledger      usageservice.LedgerService
+	Ledger usageservice.LedgerService
+	// Budget supplies the daily check and the run cap (D1, D2); nil means no caps.
+	Budget      BudgetGuard
 	Config      config.ChatConfig
 	ToolTimeout time.Duration
 	// DecisionTimeout bounds one decision call (CORE_LLM_DECISION_TIMEOUT); a slower decider counts as a failed one.
@@ -106,6 +110,15 @@ func (s *RunServiceImpl) Validate(req model.ChatRequest) error {
 		return errors.FieldError(fieldTrigger, errors.FieldCodeInvalid)
 	}
 	return nil
+}
+
+// CheckBudget is D1: a new run is refused once today's spend has reached the daily cap. It is a check, not a
+// reservation, so runs already going may still push the day past the cap. No Budget means no cap.
+func (s *RunServiceImpl) CheckBudget(ctx context.Context) error {
+	if s.deps.Budget == nil {
+		return nil
+	}
+	return s.deps.Budget.CheckDaily(ctx)
 }
 
 // CheckModel proves the chat model of a would-be run is usable now: the Agent exists and the model resolves, can chat

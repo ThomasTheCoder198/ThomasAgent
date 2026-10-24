@@ -13,6 +13,7 @@ servers:
       baseUrl: { default: http://localhost:8080 }
 tags:
   - name: Health
+  - name: Usage
   - name: Auth
   - name: LLM providers
   - name: LLM models
@@ -390,6 +391,31 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/usage:
+    get:
+      tags: [Usage]
+      operationId: getUsageSummary
+      summary: Aggregate LLM usage over a half-open UTC interval
+      parameters:
+        - name: from
+          in: query
+          required: false
+          description: Inclusive UTC start. Omit both bounds to use CORE_USAGE_DEFAULT_RANGE_DAYS; supplying only one bound is VALIDATION_FAILED.
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          required: false
+          description: Exclusive UTC end. Omit both bounds to use CORE_USAGE_DEFAULT_RANGE_DAYS; supplying only one bound is VALIDATION_FAILED. The range is capped by CORE_USAGE_MAX_RANGE_DAYS.
+          schema: { type: string, format: date-time }
+        - name: orgId
+          in: query
+          required: false
+          description: Omitted or empty means all tenants. An unknown orgId returns an all-zero summary.
+          schema: { type: string, maxLength: 200 }
+      responses:
+        "200": { $ref: "#/components/responses/UsageSummary" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
   /api/v1/budget:
     get:
       tags: [Budget]
@@ -975,6 +1001,14 @@ components:
             allOf:
               - { $ref: "#/components/schemas/SuccessResponse" }
               - { type: object, properties: { data: { type: object, required: [ok, modelCount], properties: { ok: { type: boolean }, modelCount: { type: integer, minimum: 0 } } } } }
+    UsageSummary:
+      description: Usage totals by day, model, role and tool.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/SuccessResponse" }
+              - { type: object, properties: { data: { $ref: "#/components/schemas/UsageSummary" } } }
     BudgetStatus:
       description: Budget status.
       content:
@@ -1472,6 +1506,52 @@ components:
         embeddingDims: { type: integer }
         inputPricePerMTok: { type: number }
         outputPricePerMTok: { type: number }
+    UsageSummary:
+      type: object
+      additionalProperties: false
+      required: [from, to, totalCostUsd, unpricedCalls, byDay, byModel, byRole, toolErrorRate]
+      properties:
+        from: { type: string, format: date-time }
+        to: { type: string, format: date-time }
+        totalCostUsd: { type: number }
+        unpricedCalls: { type: integer, minimum: 0 }
+        byDay: { type: array, items: { $ref: "#/components/schemas/UsageDay" } }
+        byModel: { type: array, items: { $ref: "#/components/schemas/UsageModel" } }
+        byRole: { type: array, items: { $ref: "#/components/schemas/UsageRole" } }
+        toolErrorRate: { type: array, items: { $ref: "#/components/schemas/UsageTool" } }
+    UsageDay:
+      type: object
+      required: [day, costUsd, inputTokens, outputTokens, calls]
+      properties:
+        day: { type: string, format: date-time }
+        costUsd: { type: number }
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+        calls: { type: integer }
+    UsageModel:
+      type: object
+      required: [provider, modelRef, costUsd, calls, errorCalls, p95DurationMs]
+      properties:
+        provider: { type: string }
+        modelRef: { type: string }
+        costUsd: { type: number }
+        calls: { type: integer }
+        errorCalls: { type: integer }
+        p95DurationMs: { type: integer }
+    UsageRole:
+      type: object
+      required: [role, costUsd, calls]
+      properties:
+        role: { type: string }
+        costUsd: { type: number }
+        calls: { type: integer }
+    UsageTool:
+      type: object
+      required: [tool, calls, errors]
+      properties:
+        tool: { type: string }
+        calls: { type: integer }
+        errors: { type: integer }
     BudgetLimits:
       type: object
       additionalProperties: false

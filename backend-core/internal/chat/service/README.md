@@ -12,21 +12,22 @@ an HTTP handler. It does not claim runs, heartbeat, write the terminal event or 
 - `RunService.Execute(ctx, worker.ExecuteInput)` (`run_service.go`, `run.go`): loads the history, the Agent and the chat
   model, runs the loop, ends the run with the fenced `FinishRun`, and returns the terminal event (`Finish` or `Error`)
   for the handler to write. A lost lease returns `errors.ErrRunLeaseLost` and writes nothing.
-- `RunService.Validate(req)` and `RunService.CheckModel(ctx, agentID, requestedModelID)`: the pre-run checks the chat
-  endpoint (2b-5) makes before `BeginRun`, so a bad request or an unusable model is a plain JSON error (R5).
+- `RunService.Validate(req)`, `RunService.CheckBudget(ctx)` and `RunService.CheckModel(ctx, agentID, requestedModelID)`:
+  the pre-run checks the chat endpoint (2b-5) makes before `BeginRun`, so a bad request, a spent daily budget or an
+  unusable model is a plain JSON error (R5).
 - Files: `step.go` (one streamed model call), `tools.go` (the four ragx KB tools: parallel calls, scope scrubbing,
   `<tool_output>` wrapping), `sources.go` (run-wide source numbering and `source-document` events), `rewrite.go`
   (the one corrective rewrite), `history.go` and `prompt.go` (model input), `decider.go` (the two deciders) and `router.go`
   (the pre-router and its fast path), `citations.go` (claim splitting and the check), `compaction.go` (summary pages)
   and `title.go`.
 
-`ChatService` (`chat_service.go`, ports in `chat_deps.go`) is the API half: `Begin` validates, checks the model, begins the run, then publishes its job. For a new conversation, `BeginRun` creates the row in the same transaction as the message, run and outbox job; an existing conversation without an `agentId` is resolved before the model check. `Follow` relays the run's events and ends the relay truthfully; `Stop` asks a run to stop. It never runs a model.
+`ChatService` (`chat_service.go`, ports in `chat_deps.go`) is the API half: `Begin` validates, checks the daily budget, checks the model, begins the run, then publishes its job. The budget check (`ChatChecks.CheckBudget`, D1) comes right after `Validate`, so a malformed request keeps `VALIDATION_FAILED` and a refusal (`BUDGET_DAILY_EXCEEDED`, 402 with `spentUsd`, `limitUsd`, `resetsAt`) happens before the conversation, message, run or outbox row exists, which keeps it a plain JSON answer. It is not a reservation: sends that arrive while the spend is just under the cap may all start (Review Focus 1), and the next send after their spend landed is refused. For a new conversation, `BeginRun` creates the row in the same transaction as the message, run and outbox job; an existing conversation without an `agentId` is resolved before the model check. `Follow` relays the run's events and ends the relay truthfully; `Stop` asks a run to stop. It never runs a model.
 
 `SteerService` (`steer_service.go`) is the steer endpoint's service: it trims and checks the text (non-empty, at most `CORE_CHAT_STEER_MAX_RUNES` runes), proves the run is the caller's and `running` through the tenant-scoped `ActiveRun`, then queues the text on `control.Bus.Steer` (cap `CORE_CHAT_STEER_MAX_PENDING`, expiry `deadline_at + CORE_CHAT_FINISH_TIMEOUT`). Every outcome logs `chat steer requested` with `request_id`, `run_id`, `error_code` and `duration_ms` (never the text).
 
 ## Dependencies
 - Uses (declared in `deps.go`, `steer_service.go`): `ActiveRunReader` and `SteerPusher` (the steer endpoint), `RunStore` (`LoadHistory`, `RecordStep`, `FinishRun`, `ListMessagesRange`, `SaveSummary`, `SetTitleIfUntitled` of `ChatStore`), `AgentReader`,
-  `ModelResolver`, `ModelRegistry` (`genkitx`: `Chat` and `Decision`), `ToolCaller` (`ragx.Caller.CallTool`), `CallLogger` (`calllog`), OpenTelemetry `trace.Tracer` (`tracing.go`).
+  `BudgetGuard` (`budget` `BudgetService.CheckDaily` / `RunCapUSD`), `ModelResolver`, `ModelRegistry` (`genkitx`: `Chat` and `Decision`), `ToolCaller` (`ragx.Caller.CallTool`), `CallLogger` (`calllog`), OpenTelemetry `trace.Tracer` (`tracing.go`).
   `chat/worker` (`Executor`, `ExecuteInput`, `CauseCode`), `chat/uistream` (`MessageBuilder`), `chat/model`.
 - Used by: `cmd/core` (`core worker` registers it as the `chat.runs` executor; `ServiceContainer.RunService`).
 
@@ -106,6 +107,19 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
   (`chat run ledger write failed`, a warning) keeps the provider's figure so the spend still counts toward the run cap.
   `save` stores the total in `runs.cost_usd` (NULL when nothing was priced). `Record` answers `recorded=true` even for a
   repeated `call_key`, so the run adds the returned entry's cost once per call and never retries a write.
+- **Budget caps (4.1-4).** `RunDeps.Budget` is a consumer-declared `BudgetGuard` (`CheckDaily`, `RunCapUSD`; the budget
+  domain's `BudgetService` satisfies it); nil means no caps. `RunServiceImpl.CheckBudget` is the daily check behind
+  `ChatChecks`. The run cap (D2) is read once in `prepare` (`loadRunCap`); a failure logs one warning
+  (`chat run cap unavailable; the run has no cap`) and the run has no cap. `overRunCap` compares the run's summed priced
+  cost (`r.usage.CostUSD`, the total behind `runs.cost_usd`, R3; unknown counts as 0) with the cap and latches. It is
+  asked before every model call: at the top of each loop iteration (the fast-path answer is the first iteration, and the
+  step after a tool batch is the next), before the router, and before each compaction page. A tool batch that is running
+  finishes and its parts are saved; the step that would follow does not start, the loop returns
+  `errors.ErrRunBudgetExceeded`, and `finish` ends the run `failed` with that code (the default branch of `outcome`, like
+  `RUN_DEADLINE_EXCEEDED`), saving what streamed and ending the stream with an `error` part. `mayHousekeep` is false once
+  the cap is reached, so the citation check, title and compaction make no call (a run whose last answer reached the cap
+  completes, without them). Pinned by `TestRun_RunCap*` in `run_loop_test.go` and `TestBegin_*` budget tests in
+  `chat_service_test.go`.
 - **Step numbers (R13).** `beginStep` reserves the number when a logical step begins and the step's `llm.call`, ledger row
   and `run_steps` row all carry it, so cost joins steps by `(run_id, step)` even with parallel tools. Model, router,
   citation check, compaction page, title and rewrite reserve before their call; each tool step reserves at the start of

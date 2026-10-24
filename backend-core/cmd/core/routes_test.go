@@ -33,6 +33,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/telemetry"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
+	usagecontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/controller"
 )
 
 const openAPIPath = "../../../contracts/openapi/core.v1.yaml"
@@ -45,6 +46,7 @@ func testControllers() ControllerContainer {
 		RoleController:     llmcontroller.NewRoleController(nil, 1),
 		OrgRoleController:  llmcontroller.NewOrgRoleController(nil, 1),
 		BudgetController:   budgetcontroller.NewBudgetController(nil, 1),
+		UsageController:    usagecontroller.NewUsageController(nil),
 
 		OrganizationController: orgcontroller.NewOrganizationController(nil, 1),
 		AppProxyController:     appcontroller.NewAppProxyController(nil, 1),

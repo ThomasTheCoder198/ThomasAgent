@@ -47,6 +47,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/retry"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/vault"
+	usagecontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/controller"
 	usagerepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/repository"
 	usageservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/service"
 )
@@ -135,7 +136,7 @@ type ServiceContainer struct {
 	ConversationService convservice.ConversationService
 	RetentionService    convservice.RetentionService
 	// ChatStore is the persistence port of the chat run; RunService is its loop and pre-run checks (`core worker` runs
-	// Execute, ChatService calls Validate and CheckModel before BeginRun); ChatService is the API side: begin, relay, stop.
+	// Execute, ChatService calls Validate, CheckBudget and CheckModel before BeginRun); ChatService is the API side: begin, relay, stop.
 	ChatStore         convservice.ChatStore
 	RunService        chatservice.RunService
 	ChatService       chatservice.ChatService
@@ -149,6 +150,7 @@ type ServiceContainer struct {
 	ModelProbeService llmservice.ModelProbeService
 	OrgRoleService    llmservice.OrgRoleService
 	BudgetService     budgetservice.BudgetService
+	UsageService      usageservice.UsageService
 
 	OrganizationService orgservice.OrganizationService
 	AppProxyService     appservice.AppProxyService
@@ -166,11 +168,17 @@ func newLedgerService(pool *pgxpool.Pool, repositories RepositoryContainer) usag
 	return usageservice.NewLedgerService(pool, repositories.UsageRepo, usageservice.NewModelPriceLookup(pool, repositories.LLMModelRepo), time.Now)
 }
 
+// newBudgetService is the budget guard the API (daily check, Settings) and the worker (run cap) share; the spend it
+// reads is the ledger's.
+func (rt *coreRuntime) newBudgetService(pool *pgxpool.Pool, repositories RepositoryContainer) budgetservice.BudgetService {
+	return budgetservice.NewBudgetService(pool, repositories.BudgetRepo, repositories.UsageRepo, rt.cfg.Budget, time.Now)
+}
+
 // newRunService is the one place the run loop is assembled, so the API's pre-run checks and the worker's executor use
 // the same model resolution and ragx caller.
-func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, clients ClientContainer) (chatservice.RunService, error) {
+func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, budget budgetservice.BudgetService, clients ClientContainer) (chatservice.RunService, error) {
 	return chatservice.NewRunService(chatservice.RunDeps{
-		Store: store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, Calls: clients.CallLog, Ledger: ledger,
+		Store: store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, Calls: clients.CallLog, Ledger: ledger, Budget: budget,
 		Config: rt.cfg.Chat, ToolTimeout: rt.cfg.Ragx.ToolTimeout, DecisionTimeout: rt.cfg.LLM.DecisionTimeout, Log: rt.log,
 		Tracer: rt.tracer(), LogContent: rt.cfg.LLMLog.Content, LogContentMaxBytes: rt.cfg.LLMLog.ContentMaxBytes,
 	})
@@ -205,7 +213,7 @@ func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, cipher *vault.Ci
 	_, resolveService := newModelServices(pool, cipher, clients, repositories)
 	agentService := agentservice.NewAgentService(pool, repositories.AgentRepo, clients.Ragx, resolveService, rt.log)
 	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, rt.cfg.Chat.FinishTimeout)
-	return rt.newRunService(chatStore, agentService, resolveService, newLedgerService(pool, repositories), clients)
+	return rt.newRunService(chatStore, agentService, resolveService, newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories), clients)
 }
 
 // initServiceContainer also bootstraps the owner account, so startup fails before serving if it cannot.
@@ -223,7 +231,8 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	agentService := agentservice.NewAgentService(pool, repositories.AgentRepo, clients.Ragx, resolveService, rt.log)
 	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, rt.cfg.Chat.FinishTimeout)
 	ledger := newLedgerService(pool, repositories)
-	runService, err := rt.newRunService(chatStore, agentService, resolveService, ledger, clients)
+	budgetService := rt.newBudgetService(pool, repositories)
+	runService, err := rt.newRunService(chatStore, agentService, resolveService, ledger, budgetService, clients)
 	if err != nil {
 		return ServiceContainer{}, err
 	}
@@ -245,7 +254,8 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		ResolveService:    resolveService,
 		ModelProbeService: llmservice.NewModelProbeService(resolveService, clients.ProbeRegistry, clients.CallLog, ledger, rt.cfg.LLM.ProbeTimeout, rt.log),
 		OrgRoleService:    llmservice.NewOrgRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
-		BudgetService:     budgetservice.NewBudgetService(pool, repositories.BudgetRepo, repositories.UsageRepo, rt.cfg.Budget, time.Now),
+		BudgetService:     budgetService,
+		UsageService:      usageservice.NewUsageService(pool, repositories.UsageRepo, rt.cfg.Usage, time.Now),
 
 		OrganizationService: organizationService,
 		AppProxyService:     appservice.NewAppProxyService(clients.Ragx),
@@ -264,6 +274,7 @@ type ControllerContainer struct {
 	RoleController         *llmcontroller.RoleController
 	OrgRoleController      *llmcontroller.OrgRoleController
 	BudgetController       *budgetcontroller.BudgetController
+	UsageController        *usagecontroller.UsageController
 
 	OrganizationController *orgcontroller.OrganizationController
 	AppProxyController     *appcontroller.AppProxyController
@@ -294,6 +305,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, redisC
 		RoleController:       llmcontroller.NewRoleController(services.RoleService, maxBodyBytes),
 		OrgRoleController:    llmcontroller.NewOrgRoleController(services.OrgRoleService, maxBodyBytes),
 		BudgetController:     budgetcontroller.NewBudgetController(services.BudgetService, maxBodyBytes),
+		UsageController:      usagecontroller.NewUsageController(services.UsageService),
 
 		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes),
 		AppProxyController:     appcontroller.NewAppProxyController(services.AppProxyService, maxBodyBytes),

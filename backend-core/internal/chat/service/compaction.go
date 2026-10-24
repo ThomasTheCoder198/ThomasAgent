@@ -83,6 +83,9 @@ func (r *run) foldPages(fast *genkitx.ChatModel, cutSeq int64) (string, int64, i
 	pageSize := r.svc.deps.Config.HistoryTurns * messagesPerTurn
 	turns := 0
 	for page := 0; page < r.svc.deps.Config.CompactionMaxPages && through < cutSeq; page++ {
+		if r.overRunCap() { // every page is a model call; the pages already folded are kept
+			return summary, through, turns
+		}
 		older, err := r.svc.deps.Store.ListMessagesRange(r.ctx, r.in.Run.ConversationID, through, cutSeq, pageSize)
 		if err == nil && len(older) > 0 {
 			var next string

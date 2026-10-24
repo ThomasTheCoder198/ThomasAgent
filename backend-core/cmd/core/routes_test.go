@@ -20,6 +20,7 @@ import (
 	authcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/controller"
 	authmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	authservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
+	budgetcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/controller"
 	chatcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/controller"
 	chatmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	chatservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
@@ -43,6 +44,7 @@ func testControllers() ControllerContainer {
 		LLMModelController: llmcontroller.NewLLMModelController(nil, 1),
 		RoleController:     llmcontroller.NewRoleController(nil, 1),
 		OrgRoleController:  llmcontroller.NewOrgRoleController(nil, 1),
+		BudgetController:   budgetcontroller.NewBudgetController(nil, 1),
 
 		OrganizationController: orgcontroller.NewOrganizationController(nil, 1),
 		AppProxyController:     appcontroller.NewAppProxyController(nil, 1),

@@ -254,6 +254,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cost caps, today's override and spend (platform-wide, UTC day) */
+        get: operations["getBudget"];
+        /**
+         * Save the daily and per-run caps (audited as budget.limits_updated)
+         * @description Each cap must be greater than 0 and at most CORE_BUDGET_MAX_USD; otherwise VALIDATION_FAILED names the field.
+         */
+        put: operations["updateBudgetLimits"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/budget/raise-today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Raise today's cap (audited as budget.raised_today)
+         * @description Stores an override for the current UTC day. dailyUsd must be greater than the cap now in force and at most CORE_BUDGET_MAX_USD, otherwise VALIDATION_FAILED on dailyUsd. The override ends at 00:00 UTC.
+         */
+        post: operations["raiseBudgetToday"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs": {
         parameters: {
             query?: never;
@@ -866,6 +907,32 @@ export interface components {
             inputPricePerMTok?: number;
             outputPricePerMTok?: number;
         };
+        BudgetLimits: {
+            /** @description Cap on the platform's LLM spend per UTC day, in USD. */
+            dailyUsd: number;
+            /** @description Cap on the spend of one run, in USD. */
+            runUsd: number;
+        };
+        BudgetRaise: {
+            /** @description New cap for today, in USD; must exceed the effective cap. */
+            dailyUsd: number;
+        };
+        BudgetStatus: {
+            dailyUsd: number;
+            runUsd: number;
+            /** @description Cap raised for today (UTC), null when none. */
+            todayOverrideUsd: number | null;
+            /** @description The cap new runs are checked against. */
+            effectiveDailyUsd: number;
+            /** @description Ledgered spend across tenants since 00:00 UTC; unpriced calls count as 0. */
+            spentTodayUsd: number;
+            unpricedCallsToday: number;
+            /**
+             * Format: date-time
+             * @description Next 00:00 UTC.
+             */
+            resetsAt: string;
+        };
         RoleAssignment: {
             role?: components["schemas"]["Role"];
             /** Format: uuid */
@@ -990,6 +1057,17 @@ export interface components {
                         ok: boolean;
                         modelCount: number;
                     };
+                };
+            };
+        };
+        /** @description Budget status. */
+        BudgetStatus: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessResponse"] & {
+                    data?: components["schemas"]["BudgetStatus"];
                 };
             };
         };
@@ -1583,6 +1661,70 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+        };
+    };
+    getBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["BudgetStatus"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    updateBudgetLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "dailyUsd": 6,
+                 *       "runUsd": 0.4
+                 *     }
+                 */
+                "application/json": components["schemas"]["BudgetLimits"];
+            };
+        };
+        responses: {
+            200: components["responses"]["BudgetStatus"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    raiseBudgetToday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "dailyUsd": 9
+                 *     }
+                 */
+                "application/json": components["schemas"]["BudgetRaise"];
+            };
+        };
+        responses: {
+            200: components["responses"]["BudgetStatus"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            415: components["responses"]["UnsupportedMediaType"];
         };
     };
     listOrganizations: {

@@ -9,7 +9,7 @@ Business rules of login: owner bootstrap, password checks, session issue/authent
 - `newRandomToken` (`session_token.go`)
 
 ## Dependencies
-- Uses: `auth/repository`, `auth/model`, `platform/audit`, `platform/config`
+- Uses: `auth/repository`, `auth/model`, `platform/audit`, `platform/config`, `platform/postgres` (`TransactionDB`)
 - Used by: `auth/controller`, `auth/middleware`, `cmd/core`
 
 ## Run & test

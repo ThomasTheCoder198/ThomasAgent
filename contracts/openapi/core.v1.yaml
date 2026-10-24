@@ -17,6 +17,7 @@ tags:
   - name: LLM providers
   - name: LLM models
   - name: LLM model roles
+  - name: Budget
   - name: Organizations
   - name: Agents
   - name: Chat
@@ -389,6 +390,52 @@ paths:
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/budget:
+    get:
+      tags: [Budget]
+      operationId: getBudget
+      summary: Cost caps, today's override and spend (platform-wide, UTC day)
+      responses:
+        "200": { $ref: "#/components/responses/BudgetStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    put:
+      tags: [Budget]
+      operationId: updateBudgetLimits
+      summary: Save the daily and per-run caps (audited as budget.limits_updated)
+      description: >-
+        Each cap must be greater than 0 and at most CORE_BUDGET_MAX_USD; otherwise VALIDATION_FAILED names the field.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BudgetLimits" }
+            example: { dailyUsd: 6, runUsd: 0.4 }
+      responses:
+        "200": { $ref: "#/components/responses/BudgetStatus" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+  /api/v1/budget/raise-today:
+    post:
+      tags: [Budget]
+      operationId: raiseBudgetToday
+      summary: Raise today's cap (audited as budget.raised_today)
+      description: >-
+        Stores an override for the current UTC day. dailyUsd must be greater than the cap now in force and at most
+        CORE_BUDGET_MAX_USD, otherwise VALIDATION_FAILED on dailyUsd. The override ends at 00:00 UTC.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BudgetRaise" }
+            example: { dailyUsd: 9 }
+      responses:
+        "200": { $ref: "#/components/responses/BudgetStatus" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
   /api/v1/orgs:
     get:
       tags: [Organizations]
@@ -928,6 +975,14 @@ components:
             allOf:
               - { $ref: "#/components/schemas/SuccessResponse" }
               - { type: object, properties: { data: { type: object, required: [ok, modelCount], properties: { ok: { type: boolean }, modelCount: { type: integer, minimum: 0 } } } } }
+    BudgetStatus:
+      description: Budget status.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/SuccessResponse" }
+              - { type: object, properties: { data: { $ref: "#/components/schemas/BudgetStatus" } } }
     RoleAssignment:
       description: Role assignment.
       content:
@@ -1417,6 +1472,31 @@ components:
         embeddingDims: { type: integer }
         inputPricePerMTok: { type: number }
         outputPricePerMTok: { type: number }
+    BudgetLimits:
+      type: object
+      additionalProperties: false
+      required: [dailyUsd, runUsd]
+      properties:
+        dailyUsd: { type: number, exclusiveMinimum: 0, description: "Cap on the platform's LLM spend per UTC day, in USD." }
+        runUsd: { type: number, exclusiveMinimum: 0, description: "Cap on the spend of one run, in USD." }
+    BudgetRaise:
+      type: object
+      additionalProperties: false
+      required: [dailyUsd]
+      properties:
+        dailyUsd: { type: number, exclusiveMinimum: 0, description: "New cap for today, in USD; must exceed the effective cap." }
+    BudgetStatus:
+      type: object
+      additionalProperties: false
+      required: [dailyUsd, runUsd, todayOverrideUsd, effectiveDailyUsd, spentTodayUsd, unpricedCallsToday, resetsAt]
+      properties:
+        dailyUsd: { type: number }
+        runUsd: { type: number }
+        todayOverrideUsd: { type: [number, "null"], description: "Cap raised for today (UTC), null when none." }
+        effectiveDailyUsd: { type: number, description: The cap new runs are checked against. }
+        spentTodayUsd: { type: number, description: "Ledgered spend across tenants since 00:00 UTC; unpriced calls count as 0." }
+        unpricedCallsToday: { type: integer, minimum: 0 }
+        resetsAt: { type: string, format: date-time, description: Next 00:00 UTC. }
     RoleAssignment:
       type: object
       properties:

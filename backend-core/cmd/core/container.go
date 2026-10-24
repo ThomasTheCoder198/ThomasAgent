@@ -19,6 +19,9 @@ import (
 	authlimiter "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/limiter"
 	authrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/repository"
 	authservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
+	budgetcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/controller"
+	budgetrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/repository"
+	budgetservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/control"
 	chatcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/controller"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/runstream"
@@ -103,6 +106,7 @@ type RepositoryContainer struct {
 	LLMModelRepo     llmrepository.LLMModelRepo
 	RoleRepo         llmrepository.RoleRepo
 	UsageRepo        usagerepository.UsageRepo
+	BudgetRepo       budgetrepository.BudgetRepo
 
 	OrganizationRepo orgrepository.OrganizationRepo
 }
@@ -120,6 +124,7 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 		LLMModelRepo:     llmrepository.NewLLMModelRepo(providerRepo),
 		RoleRepo:         llmrepository.NewRoleRepo(),
 		UsageRepo:        usagerepository.NewUsageRepo(),
+		BudgetRepo:       budgetrepository.NewBudgetRepo(),
 
 		OrganizationRepo: orgrepository.NewOrganizationRepo(),
 	}
@@ -143,6 +148,7 @@ type ServiceContainer struct {
 	ResolveService    llmservice.ResolveService
 	ModelProbeService llmservice.ModelProbeService
 	OrgRoleService    llmservice.OrgRoleService
+	BudgetService     budgetservice.BudgetService
 
 	OrganizationService orgservice.OrganizationService
 	AppProxyService     appservice.AppProxyService
@@ -239,6 +245,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		ResolveService:    resolveService,
 		ModelProbeService: llmservice.NewModelProbeService(resolveService, clients.ProbeRegistry, clients.CallLog, ledger, rt.cfg.LLM.ProbeTimeout, rt.log),
 		OrgRoleService:    llmservice.NewOrgRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
+		BudgetService:     budgetservice.NewBudgetService(pool, repositories.BudgetRepo, repositories.UsageRepo, rt.cfg.Budget, time.Now),
 
 		OrganizationService: organizationService,
 		AppProxyService:     appservice.NewAppProxyService(clients.Ragx),
@@ -256,6 +263,7 @@ type ControllerContainer struct {
 	ModelProbeController   *llmcontroller.ModelProbeController
 	RoleController         *llmcontroller.RoleController
 	OrgRoleController      *llmcontroller.OrgRoleController
+	BudgetController       *budgetcontroller.BudgetController
 
 	OrganizationController *orgcontroller.OrganizationController
 	AppProxyController     *appcontroller.AppProxyController
@@ -285,6 +293,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, redisC
 		ModelProbeController: llmcontroller.NewModelProbeController(services.ModelProbeService),
 		RoleController:       llmcontroller.NewRoleController(services.RoleService, maxBodyBytes),
 		OrgRoleController:    llmcontroller.NewOrgRoleController(services.OrgRoleService, maxBodyBytes),
+		BudgetController:     budgetcontroller.NewBudgetController(services.BudgetService, maxBodyBytes),
 
 		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes),
 		AppProxyController:     appcontroller.NewAppProxyController(services.AppProxyService, maxBodyBytes),

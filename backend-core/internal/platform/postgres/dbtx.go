@@ -30,3 +30,9 @@ func hasSQLState(err error, state string) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == state
 }
+
+// TransactionDB is the pool: it runs queries and opens transactions.
+type TransactionDB interface {
+	DBTX
+	TxStarter
+}

@@ -42,22 +42,16 @@ type AuthService interface {
 	PurgeExpiredSessionsAcrossTenants(ctx context.Context) (int64, error)
 }
 
-// TransactionDB is the pool: it runs queries and opens transactions.
-type TransactionDB interface {
-	postgres.DBTX
-	Begin(ctx context.Context) (pgx.Tx, error)
-}
-
 type AuthServiceImpl struct {
 	users     repository.UserRepo
 	sessions  repository.SessionRepo
-	db        TransactionDB
+	db        postgres.TransactionDB
 	config    config.AuthConfig
 	now       func() time.Time
 	passwords *passwordHasher
 }
 
-func NewAuthService(users repository.UserRepo, sessions repository.SessionRepo, db TransactionDB, authConfig config.AuthConfig, now func() time.Time) AuthService {
+func NewAuthService(users repository.UserRepo, sessions repository.SessionRepo, db postgres.TransactionDB, authConfig config.AuthConfig, now func() time.Time) AuthService {
 	return &AuthServiceImpl{
 		users:     users,
 		sessions:  sessions,

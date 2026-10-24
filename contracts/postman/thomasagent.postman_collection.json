@@ -1,6 +1,150 @@
 {
   "item": [
     {
+      "name": "Budget",
+      "description": "",
+      "item": [
+        {
+          "name": "Cost caps, today's override and spend (platform-wide, UTC day)",
+          "request": {
+            "name": "Cost caps, today's override and spend (platform-wide, UTC day)",
+            "description": {},
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "budget"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Save the daily and per-run caps (audited as budget.limits_updated)",
+          "request": {
+            "name": "Save the daily and per-run caps (audited as budget.limits_updated)",
+            "description": {
+              "content": "Each cap must be greater than 0 and at most CORE_BUDGET_MAX_USD; otherwise VALIDATION_FAILED names the field.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "budget"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PUT",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dailyUsd\": 6,\n  \"runUsd\": 0.4\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Raise today's cap (audited as budget.raised_today)",
+          "request": {
+            "name": "Raise today's cap (audited as budget.raised_today)",
+            "description": {
+              "content": "Stores an override for the current UTC day. dailyUsd must be greater than the cap now in force and at most CORE_BUDGET_MAX_USD, otherwise VALIDATION_FAILED on dailyUsd. The override ends at 00:00 UTC.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "budget",
+                "raise-today"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"dailyUsd\": 9\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ]
+    },
+    {
       "name": "Health",
       "description": "",
       "item": [

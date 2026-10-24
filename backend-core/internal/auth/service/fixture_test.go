@@ -30,7 +30,7 @@ type clock struct{ t time.Time }
 func (c *clock) now() time.Time { return c.t }
 
 // swappableDB lets a test inject a failing database after the owner is bootstrapped.
-type swappableDB struct{ inner TransactionDB }
+type swappableDB struct{ inner postgres.TransactionDB }
 
 func (db *swappableDB) Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
 	return db.inner.Exec(ctx, sql, args...)
@@ -88,7 +88,7 @@ func (tx failingExecTx) Exec(ctx context.Context, query string, args ...any) (pg
 
 // rollbackFailureDB makes every transaction rollback fail, to check both causes are kept.
 type rollbackFailureDB struct {
-	TransactionDB
+	postgres.TransactionDB
 	failure error
 }
 

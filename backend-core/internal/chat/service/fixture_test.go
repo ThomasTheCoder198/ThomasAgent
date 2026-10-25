@@ -221,24 +221,31 @@ type toolCall struct {
 }
 
 type fakeTools struct {
-	mu     sync.Mutex
-	calls  []toolCall
-	answer func(n int, tool ragx.ToolName, input map[string]any) (json.RawMessage, error)
+	mu       sync.Mutex
+	calls    []toolCall
+	answer   func(n int, tool ragx.ToolName, input map[string]any) (json.RawMessage, error)
+	trace    string
+	traceFor func(n int) string
 }
 
-func (f *fakeTools) CallTool(_ context.Context, kbID uuid.UUID, tool ragx.ToolName, input json.RawMessage) (json.RawMessage, error) {
+func (f *fakeTools) CallTool(_ context.Context, kbID uuid.UUID, tool ragx.ToolName, input json.RawMessage) (ragx.ToolResult, error) {
 	if kbID != testKBID {
-		return nil, fmt.Errorf("unexpected kb %s", kbID)
+		return ragx.ToolResult{}, fmt.Errorf("unexpected kb %s", kbID)
 	}
 	var decoded map[string]any
 	if err := json.Unmarshal(input, &decoded); err != nil {
-		return nil, err
+		return ragx.ToolResult{}, err
 	}
 	f.mu.Lock()
 	f.calls = append(f.calls, toolCall{tool: tool, input: decoded})
 	n := len(f.calls)
 	f.mu.Unlock()
-	return f.answer(n, tool, decoded)
+	data, err := f.answer(n, tool, decoded)
+	trace := f.trace
+	if f.traceFor != nil {
+		trace = f.traceFor(n)
+	}
+	return ragx.ToolResult{Data: data, TraceID: trace}, err
 }
 
 func (f *fakeTools) seen() []toolCall {
@@ -607,6 +614,19 @@ func stepOutcome(h *harness, kind string) string {
 		}
 	}
 	return ""
+}
+
+// stepDetails is the stored detail of every step of one kind, in step order.
+func stepDetails(h *harness, kind string) []json.RawMessage {
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	var out []json.RawMessage
+	for _, step := range h.store.steps {
+		if string(step.Kind) == kind {
+			out = append(out, step.Detail)
+		}
+	}
+	return out
 }
 
 // forget drops what earlier runs of the same test emitted, so a second run's events can be asserted alone.

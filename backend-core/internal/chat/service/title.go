@@ -76,7 +76,7 @@ func (r *run) modelTitle(question string) string {
 	case title == "":
 		outcome = outcomeSkipped
 	}
-	r.recordStep(step, stepKindTitle, "", outcome, err, usage, started)
+	r.recordStep(step, stepKindTitle, "", outcome, err, usage, started, struct{}{})
 	return title
 }
 

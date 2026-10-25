@@ -110,7 +110,8 @@ func TestUsageRepo_ListByRunIsTenantScoped(t *testing.T) {
 	require.Error(t, err, "no tenant in ctx is refused, never read as 'all'")
 }
 
-// The usage migration is the newest one; both directions run on the throwaway container of pgtest, never on a dev database.
+// Both directions run on the throwaway container of pgtest, never on a dev database. The rollback goes to the migration
+// before the usage one by name (like TestChatMigration_DownAndUpAgain), so a migration added later never breaks it.
 func TestUsageMigration_DownAndUpAgain(t *testing.T) {
 	pool := pgtest.Start(t)
 	ctx := context.Background()
@@ -133,7 +134,7 @@ func TestUsageMigration_DownAndUpAgain(t *testing.T) {
 	}
 	require.True(t, runCostColumn())
 
-	require.NoError(t, postgres.Migrate(ctx, url, migrations.FS, postgres.Down))
+	require.NoError(t, postgres.MigrateDownTo(ctx, url, migrations.FS, runsModelMigration))
 	for _, table := range ledgerTables {
 		require.False(t, present(table), table)
 	}

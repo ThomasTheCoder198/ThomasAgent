@@ -41,37 +41,39 @@ var scopeKeys = []string{"kbid", "kb_id", "orgid", "org_id", "tenantid", "tenant
 
 func IsScopeKey(key string) bool { return slices.Contains(scopeKeys, strings.ToLower(key)) }
 
-// CallTool signs the Agent's KB into the token and returns only ragx's data member.
-func (c *Caller) CallTool(ctx context.Context, kbID uuid.UUID, tool ToolName, input json.RawMessage) (json.RawMessage, error) {
+type ToolResult struct {
+	Data    json.RawMessage
+	TraceID string
+}
+
+// CallTool signs the Agent's KB into the token and returns ragx data and trace id.
+func (c *Caller) CallTool(ctx context.Context, kbID uuid.UUID, tool ToolName, input json.RawMessage) (ToolResult, error) {
 	if kbID == uuid.Nil {
-		return nil, errors.ErrInternalError.WithCause(errors.ErrToolWithoutKB)
+		return ToolResult{}, errors.ErrInternalError.WithCause(errors.ErrToolWithoutKB)
 	}
 	body, err := stripScopeKeys(input)
 	if err != nil {
-		return nil, err
+		return ToolResult{}, err
 	}
 	start := time.Now()
 	cl, err := c.begin(ctx, opToolPrefix+string(tool), apptoken.ToolScope(string(tool)), kbID.String(), c.cfg.ToolTimeout)
 	if err != nil {
-		return nil, err
+		return ToolResult{}, err
 	}
 	defer cl.cancel()
 	req, err := http.NewRequestWithContext(cl.ctx, http.MethodPost, c.base.JoinPath(apiPrefix, toolsPath, string(tool)).String(), bytes.NewReader(body))
 	if err != nil {
-		return nil, errors.ErrInternalError.WithCause(fmt.Errorf("build ragx tool request: %w", err))
+		return ToolResult{}, errors.ErrInternalError.WithCause(fmt.Errorf("build ragx tool request: %w", err))
 	}
 	req.Header.Set(httpx.HeaderContentType, httpx.MediaTypeJSON)
 	markRepeatable(req.Header)
 	for _, edit := range cl.editors {
 		if err := edit(cl.ctx, req); err != nil {
-			return nil, errors.ErrInternalError.WithCause(err)
+			return ToolResult{}, errors.ErrInternalError.WithCause(err)
 		}
 	}
 	res, err := c.http.Do(req) //nolint:bodyclose // check and readToolData close the body
-	traceID := ""
-	if res != nil {
-		traceID = res.Header.Get(outbound.HeaderRagxTraceID)
-	}
+	traceID := responseTraceID(res)
 	failure := c.check(cl, res, err)
 	var data json.RawMessage
 	if failure == nil {
@@ -82,7 +84,21 @@ func (c *Caller) CallTool(ctx context.Context, kbID uuid.UUID, tool ToolName, in
 		errorCode = string(errors.CodeOf(failure))
 	}
 	c.toolLog.Tool(cl.ctx, calllog.ToolCall{App: appRagx, Tool: string(tool), Duration: time.Since(start), ErrorCode: errorCode, RagxTraceID: traceID})
-	return data, failure
+	if failure != nil {
+		return ToolResult{TraceID: traceID}, failure
+	}
+	return ToolResult{Data: data, TraceID: traceID}, nil
+}
+
+func responseTraceID(res *http.Response) string {
+	if res == nil {
+		return ""
+	}
+	traceID := res.Header.Get(outbound.HeaderRagxTraceID)
+	if !outbound.IsRagxTraceID(traceID) {
+		return ""
+	}
+	return traceID
 }
 
 func (c *Caller) readToolData(res *http.Response) (json.RawMessage, error) {

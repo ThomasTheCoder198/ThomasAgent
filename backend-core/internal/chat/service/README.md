@@ -19,7 +19,9 @@ an HTTP handler. It does not claim runs, heartbeat, write the terminal event or 
   `<tool_output>` wrapping), `sources.go` (run-wide source numbering and `source-document` events), `rewrite.go`
   (the one corrective rewrite), `history.go` and `prompt.go` (model input), `decider.go` (the two deciders) and `router.go`
   (the pre-router and its fast path), `citations.go` (claim splitting and the check), `compaction.go` (summary pages)
-  and `title.go`.
+  and `title.go`. Each persisted `run_steps.detail` is metadata only: router confidence, model prompt rune counts and offered tools, tool call id and validated ragx trace id, citation pair and flag counts, and compaction turn counts. User and document text stays in message parts.
+
+`promptRunes.system` counts the base system prompt and excludes the summary block. `summary` counts that block once. `history` counts text parts and the serialized input/output payloads of tool request and response parts sent to the model.
 
 `ChatService` (`chat_service.go`, ports in `chat_deps.go`) is the API half: `Begin` validates, checks the daily budget, checks the model, begins the run, then publishes its job. The budget check (`ChatChecks.CheckBudget`, D1) comes right after `Validate`, so a malformed request keeps `VALIDATION_FAILED` and a refusal (`BUDGET_DAILY_EXCEEDED`, 402 with `spentUsd`, `limitUsd`, `resetsAt`) happens before the conversation, message, run or outbox row exists, which keeps it a plain JSON answer. It is not a reservation: sends that arrive while the spend is just under the cap may all start (Review Focus 1), and the next send after their spend landed is refused. For a new conversation, `BeginRun` creates the row in the same transaction as the message, run and outbox job; an existing conversation without an `agentId` is resolved before the model check. `Follow` relays the run's events and ends the relay truthfully; `Stop` asks a run to stop. It never runs a model.
 

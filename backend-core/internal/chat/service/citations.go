@@ -73,13 +73,13 @@ func (r *run) askCitations(decider Decider, pairs []CitationPair) ([]float64, er
 	}
 	r.addUsage(r.logLLM(step, callKey, llmmodel.RoleDecision, r.decisionResolved, usage, llmTiming{started: started, attempts: attempts.Count()}, "", err))
 	if err != nil {
-		r.recordStep(step, stepKindCitationCheck, "", outcomeError, err, usage, started)
+		r.recordStep(step, stepKindCitationCheck, "", outcomeError, err, usage, started, citationDetail{Pairs: len(pairs)})
 		if r.ctx.Err() == nil {
 			r.svc.deps.Log.WarnContext(r.ctx, logCitationCheckFailed, logging.FieldRunID, r.in.Run.ID, logging.FieldErrorCode, codeOf(err))
 		}
 		return nil, err
 	}
-	r.recordStep(step, stepKindCitationCheck, "", outcomeSuccess, nil, usage, started)
+	r.recordStep(step, stepKindCitationCheck, "", outcomeSuccess, nil, usage, started, citationDetail{Pairs: len(pairs), Flagged: len(r.flagsFor(pairs, probabilities))})
 	return probabilities, nil
 }
 

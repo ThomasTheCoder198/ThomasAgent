@@ -28,7 +28,7 @@ const (
 	kbUnnamedNote = "Knowledge Base của Agent (tạm thời không đọc được tên)."
 )
 
-func (r *run) systemPrompt() string {
+func (r *run) baseSystemPrompt() string {
 	var b strings.Builder
 	if r.noTools {
 		b.WriteString(fastPrompt)
@@ -50,11 +50,17 @@ func (r *run) systemPrompt() string {
 			b.WriteString(r.agent.KBName)
 		}
 	}
+	return b.String()
+}
+
+func (r *run) summaryBlock() string {
 	summary, gap := strings.TrimSpace(r.history.Conversation.Summary), r.historyGap()
-	if summary != "" || gap {
-		b.WriteString(summaryHeading)
-		b.WriteString(summary)
+	if summary == "" && !gap {
+		return ""
 	}
+	var b strings.Builder
+	b.WriteString(summaryHeading)
+	b.WriteString(summary)
 	if gap {
 		if summary != "" {
 			b.WriteString(paragraphBreak)

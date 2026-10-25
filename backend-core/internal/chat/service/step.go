@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"time"
+	"unicode/utf8"
 
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/genkit"
@@ -25,8 +27,11 @@ type stepResult struct {
 // modelStep streams one model call: reasoning and text become events as they arrive; tool requests come back
 // unexecuted (R4, contract test 2b-1).
 func (r *run) modelStep(messages []*ai.Message, tools []ai.ToolRef) (stepResult, error) {
+	baseSystem := r.baseSystemPrompt()
+	summary := r.summaryBlock()
+	system := baseSystem + summary
 	opts := append(r.chat.Options(r.svc.deps.Config.MaxOutputTokens),
-		ai.WithMessages(append([]*ai.Message{ai.NewSystemTextMessage(r.systemPrompt())}, messages...)...),
+		ai.WithMessages(append([]*ai.Message{ai.NewSystemTextMessage(system)}, messages...)...),
 		ai.WithReturnToolRequests(true))
 	if len(tools) > 0 {
 		opts = append(opts, ai.WithTools(tools...))
@@ -60,11 +65,55 @@ func (r *run) modelStep(messages []*ai.Message, tools []ai.ToolRef) (stepResult,
 	if err != nil {
 		outcome = outcomeError
 	}
-	r.recordStep(step, stepKindModel, r.resolved.ModelRef, outcome, err, usage, started)
+	r.recordStep(step, stepKindModel, r.resolved.ModelRef, outcome, err, usage, started, modelDetail{
+		PromptRunes:  promptRunes{System: utf8.RuneCountInString(baseSystem), History: historyPromptRunes(messages), Summary: utf8.RuneCountInString(summary)},
+		ToolsOffered: toolNames(tools),
+	})
 	if err != nil {
 		return stepResult{}, err
 	}
 	return stepResult{response: response, reasoned: stream.reasoned}, nil
+}
+
+func historyPromptRunes(messages []*ai.Message) int {
+	total := 0
+	for _, message := range messages {
+		for _, part := range message.Content {
+			if part == nil {
+				continue
+			}
+			total += utf8.RuneCountInString(part.Text)
+			if part.ToolRequest != nil {
+				total += runeCountPayload(part.ToolRequest.Input)
+			}
+			if part.ToolResponse != nil {
+				total += runeCountPayload(part.ToolResponse.Output)
+			}
+		}
+	}
+	return total
+}
+
+func runeCountPayload(value any) int {
+	if value == nil {
+		return 0
+	}
+	if text, ok := value.(string); ok {
+		return utf8.RuneCountInString(text)
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		return 0
+	}
+	return utf8.RuneCount(encoded)
+}
+
+func toolNames(tools []ai.ToolRef) []string {
+	names := make([]string, 0, len(tools))
+	for _, tool := range tools {
+		names = append(names, tool.Name())
+	}
+	return names
 }
 
 // llmTiming is what llm.call needs to know about when a model call ran: its start, the first streamed chunk (zero

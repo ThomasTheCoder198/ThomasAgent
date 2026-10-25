@@ -169,6 +169,7 @@ func TestRouter_FailureTakesFullPath(t *testing.T) {
 	require.Equal(t, "PROVIDER_UNAVAILABLE", h.store.steps[0].ErrorCode)
 	require.Equal(t, "PROVIDER_UNAVAILABLE", h.llm.calls[0].ErrorCode, "the failed decision still logs llm.call")
 	require.Empty(t, h.store.finished[0].Route, "no verdict, no route")
+	require.JSONEq(t, `{}`, string(h.store.steps[0].Detail), "an errored router has no verdict, so its detail holds no route or confidence")
 }
 
 func TestRouter_SlowDeciderTimesOutAndTakesTheFullPath(t *testing.T) {

@@ -13,7 +13,7 @@ The domain follows the layers of every core domain; a request flows `controller 
 | `controller/` | HTTP handlers only: read the request, call one service, write a DTO | `ConversationController.HandleListConversations` |
 | `dto/` | JSON request and response types and their conversions from `model` types | `ConversationSummaryResponse`, `ConversationDetailResponse`, `ChatScopeResponse` |
 | `service/` | Business rules and transactions: paging, scope, the chat store | `ConversationService`, `ChatStore` / `ChatStoreImpl` |
-| `model/` | Domain types and their rules | `Conversation`, `Message`, `History`, `Run`, `RunStep`, `Page`, `PageMeta` |
+| `model/` | Domain types and their rules; `RunStep.Detail` stores metadata-only diagnostics (legacy rows default to `{}`) and never user or document text | `Conversation`, `Message`, `History`, `Run`, `RunStep`, `Page`, `PageMeta` |
 | `repository/` | SQL only, one table per file (`XRepo` interface + implementation) | `ConversationRepo`, `MessageRepo`, `RunRepo` |
 
 - Routes (registered in `cmd/core/routes.go` inside `RequireOrg`): `GET /api/v1/orgs/{orgId}/conversations`, and `GET`, `PATCH` and `DELETE /api/v1/orgs/{orgId}/conversations/{conversationId}`. UI wired in 2c-x.

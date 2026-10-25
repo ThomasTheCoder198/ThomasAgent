@@ -133,10 +133,10 @@ func (r *run) summarizePage(fast *genkitx.ChatModel, previous string, older []co
 	}
 	r.addUsage(r.logLLM(step, callKey, llmmodel.RoleChatFast, r.fastResolved, usage, llmTiming{started: started, attempts: attempts.Count()}, finishReason(resp), err))
 	if err != nil {
-		r.recordStep(step, stepKindCompaction, "", outcomeError, err, usage, started)
+		r.recordStep(step, stepKindCompaction, "", outcomeError, err, usage, started, compactionDetail{SummarizedTurns: 0})
 		return "", err
 	}
-	r.recordStep(step, stepKindCompaction, "", outcomeSuccess, nil, usage, started)
+	r.recordStep(step, stepKindCompaction, "", outcomeSuccess, nil, usage, started, compactionDetail{SummarizedTurns: userTurns(older)})
 	return summary, nil
 }
 

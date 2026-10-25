@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -134,4 +135,5 @@ type RunStep struct {
 	OutputTokens int64
 	DurationMS   int64
 	StartedAt    time.Time
+	Detail       json.RawMessage
 }

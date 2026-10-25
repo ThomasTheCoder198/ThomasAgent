@@ -74,3 +74,5 @@ verify the new tenant migration is applied and rolled back independently.
 Version 3 uses length-prefixed AAD; the new migration keeps the version 3 check on Down because narrowing it would invalidate existing rows. An older binary that only reads version 2 also needs a backup or authenticated reseal before downgrade. `TestStructuredAADMigrationUpDownUpPreservesVersionThree` checks expansion, marker/data preservation and rejection of unknown versions across Up/Down/Up.
 
 20261018000002_outbox_traceparent.sql adds the nullable W1 traceparent column to the transactional outbox. TestOutboxTraceparentMigration_UpDownUp verifies the column on a disposable Postgres testcontainer.
+
+20261021000002_run_steps_detail.sql adds the non-null metadata-only `run_steps.detail` jsonb field; `TestRunSteps_DetailRoundTripsAndDefaultsToEmptyObject` verifies its defaults and Up/Down/Up cycle on a disposable Postgres testcontainer.

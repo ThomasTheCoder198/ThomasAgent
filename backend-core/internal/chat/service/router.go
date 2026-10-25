@@ -128,13 +128,13 @@ func (r *run) routeFast(messages []*ai.Message) bool {
 	}
 	r.addUsage(r.logLLM(step, callKey, llmmodel.RoleDecision, r.decisionResolved, usage, llmTiming{started: started, attempts: attempts.Count()}, "", err))
 	if err != nil {
-		r.recordStep(step, stepKindRouter, "", outcomeError, err, usage, started)
+		r.recordStep(step, stepKindRouter, "", outcomeError, err, usage, started, struct{}{})
 		if r.ctx.Err() == nil {
 			r.svc.deps.Log.WarnContext(r.ctx, logRouterFailed, logging.FieldRunID, r.in.Run.ID, logging.FieldErrorCode, codeOf(err))
 		}
 		return false
 	}
-	r.recordStep(step, stepKindRouter, decision.Route, outcomeSuccess, nil, usage, started)
+	r.recordStep(step, stepKindRouter, decision.Route, outcomeSuccess, nil, usage, started, routerDetail(decision))
 	r.mu.Lock()
 	r.in.Run.Route = decision.Route
 	r.mu.Unlock()

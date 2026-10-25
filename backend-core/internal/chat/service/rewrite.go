@@ -57,7 +57,7 @@ func (r *run) resolveFast(ctx context.Context) (llmmodel.ResolvedModel, error) {
 
 // rewriteIfEmpty is R9: when kb_search found nothing, rewrite the query once with chat.fast and search again.
 // A deleted KB must reach presentTool so the next model step has no KB tools; other failures keep the first answer.
-func (r *run) rewriteIfEmpty(ctx context.Context, input, data json.RawMessage) (json.RawMessage, error) {
+func (r *run) rewriteIfEmpty(ctx context.Context, input, data json.RawMessage, callID, traceID string) (json.RawMessage, error) {
 	object, query, ok := rewritableSearch(input, data)
 	if !ok {
 		return data, nil
@@ -70,25 +70,27 @@ func (r *run) rewriteIfEmpty(ctx context.Context, input, data json.RawMessage) (
 	started := r.svc.deps.Now()
 	callKey := r.nextCallKey()
 	rewritten, usage, err := r.rewriteQuery(ctx, step, callKey, fast, query)
+	llmFinished := r.svc.deps.Now()
 	if rewritten == "" || rewritten == query || utf8.RuneCountInString(rewritten) > rewriteMaxRunes {
-		r.recordStep(step, stepKindRewrite, string(ragx.ToolKBSearch), outcomeSkipped, err, usage, started)
+		r.recordStepAt(step, stepKindRewrite, string(ragx.ToolKBSearch), outcomeSkipped, err, usage, started, llmFinished, toolDetail{ToolCallID: callID, RagxTraceID: traceID})
 		return data, nil
 	}
-	r.recordStep(step, stepKindRewrite, string(ragx.ToolKBSearch), outcomeSuccess, nil, usage, started)
 	r.status(model.StatusRetryingSearch)
 	object[queryField] = rewritten
 	retried, err := json.Marshal(object)
 	if err != nil {
+		r.recordStepAt(step, stepKindRewrite, string(ragx.ToolKBSearch), outcomeSuccess, nil, usage, started, llmFinished, toolDetail{ToolCallID: callID, RagxTraceID: traceID})
 		return data, nil
 	}
 	again, err := r.callRagx(ctx, ragx.ToolKBSearch, retried)
+	r.recordStepAt(step, stepKindRewrite, string(ragx.ToolKBSearch), outcomeSuccess, nil, usage, started, llmFinished, toolDetail{ToolCallID: callID, RagxTraceID: again.TraceID})
 	if err != nil {
 		if stderrors.Is(err, errors.ErrKbNotFound) {
 			return nil, err
 		}
 		return data, nil
 	}
-	return again, nil
+	return again.Data, nil
 }
 
 // rewriteQuery asks chat.fast for another query; a failure is returned with an empty rewrite. step is the one

@@ -51,7 +51,7 @@ type ModelRegistry interface {
 }
 
 type ToolCaller interface {
-	CallTool(ctx context.Context, kbID uuid.UUID, tool ragx.ToolName, input json.RawMessage) (json.RawMessage, error)
+	CallTool(ctx context.Context, kbID uuid.UUID, tool ragx.ToolName, input json.RawMessage) (ragx.ToolResult, error)
 }
 
 type CallLogger interface {

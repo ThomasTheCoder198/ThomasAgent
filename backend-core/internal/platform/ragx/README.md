@@ -5,7 +5,7 @@ The only way core calls ragx: the generated client (`client_gen.go`, oapi-codege
 
 ## Entry points
 - `NewRagxCaller(cfg, signer, recorder, log, toolLog)` builds the caller; `TokenSigner` is satisfied by `apptoken.Signer`.
-- `CallTool` runs a signed ragx tool POST and returns its `data` member; `GetKnowledgeBase` checks the KB belongs to the org.
+- `CallTool` runs a signed ragx tool POST and returns its `data` member and validated `X-Ragx-Trace-Id`; `GetKnowledgeBase` checks the KB belongs to the org.
 - `Caller.ProvisionOrg` is the typed call, bounded by `CORE_RAGX_REQUEST_TIMEOUT`.
 - Header names and the Idempotency-Key format come from `httpx`, not local copies.
 - `Caller.Forward(ctx, ForwardRequest)` is the generic data plane behind the app proxy: it uses the route's deadline and caps the response at `CORE_RAGX_MAX_RESPONSE_BYTES`. Core never retries it itself; see the keep-alive convention below for the one resend Go's transport may do.

@@ -32,6 +32,7 @@ type RunRepo interface {
 	GetRun(ctx context.Context, db postgres.DBTX, id uuid.UUID) (model.Run, error)
 	FinishRun(ctx context.Context, db postgres.DBTX, run model.Run) error
 	InsertStep(ctx context.Context, db postgres.DBTX, step model.RunStep) error
+	ListSteps(ctx context.Context, db postgres.DBTX, runID uuid.UUID) ([]model.RunStep, error)
 	// LatestRun is the conversation's newest run, ok=false when it has none.
 	LatestRun(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID) (model.Run, bool, error)
 	// ClaimRun takes the lease of a running, unclaimed run before its deadline; ok=false when the row did not change.
@@ -144,11 +145,15 @@ func (runRepo) InsertStep(ctx context.Context, db postgres.DBTX, step model.RunS
 	if err != nil {
 		return err
 	}
+	detail := step.Detail
+	if len(detail) == 0 {
+		detail = []byte(`{}`)
+	}
 	tag, err := db.Exec(ctx, `INSERT INTO run_steps (run_id, step, tenant_id, kind, name, outcome, error_code, input_tokens,
-		output_tokens, duration_ms, started_at)
-		SELECT r.id, $2, r.tenant_id, $4, $5, $6, $7, $8, $9, $10, $11 FROM runs r WHERE r.id = $1 AND r.tenant_id = $3`,
+		output_tokens, duration_ms, started_at, detail)
+		SELECT r.id, $2, r.tenant_id, $4, $5, $6, $7, $8, $9, $10, $11, $12 FROM runs r WHERE r.id = $1 AND r.tenant_id = $3`,
 		step.RunID, step.Step, tenantID, step.Kind, step.Name, step.Outcome, step.ErrorCode, step.InputTokens,
-		step.OutputTokens, step.DurationMS, step.StartedAt)
+		step.OutputTokens, step.DurationMS, step.StartedAt, detail)
 	if err != nil {
 		return fmt.Errorf("insert run step: %w", err)
 	}
@@ -251,17 +256,51 @@ func (runRepo) InsertFencedStep(ctx context.Context, db postgres.DBTX, lease mod
 	if err != nil {
 		return false, err
 	}
+	detail := step.Detail
+	if len(detail) == 0 {
+		detail = []byte(`{}`)
+	}
 	tag, err := db.Exec(ctx, `INSERT INTO run_steps (run_id, step, tenant_id, kind, name, outcome, error_code, input_tokens,
-		output_tokens, duration_ms, started_at)
-		SELECT r.id, $3, r.tenant_id, $5, $6, $7, $8, $9, $10, $11, $12 FROM runs r
+		output_tokens, duration_ms, started_at, detail)
+		SELECT r.id, $3, r.tenant_id, $5, $6, $7, $8, $9, $10, $11, $12, $13 FROM runs r
 		WHERE r.id = $1 AND r.tenant_id = $2 AND r.lease_token = $4 AND r.status = 'running' AND r.lease_until > now()
 		FOR UPDATE OF r`,
 		lease.RunID, tenantID, step.Step, lease.Token, step.Kind, step.Name, step.Outcome, step.ErrorCode, step.InputTokens,
-		step.OutputTokens, step.DurationMS, step.StartedAt)
+		step.OutputTokens, step.DurationMS, step.StartedAt, detail)
 	if err != nil {
 		return false, fmt.Errorf("insert fenced run step: %w", err)
 	}
 	return tag.RowsAffected() == 1, nil
+}
+
+// ListSteps returns the tenant's run steps in logical step order.
+func (runRepo) ListSteps(ctx context.Context, db postgres.DBTX, runID uuid.UUID) ([]model.RunStep, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query(ctx, `SELECT run_id, step, kind, name, outcome, error_code, input_tokens, output_tokens,
+		duration_ms, started_at, COALESCE(detail, '{}'::jsonb)
+		FROM run_steps WHERE run_id=$1 AND tenant_id=$2 ORDER BY step`, runID, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("list run steps: %w", err)
+	}
+	defer rows.Close()
+	steps := make([]model.RunStep, 0)
+	for rows.Next() {
+		var step model.RunStep
+		if err := rows.Scan(&step.RunID, &step.Step, &step.Kind, &step.Name, &step.Outcome, &step.ErrorCode, &step.InputTokens, &step.OutputTokens, &step.DurationMS, &step.StartedAt, &step.Detail); err != nil {
+			return nil, fmt.Errorf("scan run step: %w", err)
+		}
+		if len(step.Detail) == 0 {
+			step.Detail = []byte(`{}`)
+		}
+		steps = append(steps, step)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate run steps: %w", err)
+	}
+	return steps, nil
 }
 
 func (runRepo) FinishFencedRun(ctx context.Context, db postgres.DBTX, lease model.Lease, run model.Run) (bool, error) {

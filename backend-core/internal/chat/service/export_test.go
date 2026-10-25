@@ -3,6 +3,9 @@ package service
 import (
 	"context"
 
+	"github.com/firebase/genkit/go/ai"
+	"github.com/google/uuid"
+
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/worker"
 )
@@ -22,4 +25,16 @@ func (o *ObservedRun) CallsStarted() int {
 	o.r.mu.Lock()
 	defer o.r.mu.Unlock()
 	return o.r.calls
+}
+
+// RunTools hands the loop's tool runner requests as a provider could not: genkit gives every request without an id a
+// generated one before the loop sees it, so only this seam reaches the branch for a request with an empty Ref. The run
+// reads the KB the test names, as prepare would set it.
+func (o *ObservedRun) RunTools(kbID uuid.UUID, requests ...*ai.ToolRequest) []*ai.Part {
+	o.r.agent.KBID = kbID
+	parts := make([]*ai.Part, len(requests))
+	for i, request := range requests {
+		parts[i] = ai.NewToolRequestPart(request)
+	}
+	return o.r.runTools(parts)
 }

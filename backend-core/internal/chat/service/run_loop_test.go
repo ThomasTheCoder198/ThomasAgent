@@ -12,7 +12,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
+	"github.com/firebase/genkit/go/ai"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
@@ -87,6 +89,85 @@ func TestLoop_SearchesCitesAndAnswers(t *testing.T) {
 	require.NotContains(t, lastMessage["content"], `<`, "the delimiters are not HTML-escaped in what the model reads")
 	require.Len(t, h.llm.calls, 2)
 	require.Empty(t, h.llm.calls[0].Content.Prompt, "content logging is off by default")
+}
+
+// toolStepCallIDs is the toolCallId every stored tool step carries, in step order.
+func toolStepCallIDs(t *testing.T, h *harness) []string {
+	t.Helper()
+	var ids []string
+	for _, raw := range stepDetails(h, string(convmodel.StepKindTool)) {
+		var detail struct {
+			ToolCallID string `json:"toolCallId"`
+		}
+		require.NoError(t, json.Unmarshal(raw, &detail))
+		ids = append(ids, detail.ToolCallID)
+	}
+	return ids
+}
+
+// A provider that sends no id still gets one from genkit before the loop sees the request, so the detail joins the
+// tool part by that id; the branch where the loop numbers the call itself is TestRun_ToolRequestWithoutARefIsNumbered.
+func TestRun_ToolStepDetailJoinsTheEmittedCallIDOfAnIDlessProviderCall(t *testing.T) {
+	h := newHarness(t)
+	h.server.Push(
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{{Name: string(ragx.ToolKBSearch), Arguments: `{"query":"x"}`}}},
+		genkitxtest.Turn{Text: "ok"},
+	)
+	h.tools.answer = func(int, ragx.ToolName, map[string]any) (json.RawMessage, error) { return searchData(false), nil }
+	events := h.runAll(t, "x")
+	inputs := eventsOf[model.ToolInputAvailable](events)
+	require.Len(t, inputs, 1)
+	require.NotEmpty(t, inputs[0].CallID)
+	require.Equal(t, []string{inputs[0].CallID}, toolStepCallIDs(t, h), "detail joins the emitted tool part by its id")
+}
+
+// X6, X11: the stream, the stored message and the step detail carry the sanitised id, while the provider still gets
+// its own id back so the tool round trip keeps working.
+func TestRun_ToolCallIDIsSanitisedAndJoinsTheDetail(t *testing.T) {
+	const providerRef = "call 1/é"
+	h := newHarness(t)
+	h.server.Push(
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{searchCall(providerRef, "x")}},
+		genkitxtest.Turn{Text: "ok"},
+	)
+	h.tools.answer = func(int, ragx.ToolName, map[string]any) (json.RawMessage, error) { return searchData(false), nil }
+
+	events := h.runAll(t, "x")
+
+	inputs := eventsOf[model.ToolInputAvailable](events)
+	outputs := eventsOf[model.ToolOutputAvailable](events)
+	require.Len(t, inputs, 1)
+	require.Len(t, outputs, 1)
+	require.Equal(t, "call_1__", inputs[0].CallID, "the space, the slash and the multibyte rune each become one underscore")
+	require.Equal(t, inputs[0].CallID, outputs[0].CallID)
+	require.Equal(t, []string{inputs[0].CallID}, toolStepCallIDs(t, h), "the detail holds the emitted id, never the raw provider ref")
+	require.Contains(t, string(h.store.assistant[0].Parts), `"call_1__"`)
+	var echoed []string
+	for _, raw := range h.server.Requests()[1].Body["messages"].([]any) {
+		if message := raw.(map[string]any); message["role"] == "tool" {
+			echoed = append(echoed, message["tool_call_id"].(string))
+		}
+	}
+	require.Equal(t, []string{providerRef}, echoed, "the provider's own id still answers its tool call")
+}
+
+// X6: a request with no Ref reaches the loop only below the genkit client, so the test hands it to the tool runner.
+// The generated id is the tool name and the run's next number; the stream and the detail agree on it, and the error
+// paths that never reach ragx record the same id.
+func TestRun_ToolRequestWithoutARefIsNumbered(t *testing.T) {
+	h := newHarness(t)
+	h.tools.answer = func(int, ragx.ToolName, map[string]any) (json.RawMessage, error) { return searchData(false), nil }
+	h.seed("x")
+	run := service.NewObservedRun(h.service(t), tenant.WithID(context.Background(), testOrgID), h.input())
+
+	run.RunTools(testKBID, &ai.ToolRequest{Name: string(ragx.ToolKBSearch), Input: map[string]any{"query": "x"}})
+	run.RunTools(testKBID, &ai.ToolRequest{Name: "no_such_tool", Input: map[string]any{}})
+	run.RunTools(testKBID, &ai.ToolRequest{Name: string(ragx.ToolKBSearch), Input: "not an object"})
+
+	inputs := eventsOf[model.ToolInputAvailable](h.sink.all())
+	require.Len(t, inputs, 1, "only the valid request reaches ragx and opens a tool part")
+	require.Equal(t, "kb_search-1", inputs[0].CallID)
+	require.Equal(t, []string{"kb_search-1", "no_such_tool-2", "kb_search-3"}, toolStepCallIDs(t, h))
 }
 
 // Codex review #6: parallel calls finish in any order, but sources are numbered in tool-request order.
@@ -668,10 +749,153 @@ func TestLoop_LLMCallCarriesTimeToFirstTokenAndAttempts(t *testing.T) {
 	require.Equal(t, 1, h.llm.calls[0].Attempt)
 }
 
+func TestStepDetail_NeverContainsText(t *testing.T) {
+	decisions := genkitxtest.NewDecisionsServer(t, routeAnswer("kb", 0.99), noul(0.9))
+	h := newHarness(t, withRouter(decisions), withFast, withWindow(1000), func(h *harness) {
+		h.deps.Config.CitationCheckEnabled = true
+		h.deps.Config.HistoryTurns, h.deps.Config.CompactionKeepTurns = 3, 2
+	})
+	seedConversation(h, "", 6, 750)
+	h.server.Push(
+		genkitxtest.Turn{Text: "SECRET_SUMMARY_1"},
+		genkitxtest.Turn{Text: "SECRET_SUMMARY_2"},
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{searchCall("call_secret", "SECRET_QUERY")}},
+		genkitxtest.Turn{Text: "SECRET_REWRITE"},
+		genkitxtest.Turn{Text: "SECRET_CLAIM [1]."},
+		genkitxtest.Turn{Text: "SECRET_TITLE"},
+	)
+	h.tools.answer = func(n int, _ ragx.ToolName, _ map[string]any) (json.RawMessage, error) {
+		if n == 1 {
+			return searchData(true), nil
+		}
+		return searchData(false, chunkSpec{"c-secret", 1, "SECRET_DOCUMENT"}), nil
+	}
+	h.runAll(t, "SECRET_QUESTION_123")
+	require.Contains(t, h.store.stepKinds(), "router")
+	require.Contains(t, h.store.stepKinds(), "compaction")
+	require.Contains(t, h.store.stepKinds(), "tool")
+	require.Contains(t, h.store.stepKinds(), "rewrite")
+	require.Contains(t, h.store.stepKinds(), "citation_check")
+	require.Contains(t, h.store.stepKinds(), "title")
+	modelSteps := 0
+	for _, kind := range h.store.stepKinds() {
+		if kind == "model" {
+			modelSteps++
+		}
+	}
+	require.GreaterOrEqual(t, modelSteps, 1)
+	allowed := map[string]map[string]bool{
+		"router":         {"route": true, "confidence": true, "calibrated": true},
+		"model":          {"promptRunes": true, "toolsOffered": true},
+		"tool":           {"toolCallId": true, "ragxTraceId": true},
+		"rewrite":        {"toolCallId": true, "ragxTraceId": true},
+		"citation_check": {"pairs": true, "flagged": true},
+		"compaction":     {"summarizedTurns": true},
+		"title":          {},
+	}
+	secrets := []string{"SECRET_QUESTION_123", "SECRET_QUERY", "SECRET_DOCUMENT", "SECRET_REWRITE", "SECRET_CLAIM", "SECRET_TITLE", "SECRET_SUMMARY_1", "SECRET_SUMMARY_2"}
+	for _, step := range h.store.steps {
+		kind := string(step.Kind)
+		var keys map[string]json.RawMessage
+		require.NoError(t, json.Unmarshal(step.Detail, &keys))
+		for key := range keys {
+			require.True(t, allowed[kind][key], "unexpected %s detail key %q", kind, key)
+		}
+		for _, secret := range secrets {
+			require.NotContains(t, string(step.Detail), secret, "%s detail contains text", kind)
+		}
+	}
+}
+
+// toolPayloadRunes is what one tool exchange adds to the next model request, counted from the request itself: the
+// arguments string of the assistant's tool call and the content of the tool message, as the provider received them.
+func toolPayloadRunes(t *testing.T, request genkitxtest.Request) (input, output int) {
+	t.Helper()
+	messages, ok := request.Body["messages"].([]any)
+	require.True(t, ok)
+	for _, raw := range messages {
+		message, ok := raw.(map[string]any)
+		require.True(t, ok)
+		switch message["role"] {
+		case "assistant":
+			calls, _ := message["tool_calls"].([]any)
+			for _, rawCall := range calls {
+				function, ok := rawCall.(map[string]any)["function"].(map[string]any)
+				require.True(t, ok)
+				input += utf8.RuneCountInString(function["arguments"].(string))
+			}
+		case "tool":
+			output += utf8.RuneCountInString(message["content"].(string))
+		}
+	}
+	return input, output
+}
+
+// X2, X2b: the second model step's history is the first's plus the tool request's input and the tool response's
+// output, each counted in runes and each non-zero, so dropping either one changes the number.
+func TestRun_HistoryRunesGrowByTheToolPayloads(t *testing.T) {
+	h := newHarness(t)
+	h.server.Push(
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{searchCall("call_1", "hoàn tiền trong bao lâu")}},
+		genkitxtest.Turn{Text: "Được hoàn tiền trong 7 ngày [1]."},
+	)
+	h.tools.answer = func(int, ragx.ToolName, map[string]any) (json.RawMessage, error) {
+		return searchData(false, chunkSpec{"c-1", 1, "Hoàn tiền trong 7 ngày."}), nil
+	}
+
+	h.runAll(t, "Chính sách hoàn tiền?")
+
+	var history []int
+	for _, raw := range stepDetails(h, string(convmodel.StepKindModel)) {
+		var detail struct {
+			PromptRunes struct {
+				History int `json:"history"`
+			} `json:"promptRunes"`
+		}
+		require.NoError(t, json.Unmarshal(raw, &detail))
+		history = append(history, detail.PromptRunes.History)
+	}
+	require.Len(t, history, 2)
+	input, output := toolPayloadRunes(t, h.server.Requests()[1])
+	require.Positive(t, input, "the provider received the tool request's arguments")
+	require.Positive(t, output, "the provider received the tool response")
+	require.Equal(t, history[0]+input+output, history[1], "history grows by the request input plus the response output, in runes")
+}
+
 // ledgerKeyOf is the run-wide call counter's key for call n (index R4).
 func ledgerKeyOf(h *harness, n int) string { return fmt.Sprintf("run:%s:c%d", h.run.ID, n) }
 
 // R2, R4, R13: every llm.call is one ledger call with its own key, its role and the step it belongs to.
+
+func systemMessageRunes(t *testing.T, request genkitxtest.Request) int {
+	t.Helper()
+	messages, ok := request.Body["messages"].([]any)
+	require.True(t, ok)
+	for _, raw := range messages {
+		message, ok := raw.(map[string]any)
+		require.True(t, ok)
+		if message["role"] != "system" {
+			continue
+		}
+		switch content := message["content"].(type) {
+		case string:
+			return utf8.RuneCountInString(content)
+		case []any:
+			total := 0
+			for _, rawPart := range content {
+				part, ok := rawPart.(map[string]any)
+				require.True(t, ok)
+				if text, ok := part["text"].(string); ok {
+					total += utf8.RuneCountInString(text)
+				}
+			}
+			return total
+		}
+	}
+	t.Fatal("provider request has no system message")
+	return 0
+}
+
 func TestRun_EveryLLMCallIsLedgered(t *testing.T) {
 	decisions := genkitxtest.NewDecisionsServer(t, routeAnswer("kb", 0.99), noul(0.9))
 	h := newHarness(t, withRouter(decisions), withFakeLedger(t, nil), func(h *harness) { h.deps.Config.CitationCheckEnabled = true })
@@ -685,10 +909,64 @@ func TestRun_EveryLLMCallIsLedgered(t *testing.T) {
 		if n == 1 {
 			return searchData(true), nil
 		}
+		time.Sleep(30 * time.Millisecond)
 		return searchData(false, chunkSpec{"c-1", 1, "Hoàn tiền trong 7 ngày."}), nil
 	}
 
+	h.store.summary = "seed summary"
+	h.tools.traceFor = func(n int) string {
+		if n == 1 {
+			return "0af7651916cd43dd8448eb211c80319c"
+		}
+		return "1af7651916cd43dd8448eb211c80319c"
+	}
+
 	h.runAll(t, "Chính sách hoàn tiền?")
+
+	detailByKind := map[string][]json.RawMessage{}
+	for _, step := range h.store.steps {
+		detailByKind[string(step.Kind)] = append(detailByKind[string(step.Kind)], step.Detail)
+	}
+	require.JSONEq(t, `{"route":"kb","confidence":0.99,"calibrated":true}`, string(detailByKind["router"][0]))
+	require.JSONEq(t, `{"toolCallId":"call_1","ragxTraceId":"0af7651916cd43dd8448eb211c80319c"}`, string(detailByKind["tool"][0]))
+	require.JSONEq(t, `{"toolCallId":"call_1","ragxTraceId":"1af7651916cd43dd8448eb211c80319c"}`, string(detailByKind["rewrite"][0]))
+	var rewriteDuration, toolDuration int64
+	for _, step := range h.store.steps {
+		if step.Kind == convmodel.StepKindRewrite {
+			rewriteDuration = step.DurationMS
+		}
+		if step.Kind == convmodel.StepKindTool {
+			toolDuration = step.DurationMS
+		}
+	}
+	require.Less(t, rewriteDuration, toolDuration, "rewrite duration excludes the retried ragx call")
+	require.JSONEq(t, `{"pairs":1,"flagged":0}`, string(detailByKind["citation_check"][0]))
+	require.JSONEq(t, `{}`, string(detailByKind["title"][0]))
+	var prompts []struct {
+		PromptRunes struct {
+			System  int `json:"system"`
+			History int `json:"history"`
+			Summary int `json:"summary"`
+		} `json:"promptRunes"`
+		ToolsOffered []string `json:"toolsOffered"`
+	}
+	for _, raw := range detailByKind["model"] {
+		var detail struct {
+			PromptRunes struct {
+				System  int `json:"system"`
+				History int `json:"history"`
+				Summary int `json:"summary"`
+			} `json:"promptRunes"`
+			ToolsOffered []string `json:"toolsOffered"`
+		}
+		require.NoError(t, json.Unmarshal(raw, &detail))
+		prompts = append(prompts, detail)
+	}
+	require.Len(t, prompts, 2)
+	require.Equal(t, []string{"kb_search", "kb_read_section", "kb_outline", "kb_list_documents"}, prompts[0].ToolsOffered)
+	require.Positive(t, prompts[0].PromptRunes.Summary)
+	require.Equal(t, systemMessageRunes(t, h.server.Requests()[0]), prompts[0].PromptRunes.System+prompts[0].PromptRunes.Summary, "system and summary partition the system message sent")
+	require.Greater(t, prompts[1].PromptRunes.History, prompts[0].PromptRunes.History, "second request includes the tool response payload")
 
 	calls := h.ledger.seen()
 	require.Len(t, calls, len(h.llm.calls), "one ledger call per llm.call")
@@ -918,6 +1196,47 @@ func TestRun_CompactionPagesLedgerSeparately(t *testing.T) {
 	require.Len(t, fast, 2)
 	require.Equal(t, []int{fast[0].Step, fast[1].Step}, h.stepsOfKind("compaction"), "one row on each compaction step, in order")
 	require.NotEqual(t, fast[0].CallKey, fast[1].CallKey)
+	var details []struct {
+		SummarizedTurns int `json:"summarizedTurns"`
+	}
+	for _, step := range h.store.steps {
+		if step.Kind != convmodel.StepKindCompaction {
+			continue
+		}
+		var detail struct {
+			SummarizedTurns int `json:"summarizedTurns"`
+		}
+		require.NoError(t, json.Unmarshal(step.Detail, &detail))
+		details = append(details, detail)
+	}
+	require.Len(t, details, 2)
+	require.Positive(t, details[0].SummarizedTurns)
+	require.Positive(t, details[1].SummarizedTurns)
+}
+
+func TestRun_CompactionFailureRecordsZeroSummarizedTurns(t *testing.T) {
+	h := newHarness(t, withFast, withWindow(1000), func(h *harness) {
+		h.deps.Config.HistoryTurns, h.deps.Config.CompactionKeepTurns = 3, 2
+	})
+	seedConversation(h, existingTitle, 6, 750)
+	h.server.Push(genkitxtest.Turn{Status: 503}, genkitxtest.Turn{Text: "ok"})
+
+	h.runAll(t, "next question")
+
+	var detail struct {
+		SummarizedTurns int `json:"summarizedTurns"`
+	}
+	var found bool
+	for _, step := range h.store.steps {
+		if step.Kind != convmodel.StepKindCompaction {
+			continue
+		}
+		found = true
+		require.Equal(t, convmodel.StepOutcomeError, step.Outcome)
+		require.NoError(t, json.Unmarshal(step.Detail, &detail))
+		require.Zero(t, detail.SummarizedTurns, "a failed page summarized no turns")
+	}
+	require.True(t, found, "the history setup triggers a compaction page")
 }
 
 // D6: a call made with an org's own key is neither ledgered nor priced into the run.

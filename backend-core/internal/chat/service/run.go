@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	stderrors "errors"
 	"fmt"
 	"strconv"
@@ -20,6 +21,7 @@ import (
 	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 )
 
 const (
@@ -449,13 +451,64 @@ func (r *run) nextCallKey() string {
 	return fmt.Sprintf(callKeyFormat, r.in.Run.ID, r.calls)
 }
 
+type stepDetail interface{}
+
+type routerDetail struct {
+	Route      string  `json:"route"`
+	Confidence float64 `json:"confidence"`
+	Calibrated bool    `json:"calibrated"`
+}
+type promptRunes struct {
+	System  int `json:"system"`
+	History int `json:"history"`
+	Summary int `json:"summary"`
+}
+type modelDetail struct {
+	PromptRunes  promptRunes `json:"promptRunes"`
+	ToolsOffered []string    `json:"toolsOffered"`
+}
+type toolDetail struct {
+	ToolCallID  string `json:"toolCallId"`
+	RagxTraceID string `json:"ragxTraceId,omitempty"`
+}
+type citationDetail struct {
+	Pairs   int `json:"pairs"`
+	Flagged int `json:"flagged"`
+}
+type compactionDetail struct {
+	SummarizedTurns int `json:"summarizedTurns"`
+}
+
+func (d toolDetail) MarshalJSON() ([]byte, error) {
+	type safeToolDetail toolDetail
+	value := safeToolDetail(d)
+	if !outbound.IsRagxTraceID(value.RagxTraceID) {
+		value.RagxTraceID = ""
+	}
+	return json.Marshal(value)
+}
+
+func jsonForDetail(detail stepDetail) []byte {
+	encoded, err := json.Marshal(detail)
+	if err != nil {
+		return []byte(`{}`)
+	}
+	return encoded
+}
+
 // recordStep stores one run_steps row under the number beginStep reserved. A lost lease stops the run; any other
 // storage failure is logged and never fails it.
-func (r *run) recordStep(number int, kind convmodel.StepKind, name string, outcome convmodel.StepOutcome, err error, usage genkitx.Usage, started time.Time) {
+func (r *run) recordStep(number int, kind convmodel.StepKind, name string, outcome convmodel.StepOutcome, err error, usage genkitx.Usage, started time.Time, detail stepDetail) {
+	r.recordStepAt(number, kind, name, outcome, err, usage, started, r.svc.deps.Now(), detail)
+}
+
+func (r *run) recordStepAt(number int, kind convmodel.StepKind, name string, outcome convmodel.StepOutcome, err error, usage genkitx.Usage, started, finished time.Time, detail stepDetail) {
+	detailJSON := jsonForDetail(detail)
 	step := convmodel.RunStep{
 		RunID: r.in.Run.ID, Step: number, Kind: kind, Name: name, Outcome: outcome, ErrorCode: stepErrorCode(err),
 		InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens,
-		DurationMS: r.svc.deps.Now().Sub(started).Milliseconds(), StartedAt: started,
+		DurationMS: finished.Sub(started).Milliseconds(), StartedAt: started,
+		Detail: detailJSON,
 	}
 	ctx, cancel := r.writeContext()
 	defer cancel()

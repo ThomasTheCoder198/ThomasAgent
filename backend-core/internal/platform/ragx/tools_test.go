@@ -3,6 +3,7 @@ package ragx
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"testing"
 	"time"
@@ -27,7 +28,7 @@ func TestCallTool_StripsScopeKeysAndSignsKB(t *testing.T) {
 	data, err := caller.CallTool(orgContext(), testKB, ToolKBSearch,
 		json.RawMessage(`{"query":"giá gói Pro","kbId":"other","KB_ID":"x","KbId":"y","orgId":"b","ORG_ID":"z","tenant_id":"c","TenantId":"d"}`))
 	require.NoError(t, err)
-	require.JSONEq(t, `{"results":[],"insufficientEvidence":true}`, string(data))
+	require.JSONEq(t, `{"results":[],"insufficientEvidence":true}`, string(data.Data))
 	got := (*requests)[0]
 	require.Equal(t, http.MethodPost, got.method)
 	require.Equal(t, "/v1/tools/kb_search", got.path)
@@ -37,6 +38,34 @@ func TestCallTool_StripsScopeKeysAndSignsKB(t *testing.T) {
 	require.Equal(t, "tool:kb_search", got.claims["scp"])
 	require.Equal(t, "application/json", got.header.Get("Content-Type"))
 	require.Empty(t, got.header.Values("Idempotency-Key"), "the repeatable marker is never written")
+}
+
+func TestCallTool_ReturnsRagxTraceID(t *testing.T) {
+	caller, _, _, _ := newCaller(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Ragx-Trace-Id", "0af7651916cd43dd8448eb211c80319c")
+		writeJSON(w, http.StatusOK, `{"data":{"nodes":[]}}`)
+	})
+	result, err := caller.CallTool(orgContext(), testKB, ToolKBOutline, json.RawMessage(`{"fileId":"x"}`))
+	require.NoError(t, err)
+	require.Equal(t, "0af7651916cd43dd8448eb211c80319c", result.TraceID)
+	caller, _, _, _ = newCaller(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Ragx-Trace-Id", "not-hex")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{"data":{"nodes":[]}}`)
+	})
+	result, err = caller.CallTool(orgContext(), testKB, ToolKBOutline, json.RawMessage(`{"fileId":"x"}`))
+	require.NoError(t, err)
+	require.Empty(t, result.TraceID, "CallTool rejects a malformed trace header")
+
+	caller, _, _, _ = newCaller(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-Ragx-Trace-Id", "1af7651916cd43dd8448eb211c80319c")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, `{}`)
+	})
+	result, err = caller.CallTool(orgContext(), testKB, ToolKBOutline, json.RawMessage(`{"fileId":"x"}`))
+	require.Error(t, err)
+	require.Equal(t, "1af7651916cd43dd8448eb211c80319c", result.TraceID, "an error response still identifies the ragx trace")
 }
 
 func TestIsScopeKey_IgnoresCase(t *testing.T) {
@@ -102,7 +131,7 @@ func TestCallTool_AnEmptyOrNullDataMemberIsACatalogError(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			caller, _, _, _ := newCaller(t, func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, body) })
 			data, err := caller.CallTool(orgContext(), testKB, ToolKBSearch, json.RawMessage(`{"query":"x"}`))
-			require.Nil(t, data)
+			require.Nil(t, data.Data)
 			require.Equal(t, errors.CodeRagxUnavailable, errors.CodeOf(err))
 			require.ErrorIs(t, err, errors.ErrRagxResponseNoData)
 		})

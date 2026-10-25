@@ -50,6 +50,24 @@ export function sendError(
   );
 }
 
+/** An error envelope with free-form `details`, like core's `BUDGET_DAILY_EXCEEDED` (spent, limit, reset time). */
+export function sendErrorDetails(
+  req: IncomingMessage,
+  res: ServerResponse,
+  code: ErrorCode,
+  details: Record<string, unknown>,
+) {
+  const spec = errorDefinitions[code];
+  const sent = req.headers["x-request-id"];
+  const requestId = typeof sent === "string" && REQUEST_ID_PATTERN.test(sent) ? sent : `req_${randomUUID()}`;
+  writeJson(
+    res,
+    spec.httpStatus,
+    { error: { code, message: spec.message[requestLocale(req)], details, requestId } },
+    { "X-Request-Id": requestId },
+  );
+}
+
 /** An error envelope that also carries `details.fields`, like core's validation and conflict answers. */
 export function sendFieldError(
   req: IncomingMessage,

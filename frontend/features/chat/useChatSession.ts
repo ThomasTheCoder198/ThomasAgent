@@ -9,6 +9,7 @@ import { useNotify } from "@/lib/useNotify";
 import type { ChatMessage } from "./contract";
 import { runNoticeOf } from "./run-notice";
 import { toRunView, type RunView } from "./run-view";
+import { useBudgetRefusal } from "./useBudgetRefusal";
 import { useChatActions } from "./useChatActions";
 import { useChatStream } from "./useChatStream";
 import { useRunState, useRunSync } from "./useRunRecord";
@@ -49,6 +50,7 @@ export function useChatSession({
   // agentId only matters on the first send of a new conversation; core ignores it for a stored one (R12).
   const send = { modelId, agentId };
   const actions = useChatActions({ chat, run, send, conversationPath, onError });
+  const refusal = useBudgetRefusal({ orgId, chatId, run, setMessages: chat.setMessages });
   const views = useRunViews(chat.messages);
 
   return {
@@ -59,7 +61,17 @@ export function useChatSession({
     modelId,
     setModelId,
     ...actions,
+    send: (text: string) => {
+      refusal.remember(text);
+      actions.send(text);
+    },
+    retry: () => {
+      refusal.remember("");
+      actions.retry();
+    },
     ...controls,
+    /** D1: set while the last send was refused for today's cap; the composer waits for the raise. */
+    budget: refusal.budget,
     notice: runNoticeOf({ lastRun: run.lastRun, streamError: run.streamError, busy }),
   };
 }

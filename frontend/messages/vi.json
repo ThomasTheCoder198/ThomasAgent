@@ -8,7 +8,8 @@
     "close": "Đóng",
     "notifications": "Thông báo",
     "closeNotification": "Đóng thông báo",
-    "requestIdLabel": "Mã yêu cầu"
+    "requestIdLabel": "Mã yêu cầu",
+    "costUnknown": "chưa rõ chi phí"
   },
   "routeStatus": {
     "loadingTitle": "Đang mở trang",
@@ -54,8 +55,6 @@
   "empty": {
     "toolsTitle": "Chưa kết nối công cụ nào",
     "toolsBody": "App, MCP server và Composio sẽ xuất hiện ở đây từ M3.",
-    "usageTitle": "Chưa có số liệu",
-    "usageBody": "Token và chi phí của từng run sẽ được ghi lại từ M4.",
     "recentsEmpty": "Hội thoại gần đây sẽ hiện ở đây."
   },
   "chat": {
@@ -453,5 +452,73 @@
     "capabilitiesTitle": "Sửa năng lực của {model}",
     "capabilitiesBody": "Chọn những gì model này làm được. Core từ chối thay đổi làm hỏng vai trò đang dùng model.",
     "capabilitiesSaved": "Đã lưu năng lực của model."
+  },
+  "budget": {
+    "title": "Budget guard",
+    "hint": "Trần chi phí LLM của core. Ngày tính theo UTC.",
+    "dailyLabel": "Trần mỗi ngày (USD)",
+    "dailyHint": "Tổng chi phí cả nền tảng trong một ngày UTC. Chạm trần thì lượt chat mới bị từ chối.",
+    "runLabel": "Trần mỗi lượt (USD)",
+    "runHint": "Một lượt trả lời dừng trước bước model kế tiếp khi chạm trần này.",
+    "statusSpent": "Hôm nay đã dùng {spent} / {limit}",
+    "statusReset": "Đặt lại lúc {resetsAt}",
+    "statusRaised": "Hôm nay đã nâng trần lên {amount}.",
+    "statusUnpriced": "{count} lượt gọi hôm nay chưa rõ chi phí, đang tính là 0 trong tổng.",
+    "loadFailed": "Không đọc được trần chi phí",
+    "errors": {
+      "required": "Nhập một số tiền.",
+      "invalid": "Chỉ nhập số, ví dụ 0,5.",
+      "tooSmall": "Phải lớn hơn 0.",
+      "serverRejected": "Core không chấp nhận số tiền này. Hãy kiểm tra rồi thử lại."
+    },
+    "saved": "Đã lưu trần chi phí.",
+    "noticeBody": "Đã dùng {spent} / {limit} hôm nay. Ngân sách đặt lại lúc {resetsAt}.",
+    "raiseButton": "Nâng trần hôm nay",
+    "raiseTitle": "Nâng trần hôm nay",
+    "raiseBody": "Trần mới có hiệu lực đến 00:00 UTC. Sang ngày mới, trần đã lưu trong Settings được áp dụng lại.",
+    "raiseLabel": "Trần mới cho hôm nay (USD)",
+    "raiseHint": "Phải lớn hơn trần hiện tại ({cap}).",
+    "raiseTooSmall": "Nhập ít nhất {min}.",
+    "raiseConfirm": "Nâng trần",
+    "raised": "Đã nâng trần hôm nay lên {amount}.",
+    "runStopped": "Lượt này đã dừng vì chạm trần chi phí mỗi lượt ({cap}).",
+    "runStoppedNoCap": "Lượt này đã dừng vì chạm trần chi phí mỗi lượt.",
+    "runStoppedBody": "Phần trả lời có thể còn thiếu hoặc chưa có chữ nào, nhưng kết quả công cụ và nguồn đã tìm được vẫn được giữ lại. Nâng trần mỗi lượt rồi thử lại.",
+    "openSettings": "Mở Budget guard"
+  },
+  "usage": {
+    "title": "Chi phí model",
+    "subtitle": "Mỗi lượt gọi LLM của core tốn bao nhiêu, gộp theo ngày UTC.",
+    "rangeLabel": "Khoảng thời gian",
+    "preset7": "7 ngày",
+    "preset30": "30 ngày",
+    "presetMonth": "Tháng này",
+    "scopeLabel": "Phạm vi",
+    "orgAll": "Tất cả org",
+    "rangeShown": "{from} đến {to}, UTC",
+    "totalLabel": "Tổng chi phí",
+    "callsLabel": "Lượt gọi",
+    "tokensLabel": "Token vào / ra",
+    "tokensValue": "{input} / {output}",
+    "unpricedNote": "{count} lượt gọi chưa rõ chi phí nên chưa nằm trong tổng. Đặt giá cho model để tính.",
+    "chartTitle": "Chi phí theo ngày",
+    "chartTable": "Chi phí theo ngày (bảng)",
+    "chartTip": "{calls} lượt gọi",
+    "colDay": "Ngày",
+    "colCost": "Chi phí",
+    "colCalls": "Lượt gọi",
+    "colTokens": "Token vào / ra",
+    "byModel": "Theo model",
+    "colModel": "Model",
+    "colErrors": "Lỗi",
+    "colP95": "Thời gian p95",
+    "byRole": "Theo vai trò",
+    "colRole": "Vai trò",
+    "byTool": "Tỷ lệ lỗi công cụ",
+    "colTool": "Công cụ",
+    "colRate": "Tỷ lệ lỗi",
+    "emptyTitle": "Chưa có lượt gọi nào",
+    "emptyBody": "Không có lượt gọi model nào trong khoảng này. Hãy chạy một lượt chat hoặc chọn khoảng khác.",
+    "loadFailed": "Không đọc được số liệu chi phí"
   }
 }

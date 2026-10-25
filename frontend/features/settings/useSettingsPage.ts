@@ -14,14 +14,19 @@ import { planSave, useRoleDraft } from "./useRoleDraft";
 export type SettingsTab = "platform" | "org";
 type Draft = ReturnType<typeof useRoleDraft>;
 
+/** Edits kept outside the role draft (the Budget guard caps): they count as unsaved when leaving a tab. */
+export type OtherEdits = { dirty: boolean; discard: () => void };
+const NO_OTHER_EDITS: OtherEdits = { dirty: false, discard: () => undefined };
+
 /** The active scope tab; leaving it with unsaved edits waits for the discard prompt's answer. */
-function useScopeTabs(orgId: string | null, draft: Draft) {
+function useScopeTabs(orgId: string | null, draft: Draft, other: OtherEdits) {
   const [tab, setTab] = useState<SettingsTab>("platform");
   const [pendingTab, setPendingTab] = useState<SettingsTab | null>(null);
   const [resetKey, setResetKey] = useState(0);
 
   function discard() {
     draft.reset();
+    other.discard();
     // Rows keep local state (an override in progress); a new key makes them start over.
     setResetKey((n) => n + 1);
   }
@@ -36,7 +41,7 @@ function useScopeTabs(orgId: string | null, draft: Draft) {
     discard,
     changeTab(next: SettingsTab) {
       if (next === tab) return;
-      if (draft.dirty) setPendingTab(next);
+      if (draft.dirty || other.dirty) setPendingTab(next);
       else setTab(next);
     },
     cancelTabChange: () => setPendingTab(null),
@@ -110,9 +115,13 @@ function useSettingsActions(
 }
 
 /** The page's state: the scope tab, the draft that belongs to it, and the save / sync calls. */
-export function useSettingsPage(orgId: string | null, fresh: { platformRoles: unknown; orgRoles: unknown }) {
+export function useSettingsPage(
+  orgId: string | null,
+  fresh: { platformRoles: unknown; orgRoles: unknown },
+  other: OtherEdits = NO_OTHER_EDITS,
+) {
   const draft = useRoleDraft();
-  const tabs = useScopeTabs(orgId, draft);
+  const tabs = useScopeTabs(orgId, draft, other);
   const actions = useSettingsActions(tabs.scope, draft, fresh);
   return { draft, ...tabs, ...actions };
 }

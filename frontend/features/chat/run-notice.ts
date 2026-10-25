@@ -1,11 +1,13 @@
 import type { ApiError } from "@/lib/api/client";
 import type { RunSummary } from "@/lib/core/types";
-import { errorDefinitions, type ErrorCode } from "@/lib/errors/codes.gen";
+import { ErrorCode, errorDefinitions } from "@/lib/errors/codes.gen";
 
 /** What the thread says about the run that did not end in an answer here (W7, 2b-5 I2/I3). */
 export type RunNotice =
   | { kind: "stopped"; requestId: string | undefined }
   | { kind: "failed"; code: ErrorCode | undefined; requestId: string | undefined }
+  /** D2: the run ended at its per-run cost cap; what it had streamed is saved. */
+  | { kind: "runCap"; requestId: string | undefined }
   | { kind: "elsewhere" }
   | { kind: "stream"; error: ApiError };
 
@@ -14,18 +16,28 @@ type Input = { lastRun: RunSummary | null; streamError: ApiError | undefined; bu
 const isCode = (value: string): value is ErrorCode => Object.hasOwn(errorDefinitions, value);
 const present = (value: string) => (value === "" ? undefined : value);
 
-/** Core's `lastRun` plus this tab's own stream failure, as the single notice below the thread. */
-export function runNoticeOf({ lastRun, streamError, busy }: Input): RunNotice | undefined {
-  if (busy) return undefined;
-  if (streamError) return { kind: "stream", error: streamError };
-  if (!lastRun) return undefined;
+/** What this tab's own stream failure says; a refused send is the budget notice's, not the thread's (D1). */
+function streamNoticeOf(error: ApiError): RunNotice | undefined {
+  if (error.code === ErrorCode.BUDGET_DAILY_EXCEEDED) return undefined;
+  if (error.code === ErrorCode.RUN_BUDGET_EXCEEDED) return { kind: "runCap", requestId: error.requestId };
+  return { kind: "stream", error };
+}
+
+/** What core's record of the latest run says. */
+function recordNoticeOf(lastRun: RunSummary): RunNotice | undefined {
   const requestId = present(lastRun.requestId);
   if (lastRun.status === "running") return { kind: "elsewhere" };
   if (lastRun.status === "cancelled") return { kind: "stopped", requestId };
-  if (lastRun.status === "failed") {
-    return { kind: "failed", code: isCode(lastRun.errorCode) ? lastRun.errorCode : undefined, requestId };
-  }
-  return undefined;
+  if (lastRun.status !== "failed") return undefined;
+  if (lastRun.errorCode === ErrorCode.RUN_BUDGET_EXCEEDED) return { kind: "runCap", requestId };
+  return { kind: "failed", code: isCode(lastRun.errorCode) ? lastRun.errorCode : undefined, requestId };
+}
+
+/** Core's `lastRun` plus this tab's own stream failure, as the single notice below the thread. */
+export function runNoticeOf({ lastRun, streamError, busy }: Input): RunNotice | undefined {
+  if (busy) return undefined;
+  if (streamError) return streamNoticeOf(streamError);
+  return lastRun ? recordNoticeOf(lastRun) : undefined;
 }
 
 /**

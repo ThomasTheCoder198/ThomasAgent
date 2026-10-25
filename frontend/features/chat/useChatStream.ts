@@ -5,6 +5,7 @@ import { lastAssistantMessageIsCompleteWithApprovalResponses } from "ai";
 import { useLocale } from "next-intl";
 import { useMemo } from "react";
 
+import { budgetRefusalOf } from "@/features/budget/refusal";
 import type { Locale } from "@/i18n/config";
 
 import type { ChatMessage } from "./contract";
@@ -34,7 +35,8 @@ export function useChatStream({ orgId, chatId, initialMessages, run, onError }: 
     onError: (err) => {
       const failure = toStreamError(err, locale, requestId());
       run.setStreamError(failure);
-      onError(failure);
+      // A refusal over the daily cap has its own notice with the way forward; a toast would say it twice (D1).
+      if (!budgetRefusalOf(failure)) onError(failure);
     },
   });
   const busy = chat.status === "submitted" || chat.status === "streaming";

@@ -69,6 +69,31 @@ describe("runNoticeOf", () => {
   });
 });
 
+describe("run notice for RUN_BUDGET_EXCEEDED, and the daily budget refusal", () => {
+  it("names a run stopped at its cost cap, after a reload (RUN_BUDGET_EXCEEDED)", () => {
+    expect(
+      runNoticeOf({
+        lastRun: run({ status: "failed", errorCode: "RUN_BUDGET_EXCEEDED" }),
+        streamError: undefined,
+        busy: false,
+      }),
+    ).toEqual({ kind: "runCap", requestId: "req_1" });
+  });
+
+  it("names it too when this tab saw the streamed error part", () => {
+    const error = new ApiError(ErrorCode.RUN_BUDGET_EXCEEDED, "x", 422, undefined, "req_5");
+    expect(runNoticeOf({ lastRun: null, streamError: error, busy: false })).toEqual({
+      kind: "runCap",
+      requestId: "req_5",
+    });
+  });
+
+  it("leaves a refused send (BUDGET_DAILY_EXCEEDED) to the budget notice above the composer", () => {
+    const error = new ApiError(ErrorCode.BUDGET_DAILY_EXCEEDED, "x", 402, undefined, "req_6");
+    expect(runNoticeOf({ lastRun: null, streamError: error, busy: false })).toBeUndefined();
+  });
+});
+
 describe("stoppedRunOf", () => {
   it("drops the record when the run had already completed", () => {
     expect(stoppedRunOf("completed", "r1", "req_1")).toBeNull();

@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
+import { BudgetNotice } from "@/features/budget/BudgetNotice";
 import { EmptyState } from "@/features/shell/EmptyState";
 import type { ModelChoice } from "@/features/registry/types";
 import { cn } from "@/lib/cn";
@@ -111,6 +112,7 @@ type BodyProps = {
  */
 function ChatBody({ session, evidence, lastView, scope, modelChoice }: BodyProps) {
   const threadRef = useStickToBottom<HTMLDivElement>(session.messages);
+  const fieldRef = useRef<HTMLTextAreaElement>(null);
   const empty = session.messages.length === 0;
   return (
     <div
@@ -132,8 +134,18 @@ function ChatBody({ session, evidence, lastView, scope, modelChoice }: BodyProps
           empty && "animate-rise order-3 md:order-2",
         )}
       >
+        {session.budget && (
+          <BudgetNotice
+            details={session.budget.details}
+            onRaised={session.budget.onRaised}
+            returnFocusRef={fieldRef}
+          />
+        )}
         <Composer
           busy={session.busy}
+          fieldRef={fieldRef}
+          blocked={session.budget !== undefined}
+          restore={session.budget?.draft}
           onSend={session.send}
           onStop={() => void session.stop()}
           onSteer={(text) => void session.steer(text)}

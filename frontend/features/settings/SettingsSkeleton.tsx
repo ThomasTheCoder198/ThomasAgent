@@ -1,8 +1,8 @@
 import { Skeleton } from "@/components/ui/Skeleton";
 
-const ROWS = 4;
+const ROWS = 5;
 
-/** Header, the two scope tabs and four 1fr : 2fr role rows in their final positions. */
+/** Header, the two scope tabs and five 1fr : 2fr rows (four roles, then Budget guard) in their final positions. */
 export function SettingsSkeleton() {
   return (
     <div aria-hidden>

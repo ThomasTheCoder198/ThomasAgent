@@ -11,6 +11,8 @@ import type { RunNotice as Notice } from "../run-notice";
 import { RunNotice } from "./RunNotice";
 
 vi.mock("@/components/Orb", () => ({ Orb: () => null }));
+const getBudget = vi.fn();
+vi.mock("@/features/budget/api", () => ({ getBudget: (...a: unknown[]) => getBudget(...a) }));
 
 function show(notice: Notice) {
   const onRetry = vi.fn();
@@ -52,5 +54,26 @@ describe("RunNotice", () => {
   it("says the answer is being written elsewhere", () => {
     show({ kind: "elsewhere" });
     expect(screen.getByRole("status")).toHaveTextContent(messages.chat.runningElsewhereTitle);
+  });
+
+  it("run notice for RUN_BUDGET_EXCEEDED shows the run-cap copy with the cap, Thử lại and a link to Settings → Budget guard", async () => {
+    getBudget.mockResolvedValue({ runUsd: 0.5 });
+    const onRetry = show({ kind: "runCap", requestId: "req_cap" });
+    expect(await screen.findByText("This run stopped at the per-run cost cap ($0.50).")).toBeVisible();
+    // The last model step may have produced only tool calls, so the message can hold sources and no answer text.
+    expect(screen.getByText(messages.budget.runStoppedBody)).toBeVisible();
+    expect(screen.getByText("req_cap")).toBeVisible();
+    expect(screen.getByRole("link", { name: messages.budget.openSettings })).toHaveAttribute(
+      "href",
+      "/settings#budget-guard",
+    );
+    await userEvent.click(screen.getByRole("button", { name: messages.chat.regenerate }));
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it("still explains the stop when the cap cannot be read", async () => {
+    getBudget.mockRejectedValue(new Error("down"));
+    show({ kind: "runCap", requestId: undefined });
+    expect(await screen.findByText(messages.budget.runStoppedNoCap)).toBeVisible();
   });
 });

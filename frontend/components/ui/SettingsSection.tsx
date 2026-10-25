@@ -4,6 +4,8 @@ import { cn } from "@/lib/cn";
 import { staggerStyle } from "@/lib/stagger";
 
 type Props = {
+  /** An anchor other pages can link to (`/settings#budget-guard`). */
+  id?: string;
   title: string;
   hint?: string;
   children: ReactNode;
@@ -13,12 +15,13 @@ type Props = {
 };
 
 /** One settings row: what it is on the left, the control on the right (1fr : 2fr from lg, stacked on phones). */
-export function SettingsSection({ title, hint, children, className, index = 0 }: Props) {
+export function SettingsSection({ id, title, hint, children, className, index = 0 }: Props) {
   return (
     <section
+      id={id}
       style={staggerStyle(index)}
       className={cn(
-        "animate-rise border-border grid gap-4 border-b py-6 first:pt-0 last:border-b-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-8",
+        "animate-rise border-border grid scroll-mt-16 gap-4 border-b py-6 first:pt-0 last:border-b-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-8",
         className,
       )}
     >

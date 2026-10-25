@@ -8,7 +8,8 @@
     "close": "Close",
     "notifications": "Notifications",
     "closeNotification": "Close notification",
-    "requestIdLabel": "Request ID"
+    "requestIdLabel": "Request ID",
+    "costUnknown": "cost unknown"
   },
   "routeStatus": {
     "loadingTitle": "Opening page",
@@ -54,8 +55,6 @@
   "empty": {
     "toolsTitle": "No tools connected",
     "toolsBody": "Apps, MCP servers and Composio will appear here from M3.",
-    "usageTitle": "No usage yet",
-    "usageBody": "Tokens and cost for every run are recorded from M4.",
     "recentsEmpty": "Recent conversations will show up here."
   },
   "chat": {
@@ -453,5 +452,73 @@
     "capabilitiesTitle": "Edit capabilities of {model}",
     "capabilitiesBody": "Pick what this model can do. Core refuses a change that would break a role using the model.",
     "capabilitiesSaved": "Model capabilities saved."
+  },
+  "budget": {
+    "title": "Budget guard",
+    "hint": "Cost caps for core's LLM calls. Days are UTC.",
+    "dailyLabel": "Daily cap (USD)",
+    "dailyHint": "Platform-wide spend in one UTC day. At the cap, new chat runs are refused.",
+    "runLabel": "Per-run cap (USD)",
+    "runHint": "A run stops before its next model step once it reaches this cap.",
+    "statusSpent": "Used today: {spent} of {limit}",
+    "statusReset": "Resets at {resetsAt}",
+    "statusRaised": "Today's cap was raised to {amount}.",
+    "statusUnpriced": "{count, plural, one {# call today has} other {# calls today have}} an unknown cost, counted as zero in the total.",
+    "loadFailed": "Could not load the budget caps",
+    "errors": {
+      "required": "Enter an amount.",
+      "invalid": "Numbers only, for example 0.5.",
+      "tooSmall": "Must be greater than 0.",
+      "serverRejected": "Core rejected this amount. Check it and try again."
+    },
+    "saved": "Budget caps saved.",
+    "noticeBody": "Used {spent} of {limit} today. The budget resets at {resetsAt}.",
+    "raiseButton": "Raise today's cap",
+    "raiseTitle": "Raise today's cap",
+    "raiseBody": "The new cap lasts until 00:00 UTC. Then the cap saved in Settings applies again.",
+    "raiseLabel": "New cap for today (USD)",
+    "raiseHint": "Must be higher than the current cap ({cap}).",
+    "raiseTooSmall": "Enter at least {min}.",
+    "raiseConfirm": "Raise cap",
+    "raised": "Today's cap raised to {amount}.",
+    "runStopped": "This run stopped at the per-run cost cap ({cap}).",
+    "runStoppedNoCap": "This run stopped at the per-run cost cap.",
+    "runStoppedBody": "The answer may be incomplete or missing, but the tool results and sources found so far are kept. Raise the per-run cap, then try again.",
+    "openSettings": "Open Budget guard"
+  },
+  "usage": {
+    "title": "Model cost",
+    "subtitle": "What each of core's LLM calls cost, grouped by UTC day.",
+    "rangeLabel": "Date range",
+    "preset7": "7 days",
+    "preset30": "30 days",
+    "presetMonth": "This month",
+    "scopeLabel": "Scope",
+    "orgAll": "All orgs",
+    "rangeShown": "{from} to {to}, UTC",
+    "totalLabel": "Total cost",
+    "callsLabel": "Calls",
+    "tokensLabel": "Tokens in / out",
+    "tokensValue": "{input} / {output}",
+    "unpricedNote": "{count, plural, one {# call has} other {# calls have}} an unknown cost and {count, plural, one {is} other {are}} not in the total. Set the model's price to count {count, plural, one {it} other {them}}.",
+    "chartTitle": "Cost by day",
+    "chartTable": "Cost by day (table)",
+    "chartTip": "{calls, plural, one {# call} other {# calls}}",
+    "colDay": "Day",
+    "colCost": "Cost",
+    "colCalls": "Calls",
+    "colTokens": "Tokens in / out",
+    "byModel": "By model",
+    "colModel": "Model",
+    "colErrors": "Errors",
+    "colP95": "p95 time",
+    "byRole": "By role",
+    "colRole": "Role",
+    "byTool": "Tool error rate",
+    "colTool": "Tool",
+    "colRate": "Error rate",
+    "emptyTitle": "No calls in this range",
+    "emptyBody": "No model calls were recorded in this range. Run a chat or pick another range.",
+    "loadFailed": "Could not load the usage numbers"
   }
 }

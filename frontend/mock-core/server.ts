@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
 import { createAgent, deleteAgent, getAgent, listAgents, patchAgent, resetAgents } from "./agents.ts";
 import { guard, login, logout, me } from "./auth.ts";
+import { getBudget, putBudget, raiseToday, resetBudget } from "./budget.ts";
 import { resetCatalog, roles } from "./catalog.ts";
 import { chat, resetRuns, steerMock, stopRun } from "./chat/handler.ts";
 import { mockConfig } from "./config.ts";
@@ -10,6 +11,7 @@ import { getObjectResponse, postObject, preflight } from "./fake-s3.ts";
 import { getConversation, listConversations, resetConversations } from "./conversations.ts";
 import { sendData, sendError } from "./http.ts";
 import { ragxProxy, resetKnowledgeBases } from "./knowledge-bases.ts";
+import { getUsage } from "./usage.ts";
 import { createOrg, getOrg, listOrgs, patchOrg, provisionOrg, resetOrgs } from "./orgs.ts";
 import {
   createProvider,
@@ -46,6 +48,7 @@ const routes: Route[] = [
       // Scoped resets (one seeded Agent by name; the model catalog) leave everything else alone: other specs
       // run in parallel against the same fake, and the full reset does not touch the catalog for the same reason.
       if (params.has("catalog")) resetCatalog();
+      else if (params.has("budget")) resetBudget();
       else if (agent) resetAgents(agent);
       else {
         resetOrgs();
@@ -69,6 +72,11 @@ const routes: Route[] = [
   },
   { method: "GET", pattern: /^\/api\/v1\/auth\/me$/, handler: me },
   { method: "POST", pattern: /^\/api\/v1\/auth\/logout$/, handler: logout },
+  // Platform routes (R11): session only, no org in the path.
+  { method: "GET", pattern: /^\/api\/v1\/budget$/, handler: getBudget },
+  { method: "PUT", pattern: /^\/api\/v1\/budget$/, handler: putBudget },
+  { method: "POST", pattern: /^\/api\/v1\/budget\/raise-today$/, handler: raiseToday },
+  { method: "GET", pattern: /^\/api\/v1\/usage$/, handler: getUsage },
   { method: "GET", pattern: /^\/api\/v1\/models$/, handler: listModels },
   {
     method: "PATCH",

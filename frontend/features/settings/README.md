@@ -16,6 +16,7 @@ module only edits them. Embedding and rerank belong to ragx and are not here.
 - `useSettingsPage.ts` — tab state, the discard prompt, save and sync.
 - `api.ts` — `saveRoles`, `testModel`, provider create / update / delete / sync, `updateCapabilities`.
 - `provider-form.ts` — the provider form's fields, validation and request bodies.
+- `components/SettingsModels.tsx` also hosts the **Budget guard** row on the platform tab (M4.1, `features/budget`): `getSettingsData` loads `budget` with the rest, `useBudgetDraft` holds the two caps, and one shared `SaveBar` saves whichever of the role draft and the caps changed (`useSharedSaveBar`).
 - `components/` — `SettingsModels` (page), `RoleList` and `RoleRow` (+ `RoleBody`, `RoleControls`, `RoleFacts`),
   `ModelCombobox` (Popover + Command), `ProvidersSection`, `ProviderTable`, `ProviderDialog`, `CapabilityDialog`.
 

@@ -112,9 +112,9 @@ async function readSection(c: Step) {
   return ok && (await c.clock.wait(pacing.betweenStations));
 }
 
-async function answer(c: Step) {
+function writeSources(writer: Writer) {
   for (const cite of citations) {
-    c.writer.write({
+    writer.write({
       type: "source-document",
       sourceId: cite.sourceId,
       mediaType: "application/pdf",
@@ -123,6 +123,10 @@ async function answer(c: Step) {
       providerMetadata: thomasMetadata(cite.locator),
     });
   }
+}
+
+async function answer(c: Step) {
+  writeSources(c.writer);
   await c.steers();
   if (!(await streamText(c.writer, c.clock, `${c.runId}-t1`, refundScript.answer, pacing.textWord)))
     return false;
@@ -174,6 +178,21 @@ export async function runPhaseOne(
 export async function runFailure(writer: Writer, clock: RunClock, runId: string, code: string) {
   writer.write({ type: "start", messageMetadata: { runId } });
   if (!(await clock.wait(pacing.firstChunk))) return false;
+  writer.write({ type: "error", errorText: code });
+  return true;
+}
+
+/**
+ * D2: a run that reached its per-run cost cap after a step that only called a tool. What streamed is kept (the KB
+ * search and its sources) but no answer text exists, and core's `error` part ends the run with the catalog code.
+ */
+export async function runCapStop(writer: Writer, clock: RunClock, runId: string, code: string) {
+  writer.write({ type: "start", messageMetadata: { runId } });
+  const ctx: Step = { writer, clock, runId, steers: async () => undefined };
+  if (!(await clock.wait(pacing.firstChunk))) return false;
+  for (const step of [think("r1", refundScript.reasoningPlan), searchKb])
+    if (!(await step(ctx))) return false;
+  writeSources(writer);
   writer.write({ type: "error", errorText: code });
   return true;
 }

@@ -2,11 +2,15 @@
 
 import { RotateCcw } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
+import Link from "next/link";
 
 import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/InlineAlert";
+import { BUDGET_SETTINGS_HREF } from "@/features/budget/contract";
+import { useRunCap } from "@/features/budget/useRunCap";
 import type { Locale } from "@/i18n/config";
 import { ErrorCode, errorDefinitions } from "@/lib/errors/codes.gen";
+import { formatCost } from "@/lib/format";
 
 import type { RunNotice as Notice } from "../run-notice";
 import { OrbNote } from "./OrbNote";
@@ -33,6 +37,32 @@ function Retry({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+/**
+ * D2: the run ended at its per-run cap. Its last model step may have produced only tool calls, so the message can
+ * hold tool results and sources and no answer text; the notice says so, and offers the retry and the cap's setting.
+ */
+function RunCapNotice({ requestId, onRetry }: { requestId: string | undefined; onRetry: () => void }) {
+  const t = useTranslations("budget");
+  const locale = useLocale() as Locale;
+  const cap = useRunCap();
+  return (
+    <div className="mb-8 flex flex-col gap-3">
+      <InlineAlert
+        title={cap === undefined ? t("runStoppedNoCap") : t("runStopped", { cap: formatCost(cap, locale) })}
+      >
+        <p className="text-muted-foreground mt-0.5 max-w-[60ch]">{t("runStoppedBody")}</p>
+      </InlineAlert>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Retry onRetry={onRetry} />
+        <Button asChild variant="outline">
+          <Link href={BUDGET_SETTINGS_HREF}>{t("openSettings")}</Link>
+        </Button>
+        <RequestId id={requestId} />
+      </div>
+    </div>
+  );
+}
+
 function failureTitle(code: ErrorCode | undefined, locale: Locale, fallback: string) {
   return code ? errorDefinitions[code].message[locale] : fallback;
 }
@@ -52,6 +82,7 @@ export function RunNotice({ notice, onRetry }: Props) {
       </OrbNote>
     );
   }
+  if (notice.kind === "runCap") return <RunCapNotice requestId={notice.requestId} onRetry={onRetry} />;
   if (notice.kind === "stopped") {
     return (
       <div role="status" className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2">

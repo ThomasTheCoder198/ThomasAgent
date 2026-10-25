@@ -7,10 +7,13 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Tabs, TabsContent } from "@/components/ui/Tabs";
 import { SaveBar } from "@/features/agents/components/SaveBar";
+import { BudgetSection } from "@/features/budget/BudgetSection";
+import { useBudgetDraft, type BudgetDraft } from "@/features/budget/useBudgetDraft";
 import type { Model } from "@/features/registry/types";
 import { PageHeader } from "@/features/shell/PageHeader";
 import { loadedOr } from "@/lib/api/loaded";
 
+import { saveBarState } from "../save-bar";
 import { orgOverrideCount } from "../scope-roles";
 import type { SettingsData } from "../server";
 import { useSettingsPage, type SettingsTab } from "../useSettingsPage";
@@ -29,14 +32,36 @@ type Props = SettingsData & {
 };
 
 const NO_ERRORS = {};
+/** The role rows above the Budget guard row; its entrance follows theirs. */
+const ROLE_ROWS = 4;
+
+type Page = ReturnType<typeof useSettingsPage>;
+
+/** The Budget guard caps have their own endpoint but share this page's one Save bar: it saves whichever changed. */
+const saveChanged = (page: Page, caps: BudgetDraft) =>
+  void Promise.all([page.draft.dirty ? page.save() : undefined, caps.dirty ? caps.save() : undefined]);
 
 /**
  * One page, two scope tabs (owner 2026-10-18): the platform default and the org chosen in the sidebar switcher.
  * The draft belongs to the tab being shown; leaving a dirty tab asks first. Providers sit below on every tab.
  */
-export function SettingsModels({ org, orgsFailed, providers, models, platformRoles, orgRoles }: Props) {
+export function SettingsModels({
+  org,
+  orgsFailed,
+  providers,
+  models,
+  platformRoles,
+  orgRoles,
+  budget,
+}: Props) {
   const t = useTranslations("settings");
-  const page = useSettingsPage(org?.id ?? null, { platformRoles, orgRoles });
+  const caps = useBudgetDraft(loadedOr(budget, null));
+  // Unsaved caps count when leaving a tab, and discarding the page discards them too.
+  const page = useSettingsPage(org?.id ?? null, { platformRoles, orgRoles }, caps);
+  const saveBar = saveBarState(
+    { dirty: page.draft.dirty, editable: page.editable, saving: page.saving },
+    caps,
+  );
   const [addingProvider, setAddingProvider] = useState(false);
   const [editingModel, setEditingModel] = useState<Model | null>(null);
   const overrides = orgOverrideCount(loadedOr(orgRoles ?? { ok: true, data: [] }, []));
@@ -80,14 +105,13 @@ export function SettingsModels({ org, orgsFailed, providers, models, platformRol
           ) : (
             <NoOrg failed={orgsFailed} />
           )}
+          {page.tab === "platform" && <BudgetSection status={budget} draft={caps} index={ROLE_ROWS} />}
         </TabsContent>
         <ProvidersSection providers={providers} models={models} />
         <SaveBar
-          dirty={page.draft.dirty}
-          canSave={page.editable}
+          {...saveBar}
           errors={NO_ERRORS}
-          saving={page.saving}
-          onSave={() => void page.save()}
+          onSave={() => saveChanged(page, caps)}
           onDiscard={page.discard}
         />
       </Tabs>

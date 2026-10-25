@@ -2,7 +2,7 @@
 
 import { ArrowUp, CornerDownRight, Paperclip, Square } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useId, useState, type FormEvent, type KeyboardEvent, type Ref } from "react";
 
 import { isToolLine, lineBg } from "@/components/lines";
 import { Badge } from "@/components/ui/Badge";
@@ -30,6 +30,12 @@ type Props = {
   onModelChange: (id: string) => void;
   scope: ChatScope | null;
   contextRatio: number;
+  /** Sending waits (the daily budget refused the last send); the field stays editable. */
+  blocked?: boolean;
+  /** Text to put back in the field when `key` changes: the draft a refused send took with it. */
+  restore?: { key: unknown; text: string };
+  /** The text field, for the caller that needs to return focus to it. */
+  fieldRef?: Ref<HTMLTextAreaElement>;
 };
 
 /** The composer's pills share one 32px height; the Select trigger and the badges must line up. */
@@ -126,14 +132,28 @@ function ContextMeter({ ratio }: { ratio: number }) {
   );
 }
 
-type Draft = Pick<Props, "busy" | "canSteer" | "onSend" | "onSteer"> & { needsModel: boolean };
+type Draft = Pick<Props, "busy" | "canSteer" | "onSend" | "onSteer" | "restore"> & {
+  needsModel: boolean;
+  blocked: boolean;
+};
+
+/** The field's text. A refused send cleared it when it left; the text comes back once per refusal, never over new typing. */
+function useDraftText(restore: Props["restore"]) {
+  const [text, setText] = useState("");
+  const [restoredFor, setRestoredFor] = useState<unknown>(undefined);
+  if (restore && restore.key !== restoredFor) {
+    setRestoredFor(restore.key);
+    if (restore.text) setText(restore.text);
+  }
+  return [text, setText] as const;
+}
 
 /** The text field's state and the send/steer rules: which action Enter takes, and the caps core enforces. */
-function useDraft({ busy, canSteer, needsModel, onSend, onSteer }: Draft) {
-  const [text, setText] = useState("");
+function useDraft({ busy, canSteer, needsModel, blocked, restore, onSend, onSteer }: Draft) {
+  const [text, setText] = useDraftText(restore);
   const length = [...text.trim()].length;
   const tooLong = length > (busy ? STEER_MAX_RUNES : MESSAGE_MAX_RUNES);
-  const canSend = length > 0 && !tooLong && !busy && !needsModel;
+  const canSend = length > 0 && !tooLong && !busy && !needsModel && !blocked;
   const canSteerNow = length > 0 && !tooLong && busy && canSteer;
 
   function submit(event?: FormEvent) {
@@ -222,13 +242,16 @@ export function Composer({
   onModelChange,
   scope,
   contextRatio,
+  blocked = false,
+  restore,
+  fieldRef,
 }: Props) {
   const t = useTranslations("chat");
   const compact = useIsBelowMd();
   // Models exist but none is chosen (no `chat.default` for this org): sending waits for an explicit pick.
   const needsModel = models.length > 0 && modelId === undefined;
   const limitId = useId();
-  const draft = useDraft({ busy, canSteer, needsModel, onSend, onSteer });
+  const draft = useDraft({ busy, canSteer, needsModel, blocked, restore, onSend, onSteer });
   // The meter's own auto margin right-aligns the buttons from sm; without a meter the buttons take it over.
   const pushRight = contextRatio === 0 ? "ml-auto" : "ml-auto sm:ml-0";
 
@@ -238,6 +261,7 @@ export function Composer({
       className="border-outline bg-card shadow-sticker-lg focus-within:ring-halo rounded-lg border-[1.5px] transition-shadow duration-150 focus-within:ring-[3px]"
     >
       <Textarea
+        ref={fieldRef}
         value={draft.text}
         onChange={(event) => draft.setText(event.target.value)}
         onKeyDown={draft.onKeyDown}

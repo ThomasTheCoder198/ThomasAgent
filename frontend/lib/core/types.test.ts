@@ -3,11 +3,13 @@ import { describe, expectTypeOf, it } from "vitest";
 import type {
   Agent,
   AgentPatch,
+  BudgetStatus,
   ChatRequest,
   ChatScope,
   CitationLocator,
   OrgModelRole,
   RunUsage,
+  UsageSummary,
 } from "./types";
 
 describe("core types generated from contracts/openapi/core.v1.yaml", () => {
@@ -21,5 +23,7 @@ describe("core types generated from contracts/openapi/core.v1.yaml", () => {
     expectTypeOf<OrgModelRole["source"]>().toEqualTypeOf<"org" | "platform" | "fallback" | "none">();
     expectTypeOf<RunUsage>().toHaveProperty("ttftMs");
     expectTypeOf<CitationLocator["fileVersion"]>().toEqualTypeOf<number | undefined>();
+    expectTypeOf<BudgetStatus["todayOverrideUsd"]>().toEqualTypeOf<number | null>();
+    expectTypeOf<UsageSummary>().toHaveProperty("unpricedCalls");
   });
 });

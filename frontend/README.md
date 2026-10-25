@@ -13,7 +13,7 @@ no business data; everything comes from Go core through the same-origin `/api/v1
 - `app/(workspace)/chat/page.tsx`, `chat/[id]/page.tsx` — chat surface (`features/chat`).
 - `app/(workspace)/agents`, `agents/[id]` — Agents list and tabbed Agent settings (`features/agents`).
 - `app/(workspace)/orgs/[orgId]/knowledge-bases`, `.../[kbId]` — Knowledge Base list and documents with presigned upload (`features/knowledge-bases`); `app/(workspace)/knowledge-bases` redirects to the current org's list.
-- `app/(workspace)/{tools,usage}` — designed empty states until their milestones.
+- `app/(workspace)/usage` — the Usage page: cost by UTC day, model and role, with the range and org filter in the URL (`features/usage`). `app/(workspace)/tools` is a designed empty state until its milestone.
 - `app/(workspace)/template.tsx` — route-change fade; the sidebar rail state comes from the `thomas_sidebar` cookie.
 - `proxy.ts` — redirects to `/login` without a `thomas_session` cookie; forwards the path as `x-pathname`.
 - `app/globals.css` — Editorial Trust tokens (shadcn names) for light (warm paper) and dark, mapped into Tailwind with `@theme inline`; root font 16px so the 4pt grid is Tailwind step x 4px. Fonts (Inter, Newsreader, IBM Plex Mono, each with the `vietnamese` subset) load in `app/layout.tsx`, which also mounts the Sonner `Toaster` and `TooltipProvider`.

@@ -7,10 +7,11 @@ import type { RunSummary, SteerRequest } from "../../lib/core/types.ts";
 import { ErrorCode } from "../../lib/errors/codes.gen.ts";
 import { listAgentsOf } from "../agents.ts";
 import { currentUserId } from "../auth.ts";
+import { dailyRefusal, exhaustBudget } from "../budget.ts";
 import { getConversation, saveConversation } from "../conversations.ts";
-import { readJson, sendData, sendError, sendFieldError } from "../http.ts";
-import { runFailure, runPhaseOne, runPhaseTwo } from "./script.ts";
-import { COMPACTED_TURNS, FAILURE_CODE, scenarioOf } from "./scenarios.ts";
+import { readJson, sendData, sendError, sendErrorDetails, sendFieldError } from "../http.ts";
+import { runCapStop, runFailure, runPhaseOne, runPhaseTwo } from "./script.ts";
+import { COMPACTED_TURNS, failureCodeOf, RUN_CAP_CODE, scenarioOf } from "./scenarios.ts";
 import { RunClock } from "./writer.ts";
 
 const SSE_HEADERS = { "Cache-Control": "no-cache, no-transform" };
@@ -72,11 +73,41 @@ type Play = {
 /** What the scripted run does for this request: resume after an approval, fail, or answer (optionally compacted). */
 async function playRun({ writer, clock, runId, decision, scenario, run }: Play) {
   if (decision !== undefined) await runPhaseTwo(writer, clock, runId, decision);
-  else if (scenario === "failure") await runFailure(writer, clock, runId, FAILURE_CODE);
+  else if (scenario === "runCap") await runCapStop(writer, clock, runId, RUN_CAP_CODE);
+  else if (scenario === "failure") await runFailure(writer, clock, runId, failureCodeOf(scenario) ?? "");
   else {
     const summarizedTurns = scenario === "compaction" ? COMPACTED_TURNS : undefined;
     await runPhaseOne(writer, clock, runId, () => run.steers.splice(0), { summarizedTurns });
   }
+}
+
+/**
+ * D1: checked after validation and before anything is stored, so a refusal starts no run and leaves no conversation
+ * behind. Only a message carrying `[mock:budget-daily]` is ever refused (it spends today's budget up, once per
+ * reset): the fake core is shared by parallel specs, and their ordinary sends must not meet a daily cap.
+ */
+function refusedForBudget(
+  req: IncomingMessage,
+  res: ServerResponse,
+  scenario: ReturnType<typeof scenarioOf>,
+) {
+  if (scenario !== "budgetDaily") return false;
+  exhaustBudget();
+  const refusal = dailyRefusal();
+  if (refusal) sendErrorDetails(req, res, ErrorCode.BUDGET_DAILY_EXCEEDED, refusal);
+  return refusal !== undefined;
+}
+
+/** How a run ends: stopped by the user, failed by its scenario, or completed. */
+function endOf(clock: RunClock, failureCode: string | undefined): Pick<RunSummary, "status" | "errorCode"> {
+  if (clock.stopped) return { status: "cancelled", errorCode: "" };
+  return failureCode ? { status: "failed", errorCode: failureCode } : { status: "completed", errorCode: "" };
+}
+
+/** A new conversation takes the Agent the request names (R12); a stored one keeps its own. Undefined when none is valid. */
+function agentFor(orgId: string, body: ChatRequestBody): string | undefined {
+  const agentId = getConversation(orgId, body.id)?.agentId ?? body.agentId;
+  return agentId && listAgentsOf(orgId).some((a) => a.id === agentId) ? agentId : undefined;
 }
 
 export async function chat(req: IncomingMessage, res: ServerResponse, orgId: string) {
@@ -85,10 +116,10 @@ export async function chat(req: IncomingMessage, res: ServerResponse, orgId: str
     sendError(req, res, ErrorCode.VALIDATION_FAILED);
     return;
   }
-  // A new conversation takes the Agent the request names (R12); a stored one keeps its own.
-  const stored = getConversation(orgId, body.id);
-  const agentId = stored?.agentId ?? body.agentId;
-  if (!agentId || !listAgentsOf(orgId).some((a) => a.id === agentId)) {
+  const scenario = scenarioOf(body.message);
+  if (refusedForBudget(req, res, scenario)) return;
+  const agentId = agentFor(orgId, body);
+  if (!agentId) {
     sendError(req, res, ErrorCode.AGENT_NOT_FOUND);
     return;
   }
@@ -106,7 +137,7 @@ export async function chat(req: IncomingMessage, res: ServerResponse, orgId: str
   };
   runs.set(runId, run);
   const originalMessages = history(orgId, body.id, body.message);
-  const scenario = scenarioOf(body.message);
+  const failureCode = failureCodeOf(scenario);
 
   const stream = createUIMessageStream<ChatMessage>({
     originalMessages,
@@ -114,13 +145,11 @@ export async function chat(req: IncomingMessage, res: ServerResponse, orgId: str
       await playRun({ writer, clock, runId, decision, scenario, run });
     },
     onEnd: ({ messages }) => {
-      const failed = scenario === "failure" && !clock.stopped;
-      const status = clock.stopped ? "cancelled" : failed ? "failed" : "completed";
-      run.status = status;
+      const end = endOf(clock, failureCode);
+      run.status = end.status;
       saveConversation(orgId, body.id, agentId, messages, {
         id: runId,
-        status,
-        errorCode: failed ? FAILURE_CODE : "",
+        ...end,
         requestId: typeof requestId === "string" ? requestId : "",
       });
     },

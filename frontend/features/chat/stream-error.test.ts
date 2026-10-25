@@ -34,6 +34,17 @@ describe("toStreamError", () => {
     expect(err.requestId).toBe("req_1");
   });
 
+  it("keeps the details of a refusal before the stream (BUDGET_DAILY_EXCEEDED: spent, limit, reset time)", () => {
+    const details = { spentUsd: 5.01, limitUsd: 5, resetsAt: "2026-10-25T00:00:00Z" };
+    const body = JSON.stringify({
+      error: { code: "BUDGET_DAILY_EXCEEDED", message: "x", details, requestId: "r" },
+    });
+    const err = toStreamError(new Error(body), "vi");
+    expect(err.code).toBe(ErrorCode.BUDGET_DAILY_EXCEEDED);
+    expect(err.status).toBe(402);
+    expect(err.details).toEqual(details);
+  });
+
   it("maps core's 404 before the stream to its catalog message, not a network error (F2c2-1)", () => {
     const body = JSON.stringify({ error: { code: "NOT_FOUND", message: "x", requestId: "req_2" } });
     expect(toStreamError(new Error(body), "vi").code).toBe(ErrorCode.NOT_FOUND);

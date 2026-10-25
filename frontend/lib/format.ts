@@ -1,5 +1,6 @@
 /** Locale-aware numerals for the mono measurements: durations, tokens, cost, percentages. */
 const MS_PER_SECOND = 1000;
+const COST_MIN_DIGITS = 2;
 const COST_DIGITS = 4;
 const SMALL_PERCENT = 10;
 export const PERCENT = 100;
@@ -14,10 +15,12 @@ export function formatTokens(count: number, locale: string): string {
   return new Intl.NumberFormat(locale).format(count);
 }
 
+/** Money in the UI (M4.1): two to four decimals, so a $0.0061 run is not rounded to a cent. */
 export function formatCost(usd: number, locale: string): string {
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency: "USD",
+    minimumFractionDigits: COST_MIN_DIGITS,
     maximumFractionDigits: COST_DIGITS,
   }).format(usd);
 }

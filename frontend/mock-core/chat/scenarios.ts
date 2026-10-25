@@ -9,11 +9,22 @@ export const SCENARIO = {
   failure: "[mock:error]",
   /** The run starts with a compaction notice. */
   compaction: "[mock:compact]",
+  /** Today's spend hits the daily cap (once per reset): the send is refused with `BUDGET_DAILY_EXCEEDED` (D1). */
+  budgetDaily: "[mock:budget-daily]",
+  /** The run ends at its per-run cost cap with a streamed `RUN_BUDGET_EXCEEDED` error part (D2). */
+  runCap: "[mock:run-cap]",
 } as const;
 
 /** Earlier turns the compaction scenario claims to have summarized. */
 export const COMPACTED_TURNS = 6;
 export const FAILURE_CODE = "RUN_DEADLINE_EXCEEDED";
+export const RUN_CAP_CODE = "RUN_BUDGET_EXCEEDED";
+
+/** The streamed error code a failing scenario ends with; undefined for the scenarios that answer normally. */
+export function failureCodeOf(scenario: keyof typeof SCENARIO | undefined): string | undefined {
+  if (scenario === "failure") return FAILURE_CODE;
+  return scenario === "runCap" ? RUN_CAP_CODE : undefined;
+}
 
 export function scenarioOf(message: ChatMessage): keyof typeof SCENARIO | undefined {
   const text = message.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join(" ");

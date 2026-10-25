@@ -23,6 +23,7 @@ type Props = {
 /** Actions on a finished answer and its measurements: run id, tokens, cost, time to first token. */
 export function MessageFoot({ text, usage, onInspect, onRegenerate }: Props) {
   const t = useTranslations("chat");
+  const common = useTranslations("common");
   const locale = useLocale();
   const notify = useNotify();
   const [copied, setCopied] = useState(false);
@@ -71,7 +72,10 @@ export function MessageFoot({ text, usage, onInspect, onRegenerate }: Props) {
         <p className="tabular ml-2 flex flex-wrap gap-x-4 text-xs">
           <span>{usage.runId}</span>
           <span>{t("tokens", { count: formatTokens(usage.inputTokens + usage.outputTokens, locale) })}</span>
-          {usage.costUsd !== null && <span>{formatCost(usage.costUsd, locale)}</span>}
+          {/* R3: no provider cost and no price row is "unknown", never a confident $0.00. */}
+          <span>
+            {typeof usage.costUsd === "number" ? formatCost(usage.costUsd, locale) : common("costUnknown")}
+          </span>
           <span>{t("ttft", { seconds: formatSeconds(usage.ttftMs, locale) })}</span>
         </p>
       )}

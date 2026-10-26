@@ -549,6 +549,40 @@ func TestConfig_BudgetAndUsageDefaults(t *testing.T) {
 	require.Equal(t, 30, cfg.Usage.DefaultRangeDays)
 }
 
+func TestConfig_PhoenixURLDefaultsToNoLinkAndComesFromTheEnvironment(t *testing.T) {
+	require.Empty(t, loadDefaultsForTest(t).PhoenixURL)
+
+	setRequired(t)
+	t.Setenv("CORE_PHOENIX_URL", "http://localhost:6006")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, "http://localhost:6006", cfg.PhoenixURL)
+}
+
+func TestConfig_PhoenixURLMustBeAFullHTTPURL(t *testing.T) {
+	for name, value := range map[string]string{
+		"no scheme":       "localhost:6006",
+		"other scheme":    "ftp://localhost:6006",
+		"no host":         "http://",
+		"query":           "http://localhost:6006?x=1",
+		"fragment":        "http://localhost:6006/#top",
+		"user info":       "http://user:pass@localhost:6006",
+		"not a url":       "http://[::1",
+		"whitespace only": "   ",
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg := loadDefaultsForTest(t)
+			cfg.PhoenixURL = value
+			require.ErrorContains(t, cfg.validate(), "CORE_PHOENIX_URL")
+		})
+	}
+	for _, value := range []string{"http://localhost:6006", "https://phoenix.example.com/", "https://example.com/phoenix"} {
+		cfg := loadDefaultsForTest(t)
+		cfg.PhoenixURL = value
+		require.NoError(t, cfg.validate(), value)
+	}
+}
+
 func TestLoad_BudgetComesFromTheEnvironmentOverYAML(t *testing.T) {
 	setRequired(t)
 	t.Setenv("CORE_BUDGET_DAILY_USD", "12.5")

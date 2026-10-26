@@ -12,7 +12,7 @@ The system-only `PurgeInactiveAcrossTenants` deletes a bounded batch of inactive
 
 ## Dependencies
 - Uses: `conversation/model`, `platform/postgres`, `platform/tenant`, `auth/middleware`
-- Used by: the conversation service and chat store
+- Used by: the conversation service and chat store; `RunRepo.GetRun`, `ListSteps` and `ConversationRepo.GetConversation` also back the run inspector (`internal/inspector`)
 
 ## Run & test
 ```bash

@@ -30,6 +30,8 @@ import (
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	convrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
 	convservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/service"
+	inspectorcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/controller"
+	inspectorservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/service"
 	llmclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/client"
 	llmcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/controller"
 	llmrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/repository"
@@ -151,6 +153,7 @@ type ServiceContainer struct {
 	OrgRoleService    llmservice.OrgRoleService
 	BudgetService     budgetservice.BudgetService
 	UsageService      usageservice.UsageService
+	InspectorService  inspectorservice.InspectorService
 
 	OrganizationService orgservice.OrganizationService
 	AppProxyService     appservice.AppProxyService
@@ -256,6 +259,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		OrgRoleService:    llmservice.NewOrgRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
 		BudgetService:     budgetService,
 		UsageService:      usageservice.NewUsageService(pool, repositories.UsageRepo, rt.cfg.Usage, time.Now),
+		InspectorService:  inspectorservice.NewInspectorService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.UsageRepo, rt.cfg.PhoenixURL),
 
 		OrganizationService: organizationService,
 		AppProxyService:     appservice.NewAppProxyService(clients.Ragx),
@@ -275,6 +279,7 @@ type ControllerContainer struct {
 	OrgRoleController      *llmcontroller.OrgRoleController
 	BudgetController       *budgetcontroller.BudgetController
 	UsageController        *usagecontroller.UsageController
+	InspectorController    *inspectorcontroller.InspectorController
 
 	OrganizationController *orgcontroller.OrganizationController
 	AppProxyController     *appcontroller.AppProxyController
@@ -306,6 +311,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, redisC
 		OrgRoleController:    llmcontroller.NewOrgRoleController(services.OrgRoleService, maxBodyBytes),
 		BudgetController:     budgetcontroller.NewBudgetController(services.BudgetService, maxBodyBytes),
 		UsageController:      usagecontroller.NewUsageController(services.UsageService),
+		InspectorController:  inspectorcontroller.NewInspectorController(services.InspectorService),
 
 		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes),
 		AppProxyController:     appcontroller.NewAppProxyController(services.AppProxyService, maxBodyBytes),

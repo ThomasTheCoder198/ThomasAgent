@@ -480,40 +480,42 @@ func (c PasswordHashConfig) validate() []error {
 }
 
 type Config struct {
-	ProviderMaxRemoteModels           int                `env:"PROVIDER_MAX_REMOTE_MODELS"`
-	ProviderMaxBreakers               int                `env:"PROVIDER_MAX_BREAKERS"`
-	ProviderHTTPTimeout               time.Duration      `env:"PROVIDER_HTTP_TIMEOUT"`
-	ProviderBreaker                   BreakerConfig      `envPrefix:"PROVIDER_BREAKER_"`
-	ProviderMaxResponseBytes          int64              `env:"PROVIDER_MAX_RESPONSE_BYTES"`
-	ProviderPrivateAllowlist          []string           `env:"PROVIDER_PRIVATE_ALLOWLIST" envSeparator:","`
-	Auth                              AuthConfig         `envPrefix:"AUTH_"`
-	Vault                             VaultConfig        `envPrefix:"VAULT_"`
-	App                               AppConfig          `envPrefix:"APP_"`
-	Ragx                              RagxConfig         `envPrefix:"RAGX_"`
-	Conversation                      ConversationConfig `envPrefix:"CONVERSATION_"`
-	HTTP                              HTTPConfig         `envPrefix:"HTTP_"`
-	Metrics                           MetricsConfig      `envPrefix:"METRICS_"`
-	LLMLog                            LLMLogConfig       `envPrefix:"LLM_LOG_"`
-	LLM                               LLMConfig          `envPrefix:"LLM_"`
-	Chat                              ChatConfig         `envPrefix:"CHAT_"`
-	Traces                            TracesConfig       `envPrefix:"TRACES_"`
-	Budget                            BudgetConfig       `envPrefix:"BUDGET_"`
-	Usage                             UsageConfig        `envPrefix:"USAGE_"`
-	Environment                       string             `env:"ENV"`
-	ServiceName                       string             `env:"SERVICE_NAME"`
-	HTTPAddr                          string             `env:"HTTP_ADDR"`
-	ShutdownTimeout                   time.Duration      `env:"SHUTDOWN_TIMEOUT"`
-	ReadHeaderTimeout                 time.Duration      `env:"READ_HEADER_TIMEOUT"`
-	DatabaseURL                       string             `env:"DATABASE_URL,required,notEmpty"`
-	RedisURL                          string             `env:"REDIS_URL,required,notEmpty"`
-	LogsOTLPEndpoint                  string             `env:"LOGS_OTLP_ENDPOINT"`
-	LogLevel                          string             `env:"LOG_LEVEL"`
-	Retry                             RetryConfig        `envPrefix:"RETRY_"`
-	Stream                            ConsumerConfig     `envPrefix:"STREAM_"`
-	OutboxRelay                       OutboxRelayConfig  `envPrefix:"RELAY_"`
-	Worker                            WorkerConfig       `envPrefix:"WORKER_"`
-	SessionPurgeTimeout               time.Duration      `env:"SESSION_PURGE_TIMEOUT"`
-	ConversationRetentionPurgeTimeout time.Duration      `env:"CONVERSATION_RETENTION_PURGE_TIMEOUT"`
+	ProviderMaxRemoteModels  int                `env:"PROVIDER_MAX_REMOTE_MODELS"`
+	ProviderMaxBreakers      int                `env:"PROVIDER_MAX_BREAKERS"`
+	ProviderHTTPTimeout      time.Duration      `env:"PROVIDER_HTTP_TIMEOUT"`
+	ProviderBreaker          BreakerConfig      `envPrefix:"PROVIDER_BREAKER_"`
+	ProviderMaxResponseBytes int64              `env:"PROVIDER_MAX_RESPONSE_BYTES"`
+	ProviderPrivateAllowlist []string           `env:"PROVIDER_PRIVATE_ALLOWLIST" envSeparator:","`
+	Auth                     AuthConfig         `envPrefix:"AUTH_"`
+	Vault                    VaultConfig        `envPrefix:"VAULT_"`
+	App                      AppConfig          `envPrefix:"APP_"`
+	Ragx                     RagxConfig         `envPrefix:"RAGX_"`
+	Conversation             ConversationConfig `envPrefix:"CONVERSATION_"`
+	HTTP                     HTTPConfig         `envPrefix:"HTTP_"`
+	Metrics                  MetricsConfig      `envPrefix:"METRICS_"`
+	LLMLog                   LLMLogConfig       `envPrefix:"LLM_LOG_"`
+	LLM                      LLMConfig          `envPrefix:"LLM_"`
+	Chat                     ChatConfig         `envPrefix:"CHAT_"`
+	Traces                   TracesConfig       `envPrefix:"TRACES_"`
+	Budget                   BudgetConfig       `envPrefix:"BUDGET_"`
+	Usage                    UsageConfig        `envPrefix:"USAGE_"`
+	// PhoenixURL is the browser-facing Phoenix base the Run Inspector links traces to (R8); empty means no link.
+	PhoenixURL                        string            `env:"PHOENIX_URL"`
+	Environment                       string            `env:"ENV"`
+	ServiceName                       string            `env:"SERVICE_NAME"`
+	HTTPAddr                          string            `env:"HTTP_ADDR"`
+	ShutdownTimeout                   time.Duration     `env:"SHUTDOWN_TIMEOUT"`
+	ReadHeaderTimeout                 time.Duration     `env:"READ_HEADER_TIMEOUT"`
+	DatabaseURL                       string            `env:"DATABASE_URL,required,notEmpty"`
+	RedisURL                          string            `env:"REDIS_URL,required,notEmpty"`
+	LogsOTLPEndpoint                  string            `env:"LOGS_OTLP_ENDPOINT"`
+	LogLevel                          string            `env:"LOG_LEVEL"`
+	Retry                             RetryConfig       `envPrefix:"RETRY_"`
+	Stream                            ConsumerConfig    `envPrefix:"STREAM_"`
+	OutboxRelay                       OutboxRelayConfig `envPrefix:"RELAY_"`
+	Worker                            WorkerConfig      `envPrefix:"WORKER_"`
+	SessionPurgeTimeout               time.Duration     `env:"SESSION_PURGE_TIMEOUT"`
+	ConversationRetentionPurgeTimeout time.Duration     `env:"CONVERSATION_RETENTION_PURGE_TIMEOUT"`
 }
 
 const envPrefix = "CORE_"
@@ -624,6 +626,7 @@ func (c Config) validate() error {
 	errs = append(errs, c.LLM.validate()...)
 	errs = append(errs, c.Chat.validate()...)
 	errs = append(errs, c.Traces.validate()...)
+	errs = append(errs, c.validatePhoenixURL()...)
 	errs = append(errs, c.Budget.validate()...)
 	errs = append(errs, c.Usage.validate()...)
 	errs = append(errs, c.Auth.validate()...)
@@ -701,6 +704,24 @@ func validateOTLPURL(name, value string) []error {
 		return []error{errors.New(name + " must be a full http(s) URL including the signal path")}
 	}
 	return nil
+}
+
+// validatePhoenixURL checks the base the Inspector prefixes to a trace redirect: absolute http(s), no credentials,
+// query or fragment, because the link is built by appending a path.
+func (c Config) validatePhoenixURL() []error {
+	if c.PhoenixURL == "" {
+		return nil
+	}
+	parsed, err := url.Parse(c.PhoenixURL)
+	if err != nil || (parsed.Scheme != schemeHTTP && parsed.Scheme != schemeHTTPS) || parsed.Host == "" || !isPlainBase(parsed) {
+		return []error{errors.New("CORE_PHOENIX_URL must be an http(s) URL without credentials, query or fragment")}
+	}
+	return nil
+}
+
+// isPlainBase reports whether a URL carries nothing a path could not be appended to (a bare "?" counts).
+func isPlainBase(u *url.URL) bool {
+	return u.User == nil && u.RawQuery == "" && !u.ForceQuery && u.Fragment == ""
 }
 
 // TracesConfig is core's trace export (plan M2b B2-4); an empty endpoint disables it.

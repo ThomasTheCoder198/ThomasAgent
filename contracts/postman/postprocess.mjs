@@ -58,10 +58,12 @@ const EXPECTED_STATUS_BY_ROUTE = {
   "PATCH /api/v1/orgs/{orgId}/agents/{agentId}": 200,
   "DELETE /api/v1/orgs/{orgId}/agents/{agentId}": 204,
   // No request starts a run: the chat item sends an unsupported trigger, and no run has the example run id, so
-  // stop is a 404 and steer (which needs a running run) a 409 RUN_NOT_ACTIVE.
+  // stop and the inspector read are a 404 and steer (which needs a running run) a 409 RUN_NOT_ACTIVE.
   "POST /api/v1/orgs/{orgId}/chat": 400,
   "POST /api/v1/orgs/{orgId}/runs/{runId}/stop": 404,
   "POST /api/v1/orgs/{orgId}/runs/{runId}/steer": 409,
+  // No run has the example run id either, so the inspector read is a 404 as well.
+  "GET /api/v1/orgs/{orgId}/runs/{runId}/inspector": 404,
 };
 const CHAT_ROUTE = "POST /api/v1/orgs/{orgId}/chat";
 const UNSUPPORTED_TRIGGER = "unsupported";

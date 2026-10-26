@@ -286,6 +286,7 @@ test("puts the Chat folder after Conversations and checks its three requests wit
         request("chat", "POST", ["api", "v1", "orgs", ":orgId", "chat"], { id: "c", trigger: "submit-message" }),
         request("stop", "POST", ["api", "v1", "orgs", ":orgId", "runs", ":runId", "stop"]),
         request("steer", "POST", ["api", "v1", "orgs", ":orgId", "runs", ":runId", "steer"], { text: "x" }),
+        request("inspector", "GET", ["api", "v1", "orgs", ":orgId", "runs", ":runId", "inspector"]),
       ],
     },
   );
@@ -293,11 +294,12 @@ test("puts the Chat folder after Conversations and checks its three requests wit
   const names = output.item.map((folder) => folder.name);
   assert.equal(names.indexOf("Chat"), names.indexOf("Conversations") + 1);
   assert.ok(names.indexOf("Chat") < names.indexOf("Apps"));
-  const [chat, stop, steer] = output.item.find((folder) => folder.name === "Chat").item;
+  const [chat, stop, steer, inspector] = output.item.find((folder) => folder.name === "Chat").item;
   assert.equal(JSON.parse(chat.request.body.raw).trigger, "unsupported", "an unsupported trigger never starts a run");
   assert.match(script(chat), /expected status.*400/);
   assert.match(script(stop), /expected status.*404/);
   assert.match(script(steer), /expected status.*409/, "no run has the example run id, so a steer never queues");
+  assert.match(script(inspector), /expected status.*404/, "no run has the example run id, so there is nothing to inspect");
 });
 
 test("runs the platform role clear in Lifecycle after the in-use guards and accepts its 204", () => {

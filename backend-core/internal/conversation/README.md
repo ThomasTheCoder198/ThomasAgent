@@ -22,7 +22,7 @@ The domain follows the layers of every core domain; a request flows `controller 
 ## Dependencies
 
 - Uses: `agent/repository` (agent lookups), `agent/service` (`KnowledgeBaseLookup`, implemented by `platform/ragx`), `platform/postgres` (DBTX, `WithTransaction`), `platform/tenant`, `platform/httpx`, named catalog errors.
-- Used by: `cmd/core`, the M2 chat runtime.
+- Used by: `cmd/core`, the M2 chat runtime, and `internal/inspector` (reads a run, its steps and its conversation owner).
 
 ## Run & test
 

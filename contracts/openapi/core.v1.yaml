@@ -762,6 +762,36 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "429": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/runs/{runId}/inspector:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: runId, in: path, required: true, schema: { type: string, format: uuid }, example: "00000000-0000-4000-8000-000000000000" }
+    get:
+      tags: [Chat]
+      operationId: inspectRun
+      summary: Inspect a run step by step (time, tokens, cost, metadata, Phoenix links)
+      description: >-
+        Returns the run and every step it recorded, in step order. Each step carries the metadata stored with it
+        (`detail`, metadata only: router decision, tool call id, prompt sizes, counts; never questions, chunks or
+        answers, which stay in the conversation's message parts and are joined by `toolCallId` in the client) and what
+        its model calls cost, taken from the ledger. `costUsd` is null when no call of the step was priced; it is never
+        0 for an unknown cost. `costSource` is `provider`, `price_table`, `unknown`, `mixed` (the step's calls
+        disagree) or empty (no ledger row). `calls` counts the step's ledger rows and `attempts` sums their provider
+        attempts. `traceUrl` links the step's ragx trace in Phoenix and is empty without CORE_PHOENIX_URL or a trace
+        id. A run from before M4 renders with empty `detail`, null cost and no link. A run the caller cannot see
+        (another org, another user, unknown or malformed id) is 404.
+      responses:
+        "200":
+          description: The run with its steps.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { $ref: "#/components/schemas/RunInspection" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/v1/orgs/{orgId}/conversations:
     parameters:
       - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
@@ -1261,6 +1291,64 @@ components:
         errorCode: { type: string, description: Catalog code of a failed run; empty otherwise }
         requestId: { type: string, description: The X-Request-Id of the chat request that started the run; empty for runs created before it was stored }
         costUsd: { type: [number, "null"], description: "What the run's LLM calls cost, from the priced ledger entries; null while the run is open or when nothing was priced (never 0 for unknown). Core always sends the key; it is not required so earlier clients keep compiling." }
+    RunInspection:
+      type: object
+      additionalProperties: false
+      required: [run, steps, unpricedCalls]
+      properties:
+        run: { $ref: "#/components/schemas/InspectedRun" }
+        steps:
+          type: array
+          description: In step order; empty for a run that recorded none.
+          items: { $ref: "#/components/schemas/InspectedStep" }
+        unpricedCalls: { type: integer, format: int64, minimum: 0, description: "Ledger rows of the run with no cost (also a row whose step was never recorded)." }
+    InspectedRun:
+      type: object
+      additionalProperties: false
+      required: [id, conversationId, assistantMessageId, status, route, modelRef, errorCode, inputTokens, outputTokens, costUsd, startedAt, finishedAt, requestId]
+      properties:
+        id: { type: string, format: uuid }
+        conversationId: { type: string, format: uuid }
+        assistantMessageId: { type: string, description: The assistant message the run writes; the client reads that message's parts for tool inputs and outputs }
+        status: { type: string, enum: [running, completed, failed, cancelled] }
+        route: { type: string, description: The router's route; empty until the router has run }
+        modelRef: { type: string, description: The chat model of the run; empty until it is resolved }
+        errorCode: { type: string, description: Catalog code of a failed run; empty otherwise }
+        inputTokens: { type: integer, format: int64 }
+        outputTokens: { type: integer, format: int64 }
+        costUsd: { type: [number, "null"], description: "The run's priced LLM spend; null when nothing was priced (never 0 for unknown)." }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: [string, "null"], format: date-time, description: Null while the run is open }
+        requestId: { type: string, description: The X-Request-Id of the chat request that started the run; empty for runs created before it was stored }
+    InspectedStep:
+      type: object
+      additionalProperties: false
+      required: [step, kind, name, outcome, errorCode, inputTokens, outputTokens, durationMs, startedAt, detail, costUsd, costSource, calls, attempts, traceUrl]
+      properties:
+        step: { type: integer, minimum: 1, description: The logical step number the ledger rows join on }
+        kind: { type: string, enum: [router, model, tool, rewrite, citation_check, compaction, title] }
+        name: { type: string }
+        outcome: { type: string, enum: [success, error, skipped] }
+        errorCode: { type: string, description: Catalog code when the step failed; empty otherwise }
+        inputTokens: { type: integer, format: int64 }
+        outputTokens: { type: integer, format: int64 }
+        durationMs: { type: integer, format: int64 }
+        startedAt: { type: string, format: date-time }
+        detail:
+          type: object
+          additionalProperties: true
+          description: >-
+            Metadata only, as stored. router: route, confidence, calibrated. model: promptRunes {system, history, summary}
+            and toolsOffered. tool and rewrite: toolCallId and, when ragx returned a valid one, ragxTraceId.
+            citation_check: pairs, flagged. compaction: summarizedTurns. title: empty. A step from before M4 has an empty object.
+        costUsd: { type: [number, "null"], description: "Sum of the step's priced ledger rows; null when none was priced." }
+        costSource:
+          type: string
+          enum: ["", provider, price_table, unknown, mixed]
+          description: Empty when the step has no ledger row; mixed when its calls have different sources.
+        calls: { type: integer, minimum: 0, description: Ledger rows on the step }
+        attempts: { type: integer, minimum: 0, description: Sum of the provider attempts of those rows }
+        traceUrl: { type: string, description: "CORE_PHOENIX_URL + /redirects/traces/ + the step's ragxTraceId; empty without either." }
     ChatRequest:
       type: object
       description: Only the newest message goes up; core rebuilds the history itself.

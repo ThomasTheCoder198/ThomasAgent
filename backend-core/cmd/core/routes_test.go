@@ -26,6 +26,7 @@ import (
 	chatservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	inspectorcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/controller"
 	llmcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/controller"
 	orgcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/controller"
 	orgmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/model"
@@ -40,13 +41,14 @@ const openAPIPath = "../../../contracts/openapi/core.v1.yaml"
 
 func testControllers() ControllerContainer {
 	return ControllerContainer{
-		AuthController:     authcontroller.NewAuthController(authcontroller.AuthControllerParams{}),
-		ProviderController: llmcontroller.NewProviderController(nil, nil, 1),
-		LLMModelController: llmcontroller.NewLLMModelController(nil, 1),
-		RoleController:     llmcontroller.NewRoleController(nil, 1),
-		OrgRoleController:  llmcontroller.NewOrgRoleController(nil, 1),
-		BudgetController:   budgetcontroller.NewBudgetController(nil, 1),
-		UsageController:    usagecontroller.NewUsageController(nil),
+		AuthController:      authcontroller.NewAuthController(authcontroller.AuthControllerParams{}),
+		ProviderController:  llmcontroller.NewProviderController(nil, nil, 1),
+		LLMModelController:  llmcontroller.NewLLMModelController(nil, 1),
+		RoleController:      llmcontroller.NewRoleController(nil, 1),
+		OrgRoleController:   llmcontroller.NewOrgRoleController(nil, 1),
+		BudgetController:    budgetcontroller.NewBudgetController(nil, 1),
+		UsageController:     usagecontroller.NewUsageController(nil),
+		InspectorController: inspectorcontroller.NewInspectorController(nil),
 
 		OrganizationController: orgcontroller.NewOrganizationController(nil, 1),
 		AppProxyController:     appcontroller.NewAppProxyController(nil, 1),

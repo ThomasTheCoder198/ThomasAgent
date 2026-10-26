@@ -1,0 +1,80 @@
+package dto
+
+import (
+	"encoding/json"
+	"time"
+
+	"github.com/google/uuid"
+
+	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/model"
+)
+
+// emptyDetail is what a step from before M4 shows: the object, never null.
+var emptyDetail = json.RawMessage(`{}`)
+
+// RunInspection is the response of the Run Inspector route (contract RunInspection).
+type RunInspection struct {
+	Run           InspectedRun    `json:"run"`
+	Steps         []InspectedStep `json:"steps"`
+	UnpricedCalls int64           `json:"unpricedCalls"`
+}
+
+type InspectedRun struct {
+	ID                 uuid.UUID  `json:"id"`
+	ConversationID     uuid.UUID  `json:"conversationId"`
+	AssistantMessageID string     `json:"assistantMessageId"`
+	Status             string     `json:"status"`
+	Route              string     `json:"route"`
+	ModelRef           string     `json:"modelRef"`
+	ErrorCode          string     `json:"errorCode"`
+	InputTokens        int64      `json:"inputTokens"`
+	OutputTokens       int64      `json:"outputTokens"`
+	CostUSD            *float64   `json:"costUsd"`
+	StartedAt          time.Time  `json:"startedAt"`
+	FinishedAt         *time.Time `json:"finishedAt"`
+	RequestID          string     `json:"requestId"`
+}
+
+type InspectedStep struct {
+	Step         int       `json:"step"`
+	Kind         string    `json:"kind"`
+	Name         string    `json:"name"`
+	Outcome      string    `json:"outcome"`
+	ErrorCode    string    `json:"errorCode"`
+	InputTokens  int64     `json:"inputTokens"`
+	OutputTokens int64     `json:"outputTokens"`
+	DurationMS   int64     `json:"durationMs"`
+	StartedAt    time.Time `json:"startedAt"`
+	// Detail is the stored metadata, passed through as it is (R7).
+	Detail     json.RawMessage `json:"detail"`
+	CostUSD    *float64        `json:"costUsd"`
+	CostSource string          `json:"costSource"`
+	Calls      int             `json:"calls"`
+	Attempts   int             `json:"attempts"`
+	TraceURL   string          `json:"traceUrl"`
+}
+
+func NewRunInspection(inspection model.Inspection) RunInspection {
+	steps := make([]InspectedStep, 0, len(inspection.Steps))
+	for _, step := range inspection.Steps {
+		steps = append(steps, newInspectedStep(step))
+	}
+	return RunInspection{Run: newInspectedRun(inspection.Run), Steps: steps, UnpricedCalls: inspection.UnpricedCalls}
+}
+
+func newInspectedRun(run convmodel.Run) InspectedRun {
+	return InspectedRun{ID: run.ID, ConversationID: run.ConversationID, AssistantMessageID: run.AssistantMessageID, Status: string(run.Status),
+		Route: run.Route, ModelRef: run.ModelRef, ErrorCode: run.ErrorCode, InputTokens: run.InputTokens, OutputTokens: run.OutputTokens,
+		CostUSD: run.CostUSD, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt, RequestID: run.RequestID}
+}
+
+func newInspectedStep(step model.InspectedStep) InspectedStep {
+	detail := step.Detail
+	if len(detail) == 0 {
+		detail = emptyDetail
+	}
+	return InspectedStep{Step: step.Step, Kind: string(step.Kind), Name: step.Name, Outcome: string(step.Outcome), ErrorCode: step.ErrorCode,
+		InputTokens: step.InputTokens, OutputTokens: step.OutputTokens, DurationMS: step.DurationMS, StartedAt: step.StartedAt, Detail: detail,
+		CostUSD: step.CostUSD, CostSource: step.CostSource, Calls: step.Calls, Attempts: step.Attempts, TraceURL: step.TraceURL}
+}

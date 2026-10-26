@@ -16,7 +16,7 @@ a run may start or continue (that is `internal/budget`, M4.1-3), and it does not
 
 ## Dependencies
 - Uses: `internal/platform/genkitx` (`Usage`), `platform/postgres`, `platform/tenant`, `platform/requestid`.
-- Used by: the chat run loop and the model probe (4.1-2), `BudgetService` and `UsageService` (4.1-3, 4.1-5).
+- Used by: the chat run loop and the model probe (4.1-2), `BudgetService` and `UsageService` (4.1-3, 4.1-5), and `internal/inspector` (`ListByRun`, joined to run steps by `step`).
 
 ## Run & test
 ```bash

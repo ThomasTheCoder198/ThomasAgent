@@ -39,7 +39,7 @@ It also sets inactive conversation retention (720h), purge interval (1h), and ba
 
 `TracesConfig` (`CORE_TRACES_*`, plan M2b B2-4) is the chat route's trace export: `OTLP_ENDPOINT` (empty = off) must be a full http(s) URL with the signal path (the same rule as `CORE_LOGS_OTLP_ENDPOINT`), `API_KEY` (secret, `.env` only, printable ASCII without spaces) becomes a bearer header, and `PROJECT` (`thomas-core`, must not be empty) is the Phoenix project.
 
-`BudgetConfig` (`CORE_BUDGET_*`, plan M4.1) seeds the cost caps until the operator saves limits in Settings: `DAILY_USD` (5) and `RUN_USD` (0.5) must be > 0 and not above `MAX_USD` (1000), which also bounds every later cap or override. `UsageConfig` (`CORE_USAGE_*`) bounds the Usage API range: `MAX_RANGE_DAYS` (92) and `DEFAULT_RANGE_DAYS` (30), both >= 1 with the default not above the maximum.
+`BudgetConfig` (`CORE_BUDGET_*`, plan M4.1) seeds the cost caps until the operator saves limits in Settings: `DAILY_USD` (5) and `RUN_USD` (0.5) must be > 0 and not above `MAX_USD` (1000), which also bounds every later cap or override. `UsageConfig` (`CORE_USAGE_*`) bounds the Usage API range: `MAX_RANGE_DAYS` (92) and `DEFAULT_RANGE_DAYS` (30), both >= 1 with the default not above the maximum. `CORE_PHOENIX_URL` (default empty, plan M4.2) is the browser-facing Phoenix base the Run Inspector appends `/redirects/traces/{traceId}` to; empty means no trace links, and a set value must be an `http(s)` URL without credentials, query or fragment (trailing slashes are ignored).
 
 Log levels are validated through `logging.ParseLevel`, the same parser used to construct loggers; unknown names fail startup.
 

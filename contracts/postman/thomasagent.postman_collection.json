@@ -2454,6 +2454,79 @@
           "protocolProfileBehavior": {
             "disableBodyPruning": true
           }
+        },
+        {
+          "name": "Inspect a run step by step (time, tokens, cost, metadata, Phoenix links)",
+          "request": {
+            "name": "Inspect a run step by step (time, tokens, cost, metadata, Phoenix links)",
+            "description": {
+              "content": "Returns the run and every step it recorded, in step order. Each step carries the metadata stored with it (`detail`, metadata only: router decision, tool call id, prompt sizes, counts; never questions, chunks or answers, which stay in the conversation's message parts and are joined by `toolCallId` in the client) and what its model calls cost, taken from the ledger. `costUsd` is null when no call of the step was priced; it is never 0 for an unknown cost. `costSource` is `provider`, `price_table`, `unknown`, `mixed` (the step's calls disagree) or empty (no ledger row). `calls` counts the step's ledger rows and `attempts` sums their provider attempts. `traceUrl` links the step's ragx trace in Phoenix and is empty without CORE_PHOENIX_URL or a trace id. A run from before M4 renders with empty `detail`, null cost and no link. A run the caller cannot see (another org, another user, unknown or malformed id) is 404.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "runs",
+                ":runId",
+                "inspector"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "00000000-0000-4000-8000-000000000000",
+                  "key": "runId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(404));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
         }
       ]
     },

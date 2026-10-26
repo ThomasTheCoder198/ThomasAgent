@@ -44,6 +44,13 @@ test("runner includes the Chat folder after Organizations", () => {
   assert.ok(folder.indexOf("Chat") < folder.indexOf("Lifecycle"));
 });
 
+// The Jobs requests read {{orgId}} too; each answers a status that does not depend on ragx (see postprocess.mjs).
+test("runner includes the Jobs folder after Chat", () => {
+  const { folder } = buildRunOptions(fixtureEnvironment);
+  assert.ok(folder.indexOf("Chat") < folder.indexOf("Jobs"));
+  assert.ok(folder.indexOf("Jobs") < folder.indexOf("Lifecycle"));
+});
+
 test("runner has no Internal folder and no service token variable even when one is set", () => {
   const options = buildRunOptions({
     ...fixtureEnvironment,

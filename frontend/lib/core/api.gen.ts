@@ -550,6 +550,105 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/jobs/dead-letters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List the org's failed background jobs (dead letters), one list per source
+         * @description Three sources, always in this order: `core:chat.runs`, `ragx:thomas.ingest.requested` and `ragx:thomas.kb.purge.requested`. Each source lists the org's own entries, newest first, at most CORE_JOBS_DEAD_LETTER_PAGE_LIMIT. When ragx cannot be read (down, timeout, 5xx) the answer is still 200: the core source is `ok` with its entries and each ragx source is `unavailable` with no entries and the `requestId` to look the failure up by. Entries carry catalog `errorCode`s and the ids their job named, never the job's payload or the stored error text. `failedAt` is the time the job moved to the dead letter queue. Core `chat.runs` entries have `replayable: false`: a run is never re-executed, so such an entry can only be discarded.
+         */
+        get: operations["listDeadLetters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/jobs/dead-letters/replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replay the org's ragx dead letters (audited as jobs.dead_letter_replayed)
+         * @description Moves entries of one ragx source back to their stream, where a worker takes them up again. `entryIds` is required: `null` replays every entry of the org in the source, a list replays exactly those (an empty list replays none). A core source is 409 `DEAD_LETTER_NOT_REPLAYABLE` and nothing is sent to ragx. An unknown source is 400 `VALIDATION_FAILED`. An entry that is missing, already replayed or discarded, or another org's is 404 `DEAD_LETTER_NOT_FOUND`. A ragx failure (down, timeout, 5xx) is a 503 whose body carries only INTERNAL_ERROR and the request id.
+         */
+        post: operations["replayDeadLetters"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/jobs/dead-letters/{source}/{entryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example core:chat.runs */
+                source: components["schemas"]["DeadLetterSource"];
+                /**
+                 * @description The entry's id in its dead letter queue (DeadLetter.entryId).
+                 * @example 1-0
+                 */
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Discard one dead letter (audited as jobs.dead_letter_discarded)
+         * @description Removes the entry for good, from a core or a ragx source. An entry that does not exist, was already discarded or replayed, belongs to another org, or whose source is unknown is 404 `DEAD_LETTER_NOT_FOUND`, never 403. A ragx failure (down, timeout, 5xx) is a 503 whose body carries only INTERNAL_ERROR and the request id.
+         */
+        delete: operations["discardDeadLetter"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/jobs/ingest-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The org's file ingest health (counts by status and the oldest pending file)
+         * @description Forwarded from ragx for the org. `byStatus` counts the org's files by ingest status (uploading slots and deleted files are not counted); `oldestPendingAt` is null when no file is waiting. A ragx failure (down, timeout, 5xx) is a 503 whose body carries only INTERNAL_ERROR and the request id.
+         */
+        get: operations["getIngestSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/conversations": {
         parameters: {
             query?: never;
@@ -748,6 +847,74 @@ export interface components {
             requestId: string;
             /** @description What the run's LLM calls cost, from the priced ledger entries; null while the run is open or when nothing was priced (never 0 for unknown). Core always sends the key; it is not required so earlier clients keep compiling. */
             costUsd?: number | null;
+        };
+        /**
+         * @description The dead letter queue an entry sits in: `<origin>:<stream>`. Only the ragx sources can be replayed.
+         * @enum {string}
+         */
+        DeadLetterSource: "core:chat.runs" | "ragx:thomas.ingest.requested" | "ragx:thomas.kb.purge.requested";
+        /** @description The identifiers the failed job named, when it named them. Nothing else of the job's payload is returned. */
+        DeadLetterIds: {
+            fileId?: string;
+            kbId?: string;
+            runId?: string;
+            conversationId?: string;
+        };
+        DeadLetter: {
+            source: components["schemas"]["DeadLetterSource"];
+            /** @description The job's stream without the origin: chat.runs, thomas.ingest.requested or thomas.kb.purge.requested. */
+            stream: string;
+            /** @description The entry's id in the dead letter queue; send it back to replay or discard. */
+            entryId: string;
+            /**
+             * Format: date-time
+             * @description When the job moved to the dead letter queue.
+             */
+            failedAt: string;
+            /** @description Catalog code of the last failure; INTERNAL_ERROR when the stored cause is not a cataloged code. The stored text is never returned. */
+            errorCode: string;
+            /**
+             * Format: int64
+             * @description How many times the job was delivered before it gave up.
+             */
+            deliveries: number;
+            /** @description The X-Request-Id of the request that started the job; use it to find the job's logs. */
+            requestId: string;
+            ids: components["schemas"]["DeadLetterIds"];
+            /** @description false for core chat runs, which can only be discarded. */
+            replayable: boolean;
+        };
+        DeadLetterSourceList: {
+            source: components["schemas"]["DeadLetterSource"];
+            /**
+             * @description unavailable: the source could not be read (ragx down, timeout or 5xx); entries is empty then.
+             * @enum {string}
+             */
+            status: "ok" | "unavailable";
+            /** @description The request id of the failed read; present when status is unavailable. */
+            requestId?: string;
+            /** @description The org's entries of this source, newest first. */
+            entries: components["schemas"]["DeadLetter"][];
+        };
+        DeadLetterReplay: {
+            source: components["schemas"]["DeadLetterSource"];
+            /** @description The entries to replay; null replays every entry of the org in the source. */
+            entryIds: string[] | null;
+        };
+        DeadLetterReplayed: {
+            /** @description How many entries went back to their stream. */
+            replayed: number;
+        };
+        IngestSummary: {
+            /** @description File counts keyed by ingest status (pending, parsing, enriching, chunking, embedding, indexing, ready, failed, degraded); presigned uploading slots are not counted. */
+            byStatus: {
+                [key: string]: number;
+            };
+            /**
+             * Format: date-time
+             * @description Null when no file is waiting.
+             */
+            oldestPendingAt: string | null;
         };
         RunInspection: {
             run: components["schemas"]["InspectedRun"];
@@ -2408,6 +2575,137 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Error"];
+        };
+    };
+    listDeadLetters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One list per source. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["DeadLetterSourceList"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+        };
+    };
+    replayDeadLetters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "source": "core:chat.runs",
+                 *       "entryIds": null
+                 *     }
+                 */
+                "application/json": components["schemas"]["DeadLetterReplay"];
+            };
+        };
+        responses: {
+            /** @description How many entries went back to their stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["DeadLetterReplayed"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+            503: components["responses"]["Error"];
+        };
+    };
+    discardDeadLetter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example core:chat.runs */
+                source: components["schemas"]["DeadLetterSource"];
+                /**
+                 * @description The entry's id in its dead letter queue (DeadLetter.entryId).
+                 * @example 1-0
+                 */
+                entryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Discarded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getIngestSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ingest counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["IngestSummary"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
         };
     };
     listConversations: {

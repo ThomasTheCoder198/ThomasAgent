@@ -12,6 +12,7 @@ const PUBLIC_FOLDERS = [
   "Organizations",
   "Agents",
   "Chat",
+  "Jobs",
 ];
 const FINAL_FOLDERS = ["Lifecycle", "Logout"];
 const FAILED_EXIT_CODE = 1;

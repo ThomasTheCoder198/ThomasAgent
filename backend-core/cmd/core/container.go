@@ -32,6 +32,8 @@ import (
 	convservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/service"
 	inspectorcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/controller"
 	inspectorservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/service"
+	jobscontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/controller"
+	jobsservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/service"
 	llmclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/client"
 	llmcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/controller"
 	llmrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/repository"
@@ -154,6 +156,7 @@ type ServiceContainer struct {
 	BudgetService     budgetservice.BudgetService
 	UsageService      usageservice.UsageService
 	InspectorService  inspectorservice.InspectorService
+	DeadLetterService jobsservice.DeadLetterService
 
 	OrganizationService orgservice.OrganizationService
 	AppProxyService     appservice.AppProxyService
@@ -260,6 +263,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		BudgetService:     budgetService,
 		UsageService:      usageservice.NewUsageService(pool, repositories.UsageRepo, rt.cfg.Usage, time.Now),
 		InspectorService:  inspectorservice.NewInspectorService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.UsageRepo, rt.cfg.PhoenixURL),
+		DeadLetterService: jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx, rt.cfg.Jobs.DeadLetterPageLimit),
 
 		OrganizationService: organizationService,
 		AppProxyService:     appservice.NewAppProxyService(clients.Ragx),
@@ -280,6 +284,7 @@ type ControllerContainer struct {
 	BudgetController       *budgetcontroller.BudgetController
 	UsageController        *usagecontroller.UsageController
 	InspectorController    *inspectorcontroller.InspectorController
+	JobsController         *jobscontroller.JobsController
 
 	OrganizationController *orgcontroller.OrganizationController
 	AppProxyController     *appcontroller.AppProxyController
@@ -312,6 +317,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, redisC
 		BudgetController:     budgetcontroller.NewBudgetController(services.BudgetService, maxBodyBytes),
 		UsageController:      usagecontroller.NewUsageController(services.UsageService),
 		InspectorController:  inspectorcontroller.NewInspectorController(services.InspectorService),
+		JobsController:       jobscontroller.NewJobsController(services.DeadLetterService, maxBodyBytes),
 
 		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes),
 		AppProxyController:     appcontroller.NewAppProxyController(services.AppProxyService, maxBodyBytes),

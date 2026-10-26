@@ -24,6 +24,8 @@ const (
 	ScopeOrgProvision Scope = "org:provision"
 	ScopeKBRead       Scope = "kb:read"
 	ScopeKBWrite      Scope = "kb:write"
+	// ScopeJobsAdmin covers ragx's /v1/jobs/* routes (dead letters, ingest summary); the token carries no kb claim.
+	ScopeJobsAdmin Scope = "jobs:admin"
 
 	TokenType   = "thomas-app+jwt"
 	headerType  = "typ"

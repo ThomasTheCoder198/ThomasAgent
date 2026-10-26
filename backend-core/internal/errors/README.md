@@ -13,6 +13,7 @@ HTTP serialization and boundary logging belong to `platform/httpx` and callers.
 - `ErrorDefinition`: explicit `HTTPStatus`, `Retryable`, `MessageVI` and `MessageEN` metadata.
 - `ErrNotFound.WithCause(err)`, `.WithDetails(details)` and `.WithMessage(message)` construct fresh `*AppError` values.
 - `ToAppError` and `CodeOf`: find wrapped application errors and normalizes named errors; unknown causes become INTERNAL_ERROR.
+- `CodeFromErrorText(text)`: recovers the catalog code from the text of an `AppError` (`CODE` or `CODE: cause`, what a DLQ keeps); text that does not start with a cataloged code is `INTERNAL_ERROR`, so a stored message never becomes a code.
 - `Normalize(error) error`: preserves nil when a service returns the `error` interface, then normalizes non-nil causes to the catalog.
 - `HTTPStatus`, `Retryable`, `LocalizedMessage` and `LangFromHeader`: policy and localization for boundaries.
 

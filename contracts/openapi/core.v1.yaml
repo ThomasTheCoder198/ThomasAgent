@@ -22,6 +22,7 @@ tags:
   - name: Organizations
   - name: Agents
   - name: Chat
+  - name: Jobs
   - name: Apps
 security:
   - sessionCookie: []
@@ -792,6 +793,111 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/jobs/dead-letters:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    get:
+      tags: [Jobs]
+      operationId: listDeadLetters
+      summary: List the org's failed background jobs (dead letters), one list per source
+      description: >-
+        Three sources, always in this order: `core:chat.runs`, `ragx:thomas.ingest.requested` and
+        `ragx:thomas.kb.purge.requested`. Each source lists the org's own entries, newest first, at most
+        CORE_JOBS_DEAD_LETTER_PAGE_LIMIT. When ragx cannot be read (down, timeout, 5xx) the answer is still 200: the core
+        source is `ok` with its entries and each ragx source is `unavailable` with no entries and the `requestId` to look
+        the failure up by. Entries carry catalog `errorCode`s and the ids their job named, never the job's payload or
+        the stored error text. `failedAt` is the time the job moved to the dead letter queue. Core `chat.runs` entries
+        have `replayable: false`: a run is never re-executed, so such an entry can only be discarded.
+      responses:
+        "200":
+          description: One list per source.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/DeadLetterSourceList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/jobs/dead-letters/replay:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    post:
+      tags: [Jobs]
+      operationId: replayDeadLetters
+      summary: Replay the org's ragx dead letters (audited as jobs.dead_letter_replayed)
+      description: >-
+        Moves entries of one ragx source back to their stream, where a worker takes them up again. `entryIds` is
+        required: `null` replays every entry of the org in the source, a list replays exactly those (an empty list
+        replays none). A core source is 409 `DEAD_LETTER_NOT_REPLAYABLE` and nothing is sent to ragx. An unknown source
+        is 400 `VALIDATION_FAILED`. An entry that is missing, already replayed or discarded, or another org's is 404
+        `DEAD_LETTER_NOT_FOUND`. A ragx failure (down, timeout, 5xx) is a 503 whose body carries only INTERNAL_ERROR and the request id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DeadLetterReplay" }
+            example: { source: "core:chat.runs", entryIds: null }
+      responses:
+        "200":
+          description: How many entries went back to their stream.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { $ref: "#/components/schemas/DeadLetterReplayed" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "503": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/jobs/dead-letters/{source}/{entryId}:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: source, in: path, required: true, schema: { $ref: "#/components/schemas/DeadLetterSource" }, example: "core:chat.runs" }
+      - { name: entryId, in: path, required: true, description: "The entry's id in its dead letter queue (DeadLetter.entryId).", schema: { type: string }, example: "1-0" }
+    delete:
+      tags: [Jobs]
+      operationId: discardDeadLetter
+      summary: Discard one dead letter (audited as jobs.dead_letter_discarded)
+      description: >-
+        Removes the entry for good, from a core or a ragx source. An entry that does not exist, was already
+        discarded or replayed, belongs to another org, or whose source is unknown is 404 `DEAD_LETTER_NOT_FOUND`, never
+        403. A ragx failure (down, timeout, 5xx) is a 503 whose body carries only INTERNAL_ERROR and the request id.
+      responses:
+        "204": { description: Discarded. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/jobs/ingest-summary:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    get:
+      tags: [Jobs]
+      operationId: getIngestSummary
+      summary: The org's file ingest health (counts by status and the oldest pending file)
+      description: >-
+        Forwarded from ragx for the org. `byStatus` counts the org's files by ingest status (uploading slots and deleted
+        files are not counted); `oldestPendingAt` is null when no file is waiting. A ragx failure (down, timeout, 5xx) is
+        a 503 whose body carries only INTERNAL_ERROR and the request id.
+      responses:
+        "200":
+          description: Ingest counts.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { $ref: "#/components/schemas/IngestSummary" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /api/v1/orgs/{orgId}/conversations:
     parameters:
       - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
@@ -1291,6 +1397,71 @@ components:
         errorCode: { type: string, description: Catalog code of a failed run; empty otherwise }
         requestId: { type: string, description: The X-Request-Id of the chat request that started the run; empty for runs created before it was stored }
         costUsd: { type: [number, "null"], description: "What the run's LLM calls cost, from the priced ledger entries; null while the run is open or when nothing was priced (never 0 for unknown). Core always sends the key; it is not required so earlier clients keep compiling." }
+    DeadLetterSource:
+      type: string
+      enum: ["core:chat.runs", "ragx:thomas.ingest.requested", "ragx:thomas.kb.purge.requested"]
+      description: "The dead letter queue an entry sits in: `<origin>:<stream>`. Only the ragx sources can be replayed."
+    DeadLetterIds:
+      type: object
+      additionalProperties: false
+      description: The identifiers the failed job named, when it named them. Nothing else of the job's payload is returned.
+      properties:
+        fileId: { type: string }
+        kbId: { type: string }
+        runId: { type: string }
+        conversationId: { type: string }
+    DeadLetter:
+      type: object
+      additionalProperties: false
+      required: [source, stream, entryId, failedAt, errorCode, deliveries, requestId, ids, replayable]
+      properties:
+        source: { $ref: "#/components/schemas/DeadLetterSource" }
+        stream: { type: string, description: "The job's stream without the origin: chat.runs, thomas.ingest.requested or thomas.kb.purge.requested." }
+        entryId: { type: string, description: "The entry's id in the dead letter queue; send it back to replay or discard." }
+        failedAt: { type: string, format: date-time, description: When the job moved to the dead letter queue. }
+        errorCode: { type: string, description: "Catalog code of the last failure; INTERNAL_ERROR when the stored cause is not a cataloged code. The stored text is never returned." }
+        deliveries: { type: integer, format: int64, minimum: 0, description: How many times the job was delivered before it gave up. }
+        requestId: { type: string, description: The X-Request-Id of the request that started the job; use it to find the job's logs. }
+        ids: { $ref: "#/components/schemas/DeadLetterIds" }
+        replayable: { type: boolean, description: "false for core chat runs, which can only be discarded." }
+    DeadLetterSourceList:
+      type: object
+      additionalProperties: false
+      required: [source, status, entries]
+      properties:
+        source: { $ref: "#/components/schemas/DeadLetterSource" }
+        status: { type: string, enum: [ok, unavailable], description: "unavailable: the source could not be read (ragx down, timeout or 5xx); entries is empty then." }
+        requestId: { type: string, description: "The request id of the failed read; present when status is unavailable." }
+        entries:
+          type: array
+          description: The org's entries of this source, newest first.
+          items: { $ref: "#/components/schemas/DeadLetter" }
+    DeadLetterReplay:
+      type: object
+      additionalProperties: false
+      required: [source, entryIds]
+      properties:
+        source: { $ref: "#/components/schemas/DeadLetterSource" }
+        entryIds:
+          type: [array, "null"]
+          description: "The entries to replay; null replays every entry of the org in the source."
+          items: { type: string }
+    DeadLetterReplayed:
+      type: object
+      additionalProperties: false
+      required: [replayed]
+      properties:
+        replayed: { type: integer, minimum: 0, description: How many entries went back to their stream. }
+    IngestSummary:
+      type: object
+      additionalProperties: false
+      required: [byStatus, oldestPendingAt]
+      properties:
+        byStatus:
+          type: object
+          description: "File counts keyed by ingest status (pending, parsing, enriching, chunking, embedding, indexing, ready, failed, degraded); presigned uploading slots are not counted."
+          additionalProperties: { type: integer, minimum: 0 }
+        oldestPendingAt: { type: [string, "null"], format: date-time, description: Null when no file is waiting. }
     RunInspection:
       type: object
       additionalProperties: false

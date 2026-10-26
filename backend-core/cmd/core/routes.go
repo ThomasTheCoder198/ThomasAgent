@@ -10,6 +10,7 @@ import (
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	authservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
 	inspectorcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/controller"
+	jobscontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/controller"
 	orgmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 )
@@ -88,6 +89,10 @@ func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.POST("/api/v1/orgs/:orgId/runs/:runId/stop", c.ChatController.HandleStopRun)
 	orgScoped.POST("/api/v1/orgs/:orgId/runs/:runId/steer", c.SteerController.HandleSteer)
 	orgScoped.GET(inspectorcontroller.RoutePath, c.InspectorController.HandleInspectRun)
+	orgScoped.GET(jobscontroller.DeadLettersPath, c.JobsController.HandleListDeadLetters)
+	orgScoped.POST(jobscontroller.ReplayDeadLettersPath, c.JobsController.HandleReplayDeadLetters)
+	orgScoped.DELETE(jobscontroller.DeadLetterPath, c.JobsController.HandleDiscardDeadLetter)
+	orgScoped.GET(jobscontroller.IngestSummaryPath, c.JobsController.HandleGetIngestSummary)
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations", c.ConversationController.HandleListConversations)
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleGetConversation)
 	orgScoped.PATCH("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleRenameConversation)

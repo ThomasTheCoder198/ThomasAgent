@@ -10,6 +10,7 @@ const FOLDER_ORDER = [
   "Agents",
   "Conversations",
   "Chat",
+  "Jobs",
   "Apps",
   "Lifecycle",
   "Logout",
@@ -64,6 +65,12 @@ const EXPECTED_STATUS_BY_ROUTE = {
   "POST /api/v1/orgs/{orgId}/runs/{runId}/steer": 409,
   // No run has the example run id either, so the inspector read is a 404 as well.
   "GET /api/v1/orgs/{orgId}/runs/{runId}/inspector": 404,
+  // The Jobs requests are fixed whatever ragx answers: the list degrades to 200 per source, a core source is never
+  // replayable (409) and no core entry has the example id (404). Only the ingest summary reaches the collection's fake ragx.
+  "GET /api/v1/orgs/{orgId}/jobs/dead-letters": 200,
+  "POST /api/v1/orgs/{orgId}/jobs/dead-letters/replay": 409,
+  "DELETE /api/v1/orgs/{orgId}/jobs/dead-letters/{source}/{entryId}": 404,
+  "GET /api/v1/orgs/{orgId}/jobs/ingest-summary": 200,
 };
 const CHAT_ROUTE = "POST /api/v1/orgs/{orgId}/chat";
 const UNSUPPORTED_TRIGGER = "unsupported";

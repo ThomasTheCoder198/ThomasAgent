@@ -13,6 +13,9 @@ type ErrorDefinition struct {
 	MessageEN  string
 }
 
+// errorTextSeparator joins a code and its cause in AppError.Error; CodeFromErrorText splits on it.
+const errorTextSeparator = ": "
+
 type Lang string
 
 const (
@@ -69,12 +72,25 @@ func New(code Code, options ...Option) *AppError {
 
 func (e *AppError) Error() string {
 	if e.Cause != nil {
-		return string(e.Code) + ": " + e.Cause.Error()
+		return string(e.Code) + errorTextSeparator + e.Cause.Error()
 	}
 	return string(e.Code)
 }
 
 func (e *AppError) Unwrap() error { return e.Cause }
+
+// CodeFromErrorText recovers the catalog code from the text of an AppError, which is "CODE" or "CODE: cause" (Error).
+// A DLQ keeps only that text. Anything that does not start with a cataloged code is INTERNAL_ERROR, so a stored
+// message never reaches a client as a code.
+func CodeFromErrorText(text string) Code {
+	head, _, _ := strings.Cut(text, errorTextSeparator)
+	code := Code(head)
+	// LookupDefinition answers INTERNAL_ERROR's definition for a code it does not know.
+	if code == CodeInternalError || LookupDefinition(code) == LookupDefinition(CodeInternalError) {
+		return CodeInternalError
+	}
+	return code
+}
 
 func (e *AppError) Is(target error) bool { return matchesCode(e.Code, target) }
 

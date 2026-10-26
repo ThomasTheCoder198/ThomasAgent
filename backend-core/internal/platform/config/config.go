@@ -199,6 +199,23 @@ func (c UsageConfig) validate() []error {
 	return errs
 }
 
+// JobsConfig bounds the Jobs API (M4.2): listed entries per source and total core DLQ entries scanned per request.
+type JobsConfig struct {
+	DeadLetterPageLimit int `env:"DEAD_LETTER_PAGE_LIMIT"`
+	DeadLetterScanLimit int `env:"DEAD_LETTER_SCAN_LIMIT"`
+}
+
+func (c JobsConfig) validate() []error {
+	var errs []error
+	if c.DeadLetterPageLimit < 1 {
+		errs = append(errs, errors.New("CORE_JOBS_DEAD_LETTER_PAGE_LIMIT must be >= 1"))
+	}
+	if c.DeadLetterScanLimit < 1 || c.DeadLetterScanLimit < c.DeadLetterPageLimit {
+		errs = append(errs, errors.New("CORE_JOBS_DEAD_LETTER_SCAN_LIMIT must be >= CORE_JOBS_DEAD_LETTER_PAGE_LIMIT and >= 1"))
+	}
+	return errs
+}
+
 type HTTPConfig struct {
 	MaxBodyBytes            int64         `env:"MAX_BODY_BYTES"`
 	RequestTimeout          time.Duration `env:"REQUEST_TIMEOUT"`
@@ -499,6 +516,7 @@ type Config struct {
 	Traces                   TracesConfig       `envPrefix:"TRACES_"`
 	Budget                   BudgetConfig       `envPrefix:"BUDGET_"`
 	Usage                    UsageConfig        `envPrefix:"USAGE_"`
+	Jobs                     JobsConfig         `envPrefix:"JOBS_"`
 	// PhoenixURL is the browser-facing Phoenix base the Run Inspector links traces to (R8); empty means no link.
 	PhoenixURL                        string            `env:"PHOENIX_URL"`
 	Environment                       string            `env:"ENV"`
@@ -629,6 +647,7 @@ func (c Config) validate() error {
 	errs = append(errs, c.validatePhoenixURL()...)
 	errs = append(errs, c.Budget.validate()...)
 	errs = append(errs, c.Usage.validate()...)
+	errs = append(errs, c.Jobs.validate()...)
 	errs = append(errs, c.Auth.validate()...)
 	errs = append(errs, c.App.validate()...)
 	errs = append(errs, c.Ragx.validate()...)

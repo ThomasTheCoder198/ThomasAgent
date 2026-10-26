@@ -68,14 +68,15 @@ func TestAPI_GeneratedPostmanCollection(t *testing.T) {
 }
 
 const (
-	collectionOrgPrefix = "/v1/orgs/"
-	collectionKBPrefix  = "/v1/knowledge-bases/"
-	collectionKBID      = "8f14e45f-ceea-467a-9af2-7a1b2c3d4e5f"
+	collectionOrgPrefix  = "/v1/orgs/"
+	collectionKBPrefix   = "/v1/knowledge-bases/"
+	collectionJobsPrefix = "/v1/jobs/"
+	collectionKBID       = "8f14e45f-ceea-467a-9af2-7a1b2c3d4e5f"
 )
 
-// newCollectionRagx answers the two ragx calls the collection needs: provisioning an org (so it ends ready and its
-// org-scoped requests, the Agents folder among them, pass RequireOrg) and reading the default KB. It does not verify
-// App tokens; the integration suite's fake ragx does.
+// newCollectionRagx answers the ragx calls the collection needs: provisioning an org (so it ends ready and its
+// org-scoped requests, the Agents folder among them, pass RequireOrg), reading the default KB, and the Jobs folder's
+// dead letter list and ingest summary (both empty). It does not verify App tokens; the integration suite's fake ragx does.
 func newCollectionRagx(t *testing.T) *httptest.Server {
 	t.Helper()
 	reply := func(w http.ResponseWriter, r *http.Request, data map[string]any) {
@@ -103,6 +104,10 @@ func newCollectionRagx(t *testing.T) *httptest.Server {
 		}
 		reply(w, r, map[string]any{"id": r.PathValue("kbId"), "name": "Mặc định", "isDefault": true, "embeddingModel": "m", "embeddingDims": 1536,
 			"fileCount": 0, "createdAt": "2026-10-10T00:00:00Z", "updatedAt": "2026-10-10T00:00:00Z"})
+	})
+	mux.HandleFunc("GET "+collectionJobsPrefix+"dead-letters", func(w http.ResponseWriter, r *http.Request) { reply(w, r, nil) })
+	mux.HandleFunc("GET "+collectionJobsPrefix+"ingest-summary", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, r, map[string]any{"byStatus": map[string]any{}, "oldestPendingAt": nil})
 	})
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)

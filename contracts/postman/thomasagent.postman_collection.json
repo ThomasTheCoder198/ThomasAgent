@@ -2531,6 +2531,296 @@
       ]
     },
     {
+      "name": "Jobs",
+      "description": "",
+      "item": [
+        {
+          "name": "List the org's failed background jobs (dead letters), one list per source",
+          "request": {
+            "name": "List the org's failed background jobs (dead letters), one list per source",
+            "description": {
+              "content": "Three sources, always in this order: `core:chat.runs`, `ragx:thomas.ingest.requested` and `ragx:thomas.kb.purge.requested`. Each source lists the org's own entries, newest first, at most CORE_JOBS_DEAD_LETTER_PAGE_LIMIT. When ragx cannot be read (down, timeout, 5xx) the answer is still 200: the core source is `ok` with its entries and each ragx source is `unavailable` with no entries and the `requestId` to look the failure up by. Entries carry catalog `errorCode`s and the ids their job named, never the job's payload or the stored error text. `failedAt` is the time the job moved to the dead letter queue. Core `chat.runs` entries have `replayable: false`: a run is never re-executed, so such an entry can only be discarded.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "jobs",
+                "dead-letters"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(200));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Replay the org's ragx dead letters (audited as jobs.dead_letter_replayed)",
+          "request": {
+            "name": "Replay the org's ragx dead letters (audited as jobs.dead_letter_replayed)",
+            "description": {
+              "content": "Moves entries of one ragx source back to their stream, where a worker takes them up again. `entryIds` is required: `null` replays every entry of the org in the source, a list replays exactly those (an empty list replays none). A core source is 409 `DEAD_LETTER_NOT_REPLAYABLE` and nothing is sent to ragx. An unknown source is 400 `VALIDATION_FAILED`. An entry that is missing, already replayed or discarded, or another org's is 404 `DEAD_LETTER_NOT_FOUND`. A ragx failure (down, timeout, 5xx) is a 503 whose body carries only INTERNAL_ERROR and the request id.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "jobs",
+                "dead-letters",
+                "replay"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"core:chat.runs\",\n  \"entryIds\": null\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(409));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Discard one dead letter (audited as jobs.dead_letter_discarded)",
+          "request": {
+            "name": "Discard one dead letter (audited as jobs.dead_letter_discarded)",
+            "description": {
+              "content": "Removes the entry for good, from a core or a ragx source. An entry that does not exist, was already discarded or replayed, belongs to another org, or whose source is unknown is 404 `DEAD_LETTER_NOT_FOUND`, never 403. A ragx failure (down, timeout, 5xx) is a 503 whose body carries only INTERNAL_ERROR and the request id.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "jobs",
+                "dead-letters",
+                ":source",
+                ":entryId"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "core:chat.runs",
+                  "key": "source",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required)  (This can only be one of core:chat.runs,ragx:thomas.ingest.requested,ragx:thomas.kb.purge.requested)",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "1-0",
+                  "key": "entryId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) The entry's id in its dead letter queue (DeadLetter.entryId).",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(404));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "The org's file ingest health (counts by status and the oldest pending file)",
+          "request": {
+            "name": "The org's file ingest health (counts by status and the oldest pending file)",
+            "description": {
+              "content": "Forwarded from ragx for the org. `byStatus` counts the org's files by ingest status (uploading slots and deleted files are not counted); `oldestPendingAt` is null when no file is waiting. A ragx failure (down, timeout, 5xx) is a 503 whose body carries only INTERNAL_ERROR and the request id.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "jobs",
+                "ingest-summary"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(200));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ]
+    },
+    {
       "name": "Apps",
       "description": "",
       "item": [

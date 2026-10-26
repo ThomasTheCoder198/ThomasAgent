@@ -302,6 +302,38 @@ test("puts the Chat folder after Conversations and checks its three requests wit
   assert.match(script(inspector), /expected status.*404/, "no run has the example run id, so there is nothing to inspect");
 });
 
+test("puts the Jobs folder after Chat and pins each request to a status that does not depend on ragx", () => {
+  const request = (name, method, path, body) => ({
+    name,
+    request: { method, url: { host: ["{{baseUrl}}"], path }, body: body && { mode: "raw", raw: JSON.stringify(body) } },
+  });
+  const script = (item) => item.event.find((e) => e.listen === "test").script.exec.join("\n");
+  const jobs = ["api", "v1", "orgs", ":orgId", "jobs"];
+  const input = structuredClone(raw);
+  input.item.push(
+    { name: "Apps", item: [] },
+    { name: "Chat", item: [request("chat", "POST", ["api", "v1", "orgs", ":orgId", "chat"], { id: "c", trigger: "submit-message" })] },
+    {
+      name: "Jobs",
+      item: [
+        request("list", "GET", [...jobs, "dead-letters"]),
+        request("replay", "POST", [...jobs, "dead-letters", "replay"], { source: "core:chat.runs", entryIds: null }),
+        request("discard", "DELETE", [...jobs, "dead-letters", ":source", ":entryId"]),
+        request("summary", "GET", [...jobs, "ingest-summary"]),
+      ],
+    },
+  );
+  const output = postprocess(input);
+  const names = output.item.map((folder) => folder.name);
+  assert.equal(names.indexOf("Jobs"), names.indexOf("Chat") + 1, "after Agents, so {{orgId}} exists");
+  assert.ok(names.indexOf("Jobs") < names.indexOf("Apps"));
+  const [list, replay, discard, summary] = output.item.find((folder) => folder.name === "Jobs").item;
+  assert.match(script(list), /expected status.*200/, "a ragx outage is per source, never a failure");
+  assert.match(script(replay), /expected status.*409/, "a core source is never replayable");
+  assert.match(script(discard), /expected status.*404/, "no core entry has the example id");
+  assert.match(script(summary), /expected status.*200/);
+});
+
 test("runs the platform role clear in Lifecycle after the in-use guards and accepts its 204", () => {
   const request = (name, method, path) => ({
     name,

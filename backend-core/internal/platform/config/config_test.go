@@ -547,6 +547,7 @@ func TestConfig_BudgetAndUsageDefaults(t *testing.T) {
 	require.InDelta(t, 1000, cfg.Budget.MaxUSD, 1e-9)
 	require.Equal(t, 92, cfg.Usage.MaxRangeDays)
 	require.Equal(t, 30, cfg.Usage.DefaultRangeDays)
+	require.Equal(t, 100, cfg.Jobs.DeadLetterPageLimit)
 }
 
 func TestConfig_PhoenixURLDefaultsToNoLinkAndComesFromTheEnvironment(t *testing.T) {
@@ -595,14 +596,17 @@ func TestLoad_BudgetComesFromTheEnvironmentOverYAML(t *testing.T) {
 
 func TestConfig_BudgetRejectsInvalidCaps(t *testing.T) {
 	cases := map[string]func(*Config){
-		"CORE_BUDGET_DAILY_USD":         func(c *Config) { c.Budget.DailyUSD = 0 },
-		"CORE_BUDGET_RUN_USD":           func(c *Config) { c.Budget.RunUSD = -1 },
-		"CORE_BUDGET_MAX_USD":           func(c *Config) { c.Budget.MaxUSD = 0 },
-		"daily above the maximum":       func(c *Config) { c.Budget.DailyUSD = c.Budget.MaxUSD + 1 },
-		"run above the maximum":         func(c *Config) { c.Budget.RunUSD = c.Budget.MaxUSD + 1 },
-		"CORE_USAGE_MAX_RANGE_DAYS":     func(c *Config) { c.Usage.MaxRangeDays = 0 },
-		"CORE_USAGE_DEFAULT_RANGE_DAYS": func(c *Config) { c.Usage.DefaultRangeDays = 0 },
-		"default range above the max":   func(c *Config) { c.Usage.DefaultRangeDays = c.Usage.MaxRangeDays + 1 },
+		"CORE_BUDGET_DAILY_USD":            func(c *Config) { c.Budget.DailyUSD = 0 },
+		"CORE_BUDGET_RUN_USD":              func(c *Config) { c.Budget.RunUSD = -1 },
+		"CORE_BUDGET_MAX_USD":              func(c *Config) { c.Budget.MaxUSD = 0 },
+		"daily above the maximum":          func(c *Config) { c.Budget.DailyUSD = c.Budget.MaxUSD + 1 },
+		"run above the maximum":            func(c *Config) { c.Budget.RunUSD = c.Budget.MaxUSD + 1 },
+		"CORE_USAGE_MAX_RANGE_DAYS":        func(c *Config) { c.Usage.MaxRangeDays = 0 },
+		"CORE_USAGE_DEFAULT_RANGE_DAYS":    func(c *Config) { c.Usage.DefaultRangeDays = 0 },
+		"default range above the max":      func(c *Config) { c.Usage.DefaultRangeDays = c.Usage.MaxRangeDays + 1 },
+		"CORE_JOBS_DEAD_LETTER_PAGE_LIMIT": func(c *Config) { c.Jobs.DeadLetterPageLimit = 0 },
+		"CORE_JOBS_DEAD_LETTER_SCAN_LIMIT": func(c *Config) { c.Jobs.DeadLetterScanLimit = 0 },
+		"scan limit below page limit":      func(c *Config) { c.Jobs.DeadLetterScanLimit = c.Jobs.DeadLetterPageLimit - 1 },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -611,4 +615,10 @@ func TestConfig_BudgetRejectsInvalidCaps(t *testing.T) {
 			require.ErrorContains(t, cfg.validate(), "CORE_")
 		})
 	}
+}
+
+func TestLoad_JobsDeadLetterLimits(t *testing.T) {
+	cfg := loadDefaultsForTest(t)
+	require.Equal(t, 100, cfg.Jobs.DeadLetterPageLimit)
+	require.Equal(t, 2000, cfg.Jobs.DeadLetterScanLimit)
 }

@@ -27,6 +27,7 @@ import (
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	inspectorcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/controller"
+	jobscontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/controller"
 	llmcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/controller"
 	orgcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/controller"
 	orgmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/model"
@@ -49,6 +50,7 @@ func testControllers() ControllerContainer {
 		BudgetController:    budgetcontroller.NewBudgetController(nil, 1),
 		UsageController:     usagecontroller.NewUsageController(nil),
 		InspectorController: inspectorcontroller.NewInspectorController(nil),
+		JobsController:      jobscontroller.NewJobsController(nil, 1),
 
 		OrganizationController: orgcontroller.NewOrganizationController(nil, 1),
 		AppProxyController:     appcontroller.NewAppProxyController(nil, 1),

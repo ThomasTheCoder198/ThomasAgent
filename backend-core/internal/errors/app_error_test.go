@@ -50,3 +50,21 @@ func TestLangFromHeader_SelectsLanguage(t *testing.T) {
 	require.Equal(t, LangVI, LangFromHeader("vi-VN"))
 	require.Equal(t, LangVI, LangFromHeader(""))
 }
+
+func TestCodeFromErrorText(t *testing.T) {
+	for name, tc := range map[string]struct {
+		text string
+		want Code
+	}{
+		"bare code":                    {string(CodeKbFileNotFound), CodeKbFileNotFound},
+		"code with a cause":            {string(CodeRagxUnavailable) + ": ragx answered 503", CodeRagxUnavailable},
+		"an AppError's own text":       {New(CodeDeadLetterNotFound, WithCause(stderrors.New("x"))).Error(), CodeDeadLetterNotFound},
+		"internal error stays":         {string(CodeInternalError) + ": boom", CodeInternalError},
+		"a code that is not cataloged": {"MADE_UP_CODE: boom", CodeInternalError},
+		"free text":                    {"context deadline exceeded", CodeInternalError},
+		"free text with a colon":       {"dial tcp 10.0.0.1:5432: connection refused", CodeInternalError},
+		"empty":                        {"", CodeInternalError},
+	} {
+		t.Run(name, func(t *testing.T) { require.Equal(t, tc.want, CodeFromErrorText(tc.text)) })
+	}
+}

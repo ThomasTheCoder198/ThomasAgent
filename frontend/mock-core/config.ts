@@ -16,6 +16,8 @@ export const mockConfig = {
     process.env.MOCK_CORE_PUBLIC_URL ?? `http://localhost:${process.env.MOCK_CORE_PORT ?? DEFAULT_PORT}`,
   /** The web app's origin: the fake S3 answers CORS for it, like MinIO's MINIO_API_CORS_ALLOW_ORIGIN. */
   webOrigin: process.env.MOCK_CORE_WEB_ORIGIN ?? "http://localhost:3000",
+  /** The browser-facing Phoenix base core would put in Inspector trace links (`CORE_PHOENIX_URL`); empty = no links. */
+  phoenixUrl: process.env.MOCK_CORE_PHOENIX_URL ?? "http://localhost:16006",
   /** Multiplies every scripted delay; 0 makes runs instant (handy for e2e). */
   speed: Number(process.env.MOCK_CORE_SPEED ?? 1),
 } as const;

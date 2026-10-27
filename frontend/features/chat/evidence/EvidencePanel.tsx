@@ -42,6 +42,8 @@ type Props = {
   stations: Station[];
   usage: RunUsage | undefined;
   runId: string | undefined;
+  /** The panel's run is the one streaming right now (not a settled one the owner picked). */
+  live: boolean;
 };
 
 /** The file is the panel's heading; the KB name plate rides in the meta row with page and section. */
@@ -149,7 +151,19 @@ function EvidenceTabList({ sourceCount }: { sourceCount: number }) {
 const isEvidenceTab = (value: string): value is EvidenceTab =>
   value === "evidence" || value === "sources" || value === "inspector";
 
-function PanelTabs({ orgId, tab, onTab, citations, selected, onSelect, stations, usage, runId }: Props) {
+function PanelTabs({
+  orgId,
+  tab,
+  onTab,
+  citations,
+  selected,
+  onSelect,
+  stations,
+  usage,
+  runId,
+  live,
+  open,
+}: Props) {
   const citation = citations.find((c) => c.n === selected);
   return (
     <Tabs
@@ -172,7 +186,14 @@ function PanelTabs({ orgId, tab, onTab, citations, selected, onSelect, stations,
         <SourceList citations={citations} selected={selected} onSelect={onSelect} />
       </TabsContent>
       <TabsContent value="inspector" className="min-h-0 flex-1 overflow-y-auto">
-        <RunInspector stations={stations} usage={usage} runId={runId} />
+        <RunInspector
+          orgId={orgId}
+          active={open && tab === "inspector"}
+          live={live}
+          stations={stations}
+          usage={usage}
+          runId={runId}
+        />
       </TabsContent>
       {tab === "evidence" && citations.length > 0 && (
         <div className="border-border hidden border-t md:block">

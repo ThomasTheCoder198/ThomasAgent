@@ -2,6 +2,9 @@
 const MS_PER_SECOND = 1000;
 const COST_MIN_DIGITS = 2;
 const COST_DIGITS = 4;
+/** The ledger stores `numeric(14,6)`: the finest cost a call can have. */
+const LEDGER_COST_DIGITS = 6;
+const SCORE_DIGITS = 2;
 const SMALL_PERCENT = 10;
 export const PERCENT = 100;
 
@@ -23,6 +26,28 @@ export function formatCost(usd: number, locale: string): string {
     minimumFractionDigits: COST_MIN_DIGITS,
     maximumFractionDigits: COST_DIGITS,
   }).format(usd);
+}
+
+/**
+ * A single call's cost at the ledger's own precision. One cheap call costs a fraction of a cent, which `formatCost`
+ * would round to a confident $0.00; the Inspector shows each step, so it keeps the digits. A priced zero is written
+ * at the ledger's full precision too, so it reads as a figure of the same kind as its neighbours, not a cent amount.
+ */
+export function formatCostExact(usd: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: usd === 0 ? LEDGER_COST_DIGITS : COST_MIN_DIGITS,
+    maximumFractionDigits: LEDGER_COST_DIGITS,
+  }).format(usd);
+}
+
+/** A retrieval score (0 to 1) as two decimals, with the locale's decimal separator. */
+export function formatScore(score: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: SCORE_DIGITS,
+    maximumFractionDigits: SCORE_DIGITS,
+  }).format(score);
 }
 
 const BYTE_STEP = 1024;

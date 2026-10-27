@@ -22,7 +22,7 @@ anything; core owns history.
 - `components/` — ChatHeader, ChatHero (`HeroIntro`, `HeroSources`), Composer, AssistantMessage (+ `PendingReply`, `UserMessage`), RunLine, StationMarker, StationContent, ApprovalSign, SummaryRow + MiniLine, Answer (+ `remark-citations.ts`), CitationRoundel, MessageFoot (an absent cost reads "chưa rõ chi phí", never $0.00), SourceBadge.
 - `components/AgentPicker.tsx` — the header's Agent chip as a menu (Radix DropdownMenu, `menuitemradio` rows: name, KB name or "KB deleted", check on the current one, link to `/agents`; opening moves focus to the current Agent, not Radix's first row); `ChatHeader` mounts it only on an empty new chat with two or more Agents. A conversation with messages, a stored one or a single Agent keeps a plain chip.
 - `components/AgentOrb.tsx` + `OrbNote.tsx` — the only places a Thinking Orb is mounted; `useCssColor.ts` resolves the theme token the orb needs as a hex.
-- `evidence/` — EvidencePanel (docked column from xl, right Sheet md–xl, bottom Sheet 85dvh on phones), cached raw file preview loader, block-based PreviewView, SourceList, RunInspector. A version mismatch or missing cited block shows the document-changed note; failed preview fetches may be retried.
+- `evidence/` — EvidencePanel (docked column from xl, right Sheet md–xl, bottom Sheet 85dvh on phones), cached raw file preview loader, block-based PreviewView, SourceList, RunInspector (the live station table while the run streams, `features/inspector`'s waterfall from core once it has settled; it polls open inspections while the panel is open on that tab). A version mismatch or missing cited block shows the document-changed note; failed preview fetches may be retried.
 
 ## Layout
 

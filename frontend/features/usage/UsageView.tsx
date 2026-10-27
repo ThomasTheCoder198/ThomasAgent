@@ -3,7 +3,7 @@
 import { BarChart3 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useTransition, type ReactNode } from "react";
 
 import { EmptyState } from "@/features/shell/EmptyState";
 import { PageHeader } from "@/features/shell/PageHeader";
@@ -17,7 +17,11 @@ import { dateOf, daysOf, type UsageRange } from "./usage-range";
 import { UsageFilters, type FilterProps } from "./UsageFilters";
 import { UsageTables } from "./UsageTables";
 
-type Props = Omit<FilterProps, "onNavigate"> & { summary: UsageSummary };
+type Props = Omit<FilterProps, "onNavigate"> & {
+  summary: UsageSummary;
+  /** The server-rendered ingest section, streamed independently from the Usage summary. */
+  ingestSection?: ReactNode;
+};
 
 /** The headline number and the two it is made of; no cards, a hairline under the row. */
 function Figures({ summary }: { summary: UsageSummary }) {
@@ -83,7 +87,7 @@ const hasNoCalls = (summary: UsageSummary) =>
  * Cost by UTC day, model and role (M4.1). The range and the org filter live in the URL, so a view can be shared
  * and the page is server-rendered; while the next numbers load the old ones stay put, dimmed (no skeleton jump).
  */
-export function UsageView({ summary, range, today, org, orgId }: Props) {
+export function UsageView({ summary, range, today, org, orgId, ingestSection = null }: Props) {
   const t = useTranslations("usage");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -113,6 +117,7 @@ export function UsageView({ summary, range, today, org, orgId }: Props) {
             </div>
           )}
         </div>
+        {org && ingestSection && <div className="mt-8">{ingestSection}</div>}
       </div>
     </div>
   );

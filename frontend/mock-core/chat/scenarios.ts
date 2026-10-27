@@ -13,6 +13,8 @@ export const SCENARIO = {
   budgetDaily: "[mock:budget-daily]",
   /** The run ends at its per-run cost cap with a streamed `RUN_BUDGET_EXCEEDED` error part (D2). */
   runCap: "[mock:run-cap]",
+  /** The run answers normally, but its Inspector record has a rewritten search and a model call with no price. */
+  unpriced: "[mock:unpriced]",
 } as const;
 
 /** Earlier turns the compaction scenario claims to have summarized. */

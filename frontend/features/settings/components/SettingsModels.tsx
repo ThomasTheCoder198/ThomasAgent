@@ -2,7 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Tabs, TabsContent } from "@/components/ui/Tabs";
@@ -15,6 +15,7 @@ import { loadedOr } from "@/lib/api/loaded";
 
 import { saveBarState } from "../save-bar";
 import { orgOverrideCount } from "../scope-roles";
+import { SETTINGS_ROLE_ROW_COUNT } from "../row-index";
 import type { SettingsData } from "../server";
 import { useSettingsPage, type SettingsTab } from "../useSettingsPage";
 import { CapabilityDialog } from "./CapabilityDialog";
@@ -29,11 +30,12 @@ type Props = SettingsData & {
   org: { id: string; name: string } | null;
   /** The org list itself failed to load, which is different from "no org yet". */
   orgsFailed: boolean;
+  /** The server-rendered Jobs row, isolated behind its own Suspense boundary. */
+  jobsLink: ReactNode;
 };
 
 const NO_ERRORS = {};
 /** The role rows above the Budget guard row; its entrance follows theirs. */
-const ROLE_ROWS = 4;
 
 type Page = ReturnType<typeof useSettingsPage>;
 
@@ -53,6 +55,7 @@ export function SettingsModels({
   platformRoles,
   orgRoles,
   budget,
+  jobsLink,
 }: Props) {
   const t = useTranslations("settings");
   const caps = useBudgetDraft(loadedOr(budget, null));
@@ -105,7 +108,10 @@ export function SettingsModels({
           ) : (
             <NoOrg failed={orgsFailed} />
           )}
-          {page.tab === "platform" && <BudgetSection status={budget} draft={caps} index={ROLE_ROWS} />}
+          {page.tab === "platform" && (
+            <BudgetSection status={budget} draft={caps} index={SETTINGS_ROLE_ROW_COUNT} />
+          )}
+          {jobsLink}
         </TabsContent>
         <ProvidersSection providers={providers} models={models} />
         <SaveBar

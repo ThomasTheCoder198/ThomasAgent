@@ -10,6 +10,14 @@ import { mockConfig } from "./config.ts";
 import { getObjectResponse, postObject, preflight } from "./fake-s3.ts";
 import { getConversation, listConversations, resetConversations } from "./conversations.ts";
 import { sendData, sendError } from "./http.ts";
+import { getInspector, resetInspector } from "./inspector.ts";
+import {
+  discardDeadLetter,
+  getIngestSummary,
+  listDeadLetters,
+  replayDeadLetters,
+  resetJobs,
+} from "./jobs.ts";
 import { ragxProxy, resetKnowledgeBases } from "./knowledge-bases.ts";
 import { getUsage } from "./usage.ts";
 import { createOrg, getOrg, listOrgs, patchOrg, provisionOrg, resetOrgs } from "./orgs.ts";
@@ -49,6 +57,7 @@ const routes: Route[] = [
       // run in parallel against the same fake, and the full reset does not touch the catalog for the same reason.
       if (params.has("catalog")) resetCatalog();
       else if (params.has("budget")) resetBudget();
+      else if (params.has("jobs")) resetJobs();
       else if (agent) resetAgents(agent);
       else {
         resetOrgs();
@@ -56,6 +65,8 @@ const routes: Route[] = [
         resetAgents();
         resetConversations();
         resetRuns();
+        resetInspector();
+        resetJobs();
       }
       sendData(res, { status: "reset" });
     },
@@ -183,6 +194,31 @@ const routes: Route[] = [
     method: "POST",
     pattern: new RegExp(`^${ORG}/runs/([^/]+)/steer$`),
     handler: (q, r, [o, id]) => steerMock(q, r, orgOf(o), idOf(id)),
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/runs/([^/]+)/inspector$`),
+    handler: (q, r, [o, id]) => getInspector(q, r, orgOf(o), idOf(id)),
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/jobs/dead-letters$`),
+    handler: (q, r, [o]) => listDeadLetters(q, r, orgOf(o)),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^${ORG}/jobs/dead-letters/replay$`),
+    handler: (q, r, [o]) => replayDeadLetters(q, r, orgOf(o)),
+  },
+  {
+    method: "DELETE",
+    pattern: new RegExp(`^${ORG}/jobs/dead-letters/([^/]+)/([^/]+)$`),
+    handler: (q, r, [o, source, entry]) => discardDeadLetter(q, r, orgOf(o), idOf(source), idOf(entry)),
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/jobs/ingest-summary$`),
+    handler: (q, r, [o]) => getIngestSummary(q, r, orgOf(o)),
   },
   {
     method: "GET",

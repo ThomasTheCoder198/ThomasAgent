@@ -9,6 +9,7 @@ import { listAgentsOf } from "../agents.ts";
 import { currentUserId } from "../auth.ts";
 import { dailyRefusal, exhaustBudget } from "../budget.ts";
 import { getConversation, saveConversation } from "../conversations.ts";
+import { markUnpriced } from "../inspector.ts";
 import { readJson, sendData, sendError, sendErrorDetails, sendFieldError } from "../http.ts";
 import { runCapStop, runFailure, runPhaseOne, runPhaseTwo } from "./script.ts";
 import { COMPACTED_TURNS, failureCodeOf, RUN_CAP_CODE, scenarioOf } from "./scenarios.ts";
@@ -127,6 +128,7 @@ export async function chat(req: IncomingMessage, res: ServerResponse, orgId: str
   res.on("close", () => clock.abort());
   const decision = body.message.role === "assistant" ? approvalDecision(body.message) : undefined;
   const runId = body.message.metadata?.runId ?? nextRunId();
+  if (scenario === "unpriced") markUnpriced(runId);
   const requestId = req.headers["x-request-id"];
   const run = {
     clock,

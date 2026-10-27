@@ -1,5 +1,11 @@
+import { Suspense } from "react";
+
+import { loadDeadLetters } from "@/features/jobs/server";
+import { safeSectionRead } from "@/features/jobs/server-sections";
 import { SettingsModels } from "@/features/settings/components/SettingsModels";
 import { getSettingsData } from "@/features/settings/server";
+import { JobsLinkSkeleton } from "@/features/jobs/JobsLinkSkeleton";
+import { SettingsJobsSection } from "@/features/jobs/server-sections";
 import { getCurrentOrg } from "@/features/orgs/server";
 
 /**
@@ -8,6 +14,21 @@ import { getCurrentOrg } from "@/features/orgs/server";
  */
 export default async function SettingsPage() {
   const { org, failed } = await getCurrentOrg();
-  const data = await getSettingsData(org?.id ?? null);
-  return <SettingsModels org={org ? { id: org.id, name: org.name } : null} orgsFailed={failed} {...data} />;
+  const deadLetters = org ? safeSectionRead(loadDeadLetters(org.id)) : null;
+  const dataPromise = getSettingsData(org?.id ?? null);
+  const data = await dataPromise;
+  const jobsLink =
+    org && deadLetters ? (
+      <Suspense fallback={<JobsLinkSkeleton />}>
+        <SettingsJobsSection orgId={org.id} deadLetters={deadLetters} />
+      </Suspense>
+    ) : null;
+  return (
+    <SettingsModels
+      org={org ? { id: org.id, name: org.name } : null}
+      orgsFailed={failed}
+      jobsLink={jobsLink}
+      {...data}
+    />
+  );
 }

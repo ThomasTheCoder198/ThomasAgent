@@ -93,7 +93,8 @@ function viewsOf(session: Session, evidence: Evidence) {
   const lastAssistant = session.messages.findLast((m) => m.role === "assistant");
   const lastView = lastAssistant ? session.views.get(lastAssistant.id) : undefined;
   const panelView = evidence.messageId ? session.views.get(evidence.messageId) : lastView;
-  return { lastView, panelView };
+  // The inspector keeps its live station table only for the run that is streaming right now.
+  return { lastView, panelView, live: session.busy && panelView === lastView };
 }
 
 type BodyProps = {
@@ -188,7 +189,7 @@ export function ChatSurface({
     conversationPath,
   });
   const evidence = useEvidence(false);
-  const { lastView, panelView } = viewsOf(session, evidence);
+  const { lastView, panelView, live } = viewsOf(session, evidence);
   const noAgent = session.messages.length === 0 && !liveScope;
 
   return (
@@ -214,7 +215,7 @@ export function ChatSurface({
           />
         )}
       </div>
-      <EvidenceDock orgId={orgId} evidence={evidence} view={panelView} />
+      <EvidenceDock orgId={orgId} evidence={evidence} view={panelView} live={live} />
     </div>
   );
 }
@@ -223,10 +224,12 @@ function EvidenceDock({
   orgId,
   evidence,
   view,
+  live,
 }: {
   orgId: string;
   evidence: Evidence;
   view: RunView | undefined;
+  live: boolean;
 }) {
   return (
     <EvidencePanel
@@ -241,6 +244,7 @@ function EvidenceDock({
       stations={view?.stations ?? []}
       usage={view?.usage}
       runId={view?.runId}
+      live={live}
     />
   );
 }

@@ -24,3 +24,14 @@ export type BudgetStatus = Schemas["BudgetStatus"];
 export type BudgetLimits = Schemas["BudgetLimits"];
 export type BudgetRaise = Schemas["BudgetRaise"];
 export type UsageSummary = Schemas["UsageSummary"];
+
+export type RunInspection = Schemas["RunInspection"];
+export type InspectedRun = Schemas["InspectedRun"];
+export type InspectedStep = Schemas["InspectedStep"];
+
+export type DeadLetter = Schemas["DeadLetter"];
+export type DeadLetterSource = Schemas["DeadLetterSource"];
+export type DeadLetterSourceList = Schemas["DeadLetterSourceList"];
+export type DeadLetterReplay = Schemas["DeadLetterReplay"];
+export type DeadLetterReplayed = Schemas["DeadLetterReplayed"];
+export type IngestSummary = Schemas["IngestSummary"];

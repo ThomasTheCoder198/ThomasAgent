@@ -2,13 +2,31 @@
 
 import { useLocale, useTranslations } from "next-intl";
 
+import { Button } from "@/components/ui/Button";
+import { InlineAlert } from "@/components/ui/InlineAlert";
+import { InspectorSkeleton } from "@/features/inspector/InspectorSkeleton";
+import { InspectorWaterfall } from "@/features/inspector/InspectorWaterfall";
+import { useInspection } from "@/features/inspector/useInspection";
+import type { Locale } from "@/i18n/config";
+import { ApiError } from "@/lib/api/client";
 import { formatCost, formatSeconds, formatTokens } from "@/lib/format";
+import { describeError } from "@/lib/notify";
 
 import type { RunUsage } from "../contract";
 import { MiniLine } from "../components/MiniLine";
 import { runLines, totalDurationMs, type Station } from "../run-view";
 
-type Props = { stations: Station[]; usage: RunUsage | undefined; runId: string | undefined };
+type Props = {
+  orgId: string;
+  /** False while the panel is closed or another evidence tab is selected. */
+  active: boolean;
+  /** The run is still streaming: core's record is not final, so the station table stays the view. */
+  live: boolean;
+  stations: Station[];
+  usage: RunUsage | undefined;
+  runId: string | undefined;
+};
+type TableProps = Omit<Props, "orgId" | "live" | "active">;
 
 function stationName(station: Station, chat: ReturnType<typeof useTranslations<"chat">>) {
   if (station.kind === "status") return station.label;
@@ -17,8 +35,8 @@ function stationName(station: Station, chat: ReturnType<typeof useTranslations<"
   return `${station.source} · ${station.title}`;
 }
 
-/** The whole route of one run with per-station timing; token and cost totals come from `data-usage`. */
-export function RunInspector({ stations, usage, runId }: Props) {
+/** The live view: the whole route of one run with per-station timing; token and cost totals come from `data-usage`. */
+function StationTable({ stations, usage, runId }: TableProps) {
   const t = useTranslations("evidence");
   const tChat = useTranslations("chat");
   const locale = useLocale();
@@ -68,5 +86,55 @@ export function RunInspector({ stations, usage, runId }: Props) {
         </tfoot>
       </table>
     </div>
+  );
+}
+
+function LoadFailed({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const t = useTranslations("inspector");
+  const common = useTranslations("common");
+  const errors = useTranslations("errors");
+  const locale = useLocale() as Locale;
+  const requestId = error instanceof ApiError ? error.requestId : undefined;
+  return (
+    <div className="border-border flex flex-col items-start gap-3 border-b p-4">
+      <InlineAlert title={t("loadFailed")} detail={describeError(error, locale).title}>
+        {requestId && (
+          <p className="tabular text-muted-foreground mt-0.5 text-xs break-all">
+            {errors("requestId", { id: requestId })}
+          </p>
+        )}
+      </InlineAlert>
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        {common("retry")}
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * While the run streams the station table is the live view; once it has settled the Inspector shows core's
+ * record of it (every step with time, cost and Phoenix link). If that read fails, the table stays under the error,
+ * so the panel is never empty.
+ */
+export function RunInspector({ orgId, live, active, ...table }: Props) {
+  const t = useTranslations("inspector");
+  const { state, reload } = useInspection(orgId, table.runId, active && !live);
+  if (state.status === "loading") return <InspectorSkeleton message={t("loading")} />;
+  if (state.status === "ready")
+    return <InspectorWaterfall inspection={state.inspection} stations={table.stations} onReload={reload} />;
+  if (state.status === "updating")
+    return (
+      <InspectorWaterfall
+        inspection={state.inspection}
+        stations={table.stations}
+        onReload={reload}
+        updating
+      />
+    );
+  return (
+    <>
+      {state.status === "error" && <LoadFailed error={state.error} onRetry={reload} />}
+      <StationTable {...table} />
+    </>
   );
 }

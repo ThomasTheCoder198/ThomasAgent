@@ -34,6 +34,8 @@ type Turn struct {
 	Text                      string
 	ToolCalls                 []ToolCall
 	InputTokens, OutputTokens int
+	// CachedTokens and ReasoningTokens fill usage.prompt_tokens_details / completion_tokens_details; zero leaves them out.
+	CachedTokens, ReasoningTokens int
 	// Cost is the usage.cost a gateway such as OpenRouter reports; nil leaves the field out, like a provider that
 	// does not price requests.
 	Cost   *float64
@@ -152,6 +154,12 @@ func usage(turn Turn) map[string]any {
 	out := map[string]any{
 		"prompt_tokens": turn.InputTokens, "completion_tokens": turn.OutputTokens,
 		"total_tokens": turn.InputTokens + turn.OutputTokens,
+	}
+	if turn.CachedTokens > 0 {
+		out["prompt_tokens_details"] = map[string]any{"cached_tokens": turn.CachedTokens}
+	}
+	if turn.ReasoningTokens > 0 {
+		out["completion_tokens_details"] = map[string]any{"reasoning_tokens": turn.ReasoningTokens}
 	}
 	if turn.Cost != nil {
 		out["cost"] = *turn.Cost

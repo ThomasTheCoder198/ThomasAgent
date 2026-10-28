@@ -53,6 +53,36 @@ func TestProbe_ChatModelAnswersAndLogsOneCall(t *testing.T) {
 	require.Empty(t, calls.calls[0].ErrorCode)
 }
 
+func TestProbe_LogsTheCostAndTokenDetailsTheProviderReported(t *testing.T) {
+	cost := 0.000005
+	cases := []struct {
+		name     string
+		turn     genkitxtest.Turn
+		wantCost float64
+	}{
+		{"reported", genkitxtest.Turn{Text: "OK", InputTokens: 4, OutputTokens: 3, CachedTokens: 2, ReasoningTokens: 1, Cost: &cost}, cost},
+		{"unreported logs zero", genkitxtest.Turn{Text: "OK", InputTokens: 4, OutputTokens: 3}, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			server := genkitxtest.NewOpenAIServer(t, tc.turn)
+			calls := &recordedCalls{}
+			probe := service.NewModelProbeService(fakeProbeResolver{model.ResolvedModel{
+				ProviderKind: model.KindOpenRouter, BaseURL: server.URL + "/api/v1", APIKey: "k", ModelRef: "m",
+				Capabilities: []model.Capability{model.CapabilityChat},
+			}}, genkitx.NewModelRegistry(genkitx.Config{CacheSize: 1}), calls, nil, time.Second, discardLog)
+
+			_, err := probe.Probe(context.Background(), uuid.New())
+
+			require.NoError(t, err)
+			require.Len(t, calls.calls, 1)
+			require.Equal(t, tc.wantCost, calls.calls[0].CostUSD)
+			require.Equal(t, int64(tc.turn.CachedTokens), calls.calls[0].CachedTokens)
+			require.Equal(t, int64(tc.turn.ReasoningTokens), calls.calls[0].ReasoningTokens)
+		})
+	}
+}
+
 func TestProbe_CompatibleProvidersSendOutputTokenLimit(t *testing.T) {
 	for _, kind := range []model.ProviderKind{model.KindOpenAI, model.KindOpenAICompatible, model.KindOllama} {
 		t.Run(string(kind), func(t *testing.T) {

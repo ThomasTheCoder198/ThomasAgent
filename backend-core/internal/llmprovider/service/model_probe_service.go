@@ -99,9 +99,16 @@ func (s *ModelProbeServiceImpl) Probe(ctx context.Context, modelID uuid.UUID) (P
 	usage, err := call(callCtx, resolved)
 	elapsed := time.Since(start)
 	err = genkitx.ToAppError(err)
+	// The log line carries the cost the provider reported (0 when it priced nothing), the same figure the ledger row
+	// starts from, so the two stay comparable.
+	var cost float64
+	if usage.CostUSD != nil {
+		cost = *usage.CostUSD
+	}
 	s.calls.LLM(callCtx, calllog.LLMCall{
 		Provider: string(resolved.ProviderKind), Model: resolved.ModelRef, Role: probeRole,
-		InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens, Duration: elapsed,
+		InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens,
+		CachedTokens: usage.CachedTokens, ReasoningTokens: usage.ReasoningTokens, CostUSD: cost, Duration: elapsed,
 		Attempt: attempts.Count(), ErrorCode: codeOf(err),
 	})
 	s.record(ctx, resolved, usage, attempts.Count(), elapsed, codeOf(err))

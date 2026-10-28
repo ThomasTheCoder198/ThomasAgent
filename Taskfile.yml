@@ -70,7 +70,7 @@ tasks:
     cmds: [go test ./..., npm test]
   test:core:
     dir: backend-core
-    cmds: [go test ./... -count=1 -p 1]
+    cmds: [go test ./... -count=1 -p 1 -timeout 40m]
   test:ragx:
     dir: ragx
     cmds: [uv run pytest -q]

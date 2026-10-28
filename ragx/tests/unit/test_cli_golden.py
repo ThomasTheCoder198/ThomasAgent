@@ -33,7 +33,9 @@ def _env(monkeypatch: pytest.MonkeyPatch) -> Any:
 
 def _client(monkeypatch: pytest.MonkeyPatch, handler: Any) -> None:
     monkeypatch.setattr(
-        cli, "golden_http_client", lambda _timeout: httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        cli,
+        "golden_http_client",
+        lambda _timeout, _user_agent: httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
 
 
@@ -52,6 +54,26 @@ def _run(command: str, manifest: Path, directory: Path) -> Any:
 
 def _lines(output: str) -> list[dict[str, Any]]:
     return [json.loads(line) for line in output.splitlines() if line.startswith("{")]
+
+
+@pytest.mark.asyncio
+async def test_golden_client_sends_configured_user_agent(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers["User-Agent"])
+        return httpx.Response(200)
+
+    original_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        cli.httpx,
+        "AsyncClient",
+        lambda **kwargs: original_client(transport=httpx.MockTransport(handler), **kwargs),
+    )
+    user_agent = "ThomasAgent-golden-fetch/test (contact: https://example.test/project)"
+    async with cli.golden_http_client(1.0, user_agent) as client:
+        await client.get("https://example.test/a.pdf")
+    assert seen == [user_agent]
 
 
 def test_fetch_pins_the_hash_in_the_manifest_then_verify_passes(

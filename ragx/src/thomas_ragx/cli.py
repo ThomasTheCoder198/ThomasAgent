@@ -243,17 +243,19 @@ def eval_run(
         )
 
 
-def golden_http_client(timeout_seconds: float) -> httpx.AsyncClient:
-    return httpx.AsyncClient(timeout=timeout_seconds)
+def golden_http_client(timeout_seconds: float, user_agent: str) -> httpx.AsyncClient:
+    return httpx.AsyncClient(timeout=timeout_seconds, headers={"User-Agent": user_agent})
 
 
-async def _golden_fetch(manifest_path: Path, out: Path, max_bytes: int, timeout_seconds: float) -> list[str]:
+async def _golden_fetch(
+    manifest_path: Path, out: Path, max_bytes: int, timeout_seconds: float, user_agent: str
+) -> list[str]:
     """Fetch every document not yet stored; saves the pins of the good ones even when others fail."""
     manifest = load_manifest(manifest_path)
     out.mkdir(parents=True, exist_ok=True)
     failures: list[str] = []
     updated = []
-    async with golden_http_client(timeout_seconds) as client:
+    async with golden_http_client(timeout_seconds, user_agent) as client:
         for doc in manifest:
             if doc.sha256 is not None and not verify_manifest([doc], out):
                 updated.append(doc)
@@ -279,7 +281,13 @@ def golden_fetch(
     with structlog.contextvars.bound_contextvars(request_id=new_job_id()):
         try:
             problems = asyncio.run(
-                _golden_fetch(manifest, out, config.eval_fetch_max_bytes, config.eval_fetch_timeout_seconds)
+                _golden_fetch(
+                    manifest,
+                    out,
+                    config.eval_fetch_max_bytes,
+                    config.eval_fetch_timeout_seconds,
+                    config.eval_fetch_user_agent,
+                )
             )
         except Exception as exc:
             log.error("eval failed", error_type=type(exc).__name__, duration_ms=elapsed_ms(started))  # noqa: TRY400

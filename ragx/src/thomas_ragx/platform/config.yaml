@@ -29,6 +29,7 @@ buckets: [kb-raw, kb-preview, chat-attachments]
 upload_max_bytes: 52428800
 eval_fetch_max_bytes: 52428800
 eval_fetch_timeout_seconds: 60.0
+eval_fetch_user_agent: "ThomasAgent-golden-fetch/1.0 (evaluation corpus; contact: https://github.com/ThomasTheCoder198/ThomasAgent)"
 idempotency_ttl_seconds: 86400
 page_default_limit: 20
 page_max_limit: 100

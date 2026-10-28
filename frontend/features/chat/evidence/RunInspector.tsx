@@ -121,12 +121,20 @@ export function RunInspector({ orgId, live, active, ...table }: Props) {
   const { state, reload } = useInspection(orgId, table.runId, active && !live);
   if (state.status === "loading") return <InspectorSkeleton message={t("loading")} />;
   if (state.status === "ready")
-    return <InspectorWaterfall inspection={state.inspection} stations={table.stations} onReload={reload} />;
+    return (
+      <InspectorWaterfall
+        inspection={state.inspection}
+        stations={table.stations}
+        orgId={orgId}
+        onReload={reload}
+      />
+    );
   if (state.status === "updating")
     return (
       <InspectorWaterfall
         inspection={state.inspection}
         stations={table.stations}
+        orgId={orgId}
         onReload={reload}
         updating
       />

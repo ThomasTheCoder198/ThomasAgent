@@ -9,6 +9,7 @@ import (
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/model"
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	authservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
+	evalcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/controller"
 	inspectorcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/controller"
 	jobscontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/controller"
 	orgmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/middleware"
@@ -89,6 +90,9 @@ func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.POST("/api/v1/orgs/:orgId/runs/:runId/stop", c.ChatController.HandleStopRun)
 	orgScoped.POST("/api/v1/orgs/:orgId/runs/:runId/steer", c.SteerController.HandleSteer)
 	orgScoped.GET(inspectorcontroller.RoutePath, c.InspectorController.HandleInspectRun)
+	orgScoped.POST(evalcontroller.AddPath, c.CandidateController.HandleAddCandidate)
+	orgScoped.GET(evalcontroller.ListPath, c.CandidateController.HandleListCandidates)
+	orgScoped.DELETE(evalcontroller.DeletePath, c.CandidateController.HandleDeleteCandidate)
 	orgScoped.GET(jobscontroller.DeadLettersPath, c.JobsController.HandleListDeadLetters)
 	orgScoped.POST(jobscontroller.ReplayDeadLettersPath, c.JobsController.HandleReplayDeadLetters)
 	orgScoped.DELETE(jobscontroller.DeadLetterPath, c.JobsController.HandleDiscardDeadLetter)

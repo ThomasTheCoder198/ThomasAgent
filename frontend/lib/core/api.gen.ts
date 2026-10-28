@@ -550,6 +550,79 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/runs/{runId}/eval-candidate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example 00000000-0000-4000-8000-000000000000 */
+                runId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a run's answered turn to the eval dataset ("Thêm vào eval dataset")
+         * @description Copies the run's question, the turns before it, its answer and its source documents out of the stored conversation into the caller's eval candidates, with the label and note sent here. The question, answer and sources are never accepted from the client (unknown body fields are 400). 201 for a new candidate; a second add for the same run and user is idempotent: 200 with the stored candidate (same id, label unchanged). Every text field is trimmed to CORE_EVAL_CANDIDATE_MAX_RUNES. A candidate is deleted with its conversation (and by the retention purge). A run the caller cannot see (another org, another user, unknown or malformed id, or one with no stored answer yet) is 404.
+         */
+        post: operations["addEvalCandidate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/eval-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List the caller's eval candidates, newest first
+         * @description The signed-in user's candidates in this org, one cursor page at a time. Send the previous response's meta.page.cursor to get the next page; a null cursor marks the last page.
+         */
+        get: operations["listEvalCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/eval-candidates/{candidateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example 00000000-0000-4000-8000-000000000000 */
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete one of the caller's eval candidates
+         * @description A candidate that is missing, another org's or another user's (or a malformed id) is 404.
+         */
+        delete: operations["deleteEvalCandidate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/jobs/dead-letters": {
         parameters: {
             query?: never;
@@ -915,6 +988,37 @@ export interface components {
              * @description Null when no file is waiting.
              */
             oldestPendingAt: string | null;
+        };
+        AddEvalCandidateRequest: {
+            /** @enum {string} */
+            label: "good" | "bad" | "needs_review";
+            /** @description Optional free text for the reviewer. */
+            note?: string;
+        };
+        EvalCandidate: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            runId: string;
+            /** @enum {string} */
+            label: "good" | "bad" | "needs_review";
+            /** Format: date-time */
+            createdAt: string;
+        };
+        EvalCandidateItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            runId: string;
+            /** Format: uuid */
+            conversationId: string;
+            question: string;
+            answer: string;
+            /** @enum {string} */
+            label: "good" | "bad" | "needs_review";
+            note: string;
+            /** Format: date-time */
+            createdAt: string;
         };
         RunInspection: {
             run: components["schemas"]["InspectedRun"];
@@ -2571,6 +2675,119 @@ export interface operations {
                         data?: components["schemas"]["RunInspection"];
                     };
                 };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+        };
+    };
+    addEvalCandidate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example 00000000-0000-4000-8000-000000000000 */
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "label": "good",
+                 *       "note": "Đúng điều khoản 5"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AddEvalCandidateRequest"];
+            };
+        };
+        responses: {
+            /** @description The candidate already existed for this run and user. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["EvalCandidate"];
+                    };
+                };
+            };
+            /** @description Added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["EvalCandidate"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    listEvalCandidates: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from the previous page. */
+                cursor?: string;
+                /** @description Page size, 1 to 100; the default is CORE_CONVERSATION_PAGE_DEFAULT_LIMIT (30). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of candidates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["EvalCandidateItem"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteEvalCandidate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example 00000000-0000-4000-8000-000000000000 */
+                candidateId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

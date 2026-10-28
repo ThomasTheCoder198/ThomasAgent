@@ -1,5 +1,7 @@
 # inspector
 
+The Inspector's "Thêm vào eval dataset" button is served by `internal/eval` (`eval-candidate` routes, plan 6.1-7); this package only reads runs.
+
 ## Purpose
 The Run Inspector read: one run with every step it recorded, what each step's model calls cost, and a Phoenix link for
 each ragx tool call (M4.2). It only reads; it does not write steps or ledger rows (the run loop does) and it serves no

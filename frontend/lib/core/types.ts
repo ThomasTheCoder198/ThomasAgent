@@ -28,6 +28,8 @@ export type UsageSummary = Schemas["UsageSummary"];
 export type RunInspection = Schemas["RunInspection"];
 export type InspectedRun = Schemas["InspectedRun"];
 export type InspectedStep = Schemas["InspectedStep"];
+export type AddEvalCandidateRequest = Schemas["AddEvalCandidateRequest"];
+export type EvalCandidate = Schemas["EvalCandidate"];
 
 export type DeadLetter = Schemas["DeadLetter"];
 export type DeadLetterSource = Schemas["DeadLetterSource"];

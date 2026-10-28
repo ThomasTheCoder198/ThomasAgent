@@ -126,6 +126,8 @@ CORE_EVAL_MAX_SETUP_USD: "2.00"
 CORE_EVAL_JUDGE_INPUT_TOKENS: "1500"
 CORE_EVAL_JUDGE_OUTPUT_TOKENS: "60"
 CORE_EVAL_INGEST_USD_PER_PAGE: "0.01"
+# Eval candidates (Inspector "Thêm vào eval dataset"): each copied text field is trimmed to this many runes.
+CORE_EVAL_CANDIDATE_MAX_RUNES: "8000"
 CORE_EVAL_BASE_URL: http://localhost:8080
 CORE_USAGE_MAX_RANGE_DAYS: "92"
 CORE_USAGE_DEFAULT_RANGE_DAYS: "30"

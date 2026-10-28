@@ -25,6 +25,7 @@ view (`features/chat/evidence/RunInspector.tsx`), and it never builds a Phoenix 
   offered), tool and rewrite (the query the model sent and, for a search, the selected chunks with file, section,
   page and score, from the message part with the same `toolCallId`; D5), citation check, compaction, plus the error
   and core's `traceUrl` as "Mở trace trong Phoenix" (`target="_blank" rel="noreferrer"`).
+- `EvalCandidateButton.tsx` + `evalCandidate.api.ts` (6.1-7) — "Thêm vào eval dataset" in the run summary, shown for a completed run when the org id is known. A popover with a label (Tốt / Chưa tốt / Cần xem, required) and an optional note; it posts only `{label, note}` to `POST …/runs/{runId}/eval-candidate` (core copies the turn from the stored conversation). 201 toasts "Đã thêm vào eval dataset", 200 "Đã có trong eval dataset"; a failure goes through the error toast (request id for 5xx). `apiFetchStatus` in `lib/api/client.ts` exposes the status.
 - `step-view.ts` — pure logic: the run's time scale (`timelineOf`, `barOf`), cost views (`stepCostOf`, `runCostOf`),
   the typed readers of `detail` and of tool parts. `CostText.tsx` renders a cost; `InspectorSkeleton.tsx` is the
   loading state.

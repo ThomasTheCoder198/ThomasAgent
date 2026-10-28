@@ -2527,6 +2527,214 @@
           "protocolProfileBehavior": {
             "disableBodyPruning": true
           }
+        },
+        {
+          "name": "Add a run's answered turn to the eval dataset (\"Thêm vào eval dataset\")",
+          "request": {
+            "name": "Add a run's answered turn to the eval dataset (\"Thêm vào eval dataset\")",
+            "description": {
+              "content": "Copies the run's question, the turns before it, its answer and its source documents out of the stored conversation into the caller's eval candidates, with the label and note sent here. The question, answer and sources are never accepted from the client (unknown body fields are 400). 201 for a new candidate; a second add for the same run and user is idempotent: 200 with the stored candidate (same id, label unchanged). Every text field is trimmed to CORE_EVAL_CANDIDATE_MAX_RUNES. A candidate is deleted with its conversation (and by the retention purge). A run the caller cannot see (another org, another user, unknown or malformed id, or one with no stored answer yet) is 404.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "runs",
+                ":runId",
+                "eval-candidate"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "00000000-0000-4000-8000-000000000000",
+                  "key": "runId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"label\": \"good\",\n  \"note\": \"Đúng điều khoản 5\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "List the caller's eval candidates, newest first",
+          "request": {
+            "name": "List the caller's eval candidates, newest first",
+            "description": {
+              "content": "The signed-in user's candidates in this org, one cursor page at a time. Send the previous response's meta.page.cursor to get the next page; a null cursor marks the last page.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "eval-candidates"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "Opaque cursor from the previous page.",
+                    "type": "text/plain"
+                  },
+                  "key": "cursor",
+                  "value": ""
+                },
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "Page size, 1 to 100; the default is CORE_CONVERSATION_PAGE_DEFAULT_LIMIT (30).",
+                    "type": "text/plain"
+                  },
+                  "key": "limit",
+                  "value": ""
+                }
+              ],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Delete one of the caller's eval candidates",
+          "request": {
+            "name": "Delete one of the caller's eval candidates",
+            "description": {
+              "content": "A candidate that is missing, another org's or another user's (or a malformed id) is 404.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "eval-candidates",
+                ":candidateId"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "00000000-0000-4000-8000-000000000000",
+                  "key": "candidateId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
         }
       ]
     },

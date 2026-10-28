@@ -522,6 +522,20 @@
     "loadFailed": "Could not load the usage numbers"
   },
   "inspector": {
+    "evalCandidate": {
+      "trigger": "Add to eval dataset",
+      "labelLegend": "How was the answer?",
+      "label": {
+        "good": "Good",
+        "bad": "Not good",
+        "needs_review": "Needs a look"
+      },
+      "noteLabel": "Note (optional)",
+      "submit": "Add",
+      "cancel": "Cancel",
+      "added": "Added to the eval dataset",
+      "alreadyAdded": "Already in the eval dataset"
+    },
     "stepsLabel": "Run steps",
     "axisLabel": "Time since the run started",
     "loading": "Loading run details…",

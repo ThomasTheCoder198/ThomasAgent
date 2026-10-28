@@ -19,8 +19,10 @@ const (
 	defaultManifest  = goldenDir + "/manifest.json"
 	defaultSources   = goldenDir + "/sources"
 	defaultSetupFile = goldenDir + "/setup-state.json"
-	defaultRepeats   = 3
-	reportDirMode    = 0o755
+	// defaultCandidatesFile holds copied conversation text, so it lives under the ignored docs/golden.
+	defaultCandidatesFile = goldenDir + "/candidates.jsonl"
+	defaultRepeats        = 3
+	reportDirMode         = 0o755
 )
 
 // evalRunOptions are the flags of `core eval run`; estimate shares the set, repeats and baseline cost.
@@ -44,6 +46,9 @@ type evalSetupOptions struct {
 	variant, manifest, sources, state string
 	externalParsing                   bool
 }
+
+// evalExportCandidatesOptions are the flags of `core eval export-candidates`.
+type evalExportCandidatesOptions struct{ org, out string }
 
 func newFlagSet(name string) *flag.FlagSet {
 	fs := flag.NewFlagSet("core eval "+name, flag.ContinueOnError)
@@ -194,6 +199,50 @@ func ensureReportDir(path string) error {
 	}
 	if err := os.MkdirAll(dir, reportDirMode); err != nil {
 		return fmt.Errorf("eval: create report directory: %w", err)
+	}
+	return nil
+}
+
+func parseEvalExportCandidatesFlags(args []string) (evalExportCandidatesOptions, error) {
+	fs := newFlagSet(evalExportCommand)
+	var opts evalExportCandidatesOptions
+	fs.StringVar(&opts.org, "org", "", "organization id whose eval candidates are exported")
+	fs.StringVar(&opts.out, "out", defaultCandidatesFile, "JSONL file to write, under docs/golden")
+	if err := fs.Parse(args); err != nil {
+		return evalExportCandidatesOptions{}, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
+	}
+	if opts.org == "" {
+		return evalExportCandidatesOptions{}, fmt.Errorf("%w: --org is required", apperrors.ErrEvalUsage)
+	}
+	if err := validateCandidatesOut(opts.out); err != nil {
+		return evalExportCandidatesOptions{}, err
+	}
+	return opts, nil
+}
+
+// validateCandidatesOut keeps candidate text (content) inside the git-ignored golden directory.
+func validateCandidatesOut(out string) error {
+	root, err := filepath.Abs(goldenDir)
+	if err != nil {
+		return err
+	}
+	resolvedRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return fmt.Errorf("%w: --out directory is unavailable: %w", apperrors.ErrEvalUsage, err)
+	}
+	if resolvedRoot != root {
+		return fmt.Errorf("%w: %s must be a directory, not a link", apperrors.ErrEvalUsage, goldenDir)
+	}
+	path, err := filepath.Abs(out)
+	if err != nil {
+		return err
+	}
+	parent, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return fmt.Errorf("%w: --out directory is unavailable: %w", apperrors.ErrEvalUsage, err)
+	}
+	if rel, err := filepath.Rel(root, parent); err != nil || (!filepath.IsLocal(rel) && rel != ".") {
+		return fmt.Errorf("%w: --out must be under %s", apperrors.ErrEvalUsage, goldenDir)
 	}
 	return nil
 }

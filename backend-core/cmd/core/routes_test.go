@@ -26,6 +26,7 @@ import (
 	chatservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	evalcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/controller"
 	inspectorcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/controller"
 	jobscontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/controller"
 	llmcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/controller"
@@ -50,6 +51,7 @@ func testControllers() ControllerContainer {
 		BudgetController:    budgetcontroller.NewBudgetController(nil, 1),
 		UsageController:     usagecontroller.NewUsageController(nil),
 		InspectorController: inspectorcontroller.NewInspectorController(nil),
+		CandidateController: evalcontroller.NewCandidateController(nil, config.ConversationConfig{}, 1),
 		JobsController:      jobscontroller.NewJobsController(nil, 1),
 
 		OrganizationController: orgcontroller.NewOrganizationController(nil, 1),

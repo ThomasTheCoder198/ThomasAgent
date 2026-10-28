@@ -793,6 +793,93 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/runs/{runId}/eval-candidate:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: runId, in: path, required: true, schema: { type: string, format: uuid }, example: "00000000-0000-4000-8000-000000000000" }
+    post:
+      tags: [Chat]
+      operationId: addEvalCandidate
+      summary: Add a run's answered turn to the eval dataset ("Thêm vào eval dataset")
+      description: >-
+        Copies the run's question, the turns before it, its answer and its source documents out of the stored
+        conversation into the caller's eval candidates, with the label and note sent here. The question, answer and
+        sources are never accepted from the client (unknown body fields are 400). 201 for a new candidate; a second
+        add for the same run and user is idempotent: 200 with the stored candidate (same id, label unchanged). Every
+        text field is trimmed to CORE_EVAL_CANDIDATE_MAX_RUNES. A candidate is deleted with its conversation (and by
+        the retention purge). A run the caller cannot see (another org, another user, unknown or malformed id, or one
+        with no stored answer yet) is 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AddEvalCandidateRequest" }
+            example: { label: good, note: "Đúng điều khoản 5" }
+      responses:
+        "200":
+          description: The candidate already existed for this run and user.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { $ref: "#/components/schemas/EvalCandidate" } } }
+        "201":
+          description: Added.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { $ref: "#/components/schemas/EvalCandidate" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+  /api/v1/orgs/{orgId}/eval-candidates:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    get:
+      tags: [Chat]
+      operationId: listEvalCandidates
+      summary: List the caller's eval candidates, newest first
+      description: >-
+        The signed-in user's candidates in this org, one cursor page at a time. Send the previous response's
+        meta.page.cursor to get the next page; a null cursor marks the last page.
+      parameters:
+        - { name: cursor, in: query, required: false, description: "Opaque cursor from the previous page.", schema: { type: string } }
+        - { name: limit, in: query, required: false, description: "Page size, 1 to 100; the default is CORE_CONVERSATION_PAGE_DEFAULT_LIMIT (30).", schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200":
+          description: One page of candidates.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - type: object
+                    required: [meta]
+                    properties:
+                      data: { type: array, items: { $ref: "#/components/schemas/EvalCandidateItem" } }
+                      meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/eval-candidates/{candidateId}:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: candidateId, in: path, required: true, schema: { type: string, format: uuid }, example: "00000000-0000-4000-8000-000000000000" }
+    delete:
+      tags: [Chat]
+      operationId: deleteEvalCandidate
+      summary: Delete one of the caller's eval candidates
+      description: A candidate that is missing, another org's or another user's (or a malformed id) is 404.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/v1/orgs/{orgId}/jobs/dead-letters:
     parameters:
       - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
@@ -1462,6 +1549,35 @@ components:
           description: "File counts keyed by ingest status (pending, parsing, enriching, chunking, embedding, indexing, ready, failed, degraded); presigned uploading slots are not counted."
           additionalProperties: { type: integer, minimum: 0 }
         oldestPendingAt: { type: [string, "null"], format: date-time, description: Null when no file is waiting. }
+    AddEvalCandidateRequest:
+      type: object
+      additionalProperties: false
+      required: [label]
+      properties:
+        label: { type: string, enum: [good, bad, needs_review] }
+        note: { type: string, description: "Optional free text for the reviewer." }
+    EvalCandidate:
+      type: object
+      additionalProperties: false
+      required: [id, runId, label, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        runId: { type: string, format: uuid }
+        label: { type: string, enum: [good, bad, needs_review] }
+        createdAt: { type: string, format: date-time }
+    EvalCandidateItem:
+      type: object
+      additionalProperties: false
+      required: [id, runId, conversationId, question, answer, label, note, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        runId: { type: string, format: uuid }
+        conversationId: { type: string, format: uuid }
+        question: { type: string }
+        answer: { type: string }
+        label: { type: string, enum: [good, bad, needs_review] }
+        note: { type: string }
+        createdAt: { type: string, format: date-time }
     RunInspection:
       type: object
       additionalProperties: false

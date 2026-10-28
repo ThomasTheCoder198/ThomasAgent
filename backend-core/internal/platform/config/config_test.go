@@ -632,6 +632,7 @@ func TestConfig_EvalDefaults(t *testing.T) {
 	require.Equal(t, 60, cfg.Eval.JudgeOutputTokens)
 	require.InDelta(t, 0.01, cfg.Eval.IngestUSDPerPage, 1e-9)
 	require.Equal(t, "http://localhost:8080", cfg.Eval.BaseURL)
+	require.Equal(t, 8000, cfg.Eval.CandidateMaxRunes)
 }
 
 func TestConfig_EvalComesFromTheEnvironmentOverYAML(t *testing.T) {
@@ -652,6 +653,7 @@ func TestConfig_EvalRejectsInvalidBounds(t *testing.T) {
 		"CORE_EVAL_JUDGE_OUTPUT_TOKENS":  func(c *Config) { c.Eval.JudgeOutputTokens = 0 },
 		"CORE_EVAL_INGEST_USD_PER_PAGE":  func(c *Config) { c.Eval.IngestUSDPerPage = -0.01 },
 		"CORE_EVAL_BASE_URL":             func(c *Config) { c.Eval.BaseURL = "localhost:8080" },
+		"CORE_EVAL_CANDIDATE_MAX_RUNES":  func(c *Config) { c.Eval.CandidateMaxRunes = 0 },
 		"max run above the budget limit": func(c *Config) { c.Eval.MaxRunUSD = c.Budget.MaxUSD + 1 },
 	}
 	for name, mutate := range cases {

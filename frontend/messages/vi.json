@@ -522,6 +522,20 @@
     "loadFailed": "Không đọc được số liệu chi phí"
   },
   "inspector": {
+    "evalCandidate": {
+      "trigger": "Thêm vào eval dataset",
+      "labelLegend": "Câu trả lời thế nào?",
+      "label": {
+        "good": "Tốt",
+        "bad": "Chưa tốt",
+        "needs_review": "Cần xem"
+      },
+      "noteLabel": "Ghi chú (không bắt buộc)",
+      "submit": "Thêm",
+      "cancel": "Hủy",
+      "added": "Đã thêm vào eval dataset",
+      "alreadyAdded": "Đã có trong eval dataset"
+    },
     "stepsLabel": "Các bước của lượt chạy",
     "axisLabel": "Thời gian từ lúc lượt chạy bắt đầu",
     "loading": "Đang tải chi tiết lượt chạy…",

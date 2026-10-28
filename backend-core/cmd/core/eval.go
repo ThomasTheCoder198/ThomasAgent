@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
@@ -13,6 +14,7 @@ import (
 	evalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
 	evalservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/service"
 	evalutil "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/util"
+	orgmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
@@ -21,7 +23,8 @@ const (
 	evalEstimateCommand = "estimate"
 	evalRunCommand      = "run"
 	evalJevSweepCommand = "jev-sweep"
-	evalUsageMessage    = "usage: core eval <setup|estimate|run|jev-sweep> [flags]"
+	evalExportCommand   = "export-candidates"
+	evalUsageMessage    = "usage: core eval <setup|estimate|run|jev-sweep|export-candidates> [flags]"
 )
 
 // runEval dispatches the `core eval` subcommands. Flags are parsed first, and every subcommand but setup checks the
@@ -38,6 +41,20 @@ func (rt *coreRuntime) runEval(ctx context.Context, args []string) error {
 			return err
 		}
 		return rt.evalSetup(ctx, opts)
+	case evalExportCommand:
+		opts, err := parseEvalExportCandidatesFlags(rest)
+		if err != nil {
+			return err
+		}
+		return rt.evalExportCandidates(ctx, opts)
+	default:
+		return rt.runJudgedEval(ctx, args[0], rest)
+	}
+}
+
+// runJudgedEval dispatches the subcommands that score with the judge model.
+func (rt *coreRuntime) runJudgedEval(ctx context.Context, command string, rest []string) error {
+	switch command {
 	case evalEstimateCommand:
 		opts, err := parseEvalEstimateFlags(rest)
 		if err != nil {
@@ -272,4 +289,33 @@ func writeReport(path string, report evalmodel.Report) error {
 		fmt.Fprintf(os.Stderr, "core eval: report %s is INCOMPLETE: a budget limit stopped the run; skipped %v\n", path, report.SkippedIDs)
 	}
 	return nil
+}
+
+// evalExportCandidates writes the org's eval candidates as schema-v2 lines for the owner to label. It spends nothing,
+// so it needs no judge model; it reads the org it is told to, never a tenant taken from a candidate.
+func (rt *coreRuntime) evalExportCandidates(ctx context.Context, opts evalExportCandidatesOptions) error {
+	deps, err := rt.openEvalDeps(ctx)
+	if err != nil {
+		return err
+	}
+	defer deps.close()
+	orgs, err := deps.orgs.ListOrganizations(tenant.WithID(ctx, tenant.PlatformID))
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(orgs, func(org orgmodel.Organization) bool { return org.ID == opts.org }) {
+		return fmt.Errorf("%w: organization %q", apperrors.ErrNotFound, opts.org)
+	}
+	lines, err := evalservice.NewCandidateExporter(deps.pool, deps.repos.CandidateRepo).Export(tenant.WithID(ctx, opts.org))
+	if err != nil {
+		return err
+	}
+	raw, err := evalutil.EncodeJSONL(lines)
+	if err != nil {
+		return err
+	}
+	if err := evalutil.WriteFileAtomic(opts.out, raw); err != nil {
+		return err
+	}
+	return printJSON(map[string]any{"org": opts.org, "out": opts.out, "candidates": len(lines)})
 }

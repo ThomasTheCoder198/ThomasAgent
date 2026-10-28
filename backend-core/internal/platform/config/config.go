@@ -192,6 +192,8 @@ type EvalConfig struct {
 	JudgeInputTokens  int     `env:"JUDGE_INPUT_TOKENS"`
 	JudgeOutputTokens int     `env:"JUDGE_OUTPUT_TOKENS"`
 	IngestUSDPerPage  float64 `env:"INGEST_USD_PER_PAGE"`
+	// CandidateMaxRunes trims every text field of an eval candidate copied from a conversation (6.1-7).
+	CandidateMaxRunes int `env:"CANDIDATE_MAX_RUNES"`
 	// BaseURL is the core API the runner drives as a black box (a running `serve`).
 	BaseURL  string `env:"BASE_URL"`
 	Email    string `env:"EMAIL"`
@@ -216,6 +218,9 @@ func (c EvalConfig) validateJudgeAndURL() []error {
 	}
 	if c.JudgeOutputTokens < 1 {
 		errs = append(errs, errors.New("CORE_EVAL_JUDGE_OUTPUT_TOKENS must be >= 1"))
+	}
+	if c.CandidateMaxRunes < 1 {
+		errs = append(errs, errors.New("CORE_EVAL_CANDIDATE_MAX_RUNES must be >= 1"))
 	}
 	if c.IngestUSDPerPage < 0 {
 		errs = append(errs, errors.New("CORE_EVAL_INGEST_USD_PER_PAGE must be >= 0"))

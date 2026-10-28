@@ -76,3 +76,5 @@ Version 3 uses length-prefixed AAD; the new migration keeps the version 3 check 
 20261018000002_outbox_traceparent.sql adds the nullable W1 traceparent column to the transactional outbox. TestOutboxTraceparentMigration_UpDownUp verifies the column on a disposable Postgres testcontainer.
 
 20261021000002_run_steps_detail.sql adds the non-null metadata-only `run_steps.detail` jsonb field; `TestRunSteps_DetailRoundTripsAndDefaultsToEmptyObject` verifies its defaults and Up/Down/Up cycle on a disposable Postgres testcontainer.
+
+20261029000001_eval_candidates.sql creates `eval_candidates` (M6 6.1-7: a labelled copy of one answered turn for the eval dataset), unique per `(tenant_id, user_id, run_id)`, with composite foreign keys to `conversations (id, tenant_id)` and `runs (id, tenant_id)` that cascade, so deleting a conversation or the retention purge removes its candidates. Down drops the table. `TestCandidates_TheMigrationDownDropsTheTable` verifies Down and Up on a disposable Postgres testcontainer.

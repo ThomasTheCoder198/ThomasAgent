@@ -30,6 +30,9 @@ import (
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	convrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
 	convservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/service"
+	evalcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/controller"
+	evalrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/repository"
+	evalservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/service"
 	inspectorcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/controller"
 	inspectorservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/service"
 	jobscontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/controller"
@@ -112,6 +115,7 @@ type RepositoryContainer struct {
 	RoleRepo         llmrepository.RoleRepo
 	UsageRepo        usagerepository.UsageRepo
 	BudgetRepo       budgetrepository.BudgetRepo
+	CandidateRepo    evalrepository.CandidateRepo
 
 	OrganizationRepo orgrepository.OrganizationRepo
 }
@@ -130,6 +134,7 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 		RoleRepo:         llmrepository.NewRoleRepo(),
 		UsageRepo:        usagerepository.NewUsageRepo(),
 		BudgetRepo:       budgetrepository.NewBudgetRepo(),
+		CandidateRepo:    evalrepository.NewCandidateRepo(),
 
 		OrganizationRepo: orgrepository.NewOrganizationRepo(),
 	}
@@ -156,6 +161,7 @@ type ServiceContainer struct {
 	BudgetService     budgetservice.BudgetService
 	UsageService      usageservice.UsageService
 	InspectorService  inspectorservice.InspectorService
+	CandidateService  evalservice.CandidateService
 	DeadLetterService jobsservice.DeadLetterService
 
 	OrganizationService orgservice.OrganizationService
@@ -263,6 +269,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		BudgetService:     budgetService,
 		UsageService:      usageservice.NewUsageService(pool, repositories.UsageRepo, rt.cfg.Usage, time.Now),
 		InspectorService:  inspectorservice.NewInspectorService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.UsageRepo, rt.cfg.PhoenixURL),
+		CandidateService:  evalservice.NewCandidateService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.MessageRepo, repositories.CandidateRepo, rt.cfg.Eval.CandidateMaxRunes, time.Now),
 		DeadLetterService: jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx, rt.cfg.Jobs.DeadLetterPageLimit),
 
 		OrganizationService: organizationService,
@@ -284,6 +291,7 @@ type ControllerContainer struct {
 	BudgetController       *budgetcontroller.BudgetController
 	UsageController        *usagecontroller.UsageController
 	InspectorController    *inspectorcontroller.InspectorController
+	CandidateController    *evalcontroller.CandidateController
 	JobsController         *jobscontroller.JobsController
 
 	OrganizationController *orgcontroller.OrganizationController
@@ -317,6 +325,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, redisC
 		BudgetController:     budgetcontroller.NewBudgetController(services.BudgetService, maxBodyBytes),
 		UsageController:      usagecontroller.NewUsageController(services.UsageService),
 		InspectorController:  inspectorcontroller.NewInspectorController(services.InspectorService),
+		CandidateController:  evalcontroller.NewCandidateController(services.CandidateService, rt.cfg.Conversation, maxBodyBytes),
 		JobsController:       jobscontroller.NewJobsController(services.DeadLetterService, maxBodyBytes),
 
 		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes),

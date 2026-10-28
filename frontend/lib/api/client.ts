@@ -114,6 +114,17 @@ export async function apiFetch<T>(path: string, init?: FetchInit): Promise<T> {
   return parseResponse<T>(await send(path, init, locale), locale);
 }
 
+/** Like apiFetch, for a call whose answer depends on the status (201 created vs 200 already there). */
+export async function apiFetchStatus<T>(
+  path: string,
+  init?: FetchInit,
+): Promise<{ data: T; status: number }> {
+  const locale = init?.locale ?? defaultLocale;
+  const res = await send(path, init, locale);
+  const { data } = await parseEnvelope<T>(res, locale);
+  return { data, status: res.status };
+}
+
 /** Ragx's preview is raw JSON on success; failures still use the shared catalog envelope. */
 export async function apiFetchJson<T>(path: string, init?: FetchInit): Promise<T> {
   const locale = init?.locale ?? defaultLocale;

@@ -1,10 +1,10 @@
 # Eval model
 
 ## Purpose
-Domain types and rules of `core eval`: the golden item (schema v2) and its loader rules, the quote normaliser, `Turn`, `Estimate`, the e2e `Report` envelope, the setup types.
+Domain types and rules of `core eval`: the golden item (schema v2) and its loader rules, the quote normaliser, `Turn`, `Estimate`, the e2e `Report` envelope, the setup types, and the eval candidate (`Candidate`, `CandidateInput`, `CandidateSource`, `CandidateCursor`, `ExportLine`).
 
 ## Entry points
-- `item.go` (`ParseSet`, `Normalize`, `WarmupTurns`), `turn.go`, `estimate.go`, `report.go`, `setup.go`, `sweep.go` (`SweepResult`, `RoutePoint`, `CitationAgreement`, `SweepReport`, `CitationFlagGrid`)
+- `item.go` (`ParseSet`, `Normalize`, `WarmupTurns`), `turn.go`, `estimate.go`, `report.go`, `setup.go`, `candidate.go` (labels, `ValidLabel`, `NewExportLine`), `sweep.go` (`SweepResult`, `RoutePoint`, `CitationAgreement`, `SweepReport`, `CitationFlagGrid`)
 
 ## Dependencies
 - Uses: standard library, `golang.org/x/text/unicode/norm`, `google/uuid`

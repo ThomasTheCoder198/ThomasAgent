@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -125,4 +127,36 @@ func TestParseEvalJevSweepFlags_DefaultsToTheGoldenLayoutAndNoPairs(t *testing.T
 	require.Equal(t, defaultFrozen, opts.frozen)
 	require.Equal(t, []float64{0.5, 0.9}, opts.thresholds)
 	require.Empty(t, opts.pairs, "the citation half runs only when --pairs names a file")
+}
+
+func TestParseEvalExportCandidatesFlags_NeedAnOrgAndKeepTheContentUnderTheIgnoredGoldenDirectory(t *testing.T) {
+	t.Chdir("../..")
+	_, err := parseEvalExportCandidatesFlags(nil)
+	require.ErrorIs(t, err, errors.ErrEvalUsage, "--org is required")
+	_, err = parseEvalExportCandidatesFlags([]string{"--org", "org-a", "--out", "elsewhere/candidates.jsonl"})
+	require.ErrorIs(t, err, errors.ErrEvalUsage, "candidate text is content: only docs/golden is ignored by git")
+	opts, err := parseEvalExportCandidatesFlags([]string{"--org", "org-a"})
+	require.NoError(t, err)
+	require.Equal(t, "org-a", opts.org)
+	require.Equal(t, defaultCandidatesFile, opts.out)
+}
+
+func TestParseEvalExportCandidatesFlags_RejectsLinkedDirectoryOutsideGolden(t *testing.T) {
+	t.Chdir("../..")
+	root, err := filepath.Abs(goldenDir)
+	require.NoError(t, err)
+	link := filepath.Join(root, "candidate-export-link-"+t.Name())
+	// A directory link under docs/golden must not redirect copied conversation text outside it.
+	if err := os.Symlink(t.TempDir(), link); err != nil {
+		t.Skipf("directory symlink unavailable: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Remove(link) })
+	_, err = parseEvalExportCandidatesFlags([]string{"--org", "org-a", "--out", filepath.Join(link, "candidates.jsonl")})
+	require.ErrorIs(t, err, errors.ErrEvalUsage)
+}
+
+func TestEval_ExportCandidatesDoesNotNeedAJudgeModel(t *testing.T) {
+	err := executeCommandWith(context.Background(), "eval", []string{"export-candidates"}, stubRuntime(config.EvalConfig{}))
+	require.ErrorContains(t, err, "--org", "it fails on its own missing flag, not on the judge")
+	require.NotErrorIs(t, err, errors.ErrEvalJudgeNotConfigured)
 }

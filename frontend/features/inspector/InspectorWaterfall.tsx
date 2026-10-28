@@ -16,6 +16,7 @@ import { formatSeconds, formatTokens } from "@/lib/format";
 import { useNotify } from "@/lib/useNotify";
 
 import { CostText } from "./CostText";
+import { EvalCandidateButton } from "./EvalCandidateButton";
 import { StepDetail } from "./StepDetail";
 import {
   barOf,
@@ -37,6 +38,8 @@ type Props = {
   onReload?: () => void;
   /** Core reported an open run; the bounded refreshes continue in the background. */
   updating?: boolean;
+  /** The org the run belongs to; without it the "add to eval dataset" button is not offered. */
+  orgId?: string;
 };
 
 const COPIED_RESET_MS = 1600;
@@ -93,7 +96,7 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** The run in one glance: how it ended, how long it took, what it cost and where to quote it from. */
-function RunSummary({ inspection, onReload }: Pick<Props, "inspection" | "onReload">) {
+function RunSummary({ inspection, onReload, orgId }: Pick<Props, "inspection" | "onReload" | "orgId">) {
   const t = useTranslations("inspector");
   const evidence = useTranslations("evidence");
   const usage = useTranslations("usage");
@@ -141,6 +144,7 @@ function RunSummary({ inspection, onReload }: Pick<Props, "inspection" | "onRelo
         </p>
       )}
       {run.requestId && <RequestId id={run.requestId} />}
+      {orgId && run.status === "completed" && <EvalCandidateButton orgId={orgId} runId={run.id} />}
     </div>
   );
 }
@@ -238,7 +242,7 @@ function StepRow({ step, timeline, station, open, onToggle }: RowProps) {
  * itself carries no information the text lacks. A step opens in place, because the panel is too narrow for a
  * second column.
  */
-export function InspectorWaterfall({ inspection, stations, onReload, updating = false }: Props) {
+export function InspectorWaterfall({ inspection, stations, onReload, updating = false, orgId }: Props) {
   const t = useTranslations("inspector");
   const [openStep, setOpenStep] = useState<number | undefined>(undefined);
   const timeline = timelineOf(inspection);
@@ -249,7 +253,7 @@ export function InspectorWaterfall({ inspection, stations, onReload, updating = 
           {t("updating")}
         </p>
       )}
-      <RunSummary inspection={inspection} onReload={onReload} />
+      <RunSummary inspection={inspection} onReload={onReload} orgId={orgId} />
       {inspection.steps.length === 0 ? (
         <p className="text-muted-foreground pt-4 text-sm">{t("empty")}</p>
       ) : (

@@ -109,6 +109,8 @@ def test_presign_settings_have_safe_defaults_and_are_validated(monkeypatch: pyte
 def test_config_defaults_for_the_rag_pipeline() -> None:
     config = Config(minio_access_key="a", minio_secret_key="s")
     assert config.upload_max_bytes == 52_428_800
+    assert config.eval_fetch_max_bytes == 52_428_800
+    assert config.eval_fetch_timeout_seconds == 60.0
     assert config.ingest_concurrency == 2
     assert config.ingest_visibility_timeout_milliseconds == 1_800_000
     assert config.worker_heartbeat_interval_seconds == 10.0

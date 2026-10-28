@@ -79,6 +79,8 @@ class Config(BaseSettings):
     download_url_ttl: timedelta
     buckets: tuple[str, ...]
     upload_max_bytes: int
+    eval_fetch_max_bytes: int = Field(gt=0)
+    eval_fetch_timeout_seconds: float = Field(gt=0)
     ingest_concurrency: int
     ingest_visibility_timeout_milliseconds: int
     worker_heartbeat_interval_seconds: float

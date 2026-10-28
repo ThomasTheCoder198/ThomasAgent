@@ -8,6 +8,7 @@ from time import perf_counter
 from typing import Annotated, Any, Final
 from uuid import UUID
 
+import httpx
 import structlog
 import typer
 import uvicorn
@@ -16,7 +17,9 @@ from thomas_ragx import bootstrap as bootstrap_module
 from thomas_ragx.api.app import create_app
 from thomas_ragx.db.migrate import migrate_down, migrate_up
 from thomas_ragx.db.outbox import KNOWN_STREAMS
+from thomas_ragx.eval.fetch import FetchRefused, fetch_document
 from thomas_ragx.eval.golden import load_golden
+from thomas_ragx.eval.manifest import load_manifest, save_manifest, verify_manifest
 from thomas_ragx.eval.runner import EvalRunner
 from thomas_ragx.kb import repository as kbs
 from thomas_ragx.platform.config import Config, load_config
@@ -50,6 +53,8 @@ dlq_app = typer.Typer(no_args_is_help=True)
 app.add_typer(dlq_app, name="dlq")
 eval_app = typer.Typer(no_args_is_help=True)
 app.add_typer(eval_app, name="eval")
+golden_app = typer.Typer(no_args_is_help=True)
+eval_app.add_typer(golden_app, name="golden")
 
 
 @migrate_app.command("up")
@@ -236,3 +241,71 @@ def eval_run(
             mrr=report["mrr"],
             duration_ms=elapsed_ms(started),
         )
+
+
+def golden_http_client(timeout_seconds: float) -> httpx.AsyncClient:
+    return httpx.AsyncClient(timeout=timeout_seconds)
+
+
+async def _golden_fetch(manifest_path: Path, out: Path, max_bytes: int, timeout_seconds: float) -> list[str]:
+    """Fetch every document not yet stored; saves the pins of the good ones even when others fail."""
+    manifest = load_manifest(manifest_path)
+    out.mkdir(parents=True, exist_ok=True)
+    failures: list[str] = []
+    updated = []
+    async with golden_http_client(timeout_seconds) as client:
+        for doc in manifest:
+            if doc.sha256 is not None and not verify_manifest([doc], out):
+                updated.append(doc)
+                continue
+            try:
+                updated.append(await fetch_document(client, doc, out, max_bytes=max_bytes))
+            except FetchRefused as exc:
+                failures.append(str(exc))
+                updated.append(doc)
+    save_manifest(manifest_path, updated)
+    return failures
+
+
+@golden_app.command("fetch")
+def golden_fetch(
+    manifest: Annotated[Path, typer.Option("--manifest", exists=True, dir_okay=False)],
+    out: Annotated[Path, typer.Option("--out", help="Directory for <sha256>.<ext> binaries")],
+) -> None:
+    """Download the manifest's documents (https only, size capped, no redirects) and pin their hashes."""
+    config = load_config()
+    configure_logging(config.log_level, config.service_name, config.environment)
+    started = perf_counter()
+    with structlog.contextvars.bound_contextvars(request_id=new_job_id()):
+        try:
+            problems = asyncio.run(
+                _golden_fetch(manifest, out, config.eval_fetch_max_bytes, config.eval_fetch_timeout_seconds)
+            )
+        except Exception as exc:
+            log.error("eval failed", error_type=type(exc).__name__, duration_ms=elapsed_ms(started))  # noqa: TRY400
+            raise typer.Exit(code=1) from None
+        if problems:
+            log.error("eval failed", problems=problems, duration_ms=elapsed_ms(started))
+            raise typer.Exit(code=1)
+        log.info("golden fetch finished", duration_ms=elapsed_ms(started))
+
+
+@golden_app.command("verify")
+def golden_verify(
+    manifest: Annotated[Path, typer.Option("--manifest", exists=True, dir_okay=False)],
+    sources: Annotated[Path, typer.Option("--sources", file_okay=False)],
+) -> None:
+    """Check every stored document against its pinned sha256; exits 1 listing the problems."""
+    config = load_config()
+    configure_logging(config.log_level, config.service_name, config.environment)
+    started = perf_counter()
+    with structlog.contextvars.bound_contextvars(request_id=new_job_id()):
+        try:
+            problems = verify_manifest(load_manifest(manifest), sources)
+        except Exception as exc:
+            log.error("eval failed", error_type=type(exc).__name__, duration_ms=elapsed_ms(started))  # noqa: TRY400
+            raise typer.Exit(code=1) from None
+        if problems:
+            log.error("eval failed", problems=problems, duration_ms=elapsed_ms(started))
+            raise typer.Exit(code=1)
+        log.info("golden verify finished", duration_ms=elapsed_ms(started))

@@ -5,6 +5,9 @@ Scores `kb_search` retrieval against a labelled golden set on a live KB: recall@
 
 ## Entry points
 - `ragx eval run --set PATH --org ORG --kb KB_ID [--out PATH]`: prints a summary log line and writes the JSON report to `--out`.
+- `ragx eval golden fetch --manifest PATH --out DIR`: downloads each manifest document not yet stored (https only, no redirects, `RAG_EVAL_FETCH_MAX_BYTES` cap, streamed to a `.part-` temp file, stored as `<sha256><ext>`), pins `sha256` and `fetchedAt` in the manifest, keeps the good ones when another fails and exits 1. A pinned hash that no longer matches is refused. Run it into an empty directory; nothing fetched is ever executed.
+- `ragx eval golden verify --manifest PATH --sources DIR`: exits 1 listing documents that are unfetched, missing or whose bytes no longer match the pinned sha256; run it before any ingest.
+- `manifest.py`: `ManifestDocument`, `load_manifest` (unknown keys, missing or malformed fields, non-hex hashes, path-like `file` names and duplicates are errors), `save_manifest` (atomic), `verify_manifest`. `fetch.py`: `fetch_document`, `FetchRefused` (messages carry the file name and reason, never a response body).
 - `golden.py`: `load_golden`, `normalize`, `file_sha256`, `GoldenItem`, `Expected`, `Turn`, `GoldenError`.
 - `runner.py`: `EvalRunner(pool, search).run(org_id, kb, items) -> EvalReport`.
 - `report.py`: `EvalReport.to_json()`, `IngestThroughput`, `percentile` (nearest rank).

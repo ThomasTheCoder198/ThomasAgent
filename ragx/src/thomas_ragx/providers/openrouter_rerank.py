@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Final
 
 import httpx
@@ -21,6 +21,7 @@ async def rerank(
     top_n: int,
     *,
     timeout_seconds: float,
+    on_usage: Callable[[Any], None] | None = None,
 ) -> Any:
     """OpenRouter has a rerank endpoint, but LiteLLM does not dispatch rerank to it."""
     if access.api_key is None:
@@ -49,4 +50,6 @@ async def rerank(
         raise AppError(ErrorCode.LLM_PROVIDER_REJECTED) from None
     if not isinstance(payload, Mapping) or "results" not in payload:
         raise AppError(ErrorCode.LLM_PROVIDER_REJECTED)
+    if on_usage is not None:
+        on_usage(payload.get("usage"))  # cost and token counts for the eval's per-run price
     return payload["results"]

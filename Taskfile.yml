@@ -107,15 +107,32 @@ tasks:
     desc: Seed an offline embedding model and role into a running dev ragx stack
     cmds: ["{{.RAGX_COMPOSE}} exec -T ragx-api ragx seed-dev"]
   ragx:eval:
-    desc: "Score retrieval of a frozen golden set against a live KB: task ragx:eval SET=... ORG=... KB=... [OUT=...] [MANIFEST=...] [FROZEN=...]"
+    desc: "Score retrieval of a frozen golden set against a live KB: task ragx:eval SET=... ORG=... KB=... [OUT=...] [MANIFEST=...] [FROZEN=...] [LABEL=...] [MEASURES=1]"
     requires:
       vars: [SET, ORG, KB]
     cmds:
       - '{{.RAGX_COMPOSE}} cp "{{.SET}}" ragx-worker:/tmp/golden.jsonl'
       - '{{if not .ALLOW_UNFROZEN}}{{.RAGX_COMPOSE}} cp "{{.MANIFEST | default "docs/golden/manifest.json"}}" ragx-worker:/tmp/manifest.json{{end}}'
       - '{{if not .ALLOW_UNFROZEN}}{{.RAGX_COMPOSE}} cp "{{.FROZEN | default "docs/golden/set.frozen.json"}}" ragx-worker:/tmp/golden.frozen.json{{end}}'
-      - '{{.RAGX_COMPOSE}} exec -T ragx-worker ragx eval run --set /tmp/golden.jsonl --org "{{.ORG}}" --kb "{{.KB}}" --out /tmp/eval.json{{if .ALLOW_UNFROZEN}} --allow-unfrozen{{end}}'
+      - '{{.RAGX_COMPOSE}} exec -T ragx-worker ragx eval run --set /tmp/golden.jsonl --org "{{.ORG}}" --kb "{{.KB}}" --out /tmp/eval.json{{if .LABEL}} --label "{{.LABEL}}"{{end}}{{if .MEASURES}} --measures{{end}}{{if .ALLOW_UNFROZEN}} --allow-unfrozen{{end}}'
       - '{{.RAGX_COMPOSE}} cp ragx-worker:/tmp/eval.json "{{.OUT | default "docs/superpowers/reports/m1-3-eval.json"}}"'
+  ragx:eval:compare:
+    desc: "Gate two m6 reports of one frozen set in the ragx-worker container (repo-root paths): task ragx:eval:compare BEFORE=... AFTER=... [IMPROVE=\"NAME NAME\"] [ZERO_DROP=\"NAME NAME\"] [GUARD=1] [OUT=...]"
+    requires:
+      vars: [BEFORE, AFTER]
+    cmds:
+      - '{{.RAGX_COMPOSE}} cp "{{.BEFORE}}" ragx-worker:/tmp/before.json'
+      - '{{.RAGX_COMPOSE}} cp "{{.AFTER}}" ragx-worker:/tmp/after.json'
+      # The exit code (0 accepted, 1 rejected, 2 inconclusive, 3 gate error) is the task's; the gate file is copied back first.
+      - '{{.RAGX_COMPOSE}} exec -T ragx-worker ragx eval compare --gate --before /tmp/before.json --after /tmp/after.json --out /tmp/gate.json{{range splitList " " (.IMPROVE | default "")}}{{if .}} --improve "{{.}}"{{end}}{{end}}{{range splitList " " (.ZERO_DROP | default "")}}{{if .}} --zero-drop "{{.}}"{{end}}{{end}}{{if .GUARD}} --guard{{end}}; code=$?; {{if .OUT}}{{.RAGX_COMPOSE}} cp ragx-worker:/tmp/gate.json "{{.OUT}}"; {{end}}exit $code'
+  ragx:eval:publish:
+    desc: "Link an experiment of a report to the set's Phoenix dataset from the ragx-worker container (ids and scores only): task ragx:eval:publish REPORT=... [SET=docs/golden/set.jsonl] [INCLUDE_CONTENT=1]"
+    requires:
+      vars: [REPORT]
+    cmds:
+      - '{{.RAGX_COMPOSE}} cp "{{.REPORT}}" ragx-worker:/tmp/report.json'
+      - '{{.RAGX_COMPOSE}} cp "{{.SET | default "docs/golden/set.jsonl"}}" ragx-worker:/tmp/golden.jsonl'
+      - '{{.RAGX_COMPOSE}} exec -T ragx-worker ragx eval publish --report /tmp/report.json --set /tmp/golden.jsonl{{if .INCLUDE_CONTENT}} --include-content{{end}}'
   migrate:
     desc: Run database migrations
     cmds: ["{{.COMPOSE}} run --rm migrate"]

@@ -19,9 +19,10 @@ from thomas_ragx import bootstrap as bootstrap_module
 from thomas_ragx.api.app import create_app
 from thomas_ragx.db.migrate import migrate_down, migrate_up
 from thomas_ragx.db.outbox import KNOWN_STREAMS
+from thomas_ragx.eval.compare import EXIT_GATE_ERROR, GateError, compare
 from thomas_ragx.eval.fetch import FetchRefused, fetch_document
 from thomas_ragx.eval.freeze import check_frozen, freeze, sample_table, write_text_atomic
-from thomas_ragx.eval.golden import GoldenError, load_golden
+from thomas_ragx.eval.golden import GoldenError, file_sha256, load_golden
 from thomas_ragx.eval.golden_build import (
     CHARS_PER_TOKEN,
     FIGURE_PAGES_PER_DOC,
@@ -40,7 +41,12 @@ from thomas_ragx.eval.golden_build import (
     stratified_sample,
 )
 from thomas_ragx.eval.manifest import load_manifest, save_manifest, verify_manifest
+from thomas_ragx.eval.measure_source import StackMeasureSource
+from thomas_ragx.eval.measures import build_measures
+from thomas_ragx.eval.publish import PublishError
+from thomas_ragx.eval.publish import publish as publish_report
 from thomas_ragx.eval.runner import EvalRunner
+from thomas_ragx.eval.slices import THIN_SLICE_ITEMS
 from thomas_ragx.kb import repository as kbs
 from thomas_ragx.platform.config import Config, load_config
 from thomas_ragx.platform.error_codes_gen import ErrorCode
@@ -66,6 +72,7 @@ from thomas_ragx.worker.metrics import configure_worker_metrics
 from thomas_ragx.worker.run import run_worker
 
 DEV_ENVIRONMENT: Final = "dev"
+GATE_KEYS: Final = ("accepted", "exitCode", "reasons", "violations", "inconclusive", "skippedSlices")
 CANDIDATE_FILE: Final = "set.candidate.jsonl"
 DROPPED_FILE: Final = "set.dropped.json"
 MANIFEST_FILE: Final = "manifest.json"
@@ -214,7 +221,18 @@ def dlq_replay(
     asyncio.run(_replay(config, stream, entry_id or None))
 
 
-async def _eval(config: Config, golden: Path, org_id: str, kb_id: UUID) -> dict[str, Any]:
+def phoenix_http_client(config: Config) -> httpx.AsyncClient:
+    headers = {}
+    if config.phoenix_api_key is not None:
+        headers["Authorization"] = f"Bearer {config.phoenix_api_key.get_secret_value()}"
+    return httpx.AsyncClient(
+        base_url=config.eval_phoenix_url, headers=headers, timeout=config.eval_fetch_timeout_seconds
+    )
+
+
+async def _eval(
+    config: Config, golden: Path, org_id: str, kb_id: UUID, *, measures: bool = False
+) -> dict[str, Any]:
     resources = Resources.from_config(config)
     provider = configure_tracing(config)
     install_global_tracer_provider(provider)
@@ -228,7 +246,14 @@ async def _eval(config: Config, golden: Path, org_id: str, kb_id: UUID) -> dict[
             raise AppError(ErrorCode.KB_NOT_FOUND)
         registry = create_registry_service(config, resources.pool)
         search = create_search_service(config, resources, registry, provider.get_tracer(__name__), metrics)
-        return (await EvalRunner(resources.pool, search).run(org_id, kb, load_golden(golden))).to_json()
+        report = (await EvalRunner(resources.pool, search).run(org_id, kb, load_golden(golden))).to_json()
+        if measures:
+            async with phoenix_http_client(config) as phoenix:
+                source = StackMeasureSource(
+                    resources.pool, resources.qdrant, phoenix, org_id=org_id, project=config.phoenix_project
+                )
+                report["measures"] = await build_measures(source, kb_id)
+        return report
     finally:
         await resources.close()
         provider.shutdown()
@@ -264,6 +289,10 @@ def eval_run(
     allow_unfrozen: Annotated[
         bool, typer.Option("--allow-unfrozen", help="Skip the freeze check (synthetic CI sets only)")
     ] = False,
+    label: Annotated[str, typer.Option("--label", help="Name of the run, e.g. m6-6.2-1-after")] = "",
+    measures: Annotated[
+        bool, typer.Option("--measures", help="Add the parse cost, ingest time and vector size of the KB")
+    ] = False,
 ) -> None:
     """Score retrieval of a golden set against a live KB; run it inside the worker container."""
     apply_litellm_policy(os.environ)
@@ -276,7 +305,8 @@ def eval_run(
         if not allow_unfrozen:
             _require_frozen(golden, manifest, frozen, started)
         try:
-            report = asyncio.run(_eval(config, golden, org, UUID(kb)))
+            report = asyncio.run(_eval(config, golden, org, UUID(kb), measures=measures))
+            report.update({"label": label, "setSha256": file_sha256(golden)})
         except AppError as exc:
             # log.exception would attach the traceback; the code alone is the boundary record (rule 4).
             log.error("eval failed", error_code=exc.code.value, duration_ms=elapsed_ms(started))  # noqa: TRY400
@@ -289,11 +319,21 @@ def eval_run(
             out.write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
         log.info(
             "eval finished",
-            scored=report["scored"],
-            recall_at_5=report["recall"]["5"],
-            mrr=report["mrr"],
+            scored=report["counts"]["scored"],
+            recall_at_5=report["metrics"]["recall@5"]["value"],
+            mrr=report["metrics"]["mrr"]["value"],
+            thin_slices=_thin_slices(report),
             duration_ms=elapsed_ms(started),
         )
+
+
+def _thin_slices(report: dict[str, Any]) -> list[str]:
+    """Slices with too few scored items to read a number from (the gate has its own minimum)."""
+    return sorted(
+        name
+        for name, metrics in report.get("slices", {}).items()
+        if all(metric["n"] < THIN_SLICE_ITEMS for metric in metrics.values())
+    )
 
 
 def golden_http_client(timeout_seconds: float, user_agent: str) -> httpx.AsyncClient:
@@ -600,3 +640,90 @@ def golden_freeze(
             now=lambda: datetime.now(UTC).isoformat(timespec="seconds"),
             owner_reviewed=owner_reviewed,
         )
+
+
+@eval_app.command("compare")
+def eval_compare(
+    before: Annotated[Path, typer.Option("--before", exists=True, dir_okay=False)],
+    after: Annotated[Path, typer.Option("--after", exists=True, dir_okay=False)],
+    gate: Annotated[
+        bool, typer.Option("--gate", help="Print the verdict without the per-metric tables")
+    ] = False,
+    out: Annotated[Path | None, typer.Option("--out", help="Write the gate JSON here")] = None,
+    zero_drop: Annotated[
+        list[str] | None, typer.Option("--zero-drop", help="NAME or NAME@SLICE that may not drop at all")
+    ] = None,
+    improve: Annotated[
+        list[str] | None,
+        typer.Option("--improve", help="NAME or METRIC@SLICE that must improve (repeatable)"),
+    ] = None,
+    guard: Annotated[bool, typer.Option("--guard", help="Regression guard: no improvement required")] = False,
+    min_slice_items: Annotated[
+        int | None, typer.Option("--min-slice-items", min=1, help="Default: eval_min_slice_items")
+    ] = None,
+) -> None:
+    """Compare two reports of one frozen set; exit 0 accepted, 1 rejected, 2 inconclusive, 3 gate error."""
+    config = load_config()
+    try:
+        result = compare(
+            json.loads(before.read_text(encoding="utf-8")),
+            json.loads(after.read_text(encoding="utf-8")),
+            samples=config.eval_bootstrap_samples,
+            seed=config.eval_bootstrap_seed,
+            zero_drop=zero_drop or (),
+            improve=improve or (),
+            guard=guard,
+            min_slice_items=min_slice_items or config.eval_min_slice_items,
+        )
+    except (GateError, KeyError, TypeError, ValueError) as exc:
+        message = str(exc) if isinstance(exc, GateError) else f"malformed report: {type(exc).__name__}"
+        typer.echo(json.dumps({"error": message}, ensure_ascii=False))
+        raise typer.Exit(code=EXIT_GATE_ERROR) from None
+    body = result.to_json()
+    if out is not None:
+        write_text_atomic(out, json.dumps(body, ensure_ascii=False, indent=1))
+    verdict = {key: body[key] for key in GATE_KEYS} if gate else body
+    typer.echo(json.dumps(verdict, ensure_ascii=False))
+    raise typer.Exit(code=result.exit_code)
+
+
+async def _publish(
+    report: dict[str, Any], golden: Path, phoenix_url: str | None, include_content: bool
+) -> str:
+    config = load_config()
+    if phoenix_url is not None:
+        config = config.model_copy(update={"eval_phoenix_url": phoenix_url})
+    async with phoenix_http_client(config) as client:
+        return await publish_report(
+            report,
+            load_golden(golden),
+            phoenix_url=config.eval_phoenix_url,
+            client=client,
+            include_content=include_content,
+        )
+
+
+@eval_app.command("publish")
+def eval_publish(
+    report: Annotated[Path, typer.Option("--report", exists=True, dir_okay=False)],
+    golden: Annotated[Path, typer.Option("--set", exists=True, dir_okay=False)],
+    phoenix_url: Annotated[
+        str | None, typer.Option("--phoenix-url", help="Default: eval_phoenix_url")
+    ] = None,
+    include_content: Annotated[
+        bool, typer.Option("--include-content", help="Create the dataset with questions and answers (once)")
+    ] = False,
+) -> None:
+    """Link an experiment of the report to the set's Phoenix dataset (ids and scores only by default)."""
+    config = load_config()
+    configure_logging(config.log_level, config.service_name, config.environment)
+    started = perf_counter()
+    with structlog.contextvars.bound_contextvars(request_id=new_job_id()):
+        try:
+            experiment_id = asyncio.run(
+                _publish(json.loads(report.read_text(encoding="utf-8")), golden, phoenix_url, include_content)
+            )
+        except (PublishError, GoldenError) as exc:
+            log.error("eval publish failed", problem=str(exc), duration_ms=elapsed_ms(started))  # noqa: TRY400
+            raise typer.Exit(code=1) from None
+        log.info("eval published", experiment_id=experiment_id, duration_ms=elapsed_ms(started))

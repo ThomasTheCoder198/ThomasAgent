@@ -14,6 +14,7 @@ from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
 from thomas_ragx.providers.litellm_errors import to_app_error
 from thomas_ragx.providers.openrouter_rerank import rerank as openrouter_rerank
+from thomas_ragx.providers.usage import record_input_only_usage
 from thomas_ragx.registry.model import ModelHandle, ProviderKind
 
 OUTCOME_SUCCESS: Final = "success"
@@ -101,6 +102,7 @@ class LiteLLMReranker:
                     documents,
                     top_n,
                     timeout_seconds=self._timeout_seconds,
+                    on_usage=lambda usage: record_input_only_usage(model, usage),
                 )
             else:
                 response = await litellm.arerank(
@@ -112,6 +114,7 @@ class LiteLLMReranker:
                     api_base=model.access.base_url or None,
                 )
                 results = response.results
+                record_input_only_usage(model, None)  # litellm's rerank response carries no usage we can read
             scores = _validated_scores(results, len(documents))
         except Exception as exc:
             raise to_app_error(exc) from None

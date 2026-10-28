@@ -37,6 +37,10 @@ eval_items_per_doc: 8
 eval_figure_items_target: 16
 eval_figure_min_area_ratio: 0.02
 eval_figure_render_zoom: 2.0
+eval_min_slice_items: 10
+eval_bootstrap_samples: 1000
+eval_bootstrap_seed: 20261028
+eval_phoenix_url: http://phoenix:6006
 idempotency_ttl_seconds: 86400
 page_default_limit: 20
 page_max_limit: 100

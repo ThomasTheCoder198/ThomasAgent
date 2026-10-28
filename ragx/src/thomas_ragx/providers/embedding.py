@@ -10,6 +10,7 @@ from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
 from thomas_ragx.providers.litellm_errors import to_app_error
+from thomas_ragx.providers.usage import record_input_only_usage
 from thomas_ragx.registry.model import ModelHandle
 
 OUTCOME_SUCCESS: Final = "success"
@@ -52,6 +53,7 @@ class LiteLLMEmbedder:
                 api_base=model.access.base_url or None,
             )
             vectors = _ordered_vectors(response.data, len(texts))
+            record_input_only_usage(model, getattr(response, "usage", None))
         except Exception as exc:
             raise to_app_error(exc) from None
         else:

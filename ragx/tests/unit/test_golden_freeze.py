@@ -219,9 +219,9 @@ def test_eval_run_refuses_an_unfrozen_set_unless_allowed(
     set_path, manifest = _files(tmp_path)
     reached: list[bool] = []
 
-    async def fake_eval(*_args: Any) -> dict[str, Any]:
+    async def fake_eval(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
         reached.append(True)
-        return {"scored": 0, "recall": {"5": 0}, "mrr": 0}
+        return {"counts": {"scored": 0}, "metrics": {"recall@5": {"value": 0}, "mrr": {"value": 0}}}
 
     monkeypatch.setattr(cli, "_eval", fake_eval)
     base = [

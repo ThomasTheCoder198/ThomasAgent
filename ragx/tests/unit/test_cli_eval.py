@@ -126,7 +126,8 @@ def test_eval_run_logs_completion_with_request_id_and_duration(
         def __init__(self, *_: Any) -> None: ...
 
         async def run(self, *_: Any) -> Any:
-            return SimpleNamespace(to_json=lambda: {"scored": 1, "recall": {"5": 1.0}, "mrr": 1.0})
+            report = {"counts": {"scored": 1}, "metrics": {"recall@5": {"value": 1.0}, "mrr": {"value": 1.0}}}
+            return SimpleNamespace(to_json=lambda: report)
 
     monkeypatch.setattr(cli, "EvalRunner", FakeRunner)
     out = tmp_path / "report.json"
@@ -134,7 +135,8 @@ def test_eval_run_logs_completion_with_request_id_and_duration(
     assert result.exit_code == 0, result.output
     finished = next(line for line in _log_lines(result.output) if line.get("msg") == "eval finished")
     assert finished["request_id"].startswith("job_") and finished["duration_ms"] >= 0
-    assert json.loads(out.read_text(encoding="utf-8"))["scored"] == 1
+    written = json.loads(out.read_text(encoding="utf-8"))
+    assert written["counts"]["scored"] == 1 and written["label"] == "" and len(written["setSha256"]) == 64
 
 
 def _failure_lines(output: str) -> list[dict[str, Any]]:

@@ -3,6 +3,8 @@ import contextlib
 import json
 import os
 import signal
+from collections.abc import Iterator, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
 from typing import Annotated, Any, Final
@@ -18,7 +20,25 @@ from thomas_ragx.api.app import create_app
 from thomas_ragx.db.migrate import migrate_down, migrate_up
 from thomas_ragx.db.outbox import KNOWN_STREAMS
 from thomas_ragx.eval.fetch import FetchRefused, fetch_document
-from thomas_ragx.eval.golden import load_golden
+from thomas_ragx.eval.freeze import check_frozen, freeze, sample_table, write_text_atomic
+from thomas_ragx.eval.golden import GoldenError, load_golden
+from thomas_ragx.eval.golden_build import (
+    CHARS_PER_TOKEN,
+    FIGURE_PAGES_PER_DOC,
+    FIGURE_QUOTA_KEY,
+    VERDICT_MAX_TOKENS,
+    LiteLlmCompleter,
+    LlmGenerator,
+    LlmVerifier,
+    build_set,
+    estimate_generation_usd,
+    load_doc_texts,
+    plan_figure_pages,
+    price_of,
+    quota_for_doc,
+    requires_vision,
+    stratified_sample,
+)
 from thomas_ragx.eval.manifest import load_manifest, save_manifest, verify_manifest
 from thomas_ragx.eval.runner import EvalRunner
 from thomas_ragx.kb import repository as kbs
@@ -28,6 +48,7 @@ from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.litellm_policy import apply_litellm_policy
 from thomas_ragx.platform.logging import configure_logging
 from thomas_ragx.platform.request_id import new_job_id
+from thomas_ragx.platform.retry import retrying
 from thomas_ragx.platform.timing import elapsed_ms
 from thomas_ragx.platform.tracing import (
     apply_trace_content_policy,
@@ -37,6 +58,7 @@ from thomas_ragx.platform.tracing import (
 )
 from thomas_ragx.registry.dev_seed import seed_dev_registry
 from thomas_ragx.registry.factory import create_registry_service
+from thomas_ragx.registry.model import ModelHandle
 from thomas_ragx.resources import Resources, create_redis
 from thomas_ragx.retrieval.factory import create_search_service
 from thomas_ragx.worker.dlq import DeadLetterReplayer
@@ -44,6 +66,12 @@ from thomas_ragx.worker.metrics import configure_worker_metrics
 from thomas_ragx.worker.run import run_worker
 
 DEV_ENVIRONMENT: Final = "dev"
+CANDIDATE_FILE: Final = "set.candidate.jsonl"
+DROPPED_FILE: Final = "set.dropped.json"
+MANIFEST_FILE: Final = "manifest.json"
+FROZEN_SUFFIX: Final = ".frozen.json"
+DROP_OWNER: Final = "owner"
+VERIFIER_NOTE: Final = "verifierNote"
 log = structlog.get_logger(__name__)
 
 app = typer.Typer(no_args_is_help=True)
@@ -207,12 +235,35 @@ async def _eval(config: Config, golden: Path, org_id: str, kb_id: UUID) -> dict[
         metrics_provider.shutdown()
 
 
+def _require_frozen(golden: Path, manifest: Path | None, frozen: Path | None, started: float) -> None:
+    """Every eval over a golden set scores the frozen one (index R15); a changed file is never scored."""
+    try:
+        check_frozen(
+            golden,
+            manifest or golden.with_name(MANIFEST_FILE),
+            frozen or golden.with_name(f"{golden.stem}{FROZEN_SUFFIX}"),
+        )
+    except (GoldenError, OSError) as exc:
+        problem = str(exc) if isinstance(exc, GoldenError) else type(exc).__name__
+        log.error("eval failed", problem=problem, duration_ms=elapsed_ms(started))  # noqa: TRY400
+        raise typer.Exit(code=1) from None
+
+
 @eval_app.command("run")
 def eval_run(
     golden: Annotated[Path, typer.Option("--set", exists=True, dir_okay=False, help="Golden set JSONL")],
     org: Annotated[str, typer.Option("--org")],
     kb: Annotated[str, typer.Option("--kb")],
     out: Annotated[Path | None, typer.Option("--out", help="Write the JSON report here")] = None,
+    manifest: Annotated[
+        Path | None, typer.Option("--manifest", help="Default: manifest.json beside --set")
+    ] = None,
+    frozen: Annotated[
+        Path | None, typer.Option("--frozen", help="Default: <set>.frozen.json beside --set")
+    ] = None,
+    allow_unfrozen: Annotated[
+        bool, typer.Option("--allow-unfrozen", help="Skip the freeze check (synthetic CI sets only)")
+    ] = False,
 ) -> None:
     """Score retrieval of a golden set against a live KB; run it inside the worker container."""
     apply_litellm_policy(os.environ)
@@ -222,6 +273,8 @@ def eval_run(
     started = perf_counter()
     # Bound here so the context is copied into asyncio.run and covers the completion line too (rule 6).
     with structlog.contextvars.bound_contextvars(request_id=new_job_id(), org_id=org):
+        if not allow_unfrozen:
+            _require_frozen(golden, manifest, frozen, started)
         try:
             report = asyncio.run(_eval(config, golden, org, UUID(kb)))
         except AppError as exc:
@@ -317,3 +370,233 @@ def golden_verify(
             log.error("eval failed", problems=problems, duration_ms=elapsed_ms(started))
             raise typer.Exit(code=1)
         log.info("golden verify finished", duration_ms=elapsed_ms(started))
+
+
+class GoldenRefused(Exception):  # noqa: N818 - a refusal the owner reads, not a failure
+    """A golden command stops before spending or writing; the message carries no document text."""
+
+
+@contextlib.contextmanager
+def _golden_boundary(command: str) -> Iterator[None]:
+    """One request id, one completion or failure line with `duration_ms` per golden command (rule 6)."""
+    started = perf_counter()
+    with structlog.contextvars.bound_contextvars(request_id=new_job_id()):
+        try:
+            yield
+        except typer.Exit:
+            raise
+        except (GoldenRefused, GoldenError) as exc:
+            log.error("eval failed", problem=str(exc), duration_ms=elapsed_ms(started))  # noqa: TRY400
+            raise typer.Exit(code=1) from None
+        except Exception as exc:
+            log.error("eval failed", error_type=type(exc).__name__, duration_ms=elapsed_ms(started))  # noqa: TRY400
+            raise typer.Exit(code=1) from None
+        log.info(f"golden {command} finished", duration_ms=elapsed_ms(started))
+
+
+def _model_id(option: str, value: str) -> UUID:
+    try:
+        return UUID(value)
+    except ValueError:
+        raise GoldenRefused(f"{option} must be a models.id (UUID)") from None
+
+
+async def golden_model_handles(config: Config, model_ids: Sequence[UUID]) -> dict[UUID, ModelHandle]:
+    resources = Resources.from_config(config)
+    try:
+        await resources.open()
+        registry = create_registry_service(config, resources.pool)
+        return {model_id: await registry.model_handle(model_id) for model_id in model_ids}
+    finally:
+        await resources.close()
+
+
+def _golden_models(generator: str, verifier: str, figure: str | None) -> tuple[UUID, UUID, UUID | None]:
+    generator_id = _model_id("--generator-model", generator)
+    verifier_id = _model_id("--verifier-model", verifier)
+    figure_id = _model_id("--figure-generator-model", figure) if figure else None
+    if generator_id == verifier_id:
+        raise GoldenRefused("--generator-model and --verifier-model must differ")
+    if figure_id == verifier_id:
+        raise GoldenRefused("--figure-generator-model and --verifier-model must differ")
+    return generator_id, verifier_id, figure_id
+
+
+async def _golden_generate(
+    config: Config, manifest: Path, sources: Path, out_dir: Path, models: tuple[UUID, UUID, UUID | None]
+) -> None:
+    generator_id, verifier_id, figure_id = models
+    docs, skipped = load_doc_texts(load_manifest(manifest), sources)
+    if skipped:
+        log.warning("golden documents skipped", skipped=skipped)
+    if not docs:
+        raise GoldenRefused("no document could be parsed locally")
+    wanted = tuple(dict.fromkeys(model for model in models if model is not None))
+    handles = await golden_model_handles(config, wanted)
+    generator, verifier = handles[generator_id], handles[verifier_id]
+    figure = handles[figure_id] if figure_id is not None else None
+    if figure is not None and not requires_vision(figure):
+        raise GoldenRefused("--figure-generator-model needs the vision capability")
+    plan = (
+        plan_figure_pages(
+            docs,
+            min_area_ratio=config.eval_figure_min_area_ratio,
+            per_doc=FIGURE_PAGES_PER_DOC,
+            target=config.eval_figure_items_target,
+        )
+        if figure is not None
+        else {}
+    )
+    try:
+        estimate = estimate_generation_usd(
+            docs,
+            in_tokens_per_doc=config.eval_generation_input_tokens_per_doc,
+            out_tokens_per_doc=config.eval_generation_output_tokens_per_doc,
+            generator_price=price_of(generator),
+            verifier_price=price_of(verifier),
+            figure_docs=len(plan),
+            figure_price=price_of(figure) if figure is not None else None,
+            verifier_calls_per_doc=config.eval_items_per_doc,
+            figure_items=sum(len(pages) for pages in plan.values()),
+        )
+    except ValueError as exc:
+        raise GoldenRefused(str(exc)) from None
+    log.info(
+        "golden generation estimate",
+        estimate_usd=estimate,
+        max_setup_usd=config.eval_max_setup_usd,
+        documents=len(docs),
+        figure_documents=len(plan),
+    )
+    if estimate > config.eval_max_setup_usd:
+        raise GoldenRefused(
+            f"estimate {estimate:.2f} USD exceeds eval_max_setup_usd {config.eval_max_setup_usd:.2f} USD; "
+            "nothing was spent"
+        )
+
+    def completer(handle: ModelHandle, max_tokens: int) -> LiteLlmCompleter:
+        return LiteLlmCompleter(handle, max_tokens=max_tokens, retrying_factory=lambda: retrying(config))
+
+    max_chars = config.eval_generation_input_tokens_per_doc * CHARS_PER_TOKEN
+    output_tokens = config.eval_generation_output_tokens_per_doc
+    built = await build_set(
+        docs=docs,
+        generator=LlmGenerator(
+            completer(generator, output_tokens),
+            figure_llm=completer(figure, output_tokens) if figure is not None else None,
+            figure_pages=plan,
+            zoom=config.eval_figure_render_zoom,
+            max_input_chars=max_chars,
+        ),
+        verifier=LlmVerifier(
+            completer(verifier, VERDICT_MAX_TOKENS),
+            zoom=config.eval_figure_render_zoom,
+            max_input_chars=max_chars,
+        ),
+        quota={**quota_for_doc(config.eval_items_per_doc), FIGURE_QUOTA_KEY: FIGURE_PAGES_PER_DOC},
+    )
+    out_dir.mkdir(parents=True, exist_ok=True)
+    lines = "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in built.items)
+    write_text_atomic(out_dir / CANDIDATE_FILE, lines)
+    write_text_atomic(out_dir / DROPPED_FILE, json.dumps(built.dropped, ensure_ascii=False, indent=1) + "\n")
+    log.info("golden candidates written", kept=len(built.items), dropped=len(built.dropped))
+
+
+@golden_app.command("generate")
+def golden_generate(
+    manifest: Annotated[Path, typer.Option("--manifest", exists=True, dir_okay=False)],
+    sources: Annotated[Path, typer.Option("--sources", file_okay=False)],
+    out_dir: Annotated[
+        Path, typer.Option("--out-dir", help="Receives set.candidate.jsonl and set.dropped.json")
+    ],
+    generator_model: Annotated[
+        str, typer.Option("--generator-model", help="models.id writing the questions")
+    ],
+    verifier_model: Annotated[
+        str, typer.Option("--verifier-model", help="models.id checking them; must differ")
+    ],
+    figure_generator_model: Annotated[
+        str | None, typer.Option("--figure-generator-model", help="Vision models.id for figure items")
+    ] = None,
+) -> None:
+    """Generate and verify candidate items from the fetched documents; refuses above eval_max_setup_usd."""
+    apply_litellm_policy(os.environ)
+    config = load_config()
+    configure_logging(config.log_level, config.service_name, config.environment)
+    with _golden_boundary("generate"):
+        models = _golden_models(generator_model, verifier_model, figure_generator_model)
+        asyncio.run(_golden_generate(config, manifest, sources, out_dir, models))
+
+
+@golden_app.command("filter")
+def golden_filter(
+    candidate: Annotated[Path, typer.Option("--candidate", exists=True, dir_okay=False)],
+    dropped: Annotated[Path, typer.Option("--dropped", help="set.dropped.json; rejected ids are added")],
+    out: Annotated[Path, typer.Option("--out", help="The set that eval commands and freeze read")],
+    reject: Annotated[list[str] | None, typer.Option("--reject", help="Item id the owner rejected")] = None,
+) -> None:
+    """Write set.jsonl from the candidates minus the owner's rejections, validated by the loader."""
+    config = load_config()
+    configure_logging(config.log_level, config.service_name, config.environment)
+    with _golden_boundary("filter"):
+        rejected = set(reject or [])
+        lines = [line for line in candidate.read_text(encoding="utf-8").splitlines() if line.strip()]
+        ids = {json.loads(line)["id"] for line in lines}
+        if unknown := sorted(rejected - ids):
+            raise GoldenRefused(f"--reject ids not in the candidates: {unknown}")
+        kept = [line for line in lines if json.loads(line)["id"] not in rejected]
+        staged = out.with_name(f".{out.name}.staged")
+        try:
+            staged.write_text("".join(f"{line}\n" for line in kept), encoding="utf-8", newline="\n")
+            load_golden(staged)  # a loader error stops here, before set.jsonl is touched
+            staged.replace(out)
+        finally:
+            staged.unlink(missing_ok=True)
+        previous = json.loads(dropped.read_text(encoding="utf-8")) if dropped.exists() else {}
+        previous.update({item_id: DROP_OWNER for item_id in sorted(rejected)})
+        write_text_atomic(dropped, json.dumps(previous, ensure_ascii=False, indent=1) + "\n")
+        log.info("golden set written", items=len(kept), rejected=len(rejected))
+
+
+@golden_app.command("sample")
+def golden_sample(
+    set_path: Annotated[Path, typer.Option("--set", exists=True, dir_okay=False)],
+    out: Annotated[Path, typer.Option("--out", help="Markdown table for the owner review")],
+    n: Annotated[int, typer.Option("--n", min=1)] = 24,
+    seed: Annotated[int, typer.Option("--seed")] = 7,
+) -> None:
+    """Stratified sample (every category, at least two figure items) as a Markdown table."""
+    config = load_config()
+    configure_logging(config.log_level, config.service_name, config.environment)
+    with _golden_boundary("sample"):
+        items = load_golden(set_path)
+        rows = (
+            json.loads(line) for line in set_path.read_text(encoding="utf-8").splitlines() if line.strip()
+        )
+        notes = {row["id"]: row[VERIFIER_NOTE] for row in rows if VERIFIER_NOTE in row}
+        sample = stratified_sample(items, n, seed)
+        title = f"# Golden set sample (n={len(sample)}, seed={seed})"
+        write_text_atomic(out, f"{title}\n\n{sample_table(sample, notes)}\n")
+        log.info("golden sample written", items=len(sample))
+
+
+@golden_app.command("freeze")
+def golden_freeze(
+    set_path: Annotated[Path, typer.Option("--set", exists=True, dir_okay=False)],
+    manifest: Annotated[Path, typer.Option("--manifest", exists=True, dir_okay=False)],
+    out: Annotated[Path | None, typer.Option("--out", help="Default: <set>.frozen.json beside --set")] = None,
+    owner_reviewed: Annotated[
+        bool, typer.Option("--owner-reviewed", help="The owner reviewed the sample; the freeze happens once")
+    ] = False,
+) -> None:
+    """Pin the set and manifest hashes for all of M6; refuses without the owner's review."""
+    config = load_config()
+    configure_logging(config.log_level, config.service_name, config.environment)
+    with _golden_boundary("freeze"):
+        freeze(
+            set_path,
+            manifest,
+            out or set_path.with_name(f"{set_path.stem}{FROZEN_SUFFIX}"),
+            now=lambda: datetime.now(UTC).isoformat(timespec="seconds"),
+            owner_reviewed=owner_reviewed,
+        )

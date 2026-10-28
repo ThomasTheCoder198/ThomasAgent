@@ -30,6 +30,13 @@ upload_max_bytes: 52428800
 eval_fetch_max_bytes: 52428800
 eval_fetch_timeout_seconds: 60.0
 eval_fetch_user_agent: "ThomasAgent-golden-fetch/1.0 (evaluation corpus; contact: https://github.com/ThomasTheCoder198/ThomasAgent)"
+eval_max_setup_usd: 3.0
+eval_generation_input_tokens_per_doc: 30000
+eval_generation_output_tokens_per_doc: 6000
+eval_items_per_doc: 8
+eval_figure_items_target: 16
+eval_figure_min_area_ratio: 0.02
+eval_figure_render_zoom: 2.0
 idempotency_ttl_seconds: 86400
 page_default_limit: 20
 page_max_limit: 100

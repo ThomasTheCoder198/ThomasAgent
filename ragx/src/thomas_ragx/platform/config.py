@@ -82,6 +82,13 @@ class Config(BaseSettings):
     eval_fetch_max_bytes: int = Field(gt=0)
     eval_fetch_timeout_seconds: float = Field(gt=0)
     eval_fetch_user_agent: str = Field(min_length=1)
+    eval_max_setup_usd: float = Field(gt=0)
+    eval_generation_input_tokens_per_doc: int = Field(gt=0)
+    eval_generation_output_tokens_per_doc: int = Field(gt=0)
+    eval_items_per_doc: int = Field(gt=0)
+    eval_figure_items_target: int = Field(gt=0)
+    eval_figure_min_area_ratio: float = Field(gt=0, le=1)
+    eval_figure_render_zoom: float = Field(gt=0)
     ingest_concurrency: int
     ingest_visibility_timeout_milliseconds: int
     worker_heartbeat_interval_seconds: float

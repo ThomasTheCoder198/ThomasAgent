@@ -159,6 +159,11 @@ def _item(number: int, raw: dict[str, Any]) -> GoldenItem:
     )
 
 
+def item_from_json(raw: Any, number: int = 0) -> GoldenItem:
+    """One item through the schema-v2 rules of a set line; generation drops malformed output with it."""
+    return _item(number, raw)
+
+
 def load_golden(path: Path) -> list[GoldenItem]:
     """JSONL, one item per line (format in tests/eval/README.md); the owner's real set shares it."""
     items: list[GoldenItem] = []

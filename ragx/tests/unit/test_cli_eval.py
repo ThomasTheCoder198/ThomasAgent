@@ -82,6 +82,7 @@ def _invoke(tmp_path: Path, *extra: str, kb: str = KB_ID) -> Any:
                 "org-1",
                 "--kb",
                 kb,
+                "--allow-unfrozen",
                 *extra,
             ],
         )

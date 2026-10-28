@@ -107,12 +107,14 @@ tasks:
     desc: Seed an offline embedding model and role into a running dev ragx stack
     cmds: ["{{.RAGX_COMPOSE}} exec -T ragx-api ragx seed-dev"]
   ragx:eval:
-    desc: "Score retrieval of a golden set against a live KB: task ragx:eval SET=... ORG=... KB=... [OUT=...]"
+    desc: "Score retrieval of a frozen golden set against a live KB: task ragx:eval SET=... ORG=... KB=... [OUT=...] [MANIFEST=...] [FROZEN=...]"
     requires:
       vars: [SET, ORG, KB]
     cmds:
       - '{{.RAGX_COMPOSE}} cp "{{.SET}}" ragx-worker:/tmp/golden.jsonl'
-      - '{{.RAGX_COMPOSE}} exec -T ragx-worker ragx eval run --set /tmp/golden.jsonl --org "{{.ORG}}" --kb "{{.KB}}" --out /tmp/eval.json'
+      - '{{if not .ALLOW_UNFROZEN}}{{.RAGX_COMPOSE}} cp "{{.MANIFEST | default "docs/golden/manifest.json"}}" ragx-worker:/tmp/manifest.json{{end}}'
+      - '{{if not .ALLOW_UNFROZEN}}{{.RAGX_COMPOSE}} cp "{{.FROZEN | default "docs/golden/set.frozen.json"}}" ragx-worker:/tmp/golden.frozen.json{{end}}'
+      - '{{.RAGX_COMPOSE}} exec -T ragx-worker ragx eval run --set /tmp/golden.jsonl --org "{{.ORG}}" --kb "{{.KB}}" --out /tmp/eval.json{{if .ALLOW_UNFROZEN}} --allow-unfrozen{{end}}'
       - '{{.RAGX_COMPOSE}} cp ragx-worker:/tmp/eval.json "{{.OUT | default "docs/superpowers/reports/m1-3-eval.json"}}"'
   migrate:
     desc: Run database migrations

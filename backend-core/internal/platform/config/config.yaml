@@ -118,6 +118,15 @@ CORE_PHOENIX_URL: ""
 CORE_BUDGET_DAILY_USD: "5"
 CORE_BUDGET_RUN_USD: "0.5"
 CORE_BUDGET_MAX_USD: "1000"
+# core eval (M6 plan 6.1-5). The judge model id stays empty here: the coordinator sets it in .env, and only the
+# `core eval` subcommands require it. CORE_EVAL_EMAIL and CORE_EVAL_PASSWORD (the eval user's login) belong in .env too.
+CORE_EVAL_JUDGE_MODEL_ID: ""
+CORE_EVAL_MAX_RUN_USD: "2.00"
+CORE_EVAL_MAX_SETUP_USD: "2.00"
+CORE_EVAL_JUDGE_INPUT_TOKENS: "1500"
+CORE_EVAL_JUDGE_OUTPUT_TOKENS: "60"
+CORE_EVAL_INGEST_USD_PER_PAGE: "0.01"
+CORE_EVAL_BASE_URL: http://localhost:8080
 CORE_USAGE_MAX_RANGE_DAYS: "92"
 CORE_USAGE_DEFAULT_RANGE_DAYS: "30"
 

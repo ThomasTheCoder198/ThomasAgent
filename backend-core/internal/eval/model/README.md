@@ -1,0 +1,20 @@
+# Eval model
+
+## Purpose
+Domain types and rules of `core eval`: the golden item (schema v2) and its loader rules, the quote normaliser, `Turn`, `Estimate`, the e2e `Report` envelope, the setup types.
+
+## Entry points
+- `item.go` (`ParseSet`, `Normalize`, `WarmupTurns`), `turn.go`, `estimate.go`, `report.go`, `setup.go`
+
+## Dependencies
+- Uses: standard library, `golang.org/x/text/unicode/norm`, `google/uuid`
+- Used by: `eval/service`, `eval/client`, `eval/util`
+
+## Run & test
+```bash
+cd backend-core
+go test ./internal/eval/model -count=1
+```
+
+## Conventions
+See `../README.md` and AGENTS.md rules 13 and 14.

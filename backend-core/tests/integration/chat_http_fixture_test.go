@@ -56,6 +56,7 @@ const (
 type chatHTTPFixture struct {
 	*workerFixture
 	server *httptest.Server
+	router *gin.Engine
 	llm    *genkitxtest.OpenAIServer
 	ragx   *fakeRagx
 	models *chatModels
@@ -73,9 +74,14 @@ type chatHTTPOptions struct {
 type chatModels struct {
 	chat llmmodel.ResolvedModel
 	byID map[uuid.UUID]llmmodel.ResolvedModel
+	// noFast leaves chat.fast unassigned, so a run makes no title call that would consume a scripted provider turn.
+	noFast bool
 }
 
-func (m *chatModels) Resolve(context.Context, llmmodel.Role) (llmmodel.ResolvedModel, error) {
+func (m *chatModels) Resolve(_ context.Context, role llmmodel.Role) (llmmodel.ResolvedModel, error) {
+	if m.noFast && role == llmmodel.RoleChatFast {
+		return llmmodel.ResolvedModel{}, errors.ErrLLMRoleNotAssigned
+	}
 	return m.chat, nil
 }
 
@@ -131,6 +137,7 @@ func newChatHTTPFixture(t *testing.T, options chatHTTPOptions) *chatHTTPFixture 
 	router.POST("/api/v1/orgs/:orgId/runs/:runId/stop", controller.HandleStopRun)
 	steer := chatservice.NewSteerService(f.store, f.bus, f.cfg, logger(t, f.logs))
 	router.POST("/api/v1/orgs/:orgId/runs/:runId/steer", chatcontroller.NewSteerController(steer, testMaxBodyBytes).HandleSteer)
+	f.router = router
 	f.server = httptest.NewServer(router)
 	t.Cleanup(f.server.Close)
 	return f

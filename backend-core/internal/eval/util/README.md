@@ -1,0 +1,22 @@
+# Eval util
+
+## Purpose
+
+`ReadMeasures` accepts only a complete retrieval report of the same frozen set before copying its measures block.
+File helpers of `core eval`: atomic writes, the set, freeze, manifest and measures readers, `--toggles`, the setup state file.
+
+## Entry points
+- `files.go` (`WriteFileAtomic`, `ReadSet`, `SnapshotStore`), `inputs.go` (`ParseToggles`, `ReadMeasures`, `ReadManifest`)
+
+## Dependencies
+- Uses: `eval/model`, standard library
+- Used by: `cmd/core`, `eval/service` tests
+
+## Run & test
+```bash
+cd backend-core
+go test ./internal/eval/util -count=1
+```
+
+## Conventions
+See `../README.md` and AGENTS.md rules 13 and 14.

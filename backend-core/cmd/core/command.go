@@ -20,12 +20,13 @@ const (
 	outboxRelayCommand = "outbox-relay"
 	workerCommand      = "worker"
 	healthcheckCommand = "healthcheck"
+	evalCommand        = "eval"
 	apiTarget          = "api"
 	targetFlag         = "--target"
 	targetFlagArgs     = 2
 )
 
-const usageMessage = "usage: core <serve|migrate|worker|outbox-relay|healthcheck> [args]"
+const usageMessage = "usage: core <serve|migrate|worker|outbox-relay|healthcheck|eval> [args]"
 
 func runProcess() int {
 	if len(os.Args) < minArgsWithCommand {
@@ -65,6 +66,8 @@ func executeCommandWith(ctx context.Context, command string, args []string, newR
 		run = func(rt *coreRuntime) error { return rt.runWorker(ctx) }
 	case migrateCommand:
 		run = func(rt *coreRuntime) error { return rt.applyMigrations(ctx, args) }
+	case evalCommand:
+		run = func(rt *coreRuntime) error { return rt.runEval(ctx, args) }
 	default:
 		return fmt.Errorf("unknown command %q; %s", command, usageMessage)
 	}

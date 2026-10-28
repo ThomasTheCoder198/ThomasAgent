@@ -8,7 +8,7 @@ HTTP serialization and boundary logging belong to `platform/httpx` and callers.
 ## Entry points
 - `FieldError`, `FieldCodeRequired` and `FieldCodeInvalid` supply validation field details without submitted values. `FieldConflict` and `FieldCodeTaken` report a unique value that already exists (`CONFLICT` with the same details shape).
 - Generated `errors.go`: `ErrNotFound`, other named errors, `Code` constants and `LookupDefinition`.
-- `internal_causes.go`: internal causes for vault, tenant, App-token signing and HTTP stream/decoder operations. These are not public HTTP codes; a boundary normalizes them to a catalog error.
+- `internal_causes.go`: internal causes for vault, tenant, App-token signing and HTTP stream/decoder operations. `ErrEval*` (M6 6.1-5) are the causes of `core eval` (judge not configured or not independent, budget refused, truncated stream, setup incomplete, usage, not set up, missing credentials, changed set); the subcommand prints them, none is an HTTP code, and a refusal carries its reason in the wrapped message (`fmt.Errorf("%w: reason", ErrEvalBudgetRefused)`). These are not public HTTP codes; a boundary normalizes them to a catalog error.
 - Identity/LLM provider definitions include authentication, provider/model lookup, capability, synchronization, and conflict errors. `INTERNAL_TOKEN_INVALID` is registered but currently unused (the `/internal` service-token route was removed in M1.2).
 - `ErrorDefinition`: explicit `HTTPStatus`, `Retryable`, `MessageVI` and `MessageEN` metadata.
 - `ErrNotFound.WithCause(err)`, `.WithDetails(details)` and `.WithMessage(message)` construct fresh `*AppError` values.

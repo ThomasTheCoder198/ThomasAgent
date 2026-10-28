@@ -58,3 +58,11 @@ func TestNamedError_OptionsKeepDefinitionUnchanged(t *testing.T) {
 	require.Equal(t, "Name is required", custom.LocalizedMessage(LangVI))
 	require.Equal(t, "The request data is invalid.", ToAppError(ErrValidationFailed).LocalizedMessage(LangEN))
 }
+
+func TestEvalCauses_AreInternalAndNotCatalogCodes(t *testing.T) {
+	for _, cause := range []error{ErrEvalJudgeNotConfigured, ErrEvalJudgeNotIndependent, ErrEvalBudgetRefused, ErrEvalStreamTruncated} {
+		wrapped := fmt.Errorf("eval: %w", cause)
+		require.ErrorIs(t, wrapped, cause)
+		require.Equal(t, CodeInternalError, ToAppError(wrapped).Code, "an eval cause never leaks as its own HTTP code")
+	}
+}

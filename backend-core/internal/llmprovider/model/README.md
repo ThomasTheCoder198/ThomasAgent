@@ -20,5 +20,7 @@ go build ./internal/llmprovider/model
 ```
 
 ## Conventions
+`RoleEvalJudge` (`eval_judge`, M6 6.1-5) is a **ledger label** for `core eval` judge calls, not a registry role: `RequirementsForRole` returns nil for it and `CoreChatRoles` leaves it out, so it can never be assigned to a model or shown in Settings.
+
 `StoredProvider` carries the vault reference and never leaves the service layer.
 `ResolvedModel.ProviderTenantID` is the tenant that owns the provider key; the cost ledger and budget only count calls whose key owner is `tenant.PlatformID` (D6). Every caller that ledgers a call passes it as `LedgerCall.KeyOwnerTenantID`.

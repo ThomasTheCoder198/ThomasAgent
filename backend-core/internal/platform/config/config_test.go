@@ -622,3 +622,43 @@ func TestLoad_JobsDeadLetterLimits(t *testing.T) {
 	require.Equal(t, 100, cfg.Jobs.DeadLetterPageLimit)
 	require.Equal(t, 2000, cfg.Jobs.DeadLetterScanLimit)
 }
+
+func TestConfig_EvalDefaults(t *testing.T) {
+	cfg := loadDefaultsForTest(t)
+	require.Empty(t, cfg.Eval.JudgeModelID, "serve and worker start without a judge; only core eval requires it")
+	require.InDelta(t, 2.00, cfg.Eval.MaxRunUSD, 1e-9)
+	require.InDelta(t, 2.00, cfg.Eval.MaxSetupUSD, 1e-9)
+	require.Equal(t, 1500, cfg.Eval.JudgeInputTokens)
+	require.Equal(t, 60, cfg.Eval.JudgeOutputTokens)
+	require.InDelta(t, 0.01, cfg.Eval.IngestUSDPerPage, 1e-9)
+	require.Equal(t, "http://localhost:8080", cfg.Eval.BaseURL)
+}
+
+func TestConfig_EvalComesFromTheEnvironmentOverYAML(t *testing.T) {
+	setRequired(t)
+	t.Setenv("CORE_EVAL_JUDGE_MODEL_ID", "5b0c2f0e-1111-4222-8333-444455556666")
+	t.Setenv("CORE_EVAL_MAX_RUN_USD", "0.75")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, "5b0c2f0e-1111-4222-8333-444455556666", cfg.Eval.JudgeModelID)
+	require.InDelta(t, 0.75, cfg.Eval.MaxRunUSD, 1e-9)
+}
+
+func TestConfig_EvalRejectsInvalidBounds(t *testing.T) {
+	cases := map[string]func(*Config){
+		"CORE_EVAL_MAX_RUN_USD":          func(c *Config) { c.Eval.MaxRunUSD = 0 },
+		"CORE_EVAL_MAX_SETUP_USD":        func(c *Config) { c.Eval.MaxSetupUSD = -1 },
+		"CORE_EVAL_JUDGE_INPUT_TOKENS":   func(c *Config) { c.Eval.JudgeInputTokens = 0 },
+		"CORE_EVAL_JUDGE_OUTPUT_TOKENS":  func(c *Config) { c.Eval.JudgeOutputTokens = 0 },
+		"CORE_EVAL_INGEST_USD_PER_PAGE":  func(c *Config) { c.Eval.IngestUSDPerPage = -0.01 },
+		"CORE_EVAL_BASE_URL":             func(c *Config) { c.Eval.BaseURL = "localhost:8080" },
+		"max run above the budget limit": func(c *Config) { c.Eval.MaxRunUSD = c.Budget.MaxUSD + 1 },
+	}
+	for name, mutate := range cases {
+		t.Run(name, func(t *testing.T) {
+			cfg := loadDefaultsForTest(t)
+			mutate(&cfg)
+			require.ErrorContains(t, cfg.validate(), "CORE_EVAL_")
+		})
+	}
+}

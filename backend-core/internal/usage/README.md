@@ -52,3 +52,5 @@ The integration tests start Postgres with testcontainers; on the Windows host se
 ## Common failures
 - A ledger write fails → the caller logs it once and carries on; spend is never dropped silently by the run (R4).
 - `cost_usd` is NULL → no provider cost and no price row for that model; set the model's prices to price it.
+
+The ledger `role` is free text. `eval_judge` (`llmmodel.RoleEvalJudge`, M6 6.1-5) marks `core eval` judge calls: `run_id` NULL, `tenant_id` the eval org, the real priced cost. They count in the platform daily cap (`SumCostAcrossTenants`) and show on the Usage page, but a run's cost sums only the rows of its own `run_id`, so judge rows never enter cost per run. `eval/repository.JudgeSpendRepo` reads one eval run's judge spend back by the call-key prefix `eval-judge:<eval run id>:`.

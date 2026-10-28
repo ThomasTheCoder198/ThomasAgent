@@ -1,0 +1,38 @@
+package model
+
+import "github.com/google/uuid"
+
+// Source is one `source-document` part of the stream, joined with the block text of the `kb_search` result it
+// cites, so the quote rule can look inside the evidence the model really saw.
+type Source struct {
+	ID         string
+	FileName   string
+	PageStart  int
+	PageEnd    int
+	BlockTexts []string
+}
+
+// CitationFlag is one `data-citations` flag: a claim whose cited source did not support it.
+type CitationFlag struct {
+	SourceID    string
+	Claim       string
+	Probability float64
+}
+
+// Turn is what one chat request produced, read as a black box from the stream and the Run Inspector.
+type Turn struct {
+	RunID        uuid.UUID
+	Answer       string
+	Sources      []Source
+	Flags        []CitationFlag
+	Route        string
+	Confidence   float64
+	DurationMs   int64
+	FinishReason string
+}
+
+// Pair is one cited claim and the source text it cites, for citation precision.
+type Pair struct {
+	Claim    string
+	Evidence string
+}

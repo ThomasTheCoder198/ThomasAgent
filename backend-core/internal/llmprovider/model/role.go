@@ -12,6 +12,9 @@ const (
 	RoleEmbedding   Role = "embedding"
 	RoleRerank      Role = "rerank"
 	RoleDecision    Role = "decision"
+	// RoleEvalJudge labels the ledger rows of `core eval` judge calls. It is never assignable in the registry:
+	// RequirementsForRole returns nil for it and CoreChatRoles leaves it out.
+	RoleEvalJudge Role = "eval_judge"
 )
 
 // RequirementsForRole lists alternative capability sets; unknown roles return nil.

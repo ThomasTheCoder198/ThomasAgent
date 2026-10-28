@@ -42,4 +42,14 @@ var (
 	// ErrLedgerKeyOwnerMissing is a core bug: a ledgered LLM call must name the tenant of the provider whose key made it
 	// (D6); a call that forgot would bypass the budget unnoticed.
 	ErrLedgerKeyOwnerMissing = stderrors.New("ledger call names no key owner tenant: set it from the resolved provider")
+	// The eval causes belong to `core eval` (M6): none is an HTTP catalog code, the subcommand prints them.
+	ErrEvalJudgeNotConfigured  = stderrors.New("eval judge: set CORE_EVAL_JUDGE_MODEL_ID to a platform model id")
+	ErrEvalJudgeNotIndependent = stderrors.New("eval judge: the model must not be a decision model or a model under test")
+	ErrEvalBudgetRefused       = stderrors.New("eval refused: the estimate does not fit the configured or remaining budget")
+	ErrEvalStreamTruncated     = stderrors.New("eval: the chat stream ended without a finish chunk")
+	ErrEvalSetupIncomplete     = stderrors.New("eval setup: some files did not become ready; rerun setup to resume")
+	ErrEvalUsage               = stderrors.New("eval: invalid arguments")
+	ErrEvalNotSetUp            = stderrors.New("eval: the eval org or Agent does not exist; run core eval setup first")
+	ErrEvalCredentialsMissing  = stderrors.New("eval: set CORE_EVAL_EMAIL and CORE_EVAL_PASSWORD to the eval user's login")
+	ErrEvalSetChanged          = stderrors.New("eval: the set changed since it was frozen; M6 permits one frozen set")
 )

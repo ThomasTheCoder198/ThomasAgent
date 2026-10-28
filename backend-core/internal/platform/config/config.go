@@ -182,6 +182,51 @@ func (c BudgetConfig) validate() []error {
 	return errs
 }
 
+// EvalConfig bounds `core eval` (M6 R7, R8). The judge model id is deliberately not validated here: serve and worker
+// start without it, and only the eval subcommands refuse an empty, unknown, decision or role-under-test judge.
+// Email and Password are the eval user's login; they come from the environment only and are never logged.
+type EvalConfig struct {
+	JudgeModelID      string  `env:"JUDGE_MODEL_ID"`
+	MaxRunUSD         float64 `env:"MAX_RUN_USD"`
+	MaxSetupUSD       float64 `env:"MAX_SETUP_USD"`
+	JudgeInputTokens  int     `env:"JUDGE_INPUT_TOKENS"`
+	JudgeOutputTokens int     `env:"JUDGE_OUTPUT_TOKENS"`
+	IngestUSDPerPage  float64 `env:"INGEST_USD_PER_PAGE"`
+	// BaseURL is the core API the runner drives as a black box (a running `serve`).
+	BaseURL  string `env:"BASE_URL"`
+	Email    string `env:"EMAIL"`
+	Password string `env:"PASSWORD"`
+}
+
+func (c EvalConfig) validate(budgetMaxUSD float64) []error {
+	var errs []error
+	if c.MaxRunUSD <= 0 || c.MaxRunUSD > budgetMaxUSD {
+		errs = append(errs, errors.New("CORE_EVAL_MAX_RUN_USD must be > 0 and <= CORE_BUDGET_MAX_USD"))
+	}
+	if c.MaxSetupUSD <= 0 || c.MaxSetupUSD > budgetMaxUSD {
+		errs = append(errs, errors.New("CORE_EVAL_MAX_SETUP_USD must be > 0 and <= CORE_BUDGET_MAX_USD"))
+	}
+	return append(errs, c.validateJudgeAndURL()...)
+}
+
+func (c EvalConfig) validateJudgeAndURL() []error {
+	var errs []error
+	if c.JudgeInputTokens < 1 {
+		errs = append(errs, errors.New("CORE_EVAL_JUDGE_INPUT_TOKENS must be >= 1"))
+	}
+	if c.JudgeOutputTokens < 1 {
+		errs = append(errs, errors.New("CORE_EVAL_JUDGE_OUTPUT_TOKENS must be >= 1"))
+	}
+	if c.IngestUSDPerPage < 0 {
+		errs = append(errs, errors.New("CORE_EVAL_INGEST_USD_PER_PAGE must be >= 0"))
+	}
+	if parsed, err := url.Parse(c.BaseURL); err != nil || (parsed.Scheme != schemeHTTP && parsed.Scheme != schemeHTTPS) ||
+		parsed.Host == "" || !isPlainBase(parsed) {
+		errs = append(errs, errors.New("CORE_EVAL_BASE_URL must be an http(s) URL without credentials, query or fragment"))
+	}
+	return errs
+}
+
 // UsageConfig bounds the Usage API's date range.
 type UsageConfig struct {
 	MaxRangeDays     int `env:"MAX_RANGE_DAYS"`
@@ -515,6 +560,7 @@ type Config struct {
 	Chat                     ChatConfig         `envPrefix:"CHAT_"`
 	Traces                   TracesConfig       `envPrefix:"TRACES_"`
 	Budget                   BudgetConfig       `envPrefix:"BUDGET_"`
+	Eval                     EvalConfig         `envPrefix:"EVAL_"`
 	Usage                    UsageConfig        `envPrefix:"USAGE_"`
 	Jobs                     JobsConfig         `envPrefix:"JOBS_"`
 	// PhoenixURL is the browser-facing Phoenix base the Run Inspector links traces to (R8); empty means no link.
@@ -646,6 +692,7 @@ func (c Config) validate() error {
 	errs = append(errs, c.Traces.validate()...)
 	errs = append(errs, c.validatePhoenixURL()...)
 	errs = append(errs, c.Budget.validate()...)
+	errs = append(errs, c.Eval.validate(c.Budget.MaxUSD)...)
 	errs = append(errs, c.Usage.validate()...)
 	errs = append(errs, c.Jobs.validate()...)
 	errs = append(errs, c.Auth.validate()...)

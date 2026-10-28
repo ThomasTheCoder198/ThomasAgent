@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 
 from thomas_ragx import cli
 
-GOLDEN_LINE = {"id": "x-1", "lang": "en", "category": "A2", "question": "q?", "expected": []}
+GOLDEN_LINE = {"id": "x-1", "lang": "en", "category": "A1", "question": "q?", "expected": []}
 
 
 class _Provider:

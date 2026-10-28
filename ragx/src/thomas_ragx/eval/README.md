@@ -5,13 +5,21 @@ Scores `kb_search` retrieval against a labelled golden set on a live KB: recall@
 
 ## Entry points
 - `ragx eval run --set PATH --org ORG --kb KB_ID [--out PATH]`: prints a summary log line and writes the JSON report to `--out`.
-- `golden.py`: `load_golden`, `normalize`, `GoldenItem`, `Expected`.
+- `golden.py`: `load_golden`, `normalize`, `file_sha256`, `GoldenItem`, `Expected`, `Turn`, `GoldenError`.
 - `runner.py`: `EvalRunner(pool, search).run(org_id, kb, items) -> EvalReport`.
 - `report.py`: `EvalReport.to_json()`, `IngestThroughput`, `percentile` (nearest rank).
 - Uses `retrieval.factory.create_search_service`, the same construction the API uses, including the exported metrics recorder.
 
 ## Golden-set format
-JSONL, one UTF-8 object per line: `id`, `lang` (`vi`|`en`), `category` (`A1`..`A6`), `question`, `expected` (list of `{"file", "quote"}`). An empty `expected` is excluded from recall and MRR. Format and the committed synthetic set: [tests/eval/README.md](../../../tests/eval/README.md). The owner's real set under git-ignored `docs/` uses the same format (O4).
+JSONL, one UTF-8 object per line, schema v2 (a superset of v1: the committed synthetic set loads unchanged). Keys: `id` (unique), `lang` (`vi`|`en`), `category` (`A1`..`A6`), `question`, `expected` (list of `{"file", "quote", "page"?}`), and optional `subtype` (`clause|condition|table|multi_clause|comparison|figure`), `style` (`clean`|`user`, default `clean`), `format` (`pdf|scan|docx|xlsx|pptx|image|text`), `history` (list of `{"role": "user"|"assistant", "text"}`) and `expectedAnswer`. An empty `expected` is excluded from recall and MRR.
+
+Loader rules (`GoldenError`, message `line N: …`, never a silent score change):
+- `history` is required and non-empty on schema-v2 A3 (follow-up) and forbidden elsewhere, including an empty list. A v1 A3 line without any v2 key still loads for compatibility, even though the committed synthetic set has no A3 item.
+- A1, A4 and A5 must have an empty `expected`; A2 must have a non-empty one.
+- `page`, when present, is at least 1. An entry with an empty `quote` is valid only on a `figure` item and only with a `page` (a figure has no text before image description, M6 6.3-3).
+- Unknown `style`, `subtype`, `format`, `role`, category or lang, duplicate ids, and malformed field types are line-numbered errors.
+
+`file_sha256(path)` is the chunked SHA-256 used to pin documents and the frozen set. Format and the committed synthetic set: [tests/eval/README.md](../../../tests/eval/README.md). The owner's real set under git-ignored `docs/` uses the same format (O4).
 
 ## Metrics (ruling C11)
 Text is compared after NFC normalization, lowercasing and whitespace collapsing.

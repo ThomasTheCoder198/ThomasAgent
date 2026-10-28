@@ -57,7 +57,7 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
   (`CORE_CHAT_MAX_STEPS`), so a complete answer is never failed for a late text. A failed drain is logged
   (`chat steer drain failed`) and the run goes on; the worker logs `chat steer applied` (`run_id`, `count`) when it uses texts.
 - **Deciders (R16)** (`decider.go`). `Decider` has two implementations, picked from the resolved `decision` model by
-  `pickDecider`. `systemoneDecider` is used for an `openrouter` model with capability `decision` (Jev over OpenRouter's
+  `pickDecider`; `NewDecider` exposes the same choice to other packages (the `core eval jev-sweep` measurement, which then checks `Calibrated` itself). `systemoneDecider` is used for an `openrouter` model with capability `decision` (Jev over OpenRouter's
   Decisions API): typed `Choice`/`Noul` questions, and its confidence is calibrated. `chatDecider` is used for any other
   model, including the `chat.fast` fallback of an unassigned `decision` role even when that model also advertises `decision`: it never routes (`Route` answers `kb`,
   uncalibrated, with no model call), and it checks citations with a structured yes/no (supported = probability 1). The

@@ -7,7 +7,7 @@
 | Folder | Holds | Example |
 |---|---|---|
 | `model/` | Golden item and `ParseSet` (schema v2 loader rules), `Turn`, `Estimate`, `Report`, setup types | `model.ParseSet`, `model.Report` |
-| `service/` | `RunnerService` (estimate, gate, loop, metrics, report), `JudgeService`, `Estimator`, `SetupService`, `BudgetGate` | `RunnerService.Run` |
+| `service/` | `RunnerService` (estimate, gate, loop, metrics, report), `JudgeService`, `Estimator`, `SetupService`, `BudgetGate`, `JevSweepService` | `RunnerService.Run` |
 | `client/` | The HTTP `ChatClient`, the SSE `ParseStream`, `KBClient` (ragx KB and files through core's forwarder), `GenkitGenerator` | `client.ParseStream` |
 | `repository/` | `JudgeSpendRepo`: what one eval run's judge rows cost (tenant from ctx) | `JudgeSpend` |
 | `util/` | Atomic writes, set/freeze/manifest/measures readers, `--toggles`, the setup state file | `util.WriteJSONAtomic` |
@@ -15,13 +15,14 @@
 Subcommands (`cmd/core/eval.go`, flags in `eval_flags.go`, wiring in `eval_deps.go`; `task core:eval -- <args>`, paths relative to `backend-core`):
 - `core eval setup --variant baseline` creates or finds the org `m6-eval`, KB `m6-eval-kb-<variant>` and Agent `m6-eval-agent-<variant>` by name and uploads the manifest's documents by sha256, stopping at the first failed upload. A rerun resumes; state is in `docs/golden/setup-state.json` and is re-derived from the services when the file is missing. The ingest estimate (`CORE_EVAL_INGEST_USD_PER_PAGE`) is checked against `CORE_EVAL_MAX_SETUP_USD` before anything is created or uploaded. Needs no judge model.
 - `core eval estimate [--set --repeats --baseline-run-usd]` prints the typed estimate (chat + judge) and exits non-zero when it does not fit `CORE_EVAL_MAX_RUN_USD` or today's platform headroom.
-- `core eval run --label L --agent NAME --out PATH [--set --frozen --repeats 3 --toggles K=V,... --measures-from PATH --baseline-run-usd N]` runs the set and writes the report atomically. A budget stop writes `incomplete: true`, `kind: "e2e-incomplete"` and the `skipped` ids. The comparator rejects that kind at its envelope gate.
+- `core eval run --label L --agent NAME --out PATH [--set --frozen --repeats 3 --toggles K=V,... --measures-from PATH --baseline-run-usd N --pairs-out ../docs/golden/pairs.jsonl]` runs the set and writes the report atomically. The optional `--pairs-out` writes cited claim/evidence pairs from scored A2/A6 turns as JSONL under the ignored `docs/golden` directory, separate from the content-free report. A budget stop writes `incomplete: true`, `kind: "e2e-incomplete"` and the `skipped` ids, and writes no pairs file. The comparator rejects that kind at its envelope gate.
+- `core eval jev-sweep --agent NAME --thresholds 0.5,0.55,... --out PATH [--set --frozen --pairs ../docs/golden/pairs.jsonl]` (spike 4b, M6 6.1-6) routes every item once with the decider production would pick for role `decision`, then evaluates every threshold offline: one Jev call per item. Per threshold it reports `fastTaken`, `fastCorrect` (A1/A4), `precision`, `a1a4Recall` and `kbMisrouted` (a fast route on any other category), plus the p50/p95 of the Jev call. With `--pairs` (the JSONL produced by `core eval run --pairs-out` on the baseline) it also asks Jev and the judge about each pair and reports agreement, false-flag and missed-flag rates at `CORE_CHAT_CITATION_FLAG_BELOW` in {0.3..0.7} (`model.CitationFlagGrid`). The report is `kind: "jev-sweep"`, never compared. A chat.fast fallback decider, a budget stop or any failed call writes nothing. Every Jev call is gated by the daily cap and ledgered under role `decision` (no run id).
 - `export-candidates` belongs to 6.1-7.
 
 Every subcommand but `setup` validates `CORE_EVAL_JUDGE_MODEL_ID` before it opens anything (`ValidateJudge`); `serve` and `worker` start without it. At run start `JudgeService.Check` refuses an unknown model, one with the `decision` capability and one that is the model of `chat.default`, `chat.fast`, `decision`, `rerank`, `embedding` or `vision` (R7).
 
 ## Dependencies
-- Uses: `llmprovider` (`ResolveService`, price lookup), `usage` (`LedgerService`, `UsageRepo.ListByRun`), `budget` (read-only `Status`, `CheckDaily`), `organization` and `agent` services (setup), `platform/ragx` (`Caller.Forward` for the KB API), `platform/genkitx`, `platform/config` (`EvalConfig`), `internal/errors` (named causes `ErrEval*`).
+- Uses: `chat/service` (`Decider`, `NewDecider`: the sweep measures the production decider), `llmprovider` (`ResolveService`, price lookup), `usage` (`LedgerService`, `UsageRepo.ListByRun`), `budget` (read-only `Status`, `CheckDaily`), `organization` and `agent` services (setup), `platform/ragx` (`Caller.Forward` for the KB API), `platform/genkitx`, `platform/config` (`EvalConfig`), `internal/errors` (named causes `ErrEval*`).
 - Used by: `cmd/core` (the `eval` command only; `serve` and `worker` never import it).
 
 ## Run & test

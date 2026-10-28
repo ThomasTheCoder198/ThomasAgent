@@ -60,7 +60,7 @@ func TestNamedError_OptionsKeepDefinitionUnchanged(t *testing.T) {
 }
 
 func TestEvalCauses_AreInternalAndNotCatalogCodes(t *testing.T) {
-	for _, cause := range []error{ErrEvalJudgeNotConfigured, ErrEvalJudgeNotIndependent, ErrEvalBudgetRefused, ErrEvalStreamTruncated} {
+	for _, cause := range []error{ErrEvalJudgeNotConfigured, ErrEvalJudgeNotIndependent, ErrEvalBudgetRefused, ErrEvalStreamTruncated, ErrEvalSweepNeedsSystemOne} {
 		wrapped := fmt.Errorf("eval: %w", cause)
 		require.ErrorIs(t, wrapped, cause)
 		require.Equal(t, CodeInternalError, ToAppError(wrapped).Code, "an eval cause never leaks as its own HTTP code")

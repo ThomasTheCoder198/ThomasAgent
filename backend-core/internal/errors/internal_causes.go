@@ -52,4 +52,5 @@ var (
 	ErrEvalNotSetUp            = stderrors.New("eval: the eval org or Agent does not exist; run core eval setup first")
 	ErrEvalCredentialsMissing  = stderrors.New("eval: set CORE_EVAL_EMAIL and CORE_EVAL_PASSWORD to the eval user's login")
 	ErrEvalSetChanged          = stderrors.New("eval: the set changed since it was frozen; M6 permits one frozen set")
+	ErrEvalSweepNeedsSystemOne = stderrors.New("eval: sweep needs the systemone decider: role decision must be an assigned OpenRouter decision model, not the chat.fast fallback")
 )

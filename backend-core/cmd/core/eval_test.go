@@ -74,6 +74,18 @@ func TestParseEvalRunFlags_DefaultsMatchTheGoldenLayoutAndThreeRepeats(t *testin
 	require.Equal(t, "docs/golden/reports/m6-6.2-2-before-retrieval.json", opts.measuresFrom)
 }
 
+func TestParseEvalRunFlags_PairsOutputStaysInIgnoredGoldenDirectory(t *testing.T) {
+	t.Chdir("../..") // the CLI paths are relative to backend-core
+	base := []string{"--label", "baseline", "--agent", "eval-agent", "--out", "report.json", "--pairs-out"}
+	good, err := parseEvalRunFlags(append(append([]string{}, base...), "../docs/golden/pairs.jsonl"))
+	require.NoError(t, err)
+	require.Equal(t, "../docs/golden/pairs.jsonl", good.pairsOut)
+	_, err = parseEvalRunFlags(append(append([]string{}, base...), "pairs.jsonl"))
+	require.ErrorIs(t, err, errors.ErrEvalUsage)
+	_, err = parseEvalRunFlags([]string{"--label", "baseline", "--agent", "eval-agent", "--out", "../docs/golden/pairs.jsonl", "--pairs-out", "../docs/golden/pairs.jsonl"})
+	require.ErrorIs(t, err, errors.ErrEvalUsage)
+}
+
 func TestParseEvalSetupFlags_RequireAVariantAndDefaultToTheGoldenLayout(t *testing.T) {
 	_, err := parseEvalSetupFlags(nil)
 	require.ErrorContains(t, err, "--variant")
@@ -87,4 +99,30 @@ func TestParseEvalSetupFlags_RequireAVariantAndDefaultToTheGoldenLayout(t *testi
 
 func TestEvalReportPath_RefusesToWriteIntoAMissingDirectory(t *testing.T) {
 	require.Error(t, ensureReportDir("nonexistent-dir-for-eval-test/report.json"))
+}
+
+func TestEval_JevSweepNeedsTheJudgeModelAndItsFlags(t *testing.T) {
+	err := executeCommandWith(context.Background(), "eval", []string{"jev-sweep", "--agent", "a", "--thresholds", "0.5", "--out", "s.json"}, stubRuntime(config.EvalConfig{}))
+	require.ErrorIs(t, err, errors.ErrEvalJudgeNotConfigured, "the citation half scores with the judge")
+}
+
+func TestParseEvalJevSweepFlags_RequireAnAgentThresholdsAndAnOutputFile(t *testing.T) {
+	for _, args := range [][]string{
+		{"--thresholds", "0.5", "--out", "s.json"},
+		{"--agent", "a", "--out", "s.json"},
+		{"--agent", "a", "--thresholds", "0.5"},
+		{"--agent", "a", "--thresholds", "0.5,2", "--out", "s.json"},
+	} {
+		_, err := parseEvalJevSweepFlags(args)
+		require.ErrorIs(t, err, errors.ErrEvalUsage, "%v", args)
+	}
+}
+
+func TestParseEvalJevSweepFlags_DefaultsToTheGoldenLayoutAndNoPairs(t *testing.T) {
+	opts, err := parseEvalJevSweepFlags([]string{"--agent", "a", "--thresholds", "0.5,0.9", "--out", "s.json"})
+	require.NoError(t, err)
+	require.Equal(t, defaultSetFile, opts.set)
+	require.Equal(t, defaultFrozen, opts.frozen)
+	require.Equal(t, []float64{0.5, 0.9}, opts.thresholds)
+	require.Empty(t, opts.pairs, "the citation half runs only when --pairs names a file")
 }

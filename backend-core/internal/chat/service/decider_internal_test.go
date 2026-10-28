@@ -40,6 +40,19 @@ func TestPickDecider_SystemOneForAnOpenRouterDecisionModel(t *testing.T) {
 	require.Contains(t, body["questions"], "pair_1")
 }
 
+func TestNewDecider_IsThePickDeciderTheRunUsesForOtherPackages(t *testing.T) {
+	server := genkitxtest.NewDecisionsServer(t, map[string]any{"pair_0": noulAnswer(0.5)})
+	resolved := llmmodel.ResolvedModel{
+		ProviderID: uuid.New(), ProviderKind: llmmodel.KindOpenRouter, BaseURL: server.URL + "/api/v1", APIKey: "sk-decision",
+		KeyVersion: "v1", ModelRef: "typesafe/jev-1.14", Capabilities: []llmmodel.Capability{llmmodel.CapabilityDecision},
+	}
+
+	decider, err := NewDecider(context.Background(), genkitx.NewModelRegistry(genkitx.Config{CacheSize: 2}), resolved)
+
+	require.NoError(t, err)
+	require.IsType(t, systemoneDecider{}, decider)
+}
+
 func TestPickDecider_ChatDeciderForAnyOtherModel(t *testing.T) {
 	server := genkitxtest.NewOpenAIServer(t, genkitxtest.Turn{Text: `{"verdicts":[{"index":1,"supported":false}]}`})
 	resolved := llmmodel.ResolvedModel{

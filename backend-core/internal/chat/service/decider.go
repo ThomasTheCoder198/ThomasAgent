@@ -156,6 +156,12 @@ func (d chatDecider) CheckCitations(ctx context.Context, pairs []CitationPair) (
 	return probabilities, usage, nil
 }
 
+// NewDecider is pickDecider for callers outside the run (the eval sweep): the same choice, so an offline measurement
+// uses the decider production would. The fallback is returned too; the caller checks Calibrated.
+func NewDecider(ctx context.Context, registry ModelRegistry, m llmmodel.ResolvedModel) (Decider, error) {
+	return pickDecider(ctx, registry, m)
+}
+
 // pickDecider is R16: System One for an assigned OpenRouter decision model. A chat.fast fallback remains
 // uncalibrated even if its model advertises both chat and decision capabilities.
 func pickDecider(ctx context.Context, registry ModelRegistry, m llmmodel.ResolvedModel) (Decider, error) {

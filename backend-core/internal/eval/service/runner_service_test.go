@@ -17,6 +17,19 @@ import (
 
 const roleEvalJudge = "eval_judge"
 
+func TestRun_ExportsCitedPairsFromScoredA2A6Only(t *testing.T) {
+	ledger := newFakeLedger()
+	driver := &fakeDriver{ledger: ledger}
+	runner := newRunner(t, driver, newLedgeredJudge(ledger, 0), ledger)
+	var pairs []model.Pair
+	items := []model.Item{a2Item("g-a2"), {ID: "g-a1", Category: model.CategoryNoRetrieval, Question: "g-a1"},
+		{ID: "g-a6", Category: model.CategoryAggregation, Question: "g-a6"}}
+	_, err := runner.Run(ctx, model.RunInput{Items: items, Repeats: 1, CitationPairsOut: &pairs})
+	require.NoError(t, err)
+	require.Len(t, pairs, 2)
+	require.Equal(t, policyBlock, pairs[0].Evidence)
+}
+
 func TestRun_CostPerRunIsTheScoredRunsLedgerSumAndExcludesWarmupAndJudge(t *testing.T) {
 	l := newFakeLedger()
 	r := newRunner(t, &fakeDriver{ledger: l, costByRun: map[string]float64{"main": 0.02, "warm": 0.5}}, newLedgeredJudge(l, 0.3), l)

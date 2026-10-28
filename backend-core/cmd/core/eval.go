@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
+	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
 	apperrors "github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	evalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
 	evalservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/service"
@@ -18,7 +20,8 @@ const (
 	evalSetupCommand    = "setup"
 	evalEstimateCommand = "estimate"
 	evalRunCommand      = "run"
-	evalUsageMessage    = "usage: core eval <setup|estimate|run> [flags]"
+	evalJevSweepCommand = "jev-sweep"
+	evalUsageMessage    = "usage: core eval <setup|estimate|run|jev-sweep> [flags]"
 )
 
 // runEval dispatches the `core eval` subcommands. Flags are parsed first, and every subcommand but setup checks the
@@ -47,6 +50,12 @@ func (rt *coreRuntime) runEval(ctx context.Context, args []string) error {
 			return err
 		}
 		return rt.withJudge(func() error { return rt.evalRun(ctx, opts) })
+	case evalJevSweepCommand:
+		opts, err := parseEvalJevSweepFlags(rest)
+		if err != nil {
+			return err
+		}
+		return rt.withJudge(func() error { return rt.evalJevSweep(ctx, opts) })
 	default:
 		return fmt.Errorf("%w; %s", apperrors.ErrEvalUsage, evalUsageMessage)
 	}
@@ -166,14 +175,92 @@ func (rt *coreRuntime) evalRun(ctx context.Context, opts evalRunOptions) error {
 	if err != nil {
 		return err
 	}
+	var pairs []evalmodel.Pair
+	var pairsOut *[]evalmodel.Pair
+	if opts.pairsOut != "" {
+		pairsOut = &pairs
+	}
 	report, err := deps.runner(driver).Run(evalCtx, evalmodel.RunInput{
 		Items: inputs.items, Repeats: opts.repeats, Label: opts.label, SetSha256: inputs.setSha, AgentID: agentID, OrgID: orgID,
 		Toggles: opts.toggles, BaselineRunUSD: opts.baselineRunUSD, Measures: inputs.measures,
+		CitationPairsOut: pairsOut,
 	})
 	if err != nil {
 		return err
 	}
+	if err := writeEvalPairs(opts.pairsOut, pairs, report.Incomplete); err != nil {
+		return err
+	}
 	return writeReport(opts.out, report)
+}
+
+func writeEvalPairs(path string, pairs []evalmodel.Pair, incomplete bool) error {
+	if path == "" || incomplete {
+		return nil
+	}
+	if len(pairs) == 0 {
+		return fmt.Errorf("%w: no cited A2/A6 pairs to write", apperrors.ErrEvalUsage)
+	}
+	return evalutil.WritePairsAtomic(path, pairs)
+}
+
+// evalJevSweep is spike 4b: Jev's router at every threshold, and its citation check against the judge when --pairs
+// names a file. Everything it reads from disk is checked before a dependency is opened or a call is made.
+func (rt *coreRuntime) evalJevSweep(ctx context.Context, opts evalJevSweepOptions) error {
+	inputs, err := loadRunInputs(evalRunOptions{set: opts.set, frozen: opts.frozen, out: opts.out})
+	if err != nil {
+		return err
+	}
+	var pairs []evalmodel.Pair
+	if opts.pairs != "" {
+		if pairs, err = evalutil.ReadPairs(opts.pairs); err != nil {
+			return err
+		}
+	}
+	deps, err := rt.openEvalDeps(ctx)
+	if err != nil {
+		return err
+	}
+	defer deps.close()
+	evalCtx, _, err := deps.evalOrgContext(ctx)
+	if err != nil {
+		return err
+	}
+	agent, err := deps.agent(evalCtx, opts.agent)
+	if err != nil {
+		return err
+	}
+	result, err := sweepOnce(evalCtx, deps, agent, inputs.items, opts.thresholds, pairs)
+	if err != nil {
+		return err
+	}
+	return evalutil.WriteJSONAtomic(opts.out, evalmodel.SweepReport{
+		Schema: evalmodel.SweepSchema, Kind: evalmodel.SweepKind, GeneratedAt: time.Now().UTC().Format(time.RFC3339),
+		SetSha256: inputs.setSha, Result: result,
+	})
+}
+
+// sweepOnce runs the router half and, when there are pairs, the citation half. The judge model is checked first
+// (R7) because only the citation half needs it.
+func sweepOnce(ctx context.Context, deps *evalDeps, agent agentmodel.Agent, items []evalmodel.Item, thresholds []float64, pairs []evalmodel.Pair) (evalmodel.SweepResult, error) {
+	judge := deps.judge()
+	if len(pairs) > 0 {
+		if _, err := judge.Check(ctx); err != nil {
+			return evalmodel.SweepResult{}, err
+		}
+	}
+	sweeper, err := deps.sweeper(ctx, agent, judge)
+	if err != nil {
+		return evalmodel.SweepResult{}, err
+	}
+	result, err := sweeper.Sweep(ctx, items, thresholds)
+	if err != nil || len(pairs) == 0 {
+		return result, err
+	}
+	if result.Citation, err = sweeper.CitationAgreement(ctx, pairs); err != nil {
+		return evalmodel.SweepResult{}, err
+	}
+	return result, nil
 }
 
 func writeReport(path string, report evalmodel.Report) error {

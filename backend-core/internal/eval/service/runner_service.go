@@ -165,5 +165,21 @@ func (s *RunnerServiceImpl) Run(ctx context.Context, in model.RunInput) (model.R
 	if err != nil {
 		return model.Report{}, err
 	}
-	return s.buildReport(ctx, evalRunID, in, scored)
+	report, err := s.buildReport(ctx, evalRunID, in, scored)
+	if err != nil {
+		return model.Report{}, err
+	}
+	collectRunPairs(in.CitationPairsOut, scored)
+	return report, nil
+}
+
+func collectRunPairs(out *[]model.Pair, scored scoredSet) {
+	if out == nil || scored.incomplete {
+		return
+	}
+	for _, result := range scoredResults(scored.results) {
+		if result.item.Category == model.CategoryDocumentQA || result.item.Category == model.CategoryAggregation {
+			*out = append(*out, citationPairs(result.turn)...)
+		}
+	}
 }

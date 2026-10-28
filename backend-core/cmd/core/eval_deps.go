@@ -11,13 +11,16 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
 	agentservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/service"
 	budgetservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/service"
+	chatservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
 	apperrors "github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	evalclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/client"
 	evalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
 	evalrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/repository"
 	evalservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/service"
+	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	llmservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/service"
 	orgservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/apptoken"
@@ -93,17 +96,47 @@ func (d *evalDeps) evalOrgContext(ctx context.Context) (context.Context, string,
 	return nil, "", apperrors.ErrEvalNotSetUp
 }
 
-func (d *evalDeps) agentID(evalCtx context.Context, name string) (string, error) {
+func (d *evalDeps) agent(evalCtx context.Context, name string) (agentmodel.Agent, error) {
 	agents, err := d.agents.List(evalCtx)
 	if err != nil {
-		return "", err
+		return agentmodel.Agent{}, err
 	}
 	for _, agent := range agents {
 		if agent.Name == name {
-			return agent.ID.String(), nil
+			return agent, nil
 		}
 	}
-	return "", apperrors.ErrEvalNotSetUp
+	return agentmodel.Agent{}, apperrors.ErrEvalNotSetUp
+}
+
+func (d *evalDeps) agentID(evalCtx context.Context, name string) (string, error) {
+	agent, err := d.agent(evalCtx, name)
+	if err != nil {
+		return "", err
+	}
+	return agent.ID.String(), nil
+}
+
+func (d *evalDeps) judge() evalservice.JudgeService {
+	return evalservice.NewJudgeService(d.resolve, d.ledger, d.rt.cfg.Eval, evalservice.WithGenerator(evalclient.NewGenkitGenerator(d.clients.ModelRegistry)))
+}
+
+// sweeper assembles the Jev sweep on the decider the chat run would pick for role decision. The service itself
+// refuses the chat.fast fallback, so a misassigned role stops the sweep at its first call.
+func (d *evalDeps) sweeper(evalCtx context.Context, agent agentmodel.Agent, judge evalservice.Judge) (evalservice.JevSweepService, error) {
+	resolved, err := d.resolve.Resolve(evalCtx, llmmodel.RoleDecision)
+	if err != nil {
+		return nil, err
+	}
+	decider, err := chatservice.NewDecider(evalCtx, d.clients.ModelRegistry, resolved)
+	if err != nil {
+		return nil, err
+	}
+	return evalservice.NewJevSweepService(evalservice.SweepDeps{
+		Decider: decider, Judge: judge, Gate: evalservice.NewBudgetGate(d.budget), Ledger: d.ledger, Decision: resolved,
+		Route:     chatservice.RouteInput{AgentInstructions: agent.Instructions, KBName: agent.KBName},
+		BatchSize: d.rt.cfg.Chat.CitationMaxPairs,
+	}), nil
 }
 
 // loggedInDriver logs the eval user in once; the session cookie stays in the client's jar. The credentials come from
@@ -127,7 +160,7 @@ func (d *evalDeps) loggedInDriver(ctx context.Context) (evalservice.ChatDriver, 
 // runner assembles the runner. driver may be nil for estimate, which never asks a question.
 func (d *evalDeps) runner(driver evalservice.ChatDriver) evalservice.RunnerService {
 	cfg := d.rt.cfg.Eval
-	judge := evalservice.NewJudgeService(d.resolve, d.ledger, cfg, evalservice.WithGenerator(evalclient.NewGenkitGenerator(d.clients.ModelRegistry)))
+	judge := d.judge()
 	return evalservice.NewRunnerService(evalservice.RunnerDeps{
 		Driver: driver, Judge: judge, JudgeCheck: judge,
 		Pricer: usageservice.NewModelPriceLookup(d.pool, d.repos.LLMModelRepo),

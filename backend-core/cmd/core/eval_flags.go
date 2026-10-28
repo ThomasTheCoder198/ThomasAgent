@@ -27,9 +27,17 @@ const (
 type evalRunOptions struct {
 	set, frozen, label, agent, out string
 	measuresFrom                   string
+	pairsOut                       string
 	repeats                        int
 	baselineRunUSD                 float64
 	toggles                        map[string]string
+}
+
+// evalJevSweepOptions are the flags of `core eval jev-sweep` (spike 4b). pairs is optional: without it only the
+// router half runs.
+type evalJevSweepOptions struct {
+	set, frozen, agent, pairs, out string
+	thresholds                     []float64
 }
 
 type evalSetupOptions struct {
@@ -53,6 +61,7 @@ func parseEvalRunFlags(args []string) (evalRunOptions, error) {
 	fs.StringVar(&opts.agent, "agent", "", "name of the Agent to ask, e.g. m6-eval-agent-baseline")
 	fs.StringVar(&opts.out, "out", "", "report path, e.g. docs/golden/reports/<label>-e2e.json")
 	fs.StringVar(&opts.measuresFrom, "measures-from", "", "paired retrieval report whose measures block is copied")
+	fs.StringVar(&opts.pairsOut, "pairs-out", "", "write A2/A6 cited claim/evidence pairs as JSONL under docs/golden for jev-sweep")
 	fs.IntVar(&opts.repeats, "repeats", defaultRepeats, "judge repeats per metric")
 	fs.Float64Var(&opts.baselineRunUSD, "baseline-run-usd", 0, "cost of one chat run in the baseline (0: estimate the judge part only)")
 	fs.StringVar(&toggles, "toggles", "", "K=V,K2=V2 recorded verbatim in the report")
@@ -79,6 +88,42 @@ func (o evalRunOptions) validate() error {
 	case o.baselineRunUSD < 0:
 		return fmt.Errorf("%w: --baseline-run-usd must not be negative", apperrors.ErrEvalUsage)
 	}
+	return validatePairsOut(o.pairsOut, o.out)
+}
+
+func validatePairsOut(pairsOut, reportOut string) error {
+	if pairsOut == "" {
+		return nil
+	}
+	root, err := filepath.Abs(goldenDir)
+	if err != nil {
+		return err
+	}
+	path, err := filepath.Abs(pairsOut)
+	if err != nil {
+		return err
+	}
+	reportPath, err := filepath.Abs(reportOut)
+	if err != nil {
+		return err
+	}
+	if path == reportPath {
+		return fmt.Errorf("%w: --pairs-out must differ from --out", apperrors.ErrEvalUsage)
+	}
+	rel, err := filepath.Rel(root, path)
+	if err != nil || !filepath.IsLocal(rel) {
+		return fmt.Errorf("%w: --pairs-out must be under %s", apperrors.ErrEvalUsage, goldenDir)
+	}
+	return validatePairsFilePath(path)
+}
+
+func validatePairsFilePath(path string) error {
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		return fmt.Errorf("%w: --pairs-out must be a file", apperrors.ErrEvalUsage)
+	}
+	if _, err := os.Stat(filepath.Dir(path)); err != nil {
+		return fmt.Errorf("%w: --pairs-out directory must exist: %w", apperrors.ErrEvalUsage, err)
+	}
 	return nil
 }
 
@@ -93,6 +138,29 @@ func parseEvalEstimateFlags(args []string) (evalRunOptions, error) {
 	}
 	if opts.repeats < 1 || opts.baselineRunUSD < 0 {
 		return evalRunOptions{}, fmt.Errorf("%w: --repeats must be at least 1 and --baseline-run-usd not negative", apperrors.ErrEvalUsage)
+	}
+	return opts, nil
+}
+
+func parseEvalJevSweepFlags(args []string) (evalJevSweepOptions, error) {
+	fs := newFlagSet("jev-sweep")
+	var opts evalJevSweepOptions
+	var thresholds string
+	fs.StringVar(&opts.set, "set", defaultSetFile, "golden set (JSONL)")
+	fs.StringVar(&opts.frozen, "frozen", defaultFrozen, "freeze record whose setSha256 the report carries")
+	fs.StringVar(&opts.agent, "agent", "", "name of the Agent whose instructions and KB name the router is given")
+	fs.StringVar(&thresholds, "thresholds", "", "router thresholds, e.g. 0.5,0.55,...,0.95")
+	fs.StringVar(&opts.pairs, "pairs", "", "JSONL of {claim, evidence} pairs for the citation half (omit to skip it)")
+	fs.StringVar(&opts.out, "out", "", "report path, e.g. docs/golden/reports/s4b.json")
+	if err := fs.Parse(args); err != nil {
+		return evalJevSweepOptions{}, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
+	}
+	if opts.agent == "" || opts.out == "" {
+		return evalJevSweepOptions{}, fmt.Errorf("%w: --agent and --out are required", apperrors.ErrEvalUsage)
+	}
+	var err error
+	if opts.thresholds, err = evalutil.ParseThresholds(thresholds); err != nil {
+		return evalJevSweepOptions{}, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
 	}
 	return opts, nil
 }

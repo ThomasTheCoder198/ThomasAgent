@@ -133,4 +133,6 @@ type RunInput struct {
 	Toggles        map[string]string
 	BaselineRunUSD float64
 	Measures       json.RawMessage
+	// CitationPairsOut collects cited pairs from scored A2/A6 turns for an opt-in, local sweep input.
+	CitationPairsOut *[]Pair
 }

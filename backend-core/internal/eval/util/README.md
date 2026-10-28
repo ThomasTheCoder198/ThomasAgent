@@ -6,7 +6,7 @@
 File helpers of `core eval`: atomic writes, the set, freeze, manifest and measures readers, `--toggles`, the setup state file.
 
 ## Entry points
-- `files.go` (`WriteFileAtomic`, `ReadSet`, `SnapshotStore`), `inputs.go` (`ParseToggles`, `ReadMeasures`, `ReadManifest`)
+- `files.go` (`WriteFileAtomic`, `ReadSet`, `SnapshotStore`), `inputs.go` (`ParseToggles`, `ReadMeasures`, `ReadManifest`), `sweep_inputs.go` (`ParseThresholds`: a required list of probabilities with no default; `ReadPairs` and `WritePairsAtomic`: the local JSONL `{claim, evidence}` pairs of the citation sweep)
 
 ## Dependencies
 - Uses: `eval/model`, standard library

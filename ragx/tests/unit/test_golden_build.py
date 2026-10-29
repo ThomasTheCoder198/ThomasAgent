@@ -15,6 +15,7 @@ from thomas_ragx.eval.golden import GoldenItem, load_golden
 from thomas_ragx.eval.golden_build import (
     FIGURE_SAMPLE_MIN,
     DocText,
+    GoldenInputError,
     LiteLlmCompleter,
     LlmGenerator,
     LlmVerifier,
@@ -24,6 +25,9 @@ from thomas_ragx.eval.golden_build import (
     estimate_generation_usd,
     figure_pages,
     load_doc_texts,
+    load_figure_pages,
+    next_id_number,
+    parse_scope,
     plan_figure_pages,
     price_of,
     quota_for_doc,
@@ -378,14 +382,16 @@ async def test_generator_caps_items_at_the_priced_quota() -> None:
     assert len(items) == 2
 
 
-def _record(*, cost_in: str | None, cost_out: str | None) -> ModelRecord:
+def _record(
+    *, cost_in: str | None, cost_out: str | None, capabilities: frozenset[Capability] | None = None
+) -> ModelRecord:
     from decimal import Decimal
 
     return ModelRecord(
         uuid4(),
         uuid4(),
         "m",
-        frozenset({Capability.CHAT}),
+        capabilities or frozenset({Capability.CHAT}),
         False,
         None,
         None,
@@ -395,9 +401,13 @@ def _record(*, cost_in: str | None, cost_out: str | None) -> ModelRecord:
     )
 
 
-def _handle(cost_in: str | None = "0.000001", cost_out: str | None = "0.000004") -> ModelHandle:
+def _handle(
+    cost_in: str | None = "0.000001",
+    cost_out: str | None = "0.000004",
+    capabilities: frozenset[Capability] | None = None,
+) -> ModelHandle:
     access = ProviderAccess(ProviderKind.OPENAI, "", SecretStr("sk"))
-    return ModelHandle(_record(cost_in=cost_in, cost_out=cost_out), access)
+    return ModelHandle(_record(cost_in=cost_in, cost_out=cost_out, capabilities=capabilities), access)
 
 
 def test_price_of_converts_per_token_registry_prices_to_per_million() -> None:
@@ -569,20 +579,24 @@ def _invoke_generate(
     handle: ModelHandle,
     replies: list[str] | None = None,
     ids: tuple[str, str] | None = None,
+    extra: list[str] | None = None,
+    lang: str = "vi",
+    pdf: bool = False,
 ) -> tuple[Any, list[Any]]:
     sources = tmp_path / "sources"
     sources.mkdir()
-    data = "Nghỉ phép 12 ngày".encode()
+    data = _figure_pdf(tmp_path).read_bytes() if pdf else "Nghỉ phép 12 ngày".encode()
     digest = hashlib.sha256(data).hexdigest()
-    (sources / f"{digest}.txt").write_bytes(data)
+    suffix = "pdf" if pdf else "txt"
+    (sources / f"{digest}.{suffix}").write_bytes(data)
     manifest = tmp_path / "manifest.json"
     raw = {
-        "file": "n.txt",
+        "file": f"n.{suffix}",
         "sha256": digest,
-        "sourceUrl": "https://x.test/n.txt",
+        "sourceUrl": f"https://x.test/n.{suffix}",
         "license": "public",
-        "format": "text",
-        "lang": "vi",
+        "format": "pdf" if pdf else "text",
+        "lang": lang,
         "pages": None,
         "fetchedAt": "2026-10-28",
     }
@@ -610,6 +624,7 @@ def _invoke_generate(
             "--out-dir", str(tmp_path / "out"),
             "--generator-model", first,
             "--verifier-model", second,
+            *(extra or []),
         ],
     )  # fmt: skip
     return result, calls
@@ -676,3 +691,297 @@ def test_generate_writes_candidate_and_dropped_files_and_logs_the_estimate(
     logged = {line["msg"]: line for line in _lines(result.output)}
     assert logged["golden generation estimate"]["estimate_usd"] > 0
     assert "duration_ms" in logged["golden generate finished"]
+
+
+# --- R-8f / R-8g: planned figure pages, per-document language, scope -------------------------------
+
+
+def _docs_with_pdf(tmp_path: Path) -> list[DocText]:
+    pdf = _figure_pdf(tmp_path)
+    return [DocText("a.pdf", ("x", "y"), path=pdf), DocText("t.txt", ("x",))]
+
+
+def _pages_file(tmp_path: Path, content: Any) -> Path:
+    path = tmp_path / "figure-pages.json"
+    path.write_text(json.dumps(content), encoding="utf-8")
+    return path
+
+
+def test_load_figure_pages_returns_the_operators_pages_per_manifest_file(tmp_path: Path) -> None:
+    plan = load_figure_pages(_pages_file(tmp_path, {"a.pdf": [2, 1, 2]}), _docs_with_pdf(tmp_path))
+    assert plan == {"a.pdf": (2, 1)}
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        ({"a.pdf": [0]}, "page 0"),
+        ({"a.pdf": [3]}, "page 3"),
+        ({"a.pdf": []}, "no pages"),
+        ({"a.pdf": ["2"]}, "integer"),
+        ({"missing.pdf": [1]}, "missing.pdf"),
+        ({"t.txt": [1]}, "PDF"),
+        ([1, 2], "object"),
+    ],
+)
+def test_load_figure_pages_fails_clearly_on_a_bad_plan(tmp_path: Path, content: Any, message: str) -> None:
+    with pytest.raises(GoldenInputError, match=message):
+        load_figure_pages(_pages_file(tmp_path, content), _docs_with_pdf(tmp_path))
+
+
+def test_load_figure_pages_rejects_a_file_that_is_not_json(tmp_path: Path) -> None:
+    path = tmp_path / "bad.json"
+    path.write_text("{", encoding="utf-8")
+    with pytest.raises(GoldenInputError, match="JSON"):
+        load_figure_pages(path, _docs_with_pdf(tmp_path))
+
+
+def test_load_figure_pages_checks_the_rendered_pdf_page_count(tmp_path: Path) -> None:
+    pdf = _figure_pdf(tmp_path)
+    doc = DocText("a.pdf", ("one", "two", "parser-only third"), path=pdf)
+    with pytest.raises(GoldenInputError, match=r"page 3.*outside 1\.\.2"):
+        load_figure_pages(_pages_file(tmp_path, {"a.pdf": [3]}), [doc])
+
+
+@pytest.mark.asyncio
+async def test_planned_figure_pages_are_used_exactly_not_the_first_two(tmp_path: Path) -> None:
+    pdf = tmp_path / "three.pdf"
+    document = pymupdf.open()
+    for _ in range(3):
+        document.new_page(width=PDF_PAGE_SIZE[0], height=PDF_PAGE_SIZE[1])
+    document.save(pdf)
+    document.close()
+    vision = _RecordingLLM("[]")
+    generator = LlmGenerator(_RecordingLLM(), figure_llm=vision, figure_pages={"three.pdf": (1, 2, 3)})
+    await generator.questions(DocText("three.pdf", ("a", "b", "c"), path=pdf), {"figure": 1})
+    assert vision.images == [3]
+    assert "trang 1, 2, 3" in vision.prompts[0]
+
+
+@pytest.mark.asyncio
+async def test_a_document_outside_the_plan_gets_no_figure_call(tmp_path: Path) -> None:
+    vision = _RecordingLLM("[]")
+    generator = LlmGenerator(_RecordingLLM(), figure_llm=vision, figure_pages={"other.pdf": (1,)})
+    doc = DocText("a.pdf", ("x", "y"), path=_figure_pdf(tmp_path))
+    assert await generator.questions(doc, {"figure": 1}) == []
+    assert vision.prompts == []
+
+
+@pytest.mark.asyncio
+async def test_questions_per_planned_page_reach_the_prompt_and_cap_the_items(tmp_path: Path) -> None:
+    pdf = _figure_pdf(tmp_path)
+    vision = _RecordingLLM(json.dumps([_figure_item(2) for _ in range(5)]))
+    generator = LlmGenerator(
+        _RecordingLLM(), figure_llm=vision, figure_pages={"a.pdf": (2,)}, figure_questions_per_page=3
+    )
+    items = await generator.questions(DocText("a.pdf", ("x", "y"), path=pdf), {"figure": 1})
+    assert len(items) == 3
+    assert "đúng 3 câu hỏi cho mỗi trang" in vision.prompts[0]
+
+
+@pytest.mark.asyncio
+async def test_planned_figures_reject_model_items_from_other_pages_or_kinds(tmp_path: Path) -> None:
+    pdf = _figure_pdf(tmp_path)
+    replies = [_figure_item(1), _figure_item(2), {**_figure_item(2), "subtype": "clause"}]
+    vision = _RecordingLLM(json.dumps(replies))
+    generator = LlmGenerator(
+        _RecordingLLM(), figure_llm=vision, figure_pages={"a.pdf": (2,)}, figure_questions_per_page=3
+    )
+    items = await generator.questions(DocText("a.pdf", ("x", "y"), path=pdf), {"figure": 1})
+    assert items == [_figure_item(2)]
+
+
+@pytest.mark.asyncio
+async def test_an_english_document_is_asked_for_english_and_vietnamese_stays_the_default() -> None:
+    english, vietnamese = _RecordingLLM(), _RecordingLLM()
+    await LlmGenerator(english).questions(DocText("e.pdf", ("Leave is 12 days.",), lang="en"), {"A2": 1})
+    await LlmGenerator(vietnamese).questions(DocText("v.pdf", ("Nghỉ phép.",), lang="vi"), {"A2": 1})
+    assert "bằng English" in english.prompts[0] and '"en"' in english.prompts[0]
+    assert "bằng tiếng Việt" in vietnamese.prompts[0] and '"vi"' in vietnamese.prompts[0]
+    unknown = _RecordingLLM()
+    await LlmGenerator(unknown).questions(_doc(), {"A2": 1})
+    assert "bằng tiếng Việt" in unknown.prompts[0]
+
+
+@pytest.mark.asyncio
+async def test_the_figure_prompt_follows_the_document_language(tmp_path: Path) -> None:
+    vision = _RecordingLLM("[]")
+    generator = LlmGenerator(_RecordingLLM(), figure_llm=vision, figure_pages={"a.pdf": (2,)})
+    doc = DocText("a.pdf", ("x", "y"), path=_figure_pdf(tmp_path), lang="en")
+    await generator.questions(doc, {"figure": 1})
+    assert "bằng English" in vision.prompts[0]
+
+
+def test_user_style_keeps_diacritics_and_shorthand_for_english_only() -> None:
+    assert restyle_user("Can I take Leave?", "en") == "can i take leave"
+    assert restyle_user("Résumé rules, không?", "en") == "résumé rules, không"
+    assert restyle_user("Nghỉ phép 12 ngày được không?", "vi") == "nghi phep 12 ngay dc ko"
+
+
+@pytest.mark.asyncio
+async def test_build_set_stamps_the_document_language_and_restyles_per_language() -> None:
+    english = DocText("e.pdf", ("Leave is 12 days.",), lang="en")
+    raw = _item(
+        lang="vi",
+        question="How Many Days of Leave?",
+        expected=[{"file": "e.pdf", "quote": "Leave is 12 days", "page": 1}],
+    )
+    built = await build_set(docs=[english] * 20, generator=_Gen([raw]), verifier=_Ver(), quota=_quota())
+    assert {item["lang"] for item in built.items} == {"en"}
+    styled = [item for item in built.items if item["style"] == "user"]
+    assert styled and all(item["question"] == "how many days of leave" for item in styled)
+
+
+@pytest.mark.asyncio
+async def test_build_set_numbers_new_items_after_the_existing_set() -> None:
+    built = await build_set(
+        docs=[_doc()], generator=_Gen([_item()]), verifier=_Ver(), quota=_quota(), start_number=41
+    )
+    assert [item["id"] for item in built.items] == ["g-42"]
+
+
+def test_next_id_number_is_the_highest_generated_id_of_the_existing_set(tmp_path: Path) -> None:
+    path = tmp_path / "set.jsonl"
+    lines = [{"id": "g-7"}, {"id": "g-198"}, {"id": "hand-made"}, {"id": "g-12"}]
+    path.write_text("".join(json.dumps(line) + "\n" for line in lines), encoding="utf-8")
+    assert next_id_number(path) == 198
+
+
+def test_load_doc_texts_carries_the_manifest_language(tmp_path: Path) -> None:
+    data = b"Leave is 12 days."
+    digest = hashlib.sha256(data).hexdigest()
+    (tmp_path / f"{digest}.txt").write_bytes(data)
+    manifest = ManifestDocument("n.txt", digest, "https://x.test/n.txt", "public", "text", "en", None, None)
+    loaded, _ = load_doc_texts([manifest], tmp_path)
+    assert loaded[0].lang == "en"
+
+
+def test_parse_scope_reads_kinds_and_languages() -> None:
+    everything = parse_scope([])
+    assert everything.text and everything.figure and everything.admits(DocText("a", (), lang="en"))
+    figure_only = parse_scope(["figure"])
+    assert figure_only.figure and not figure_only.text
+    english = parse_scope(["lang:en"])
+    assert english.text and english.figure
+    assert english.admits(DocText("a", (), lang="en")) and not english.admits(DocText("b", (), lang="vi"))
+    both = parse_scope(["figure", "lang:en", "lang:vi"])
+    assert both.admits(DocText("b", (), lang="vi")) and not both.text
+
+
+@pytest.mark.parametrize("value", ["lang:fr", "lang:", "charts", ""])
+def test_parse_scope_refuses_an_unknown_value(value: str) -> None:
+    with pytest.raises(GoldenInputError, match="--only"):
+        parse_scope([value])
+
+
+def test_estimate_without_text_documents_prices_only_the_figure_calls() -> None:
+    usd = estimate_generation_usd(
+        [],
+        in_tokens_per_doc=1_000,
+        out_tokens_per_doc=100,
+        generator_price=Price(1.0, 1.0),
+        verifier_price=Price(1.0, 1.0),
+        figure_docs=1,
+        figure_price=Price(1.0, 1.0),
+        figure_items=2,
+    )
+    assert usd == pytest.approx(3 * 1_100 / 1_000_000)
+
+
+def _existing_set(tmp_path: Path, last: int = 9) -> Path:
+    path = tmp_path / "existing.jsonl"
+    path.write_text(json.dumps({"id": f"g-{last}"}) + "\n", encoding="utf-8")
+    return path
+
+
+def test_the_cli_only_lang_en_generates_english_items_for_english_documents_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    raw = _item(lang="vi", expected=[{"file": "n.txt", "quote": "nghỉ phép 12 ngày", "page": 1}])
+    replies = [json.dumps([raw]), '{"ok": true, "reason": "ok"}']
+    result, calls = _invoke_generate(
+        tmp_path,
+        monkeypatch,
+        handle=_handle(),
+        replies=replies,
+        lang="en",
+        extra=["--only", "lang:en", "--after-set", str(_existing_set(tmp_path))],
+    )
+    assert result.exit_code == 0, result.output
+    assert "bằng English" in calls[0]["messages"][0]["content"]
+    candidate = (tmp_path / "out" / "set.candidate.jsonl").read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line)["id"] for line in candidate] == ["g-10"]
+    assert json.loads(candidate[0])["lang"] == "en"
+
+
+def test_the_cli_only_lang_en_with_no_english_document_stops_before_any_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    extra = ["--only", "lang:en", "--after-set", str(_existing_set(tmp_path))]
+    result, calls = _invoke_generate(tmp_path, monkeypatch, handle=_handle(), extra=extra)
+    assert result.exit_code == 1 and "no document" in result.output and calls == []
+
+
+def test_the_cli_refuses_only_without_the_existing_set_so_ids_cannot_collide(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result, calls = _invoke_generate(tmp_path, monkeypatch, handle=_handle(), extra=["--only", "lang:vi"])
+    assert result.exit_code == 1 and "--after-set" in result.output and calls == []
+
+
+def test_the_cli_refuses_an_unknown_only_value(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    extra = ["--only", "bogus", "--after-set", str(_existing_set(tmp_path))]
+    result, calls = _invoke_generate(tmp_path, monkeypatch, handle=_handle(), extra=extra)
+    assert result.exit_code == 1 and "--only" in result.output and calls == []
+
+
+def test_the_cli_figure_pages_without_a_figure_model_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan = _pages_file(tmp_path, {"n.pdf": [2]})
+    result, calls = _invoke_generate(
+        tmp_path, monkeypatch, handle=_handle(), pdf=True, extra=["--figure-pages", str(plan)]
+    )
+    assert result.exit_code == 1 and "--figure-generator-model" in result.output and calls == []
+
+
+def test_the_cli_a_planned_page_outside_the_document_stops_before_any_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan = _pages_file(tmp_path, {"n.pdf": [9]})
+    result, calls = _invoke_generate(
+        tmp_path,
+        monkeypatch,
+        handle=_handle(capabilities=frozenset({Capability.CHAT, Capability.VISION})),
+        pdf=True,
+        extra=["--figure-generator-model", str(uuid4()), "--figure-pages", str(plan)],
+    )
+    assert result.exit_code == 1 and "page 9" in result.output and calls == []
+
+
+def test_the_cli_only_figure_with_planned_pages_writes_new_figure_items_after_the_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan = _pages_file(tmp_path, {"n.pdf": [2]})
+    figure_item = {**_figure_item(2), "expected": [{"file": "n.pdf", "quote": "", "page": 2}]}
+    replies = [json.dumps([figure_item]), '{"ok": true, "reason": "visible"}']
+    result, calls = _invoke_generate(
+        tmp_path,
+        monkeypatch,
+        handle=_handle(capabilities=frozenset({Capability.CHAT, Capability.VISION})),
+        replies=replies,
+        pdf=True,
+        extra=[
+            "--figure-generator-model", str(uuid4()),
+            "--only", "figure",
+            "--figure-pages", str(plan),
+            "--after-set", str(_existing_set(tmp_path, last=30)),
+            "--figure-questions-per-page", "2",
+        ],
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert len(calls) == 2  # one vision generation, one verification; no text generator call
+    assert "đúng 2 câu hỏi" in calls[0]["messages"][0]["content"]
+    candidate = (tmp_path / "out" / "set.candidate.jsonl").read_text(encoding="utf-8").splitlines()
+    assert [json.loads(line)["id"] for line in candidate] == ["g-31"]
+    assert json.loads(candidate[0])["subtype"] == "figure"

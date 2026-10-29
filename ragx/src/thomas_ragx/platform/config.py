@@ -87,6 +87,7 @@ class Config(BaseSettings):
     eval_generation_output_tokens_per_doc: int = Field(gt=0)
     eval_items_per_doc: int = Field(gt=0)
     eval_figure_items_target: int = Field(gt=0)
+    eval_figure_questions_per_page: int = Field(gt=0)
     eval_figure_min_area_ratio: float = Field(gt=0, le=1)
     eval_figure_render_zoom: float = Field(gt=0)
     eval_min_slice_items: int = Field(gt=0)

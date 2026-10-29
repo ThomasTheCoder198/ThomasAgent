@@ -4,6 +4,7 @@ import json
 import os
 import signal
 from collections.abc import Iterator, Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from time import perf_counter
@@ -28,12 +29,18 @@ from thomas_ragx.eval.golden_build import (
     FIGURE_PAGES_PER_DOC,
     FIGURE_QUOTA_KEY,
     VERDICT_MAX_TOKENS,
+    DocText,
+    GoldenInputError,
     LiteLlmCompleter,
     LlmGenerator,
     LlmVerifier,
+    Scope,
     build_set,
     estimate_generation_usd,
     load_doc_texts,
+    load_figure_pages,
+    next_id_number,
+    parse_scope,
     plan_figure_pages,
     price_of,
     quota_for_doc,
@@ -425,7 +432,7 @@ def _golden_boundary(command: str) -> Iterator[None]:
             yield
         except typer.Exit:
             raise
-        except (GoldenRefused, GoldenError) as exc:
+        except (GoldenRefused, GoldenError, GoldenInputError) as exc:
             log.error("eval failed", problem=str(exc), duration_ms=elapsed_ms(started))  # noqa: TRY400
             raise typer.Exit(code=1) from None
         except Exception as exc:
@@ -462,34 +469,69 @@ def _golden_models(generator: str, verifier: str, figure: str | None) -> tuple[U
     return generator_id, verifier_id, figure_id
 
 
+@dataclass(frozen=True)
+class GenerateOptions:
+    """The optional narrowing of `golden generate`; the defaults are the original whole-corpus run."""
+
+    scope: Scope = field(default_factory=Scope)
+    figure_pages: Path | None = None
+    figure_questions_per_page: int | None = None
+    after_set: Path | None = None
+
+
+def _figure_plan(
+    config: Config, options: GenerateOptions, all_docs: Sequence[DocText], docs: Sequence[DocText]
+) -> dict[str, tuple[int, ...]]:
+    """Operator pages when given (documents outside the file get none), else the flagged-pages heuristic."""
+    if not options.scope.figure:
+        return {}
+    if options.figure_pages is not None:
+        planned = load_figure_pages(options.figure_pages, all_docs)
+        admitted = {doc.file for doc in docs}
+        return {file: pages for file, pages in planned.items() if file in admitted}
+    return plan_figure_pages(
+        docs,
+        min_area_ratio=config.eval_figure_min_area_ratio,
+        per_doc=FIGURE_PAGES_PER_DOC,
+        target=config.eval_figure_items_target,
+    )
+
+
 async def _golden_generate(
-    config: Config, manifest: Path, sources: Path, out_dir: Path, models: tuple[UUID, UUID, UUID | None]
+    config: Config,
+    manifest: Path,
+    sources: Path,
+    out_dir: Path,
+    models: tuple[UUID, UUID, UUID | None],
+    options: GenerateOptions | None = None,
 ) -> None:
+    options = options or GenerateOptions()
     generator_id, verifier_id, figure_id = models
-    docs, skipped = load_doc_texts(load_manifest(manifest), sources)
+    scope = options.scope
+    if figure_id is None and (options.figure_pages is not None or (scope.figure and not scope.text)):
+        raise GoldenRefused("figure generation needs --figure-generator-model")
+    per_page = options.figure_questions_per_page or config.eval_figure_questions_per_page
+    start = next_id_number(options.after_set) if options.after_set is not None else 0
+    all_docs, skipped = load_doc_texts(load_manifest(manifest), sources)
     if skipped:
         log.warning("golden documents skipped", skipped=skipped)
+    docs = [doc for doc in all_docs if scope.admits(doc)]
     if not docs:
-        raise GoldenRefused("no document could be parsed locally")
+        raise GoldenRefused("no document could be parsed locally for this selection")
     wanted = tuple(dict.fromkeys(model for model in models if model is not None))
     handles = await golden_model_handles(config, wanted)
     generator, verifier = handles[generator_id], handles[verifier_id]
     figure = handles[figure_id] if figure_id is not None else None
     if figure is not None and not requires_vision(figure):
         raise GoldenRefused("--figure-generator-model needs the vision capability")
-    plan = (
-        plan_figure_pages(
-            docs,
-            min_area_ratio=config.eval_figure_min_area_ratio,
-            per_doc=FIGURE_PAGES_PER_DOC,
-            target=config.eval_figure_items_target,
-        )
-        if figure is not None
-        else {}
-    )
+    plan = _figure_plan(config, options, all_docs, docs) if figure is not None else {}
+    text_docs = docs if scope.text else []
+    built_docs = docs if scope.text else [doc for doc in docs if doc.file in plan]
+    if not built_docs:
+        raise GoldenRefused("nothing to generate: no planned figure page in the selected documents")
     try:
         estimate = estimate_generation_usd(
-            docs,
+            text_docs,
             in_tokens_per_doc=config.eval_generation_input_tokens_per_doc,
             out_tokens_per_doc=config.eval_generation_output_tokens_per_doc,
             generator_price=price_of(generator),
@@ -497,7 +539,7 @@ async def _golden_generate(
             figure_docs=len(plan),
             figure_price=price_of(figure) if figure is not None else None,
             verifier_calls_per_doc=config.eval_items_per_doc,
-            figure_items=sum(len(pages) for pages in plan.values()),
+            figure_items=sum(len(pages) for pages in plan.values()) * per_page,
         )
     except ValueError as exc:
         raise GoldenRefused(str(exc)) from None
@@ -505,7 +547,7 @@ async def _golden_generate(
         "golden generation estimate",
         estimate_usd=estimate,
         max_setup_usd=config.eval_max_setup_usd,
-        documents=len(docs),
+        documents=len(text_docs),
         figure_documents=len(plan),
     )
     if estimate > config.eval_max_setup_usd:
@@ -519,12 +561,15 @@ async def _golden_generate(
 
     max_chars = config.eval_generation_input_tokens_per_doc * CHARS_PER_TOKEN
     output_tokens = config.eval_generation_output_tokens_per_doc
+    text_quota = quota_for_doc(config.eval_items_per_doc) if scope.text else {}
     built = await build_set(
-        docs=docs,
+        docs=built_docs,
+        start_number=start,
         generator=LlmGenerator(
             completer(generator, output_tokens),
             figure_llm=completer(figure, output_tokens) if figure is not None else None,
             figure_pages=plan,
+            figure_questions_per_page=per_page,
             zoom=config.eval_figure_render_zoom,
             max_input_chars=max_chars,
         ),
@@ -533,7 +578,7 @@ async def _golden_generate(
             zoom=config.eval_figure_render_zoom,
             max_input_chars=max_chars,
         ),
-        quota={**quota_for_doc(config.eval_items_per_doc), FIGURE_QUOTA_KEY: FIGURE_PAGES_PER_DOC},
+        quota={**text_quota, FIGURE_QUOTA_KEY: 1} if plan else text_quota,
     )
     out_dir.mkdir(parents=True, exist_ok=True)
     lines = "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in built.items)
@@ -558,6 +603,32 @@ def golden_generate(
     figure_generator_model: Annotated[
         str | None, typer.Option("--figure-generator-model", help="Vision models.id for figure items")
     ] = None,
+    figure_pages_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--figure-pages",
+            exists=True,
+            dir_okay=False,
+            help='JSON {"<manifest file>": [pages]}: figure items only from these 1-based PDF pages',
+        ),
+    ] = None,
+    figure_questions_per_page: Annotated[
+        int | None,
+        typer.Option("--figure-questions-per-page", min=1, help="Overrides eval_figure_questions_per_page"),
+    ] = None,
+    only: Annotated[
+        list[str] | None,
+        typer.Option("--only", help="figure | text | lang:vi | lang:en (repeatable); needs --after-set"),
+    ] = None,
+    after_set: Annotated[
+        Path | None,
+        typer.Option(
+            "--after-set",
+            exists=True,
+            dir_okay=False,
+            help="Existing set.jsonl: new ids continue after its g-N",
+        ),
+    ] = None,
 ) -> None:
     """Generate and verify candidate items from the fetched documents; refuses above eval_max_setup_usd."""
     apply_litellm_policy(os.environ)
@@ -565,7 +636,12 @@ def golden_generate(
     configure_logging(config.log_level, config.service_name, config.environment)
     with _golden_boundary("generate"):
         models = _golden_models(generator_model, verifier_model, figure_generator_model)
-        asyncio.run(_golden_generate(config, manifest, sources, out_dir, models))
+        if only and after_set is None:
+            raise GoldenRefused("--only needs --after-set so new ids cannot collide with the existing set")
+        options = GenerateOptions(
+            parse_scope(only or []), figure_pages_file, figure_questions_per_page, after_set
+        )
+        asyncio.run(_golden_generate(config, manifest, sources, out_dir, models, options))
 
 
 @golden_app.command("filter")

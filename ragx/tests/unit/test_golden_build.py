@@ -23,6 +23,7 @@ from thomas_ragx.eval.golden_build import (
     Verdict,
     build_set,
     estimate_generation_usd,
+    figure_candidates,
     figure_pages,
     load_doc_texts,
     load_figure_pages,
@@ -985,3 +986,217 @@ def test_the_cli_only_figure_with_planned_pages_writes_new_figure_items_after_th
     candidate = (tmp_path / "out" / "set.candidate.jsonl").read_text(encoding="utf-8").splitlines()
     assert [json.loads(line)["id"] for line in candidate] == ["g-31"]
     assert json.loads(candidate[0])["subtype"] == "figure"
+
+
+# --- R-8i: a figure item must need the chart ---------------------------------------------------------
+
+
+def _figure_doc(page_text: str) -> DocText:
+    return DocText("a.pdf", ("trang một", page_text))
+
+
+def _figure_with(question: str, answer: str) -> dict[str, Any]:
+    return {**_figure_item(2), "question": question, "expectedAnswer": answer}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("page_text", "answer"),
+    [
+        ("Doanh thu đạt 1.234,5 tỷ đồng", "1,234.5 tỷ đồng"),
+        ("Revenue reached 1,234.5 billion", "1.234,5 tỷ"),
+        ("Tỷ lệ sở hữu 37,73%", "37,7300 %"),
+        ("Hoàn thành 125% kế hoạch", "khoảng 125 phần trăm"),
+        ("Tổng 2.500 người", "2500 người"),
+        ("Doanh thu đạt 1 234,5 tỷ đồng", "1.234,5 tỷ đồng"),
+        ("Doanh thu đạt 1\u00a0234,5 tỷ đồng", "1,234.5 tỷ đồng"),
+        ("Doanh thu đạt 1\u202f234,5 tỷ đồng", "1234,5 tỷ đồng"),
+        ("Doanh thu đạt 3 tỷ đồng", "3 tỷ đồng"),
+        ("Giá trị đạt 2024 tỷ đồng", "2024 tỷ đồng"),
+        ("Lỗ \u2212125 tỷ đồng", "-125 tỷ đồng"),
+    ],
+)
+async def test_a_figure_answer_number_found_in_the_page_text_layer_is_dropped(
+    page_text: str, answer: str
+) -> None:
+    verifier = _Ver()
+    built = await build_set(
+        docs=[_figure_doc(page_text)],
+        generator=_Gen([_figure_with("Cột cao nhất là bao nhiêu?", answer)]),
+        verifier=verifier,
+        quota={},
+    )
+    assert built.items == [] and built.dropped == {"g-1": "figure_text_layer"}
+    assert verifier.seen == []  # dropped before the LLM verifier
+
+
+@pytest.mark.asyncio
+async def test_a_figure_answer_whose_numbers_are_not_in_the_text_layer_goes_to_the_verifier() -> None:
+    verifier = _Ver()
+    built = await build_set(
+        docs=[_figure_doc("Biểu đồ doanh thu 2024. Trang 12. Đơn vị: tỷ đồng 1.234")],
+        generator=_Gen([_figure_with("Cột năm 2024 cao bao nhiêu?", "Khoảng 87,6 tỷ đồng")]),
+        verifier=verifier,
+        quota={},
+    )
+    assert [item["id"] for item in built.items] == ["g-1"] and built.dropped == {}
+    assert verifier.seen == ["g-1"]
+
+
+@pytest.mark.asyncio
+async def test_a_negative_chart_value_does_not_match_a_positive_text_value() -> None:
+    built = await build_set(
+        docs=[_figure_doc("Lãi 125 tỷ đồng")],
+        generator=_Gen([_figure_with("Cột lỗ là bao nhiêu?", "-125 tỷ đồng")]),
+        verifier=_Ver(),
+        quota={},
+    )
+    assert len(built.items) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_number_inside_a_longer_page_number_is_not_a_match() -> None:
+    built = await build_set(
+        docs=[_figure_doc("Mã số 187654 và 41,2")],
+        generator=_Gen([_figure_with("Cột A?", "87,6 tỷ")]),
+        verifier=_Ver(),
+        quota={},
+    )
+    assert len(built.items) == 1
+
+
+@pytest.mark.asyncio
+async def test_years_and_single_digits_in_the_answer_do_not_count_as_figures() -> None:
+    built = await build_set(
+        docs=[_figure_doc("Năm 2024, quý 3, tăng 2 lần")],
+        generator=_Gen([_figure_with("Cột cuối cao bao nhiêu?", "Năm 2024: 3 cột, đỉnh 87,6")]),
+        verifier=_Ver(),
+        quota={},
+    )
+    assert len(built.items) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Theo bảng, cột cao nhất là bao nhiêu?",
+        "THEO BẢNG số liệu",
+        "Theo bang so lieu",
+        "What does the table show?",
+        "In the Tables above, which bar is tallest?",
+    ],
+)
+async def test_a_figure_question_that_names_a_table_is_dropped(question: str) -> None:
+    verifier = _Ver()
+    built = await build_set(
+        docs=[_figure_doc("không có số")],
+        generator=_Gen([_figure_with(question, "87,6 tỷ")]),
+        verifier=verifier,
+        quota={},
+    )
+    assert built.dropped == {"g-1": "figure_table_reference"} and verifier.seen == []
+
+
+@pytest.mark.asyncio
+async def test_the_figure_filter_leaves_text_items_alone_and_counts_drops_per_reason() -> None:
+    docs = [DocText("a.pdf", ("Điều 5. Nghỉ phép 12 ngày.", "Doanh thu 125% kế hoạch"))]
+    items = [
+        _item(),
+        _figure_with("Theo bảng?", "87,6"),
+        _figure_with("Cột nào cao nhất?", "125%"),
+        _figure_with("Cột nào thấp nhất?", "41,2"),
+    ]
+    built = await build_set(docs=docs, generator=_Gen(items), verifier=_Ver(), quota={})
+    assert [item["id"] for item in built.items] == ["g-1", "g-4"]
+    assert built.drop_counts() == {"figure_table_reference": 1, "figure_text_layer": 1}
+
+
+def test_the_figure_prompt_asks_only_for_chart_only_values_and_allows_no_item() -> None:
+    prompt = golden_build.FIGURE_SYSTEM
+    assert "chỉ" in prompt and "không lặp lại trong bảng" in prompt
+    assert "trả về mảng rỗng" in prompt
+
+
+def _numbers_pdf(tmp_path: Path) -> Path:
+    path = tmp_path / "num.pdf"
+    document = pymupdf.open()
+    document.new_page(width=PDF_PAGE_SIZE[0], height=PDF_PAGE_SIZE[1]).insert_text((20, 40), "text only")
+    page = document.new_page(width=PDF_PAGE_SIZE[0], height=PDF_PAGE_SIZE[1])
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 100, 100), False)
+    pixmap.clear_with(120)
+    page.insert_image(pymupdf.Rect(10, 100, 190, 290), pixmap=pixmap)
+    page.insert_text((20, 40), "Doanh thu 1.234,5 tang 12% nam 2024")
+    document.save(path)
+    document.close()
+    return path
+
+
+def test_figure_candidates_list_chart_pages_with_their_text_layer_number_count(tmp_path: Path) -> None:
+    doc = DocText("n.pdf", ("text only", "Doanh thu 1.234,5 tang 12% nam 2024"), path=_numbers_pdf(tmp_path))
+    candidates = figure_candidates(doc, min_area_ratio=0.02)
+    assert [(c.page, c.numeric_tokens) for c in candidates] == [(2, 3)]
+    assert 0.02 <= candidates[0].chart_area_ratio <= 0.85
+    assert figure_candidates(DocText("t.txt", ("1 2 3",)), min_area_ratio=0.02) == []
+
+
+def test_the_figure_candidates_command_prints_one_json_line_per_page(tmp_path: Path) -> None:
+    sources = tmp_path / "sources"
+    sources.mkdir()
+    data = _numbers_pdf(tmp_path).read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    (sources / f"{digest}.pdf").write_bytes(data)
+    raw = {
+        "file": "n.pdf", "sha256": digest, "sourceUrl": "https://x.test/n.pdf", "license": "public",
+        "format": "pdf", "lang": "vi", "pages": None, "fetchedAt": "2026-10-28",
+    }  # fmt: skip
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "documents": [raw]}), encoding="utf-8")
+    base = ["eval", "golden", "figure-candidates", "--manifest", str(manifest), "--sources", str(sources)]
+    result = CliRunner().invoke(cli.app, [*base, "--file", "n.pdf"])
+    rows = [line for line in _lines(result.output) if "numericTokens" in line]
+    assert result.exit_code == 0
+    assert [(r["file"], r["page"], r["numericTokens"]) for r in rows] == [("n.pdf", 2, 3)]
+    missing = CliRunner().invoke(cli.app, [*base, "--file", "absent.pdf"])
+    assert missing.exit_code == 1
+
+
+def test_figure_candidates_only_parses_selected_pdfs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    documents = [
+        {
+            "file": name,
+            "sha256": None,
+            "sourceUrl": f"https://x.test/{name}",
+            "license": "public",
+            "format": fmt,
+            "lang": "vi",
+            "pages": None,
+            "fetchedAt": None,
+        }
+        for name, fmt in (("one.pdf", "pdf"), ("two.pdf", "pdf"), ("other.docx", "docx"))
+    ]
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "documents": documents}), encoding="utf-8")
+    seen: list[str] = []
+
+    def load_selected(items: list[ManifestDocument], _sources: Path) -> tuple[list[DocText], dict[str, str]]:
+        seen.extend(item.file for item in items)
+        return [DocText(item.file, ()) for item in items], {}
+
+    monkeypatch.setattr(cli, "load_doc_texts", load_selected)
+    result = CliRunner().invoke(
+        cli.app,
+        [
+            "eval",
+            "golden",
+            "figure-candidates",
+            "--manifest",
+            str(manifest),
+            "--sources",
+            str(tmp_path),
+            "--file",
+            "one.pdf",
+        ],
+    )
+    assert result.exit_code == 0
+    assert seen == ["one.pdf"]

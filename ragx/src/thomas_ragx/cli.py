@@ -28,6 +28,7 @@ from thomas_ragx.eval.golden_build import (
     CHARS_PER_TOKEN,
     FIGURE_PAGES_PER_DOC,
     FIGURE_QUOTA_KEY,
+    PDF_SUFFIX,
     VERDICT_MAX_TOKENS,
     DocText,
     GoldenInputError,
@@ -37,6 +38,7 @@ from thomas_ragx.eval.golden_build import (
     Scope,
     build_set,
     estimate_generation_usd,
+    figure_candidates,
     load_doc_texts,
     load_figure_pages,
     next_id_number,
@@ -584,7 +586,12 @@ async def _golden_generate(
     lines = "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in built.items)
     write_text_atomic(out_dir / CANDIDATE_FILE, lines)
     write_text_atomic(out_dir / DROPPED_FILE, json.dumps(built.dropped, ensure_ascii=False, indent=1) + "\n")
-    log.info("golden candidates written", kept=len(built.items), dropped=len(built.dropped))
+    log.info(
+        "golden candidates written",
+        kept=len(built.items),
+        dropped=len(built.dropped),
+        dropped_by_reason=built.drop_counts(),
+    )
 
 
 @golden_app.command("generate")
@@ -642,6 +649,44 @@ def golden_generate(
             parse_scope(only or []), figure_pages_file, figure_questions_per_page, after_set
         )
         asyncio.run(_golden_generate(config, manifest, sources, out_dir, models, options))
+
+
+@golden_app.command("figure-candidates")
+def golden_figure_candidates(
+    manifest: Annotated[Path, typer.Option("--manifest", exists=True, dir_okay=False)],
+    sources: Annotated[Path, typer.Option("--sources", file_okay=False)],
+    file: Annotated[
+        list[str] | None, typer.Option("--file", help="Manifest file to list (repeatable); default every PDF")
+    ] = None,
+) -> None:
+    """Print one JSON line per chart-sized PDF page with its text-layer number count (no model call)."""
+    config = load_config()
+    configure_logging(config.log_level, config.service_name, config.environment)
+    with _golden_boundary("figure-candidates"):
+        manifest_docs = load_manifest(manifest)
+        wanted = set(file or [])
+        available = {doc.file for doc in manifest_docs if Path(doc.file).suffix.lower() == PDF_SUFFIX}
+        if unknown := wanted - available:
+            raise GoldenRefused(f"--file {sorted(unknown)} is not a PDF in the manifest")
+        selected = [
+            doc for doc in manifest_docs if doc.file in wanted or (not wanted and doc.file in available)
+        ]
+        docs, skipped = load_doc_texts(selected, sources)
+        if wanted and skipped:
+            raise GoldenRefused(f"--file could not be parsed: {sorted(skipped)}")
+        for doc in docs:
+            for candidate in figure_candidates(doc, min_area_ratio=config.eval_figure_min_area_ratio):
+                typer.echo(
+                    json.dumps(
+                        {
+                            "file": doc.file,
+                            "page": candidate.page,
+                            "chartAreaRatio": round(candidate.chart_area_ratio, 2),
+                            "numericTokens": candidate.numeric_tokens,
+                        },
+                        ensure_ascii=False,
+                    )
+                )
 
 
 @golden_app.command("filter")

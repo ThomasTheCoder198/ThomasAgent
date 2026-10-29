@@ -627,10 +627,10 @@ func TestConfig_EvalDefaults(t *testing.T) {
 	cfg := loadDefaultsForTest(t)
 	require.Empty(t, cfg.Eval.JudgeModelID, "serve and worker start without a judge; only core eval requires it")
 	require.InDelta(t, 2.00, cfg.Eval.MaxRunUSD, 1e-9)
-	require.InDelta(t, 2.00, cfg.Eval.MaxSetupUSD, 1e-9)
+	require.InDelta(t, 4.00, cfg.Eval.MaxSetupUSD, 1e-9)
 	require.Equal(t, 1500, cfg.Eval.JudgeInputTokens)
 	require.Equal(t, 60, cfg.Eval.JudgeOutputTokens)
-	require.InDelta(t, 0.01, cfg.Eval.IngestUSDPerPage, 1e-9)
+	require.InDelta(t, 0.005, cfg.Eval.IngestUSDPerPage, 1e-9)
 	require.Equal(t, "http://localhost:8080", cfg.Eval.BaseURL)
 	require.Equal(t, 8000, cfg.Eval.CandidateMaxRunes)
 }

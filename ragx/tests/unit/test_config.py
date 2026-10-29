@@ -111,7 +111,7 @@ def test_config_defaults_for_the_rag_pipeline() -> None:
     assert config.upload_max_bytes == 52_428_800
     assert config.eval_fetch_max_bytes == 52_428_800
     assert config.eval_fetch_timeout_seconds == 60.0
-    assert config.eval_max_setup_usd == 3.0
+    assert config.eval_max_setup_usd == 1.0
     assert config.eval_generation_input_tokens_per_doc == 30_000
     assert config.eval_generation_output_tokens_per_doc == 6_000
     assert (config.eval_items_per_doc, config.eval_figure_items_target) == (8, 16)

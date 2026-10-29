@@ -30,7 +30,7 @@ upload_max_bytes: 52428800
 eval_fetch_max_bytes: 52428800
 eval_fetch_timeout_seconds: 60.0
 eval_fetch_user_agent: "ThomasAgent-golden-fetch/1.0 (evaluation corpus; contact: https://github.com/ThomasTheCoder198/ThomasAgent)"
-eval_max_setup_usd: 3.0
+eval_max_setup_usd: 1.0
 eval_generation_input_tokens_per_doc: 30000
 eval_generation_output_tokens_per_doc: 6000
 eval_items_per_doc: 8

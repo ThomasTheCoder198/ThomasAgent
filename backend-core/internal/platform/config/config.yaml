@@ -122,10 +122,10 @@ CORE_BUDGET_MAX_USD: "1000"
 # `core eval` subcommands require it. CORE_EVAL_EMAIL and CORE_EVAL_PASSWORD (the eval user's login) belong in .env too.
 CORE_EVAL_JUDGE_MODEL_ID: ""
 CORE_EVAL_MAX_RUN_USD: "2.00"
-CORE_EVAL_MAX_SETUP_USD: "2.00"
+CORE_EVAL_MAX_SETUP_USD: "4.00"
 CORE_EVAL_JUDGE_INPUT_TOKENS: "1500"
 CORE_EVAL_JUDGE_OUTPUT_TOKENS: "60"
-CORE_EVAL_INGEST_USD_PER_PAGE: "0.01"
+CORE_EVAL_INGEST_USD_PER_PAGE: "0.005"
 # Eval candidates (Inspector "Thêm vào eval dataset"): each copied text field is trimmed to this many runes.
 CORE_EVAL_CANDIDATE_MAX_RUNES: "8000"
 CORE_EVAL_BASE_URL: http://localhost:8080

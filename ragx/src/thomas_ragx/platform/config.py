@@ -89,6 +89,8 @@ class Config(BaseSettings):
     eval_figure_items_target: int = Field(gt=0)
     eval_figure_questions_per_page: int = Field(gt=0)
     eval_figure_min_area_ratio: float = Field(gt=0, le=1)
+    eval_figure_cluster_tolerance: float = Field(ge=0)
+    eval_figure_region_padding: float = Field(ge=0)
     eval_figure_render_zoom: float = Field(gt=0)
     eval_min_slice_items: int = Field(gt=0)
     eval_bootstrap_samples: int = Field(gt=0)

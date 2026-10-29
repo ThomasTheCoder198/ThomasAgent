@@ -30,6 +30,7 @@ from thomas_ragx.eval.golden_build import (
     FIGURE_QUOTA_KEY,
     PDF_SUFFIX,
     VERDICT_MAX_TOKENS,
+    ChartRegionRule,
     DocText,
     GoldenInputError,
     LiteLlmCompleter,
@@ -499,6 +500,14 @@ def _figure_plan(
     )
 
 
+def _chart_rule(config: Config) -> ChartRegionRule:
+    return ChartRegionRule(
+        config.eval_figure_min_area_ratio,
+        config.eval_figure_cluster_tolerance,
+        config.eval_figure_region_padding,
+    )
+
+
 async def _golden_generate(
     config: Config,
     manifest: Path,
@@ -581,6 +590,7 @@ async def _golden_generate(
             max_input_chars=max_chars,
         ),
         quota={**text_quota, FIGURE_QUOTA_KEY: 1} if plan else text_quota,
+        chart_rule=_chart_rule(config),
     )
     out_dir.mkdir(parents=True, exist_ok=True)
     lines = "".join(json.dumps(item, ensure_ascii=False) + "\n" for item in built.items)
@@ -675,7 +685,9 @@ def golden_figure_candidates(
         if wanted and skipped:
             raise GoldenRefused(f"--file could not be parsed: {sorted(skipped)}")
         for doc in docs:
-            for candidate in figure_candidates(doc, min_area_ratio=config.eval_figure_min_area_ratio):
+            for candidate in figure_candidates(
+                doc, min_area_ratio=config.eval_figure_min_area_ratio, chart_rule=_chart_rule(config)
+            ):
                 typer.echo(
                     json.dumps(
                         {
@@ -683,6 +695,7 @@ def golden_figure_candidates(
                             "page": candidate.page,
                             "chartAreaRatio": round(candidate.chart_area_ratio, 2),
                             "numericTokens": candidate.numeric_tokens,
+                            "outsideChartTokens": candidate.outside_chart_tokens,
                         },
                         ensure_ascii=False,
                     )

@@ -37,6 +37,8 @@ eval_items_per_doc: 8
 eval_figure_items_target: 16
 eval_figure_questions_per_page: 1
 eval_figure_min_area_ratio: 0.02
+eval_figure_cluster_tolerance: 3.0
+eval_figure_region_padding: 20.0
 eval_figure_render_zoom: 2.0
 eval_min_slice_items: 10
 eval_bootstrap_samples: 1000

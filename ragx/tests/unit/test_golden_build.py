@@ -14,6 +14,7 @@ from thomas_ragx.eval import golden_build
 from thomas_ragx.eval.golden import GoldenItem, load_golden
 from thomas_ragx.eval.golden_build import (
     FIGURE_SAMPLE_MIN,
+    ChartRegionRule,
     DocText,
     GoldenInputError,
     LiteLlmCompleter,
@@ -28,6 +29,7 @@ from thomas_ragx.eval.golden_build import (
     load_doc_texts,
     load_figure_pages,
     next_id_number,
+    outside_chart_text,
     parse_scope,
     plan_figure_pages,
     price_of,
@@ -1200,3 +1202,179 @@ def test_figure_candidates_only_parses_selected_pdfs(tmp_path: Path, monkeypatch
     )
     assert result.exit_code == 0
     assert seen == ["one.pdf"]
+
+
+# --- R-8j: text inside the chart region does not count ---------------------------------------------
+
+CHART_RULE = ChartRegionRule(min_area_ratio=0.02, cluster_tolerance=3.0, padding=20.0)
+CHART_PAGE_SIZE = (600, 800)
+CHART_LABELS = ("Q1 4.321", "Q2 5.678", "Q3 7.890")
+TABLE_TEXT = "Bang tong hop: tong cong 9.999 ty dong"
+PARAGRAPH_TEXT = "Doanh thu quy hai dat 5.678 ty dong theo bao cao."
+
+
+def _chart_pdf(tmp_path: Path, *, chart: bool = True, table_value: str = TABLE_TEXT) -> Path:
+    """Page 1 text only; page 2 a vector bar chart with labels, a table line and a paragraph."""
+    path = tmp_path / "chart.pdf"
+    document = pymupdf.open()
+    document.new_page(width=CHART_PAGE_SIZE[0], height=CHART_PAGE_SIZE[1]).insert_text((40, 60), "Muc luc")
+    page = document.new_page(width=CHART_PAGE_SIZE[0], height=CHART_PAGE_SIZE[1])
+    if chart:
+        page.draw_line((70, 380), (450, 380))  # axes join the bars into one drawing cluster
+        page.draw_line((70, 230), (70, 380))
+        for index, label in enumerate(CHART_LABELS):
+            left = 80 + index * 120
+            height = 60 + index * 40
+            page.draw_rect(pymupdf.Rect(left, 380 - height, left + 60, 380), fill=(0.2, 0.4, 0.8))
+            page.insert_text((left, 395), label, fontsize=9)
+    page.insert_text((40, 600), table_value, fontsize=10)
+    page.insert_text((40, 640), PARAGRAPH_TEXT, fontsize=10)
+    document.save(path)
+    document.close()
+    return path
+
+
+def _chart_doc(tmp_path: Path, **kwargs: Any) -> DocText:
+    path = _chart_pdf(tmp_path, **kwargs)
+    with pymupdf.open(path) as document:
+        pages = tuple(page.get_text() for page in document)
+    return DocText("a.pdf", pages, path=path)
+
+
+def _chart_and_ruled_table_doc(tmp_path: Path) -> DocText:
+    path = _chart_pdf(tmp_path)
+    with pymupdf.open(path) as document:
+        page = document[1]
+        for x in (35, 280, 525):
+            page.draw_line((x, 465), (x, 565))
+        for y in (465, 515, 565):
+            page.draw_line((35, y), (525, y))
+        page.insert_text((45, 495), "Doanh thu")
+        page.insert_text((290, 495), "4.321")
+        page.insert_text((45, 545), "Loi nhuan")
+        page.insert_text((290, 545), "8.765")
+        document.saveIncr()
+        pages = tuple(p.get_text() for p in document)
+    return DocText("a.pdf", pages, path=path)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("answer", "dropped"), [("4.321 ty dong", True), ("7.890 ty dong", False)])
+async def test_ruled_table_numbers_are_checked_even_beside_a_vector_chart(
+    tmp_path: Path, answer: str, dropped: bool
+) -> None:
+    doc = _chart_and_ruled_table_doc(tmp_path)
+    built = await build_set(
+        docs=[doc],
+        generator=_Gen([_figure_with("Cot Q3 cao bao nhieu?", answer)]),
+        verifier=_Ver(),
+        quota={},
+        chart_rule=CHART_RULE,
+    )
+    assert built.dropped == ({"g-1": "figure_text_layer"} if dropped else {})
+    assert len(built.items) == (0 if dropped else 1)
+    [candidate] = figure_candidates(doc, min_area_ratio=CHART_RULE.min_area_ratio, chart_rule=CHART_RULE)
+    assert candidate.outside_chart_tokens >= 4  # ruled table, existing text line and paragraph
+
+
+def test_outside_chart_text_drops_the_chart_labels_and_keeps_table_and_paragraph(tmp_path: Path) -> None:
+    text = outside_chart_text(_chart_pdf(tmp_path), 2, CHART_RULE)
+    assert text is not None
+    assert "4.321" not in text and "7.890" not in text
+    assert "9.999" in text and "5.678" in text
+
+
+def test_outside_chart_text_is_none_when_the_page_has_no_chart_region(tmp_path: Path) -> None:
+    assert outside_chart_text(_chart_pdf(tmp_path, chart=False), 2, CHART_RULE) is None
+    assert outside_chart_text(_chart_pdf(tmp_path), 1, CHART_RULE) is None
+
+
+def test_raster_chart_region_keeps_numbers_in_body_text(tmp_path: Path) -> None:
+    path = tmp_path / "raster.pdf"
+    document = pymupdf.open()
+    page = document.new_page(width=CHART_PAGE_SIZE[0], height=CHART_PAGE_SIZE[1])
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 100, 100), False)
+    pixmap.clear_with(120)
+    page.insert_image(pymupdf.Rect(80, 200, 400, 400), pixmap=pixmap)
+    page.insert_text((100, 300), "7.890")  # overlay text follows the image's chart region
+    page.insert_text((40, 600), "Body value 9.999")
+    document.save(path)
+    document.close()
+    outside = outside_chart_text(path, 1, CHART_RULE)
+    assert outside is not None and "7.890" not in outside and "9.999" in outside
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("answer", "dropped"),
+    [("4.321 ty dong", False), ("9.999 ty dong", True), ("5.678 ty dong", True)],
+)
+async def test_a_chart_label_is_ignored_but_a_table_or_paragraph_value_still_drops_the_item(
+    tmp_path: Path, answer: str, dropped: bool
+) -> None:
+    built = await build_set(
+        docs=[_chart_doc(tmp_path)],
+        generator=_Gen([_figure_with("Cot Q1 cao bao nhieu?", answer)]),
+        verifier=_Ver(),
+        quota={},
+        chart_rule=CHART_RULE,
+    )
+    assert built.dropped == ({"g-1": "figure_text_layer"} if dropped else {})
+    assert len(built.items) == (0 if dropped else 1)
+
+
+@pytest.mark.asyncio
+async def test_without_a_chart_region_the_whole_page_text_is_checked_as_before(tmp_path: Path) -> None:
+    doc = _chart_doc(tmp_path, chart=False, table_value="Q1 4.321 ty dong")
+    built = await build_set(
+        docs=[doc],
+        generator=_Gen([_figure_with("Cot Q1 cao bao nhieu?", "4.321 ty dong")]),
+        verifier=_Ver(),
+        quota={},
+        chart_rule=CHART_RULE,
+    )
+    assert built.dropped == {"g-1": "figure_text_layer"}
+
+
+@pytest.mark.asyncio
+async def test_without_a_rule_the_chart_labels_still_count_as_page_text(tmp_path: Path) -> None:
+    built = await build_set(
+        docs=[_chart_doc(tmp_path)],
+        generator=_Gen([_figure_with("Cot Q1 cao bao nhieu?", "4.321 ty dong")]),
+        verifier=_Ver(),
+        quota={},
+    )
+    assert built.dropped == {"g-1": "figure_text_layer"}
+
+
+def test_figure_candidates_report_the_numbers_outside_the_chart_region(tmp_path: Path) -> None:
+    doc = _chart_doc(tmp_path)
+    [candidate] = figure_candidates(doc, min_area_ratio=0.02, chart_rule=CHART_RULE)
+    assert candidate.page == 2
+    assert (
+        candidate.numeric_tokens == 8
+    )  # six in the labels ("Q1 4.321"), the table value, the paragraph value
+    assert candidate.outside_chart_tokens == 2
+    [plain] = figure_candidates(doc, min_area_ratio=0.02)
+    assert plain.outside_chart_tokens == plain.numeric_tokens  # no rule: the whole page counts
+
+
+def test_the_figure_candidates_command_prints_the_numbers_outside_the_chart(tmp_path: Path) -> None:
+    sources = tmp_path / "sources"
+    sources.mkdir()
+    data = _chart_pdf(tmp_path).read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    (sources / f"{digest}.pdf").write_bytes(data)
+    raw = {
+        "file": "c.pdf", "sha256": digest, "sourceUrl": "https://x.test/c.pdf", "license": "public",
+        "format": "pdf", "lang": "vi", "pages": None, "fetchedAt": "2026-10-28",
+    }  # fmt: skip
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "documents": [raw]}), encoding="utf-8")
+    result = CliRunner().invoke(
+        cli.app,
+        ["eval", "golden", "figure-candidates", "--manifest", str(manifest), "--sources", str(sources)],
+    )
+    rows = [line for line in _lines(result.output) if "numericTokens" in line]
+    assert result.exit_code == 0
+    assert [(r["page"], r["numericTokens"], r["outsideChartTokens"]) for r in rows] == [(2, 8, 2)]

@@ -137,6 +137,15 @@ class GoldenInputError(Exception):
 
 
 @dataclass(frozen=True)
+class ChartRegionRule:
+    """The chart on a page: figure-sized pictures and drawing clusters, padded to keep axis labels inside."""
+
+    min_area_ratio: float
+    cluster_tolerance: float  # drawings closer than this (points) form one cluster
+    padding: float  # points added around a cluster so labels just outside the bars stay inside
+
+
+@dataclass(frozen=True)
 class DocText:
     file: str
     pages: tuple[str, ...]  # parsed with the local parsers only; pages[0] is page 1
@@ -414,17 +423,26 @@ def _number_contexts(text: str) -> set[tuple[str, str]]:
     return contexts
 
 
-def _figure_problem(doc: DocText, item: GoldenItem) -> str | None:
+def _figure_problem(doc: DocText, item: GoldenItem, chart_rule: ChartRegionRule | None) -> str | None:
     if FIGURE_TABLE_WORDS.search(_strip_diacritics(item.question).lower()):
         return DROP_FIGURE_TABLE
     figures = _answer_figures(item.expected_answer or "")
     contextual = _number_contexts(item.expected_answer or "")
     for entry in item.expected:
         if entry.page is not None:
-            page = doc.pages[entry.page - 1]
-            if figures & _numbers(page) or contextual & _number_contexts(page):
+            text = _page_text_outside_chart(doc, entry.page, chart_rule)
+            if figures & _numbers(text) or contextual & _number_contexts(text):
                 return DROP_FIGURE_TEXT_LAYER
     return None
+
+
+def _page_text_outside_chart(doc: DocText, number: int, chart_rule: ChartRegionRule | None) -> str:
+    """R-8j: a chart's own labels are not a second source; without a chart region the whole page counts."""
+    whole = doc.pages[number - 1]
+    if chart_rule is None or doc.path is None or doc.path.suffix.lower() != PDF_SUFFIX:
+        return whole
+    outside = outside_chart_text(doc.path, number, chart_rule)
+    return whole if outside is None else outside
 
 
 def _evidence_problem(doc: DocText, item: GoldenItem) -> str | None:
@@ -454,6 +472,7 @@ async def build_set(
     verifier: Verifier,
     quota: Mapping[str, int],
     start_number: int = 0,
+    chart_rule: ChartRegionRule | None = None,
 ) -> BuiltSet:
     """Generate, then drop what the document or a second model does not support; ids follow generation."""
     kept: list[dict[str, Any]] = []
@@ -475,7 +494,7 @@ async def build_set(
             if (problem := _evidence_problem(doc, parsed)) is not None:
                 dropped[item_id] = problem
                 continue
-            if parsed.subtype == FIGURE and (problem := _figure_problem(doc, parsed)) is not None:
+            if parsed.subtype == FIGURE and (problem := _figure_problem(doc, parsed, chart_rule)) is not None:
                 dropped[item_id] = problem
                 continue
             if parsed.category not in UNVERIFIED_CATEGORIES:
@@ -530,6 +549,53 @@ def stratified_sample(items: Sequence[GoldenItem], n: int, seed: int) -> list[Go
     return sorted(chosen, key=lambda item: item.id)
 
 
+def _chart_region(page: pymupdf.Page, rule: ChartRegionRule) -> list[pymupdf.Rect]:
+    area = page.rect.get_area()
+    if area <= 0:
+        return []
+    boxes = [pymupdf.Rect(info["bbox"]) for info in page.get_image_info()]  # type: ignore[no-untyped-call]  # pymupdf ships partial types
+    clusters = page.cluster_drawings(x_tolerance=rule.cluster_tolerance, y_tolerance=rule.cluster_tolerance)
+    boxes += [pymupdf.Rect(box) for box in clusters]  # type: ignore[no-untyped-call]
+    # A ruled table is also a drawing cluster; its cells must remain visible to the number check.
+    tables = [pymupdf.Rect(table.bbox) for table in page.find_tables().tables]  # type: ignore[no-untyped-call]
+    pad = rule.padding
+    return [
+        pymupdf.Rect(box.x0 - pad, box.y0 - pad, box.x1 + pad, box.y1 + pad)  # type: ignore[no-untyped-call]
+        for box in boxes
+        if rule.min_area_ratio <= box.get_area() / area <= FIGURE_MAX_AREA_RATIO
+        and not any(box.intersects(table) for table in tables)  # type: ignore[no-untyped-call]
+    ]
+
+
+def _inside(bbox: Sequence[float], region: Sequence[pymupdf.Rect]) -> bool:
+    x0, y0, x1, y1 = bbox
+    return any(box.x0 <= x0 and box.y0 <= y0 and x1 <= box.x1 and y1 <= box.y1 for box in region)
+
+
+def outside_chart_text(path: Path, number: int, rule: ChartRegionRule) -> str | None:
+    """Text of a 1-based page outside its chart region; None when the page has no chart region."""
+    with pymupdf.open(path) as document:  # type: ignore[no-untyped-call]
+        if not 1 <= number <= len(document):
+            return None
+        page = document[number - 1]
+        region = _chart_region(page, rule)
+        if not region:
+            return None
+        tables = [pymupdf.Rect(table.bbox) for table in page.find_tables().tables]  # type: ignore[no-untyped-call]
+        lines: list[str] = []
+        for block in page.get_text("dict")["blocks"]:
+            for line in block.get("lines", ()):
+                spans = [
+                    span["text"]
+                    for span in line["spans"]
+                    if any(pymupdf.Rect(span["bbox"]).intersects(table) for table in tables)  # type: ignore[no-untyped-call]
+                    or not _inside(span["bbox"], region)
+                ]
+                if spans:
+                    lines.append(" ".join(spans))
+        return "\n".join(lines)
+
+
 def _chart_area_ratios(path: Path) -> dict[int, float]:
     """Per 1-based page, the largest picture or drawing cluster as a share of the page (figure-sized only)."""
     found: dict[int, float] = {}
@@ -556,22 +622,28 @@ def figure_pages(path: Path, *, min_area_ratio: float) -> list[int]:
 class FigureCandidate:
     page: int
     chart_area_ratio: float
-    numeric_tokens: int  # numbers in the page's text layer: few means the chart is the only source of values
+    numeric_tokens: int  # numbers in the page's text layer, chart labels included
+    outside_chart_tokens: int  # numbers in tables, paragraphs and captions: low means the chart is the source
 
 
-def figure_candidates(doc: DocText, *, min_area_ratio: float) -> list[FigureCandidate]:
-    """Chart-sized PDF pages with the count of numbers in their text layer, for the operator picking pages."""
+def figure_candidates(
+    doc: DocText, *, min_area_ratio: float, chart_rule: ChartRegionRule | None = None
+) -> list[FigureCandidate]:
+    """Chart-sized PDF pages with their text-layer number counts, for the operator picking pages."""
     if doc.path is None or doc.path.suffix.lower() != PDF_SUFFIX:
         return []
-    return [
-        FigureCandidate(
-            number,
-            ratio,
-            len(NUMBER_PATTERN.findall(doc.pages[number - 1] if number <= len(doc.pages) else "")),
+    candidates = []
+    for number, ratio in _chart_area_ratios(doc.path).items():
+        if ratio < min_area_ratio:
+            continue
+        whole = doc.pages[number - 1] if number <= len(doc.pages) else ""
+        outside = _page_text_outside_chart(doc, number, chart_rule) if whole else whole
+        candidates.append(
+            FigureCandidate(
+                number, ratio, len(NUMBER_PATTERN.findall(whole)), len(NUMBER_PATTERN.findall(outside))
+            )
         )
-        for number, ratio in _chart_area_ratios(doc.path).items()
-        if ratio >= min_area_ratio
-    ]
+    return candidates
 
 
 def plan_figure_pages(

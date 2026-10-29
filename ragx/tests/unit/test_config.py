@@ -117,6 +117,7 @@ def test_config_defaults_for_the_rag_pipeline() -> None:
     assert (config.eval_items_per_doc, config.eval_figure_items_target) == (8, 16)
     assert (config.eval_figure_min_area_ratio, config.eval_figure_render_zoom) == (0.02, 2.0)
     assert config.eval_figure_questions_per_page == 1
+    assert (config.eval_figure_cluster_tolerance, config.eval_figure_region_padding) == (3.0, 20.0)
     assert (config.eval_min_slice_items, config.eval_bootstrap_samples) == (10, 1000)
     assert (config.eval_bootstrap_seed, config.eval_phoenix_url) == (20261028, "http://phoenix:6006")
     assert config.ingest_concurrency == 2

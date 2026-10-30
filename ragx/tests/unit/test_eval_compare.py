@@ -140,10 +140,54 @@ def test_reordered_ids_of_equal_length_are_paired_by_id_not_by_position():
     # positional pairing would compare id g-0000 with g-0499 and report a non-zero interval
 
 
-def test_different_id_sets_of_equal_length_are_a_gate_error():
+# --- dropped ids (6.1-9 item 3, ruling R-8p) ----------------------------------------------------------------
+# B2: a provider failure dropped a different id in each e2e run and the old gate refused every such pair.
+def test_one_dropped_id_is_compared_on_the_common_ids_and_listed():
     after = _report(ids=[*_ids(N - 1), "g-9999"])
-    with pytest.raises(GateError, match="ids"):
+    result = _run(_report(), after)
+    assert result.dropped_ids == ["g-0499", "g-9999"]
+    assert result.metrics["recall@5"]["n"] == N - 1
+    assert result.to_json()["droppedIds"] == ["g-0499", "g-9999"]
+    assert result.violations == []
+
+
+def test_dropped_share_over_the_limit_refuses_with_a_gate_error():
+    after = _report(ids=[*_ids(N - 11), *[f"x-{i}" for i in range(11)]])  # 22 of 511 ids = 4.3 %
+    with pytest.raises(GateError, match="eval_max_dropped_share"):
         _run(_report(), after)
+    assert _run(_report(), after, max_dropped_share=0.05).dropped_ids  # the limit is the typed config value
+
+
+def test_the_dropped_share_is_taken_over_the_union_of_scored_ids():
+    after = _report(ids=[*_ids(N - 5), *[f"x-{i}" for i in range(5)]])  # 10 of 505 = 1.98 %, under 2 %
+    assert len(_run(_report(), after).dropped_ids) == 10
+
+
+def test_an_id_skipped_by_both_e2e_reports_is_listed_and_counted_as_dropped():
+    # R-8q skips a degraded item; skipped in both runs it is in neither perItem, and must not vanish silently.
+    before, after = _report(kind="e2e", ids=_ids(N - 1)), _report(kind="e2e", ids=_ids(N - 1))
+    before["skipped"] = after["skipped"] = ["g-0499"]
+    result = _run(before, after)
+    assert result.dropped_ids == ["g-0499"]
+    assert result.dropped_share == pytest.approx(1 / N)
+    after["skipped"] = ["g-0499", *_ids(N - 1)[:10]]
+    after["metrics"] = _report(kind="e2e", ids=_ids(N - 1)[10:])["metrics"]
+    with pytest.raises(GateError, match="eval_max_dropped_share"):
+        _run(before, after)  # 11 of 500 = 2.2 %
+
+
+def test_an_id_applicable_to_one_metric_of_one_report_only_is_still_a_gate_error():
+    # Scored by both reports (not dropped) but missing from one metric of one: the set-derived applicability
+    # changed, which a silent intersection would hide.
+    after = _report()
+    after["metrics"]["recall@5"]["perItem"].pop()
+    with pytest.raises(GateError, match="recall@5"):
+        _run(_report(), after)
+
+
+def test_reports_with_no_common_scored_id_are_a_gate_error():
+    with pytest.raises(GateError):
+        _run(_report(ids=["a-1"]), _report(ids=["b-1"]), max_dropped_share=1.0)
 
 
 def test_a3_skipped_retrieval_is_compared_on_its_own_ids_and_never_against_e2e():
@@ -257,6 +301,18 @@ def test_named_improvements_are_ored_and_an_unnamed_gain_does_not_count():
     after = _report(cost=0.016, measures=_with(PARSE, 0.0100))  # cost/run -20 %
     assert not _run(before, after, improve=("parseCostUsdPerPage",)).accepted
     assert _run(before, after, improve=("parseCostUsdPerPage", "cost.perRunUsd")).accepted
+
+
+def test_an_unpriced_measure_is_checked_only_when_the_gate_names_it():
+    # B2: the degraded file has no Datalab cents, so parseCostUsdPerPage has unpriced 1 in both baselines.
+    before, after = _report(measures=_with(PARSE, 0.0100)), _report(measures=_with(PARSE, 0.0100))
+    for report in (before, after):
+        report["measures"]["parseCostUsdPerPage"]["unpriced"] = 1
+    after["cost"]["perRunUsd"] = 0.016
+    assert _run(before, after, improve=("cost.perRunUsd",)).accepted
+    assert _run(before, after).accepted
+    with pytest.raises(GateError, match="unpriced"):
+        _run(before, after, improve=("parseCostUsdPerPage",))
 
 
 def test_a_measure_metric_that_worsens_more_than_ten_percent_is_a_violation_even_when_unnamed():

@@ -1,6 +1,10 @@
 package model
 
-import "github.com/google/uuid"
+import (
+	"github.com/google/uuid"
+
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+)
 
 // Source is one `source-document` part of the stream, joined with the block text of the `kb_search` result it
 // cites, so the quote rule can look inside the evidence the model really saw.
@@ -10,6 +14,8 @@ type Source struct {
 	PageStart  int
 	PageEnd    int
 	BlockTexts []string
+	// BlockLabels are the `[n.k]` labels of BlockTexts, one each: the form the model cites a block with.
+	BlockLabels []string
 }
 
 // CitationFlag is one `data-citations` flag: a claim whose cited source did not support it.
@@ -29,6 +35,9 @@ type Turn struct {
 	Confidence   float64
 	DurationMs   int64
 	FinishReason string
+	// ToolErrorCodes are the catalog codes of the turn's tool-output-error parts: a turn can finish with an answer
+	// although a kb_search inside it failed, and then it was answered on less evidence (R-8q).
+	ToolErrorCodes []errors.Code
 }
 
 // Pair is one cited claim and the source text it cites, for citation precision.

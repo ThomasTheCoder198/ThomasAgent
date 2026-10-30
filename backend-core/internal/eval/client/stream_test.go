@@ -33,8 +33,10 @@ func TestSSE_ParsesAnswerSourcesFlagsAndRunId(t *testing.T) {
 	require.Equal(t, "policy.pdf", turn.Sources[0].FileName)
 	require.Equal(t, 3, turn.Sources[0].PageStart)
 	require.Equal(t, []string{"Khách được hoàn tiền trong 7 ngày."}, turn.Sources[0].BlockTexts, "joined by blockIds from the kb_search result")
+	require.Equal(t, []string{"[1.1]"}, turn.Sources[0].BlockLabels, "the [n.k] label the model cites a block with (6.1-9)")
 	require.Equal(t, []model.CitationFlag{{SourceID: "S1", Claim: "Khách được hoàn tiền trong 7 ngày", Probability: 0.2}}, turn.Flags)
 	require.Equal(t, "stop", turn.FinishReason) // a finish chunk without a finishReason and without an error part
+	require.Equal(t, []errors.Code{errors.CodeDependencyTimeout}, turn.ToolErrorCodes, "the tool-output-error part of kb_read_section (R-8q)")
 }
 
 func TestSSE_AnErrorStreamIsAnErrorNotAnEmptyAnswer(t *testing.T) {

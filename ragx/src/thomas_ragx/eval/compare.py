@@ -14,6 +14,10 @@ MIN_ITEMS: Final = 20
 CI_LOWER: Final = 0.025
 CI_UPPER: Final = 0.975
 DEFAULT_MIN_SLICE_ITEMS: Final = 10  # mirrors config `eval_min_slice_items` (the CLI passes the config value)
+SKIPPED_KEY: Final = "skipped"  # the e2e report's list of ids it did not score (core model.Report.SkippedIDs)
+DEFAULT_MAX_DROPPED_SHARE: Final = (
+    0.02  # mirrors config `eval_max_dropped_share` (the CLI passes the config value)
+)
 SLICE_KINDS_GATED: Final = frozenset(
     {"category", "lang", "format", "subtype"}
 )  # `style:*` is reported, never gated (R20)
@@ -100,6 +104,8 @@ class GateResult:
     cost: dict[str, Any] = field(default_factory=dict)
     latency_p95: dict[str, Any] = field(default_factory=dict)
     guard: bool = False
+    dropped_ids: list[str] = field(default_factory=list)
+    dropped_share: float = 0.0
 
     @property
     def accepted(self) -> bool:
@@ -126,6 +132,8 @@ class GateResult:
             "skippedSlices": self.skipped_slices,
             "cost": self.cost,
             "latencyP95": self.latency_p95,
+            "droppedIds": self.dropped_ids,
+            "droppedShare": self.dropped_share,
         }
 
 
@@ -198,12 +206,54 @@ def _check_cost(before: Mapping[str, Any], after: Mapping[str, Any]) -> None:
             raise GateError(f"{side} report: latencyMs.p95 is missing")
 
 
-def _pair_metric(before: Mapping[str, Any], after: Mapping[str, Any], name: str) -> _Pair:
+def _scored_ids(report: Mapping[str, Any], required: frozenset[str]) -> set[str]:
+    """Every id the report scored on any per-item metric."""
+    found: set[str] = set()
+    for name in required - SET_LEVEL_METRICS:
+        found.update(entry["id"] for entry in report["metrics"][name].get("perItem") or [])
+    return found
+
+
+def _dropped(
+    before: Mapping[str, Any], after: Mapping[str, Any], required: frozenset[str], max_share: float
+) -> tuple[list[str], float]:
+    """Ids not scored by both reports (a provider failure or a degraded answer skipped them) and their share.
+
+    The universe is every id either report scored or lists as `skipped` (e2e only; retrieval leaves A3 out
+    by design and lists none), so an id skipped by both runs is dropped too, never silently gone. The share
+    is per report pair rather than per metric or slice, so one id cannot refuse a small slice by itself;
+    the limit is `eval_max_dropped_share`.
+    """
+    left, right = _scored_ids(before, required), _scored_ids(after, required)
+    union = left | right | set(before.get(SKIPPED_KEY) or []) | set(after.get(SKIPPED_KEY) or [])
+    dropped = sorted(union - (left & right))
+    if not left & right:
+        raise GateError("the reports have no scored id in common")
+    share = len(dropped) / len(union)
+    if share > max_share:
+        raise GateError(
+            f"{len(dropped)} of {len(union)} scored ids ({share:.1%}) were scored by one report only, over "
+            f"eval_max_dropped_share {max_share:.1%}; e.g. {dropped[:FIRST_DIFFERENCES]}"
+        )
+    return dropped, share
+
+
+def _pair_metric(
+    before: Mapping[str, Any], after: Mapping[str, Any], name: str, dropped: frozenset[str]
+) -> _Pair:
+    """Both scores of the ids both reports scored.
+
+    An id that one report scores for this metric and the other does not, without being a dropped id, means the
+    set-derived applicability changed: a gate error, never a silent shrink.
+    """
     left, right = _scores(before, "before", name), _scores(after, "after", name)
-    if left.keys() != right.keys():
-        differences = sorted(left.keys() ^ right.keys())[:FIRST_DIFFERENCES]
-        raise GateError(f"metric {name}: the reports score different ids, e.g. {differences}")
-    return _Pair(left, right)
+    unexplained = sorted((left.keys() ^ right.keys()) - dropped)
+    if unexplained:
+        raise GateError(
+            f"metric {name}: ids applicable in one report only, e.g. {unexplained[:FIRST_DIFFERENCES]}"
+        )
+    common = left.keys() & right.keys()
+    return _Pair({i: left[i] for i in common}, {i: right[i] for i in common})
 
 
 def _slice_ids(report: Mapping[str, Any], side: str) -> dict[str, list[str]]:
@@ -298,6 +348,7 @@ def _quality(
     required: frozenset[str],
     samples: int,
     seed: int,
+    dropped: frozenset[str],
 ) -> dict[str, _Pair]:
     rng = random.Random(seed)  # noqa: S311 - a reproducible bootstrap, not a secret
     pairs: dict[str, _Pair] = {}
@@ -323,7 +374,7 @@ def _quality(
                 "status": status,
             }
         else:
-            pair = pairs[name] = _pair_metric(before, after, name)
+            pair = pairs[name] = _pair_metric(before, after, name, dropped)
             if not pair.before:
                 raise GateError(f"metric {name} has no scored item in either report")
             ids = sorted(pair.before)
@@ -353,7 +404,14 @@ def _quality(
     return pairs
 
 
-def _measures(result: GateResult, before: Mapping[str, Any], after: Mapping[str, Any]) -> None:
+def _measures(
+    result: GateResult, before: Mapping[str, Any], after: Mapping[str, Any], named: frozenset[str]
+) -> None:
+    """`unpriced` is checked only for a measure the gate names (`--improve`).
+
+    A measure nobody asked about is compared on the entries that were priced, so one unpriced file in the
+    baseline cannot block every later gate.
+    """
     left, right = before.get("measures") or {}, after.get("measures") or {}
     for name, unit in MEASURE_UNITS.items():
         if name not in left and name not in right:
@@ -368,7 +426,7 @@ def _measures(result: GateResult, before: Mapping[str, Any], after: Mapping[str,
                 raise GateError(
                     f"measure {name} unit in the {side} report is {entry.get('unit')!r}, not {unit!r}"
                 )
-            if entry.get("unpriced") != 0:
+            if name in named and entry.get("unpriced") != 0:
                 raise GateError(f"measure {name} has unpriced entries in the {side} report")
         if left[name].get("ids") != right[name].get("ids"):
             raise GateError(f"measure {name} was taken over different document ids")
@@ -460,6 +518,7 @@ def compare(
     improve: Sequence[str] = (),
     guard: bool = False,
     min_slice_items: int = DEFAULT_MIN_SLICE_ITEMS,
+    max_dropped_share: float = DEFAULT_MAX_DROPPED_SHARE,
 ) -> GateResult:
     """The M6 gate (index R1, R19, R20): no required metric drops over 2 % relative, and one named win."""
     if guard and improve:
@@ -467,11 +526,12 @@ def compare(
     required = _check_envelope(before, after)
     _check_cost(before, after)
     result = GateResult(guard=guard)
-    pairs = _quality(result, before, after, required, samples, seed)
+    result.dropped_ids, result.dropped_share = _dropped(before, after, required, max_dropped_share)
+    pairs = _quality(result, before, after, required, samples, seed, frozenset(result.dropped_ids))
     gated = _gated_slices(before, after)
     _zero_drop(result, before, after, pairs, gated, zero_drop)
     _slice_gate(result, pairs, gated, min_slice_items)
-    _measures(result, before, after)
+    _measures(result, before, after, frozenset(parse_improve(name)[0] for name in improve))
     relative = _relative(result, before, after)
     if improve:
         for name in improve:

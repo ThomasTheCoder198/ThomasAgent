@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -11,10 +12,18 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
 )
 
-// sourceMarker finds the `[n]` citation markers of an answer (R10: source ids are S{n}).
-var sourceMarker = regexp.MustCompile(`\[(\d+)\]`)
+// sourceMarker finds the citation markers of an answer: `[n]` cites source S{n} and `[n.k]` its block k (prompt.go and
+// ragx LABEL_FORMAT; the chat's own citation check reads the same two forms).
+var sourceMarker = regexp.MustCompile(`\[(\d+)(?:\.(\d+))?\]`)
 
-const sourceIDPrefix = "S"
+// markerWithSpace removes a marker with the space before it, so "ngày [1.2]." reads "ngày.".
+var markerWithSpace = regexp.MustCompile(`\s*\[\d+(?:\.\d+)?\]`)
+
+const (
+	sourceIDPrefix = "S"
+	// blockLabelFormat is ragx's LABEL_FORMAT, which core keeps when it renumbers sources run-wide.
+	blockLabelFormat = "[%s.%s]"
+)
 
 // judgeCall is one judge request already bound to its inputs.
 type judgeCall func(ctx context.Context, judge Judge) (float64, genkitx.Usage, error)
@@ -24,7 +33,7 @@ type judgeCall func(ctx context.Context, judge Judge) (float64, genkitx.Usage, e
 // correctness needs an expected answer (A2, A3, A6).
 func judgeCallFor(metric string, item model.Item, turn model.Turn) (judgeCall, bool) {
 	answer := strings.TrimSpace(turn.Answer)
-	if answer == "" {
+	if answer == "" || !metricApplies(item.Category, metric) {
 		return nil, false
 	}
 	switch metric {
@@ -58,25 +67,41 @@ func evidenceOf(turn model.Turn) []string {
 	return evidence
 }
 
-// citationPairs pairs each sentence of the answer with the text of the sources its markers cite.
+// citationPairs pairs each line of the answer with the evidence its markers cite: the block for `[n.k]`, every block
+// of source S{n} for `[n]`. A marker whose source or block this run never returned cites nothing.
 func citationPairs(turn model.Turn) []model.Pair {
-	texts := map[string]string{}
-	for _, source := range turn.Sources {
-		texts[source.ID] = strings.Join(source.BlockTexts, "\n")
-	}
 	var pairs []model.Pair
 	for _, sentence := range strings.FieldsFunc(turn.Answer, func(r rune) bool { return r == '\n' }) {
 		var cited []string
 		for _, match := range sourceMarker.FindAllStringSubmatch(sentence, -1) {
-			if text := texts[sourceIDPrefix+match[1]]; text != "" {
+			if text := evidenceFor(turn.Sources, match[1], match[2]); text != "" {
 				cited = append(cited, text)
 			}
 		}
 		if len(cited) > 0 {
-			pairs = append(pairs, model.Pair{Claim: strings.TrimSpace(sourceMarker.ReplaceAllString(sentence, "")), Evidence: strings.Join(cited, "\n")})
+			pairs = append(pairs, model.Pair{Claim: strings.TrimSpace(markerWithSpace.ReplaceAllString(sentence, "")), Evidence: strings.Join(cited, "\n")})
 		}
 	}
 	return pairs
+}
+
+// evidenceFor is the text a marker points at: one block when the marker names it, else all blocks of the source.
+func evidenceFor(sources []model.Source, number, block string) string {
+	for _, source := range sources {
+		if source.ID != sourceIDPrefix+number {
+			continue
+		}
+		if block == "" {
+			return strings.Join(source.BlockTexts, "\n")
+		}
+		label := fmt.Sprintf(blockLabelFormat, number, block)
+		for i, text := range source.BlockTexts {
+			if i < len(source.BlockLabels) && source.BlockLabels[i] == label {
+				return text
+			}
+		}
+	}
+	return ""
 }
 
 // judgeItem runs every applicable metric `repeats` times through the guarded judge. Each call's ledger key names the

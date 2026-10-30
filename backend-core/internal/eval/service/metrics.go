@@ -1,6 +1,7 @@
 package service
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
@@ -113,4 +114,17 @@ func routerFastPrecision(results []itemResult) (precision float64, fast int) {
 		return 0, 0
 	}
 	return float64(correct) / float64(fast), fast
+}
+
+// categoryUnscoredMetrics is the per-category applicability table of the judged metrics: a category listed here is not
+// scored on those metrics at all (no judge call and no paired zero). A1 (smalltalk, fast path) retrieves nothing, so
+// there is no evidence to be faithful to or to cite, and its expected answer is a courtesy reply, not a fact; it keeps
+// answerRelevance and the router's precision.
+var categoryUnscoredMetrics = map[string][]string{
+	model.CategoryNoRetrieval: {model.MetricFaithfulness, model.MetricAnswerCorrect, model.MetricCitationPrec},
+}
+
+// metricApplies reports whether a judged metric is scored on items of the category.
+func metricApplies(category, metric string) bool {
+	return !slices.Contains(categoryUnscoredMetrics[category], metric)
 }

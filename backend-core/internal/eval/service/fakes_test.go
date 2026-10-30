@@ -156,6 +156,7 @@ type fakeGate struct {
 	ledger      *fakeLedger
 	capUSD      float64
 	limitWrites int
+	mu          sync.Mutex
 	checks      int
 }
 
@@ -164,7 +165,9 @@ func newFakeGate(l *fakeLedger, capUSD float64) *fakeGate {
 }
 
 func (g *fakeGate) CheckDaily(context.Context) error {
+	g.mu.Lock()
 	g.checks++
+	g.mu.Unlock()
 	if g.ledger.total() >= g.capUSD {
 		return errors.ErrBudgetDailyExceeded
 	}

@@ -34,7 +34,7 @@ func (s *RunnerServiceImpl) buildReport(ctx context.Context, evalRunID uuid.UUID
 	report := model.Report{
 		Schema: model.ReportSchema, Kind: model.ReportKindE2E, Label: in.Label, GeneratedAt: s.deps.Now().UTC().Format("2006-01-02T15:04:05Z07:00"),
 		SetSha256: in.SetSha256, Toggles: in.Toggles, CostSource: model.CostSourceLedger, Incomplete: set.incomplete,
-		SkippedIDs: skippedIDs(set.results), Counts: model.Counts{Items: len(in.Items), Scored: len(scored)},
+		SkippedIDs: skippedIDs(set.results), Counts: model.Counts{Items: len(in.Items), Scored: len(scored), SkippedDegraded: countStatus(set.results, model.OutcomeSkippedDegraded)},
 		Metrics: s.metricsOf(scored, scores), Slices: slicesOf(scored, scores), SliceIDs: sliceIDsOf(in.Items),
 		Measures: in.Measures, Cost: costOf(scored, set.results, judgeUSD), LatencyMs: latencyOf(scored), Items: outcomesOf(set.results),
 	}
@@ -55,6 +55,16 @@ func scoredResults(results []itemResult) []itemResult {
 	return scored
 }
 
+func countStatus(results []itemResult, status string) int {
+	count := 0
+	for _, r := range results {
+		if r.status == status {
+			count++
+		}
+	}
+	return count
+}
+
 func skippedIDs(results []itemResult) []string {
 	skipped := []string{}
 	for _, r := range results {
@@ -71,20 +81,22 @@ func itemScores(r itemResult) map[string]float64 {
 	for metric, repeats := range r.judge {
 		scores[metric] = mean(repeats)
 	}
-	// A missing citation or source is a zero, not a change in the paired item set.
+	// A missing citation or source is a zero, not a change in the paired item set; runsOf counts that zero in every run.
 	if r.turn.Answer != "" {
 		for _, metric := range []string{model.MetricFaithfulness, model.MetricCitationPrec, model.MetricAnswerRelevance} {
-			if _, scored := scores[metric]; !scored {
-				scores[metric] = 0
-			}
+			fillZero(scores, r.item.Category, metric)
 		}
 	}
 	if r.item.ExpectedAnswer != "" {
-		if _, scored := scores[model.MetricAnswerCorrect]; !scored {
-			scores[model.MetricAnswerCorrect] = 0
-		}
+		fillZero(scores, r.item.Category, model.MetricAnswerCorrect)
 	}
 	return scores
+}
+
+func fillZero(scores map[string]float64, category, metric string) {
+	if _, scored := scores[metric]; !scored && metricApplies(category, metric) {
+		scores[metric] = 0
+	}
 }
 
 func mean(values []float64) float64 {
@@ -131,14 +143,18 @@ func metricOf(name string, scored []itemResult, scores []map[string]float64) mod
 		return metric
 	}
 	value := sum / float64(metric.N)
+	metric.Runs = runsOf(name, scored, scores, value)
+	if len(metric.Runs) > 1 || metric.Runs[0] != value {
+		value = mean(metric.Runs) // one definition: mean over the runs of each run's mean over the same item ids
+	}
 	metric.Value = &value
-	metric.Runs = runsOf(name, scored, value)
 	return metric
 }
 
-// runsOf is the per-repeat mean of a judged metric (the `runs` array the gate bootstraps over); a retrieval metric is
-// deterministic, so its one run is its value.
-func runsOf(name string, scored []itemResult, value float64) []float64 {
+// runsOf is the per-repeat mean of a metric over the ids of its perItem: an item with judge repeats contributes that
+// repeat's score, and one that applies but was not judged (a zero-filled item) contributes its score in every run, so
+// the mean of the runs equals the mean of perItem. A retrieval metric is deterministic, so its one run is its value.
+func runsOf(name string, scored []itemResult, scores []map[string]float64, value float64) []float64 {
 	longest := 0
 	for _, r := range scored {
 		longest = max(longest, len(r.judge[name]))
@@ -150,11 +166,16 @@ func runsOf(name string, scored []itemResult, value float64) []float64 {
 	for repeat := range longest {
 		var sum float64
 		count := 0
-		for _, r := range scored {
-			if repeat < len(r.judge[name]) {
-				sum += r.judge[name][repeat]
-				count++
+		for i, r := range scored {
+			score, applies := scores[i][name]
+			if !applies {
+				continue
 			}
+			if repeat < len(r.judge[name]) {
+				score = r.judge[name][repeat]
+			}
+			sum += score
+			count++
 		}
 		runs = append(runs, sum/float64(count))
 	}
@@ -251,6 +272,7 @@ func costOf(scored, all []itemResult, judgeUSD float64) model.Cost {
 	cost.JudgeCostUSD = judgeUSD
 	for _, r := range all {
 		cost.WarmupCostUSD += r.warmupUSD
+		cost.RetryCostUSD += r.retryUSD
 	}
 	return cost
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
+	platformretry "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/retry"
 	usagemodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/model"
 )
 
@@ -77,10 +78,15 @@ type RunnerDeps struct {
 	JudgeMetrics []string
 	Now          func() time.Time
 	NewID        func() uuid.UUID
+	// Sleep and Rand shape the backoff between an item's retries; they default to a context-aware sleep and
+	// math/rand (tests inject both).
+	Sleep func(context.Context, time.Duration) error
+	Rand  func() float64
 }
 
 type RunnerServiceImpl struct {
 	deps      RunnerDeps
+	retry     platformretry.Policy
 	judge     Judge
 	estimator Estimator
 }
@@ -95,7 +101,19 @@ func NewRunnerService(deps RunnerDeps) RunnerService {
 	if deps.NewID == nil {
 		deps.NewID = uuid.New
 	}
-	return &RunnerServiceImpl{deps: deps, judge: newGuardedJudge(deps.Judge, deps.Gate), estimator: NewEstimator(deps.Cfg)}
+	return &RunnerServiceImpl{deps: deps, retry: itemRetryPolicy(deps), judge: newGuardedJudge(deps.Judge, deps.Gate), estimator: NewEstimator(deps.Cfg)}
+}
+
+// itemRetryPolicy is the backoff between an item's retries; MaxAttempts is unused (the runner counts ItemRetries).
+func itemRetryPolicy(deps RunnerDeps) platformretry.Policy {
+	policy := platformretry.NewPolicy(config.RetryConfig{BaseDelay: deps.Cfg.ItemRetryBaseDelay, MaxDelay: deps.Cfg.ItemRetryMaxDelay})
+	if deps.Sleep != nil {
+		policy.Sleep = deps.Sleep
+	}
+	if deps.Rand != nil {
+		policy.Rand = deps.Rand
+	}
+	return policy
 }
 
 func (s *RunnerServiceImpl) Estimate(ctx context.Context, in model.EstimateInput) (model.Estimate, error) {

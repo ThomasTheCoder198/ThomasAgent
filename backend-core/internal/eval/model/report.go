@@ -24,7 +24,9 @@ const (
 	OutcomeScored        = "scored"
 	OutcomeSkippedBudget = "skipped_budget"
 	OutcomeSkippedNotRun = "skipped_not_run"
-	OutcomeError         = "error"
+	// OutcomeSkippedDegraded is an item whose final turn still had a retryable tool error after its retries (R-8q).
+	OutcomeSkippedDegraded = "skipped_degraded"
+	OutcomeError           = "error"
 
 	RouteSmalltalk  = "smalltalk"
 	RouteOutOfScope = "out_of_scope"
@@ -50,6 +52,8 @@ type ItemScore struct {
 }
 
 // Metric is one entry of `metrics`. Value is null when no item applies. Set-level metrics carry no perItem.
+// PerItem is the mean of an item's judge repeats; Runs[r] is the mean of repeat r over the same ids (an applicable item
+// that was not judged counts 0 in every run); Value is the mean of Runs, so it equals the mean of PerItem.
 type Metric struct {
 	Value    *float64    `json:"value"`
 	N        int         `json:"n"`
@@ -64,11 +68,13 @@ type SliceMetric struct {
 	N     int      `json:"n"`
 }
 
-// Counts: Items in the set, Scored by the runner, SkippedFollowUp is always 0 for e2e (A3 runs live).
+// Counts: Items in the set, Scored by the runner, SkippedFollowUp is always 0 for e2e (A3 runs live), SkippedDegraded
+// the items left out because their answer was built on a failed tool call (R-8q).
 type Counts struct {
 	Items           int `json:"items"`
 	Scored          int `json:"scored"`
 	SkippedFollowUp int `json:"skippedFollowUp"`
+	SkippedDegraded int `json:"skippedDegraded"`
 }
 
 // Priced counts the priced calls by source (R22).
@@ -85,7 +91,9 @@ type Cost struct {
 	Priced        Priced  `json:"priced"`
 	JudgeCostUSD  float64 `json:"judgeCostUsd"`
 	WarmupCostUSD float64 `json:"warmupCostUsd"`
-	CachedShare   float64 `json:"cachedShare"`
+	// RetryCostUSD is what the chats of retried (failed) attempts cost; like warm-up it is not part of PerRunUSD.
+	RetryCostUSD float64 `json:"retryCostUsd"`
+	CachedShare  float64 `json:"cachedShare"`
 }
 
 type Latency struct {

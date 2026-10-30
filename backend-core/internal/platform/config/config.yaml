@@ -128,6 +128,12 @@ CORE_EVAL_JUDGE_OUTPUT_TOKENS: "60"
 CORE_EVAL_INGEST_USD_PER_PAGE: "0.005"
 # Eval candidates (Inspector "Thêm vào eval dataset"): each copied text field is trimmed to this many runes.
 CORE_EVAL_CANDIDATE_MAX_RUNES: "8000"
+# Eval runner (6.1-9): items scored at once (<= CORE_WORKER_CHAT_CONCURRENCY; use one value for every M6 run) and the
+# retries of an item whose chat ended in a retryable provider code.
+CORE_EVAL_CONCURRENCY: "4"
+CORE_EVAL_ITEM_RETRIES: "2"
+CORE_EVAL_ITEM_RETRY_BASE_DELAY: 5s
+CORE_EVAL_ITEM_RETRY_MAX_DELAY: 60s
 CORE_EVAL_BASE_URL: http://localhost:8080
 CORE_USAGE_MAX_RANGE_DAYS: "92"
 CORE_USAGE_DEFAULT_RANGE_DAYS: "30"

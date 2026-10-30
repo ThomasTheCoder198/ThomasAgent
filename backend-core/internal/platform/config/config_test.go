@@ -633,6 +633,10 @@ func TestConfig_EvalDefaults(t *testing.T) {
 	require.InDelta(t, 0.005, cfg.Eval.IngestUSDPerPage, 1e-9)
 	require.Equal(t, "http://localhost:8080", cfg.Eval.BaseURL)
 	require.Equal(t, 8000, cfg.Eval.CandidateMaxRunes)
+	require.Equal(t, 4, cfg.Eval.Concurrency)
+	require.Equal(t, 2, cfg.Eval.ItemRetries)
+	require.Equal(t, 5*time.Second, cfg.Eval.ItemRetryBaseDelay)
+	require.Equal(t, 60*time.Second, cfg.Eval.ItemRetryMaxDelay)
 }
 
 func TestConfig_EvalComesFromTheEnvironmentOverYAML(t *testing.T) {
@@ -647,14 +651,19 @@ func TestConfig_EvalComesFromTheEnvironmentOverYAML(t *testing.T) {
 
 func TestConfig_EvalRejectsInvalidBounds(t *testing.T) {
 	cases := map[string]func(*Config){
-		"CORE_EVAL_MAX_RUN_USD":          func(c *Config) { c.Eval.MaxRunUSD = 0 },
-		"CORE_EVAL_MAX_SETUP_USD":        func(c *Config) { c.Eval.MaxSetupUSD = -1 },
-		"CORE_EVAL_JUDGE_INPUT_TOKENS":   func(c *Config) { c.Eval.JudgeInputTokens = 0 },
-		"CORE_EVAL_JUDGE_OUTPUT_TOKENS":  func(c *Config) { c.Eval.JudgeOutputTokens = 0 },
-		"CORE_EVAL_INGEST_USD_PER_PAGE":  func(c *Config) { c.Eval.IngestUSDPerPage = -0.01 },
-		"CORE_EVAL_BASE_URL":             func(c *Config) { c.Eval.BaseURL = "localhost:8080" },
-		"CORE_EVAL_CANDIDATE_MAX_RUNES":  func(c *Config) { c.Eval.CandidateMaxRunes = 0 },
-		"max run above the budget limit": func(c *Config) { c.Eval.MaxRunUSD = c.Budget.MaxUSD + 1 },
+		"CORE_EVAL_MAX_RUN_USD":           func(c *Config) { c.Eval.MaxRunUSD = 0 },
+		"CORE_EVAL_MAX_SETUP_USD":         func(c *Config) { c.Eval.MaxSetupUSD = -1 },
+		"CORE_EVAL_JUDGE_INPUT_TOKENS":    func(c *Config) { c.Eval.JudgeInputTokens = 0 },
+		"CORE_EVAL_JUDGE_OUTPUT_TOKENS":   func(c *Config) { c.Eval.JudgeOutputTokens = 0 },
+		"CORE_EVAL_INGEST_USD_PER_PAGE":   func(c *Config) { c.Eval.IngestUSDPerPage = -0.01 },
+		"CORE_EVAL_BASE_URL":              func(c *Config) { c.Eval.BaseURL = "localhost:8080" },
+		"CORE_EVAL_CANDIDATE_MAX_RUNES":   func(c *Config) { c.Eval.CandidateMaxRunes = 0 },
+		"max run above the budget limit":  func(c *Config) { c.Eval.MaxRunUSD = c.Budget.MaxUSD + 1 },
+		"CORE_EVAL_CONCURRENCY":           func(c *Config) { c.Eval.Concurrency = 0 },
+		"concurrency above the worker":    func(c *Config) { c.Eval.Concurrency = c.Worker.ChatConcurrency + 1 },
+		"CORE_EVAL_ITEM_RETRIES":          func(c *Config) { c.Eval.ItemRetries = -1 },
+		"CORE_EVAL_ITEM_RETRY_BASE_DELAY": func(c *Config) { c.Eval.ItemRetryBaseDelay = 0 },
+		"retry max below base":            func(c *Config) { c.Eval.ItemRetryMaxDelay = c.Eval.ItemRetryBaseDelay - 1 },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -41,6 +41,7 @@ eval_figure_cluster_tolerance: 3.0
 eval_figure_region_padding: 20.0
 eval_figure_render_zoom: 2.0
 eval_min_slice_items: 10
+eval_max_dropped_share: 0.02
 eval_bootstrap_samples: 1000
 eval_bootstrap_seed: 20261028
 eval_phoenix_url: http://phoenix:6006

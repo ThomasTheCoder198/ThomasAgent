@@ -93,6 +93,7 @@ class Config(BaseSettings):
     eval_figure_region_padding: float = Field(ge=0)
     eval_figure_render_zoom: float = Field(gt=0)
     eval_min_slice_items: int = Field(gt=0)
+    eval_max_dropped_share: float = Field(ge=0, lt=1)
     eval_bootstrap_samples: int = Field(gt=0)
     eval_bootstrap_seed: int
     eval_phoenix_url: str = Field(min_length=1)

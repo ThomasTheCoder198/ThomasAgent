@@ -82,7 +82,15 @@ from thomas_ragx.worker.metrics import configure_worker_metrics
 from thomas_ragx.worker.run import run_worker
 
 DEV_ENVIRONMENT: Final = "dev"
-GATE_KEYS: Final = ("accepted", "exitCode", "reasons", "violations", "inconclusive", "skippedSlices")
+GATE_KEYS: Final = (
+    "accepted",
+    "exitCode",
+    "reasons",
+    "violations",
+    "inconclusive",
+    "skippedSlices",
+    "droppedIds",
+)
 CANDIDATE_FILE: Final = "set.candidate.jsonl"
 DROPPED_FILE: Final = "set.dropped.json"
 MANIFEST_FILE: Final = "manifest.json"
@@ -808,6 +816,7 @@ def eval_compare(
             improve=improve or (),
             guard=guard,
             min_slice_items=min_slice_items or config.eval_min_slice_items,
+            max_dropped_share=config.eval_max_dropped_share,
         )
     except (GateError, KeyError, TypeError, ValueError) as exc:
         message = str(exc) if isinstance(exc, GateError) else f"malformed report: {type(exc).__name__}"

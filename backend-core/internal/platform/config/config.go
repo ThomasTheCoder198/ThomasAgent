@@ -194,13 +194,21 @@ type EvalConfig struct {
 	IngestUSDPerPage  float64 `env:"INGEST_USD_PER_PAGE"`
 	// CandidateMaxRunes trims every text field of an eval candidate copied from a conversation (6.1-7).
 	CandidateMaxRunes int `env:"CANDIDATE_MAX_RUNES"`
+	// Concurrency is how many items the runner scores at once (chat + judge). Every M6 run uses the same value, so
+	// latency is read as "under eval load"; it may not exceed what the worker runs at once (CORE_WORKER_CHAT_CONCURRENCY).
+	Concurrency int `env:"CONCURRENCY"`
+	// ItemRetries is how many times an item whose chat ended in a retryable provider code is asked again (fresh
+	// conversation, backoff with jitter between ItemRetryBaseDelay and ItemRetryMaxDelay) before it is skipped.
+	ItemRetries        int           `env:"ITEM_RETRIES"`
+	ItemRetryBaseDelay time.Duration `env:"ITEM_RETRY_BASE_DELAY"`
+	ItemRetryMaxDelay  time.Duration `env:"ITEM_RETRY_MAX_DELAY"`
 	// BaseURL is the core API the runner drives as a black box (a running `serve`).
 	BaseURL  string `env:"BASE_URL"`
 	Email    string `env:"EMAIL"`
 	Password string `env:"PASSWORD"`
 }
 
-func (c EvalConfig) validate(budgetMaxUSD float64) []error {
+func (c EvalConfig) validate(budgetMaxUSD float64, workerChatConcurrency int) []error {
 	var errs []error
 	if c.MaxRunUSD <= 0 || c.MaxRunUSD > budgetMaxUSD {
 		errs = append(errs, errors.New("CORE_EVAL_MAX_RUN_USD must be > 0 and <= CORE_BUDGET_MAX_USD"))
@@ -208,7 +216,25 @@ func (c EvalConfig) validate(budgetMaxUSD float64) []error {
 	if c.MaxSetupUSD <= 0 || c.MaxSetupUSD > budgetMaxUSD {
 		errs = append(errs, errors.New("CORE_EVAL_MAX_SETUP_USD must be > 0 and <= CORE_BUDGET_MAX_USD"))
 	}
+	errs = append(errs, c.validateRunner(workerChatConcurrency)...)
 	return append(errs, c.validateJudgeAndURL()...)
+}
+
+func (c EvalConfig) validateRunner(workerChatConcurrency int) []error {
+	var errs []error
+	if c.Concurrency < 1 || c.Concurrency > workerChatConcurrency {
+		errs = append(errs, errors.New("CORE_EVAL_CONCURRENCY must be >= 1 and <= CORE_WORKER_CHAT_CONCURRENCY"))
+	}
+	if c.ItemRetries < 0 {
+		errs = append(errs, errors.New("CORE_EVAL_ITEM_RETRIES must be >= 0"))
+	}
+	if c.ItemRetryBaseDelay <= 0 {
+		errs = append(errs, errors.New("CORE_EVAL_ITEM_RETRY_BASE_DELAY must be > 0"))
+	}
+	if c.ItemRetryMaxDelay < c.ItemRetryBaseDelay {
+		errs = append(errs, errors.New("CORE_EVAL_ITEM_RETRY_MAX_DELAY must be >= CORE_EVAL_ITEM_RETRY_BASE_DELAY"))
+	}
+	return errs
 }
 
 func (c EvalConfig) validateJudgeAndURL() []error {
@@ -697,7 +723,7 @@ func (c Config) validate() error {
 	errs = append(errs, c.Traces.validate()...)
 	errs = append(errs, c.validatePhoenixURL()...)
 	errs = append(errs, c.Budget.validate()...)
-	errs = append(errs, c.Eval.validate(c.Budget.MaxUSD)...)
+	errs = append(errs, c.Eval.validate(c.Budget.MaxUSD, c.Worker.ChatConcurrency)...)
 	errs = append(errs, c.Usage.validate()...)
 	errs = append(errs, c.Jobs.validate()...)
 	errs = append(errs, c.Auth.validate()...)

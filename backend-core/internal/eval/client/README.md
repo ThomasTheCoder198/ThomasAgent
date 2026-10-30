@@ -5,6 +5,8 @@ Calls to outside APIs and SDKs: core's own HTTP API as a black box, the SSE stre
 
 `KBClient.RetryFile` requeues an existing failed ragx file by id during a setup rerun, preserving its sha256 identity.
 
+`ParseStream` joins each source's blocks by `blockId` with the `kb_search` result and keeps both the text and the `[n.k]` label (`Source.BlockTexts`, `BlockLabels`) so the runner can resolve `[n.k]` citations (6.1-9). A stream that ends in an `error` part returns the error together with a `Turn` holding only the run id (as does `ChatClient.Ask`), so the runner can count a failed chat's cost. Each `tool-output-error` part's catalog code is kept in `Turn.ToolErrorCodes` (the stream still finishes); the runner retries a turn degraded by a retryable one (R-8q).
+
 ## Entry points
 - `ChatClient` (`chat_client.go`), `ParseStream` (`stream.go`), `KBClient` (`kb_client.go`), `GenkitGenerator` (`genkit_generator.go`)
 

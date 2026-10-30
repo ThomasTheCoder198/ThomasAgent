@@ -19,6 +19,7 @@ const (
 	chunkStart          = "start"
 	chunkTextDelta      = "text-delta"
 	chunkToolOutput     = "tool-output-available"
+	chunkToolError      = "tool-output-error"
 	chunkSourceDocument = "source-document"
 	chunkCitations      = "data-citations"
 	chunkError          = "error"
@@ -54,6 +55,7 @@ type searchOutput struct {
 	Results []struct {
 		Blocks []struct {
 			BlockID string `json:"blockId"`
+			Label   string `json:"label"`
 			Text    string `json:"text"`
 		} `json:"blocks"`
 	} `json:"results"`
@@ -63,6 +65,7 @@ type streamParser struct {
 	turn     model.Turn
 	answer   strings.Builder
 	blockTxt map[string]string
+	blockLbl map[string]string
 	blockIDs map[string][]string
 	failure  error
 	finished bool
@@ -71,7 +74,7 @@ type streamParser struct {
 // ParseStream reads one UI Message Stream v1 body (the encoder's own golden files parse as they are). An `error`
 // part is an error, never an empty answer; a body with no `finish` chunk is a truncated stream.
 func ParseStream(body io.Reader) (model.Turn, error) {
-	p := &streamParser{blockTxt: map[string]string{}, blockIDs: map[string][]string{}}
+	p := &streamParser{blockTxt: map[string]string{}, blockLbl: map[string]string{}, blockIDs: map[string][]string{}}
 	scanner := bufio.NewScanner(body)
 	scanner.Buffer(nil, maxFrameBytes)
 	for scanner.Scan() {
@@ -101,6 +104,9 @@ func (p *streamParser) apply(c streamChunk) {
 		p.answer.WriteString(c.Delta)
 	case chunkToolOutput:
 		p.readBlocks(c.Output)
+	case chunkToolError:
+		// The turn may still finish; the runner decides whether a failed tool call degraded the answer (R-8q).
+		p.turn.ToolErrorCodes = append(p.turn.ToolErrorCodes, errors.CodeFromErrorText(c.ErrorText))
 	case chunkSourceDocument:
 		thomas := c.ProviderMetadata.Thomas
 		p.turn.Sources = append(p.turn.Sources, model.Source{ID: c.SourceID, FileName: c.Filename, PageStart: thomas.PageStart, PageEnd: thomas.PageEnd})
@@ -123,6 +129,7 @@ func (p *streamParser) readBlocks(raw json.RawMessage) {
 	for _, result := range out.Results {
 		for _, block := range result.Blocks {
 			p.blockTxt[block.BlockID] = block.Text
+			p.blockLbl[block.BlockID] = block.Label
 		}
 	}
 }
@@ -145,7 +152,8 @@ func (p *streamParser) readFlags(raw json.RawMessage) {
 
 func (p *streamParser) result() (model.Turn, error) {
 	if p.failure != nil {
-		return model.Turn{}, p.failure
+		// The run id survives a failed stream so the runner can still count what the failed chat cost.
+		return model.Turn{RunID: p.turn.RunID}, p.failure
 	}
 	if !p.finished {
 		return model.Turn{}, errors.ErrEvalStreamTruncated
@@ -154,6 +162,7 @@ func (p *streamParser) result() (model.Turn, error) {
 		for _, id := range p.blockIDs[p.turn.Sources[i].ID] {
 			if text, ok := p.blockTxt[id]; ok {
 				p.turn.Sources[i].BlockTexts = append(p.turn.Sources[i].BlockTexts, text)
+				p.turn.Sources[i].BlockLabels = append(p.turn.Sources[i].BlockLabels, p.blockLbl[id])
 			}
 		}
 	}

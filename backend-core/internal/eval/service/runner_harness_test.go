@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
 	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
@@ -35,15 +36,31 @@ type fakeDriver struct {
 	calls     int
 	asked     []string
 	usage     *genkitx.Usage // overrides the priced row (an unpriced or cached one)
+	// delay holds a call before it takes the lock, so concurrent calls finish out of order.
+	delay func(text string) time.Duration
+	// failFirst makes the first N asks of a text fail with fail[text]; the failed run still costs failedCost (6.1-9).
+	failFirst  map[string]int
+	failedCost float64
+	// toolErrors makes a text's turn complete with those tool-output-error codes, or only its first toolErrorsFirst[text]
+	// turns (R-8q: a kb_search that failed inside a turn that still finished).
+	toolErrors      map[string][]errors.Code
+	toolErrorsFirst map[string]int
 }
 
 func (d *fakeDriver) Ask(_ context.Context, _, _ string, _ uuid.UUID, text string) (model.Turn, error) {
+	if d.delay != nil {
+		time.Sleep(d.delay(text))
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.calls++
 	d.asked = append(d.asked, text)
-	if err := d.fail[text]; err != nil {
-		return model.Turn{}, err
+	if err := d.nextFailure(text); err != nil {
+		failed := uuid.New()
+		if d.ledger != nil && d.failedCost > 0 {
+			d.ledger.add("chat.default", &failed, d.failedCost)
+		}
+		return model.Turn{RunID: failed}, err
 	}
 	runID := uuid.New()
 	if d.ledger != nil {
@@ -54,7 +71,37 @@ func (d *fakeDriver) Ask(_ context.Context, _, _ string, _ uuid.UUID, text strin
 		turn = policyTurn()
 	}
 	turn.RunID = runID
+	turn.ToolErrorCodes = d.nextToolErrors(text)
 	return turn, nil
+}
+
+func (d *fakeDriver) nextToolErrors(text string) []errors.Code {
+	codes := d.toolErrors[text]
+	left, limited := d.toolErrorsFirst[text]
+	switch {
+	case !limited:
+		return codes
+	case left > 0:
+		d.toolErrorsFirst[text]--
+		return codes
+	}
+	return nil
+}
+
+// nextFailure is the error this ask fails with: always fail[text], or only its first failFirst[text] times.
+func (d *fakeDriver) nextFailure(text string) error {
+	err := d.fail[text]
+	left, limited := d.failFirst[text]
+	switch {
+	case err == nil:
+		return nil
+	case !limited:
+		return err
+	case left > 0:
+		d.failFirst[text]--
+		return err
+	}
+	return nil
 }
 
 func (d *fakeDriver) record(text string, runID uuid.UUID) {
@@ -195,10 +242,10 @@ func withEvalConfig(mutate func(*config.EvalConfig)) runnerOption {
 
 // newRunner wires the runner over fakes. The default price and token counts are zero and the caps are huge, so an
 // estimate never refuses unless a test asks it to.
-func newRunner(t *testing.T, driver *fakeDriver, judge Judge, ledger *fakeLedger, opts ...runnerOption) RunnerService {
+func newRunner(t *testing.T, driver ChatDriver, judge Judge, ledger *fakeLedger, opts ...runnerOption) RunnerService {
 	t.Helper()
-	if driver.ledger == nil {
-		driver.ledger = ledger
+	if fake, ok := driver.(*fakeDriver); ok && fake.ledger == nil {
+		fake.ledger = ledger
 	}
 	checker := fakeChecker{model: model.JudgeModel{ProviderID: uuid.New(), ModelRef: "judge/model"}, priced: true}
 	h := &harness{deps: RunnerDeps{
@@ -233,3 +280,33 @@ func followUpItemWithOneWarmupTurn() model.Item {
 		History:  []model.HistoryTurn{{Role: model.RoleUser, Text: warmupText}, {Role: model.RoleAssistant, Text: "đã trả lời"}},
 		Expected: []model.Expected{{File: "policy.pdf", Quote: "hoàn tiền trong 7 ngày"}}}
 }
+
+// inFlightDriver counts the Asks running at once.
+type inFlightDriver struct {
+	*fakeDriver
+	gaugeMu sync.Mutex
+	now     int
+	high    int
+}
+
+func (d *inFlightDriver) Ask(ctx context.Context, org, agent string, conversation uuid.UUID, text string) (model.Turn, error) {
+	d.gaugeMu.Lock()
+	d.now++
+	d.high = max(d.high, d.now)
+	d.gaugeMu.Unlock()
+	time.Sleep(inFlightHold)
+	defer func() {
+		d.gaugeMu.Lock()
+		d.now--
+		d.gaugeMu.Unlock()
+	}()
+	return d.fakeDriver.Ask(ctx, org, agent, conversation, text)
+}
+
+func (d *inFlightDriver) peak() int {
+	d.gaugeMu.Lock()
+	defer d.gaugeMu.Unlock()
+	return d.high
+}
+
+const inFlightHold = 5 * time.Millisecond

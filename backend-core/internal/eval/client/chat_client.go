@@ -104,7 +104,7 @@ func (c *ChatClient) Ask(ctx context.Context, orgID, agentID string, conversatio
 		turn, parseErr = ParseStream(r)
 		return parseErr
 	}); err != nil {
-		return model.Turn{}, err
+		return model.Turn{RunID: turn.RunID}, err
 	}
 	turn.DurationMs = c.now().Sub(start).Milliseconds()
 	if err := c.readInspector(ctx, orgID, &turn); err != nil {

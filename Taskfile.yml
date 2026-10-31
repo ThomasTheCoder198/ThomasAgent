@@ -25,6 +25,7 @@ tasks:
     cmds:
       - go run ./cmd/errorcodegen -in errors.yaml -go ../backend-core/internal/errors/errors.go -py ../ragx/src/thomas_ragx/platform/error_codes_gen.py -ts ../frontend/lib/errors/codes.gen.ts
       - go run ./cmd/apptokengen -out app-token.json
+      - cp app-manifest.schema.json ../backend-core/internal/customapp/manifest/app-manifest.schema.json
       - npm run lint:openapi
       - npm run gen:postman
       - npm run gen:ragx-types

@@ -7,7 +7,14 @@ type Code string
 const (
 	CodeAgentKbInvalid             Code = "AGENT_KB_INVALID"
 	CodeAgentNotFound              Code = "AGENT_NOT_FOUND"
+	CodeAppDestinationRejected     Code = "APP_DESTINATION_REJECTED"
+	CodeAppNotFound                Code = "APP_NOT_FOUND"
+	CodeAppResponseInvalid         Code = "APP_RESPONSE_INVALID"
 	CodeAppTokenInvalid            Code = "APP_TOKEN_INVALID"
+	CodeAppToolFailed              Code = "APP_TOOL_FAILED"
+	CodeAppUnavailable             Code = "APP_UNAVAILABLE"
+	CodeAppVersionExists           Code = "APP_VERSION_EXISTS"
+	CodeAppVersionNotFound         Code = "APP_VERSION_NOT_FOUND"
 	CodeAuthCsrfInvalid            Code = "AUTH_CSRF_INVALID"
 	CodeAuthInvalidCredentials     Code = "AUTH_INVALID_CREDENTIALS"
 	CodeAuthSessionExpired         Code = "AUTH_SESSION_EXPIRED"
@@ -51,7 +58,13 @@ const (
 	CodeRunOutputTooLarge          Code = "RUN_OUTPUT_TOO_LARGE"
 	CodeRunStepLimit               Code = "RUN_STEP_LIMIT"
 	CodeRunStreamIncomplete        Code = "RUN_STREAM_INCOMPLETE"
+	CodeRunToolAborted             Code = "RUN_TOOL_ABORTED"
 	CodeSteerQueueFull             Code = "STEER_QUEUE_FULL"
+	CodeToolApprovalClosed         Code = "TOOL_APPROVAL_CLOSED"
+	CodeToolApprovalDenied         Code = "TOOL_APPROVAL_DENIED"
+	CodeToolApprovalExpired        Code = "TOOL_APPROVAL_EXPIRED"
+	CodeToolApprovalNotFound       Code = "TOOL_APPROVAL_NOT_FOUND"
+	CodeToolNotFound               Code = "TOOL_NOT_FOUND"
 	CodeUnauthenticated            Code = "UNAUTHENTICATED"
 	CodeUnsupportedMediaType       Code = "UNSUPPORTED_MEDIA_TYPE"
 	CodeValidationFailed           Code = "VALIDATION_FAILED"
@@ -60,7 +73,14 @@ const (
 const (
 	ErrAgentKbInvalid             NamedError = NamedError(CodeAgentKbInvalid)
 	ErrAgentNotFound              NamedError = NamedError(CodeAgentNotFound)
+	ErrAppDestinationRejected     NamedError = NamedError(CodeAppDestinationRejected)
+	ErrAppNotFound                NamedError = NamedError(CodeAppNotFound)
+	ErrAppResponseInvalid         NamedError = NamedError(CodeAppResponseInvalid)
 	ErrAppTokenInvalid            NamedError = NamedError(CodeAppTokenInvalid)
+	ErrAppToolFailed              NamedError = NamedError(CodeAppToolFailed)
+	ErrAppUnavailable             NamedError = NamedError(CodeAppUnavailable)
+	ErrAppVersionExists           NamedError = NamedError(CodeAppVersionExists)
+	ErrAppVersionNotFound         NamedError = NamedError(CodeAppVersionNotFound)
 	ErrAuthCsrfInvalid            NamedError = NamedError(CodeAuthCsrfInvalid)
 	ErrAuthInvalidCredentials     NamedError = NamedError(CodeAuthInvalidCredentials)
 	ErrAuthSessionExpired         NamedError = NamedError(CodeAuthSessionExpired)
@@ -104,7 +124,13 @@ const (
 	ErrRunOutputTooLarge          NamedError = NamedError(CodeRunOutputTooLarge)
 	ErrRunStepLimit               NamedError = NamedError(CodeRunStepLimit)
 	ErrRunStreamIncomplete        NamedError = NamedError(CodeRunStreamIncomplete)
+	ErrRunToolAborted             NamedError = NamedError(CodeRunToolAborted)
 	ErrSteerQueueFull             NamedError = NamedError(CodeSteerQueueFull)
+	ErrToolApprovalClosed         NamedError = NamedError(CodeToolApprovalClosed)
+	ErrToolApprovalDenied         NamedError = NamedError(CodeToolApprovalDenied)
+	ErrToolApprovalExpired        NamedError = NamedError(CodeToolApprovalExpired)
+	ErrToolApprovalNotFound       NamedError = NamedError(CodeToolApprovalNotFound)
+	ErrToolNotFound               NamedError = NamedError(CodeToolNotFound)
 	ErrUnauthenticated            NamedError = NamedError(CodeUnauthenticated)
 	ErrUnsupportedMediaType       NamedError = NamedError(CodeUnsupportedMediaType)
 	ErrValidationFailed           NamedError = NamedError(CodeValidationFailed)
@@ -116,8 +142,22 @@ func LookupDefinition(code Code) ErrorDefinition {
 		return ErrorDefinition{HTTPStatus: 422, Retryable: false, MessageVI: "Knowledge Base không tồn tại trong tổ chức này.", MessageEN: "The Knowledge Base does not exist in this organization."}
 	case CodeAgentNotFound:
 		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy agent.", MessageEN: "Agent not found."}
+	case CodeAppDestinationRejected:
+		return ErrorDefinition{HTTPStatus: 502, Retryable: false, MessageVI: "Địa chỉ của ứng dụng không được phép gọi.", MessageEN: "The app's address is not allowed."}
+	case CodeAppNotFound:
+		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy ứng dụng.", MessageEN: "App not found."}
+	case CodeAppResponseInvalid:
+		return ErrorDefinition{HTTPStatus: 502, Retryable: false, MessageVI: "Ứng dụng trả về dữ liệu không hợp lệ.", MessageEN: "The app returned an invalid response."}
 	case CodeAppTokenInvalid:
 		return ErrorDefinition{HTTPStatus: 401, Retryable: false, MessageVI: "Token gọi app không hợp lệ.", MessageEN: "The app token is invalid."}
+	case CodeAppToolFailed:
+		return ErrorDefinition{HTTPStatus: 502, Retryable: false, MessageVI: "Công cụ của ứng dụng báo lỗi.", MessageEN: "The app's tool reported an error."}
+	case CodeAppUnavailable:
+		return ErrorDefinition{HTTPStatus: 503, Retryable: true, MessageVI: "Ứng dụng tạm thời không phản hồi.", MessageEN: "The app is temporarily unavailable."}
+	case CodeAppVersionExists:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Phiên bản này đã tồn tại với nội dung khác. Hãy tăng số phiên bản.", MessageEN: "This version already exists with different content. Bump the version."}
+	case CodeAppVersionNotFound:
+		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy phiên bản ứng dụng.", MessageEN: "App version not found."}
 	case CodeAuthCsrfInvalid:
 		return ErrorDefinition{HTTPStatus: 403, Retryable: false, MessageVI: "Yêu cầu không hợp lệ, vui lòng tải lại trang.", MessageEN: "Invalid request, please reload the page."}
 	case CodeAuthInvalidCredentials:
@@ -204,8 +244,20 @@ func LookupDefinition(code Code) ErrorDefinition {
 		return ErrorDefinition{HTTPStatus: 422, Retryable: false, MessageVI: "Lượt trả lời vượt số bước cho phép.", MessageEN: "The run used too many steps."}
 	case CodeRunStreamIncomplete:
 		return ErrorDefinition{HTTPStatus: 503, Retryable: true, MessageVI: "Kết nối bị gián đoạn — tải lại để xem câu trả lời", MessageEN: "The connection was interrupted — reload to see the answer"}
+	case CodeRunToolAborted:
+		return ErrorDefinition{HTTPStatus: 502, Retryable: false, MessageVI: "Lượt chạy dừng vì một công cụ bắt buộc bị lỗi.", MessageEN: "The run stopped because a required tool failed."}
 	case CodeSteerQueueFull:
 		return ErrorDefinition{HTTPStatus: 429, Retryable: true, MessageVI: "Đã gửi quá nhiều chỉ dẫn cho lượt này.", MessageEN: "Too many steer messages for this run."}
+	case CodeToolApprovalClosed:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Yêu cầu duyệt đã được xử lý hoặc đã hết hạn.", MessageEN: "The approval request was already handled or has expired."}
+	case CodeToolApprovalDenied:
+		return ErrorDefinition{HTTPStatus: 403, Retryable: false, MessageVI: "Lời gọi công cụ đã bị từ chối.", MessageEN: "The tool call was denied."}
+	case CodeToolApprovalExpired:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Yêu cầu duyệt đã hết hạn.", MessageEN: "The approval request expired."}
+	case CodeToolApprovalNotFound:
+		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy yêu cầu duyệt.", MessageEN: "Approval request not found."}
+	case CodeToolNotFound:
+		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy công cụ.", MessageEN: "Tool not found."}
 	case CodeUnauthenticated:
 		return ErrorDefinition{HTTPStatus: 401, Retryable: false, MessageVI: "Bạn cần đăng nhập.", MessageEN: "You need to sign in."}
 	case CodeUnsupportedMediaType:

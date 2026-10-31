@@ -5,6 +5,18 @@ const (
 	FieldCodeInvalid  = "INVALID"
 	FieldCodeTaken    = "TAKEN"
 
+	// Custom App manifest and tool settings (M3a).
+	FieldCodeNotClosed           = "NOT_CLOSED"
+	FieldCodeRemoteRef           = "REMOTE_REF"
+	FieldCodeScopeKey            = "SCOPE_KEY"
+	FieldCodeTooDeep             = "TOO_DEEP"
+	FieldCodeTooLarge            = "TOO_LARGE"
+	FieldCodeDuplicate           = "DUPLICATE"
+	FieldCodeURLNotAllowed       = "URL_NOT_ALLOWED"
+	FieldCodeNotPublicInManifest = "NOT_PUBLIC_IN_MANIFEST"
+	FieldCodeTooManyTools        = "TOO_MANY_TOOLS"
+	FieldCodeApprovalMissing     = "APPROVAL_MISSING"
+
 	detailsKeyFields = "fields"
 	fieldKeyName     = "field"
 	fieldKeyCode     = "code"

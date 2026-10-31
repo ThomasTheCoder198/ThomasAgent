@@ -201,3 +201,55 @@ errors:
     status: 409
     retryable: false
     message: { vi: "Job này không chạy lại được, chỉ có thể bỏ.", en: "This job cannot be replayed, only discarded." }
+  - code: APP_NOT_FOUND
+    status: 404
+    retryable: false
+    message: { vi: "Không tìm thấy ứng dụng.", en: "App not found." }
+  - code: APP_VERSION_NOT_FOUND
+    status: 404
+    retryable: false
+    message: { vi: "Không tìm thấy phiên bản ứng dụng.", en: "App version not found." }
+  - code: APP_VERSION_EXISTS
+    status: 409
+    retryable: false
+    message: { vi: "Phiên bản này đã tồn tại với nội dung khác. Hãy tăng số phiên bản.", en: "This version already exists with different content. Bump the version." }
+  - code: APP_UNAVAILABLE
+    status: 503
+    retryable: true
+    message: { vi: "Ứng dụng tạm thời không phản hồi.", en: "The app is temporarily unavailable." }
+  - code: APP_DESTINATION_REJECTED
+    status: 502
+    retryable: false
+    message: { vi: "Địa chỉ của ứng dụng không được phép gọi.", en: "The app's address is not allowed." }
+  - code: APP_RESPONSE_INVALID
+    status: 502
+    retryable: false
+    message: { vi: "Ứng dụng trả về dữ liệu không hợp lệ.", en: "The app returned an invalid response." }
+  - code: APP_TOOL_FAILED
+    status: 502
+    retryable: false
+    message: { vi: "Công cụ của ứng dụng báo lỗi.", en: "The app's tool reported an error." }
+  - code: TOOL_NOT_FOUND
+    status: 404
+    retryable: false
+    message: { vi: "Không tìm thấy công cụ.", en: "Tool not found." }
+  - code: TOOL_APPROVAL_NOT_FOUND
+    status: 404
+    retryable: false
+    message: { vi: "Không tìm thấy yêu cầu duyệt.", en: "Approval request not found." }
+  - code: TOOL_APPROVAL_CLOSED
+    status: 409
+    retryable: false
+    message: { vi: "Yêu cầu duyệt đã được xử lý hoặc đã hết hạn.", en: "The approval request was already handled or has expired." }
+  - code: TOOL_APPROVAL_DENIED
+    status: 403
+    retryable: false
+    message: { vi: "Lời gọi công cụ đã bị từ chối.", en: "The tool call was denied." }
+  - code: TOOL_APPROVAL_EXPIRED
+    status: 409
+    retryable: false
+    message: { vi: "Yêu cầu duyệt đã hết hạn.", en: "The approval request expired." }
+  - code: RUN_TOOL_ABORTED
+    status: 502
+    retryable: false
+    message: { vi: "Lượt chạy dừng vì một công cụ bắt buộc bị lỗi.", en: "The run stopped because a required tool failed." }

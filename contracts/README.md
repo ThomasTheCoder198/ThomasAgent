@@ -7,11 +7,15 @@ Single source for error codes and shared schemas used by the Go core, Python RAG
 ## Entry points
 - `errors.yaml` — authoritative error codes, HTTP statuses, retryability, and VI/EN messages.
   Includes authentication and LLM provider catalog errors (`INTERNAL_TOKEN_INVALID` stays registered but is unused since M1.2) and the M1.3 ingest and retrieval codes (`INGEST_CONTENT_CHANGED`, `INGEST_PARSE_FAILED`, `INGEST_NO_TEXT`, `INGEST_EMBEDDING_MISMATCH`, `KB_NODE_NOT_FOUND`).
+  M3a adds the Custom App codes: `APP_NOT_FOUND`, `APP_VERSION_NOT_FOUND`, `APP_VERSION_EXISTS`, `APP_UNAVAILABLE`, `APP_DESTINATION_REJECTED`, `APP_RESPONSE_INVALID`, `APP_TOOL_FAILED`, `TOOL_NOT_FOUND`, `TOOL_APPROVAL_NOT_FOUND`, `TOOL_APPROVAL_CLOSED`, `TOOL_APPROVAL_DENIED`, `TOOL_APPROVAL_EXPIRED` and `RUN_TOOL_ABORTED`.
 - `request-id.json` — the `X-Request-Id` header, its pattern and prefixes, with valid/invalid examples. There is no
   generator: Go (`backend-core/internal/platform/requestid`), Python (`ragx/.../platform/request_id.py`) and
   TypeScript (`frontend/lib/api/request-id.ts`) copy the values and each has a test that reads this file.
 - `app-token.json` — generated App-token test vector (trusted key, valid tokens, invalid tokens with the rejection
   reason). Built by `cmd/apptokengen` from `internal/apptoken`; ragx's verifier and core's signer test against it.
+- `app-manifest.schema.json` — JSON Schema 2020-12 for a Custom App manifest (M3a). `task gen` copies it to `backend-core/internal/customapp/manifest/app-manifest.schema.json`, which core embeds and never edits; a core drift test (task 3a.1-3) fails when the copy drifts. Extra rules the schema cannot express (closed nested objects, `$ref` only `#/$defs/…`, depth, scope keys) are checked by the core validator.
+- `app-contract.md` — the developer contract for a Custom App: manifest, call request, `Idempotency-Key`, App token and JWKS, responses, errors, timeouts and security.
+- `examples/app-manifest.valid.yaml` — a valid manifest; it is also the sample app's manifest.
 - `kb-upload.json` — Knowledge Base upload limits and accepted extensions (`maxFileBytes`, 50 MB since 2026-10-11, and `extensions`). Ragx enforces them; the frontend validates
   with them. Each side has a test that fails when it drifts.
 - `openapi/ragx.v1.yaml` — the ragx `/v1` API that only core calls (App token per request). File bytes never pass through it: upload is presign (`createUpload`), a browser POST to MinIO, then `confirmUpload`; download is `getDownloadUrl`. `HEAD` on a GET route is served but not documented. The four KB tools are documented below.

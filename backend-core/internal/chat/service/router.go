@@ -138,7 +138,13 @@ func (r *run) routeFast(messages []*ai.Message) bool {
 	r.mu.Lock()
 	r.in.Run.Route = decision.Route
 	r.mu.Unlock()
-	return decision.Calibrated && decision.Confidence >= r.svc.deps.Config.RouterThreshold && slices.Contains(fastRoutes, decision.Route)
+	return r.fastPath(decision)
+}
+
+// fastPath is the fast-path predicate: a calibrated verdict for a fast route that reaches that route's threshold. A
+// kb or tool verdict never qualifies, whatever the thresholds; an uncalibrated confidence is never trusted.
+func (r *run) fastPath(d RouteDecision) bool {
+	return d.Calibrated && slices.Contains(fastRoutes, d.Route) && d.Confidence >= r.svc.deps.Config.RouterThresholdFor(d.Route)
 }
 
 // lastUserText is the newest user message: the question the router judges.

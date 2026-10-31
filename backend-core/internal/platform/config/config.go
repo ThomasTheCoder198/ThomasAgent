@@ -87,23 +87,48 @@ type ChatConfig struct {
 	CompactionRatio     float64 `env:"COMPACTION_RATIO"`
 	CompactionKeepTurns int     `env:"COMPACTION_KEEP_TURNS"`
 	// CompactionMaxPages bounds the summary calls of one compaction; each page is HistoryTurns turns (B2-5).
-	CompactionMaxPages     int     `env:"COMPACTION_MAX_PAGES"`
-	RouterThreshold        float64 `env:"ROUTER_THRESHOLD"`
-	RouterEnabled          bool    `env:"ROUTER_ENABLED"`
-	CitationCheckEnabled   bool    `env:"CITATION_CHECK_ENABLED"`
-	CitationFlagBelow      float64 `env:"CITATION_FLAG_BELOW"`
-	CitationMaxPairs       int     `env:"CITATION_MAX_PAIRS"`
-	ToolOutputMaxChars     int     `env:"TOOL_OUTPUT_MAX_CHARS"`
-	TitleMaxRunes          int     `env:"TITLE_MAX_RUNES"`
-	MessageMaxRunes        int     `env:"MESSAGE_MAX_RUNES"`
-	SteerMaxPending        int     `env:"STEER_MAX_PENDING"`
-	SteerMaxRunes          int     `env:"STEER_MAX_RUNES"`
-	DefaultContextWindow   int     `env:"DEFAULT_CONTEXT_WINDOW"`
-	MaxParallelTools       int     `env:"MAX_PARALLEL_TOOLS"`
-	MaxToolCallsPerStep    int     `env:"MAX_TOOL_CALLS_PER_STEP"`
-	MaxOutputTokens        int     `env:"MAX_OUTPUT_TOKENS"`
-	TitleMaxOutputTokens   int     `env:"TITLE_MAX_OUTPUT_TOKENS"`
-	SummaryMaxOutputTokens int     `env:"SUMMARY_MAX_OUTPUT_TOKENS"`
+	CompactionMaxPages int     `env:"COMPACTION_MAX_PAGES"`
+	RouterThreshold    float64 `env:"ROUTER_THRESHOLD"`
+	// RouterThresholdSmalltalk and RouterThresholdOutOfScope override RouterThreshold for one fast route; 0 = unset (M6 6.2-1).
+	RouterThresholdSmalltalk  float64 `env:"ROUTER_THRESHOLD_SMALLTALK"`
+	RouterThresholdOutOfScope float64 `env:"ROUTER_THRESHOLD_OUT_OF_SCOPE"`
+	RouterEnabled             bool    `env:"ROUTER_ENABLED"`
+	CitationCheckEnabled      bool    `env:"CITATION_CHECK_ENABLED"`
+	CitationFlagBelow         float64 `env:"CITATION_FLAG_BELOW"`
+	CitationMaxPairs          int     `env:"CITATION_MAX_PAIRS"`
+	ToolOutputMaxChars        int     `env:"TOOL_OUTPUT_MAX_CHARS"`
+	TitleMaxRunes             int     `env:"TITLE_MAX_RUNES"`
+	MessageMaxRunes           int     `env:"MESSAGE_MAX_RUNES"`
+	SteerMaxPending           int     `env:"STEER_MAX_PENDING"`
+	SteerMaxRunes             int     `env:"STEER_MAX_RUNES"`
+	DefaultContextWindow      int     `env:"DEFAULT_CONTEXT_WINDOW"`
+	MaxParallelTools          int     `env:"MAX_PARALLEL_TOOLS"`
+	MaxToolCallsPerStep       int     `env:"MAX_TOOL_CALLS_PER_STEP"`
+	MaxOutputTokens           int     `env:"MAX_OUTPUT_TOKENS"`
+	TitleMaxOutputTokens      int     `env:"TITLE_MAX_OUTPUT_TOKENS"`
+	SummaryMaxOutputTokens    int     `env:"SUMMARY_MAX_OUTPUT_TOKENS"`
+}
+
+// The two routes the pre-router can answer without tools; the chat service uses these names for its own route set.
+const (
+	RouteSmalltalk  = "smalltalk"
+	RouteOutOfScope = "out_of_scope"
+)
+
+// RouterThresholdFor is the confidence a decider verdict for route needs to take the fast path: the route's own
+// threshold when it is set (> 0), else the global RouterThreshold.
+func (c ChatConfig) RouterThresholdFor(route string) float64 {
+	var own float64
+	switch route {
+	case RouteSmalltalk:
+		own = c.RouterThresholdSmalltalk
+	case RouteOutOfScope:
+		own = c.RouterThresholdOutOfScope
+	}
+	if own > 0 {
+		return own
+	}
+	return c.RouterThreshold
 }
 
 // HeartbeatDivisor makes the heartbeat fire three times per lease, so one missed beat does not lose the run.
@@ -135,8 +160,20 @@ func (c ChatConfig) validateLoop() []error {
 	if c.CompactionRatio <= 0 || c.CompactionRatio > 1 {
 		errs = append(errs, errors.New("CORE_CHAT_COMPACTION_RATIO must be in (0, 1]"))
 	}
+	return append(errs, c.validateThresholds()...)
+}
+
+// validateThresholds checks the router and citation probabilities; each must be in [0, 1].
+func (c ChatConfig) validateThresholds() []error {
+	var errs []error
 	if c.RouterThreshold < 0 || c.RouterThreshold > 1 {
 		errs = append(errs, errors.New("CORE_CHAT_ROUTER_THRESHOLD must be in [0, 1]"))
+	}
+	if c.RouterThresholdSmalltalk < 0 || c.RouterThresholdSmalltalk > 1 {
+		errs = append(errs, errors.New("CORE_CHAT_ROUTER_THRESHOLD_SMALLTALK must be in [0, 1]"))
+	}
+	if c.RouterThresholdOutOfScope < 0 || c.RouterThresholdOutOfScope > 1 {
+		errs = append(errs, errors.New("CORE_CHAT_ROUTER_THRESHOLD_OUT_OF_SCOPE must be in [0, 1]"))
 	}
 	if c.CitationFlagBelow < 0 || c.CitationFlagBelow > 1 {
 		errs = append(errs, errors.New("CORE_CHAT_CITATION_FLAG_BELOW must be in [0, 1]"))

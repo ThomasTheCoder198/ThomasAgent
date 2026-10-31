@@ -11,14 +11,15 @@ import (
 	systemonex "github.com/firebase/genkit/go/plugins/systemone/exp"
 
 	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
 )
 
 const (
-	RouteSmalltalk  = "smalltalk"
+	RouteSmalltalk  = config.RouteSmalltalk
 	RouteKB         = "kb"
 	RouteTool       = "tool"
-	RouteOutOfScope = "out_of_scope"
+	RouteOutOfScope = config.RouteOutOfScope
 
 	pairQuestionPrefix     = "pair_"
 	pairInstructions       = "Does `pairs[%d].evidence` support `pairs[%d].claim`? Answer yes only when the evidence states the claim."

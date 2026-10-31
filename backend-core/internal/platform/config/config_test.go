@@ -511,6 +511,47 @@ func TestConfig_ChatRejectsOutOfRangeRatios(t *testing.T) {
 	require.ErrorContains(t, cfg.validate(), "CORE_CHAT_CITATION_FLAG_BELOW")
 }
 
+func TestRouterThresholdFor_FallsBackToTheGlobalValue(t *testing.T) {
+	c := ChatConfig{RouterThreshold: 0.85, RouterThresholdSmalltalk: 0.7}
+	require.InDelta(t, 0.7, c.RouterThresholdFor("smalltalk"), 1e-9)
+	require.InDelta(t, 0.85, c.RouterThresholdFor("out_of_scope"), 1e-9) // 0 = unset
+	require.InDelta(t, 0.85, c.RouterThresholdFor("kb"), 1e-9)
+}
+
+func TestConfig_RejectsPerRouteThresholdsOutsideZeroToOne(t *testing.T) {
+	for _, v := range []float64{-0.1, 1.5} {
+		cfg := loadDefaultsForTest(t)
+		cfg.Chat.RouterThresholdSmalltalk = v
+		require.ErrorContains(t, cfg.validate(), "CORE_CHAT_ROUTER_THRESHOLD_SMALLTALK", "smalltalk %v", v)
+		cfg = loadDefaultsForTest(t)
+		cfg.Chat.RouterThresholdOutOfScope = v
+		require.ErrorContains(t, cfg.validate(), "CORE_CHAT_ROUTER_THRESHOLD_OUT_OF_SCOPE", "out_of_scope %v", v)
+	}
+	for _, v := range []float64{0, 1} { // 0 = unset, 1 = never fast
+		cfg := loadDefaultsForTest(t)
+		cfg.Chat.RouterThresholdSmalltalk, cfg.Chat.RouterThresholdOutOfScope = v, v
+		require.NoError(t, cfg.validate(), "%v", v)
+	}
+}
+
+func TestConfig_PerRouteThresholdsDefaultToTheGlobalOne(t *testing.T) {
+	c := loadDefaultsForTest(t).Chat
+	require.Zero(t, c.RouterThresholdSmalltalk)
+	require.Zero(t, c.RouterThresholdOutOfScope)
+	require.InDelta(t, c.RouterThreshold, c.RouterThresholdFor("smalltalk"), 1e-9)
+	require.InDelta(t, c.RouterThreshold, c.RouterThresholdFor("out_of_scope"), 1e-9)
+}
+
+func TestLoad_PerRouteThresholdsComeFromTheEnvironment(t *testing.T) {
+	setRequired(t)
+	t.Setenv("CORE_CHAT_ROUTER_THRESHOLD_SMALLTALK", "0.65")
+	t.Setenv("CORE_CHAT_ROUTER_THRESHOLD_OUT_OF_SCOPE", "0.9")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.InDelta(t, 0.65, cfg.Chat.RouterThresholdFor("smalltalk"), 1e-9)
+	require.InDelta(t, 0.9, cfg.Chat.RouterThresholdFor("out_of_scope"), 1e-9)
+}
+
 func TestLoad_StreamMaxLenComesFromTheEnvironmentOverYAML(t *testing.T) {
 	setRequired(t)
 	t.Setenv("CORE_RELAY_STREAM_MAX_LEN", "250")

@@ -65,7 +65,7 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
   failed after the provider answered); `routeFast` and `askCitations` pass it to `logLLM`, `addUsage` and the step row.
 - **Pre-router (O3)** (`router.go`). Before the loop, `routeFast` asks the System One decider for a route (one
   `router` run step, one `llm.call` with role `decision`, bounded by `CORE_LLM_DECISION_TIMEOUT`). A calibrated
-  `smalltalk` or `out_of_scope` verdict with confidence ≥ `CORE_CHAT_ROUTER_THRESHOLD` answers on `chat.fast` with no
+  `smalltalk` or `out_of_scope` verdict with confidence ≥ the route's threshold (`fastPath`; `ChatConfig.RouterThresholdFor`: `CORE_CHAT_ROUTER_THRESHOLD_SMALLTALK` / `CORE_CHAT_ROUTER_THRESHOLD_OUT_OF_SCOPE` when set, 0 = unset, else `CORE_CHAT_ROUTER_THRESHOLD`; a `kb` or `tool` verdict never qualifies) answers on `chat.fast` with no
   tools and a prompt that does not ask for KB search (one model step); a provider response that invents a tool call fails the run without invoking a tool or starting another step. Every other outcome, including a failed or slow decision, takes the full loop. The kill switch is
   `CORE_CHAT_ROUTER_ENABLED`. The verdict lands in `runs.route` (read by the Inspector in M4); it is kept even when the
   full path is taken. The router skips itself when it is off, when no decider resolves, on the chat fallback and when a Stop
@@ -159,7 +159,7 @@ The chat route's trace is `POST /api/v1/orgs/{orgId}/chat` (API process, `httpx.
 - `ErrToolSchemaMissing` at startup → `task gen:ragx-client` lost `embedded-spec: true` → restore it in
   `internal/platform/ragx/oapi-codegen.yaml` and regenerate.
 - Every turn takes the full path → role `decision` is unassigned (the chat fallback never routes), the router is off
-  (`CORE_CHAT_ROUTER_ENABLED`), or the verdicts are below `CORE_CHAT_ROUTER_THRESHOLD`; the `router` run step and the
+  (`CORE_CHAT_ROUTER_ENABLED`), or the verdicts are below the route's threshold (`CORE_CHAT_ROUTER_THRESHOLD`, or its per-route override); the `router` run step and the
   `llm.call` lines with role `decision` show which.
 - No `data-citations` ever → `CORE_CHAT_CITATION_CHECK_ENABLED` is off, role `decision` (and `chat.fast`) is unassigned,
   or the model writes no `[n]` markers; a `citation_check` step with `error` means the decider failed (log `chat citation check failed`).

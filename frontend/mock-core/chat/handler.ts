@@ -78,7 +78,8 @@ async function playRun({ writer, clock, runId, decision, scenario, run }: Play) 
   else if (scenario === "failure") await runFailure(writer, clock, runId, failureCodeOf(scenario) ?? "");
   else {
     const summarizedTurns = scenario === "compaction" ? COMPACTED_TURNS : undefined;
-    await runPhaseOne(writer, clock, runId, () => run.steers.splice(0), { summarizedTurns });
+    const regenerate = scenario === "regenerate";
+    await runPhaseOne(writer, clock, runId, () => run.steers.splice(0), { summarizedTurns, regenerate });
   }
 }
 

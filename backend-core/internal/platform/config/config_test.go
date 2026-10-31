@@ -572,6 +572,26 @@ func TestLoad_FollowUpRewriteSwitchComesFromTheEnvironment(t *testing.T) {
 	require.Equal(t, 96, cfg.Chat.FollowUpMaxOutputTokens)
 }
 
+func TestConfig_CitationRegenerateIsOffByDefaultWithAtLeastOneAttempt(t *testing.T) {
+	c := loadDefaultsForTest(t).Chat
+	require.False(t, c.CitationRegenerateEnabled)
+	require.Equal(t, 1, c.CitationRegenerateMax)
+	c.CitationRegenerateMax = 0
+	cfg := loadDefaultsForTest(t)
+	cfg.Chat = c
+	require.ErrorContains(t, cfg.validate(), "CORE_CHAT_")
+}
+
+func TestLoad_CitationRegenerateSwitchComesFromTheEnvironment(t *testing.T) {
+	setRequired(t)
+	t.Setenv("CORE_CHAT_CITATION_REGENERATE_ENABLED", "true")
+	t.Setenv("CORE_CHAT_CITATION_REGENERATE_MAX", "2")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.True(t, cfg.Chat.CitationRegenerateEnabled)
+	require.Equal(t, 2, cfg.Chat.CitationRegenerateMax)
+}
+
 func TestLoad_StreamMaxLenComesFromTheEnvironmentOverYAML(t *testing.T) {
 	setRequired(t)
 	t.Setenv("CORE_RELAY_STREAM_MAX_LEN", "250")

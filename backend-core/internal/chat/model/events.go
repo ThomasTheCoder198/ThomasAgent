@@ -64,6 +64,14 @@ type TextEnd struct{ ID string }
 
 type CitationFlags struct{ Flags []CitationFlag }
 
+// CitationRegenerated is the answer the run wrote again after flagging its citations (M6 6.2-3, R10). It is an extra
+// part: the flagged answer's own text is never edited. FlagsAfter is the flag count of the new text; when the re-check
+// could not run it equals FlagsBefore, because nothing is known to have improved.
+type CitationRegenerated struct {
+	Text                    string
+	FlagsBefore, FlagsAfter int
+}
+
 type Compaction struct{ SummarizedTurns int }
 
 type Steer struct{ Text string }
@@ -92,6 +100,7 @@ func (TextStart) isEvent()           {}
 func (TextDelta) isEvent()           {}
 func (TextEnd) isEvent()             {}
 func (CitationFlags) isEvent()       {}
+func (CitationRegenerated) isEvent() {}
 func (Compaction) isEvent()          {}
 func (Steer) isEvent()               {}
 func (Usage) isEvent()               {}

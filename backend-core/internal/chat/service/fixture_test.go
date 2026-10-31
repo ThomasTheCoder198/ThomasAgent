@@ -51,7 +51,7 @@ func testChatConfig() config.ChatConfig {
 		RouterThreshold: 0.85, CitationFlagBelow: 0.5, CitationMaxPairs: 16, ToolOutputMaxChars: 32000,
 		TitleMaxRunes: 60, MessageMaxRunes: 8000, SteerMaxPending: 5, SteerMaxRunes: 2000, DefaultContextWindow: 128000,
 		FinishTimeout: 5 * time.Second, MaxParallelTools: 4, MaxToolCallsPerStep: 8, MaxOutputTokens: 512,
-		TitleMaxOutputTokens: 32, SummaryMaxOutputTokens: 256, HousekeepingTimeout: 5 * time.Second,
+		TitleMaxOutputTokens: 32, SummaryMaxOutputTokens: 256, HousekeepingTimeout: 5 * time.Second, CitationRegenerateMax: 1,
 	}
 }
 

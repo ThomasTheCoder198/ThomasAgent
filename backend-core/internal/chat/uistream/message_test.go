@@ -39,6 +39,31 @@ func TestMessageBuilder_ClosesOpenTextWhenTheRunStopsMidAnswer(t *testing.T) {
 	require.NoError(t, err)
 	require.JSONEq(t, `[{"type":"text","text":"Một nửa","state":"done"}]`, string(parts))
 }
+
+// R10: the regeneration is one more part after the answer; the answer's own text part is never edited or removed.
+func TestMessageBuilder_KeepsTheOriginalTextPartAndAppendsTheRegeneratedPart(t *testing.T) {
+	builder := uistream.NewMessageBuilder()
+	for _, event := range []model.Event{
+		model.Start{MessageID: "m", RunID: uuid.New()},
+		model.TextStart{ID: "t1"}, model.TextDelta{ID: "t1", Delta: "500k"}, model.TextEnd{ID: "t1"},
+		model.CitationFlags{Flags: []model.CitationFlag{{SourceID: "S1", Claim: "500k", Probability: 0.2}}},
+		model.CitationRegenerated{Text: "400k", FlagsBefore: 1},
+	} {
+		builder.Apply(event)
+	}
+
+	raw, err := builder.Parts()
+
+	require.NoError(t, err)
+	var parts []map[string]any
+	require.NoError(t, json.Unmarshal(raw, &parts))
+	require.Equal(t, "text", parts[0]["type"])
+	require.Equal(t, "500k", parts[0]["text"], "untouched")
+	last := parts[len(parts)-1]
+	require.Equal(t, "data-citation-regenerated", last["type"])
+	require.Equal(t, "400k", last["data"].(map[string]any)["text"])
+}
+
 func extractField(t *testing.T, raw []byte, field string) string {
 	t.Helper()
 	var doc map[string]json.RawMessage

@@ -1079,7 +1079,7 @@ export interface components {
             durationMs: number;
             /** Format: date-time */
             startedAt: string;
-            /** @description Metadata only, as stored. router: route, confidence, calibrated. model: promptRunes {system, history, summary} and toolsOffered. tool: toolCallId and, when ragx returned a valid one, ragxTraceId. rewrite: `kind` is `corrective` (a retried empty kb_search; also toolCallId and ragxTraceId) or `followup` (the follow-up question rewrite; `standalone` says chat.fast judged the question already standalone). citation_check: pairs, flagged. compaction: summarizedTurns. title: empty. A step from before M4 has an empty object. */
+            /** @description Metadata only, as stored. router: route, confidence, calibrated. model: promptRunes {system, history, summary} and toolsOffered; `regenerate: true` marks the extra call that wrote a flagged answer again. tool: toolCallId and, when ragx returned a valid one, ragxTraceId. rewrite: `kind` is `corrective` (a retried empty kb_search; also toolCallId and ragxTraceId) or `followup` (the follow-up question rewrite; `standalone` says chat.fast judged the question already standalone). citation_check: pairs, flagged. compaction: summarizedTurns. title: empty. A step from before M4 has an empty object. */
             detail: {
                 [key: string]: unknown;
             };
@@ -1189,6 +1189,15 @@ export interface components {
             durationMs: number;
             /** @description Effective context window of the chat model; the configured default when the provider reports none */
             contextWindow: number;
+        };
+        /** @description The data-citation-regenerated stream part (M6 measure 4, with CORE_CHAT_CITATION_REGENERATE_ENABLED): the answer written once more after the citation check flagged claims. It follows the original answer, whose text parts are never edited or removed, and is stored with the message. */
+        CitationRegenerated: {
+            /** @description The assistant message whose flagged answer this follows */
+            ofMessageId: string;
+            text: string;
+            flagsBefore: number;
+            /** @description Flags of the new text; equals flagsBefore when it could not be re-checked */
+            flagsAfter: number;
         };
         Meta: {
             requestId: string;

@@ -22,6 +22,7 @@ import { Answer } from "./Answer";
 import type { ApprovalDecision } from "./ApprovalSign";
 import { MessageFoot } from "./MessageFoot";
 import { OrbNote } from "./OrbNote";
+import { RegeneratedAnswer } from "./RegeneratedAnswer";
 import { RunLine } from "./RunLine";
 import { SummaryRow } from "./SummaryRow";
 
@@ -185,6 +186,14 @@ export function AssistantMessage({
               onCite={onCite}
             />
             {segment.id === shape.lastTextId && !streaming && <FlagSummary count={view.flags.size} />}
+            {segment.id === shape.lastTextId && !streaming && view.regenerated && (
+              <RegeneratedAnswer
+                text={view.regenerated.text}
+                citationNumbers={citationNumbers}
+                selected={selectedCitation}
+                onCite={onCite}
+              />
+            )}
           </Fragment>
         ) : (
           <Steps

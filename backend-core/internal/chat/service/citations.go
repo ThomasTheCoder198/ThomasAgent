@@ -35,8 +35,9 @@ var (
 	leadingMarkers = regexp.MustCompile(`^\s*(?:\[\d+(?:\.\d+)?\]\s*)+`)
 )
 
-// checkCitations is O4: one yes/no question per (claim, cited evidence) pair on role decision. It only flags; no
-// citations, no decider or any failure leaves the answer as it is (index Review Focus #5).
+// checkCitations is O4: one yes/no question per (claim, cited evidence) pair on role decision. It only flags (and, when
+// CORE_CHAT_CITATION_REGENERATE_ENABLED, asks for one more answer as an extra part); no citations, no decider or any
+// failure leaves the answer as it is (index Review Focus #5).
 func (r *run) checkCitations() {
 	if !r.svc.deps.Config.CitationCheckEnabled {
 		return
@@ -52,6 +53,9 @@ func (r *run) checkCitations() {
 	}
 	if flags := r.flagsFor(pairs, probabilities); len(flags) > 0 {
 		r.emit(model.CitationFlags{Flags: flags})
+		if r.svc.deps.Config.CitationRegenerateEnabled {
+			r.regenerateIfFlagged(flags)
+		}
 	}
 }
 

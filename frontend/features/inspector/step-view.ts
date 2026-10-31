@@ -83,8 +83,12 @@ export function rewriteKindOf(detail: InspectedStep["detail"]): RewriteKind | un
   return detail.kind === "followup" || detail.kind === "corrective" ? detail.kind : undefined;
 }
 
-/** The `inspector.kind.*` message of a step: the two rewrites get their own names, every other kind its own. */
-export function kindLabelKey(step: InspectedStep): InspectedStep["kind"] | RewriteKind {
+/** The model call that wrote a flagged answer again (M6 measure 4); an ordinary model step has no such marker. */
+export const regenerateOf = (step: InspectedStep) => step.kind === "model" && step.detail.regenerate === true;
+
+/** The `inspector.kind.*` message of a step: the two rewrites and the regeneration get their own names, every other kind its own. */
+export function kindLabelKey(step: InspectedStep): InspectedStep["kind"] | RewriteKind | "regenerate" {
+  if (regenerateOf(step)) return "regenerate";
   return (step.kind === "rewrite" && rewriteKindOf(step.detail)) || step.kind;
 }
 

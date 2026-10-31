@@ -332,6 +332,21 @@ describe("StepDetail", () => {
     expect(screen.getByText(en.inspector.kind.corrective)).toBeInTheDocument();
   });
 
+  it("names the model call that wrote a flagged answer again, and no other model step", () => {
+    const steps = [
+      step({ step: 1, kind: "model", detail: { toolsOffered: ["kb_search"] } }),
+      step({ step: 2, kind: "model", detail: { toolsOffered: [], regenerate: true } }),
+    ];
+    const { unmount } = render(
+      withVietnamese(<InspectorWaterfall inspection={inspection(steps)} stations={[]} />),
+    );
+    expect(screen.getAllByText(vi.inspector.kind.model)).toHaveLength(1);
+    expect(screen.getByText(vi.inspector.kind.regenerate)).toBeInTheDocument();
+    unmount();
+    render(withIntl(<InspectorWaterfall inspection={inspection(steps)} stations={[]} />));
+    expect(screen.getByText(en.inspector.kind.regenerate)).toBeInTheDocument();
+  });
+
   it("shows how many citation pairs were checked and flagged", () => {
     const check = step({ step: 5, kind: "citation_check", detail: { pairs: 2, flagged: 1 } });
     render(withIntl(<StepDetail step={check} station={undefined} />));

@@ -141,6 +141,9 @@ type RunInput struct {
 	Toggles        map[string]string
 	BaselineRunUSD float64
 	Measures       json.RawMessage
+	// ScoreRegenerated judges the regenerated answer (M6 6.2-3) of an item whose run sent one, instead of the flagged
+	// answer; retrieval metrics and the report's other fields keep reading the answer as streamed.
+	ScoreRegenerated bool
 	// CitationPairsOut collects cited pairs from scored A2/A6 turns for an opt-in, local sweep input.
 	CitationPairsOut *[]Pair
 }

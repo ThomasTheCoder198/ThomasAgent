@@ -111,6 +111,10 @@ type ChatConfig struct {
 	// off until the measure is accepted. FollowUpMaxOutputTokens caps that one call.
 	FollowUpRewriteEnabled  bool `env:"FOLLOWUP_REWRITE_ENABLED"`
 	FollowUpMaxOutputTokens int  `env:"FOLLOWUP_MAX_OUTPUT_TOKENS"`
+	// CitationRegenerateEnabled lets a run that flagged its own citations write the answer once more as an extra
+	// message part (M6 6.2-3, R10); off until the measure is accepted. CitationRegenerateMax bounds those rewrites per run.
+	CitationRegenerateEnabled bool `env:"CITATION_REGENERATE_ENABLED"`
+	CitationRegenerateMax     int  `env:"CITATION_REGENERATE_MAX"`
 }
 
 // The two routes the pre-router can answer without tools; the chat service uses these names for its own route set.
@@ -158,7 +162,7 @@ func (c ChatConfig) validateLoop() []error {
 	positives := []int{c.MaxSteps, c.HistoryTurns, c.CompactionKeepTurns, c.CompactionMaxPages, c.CitationMaxPairs, c.ToolOutputMaxChars,
 		c.TitleMaxRunes, c.MessageMaxRunes, c.SteerMaxPending, c.SteerMaxRunes, c.DefaultContextWindow,
 		c.MaxParallelTools, c.MaxToolCallsPerStep, c.MaxOutputTokens, c.TitleMaxOutputTokens, c.SummaryMaxOutputTokens,
-		c.FollowUpMaxOutputTokens}
+		c.FollowUpMaxOutputTokens, c.CitationRegenerateMax}
 	if slices.Min(positives) < 1 {
 		errs = append(errs, errors.New("CORE_CHAT_* counts and sizes must be >= 1"))
 	}

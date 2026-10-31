@@ -31,10 +31,12 @@ type evalRunOptions struct {
 	measuresFrom                   string
 	pairsOut                       string
 	// ids limits the run to these items of the frozen set (empty: all); the report keeps the whole set's hash.
-	ids            []string
-	repeats        int
-	baselineRunUSD float64
-	toggles        map[string]string
+	ids []string
+	// scoreRegenerated judges the regenerated answer of an item that has one (M6 6.2-3).
+	scoreRegenerated bool
+	repeats          int
+	baselineRunUSD   float64
+	toggles          map[string]string
 }
 
 // evalJevSweepOptions are the flags of `core eval jev-sweep` (spike 4b). pairs is optional: without it only the
@@ -72,6 +74,7 @@ func parseEvalRunFlags(args []string) (evalRunOptions, error) {
 	fs.IntVar(&opts.repeats, "repeats", defaultRepeats, "judge repeats per metric")
 	fs.Float64Var(&opts.baselineRunUSD, "baseline-run-usd", 0, "cost of one chat run in the baseline (0: estimate the judge part only)")
 	fs.StringVar(&toggles, "toggles", "", "K=V,K2=V2 recorded verbatim in the report")
+	fs.BoolVar(&opts.scoreRegenerated, "score-regenerated", false, "judge the regenerated answer (data-citation-regenerated) of an item that has one instead of the flagged answer")
 	fs.StringVar(&ids, "ids", "", "g-1,g-2 run only these items of the set (default: all); the report keeps the frozen set's hash")
 	if err := fs.Parse(args); err != nil {
 		return evalRunOptions{}, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)

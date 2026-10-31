@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 
@@ -161,6 +162,40 @@ describe("AssistantMessage citations, flags and compaction", () => {
     );
     expect(screen.getByRole("button", { name: /Source 1\. .*may not match/ })).toBeVisible();
     expect(screen.getByText(/1 citation may not match/)).toBeVisible();
+  });
+
+  // The roundel splits an answer's text node, so a paragraph is found by its whole text.
+  const paragraph = (text: string) =>
+    screen.queryByText((_, element) => element?.tagName === "P" && element.textContent.startsWith(text));
+
+  it("keeps the flagged answer and offers the regenerated one in a collapsed block", async () => {
+    const user = userEvent.setup();
+    renderIntl(
+      <AssistantMessage
+        message={cited([
+          {
+            type: "data-citations",
+            id: "f",
+            data: { flags: [{ sourceId: "S1", claim: "Giá 500k", probability: 0.1 }] },
+          },
+          {
+            type: "data-citation-regenerated",
+            id: "r",
+            data: { ofMessageId: "a9", text: "Giá 400k [1].", flagsBefore: 1, flagsAfter: 0 },
+          },
+        ])}
+        streaming={false}
+        {...handlers}
+      />,
+    );
+    expect(paragraph("Giá 500k")).toBeVisible();
+    const toggle = screen.getByRole("button", { name: "Answer checked again" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(paragraph("Giá 400k")).toBeNull();
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(paragraph("Giá 400k")).toBeVisible();
+    expect(paragraph("Giá 500k")).toBeVisible();
   });
 
   it("draws an unflagged roundel plainly and says nothing about flags", () => {

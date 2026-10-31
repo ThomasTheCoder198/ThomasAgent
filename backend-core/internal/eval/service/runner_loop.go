@@ -129,7 +129,11 @@ func (s *RunnerServiceImpl) scoreItem(ctx context.Context, evalRunID uuid.UUID, 
 	if err != nil || result.status != "" {
 		return result, err
 	}
-	if result.judge, err = s.judgeItem(ctx, evalRunID, item, result.turn, repeats); err != nil {
+	judged := result.turn
+	if in.ScoreRegenerated && judged.Regenerated != "" {
+		judged.Answer = judged.Regenerated
+	}
+	if result.judge, err = s.judgeItem(ctx, evalRunID, item, judged, repeats); err != nil {
 		return failure(result, err), nil
 	}
 	result.status = model.OutcomeScored

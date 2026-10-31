@@ -1,7 +1,7 @@
 # Chat model
 
 ## Purpose
-Defines chat requests, run events, citation metadata, usage, localized statuses, and public in-stream errors. It does not encode events for the wire (`uistream`) or store anything.
+Defines chat requests, run events, citation metadata (flags and the regenerated answer, `CitationRegenerated`), usage, localized statuses, and public in-stream errors. It does not encode events for the wire (`uistream`) or store anything.
 
 ## Entry points
 - `Event` — contract emitted by the run service and consumed by the stream encoder.

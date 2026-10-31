@@ -114,6 +114,8 @@
     "toolKbList": "Listed {count, plural, one {# document} other {# documents}} in <b>{source}</b>",
     "toolFailed": "The tool failed.",
     "citationFlagged": "This citation may not match its source",
+    "regeneratedTitle": "Answer checked again",
+    "regeneratedNote": "Written again from the same sources after some citations did not match. The answer above is unchanged.",
     "flaggedSummary": "{count, plural, one {# citation may not match its source} other {# citations may not match their sources}}",
     "compacted": "Summarized {count, plural, one {# earlier turn} other {# earlier turns}} to keep the context short.",
     "stoppedTitle": "The answer stopped partway",
@@ -561,6 +563,7 @@
       "rewrite": "Query rewrite",
       "followup": "Follow-up rewrite",
       "corrective": "Rewrite after no results",
+      "regenerate": "Answer rewritten",
       "citation_check": "Citation check",
       "compaction": "Compaction",
       "title": "Title"

@@ -11,6 +11,7 @@ import {
   type ChatPart,
   type CitationFlag,
   type CitationLocator,
+  type CitationRegenerated,
   type RunUsage,
   type ToolMeta,
 } from "./contract";
@@ -65,6 +66,8 @@ export type RunView = {
   flags: Map<number, CitationFlag[]>;
   /** O1: older turns were summarized before this run. */
   compaction: { summarizedTurns: number } | undefined;
+  /** M6 measure 4: the answer written again after flags. It follows the original text, which is never replaced. */
+  regenerated: CitationRegenerated | undefined;
   usage: RunUsage | undefined;
   /** R18: the effective window core measured this run against (Q2); undefined on older messages. */
   contextWindow: number | undefined;
@@ -204,6 +207,9 @@ function addPart(view: RunView, part: ChatPart, index: number): boolean {
     case "data-citations":
       addFlags(view, part.data.flags);
       return true;
+    case "data-citation-regenerated":
+      view.regenerated = part.data;
+      return true;
     default:
       return false;
   }
@@ -215,6 +221,7 @@ export function toRunView(message: ChatMessage): RunView {
     citations: [],
     flags: new Map(),
     compaction: undefined,
+    regenerated: undefined,
     usage: undefined,
     contextWindow: undefined,
     runId: message.metadata?.runId,

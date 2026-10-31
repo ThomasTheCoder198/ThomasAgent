@@ -42,7 +42,7 @@ func eventKinds() []eventKind {
 		kind[model.ToolOutputAvailable]("tool-output-available"), kind[model.ToolOutputError]("tool-output-error"),
 		kind[model.Status]("status"), kind[model.SourceDocument]("source-document"), kind[model.TextStart]("text-start"),
 		kind[model.TextDelta]("text-delta"), kind[model.TextEnd]("text-end"), kind[model.CitationFlags]("citation-flags"),
-		kind[model.Compaction]("compaction"), kind[model.Steer]("steer"), kind[model.Usage]("usage"),
+		kind[model.CitationRegenerated]("citation-regenerated"), kind[model.Compaction]("compaction"), kind[model.Steer]("steer"), kind[model.Usage]("usage"),
 		kind[model.Error]("error"), kind[model.Finish]("finish"),
 	}
 }

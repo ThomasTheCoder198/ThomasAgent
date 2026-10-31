@@ -113,6 +113,16 @@ func TestEncoder_MatchesTheAISDKGoldenForAKBRun(t *testing.T) {
 	requireSameFrames(t, goldenFrames(t, "kb-run.sse"), encodeAll(t, kbRunEvents()))
 }
 
+func TestEncoder_RegeneratedBecomesADataPartWithTheRunScopedId(t *testing.T) {
+	encoded := encodeAll(t, []model.Event{
+		model.Start{MessageID: goldenMessageID, RunID: uuid.MustParse(goldenRunID)},
+		model.CitationRegenerated{Text: "12 ngày [1].", FlagsBefore: 1, FlagsAfter: 0},
+	})
+
+	require.JSONEq(t, `{"type":"data-citation-regenerated","id":"`+goldenRunID+`-regenerated","data":`+
+		`{"ofMessageId":"`+goldenMessageID+`","text":"12 ngày [1].","flagsBefore":1,"flagsAfter":0}}`, encoded[1])
+}
+
 // B2-7: the error part carries the catalog code only; the web localizes it.
 func TestEncoder_ErrorPartCarriesTheCatalogCodeOnly(t *testing.T) {
 	events := []model.Event{

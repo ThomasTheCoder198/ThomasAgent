@@ -61,6 +61,22 @@ func (s *sourceRegistry) evidence(n int) []evidenceBlock {
 	return slices.Clone(s.blocks[n])
 }
 
+// all is every block the run returned, in source and label order.
+func (s *sourceRegistry) all() []evidenceBlock {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	numbers := make([]int, 0, len(s.blocks))
+	for n := range s.blocks {
+		numbers = append(numbers, n)
+	}
+	slices.Sort(numbers)
+	var out []evidenceBlock
+	for _, n := range numbers {
+		out = append(out, s.blocks[n]...)
+	}
+	return out
+}
+
 // present returns the tool data both the model and the tool part see (B2-2, index amendment 7): kb_search is
 // renumbered run-wide and its new sources are cited as they appear; other tools pass through as valid JSON.
 func (r *run) present(tool ragx.ToolName, data json.RawMessage) (json.RawMessage, error) {

@@ -1626,7 +1626,7 @@ components:
           additionalProperties: true
           description: >-
             Metadata only, as stored. router: route, confidence, calibrated. model: promptRunes {system, history, summary}
-            and toolsOffered. tool: toolCallId and, when ragx returned a valid one, ragxTraceId.
+            and toolsOffered; `regenerate: true` marks the extra call that wrote a flagged answer again. tool: toolCallId and, when ragx returned a valid one, ragxTraceId.
             rewrite: `kind` is `corrective` (a retried empty kb_search; also toolCallId and ragxTraceId) or `followup`
             (the follow-up question rewrite; `standalone` says chat.fast judged the question already standalone).
             citation_check: pairs, flagged. compaction: summarizedTurns. title: empty. A step from before M4 has an empty object.
@@ -1721,6 +1721,19 @@ components:
         ttftMs: { type: integer, format: int64 }
         durationMs: { type: integer, format: int64 }
         contextWindow: { type: integer, description: Effective context window of the chat model; the configured default when the provider reports none }
+    CitationRegenerated:
+      type: object
+      description: >-
+        The data-citation-regenerated stream part (M6 measure 4, with CORE_CHAT_CITATION_REGENERATE_ENABLED): the answer
+        written once more after the citation check flagged claims. It follows the original answer, whose text parts are
+        never edited or removed, and is stored with the message.
+      additionalProperties: false
+      required: [ofMessageId, text, flagsBefore, flagsAfter]
+      properties:
+        ofMessageId: { type: string, description: The assistant message whose flagged answer this follows }
+        text: { type: string }
+        flagsBefore: { type: integer, minimum: 0 }
+        flagsAfter: { type: integer, minimum: 0, description: Flags of the new text; equals flagsBefore when it could not be re-checked }
     Meta:
       type: object
       required: [requestId]

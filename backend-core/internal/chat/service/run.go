@@ -109,6 +109,9 @@ type run struct {
 	noTools  bool
 	fullPath fullPath
 
+	// regenerations counts the answers this run wrote again (M6 6.2-3), against CORE_CHAT_CITATION_REGENERATE_MAX.
+	regenerations int
+
 	deciderOnce      sync.Once
 	decided          Decider
 	decisionResolved llmmodel.ResolvedModel
@@ -466,6 +469,8 @@ type promptRunes struct {
 type modelDetail struct {
 	PromptRunes  promptRunes `json:"promptRunes"`
 	ToolsOffered []string    `json:"toolsOffered"`
+	// Regenerate marks the extra model step of a regenerated answer (M6 6.2-3); an ordinary step leaves it out.
+	Regenerate bool `json:"regenerate,omitempty"`
 }
 type toolDetail struct {
 	// Kind names the rewrite a tool-shaped detail belongs to (stepDetailKindCorrective); tool steps leave it empty.

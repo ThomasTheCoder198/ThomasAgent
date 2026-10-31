@@ -19,6 +19,7 @@ export type SteerAccepted = Schemas["SteerAccepted"];
 export type RunStopAccepted = Schemas["RunStopAccepted"];
 export type RunUsage = Schemas["RunUsage"];
 export type CitationLocator = Schemas["CitationLocator"];
+export type CitationRegenerated = Schemas["CitationRegenerated"];
 
 export type BudgetStatus = Schemas["BudgetStatus"];
 export type BudgetLimits = Schemas["BudgetLimits"];

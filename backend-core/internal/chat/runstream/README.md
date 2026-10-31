@@ -7,6 +7,7 @@ be incomplete, and `RelayEnd` turns every gap into a truthful ending (amendment 
 the UI Message Stream (that is `uistream`) or decide what a run is (that is `conversation`).
 
 ## Entry points
+- `codec.go`: `eventKinds` lists every `model.Event` by wire name (`citation-regenerated` joined it in M6 6.2-3); the round-trip test fails when an event is missing.
 - `Writer.Append` / `Writer.WriteTerminal` (`writer.go`): the worker's side. One `XADD` per event with the fields
   `event` (the JSON envelope) and `request_id`, no `MAXLEN`, and `EXPIREAT deadline_at + finish timeout +
   CORE_CHAT_RUN_STREAM_GRACE NX` in the same `MULTI`, so the first write sets the expiry and later ones leave it.

@@ -31,6 +31,7 @@ func sampleEvents() []model.Event {
 		model.TextDelta{ID: "t1", Delta: "500k [1]"},
 		model.TextEnd{ID: "t1"},
 		model.CitationFlags{Flags: []model.CitationFlag{{SourceID: "S1", Claim: "500k", Probability: 0.2}}},
+		model.CitationRegenerated{Text: "400k [1]", FlagsBefore: 1, FlagsAfter: 0},
 		model.Compaction{SummarizedTurns: 4},
 		model.Steer{Text: "ngắn hơn"},
 		model.Usage{RunUsage: model.RunUsage{RunID: "run", InputTokens: 10, OutputTokens: 5, CostUSD: &cost, TTFTMS: 80, DurationMS: 900, ContextWindow: 128000}},
@@ -41,7 +42,7 @@ func sampleEvents() []model.Event {
 
 func TestCodec_RoundTripsEveryEventType(t *testing.T) {
 	events := sampleEvents()
-	require.Len(t, events, 18, "one sample per event type; add a sample when model gains an event")
+	require.Len(t, events, 19, "one sample per event type; add a sample when model gains an event")
 	seen := map[string]bool{}
 	for _, event := range events {
 		raw, err := EncodeEvent(event)
@@ -56,6 +57,15 @@ func TestCodec_RoundTripsEveryEventType(t *testing.T) {
 		require.False(t, seen[envelope.Type], "type names are unique: %s", envelope.Type)
 		seen[envelope.Type] = true
 	}
+}
+
+func TestCodec_RoundTripsCitationRegenerated(t *testing.T) {
+	want := model.CitationRegenerated{Text: "x", FlagsBefore: 2, FlagsAfter: 1}
+	raw, err := EncodeEvent(want)
+	require.NoError(t, err)
+	got, err := DecodeEvent(raw)
+	require.NoError(t, err)
+	require.Equal(t, want, got)
 }
 
 func TestCodec_RejectsUnknownAndMalformedEntries(t *testing.T) {

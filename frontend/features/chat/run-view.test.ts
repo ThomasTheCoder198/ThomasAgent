@@ -174,6 +174,32 @@ describe("citations, flags, compaction and steer", () => {
     expect(view.flags.get(2)).toEqual([{ sourceId: "S2", claim: "Giá 500k", probability: 0.12 }]);
   });
 
+  it("keeps the original answer text and exposes the regenerated answer beside it", () => {
+    const view = toRunView({
+      id: "a3r",
+      role: "assistant",
+      parts: [
+        { type: "text", text: "Giá 500k [1].", state: "done" },
+        {
+          type: "data-citation-regenerated",
+          id: "r",
+          data: { ofMessageId: "a3r", text: "Giá 400k [1].", flagsBefore: 1, flagsAfter: 0 },
+        },
+      ],
+    } as ChatMessage);
+    expect(view.segments).toEqual([{ kind: "text", id: "t0", text: "Giá 500k [1].", streaming: false }]);
+    expect(view.regenerated).toEqual({
+      ofMessageId: "a3r",
+      text: "Giá 400k [1].",
+      flagsBefore: 1,
+      flagsAfter: 0,
+    });
+  });
+
+  it("has no regenerated answer unless core sent one", () => {
+    expect(toRunView({ id: "a3n", role: "assistant", parts: [] } as ChatMessage).regenerated).toBeUndefined();
+  });
+
   it("keeps the compaction notice, the context window and steer stations", () => {
     const view = toRunView({
       id: "a4",

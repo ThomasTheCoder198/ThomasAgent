@@ -22,6 +22,7 @@ const (
 	chunkToolError      = "tool-output-error"
 	chunkSourceDocument = "source-document"
 	chunkCitations      = "data-citations"
+	chunkRegenerated    = "data-citation-regenerated"
 	chunkError          = "error"
 	chunkFinish         = "finish"
 	dataPrefix          = "data: "
@@ -111,14 +112,23 @@ func (p *streamParser) apply(c streamChunk) {
 		thomas := c.ProviderMetadata.Thomas
 		p.turn.Sources = append(p.turn.Sources, model.Source{ID: c.SourceID, FileName: c.Filename, PageStart: thomas.PageStart, PageEnd: thomas.PageEnd})
 		p.blockIDs[c.SourceID] = thomas.BlockIDs
-	case chunkCitations:
-		p.readFlags(c.Data)
+	case chunkCitations, chunkRegenerated:
+		p.applyCitationPart(c)
 	case chunkError:
 		p.failure = errors.New(errors.CodeFromErrorText(c.ErrorText))
 	case chunkFinish:
 		p.finished = true
 		p.turn.FinishReason = c.FinishReason
 	}
+}
+
+// applyCitationPart reads the two parts the citation check adds: its flags and the regenerated answer (M6 6.2-3).
+func (p *streamParser) applyCitationPart(c streamChunk) {
+	if c.Type == chunkRegenerated {
+		p.readRegenerated(c.Data)
+		return
+	}
+	p.readFlags(c.Data)
 }
 
 func (p *streamParser) readBlocks(raw json.RawMessage) {
@@ -147,6 +157,15 @@ func (p *streamParser) readFlags(raw json.RawMessage) {
 	}
 	for _, flag := range data.Flags {
 		p.turn.Flags = append(p.turn.Flags, model.CitationFlag{SourceID: flag.SourceID, Claim: flag.Claim, Probability: flag.Probability})
+	}
+}
+
+func (p *streamParser) readRegenerated(raw json.RawMessage) {
+	var data struct {
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &data) == nil {
+		p.turn.Regenerated = data.Text
 	}
 }
 

@@ -15,6 +15,8 @@ export const SCENARIO = {
   runCap: "[mock:run-cap]",
   /** The run answers normally, but its Inspector record has a rewritten search and a model call with no price. */
   unpriced: "[mock:unpriced]",
+  /** The flagged answer is followed by a regenerated version (M6 measure 4). */
+  regenerate: "[mock:regenerate]",
 } as const;
 
 /** Earlier turns the compaction scenario claims to have summarized. */

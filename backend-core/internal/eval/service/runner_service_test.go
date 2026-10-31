@@ -1,8 +1,10 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	stderrors "errors"
+	"sync"
 	"testing"
 
 	"github.com/google/uuid"
@@ -250,4 +252,45 @@ func TestRun_RepeatsMultiplyJudgeCallsOnlyNotChatCalls(t *testing.T) {
 	_, err := r.Run(ctx, model.RunInput{Items: threeItems(), Repeats: 3})
 	require.NoError(t, err)
 	require.Equal(t, 3, driver.calls)
+}
+
+// answerSpy records the answers the judge is asked about.
+type answerSpy struct {
+	fakeJudge
+	mu      sync.Mutex
+	answers []string
+}
+
+func (s *answerSpy) AnswerRelevance(_ context.Context, _, answer string) (float64, genkitx.Usage, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.answers = append(s.answers, answer)
+	return 1, genkitx.Usage{}, nil
+}
+
+func regeneratedTurn() model.Turn {
+	turn := policyTurn()
+	turn.Answer, turn.Regenerated = "câu trả lời bị gắn cờ [1].", "câu trả lời viết lại [1]."
+	return turn
+}
+
+// M6 6.2-3: --score-regenerated judges the regenerated text of an item that has one; nothing else changes.
+func TestRun_ScoreRegeneratedJudgesTheRegeneratedAnswerWhereThereIsOne(t *testing.T) {
+	for name, tc := range map[string]struct {
+		score bool
+		want  string
+	}{"on": {true, "câu trả lời viết lại [1]."}, "off": {false, "câu trả lời bị gắn cờ [1]."}} {
+		t.Run(name, func(t *testing.T) {
+			l := newFakeLedger()
+			spy := &answerSpy{}
+			driver := &fakeDriver{ledger: l, turns: map[string]model.Turn{"g-1 " + mainQuestion: regeneratedTurn()}}
+			r := newRunner(t, driver, spy, l, withMetrics("answerRelevance"))
+
+			rep, err := r.Run(ctx, model.RunInput{Items: threeItems()[:2], Repeats: 1, ScoreRegenerated: tc.score})
+
+			require.NoError(t, err)
+			require.ElementsMatch(t, []string{tc.want, policyAnswer}, spy.answers, "g-2 has no regeneration and is judged as it answered")
+			require.Equal(t, 2, rep.Counts.Scored)
+		})
+	}
 }

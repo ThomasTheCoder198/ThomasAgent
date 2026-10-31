@@ -33,14 +33,16 @@ const (
 	chunkDataStatus          = "data-status"
 	chunkDataUsage           = "data-usage"
 	chunkDataCitations       = "data-citations"
+	chunkDataRegenerated     = "data-citation-regenerated"
 	chunkDataCompaction      = "data-compaction"
 	chunkDataSteer           = "data-steer"
 
-	idStatusInfix     = "-s"
-	idSteerInfix      = "-steer-"
-	idUsageSuffix     = "-usage"
-	idCitationsSuffix = "-citations"
-	idCompactSuffix   = "-compaction"
+	idStatusInfix       = "-s"
+	idSteerInfix        = "-steer-"
+	idUsageSuffix       = "-usage"
+	idCitationsSuffix   = "-citations"
+	idRegeneratedSuffix = "-regenerated"
+	idCompactSuffix     = "-compaction"
 )
 
 // DoneFrame ends the stream, as the AI SDK's own SSE transform does.
@@ -143,6 +145,15 @@ type flagsData struct {
 	Flags []model.CitationFlag `json:"flags"`
 }
 
+// regeneratedData is the wire part of a regenerated answer (index "Wire: regenerated answer"): it names the message
+// whose flagged answer it follows, so a client never has to guess which text it belongs to.
+type regeneratedData struct {
+	OfMessageID string `json:"ofMessageId"`
+	Text        string `json:"text"`
+	FlagsBefore int    `json:"flagsBefore"`
+	FlagsAfter  int    `json:"flagsAfter"`
+}
+
 type compactionData struct {
 	SummarizedTurns int `json:"summarizedTurns"`
 }
@@ -155,6 +166,7 @@ type steerData struct {
 // chunks repeat it, as the mock does).
 type Encoder struct {
 	runID     string
+	messageID string
 	requestID string
 	tools     map[string]toolMetadata
 	statuses  int
@@ -197,7 +209,7 @@ func (e *Encoder) Encode(event model.Event) ([][]byte, error) {
 func (e *Encoder) chunks(event model.Event) ([]any, error) {
 	switch ev := event.(type) {
 	case model.Start:
-		e.runID = ev.RunID.String()
+		e.runID, e.messageID = ev.RunID.String(), ev.MessageID
 		return []any{startChunk{Type: chunkStart, MessageID: ev.MessageID, MessageMetadata: runMetadata{RunID: e.runID}}}, nil
 	case model.ReasoningStart:
 		return []any{idChunk{Type: chunkReasoningStart, ID: ev.ID}}, nil
@@ -250,6 +262,9 @@ func (e *Encoder) remainingChunks(event model.Event) ([]any, error) {
 		return []any{idChunk{Type: chunkTextEnd, ID: ev.ID}}, nil
 	case model.CitationFlags:
 		return []any{dataChunk{Type: chunkDataCitations, ID: e.runID + idCitationsSuffix, Data: flagsData{Flags: ev.Flags}}}, nil
+	case model.CitationRegenerated:
+		return []any{dataChunk{Type: chunkDataRegenerated, ID: e.runID + idRegeneratedSuffix, Data: regeneratedData{
+			OfMessageID: e.messageID, Text: ev.Text, FlagsBefore: ev.FlagsBefore, FlagsAfter: ev.FlagsAfter}}}, nil
 	case model.Compaction:
 		return []any{dataChunk{Type: chunkDataCompaction, ID: e.runID + idCompactSuffix,
 			Data: compactionData{SummarizedTurns: ev.SummarizedTurns}}}, nil

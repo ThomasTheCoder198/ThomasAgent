@@ -76,6 +76,8 @@ type Step = {
   clock: RunClock;
   runId: string;
   steers: () => Promise<void>;
+  /** The answer is followed by a regenerated version (M6 measure 4). */
+  regenerate: boolean;
 };
 
 /** Each step returns false once the browser hung up, which ends the run where it stands. */
@@ -132,6 +134,13 @@ async function answer(c: Step) {
     return false;
   const flag = { sourceId: FLAGGED_SOURCE, claim: refundScript.flaggedClaim, probability: FLAG_PROBABILITY };
   c.writer.write({ type: "data-citations", id: `${c.runId}-cite`, data: { flags: [flag] } });
+  if (c.regenerate) {
+    c.writer.write({
+      type: "data-citation-regenerated",
+      id: `${c.runId}-regenerated`,
+      data: { ofMessageId: c.runId, text: refundScript.regenerated, flagsBefore: 1, flagsAfter: 0 },
+    });
+  }
   return true;
 }
 
@@ -139,6 +148,8 @@ async function answer(c: Step) {
 export type RunOptions = {
   /** O1: the run starts by saying how many earlier turns were summarized. */
   summarizedTurns?: number;
+  /** M6 measure 4: after the flag, the run sends the answer written again. */
+  regenerate?: boolean;
 };
 
 export async function runPhaseOne(
@@ -157,7 +168,13 @@ export async function runPhaseOne(
     });
   }
   const sent = { count: 0 };
-  const ctx: Step = { writer, clock, runId, steers: () => relaySteers(writer, runId, drainSteer, sent) };
+  const ctx: Step = {
+    writer,
+    clock,
+    runId,
+    steers: () => relaySteers(writer, runId, drainSteer, sent),
+    regenerate: options.regenerate === true,
+  };
   if (!(await clock.wait(pacing.firstChunk))) return false;
   const steps = [
     think("r1", refundScript.reasoningPlan),
@@ -188,7 +205,7 @@ export async function runFailure(writer: Writer, clock: RunClock, runId: string,
  */
 export async function runCapStop(writer: Writer, clock: RunClock, runId: string, code: string) {
   writer.write({ type: "start", messageMetadata: { runId } });
-  const ctx: Step = { writer, clock, runId, steers: async () => undefined };
+  const ctx: Step = { writer, clock, runId, steers: async () => undefined, regenerate: false };
   if (!(await clock.wait(pacing.firstChunk))) return false;
   for (const step of [think("r1", refundScript.reasoningPlan), searchKb])
     if (!(await step(ctx))) return false;

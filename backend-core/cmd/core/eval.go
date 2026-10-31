@@ -216,7 +216,7 @@ func (rt *coreRuntime) evalRun(ctx context.Context, opts evalRunOptions) error {
 	report, err := deps.runner(driver).Run(evalCtx, evalmodel.RunInput{
 		Items: inputs.items, Repeats: opts.repeats, Label: opts.label, SetSha256: inputs.setSha, AgentID: agentID, OrgID: orgID,
 		Toggles: opts.toggles, BaselineRunUSD: opts.baselineRunUSD, Measures: inputs.measures,
-		CitationPairsOut: pairsOut,
+		CitationPairsOut: pairsOut, ScoreRegenerated: opts.scoreRegenerated,
 	})
 	if err != nil {
 		return err

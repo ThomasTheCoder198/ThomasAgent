@@ -39,6 +39,28 @@ func TestSSE_ParsesAnswerSourcesFlagsAndRunId(t *testing.T) {
 	require.Equal(t, []errors.Code{errors.CodeDependencyTimeout}, turn.ToolErrorCodes, "the tool-output-error part of kb_read_section (R-8q)")
 }
 
+// M6 6.2-3: the regenerated answer is a separate part; the answer stays the flagged text the run streamed.
+func TestSSE_KeepsTheRegeneratedAnswerApartFromTheAnswer(t *testing.T) {
+	frames := []string{
+		`{"type":"start","messageId":"m","messageMetadata":{"runId":"11111111-2222-4333-8444-555555555555"}}`,
+		`{"type":"text-delta","id":"t1","delta":"500k [1]."}`,
+		`{"type":"data-citation-regenerated","id":"r-regenerated","data":{"ofMessageId":"m","text":"400k [1].","flagsBefore":1,"flagsAfter":0}}`,
+		`{"type":"finish"}`,
+	}
+
+	turn, err := client.ParseStream(strings.NewReader("data: " + strings.Join(frames, "\n\ndata: ") + "\n\ndata: [DONE]\n\n"))
+
+	require.NoError(t, err)
+	require.Equal(t, "500k [1].", turn.Answer)
+	require.Equal(t, "400k [1].", turn.Regenerated)
+}
+
+func TestSSE_AStreamWithoutARegenerationHasNone(t *testing.T) {
+	turn, err := client.ParseStream(bytes.NewReader(readFixture(t, "../../chat/uistream/testdata/kb-run.sse")))
+	require.NoError(t, err)
+	require.Empty(t, turn.Regenerated)
+}
+
 func TestSSE_AnErrorStreamIsAnErrorNotAnEmptyAnswer(t *testing.T) {
 	_, err := client.ParseStream(bytes.NewReader(readFixture(t, "../../chat/uistream/testdata/error.sse")))
 	require.Error(t, err) // error.sse is the encoder's golden error body: the run failed, the item is not scored

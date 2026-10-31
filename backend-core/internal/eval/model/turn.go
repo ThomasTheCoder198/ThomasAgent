@@ -27,8 +27,11 @@ type CitationFlag struct {
 
 // Turn is what one chat request produced, read as a black box from the stream and the Run Inspector.
 type Turn struct {
-	RunID        uuid.UUID
-	Answer       string
+	RunID  uuid.UUID
+	Answer string
+	// Regenerated is the text of the `data-citation-regenerated` part (M6 6.2-3), empty when the run sent none. Answer
+	// stays the flagged text the run streamed.
+	Regenerated  string
 	Sources      []Source
 	Flags        []CitationFlag
 	Route        string

@@ -130,6 +130,8 @@ export const refundScript = {
   readSection: { nodeId: "n-2-1", section: "§4 Hoàn tiền", fileName: file2024 },
   /** The one claim the mock's citation check doubts (O4): a sentence of the answer that cites [3]. */
   flaggedClaim: "Hoá đơn điện tử hoặc mã đơn hàng thay cho hoá đơn giấy",
+  /** The answer written again after the flag above (M6 measure 4): the unsupported claim is dropped. */
+  regenerated: "Bản 2026 rút ngắn thời hạn hoàn tiền và thêm phí xử lý cho đơn quốc tế [1].",
   reasoningCompose:
     "Đủ bằng chứng cho ba điều khoản thay đổi: thời hạn, chứng từ, phí quốc tế. Sẽ trình bày dạng bảng, rồi gọi Linear để tạo issue cho đội CS.",
   answer: [

@@ -66,6 +66,16 @@ func TestParseEvalRunFlags_RequireALabelAnAgentAndAnOutputFile(t *testing.T) {
 	}
 }
 
+func TestParseEvalRunFlags_ScoreRegeneratedIsOffUnlessAsked(t *testing.T) {
+	base := []string{"--label", "l", "--agent", "a", "--out", "o.json"}
+	opts, err := parseEvalRunFlags(base)
+	require.NoError(t, err)
+	require.False(t, opts.scoreRegenerated)
+	opts, err = parseEvalRunFlags(append(base, "--score-regenerated"))
+	require.NoError(t, err)
+	require.True(t, opts.scoreRegenerated)
+}
+
 func TestParseEvalRunFlags_DefaultsMatchTheGoldenLayoutAndThreeRepeats(t *testing.T) {
 	opts, err := parseEvalRunFlags([]string{"--label", "m6-6.2-2-before", "--agent", "m6-eval-agent-baseline", "--out", "docs/golden/reports/m6-6.2-2-before-e2e.json",
 		"--toggles", "CORE_CHAT_FOLLOWUP_REWRITE_ENABLED=false", "--measures-from", "docs/golden/reports/m6-6.2-2-before-retrieval.json", "--baseline-run-usd", "0.03"})

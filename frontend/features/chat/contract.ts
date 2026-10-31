@@ -11,6 +11,7 @@ import type {
   ChatRequest,
   ChatScope as ChatScopeWire,
   CitationLocator as CitationLocatorWire,
+  CitationRegenerated as CitationRegeneratedWire,
   ConversationDetail as ConversationDetailWire,
   ConversationSummary as ConversationSummaryWire,
   RunUsage as RunUsageWire,
@@ -65,6 +66,8 @@ export type ReasoningMeta = { durationMs: number };
 export type CitationLocator = CitationLocatorWire;
 
 export type RunUsage = RunUsageWire;
+/** M6 measure 4: the answer written once more after flags; the original text stays whole. */
+export type CitationRegenerated = CitationRegeneratedWire;
 export type CitationFlag = { sourceId: string; claim: string; probability: number };
 
 export type ChatDataTypes = {
@@ -75,6 +78,8 @@ export type ChatDataTypes = {
   compaction: { summarizedTurns: number };
   /** O4: claims whose cited evidence may not support them. */
   citations: { flags: CitationFlag[] };
+  /** M6 measure 4: the same answer written again after the citation check flagged claims. */
+  "citation-regenerated": CitationRegenerated;
   /** R17: an instruction the operator sent while the run streamed. */
   steer: { text: string };
 };

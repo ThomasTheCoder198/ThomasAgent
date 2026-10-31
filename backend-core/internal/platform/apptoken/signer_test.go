@@ -21,6 +21,12 @@ func TestToolScope(t *testing.T) {
 	require.Equal(t, Scope("tool:kb_search"), ToolScope("kb_search"))
 }
 
+type vectorCase struct {
+	Name   string         `json:"name"`
+	Token  string         `json:"token"`
+	Claims map[string]any `json:"claims"`
+}
+
 type vectorFile struct {
 	Issuer   string `json:"issuer"`
 	Audience string `json:"audience"`
@@ -29,11 +35,8 @@ type vectorFile struct {
 		PublicKey      string `json:"publicKey"`
 		PrivateKeySeed string `json:"privateKeySeed"`
 	} `json:"keys"`
-	Valid []struct {
-		Name   string         `json:"name"`
-		Token  string         `json:"token"`
-		Claims map[string]any `json:"claims"`
-	} `json:"valid"`
+	Valid     []vectorCase `json:"valid"`
+	CustomApp []vectorCase `json:"customApp"`
 }
 
 func loadVector(t *testing.T) vectorFile {
@@ -59,6 +62,29 @@ func claimString(claims map[string]any, key string) string {
 	return value
 }
 
+const testRequestID = "req_3f2b8c1e-9d4a-4b7e-8f21-0c6d5e4a3b21"
+
+// newTestSigner signs with the vector's key and clock; its configured audience is ragx's.
+func newTestSigner(t *testing.T) *Signer {
+	t.Helper()
+	vector := loadVector(t)
+	seed, err := base64.StdEncoding.DecodeString(vector.Keys[0].PrivateKeySeed)
+	require.NoError(t, err)
+	cfg := config.AppConfig{
+		SigningKeyID: vector.Keys[0].Kid, TokenIssuer: "thomas-core", TokenAudience: "ragx", TokenTTL: 60 * time.Second,
+	}
+	return NewAppTokenSigner(ed25519.NewKeyFromSeed(seed), cfg,
+		func() time.Time { return time.Unix(1791000000, 0) }, func() string { return "jti-0001" })
+}
+
+// decodePayload returns the payload's raw JSON, so the field order is visible (a map would lose it).
+func decodePayload(t *testing.T, token string) []byte {
+	t.Helper()
+	raw, err := base64.RawURLEncoding.DecodeString(strings.Split(token, ".")[1])
+	require.NoError(t, err)
+	return raw
+}
+
 // The vector's header is alg,typ,kid; golang-jwt writes header keys sorted, so headers are compared as JSON objects.
 // The payload follows the vector's field order exactly and must match byte for byte.
 func TestSign_MatchesTheSharedVector(t *testing.T) {
@@ -67,10 +93,13 @@ func TestSign_MatchesTheSharedVector(t *testing.T) {
 	require.NoError(t, err)
 	publicKey, err := base64.StdEncoding.DecodeString(vector.Keys[0].PublicKey)
 	require.NoError(t, err)
-	for _, valid := range vector.Valid {
+	cases := append(append([]vectorCase{}, vector.Valid...), vector.CustomApp...)
+	require.NotEmpty(t, vector.CustomApp, "the vector must carry the customApp entries")
+	for _, valid := range cases {
 		t.Run(valid.Name, func(t *testing.T) {
 			iat := int64(valid.Claims["iat"].(float64))
 			exp := int64(valid.Claims["exp"].(float64))
+			// An audience in the claims is the caller's (a Custom App's); the configured one is ragx's.
 			cfg := config.AppConfig{
 				SigningKeyID: vector.Keys[0].Kid, TokenIssuer: vector.Issuer, TokenAudience: vector.Audience,
 				TokenTTL: time.Duration(exp-iat) * time.Second,
@@ -80,6 +109,8 @@ func TestSign_MatchesTheSharedVector(t *testing.T) {
 			token, err := signer.Sign(Claims{
 				OrgID: claimString(valid.Claims, "oid"), KnowledgeBaseID: claimString(valid.Claims, "kb"),
 				Scope: Scope(claimString(valid.Claims, "scp")), RequestID: claimString(valid.Claims, "rid"),
+				Audience: customAudience(valid.Claims, vector.Audience), Channel: claimString(valid.Claims, "ch"),
+				AgentID: claimString(valid.Claims, "aid"), VisitorID: claimString(valid.Claims, "vid"),
 			})
 			require.NoError(t, err)
 			got, want := strings.Split(token, "."), strings.Split(valid.Token, ".")
@@ -127,3 +158,55 @@ func TestIssue_ReturnsTheTokenAndTheJTIItSigned(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, strings.Split(token, "."), 3)
 }
+
+// customAudience is empty for ragx tokens (the signer then uses its configured audience) and the App's id otherwise.
+func customAudience(claims map[string]any, ragxAudience string) string {
+	if aud := claimString(claims, "aud"); aud != ragxAudience {
+		return aud
+	}
+	return ""
+}
+
+func TestIssue_CustomAppClaims(t *testing.T) {
+	s := newTestSigner(t)
+	issued, err := s.Issue(Claims{
+		OrgID: "org-alpha", Scope: ToolScope("echo_time"), RequestID: testRequestID,
+		Audience: "6f1c2a9e-3b7d-4c1a-9e2f-5d8b7a6c4e3f", Channel: ChannelApp,
+		AgentID: "0b8e4d2c-1a3f-4e5d-8c7b-9a6f5e4d3c2b",
+	})
+	require.NoError(t, err)
+	payload := decodePayload(t, issued.Token)
+	require.Equal(t,
+		`{"iss":"thomas-core","aud":"6f1c2a9e-3b7d-4c1a-9e2f-5d8b7a6c4e3f","oid":"org-alpha","ch":"app",`+
+			`"aid":"0b8e4d2c-1a3f-4e5d-8c7b-9a6f5e4d3c2b","scp":"tool:echo_time","rid":"`+testRequestID+`",`+
+			`"jti":"jti-0001","iat":1791000000,"exp":1791000060}`, string(payload))
+}
+
+func TestIssue_RagxTokenUnchangedWithoutNewClaims(t *testing.T) {
+	s := newTestSigner(t)
+	issued, err := s.Issue(Claims{OrgID: "org-alpha", Scope: ScopeKBRead, RequestID: testRequestID})
+	require.NoError(t, err)
+	require.NotContains(t, string(decodePayload(t, issued.Token)), `"ch"`)
+	require.Contains(t, string(decodePayload(t, issued.Token)), `"aud":"ragx"`)
+}
+
+func TestIssue_ChannelClaimRules(t *testing.T) {
+	s := newTestSigner(t)
+	base := Claims{OrgID: "org-alpha", Scope: ToolScope("t"), RequestID: testRequestID, Audience: "a"}
+	for name, c := range map[string]Claims{
+		"widget without vid": withChannel(base, ChannelWidget, ""),
+		"app with vid":       withChannel(base, ChannelApp, "vis_1"),
+		"unknown channel":    withChannel(base, "email", ""),
+		"vid without ch":     withChannel(base, "", "vis_1"),
+		"aid not a uuid":     func() Claims { c := withChannel(base, ChannelApp, ""); c.AgentID = "agent-1"; return c }(),
+	} {
+		_, err := s.Issue(c)
+		require.ErrorIs(t, err, errors.ErrInternalError, name)
+		require.ErrorIs(t, err, errors.ErrAppTokenClaimsInvalid, name)
+	}
+	ok := withChannel(base, ChannelWidget, "vis_7Kq2")
+	_, err := s.Issue(ok)
+	require.NoError(t, err)
+}
+
+func withChannel(c Claims, ch, vid string) Claims { c.Channel, c.VisitorID = ch, vid; return c }

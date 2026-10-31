@@ -3,9 +3,11 @@ package apptoken
 import (
 	"crypto/ed25519"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
@@ -17,7 +19,8 @@ type Scope string
 
 const toolScopePrefix = "tool:"
 
-// ToolScope identifies a ragx tool and requires a KB claim. The prefix is ragx's TOOL_SCOPE_PREFIX; change both together.
+// ToolScope is shared by ragx and Custom Apps; only ragx tool calls carry a KB claim.
+// The prefix is ragx's TOOL_SCOPE_PREFIX; change both together.
 func ToolScope(name string) Scope { return Scope(toolScopePrefix + name) }
 
 const (
@@ -32,12 +35,46 @@ const (
 	headerKeyID = "kid"
 )
 
-// Claims are what a caller decides; issuer, audience, times and jti come from the signer.
+// Channels a token can carry in `ch`. The widget channel is public and anonymous: `vid` is its only identity.
+const (
+	ChannelApp    = "app"
+	ChannelWidget = "widget"
+)
+
+// Claims are what a caller decides; issuer, times and jti come from the signer.
 type Claims struct {
 	OrgID           string
 	KnowledgeBaseID string
 	Scope           Scope
 	RequestID       string
+	// Audience is a Custom App's id; empty means the configured audience (ragx).
+	Audience string
+	// Channel is "", ChannelApp or ChannelWidget.
+	Channel string
+	// AgentID is empty or the Agent's UUID.
+	AgentID string
+	// VisitorID is set exactly when Channel is ChannelWidget.
+	VisitorID string
+}
+
+// optionalValid reports whether the optional claims are consistent; Issue checks the required ones.
+func (c Claims) optionalValid() bool {
+	switch c.Channel {
+	case "", ChannelApp, ChannelWidget:
+	default:
+		return false
+	}
+	if (c.VisitorID != "") != (c.Channel == ChannelWidget) {
+		return false
+	}
+	if c.AgentID != "" {
+		// uuid.Parse also accepts braces, "urn:uuid:" and dash-less forms; the token carries the canonical one only.
+		parsed, err := uuid.Parse(c.AgentID)
+		if err != nil || parsed.String() != strings.ToLower(c.AgentID) {
+			return false
+		}
+	}
+	return true
 }
 
 // payload keeps the field order of contracts/app-token.json and a single-string aud (jwt.ClaimStrings would
@@ -47,6 +84,9 @@ type payload struct {
 	Aud string `json:"aud"`
 	Oid string `json:"oid"`
 	Kb  string `json:"kb,omitempty"`
+	Ch  string `json:"ch,omitempty"`
+	Aid string `json:"aid,omitempty"`
+	Vid string `json:"vid,omitempty"`
 	Scp string `json:"scp"`
 	Rid string `json:"rid"`
 	Jti string `json:"jti"`
@@ -89,13 +129,18 @@ func (s *Signer) Sign(c Claims) (string, error) {
 
 // Issue signs c and returns the jti it put in the token, so the caller can log the call without the token.
 func (s *Signer) Issue(c Claims) (Issued, error) {
-	if c.OrgID == "" || c.OrgID == tenant.PlatformID || c.Scope == "" || !requestid.IsValid(c.RequestID) {
+	if c.OrgID == "" || c.OrgID == tenant.PlatformID || c.Scope == "" || !requestid.IsValid(c.RequestID) || !c.optionalValid() {
 		return Issued{}, errors.ErrInternalError.WithCause(errors.ErrAppTokenClaimsInvalid)
 	}
 	issued := s.now().Unix()
 	jti := s.newJTI()
+	audience := s.cfg.TokenAudience
+	if c.Audience != "" {
+		audience = c.Audience
+	}
 	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, payload{
-		Iss: s.cfg.TokenIssuer, Aud: s.cfg.TokenAudience, Oid: c.OrgID, Kb: c.KnowledgeBaseID, Scp: string(c.Scope),
+		Iss: s.cfg.TokenIssuer, Aud: audience, Oid: c.OrgID, Kb: c.KnowledgeBaseID,
+		Ch: c.Channel, Aid: c.AgentID, Vid: c.VisitorID, Scp: string(c.Scope),
 		Rid: c.RequestID, Jti: jti, Iat: issued, Exp: issued + int64(s.cfg.TokenTTL/time.Second),
 	})
 	token.Header[headerType] = TokenType

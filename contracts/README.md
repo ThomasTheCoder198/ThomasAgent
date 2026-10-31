@@ -11,8 +11,8 @@ Single source for error codes and shared schemas used by the Go core, Python RAG
 - `request-id.json` — the `X-Request-Id` header, its pattern and prefixes, with valid/invalid examples. There is no
   generator: Go (`backend-core/internal/platform/requestid`), Python (`ragx/.../platform/request_id.py`) and
   TypeScript (`frontend/lib/api/request-id.ts`) copy the values and each has a test that reads this file.
-- `app-token.json` — generated App-token test vector (trusted key, valid tokens, invalid tokens with the rejection
-  reason). Built by `cmd/apptokengen` from `internal/apptoken`; ragx's verifier and core's signer test against it.
+- `app-token.json` — generated App-token test vector (trusted key, ragx `valid` tokens, invalid tokens with the rejection
+  reason, and `customApp` tokens with `aud`, `ch`, `aid`, `vid` that ragx never reads). Built by `cmd/apptokengen` from `internal/apptoken`; ragx's verifier and core's signer test against it.
 - `app-manifest.schema.json` — JSON Schema 2020-12 for a Custom App manifest (M3a). `task gen` copies it to `backend-core/internal/customapp/manifest/app-manifest.schema.json`, which core embeds and never edits; a core drift test (task 3a.1-3) fails when the copy drifts. Extra rules the schema cannot express (closed nested objects, `$ref` only `#/$defs/…`, depth, scope keys) are checked by the core validator.
 - `app-contract.md` — the developer contract for a Custom App: manifest, call request, `Idempotency-Key`, App token and JWKS, responses, errors, timeouts and security.
 - `examples/app-manifest.valid.yaml` — a valid manifest; it is also the sample app's manifest.

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Builds the deterministic App-token test vector (`contracts/app-token.json`) that core's signer and ragx's verifier both test against.
+Builds the deterministic App-token test vector (`contracts/app-token.json`) that core's signer and ragx's verifier both test against. `valid[]` holds ragx tokens (`aud=ragx`; the last one, `ragx tool call with channel`, carries `ch` and `aid` to prove ragx ignores claims it does not read). `customApp[]` holds Custom App tokens (`aud` = the App's id, `ch`, `aid`, and `vid` on the widget one); ragx never reads that key.
 
 ## Entry points
 
@@ -23,7 +23,7 @@ go test ./internal/apptoken/... -count=1
 
 ## Conventions
 
-Keys come from SHA-256 of a fixed label, so the file never changes unless the code does. The private seed is test-only and must never be used outside tests. Reason strings are the contract for rejection logging.
+Payload field order is `iss, aud, oid, kb, ch, aid, vid, scp, rid, jti, iat, exp`, the same as core's signer. Existing entries keep their order and bytes; add new ones at the end. Keys come from SHA-256 of a fixed label, so the file never changes unless the code does. The private seed is test-only and must never be used outside tests. Reason strings are the contract for rejection logging.
 
 ## Common failures
 

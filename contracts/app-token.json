@@ -70,6 +70,23 @@
         "iat": 1790999931,
         "exp": 1790999991
       }
+    },
+    {
+      "name": "ragx tool call with channel",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6InRob21hcy1hcHArand0Iiwia2lkIjoidGVzdC0xIn0.eyJpc3MiOiJ0aG9tYXMtY29yZSIsImF1ZCI6InJhZ3giLCJvaWQiOiJvcmctYWxwaGEiLCJrYiI6IjhmMTRlNDVmLWNlZWEtNDY3YS05YWYyLTdhMWIyYzNkNGU1ZiIsImNoIjoiYXBwIiwiYWlkIjoiMGI4ZTRkMmMtMWEzZi00ZTVkLThjN2ItOWE2ZjVlNGQzYzJiIiwic2NwIjoidG9vbDprYl9zZWFyY2giLCJyaWQiOiJyZXFfM2YyYjhjMWUtOWQ0YS00YjdlLThmMjEtMGM2ZDVlNGEzYjIxIiwianRpIjoianRpLTAwMDEiLCJpYXQiOjE3OTA5OTk5OTUsImV4cCI6MTc5MTAwMDA1NX0._ii_2sNYCrlZ23UPxga8OJXdO3bmFKHWmK2GkqP4REcrq86YS7HrG9TsuDi3lqZQXsYhLKBvzoR6jFKb68wQCA",
+      "claims": {
+        "iss": "thomas-core",
+        "aud": "ragx",
+        "oid": "org-alpha",
+        "kb": "8f14e45f-ceea-467a-9af2-7a1b2c3d4e5f",
+        "ch": "app",
+        "aid": "0b8e4d2c-1a3f-4e5d-8c7b-9a6f5e4d3c2b",
+        "scp": "tool:kb_search",
+        "rid": "req_3f2b8c1e-9d4a-4b7e-8f21-0c6d5e4a3b21",
+        "jti": "jti-0001",
+        "iat": 1790999995,
+        "exp": 1791000055
+      }
     }
   ],
   "invalid": [
@@ -147,6 +164,41 @@
       "name": "not a jwt",
       "token": "not-a-token",
       "reason": "malformed"
+    }
+  ],
+  "customApp": [
+    {
+      "name": "custom app call",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6InRob21hcy1hcHArand0Iiwia2lkIjoidGVzdC0xIn0.eyJpc3MiOiJ0aG9tYXMtY29yZSIsImF1ZCI6IjZmMWMyYTllLTNiN2QtNGMxYS05ZTJmLTVkOGI3YTZjNGUzZiIsIm9pZCI6Im9yZy1hbHBoYSIsImNoIjoiYXBwIiwiYWlkIjoiMGI4ZTRkMmMtMWEzZi00ZTVkLThjN2ItOWE2ZjVlNGQzYzJiIiwic2NwIjoidG9vbDplY2hvX3RpbWUiLCJyaWQiOiJyZXFfM2YyYjhjMWUtOWQ0YS00YjdlLThmMjEtMGM2ZDVlNGEzYjIxIiwianRpIjoianRpLTAwMDEiLCJpYXQiOjE3OTA5OTk5OTUsImV4cCI6MTc5MTAwMDA1NX0.A4GhAhRqDZUZXlIWlOIcO0tZnonz47lXP6Mm2qJ4Gtu6i2ARclpeVC-NctUIo5ndocuypNT28m0iLs2RjnrFBQ",
+      "claims": {
+        "iss": "thomas-core",
+        "aud": "6f1c2a9e-3b7d-4c1a-9e2f-5d8b7a6c4e3f",
+        "oid": "org-alpha",
+        "ch": "app",
+        "aid": "0b8e4d2c-1a3f-4e5d-8c7b-9a6f5e4d3c2b",
+        "scp": "tool:echo_time",
+        "rid": "req_3f2b8c1e-9d4a-4b7e-8f21-0c6d5e4a3b21",
+        "jti": "jti-0001",
+        "iat": 1790999995,
+        "exp": 1791000055
+      }
+    },
+    {
+      "name": "widget call",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6InRob21hcy1hcHArand0Iiwia2lkIjoidGVzdC0xIn0.eyJpc3MiOiJ0aG9tYXMtY29yZSIsImF1ZCI6IjZmMWMyYTllLTNiN2QtNGMxYS05ZTJmLTVkOGI3YTZjNGUzZiIsIm9pZCI6Im9yZy1hbHBoYSIsImNoIjoid2lkZ2V0IiwiYWlkIjoiMGI4ZTRkMmMtMWEzZi00ZTVkLThjN2ItOWE2ZjVlNGQzYzJiIiwidmlkIjoidmlzXzdLcTIiLCJzY3AiOiJ0b29sOmVjaG9fdGltZSIsInJpZCI6InJlcV8zZjJiOGMxZS05ZDRhLTRiN2UtOGYyMS0wYzZkNWU0YTNiMjEiLCJqdGkiOiJqdGktMDAwMSIsImlhdCI6MTc5MDk5OTk5NSwiZXhwIjoxNzkxMDAwMDU1fQ.1RrRlBzOzYjSKX2-9_kbUAL2pZ-m4PkC8IP-vXkIn0HE2gDKgDDLFc-0jYQVMRFmFy_xuVAIDVS4CQZnKdRQCQ",
+      "claims": {
+        "iss": "thomas-core",
+        "aud": "6f1c2a9e-3b7d-4c1a-9e2f-5d8b7a6c4e3f",
+        "oid": "org-alpha",
+        "ch": "widget",
+        "aid": "0b8e4d2c-1a3f-4e5d-8c7b-9a6f5e4d3c2b",
+        "vid": "vis_7Kq2",
+        "scp": "tool:echo_time",
+        "rid": "req_3f2b8c1e-9d4a-4b7e-8f21-0c6d5e4a3b21",
+        "jti": "jti-0001",
+        "iat": 1790999995,
+        "exp": 1791000055
+      }
     }
   ]
 }

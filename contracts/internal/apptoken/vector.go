@@ -11,28 +11,35 @@ import (
 
 // Fixed values make the vector byte-for-byte reproducible: Ed25519 signatures are deterministic.
 const (
-	Algorithm                = "EdDSA"
-	TokenType                = "thomas-app+jwt"
-	Issuer                   = "thomas-core"
-	Audience                 = "ragx"
-	LeewaySeconds            = 10
-	MaxLifetimeSeconds       = 60
-	Now                int64 = 1791000000
-	TrustedKeyID             = "test-1"
-	UntrustedKeyID           = "test-2"
-	seedLabel                = "thomas-app-token-test-key-"
-	OrgID                    = "org-alpha"
-	KnowledgeBaseID          = "8f14e45f-ceea-467a-9af2-7a1b2c3d4e5f"
-	RequestID                = "req_3f2b8c1e-9d4a-4b7e-8f21-0c6d5e4a3b21"
-	baseJTI                  = "jti-0001"
-	issuedBefore       int64 = 5
-	expiresAfter       int64 = 55
-	futureOffset       int64 = 5
-	tooLongExpiry      int64 = 120
-	ScopeProvision           = "org:provision"
-	ScopeRead                = "kb:read"
-	ScopeTool                = "tool:kb_search"
-	jsonIndent               = "  "
+	Algorithm                   = "EdDSA"
+	TokenType                   = "thomas-app+jwt"
+	Issuer                      = "thomas-core"
+	Audience                    = "ragx"
+	LeewaySeconds               = 10
+	MaxLifetimeSeconds          = 60
+	Now                   int64 = 1791000000
+	TrustedKeyID                = "test-1"
+	UntrustedKeyID              = "test-2"
+	seedLabel                   = "thomas-app-token-test-key-"
+	OrgID                       = "org-alpha"
+	KnowledgeBaseID             = "8f14e45f-ceea-467a-9af2-7a1b2c3d4e5f"
+	RequestID                   = "req_3f2b8c1e-9d4a-4b7e-8f21-0c6d5e4a3b21"
+	baseJTI                     = "jti-0001"
+	issuedBefore          int64 = 5
+	expiresAfter          int64 = 55
+	futureOffset          int64 = 5
+	tooLongExpiry         int64 = 120
+	ScopeProvision              = "org:provision"
+	ScopeRead                   = "kb:read"
+	ScopeTool                   = "tool:kb_search"
+	ChannelApp                  = "app"
+	ChannelWidget               = "widget"
+	AgentID                     = "0b8e4d2c-1a3f-4e5d-8c7b-9a6f5e4d3c2b"
+	CustomAppAudience           = "6f1c2a9e-3b7d-4c1a-9e2f-5d8b7a6c4e3f"
+	ScopeCustomTool             = "tool:echo_time"
+	VisitorID                   = "vis_7Kq2"
+	extraInvalidCaseCount       = 2
+	jsonIndent                  = "  "
 )
 
 const (
@@ -61,6 +68,9 @@ type Claims struct {
 	Aud string `json:"aud,omitempty"`
 	Oid string `json:"oid,omitempty"`
 	Kb  string `json:"kb,omitempty"`
+	Ch  string `json:"ch,omitempty"`
+	Aid string `json:"aid,omitempty"`
+	Vid string `json:"vid,omitempty"`
 	Scp string `json:"scp,omitempty"`
 	Rid string `json:"rid,omitempty"`
 	Jti string `json:"jti,omitempty"`
@@ -97,6 +107,8 @@ type Vector struct {
 	Keys               []Key         `json:"keys"`
 	Valid              []ValidCase   `json:"valid"`
 	Invalid            []InvalidCase `json:"invalid"`
+	// CustomApp holds tokens for Custom Apps (aud = the App's id). ragx never reads this key.
+	CustomApp []ValidCase `json:"customApp"`
 }
 
 type signingKey struct {
@@ -150,16 +162,12 @@ func edited(scope string, edit claimEdit) Claims {
 	return claims
 }
 
-func validCases(trusted signingKey) ([]ValidCase, error) {
-	inputs := []struct {
-		name   string
-		claims Claims
-	}{
-		{"provision", baseClaims(ScopeProvision)},
-		{"kb read", baseClaims(ScopeRead)},
-		{"tool call carries kb", edited(ScopeTool, func(c *Claims) { c.Kb = KnowledgeBaseID })},
-		{"expired inside leeway", edited(ScopeRead, func(c *Claims) { c.Exp = Now - LeewaySeconds + 1; c.Iat = c.Exp - MaxLifetimeSeconds })},
-	}
+type validInput struct {
+	name   string
+	claims Claims
+}
+
+func signValid(trusted signingKey, inputs []validInput) ([]ValidCase, error) {
 	cases := make([]ValidCase, 0, len(inputs))
 	for _, in := range inputs {
 		token, err := sign(trusted, header(trusted.kid), in.claims)
@@ -169,6 +177,26 @@ func validCases(trusted signingKey) ([]ValidCase, error) {
 		cases = append(cases, ValidCase{Name: in.name, Token: token, Claims: in.claims})
 	}
 	return cases, nil
+}
+
+// validCases is read by ragx's verifier test with aud=ragx: every entry must verify there. The last entry carries the
+// Custom App claims (ch, aid) to prove ragx ignores claims it does not read.
+func validCases(trusted signingKey) ([]ValidCase, error) {
+	return signValid(trusted, []validInput{
+		{"provision", baseClaims(ScopeProvision)},
+		{"kb read", baseClaims(ScopeRead)},
+		{"tool call carries kb", edited(ScopeTool, func(c *Claims) { c.Kb = KnowledgeBaseID })},
+		{"expired inside leeway", edited(ScopeRead, func(c *Claims) { c.Exp = Now - LeewaySeconds + 1; c.Iat = c.Exp - MaxLifetimeSeconds })},
+		{"ragx tool call with channel", edited(ScopeTool, func(c *Claims) { c.Kb = KnowledgeBaseID; c.Ch = ChannelApp; c.Aid = AgentID })},
+	})
+}
+
+func customAppCases(trusted signingKey) ([]ValidCase, error) {
+	call := func(c *Claims) { c.Aud = CustomAppAudience; c.Ch = ChannelApp; c.Aid = AgentID }
+	return signValid(trusted, []validInput{
+		{"custom app call", edited(ScopeCustomTool, call)},
+		{"widget call", edited(ScopeCustomTool, func(c *Claims) { call(c); c.Ch = ChannelWidget; c.Vid = VisitorID })},
+	})
 }
 
 type invalidInput struct {
@@ -200,7 +228,7 @@ func invalidInputs(trusted, untrusted signingKey) []invalidInput {
 
 func invalidCases(trusted, untrusted signingKey) ([]InvalidCase, error) {
 	inputs := invalidInputs(trusted, untrusted)
-	cases := make([]InvalidCase, 0, len(inputs)+2)
+	cases := make([]InvalidCase, 0, len(inputs)+extraInvalidCaseCount)
 	for _, in := range inputs {
 		token, err := sign(in.key, in.header, in.claims)
 		if err != nil {
@@ -241,6 +269,10 @@ func Build() (Vector, error) {
 	if err != nil {
 		return Vector{}, err
 	}
+	customApp, err := customAppCases(trusted)
+	if err != nil {
+		return Vector{}, err
+	}
 	public, ok := trusted.private.Public().(ed25519.PublicKey)
 	if !ok {
 		return Vector{}, fmt.Errorf("unexpected public key type")
@@ -252,7 +284,7 @@ func Build() (Vector, error) {
 			Kid: trusted.kid, PublicKey: base64.StdEncoding.EncodeToString(public),
 			PrivateKeySeed: base64.StdEncoding.EncodeToString(trusted.seed),
 		}},
-		Valid: valid, Invalid: invalid,
+		Valid: valid, Invalid: invalid, CustomApp: customApp,
 	}, nil
 }
 

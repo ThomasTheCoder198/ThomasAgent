@@ -61,3 +61,5 @@ Follow the root `AGENTS.md`. Every timing lives in `config.ts`; every scripted s
 - Port 8787 in use → an older fake core is still running → stop it or set `MOCK_CORE_PORT`.
 
 Synthetic KnowledgeBase responses include describeImages=false, matching the required ragx response snapshot.
+
+Model-role assignment, clearing and org-role listing use SETTINGS_ROLES (chat.default, chat.fast, vision, decision); other role codes return VALIDATION_FAILED.

@@ -1907,7 +1907,7 @@ components:
       enum: [chat, tools, vision, reasoning, embedding, rerank, decision]
     Role:
       type: string
-      enum: [chat.default, chat.fast, vision, embedding, rerank, decision]
+      enum: [chat.default, chat.fast, vision, decision]
     Provider:
       type: object
       properties:

@@ -134,8 +134,7 @@ func ValidateJudge(cfg config.EvalConfig) error {
 }
 
 // rolesUnderTest are the roles the judge must not share a model with (R7).
-var rolesUnderTest = []llmmodel.Role{llmmodel.RoleChatDefault, llmmodel.RoleChatFast, llmmodel.RoleDecision,
-	llmmodel.RoleRerank, llmmodel.RoleEmbedding, llmmodel.RoleVision}
+var rolesUnderTest = []llmmodel.Role{llmmodel.RoleChatDefault, llmmodel.RoleChatFast, llmmodel.RoleDecision, llmmodel.RoleVision}
 
 func (s *JudgeServiceImpl) Check(ctx context.Context) (model.JudgeModel, error) {
 	if err := ValidateJudge(s.cfg); err != nil {

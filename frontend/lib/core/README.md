@@ -14,3 +14,5 @@ numeric, matching ragx's file version and the preview comparison.
 The M0.2 registry types in `features/registry/types.ts` are still hand-written: their OpenAPI properties are all
 optional, and aliasing them would ripple through every screen. They move here once those properties are marked
 required in the contract.
+
+Role now permits only chat.default, chat.fast, vision and decision; AgentModelOverrides permits chat.default, chat.fast and vision. The generated schema remains the source for registry Role.

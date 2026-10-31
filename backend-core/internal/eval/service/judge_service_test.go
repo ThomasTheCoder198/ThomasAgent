@@ -74,7 +74,7 @@ func TestJudgeCheck_RefusesAJudgeThatIsNotConfiguredOrNotIndependent(t *testing.
 }
 
 func TestJudgeCheck_AnIndependentJudgeIsAcceptedAndUnassignedRolesAreNotAConflict(t *testing.T) {
-	e := newJudgeEnv() // embedding, rerank and vision are unassigned
+	e := newJudgeEnv() // vision is unassigned
 	judged, err := NewJudgeService(e.resolver, newFakeLedger(), e.config()).Check(ctx)
 	require.NoError(t, err)
 	require.Equal(t, model.JudgeModel{ProviderID: e.judge.ProviderID, ModelRef: "judge/model"}, judged)
@@ -174,4 +174,11 @@ func TestJudge_AProviderFailureIsReturnedAndStillLedgered(t *testing.T) {
 	j := newJudgeWith(t, &capturingGenerate{err: boom}, ledger)
 	_, _, err := j.Faithfulness(ctx, "a", []string{"e"})
 	require.ErrorIs(t, err, boom)
+}
+
+func TestJudgeCheck_RejectsTheVisionModel(t *testing.T) {
+	e := newJudgeEnv()
+	e.resolver.roles[llmmodel.RoleVision] = e.judge
+	_, err := NewJudgeService(e.resolver, newFakeLedger(), e.config()).Check(ctx)
+	require.ErrorIs(t, err, errors.ErrEvalJudgeNotIndependent)
 }

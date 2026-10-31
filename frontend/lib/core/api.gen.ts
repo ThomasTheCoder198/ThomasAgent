@@ -1304,7 +1304,7 @@ export interface components {
         /** @enum {string} */
         Capability: "chat" | "tools" | "vision" | "reasoning" | "embedding" | "rerank" | "decision";
         /** @enum {string} */
-        Role: "chat.default" | "chat.fast" | "vision" | "embedding" | "rerank" | "decision";
+        Role: "chat.default" | "chat.fast" | "vision" | "decision";
         Provider: {
             /** Format: uuid */
             id?: string;

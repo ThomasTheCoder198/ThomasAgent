@@ -9,8 +9,6 @@ const (
 	RoleChatDefault Role = "chat.default"
 	RoleChatFast    Role = "chat.fast"
 	RoleVision      Role = "vision"
-	RoleEmbedding   Role = "embedding"
-	RoleRerank      Role = "rerank"
 	RoleDecision    Role = "decision"
 	// RoleEvalJudge labels the ledger rows of `core eval` judge calls. It is never assignable in the registry:
 	// RequirementsForRole returns nil for it and CoreChatRoles leaves it out.
@@ -26,10 +24,6 @@ func RequirementsForRole(role Role) [][]Capability {
 		return [][]Capability{{CapabilityChat}}
 	case RoleVision:
 		return [][]Capability{{CapabilityVision}}
-	case RoleEmbedding:
-		return [][]Capability{{CapabilityEmbedding}}
-	case RoleRerank:
-		return [][]Capability{{CapabilityRerank}, {CapabilityDecision}}
 	case RoleDecision:
 		return [][]Capability{{CapabilityDecision}}
 	default:

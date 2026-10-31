@@ -35,3 +35,5 @@ go test ./internal/eval/service -count=1
 
 ## Conventions
 See `../README.md` and AGENTS.md rules 13 and 14.
+
+Judge independence checks cover the four core roles: chat.default, chat.fast, vision and decision. eval_judge remains a ledger-only label.

@@ -28,7 +28,7 @@ func TestResolveReturnsDecryptedKeyAndFallsBack(t *testing.T) {
 	require.Equal(t, model.RoleChatFast, got.Role)
 	require.Equal(t, model.RoleDecision, got.FallbackFrom)
 
-	_, err = s.Resolve(ctx, model.RoleEmbedding)
+	_, err = s.Resolve(ctx, model.RoleChatDefault)
 	require.Equal(t, errors.CodeLLMRoleNotAssigned, code(t, err))
 }
 

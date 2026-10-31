@@ -1214,7 +1214,7 @@
                   "key": "role",
                   "disabled": false,
                   "description": {
-                    "content": "(Required)  (This can only be one of chat.default,chat.fast,vision,embedding,rerank,decision)",
+                    "content": "(Required)  (This can only be one of chat.default,chat.fast,vision,decision)",
                     "type": "text/plain"
                   }
                 }
@@ -1666,7 +1666,7 @@
                   "key": "role",
                   "disabled": false,
                   "description": {
-                    "content": "(Required)  (This can only be one of chat.default,chat.fast,vision,embedding,rerank,decision)",
+                    "content": "(Required)  (This can only be one of chat.default,chat.fast,vision,decision)",
                     "type": "text/plain"
                   }
                 }
@@ -1741,7 +1741,7 @@
                   "key": "role",
                   "disabled": false,
                   "description": {
-                    "content": "(Required)  (This can only be one of chat.default,chat.fast,vision,embedding,rerank,decision)",
+                    "content": "(Required)  (This can only be one of chat.default,chat.fast,vision,decision)",
                     "type": "text/plain"
                   }
                 }
@@ -3759,7 +3759,7 @@
                   "key": "role",
                   "disabled": false,
                   "description": {
-                    "content": "(Required)  (This can only be one of chat.default,chat.fast,vision,embedding,rerank,decision)",
+                    "content": "(Required)  (This can only be one of chat.default,chat.fast,vision,decision)",
                     "type": "text/plain"
                   }
                 }

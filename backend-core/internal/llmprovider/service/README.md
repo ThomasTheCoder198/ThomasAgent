@@ -26,3 +26,5 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./internal/llmprovider/service -count=
 
 ## Conventions
 Each file holds one `XService` interface, its `XServiceImpl` and `NewXService`. Mutations and their audit rows share `postgres.WithTransaction`.
+
+Role assignment and clearing validate against the core set (chat.default, chat.fast, vision, decision) before database access. Removed roles return VALIDATION_FAILED. Resolution still falls back from decision to chat.fast; an unassigned chat.default has no fallback.

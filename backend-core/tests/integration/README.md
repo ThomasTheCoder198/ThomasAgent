@@ -37,3 +37,5 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -count=1
 
 ## Conventions
 Unit tests belong next to their code; only tests that need several layers wired together go here.
+
+roles_cleanup_test.go verifies removed-role API validation, rejected agent overrides, and the core role cleanup migration up/down/up on disposable Postgres. org_roles_test.go expects the four core roles, including vision.

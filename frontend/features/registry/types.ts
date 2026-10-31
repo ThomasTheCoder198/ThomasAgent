@@ -1,6 +1,8 @@
+import type { components } from "@/lib/core/api.gen";
+
 /** Mirrors the registry schemas in contracts/openapi/core.v1.yaml (M0.2). */
 export type Capability = "chat" | "tools" | "vision" | "reasoning" | "embedding" | "rerank" | "decision";
-export type Role = "chat.default" | "chat.fast" | "vision" | "embedding" | "rerank" | "decision";
+export type Role = components["schemas"]["Role"];
 
 export type Model = {
   id: string;

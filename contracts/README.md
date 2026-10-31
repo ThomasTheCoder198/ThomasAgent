@@ -74,3 +74,5 @@ The four M1.3 tool operations are POST `/v1/tools/kb_search`, `/kb_outline`, `/k
 - Newman expected-status failure → an endpoint failed the authenticated flow → inspect its status and the core trace; do not accept an unauthorized response as success.
 
 Ragx KnowledgeBaseWrite includes optional `describeImages` (default false), and KnowledgeBase responses require that snapshot. Run `task gen` after changes; this regenerates the core ragx client and frontend API types.
+
+Core Role accepts only chat.default, chat.fast, vision and decision; agent override schemas accept chat.default, chat.fast and vision. eval_judge remains ledger-only. Regenerate core types and Postman with npm run gen:core-types and npm run gen:postman when working alongside ragx contract changes.

@@ -30,9 +30,11 @@ type evalRunOptions struct {
 	set, frozen, label, agent, out string
 	measuresFrom                   string
 	pairsOut                       string
-	repeats                        int
-	baselineRunUSD                 float64
-	toggles                        map[string]string
+	// ids limits the run to these items of the frozen set (empty: all); the report keeps the whole set's hash.
+	ids            []string
+	repeats        int
+	baselineRunUSD float64
+	toggles        map[string]string
 }
 
 // evalJevSweepOptions are the flags of `core eval jev-sweep` (spike 4b). pairs is optional: without it only the
@@ -59,7 +61,7 @@ func newFlagSet(name string) *flag.FlagSet {
 func parseEvalRunFlags(args []string) (evalRunOptions, error) {
 	fs := newFlagSet("run")
 	var opts evalRunOptions
-	var toggles string
+	var toggles, ids string
 	fs.StringVar(&opts.set, "set", defaultSetFile, "golden set (JSONL)")
 	fs.StringVar(&opts.frozen, "frozen", defaultFrozen, "freeze record whose setSha256 the report carries")
 	fs.StringVar(&opts.label, "label", "", "report label, e.g. m6-6.2-2-before")
@@ -70,12 +72,16 @@ func parseEvalRunFlags(args []string) (evalRunOptions, error) {
 	fs.IntVar(&opts.repeats, "repeats", defaultRepeats, "judge repeats per metric")
 	fs.Float64Var(&opts.baselineRunUSD, "baseline-run-usd", 0, "cost of one chat run in the baseline (0: estimate the judge part only)")
 	fs.StringVar(&toggles, "toggles", "", "K=V,K2=V2 recorded verbatim in the report")
+	fs.StringVar(&ids, "ids", "", "g-1,g-2 run only these items of the set (default: all); the report keeps the frozen set's hash")
 	if err := fs.Parse(args); err != nil {
 		return evalRunOptions{}, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
 	}
 	var err error
 	if opts.toggles, err = evalutil.ParseToggles(toggles); err != nil {
 		return evalRunOptions{}, err
+	}
+	if opts.ids, err = evalutil.ParseIDs(ids); err != nil {
+		return evalRunOptions{}, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
 	}
 	return opts, opts.validate()
 }
@@ -138,11 +144,17 @@ func parseEvalEstimateFlags(args []string) (evalRunOptions, error) {
 	fs.StringVar(&opts.set, "set", defaultSetFile, "golden set (JSONL)")
 	fs.IntVar(&opts.repeats, "repeats", defaultRepeats, "judge repeats per metric")
 	fs.Float64Var(&opts.baselineRunUSD, "baseline-run-usd", 0, "cost of one chat run in the baseline (0: estimate the judge part only)")
+	var ids string
+	fs.StringVar(&ids, "ids", "", "g-1,g-2 estimate only these items of the set (default: all)")
 	if err := fs.Parse(args); err != nil {
 		return evalRunOptions{}, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
 	}
 	if opts.repeats < 1 || opts.baselineRunUSD < 0 {
 		return evalRunOptions{}, fmt.Errorf("%w: --repeats must be at least 1 and --baseline-run-usd not negative", apperrors.ErrEvalUsage)
+	}
+	var err error
+	if opts.ids, err = evalutil.ParseIDs(ids); err != nil {
+		return evalRunOptions{}, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
 	}
 	return opts, nil
 }

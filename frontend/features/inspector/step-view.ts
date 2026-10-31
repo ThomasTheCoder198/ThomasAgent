@@ -71,11 +71,25 @@ export function runCostOf({ run, unpricedCalls }: RunInspection): StepCostView {
 
 /** Tools the model called on the KB share one line; any other tool is told apart by the part it joins, else Apps. */
 export function lineOfStep(step: InspectedStep, station: ToolStation | undefined): Line {
-  if (step.kind === "rewrite") return "kb";
+  if (step.kind === "rewrite") return rewriteKindOf(step.detail) === "followup" ? "model" : "kb";
   if (step.kind !== "tool") return "model";
   if (station) return station.line;
   return isKbTool(step.name) ? "kb" : "app";
 }
+
+/** The two rewrites core records under kind `rewrite`; a run from before the follow-up rewrite has no `detail.kind`. */
+export type RewriteKind = "followup" | "corrective";
+export function rewriteKindOf(detail: InspectedStep["detail"]): RewriteKind | undefined {
+  return detail.kind === "followup" || detail.kind === "corrective" ? detail.kind : undefined;
+}
+
+/** The `inspector.kind.*` message of a step: the two rewrites get their own names, every other kind its own. */
+export function kindLabelKey(step: InspectedStep): InspectedStep["kind"] | RewriteKind {
+  return (step.kind === "rewrite" && rewriteKindOf(step.detail)) || step.kind;
+}
+
+/** True when chat.fast judged the question already standalone, so no hint was added. */
+export const followUpStandaloneOf = (detail: InspectedStep["detail"]) => detail.standalone === true;
 
 const isKbTool = (name: string) => (KB_TOOL_NAMES as readonly string[]).includes(name);
 

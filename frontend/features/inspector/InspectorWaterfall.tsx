@@ -21,6 +21,7 @@ import { StepDetail } from "./StepDetail";
 import {
   barOf,
   errorMessageOf,
+  kindLabelKey,
   lineOfStep,
   offsetMs,
   runCostOf,
@@ -187,7 +188,7 @@ function StepRow({ step, timeline, station, open, onToggle }: RowProps) {
       >
         <span className="flex items-baseline gap-2">
           <span className="min-w-0 flex-1 truncate py-0.5 text-sm" title={name}>
-            <span className="font-medium">{t(`kind.${step.kind}`)}</span>
+            <span className="font-medium">{t(`kind.${kindLabelKey(step)}`)}</span>
             {name && <span className="text-muted-foreground tabular"> · {name}</span>}
           </span>
           {step.outcome !== "success" && (

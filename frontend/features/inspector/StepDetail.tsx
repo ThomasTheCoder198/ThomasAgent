@@ -14,8 +14,10 @@ import {
   citationCheckOf,
   compactionOf,
   errorMessageOf,
+  followUpStandaloneOf,
   modelDetailOf,
   queryOf,
+  rewriteKindOf,
   routerDetailOf,
 } from "./step-view";
 
@@ -123,11 +125,29 @@ function ToolFacts({ step, station }: { step: InspectedStep; station: ToolStatio
   );
 }
 
+/** The follow-up rewrite keeps no text in core (M4 R7), so it states only whether chat.fast restated the question. */
+function FollowUpFacts({ step }: { step: InspectedStep }) {
+  const t = useTranslations("inspector");
+  const standalone = followUpStandaloneOf(step.detail);
+  return (
+    <p className="text-muted-foreground text-xs">
+      {t(standalone ? "followUpStandalone" : "followUpRewritten")}
+    </p>
+  );
+}
+
+/** The corrective rewrite (and one from before `detail.kind`) is a retried search; the follow-up one has its own facts. */
+function RewriteFacts({ step, station }: Pick<Props, "step" | "station">) {
+  if (rewriteKindOf(step.detail) === "followup") return <FollowUpFacts step={step} />;
+  return <ToolFacts step={step} station={station} />;
+}
+
 function KindFacts({ step, station }: Pick<Props, "step" | "station">) {
   const t = useTranslations("inspector");
   if (step.kind === "router") return <RouterFacts step={step} />;
   if (step.kind === "model") return <ModelFacts step={step} />;
-  if (step.kind === "tool" || step.kind === "rewrite") return <ToolFacts step={step} station={station} />;
+  if (step.kind === "rewrite") return <RewriteFacts step={step} station={station} />;
+  if (step.kind === "tool") return <ToolFacts step={step} station={station} />;
   if (step.kind === "citation_check") {
     const check = citationCheckOf(step.detail);
     return check && <p className="tabular text-xs">{t("citationCheck", check)}</p>;

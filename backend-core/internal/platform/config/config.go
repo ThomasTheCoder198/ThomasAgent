@@ -107,6 +107,10 @@ type ChatConfig struct {
 	MaxOutputTokens           int     `env:"MAX_OUTPUT_TOKENS"`
 	TitleMaxOutputTokens      int     `env:"TITLE_MAX_OUTPUT_TOKENS"`
 	SummaryMaxOutputTokens    int     `env:"SUMMARY_MAX_OUTPUT_TOKENS"`
+	// FollowUpRewriteEnabled lets chat.fast turn a context-dependent follow-up into a standalone search hint (M6 6.2-2);
+	// off until the measure is accepted. FollowUpMaxOutputTokens caps that one call.
+	FollowUpRewriteEnabled  bool `env:"FOLLOWUP_REWRITE_ENABLED"`
+	FollowUpMaxOutputTokens int  `env:"FOLLOWUP_MAX_OUTPUT_TOKENS"`
 }
 
 // The two routes the pre-router can answer without tools; the chat service uses these names for its own route set.
@@ -153,7 +157,8 @@ func (c ChatConfig) validateLoop() []error {
 	var errs []error
 	positives := []int{c.MaxSteps, c.HistoryTurns, c.CompactionKeepTurns, c.CompactionMaxPages, c.CitationMaxPairs, c.ToolOutputMaxChars,
 		c.TitleMaxRunes, c.MessageMaxRunes, c.SteerMaxPending, c.SteerMaxRunes, c.DefaultContextWindow,
-		c.MaxParallelTools, c.MaxToolCallsPerStep, c.MaxOutputTokens, c.TitleMaxOutputTokens, c.SummaryMaxOutputTokens}
+		c.MaxParallelTools, c.MaxToolCallsPerStep, c.MaxOutputTokens, c.TitleMaxOutputTokens, c.SummaryMaxOutputTokens,
+		c.FollowUpMaxOutputTokens}
 	if slices.Min(positives) < 1 {
 		errs = append(errs, errors.New("CORE_CHAT_* counts and sizes must be >= 1"))
 	}

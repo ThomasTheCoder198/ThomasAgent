@@ -30,6 +30,31 @@ func TestParseToggles_AnEntryWithoutAKeyOrAnEqualsSignIsRefused(t *testing.T) {
 	}
 }
 
+func TestParseIDs_SplitsATrimmedListAndRefusesEmptyAndRepeatedEntries(t *testing.T) {
+	ids, err := util.ParseIDs("g-3, g-1")
+	require.NoError(t, err)
+	require.Equal(t, []string{"g-3", "g-1"}, ids)
+	none, err := util.ParseIDs("  ")
+	require.NoError(t, err)
+	require.Empty(t, none, "no --ids means the whole set")
+	for _, raw := range []string{"g-1,,g-2", "g-1,g-1"} {
+		_, err := util.ParseIDs(raw)
+		require.Error(t, err, raw)
+	}
+}
+
+func TestSelectItems_KeepsTheSetOrderAndRefusesAnUnknownID(t *testing.T) {
+	items := []model.Item{{ID: "g-1"}, {ID: "g-2"}, {ID: "g-3"}}
+	picked, err := util.SelectItems(items, []string{"g-3", "g-1"})
+	require.NoError(t, err)
+	require.Equal(t, []model.Item{{ID: "g-1"}, {ID: "g-3"}}, picked, "set order, not the order of the flag")
+	all, err := util.SelectItems(items, nil)
+	require.NoError(t, err)
+	require.Equal(t, items, all)
+	_, err = util.SelectItems(items, []string{"g-1", "g-9"})
+	require.ErrorContains(t, err, "g-9")
+}
+
 func TestReadMeasures_CopiesTheMeasuresBlockOfAPairedRetrievalReport(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "label-retrieval.json")
 	require.NoError(t, os.WriteFile(path, []byte(`{"kind":"retrieval","setSha256":"abc","measures":{"parseCostUsdPerPage":{"value":0.01,"unit":"usd/page","n":3,"ids":["x"],"unpriced":0}}}`), 0o600))

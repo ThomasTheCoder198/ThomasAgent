@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
@@ -13,6 +14,7 @@ import (
 const (
 	toggleSeparator = ","
 	toggleAssign    = "="
+	idSeparator     = ","
 )
 
 // ParseToggles reads `--toggles K=V,K2=V2`. The runner cannot see the server's environment, so the report records
@@ -30,6 +32,41 @@ func ParseToggles(raw string) (map[string]string, error) {
 		toggles[key] = value
 	}
 	return toggles, nil
+}
+
+// ParseIDs reads `--ids g-1,g-2`: the items a subset run asks. An empty value is no subset; an empty or repeated entry
+// is a typo, so it is refused.
+func ParseIDs(raw string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var ids []string
+	for _, entry := range strings.Split(raw, idSeparator) {
+		id := strings.TrimSpace(entry)
+		if id == "" || slices.Contains(ids, id) {
+			return nil, fmt.Errorf("eval: --ids entry %q is empty or repeated", entry)
+		}
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
+// SelectItems keeps the items whose id is in ids, in set order. No ids keeps the whole set; an id the set lacks is
+// refused, so a typo cannot silently shrink a paid run.
+func SelectItems(items []model.Item, ids []string) ([]model.Item, error) {
+	if len(ids) == 0 {
+		return items, nil
+	}
+	known := make(map[string]bool, len(items))
+	for _, item := range items {
+		known[item.ID] = true
+	}
+	for _, id := range ids {
+		if !known[id] {
+			return nil, fmt.Errorf("eval: --ids names %q, which is not in the set", id)
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(items), func(item model.Item) bool { return !slices.Contains(ids, item.ID) }), nil
 }
 
 // ReadMeasures copies the `measures` block of the paired retrieval report (index R19). A report of another set, or

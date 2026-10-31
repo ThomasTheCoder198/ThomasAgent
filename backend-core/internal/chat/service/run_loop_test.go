@@ -788,7 +788,7 @@ func TestStepDetail_NeverContainsText(t *testing.T) {
 		"router":         {"route": true, "confidence": true, "calibrated": true},
 		"model":          {"promptRunes": true, "toolsOffered": true},
 		"tool":           {"toolCallId": true, "ragxTraceId": true},
-		"rewrite":        {"toolCallId": true, "ragxTraceId": true},
+		"rewrite":        {"kind": true, "standalone": true, "toolCallId": true, "ragxTraceId": true},
 		"citation_check": {"pairs": true, "flagged": true},
 		"compaction":     {"summarizedTurns": true},
 		"title":          {},
@@ -929,7 +929,7 @@ func TestRun_EveryLLMCallIsLedgered(t *testing.T) {
 	}
 	require.JSONEq(t, `{"route":"kb","confidence":0.99,"calibrated":true}`, string(detailByKind["router"][0]))
 	require.JSONEq(t, `{"toolCallId":"call_1","ragxTraceId":"0af7651916cd43dd8448eb211c80319c"}`, string(detailByKind["tool"][0]))
-	require.JSONEq(t, `{"toolCallId":"call_1","ragxTraceId":"1af7651916cd43dd8448eb211c80319c"}`, string(detailByKind["rewrite"][0]))
+	require.JSONEq(t, `{"kind":"corrective","toolCallId":"call_1","ragxTraceId":"1af7651916cd43dd8448eb211c80319c"}`, string(detailByKind["rewrite"][0]))
 	var rewriteDuration, toolDuration int64
 	for _, step := range h.store.steps {
 		if step.Kind == convmodel.StepKindRewrite {

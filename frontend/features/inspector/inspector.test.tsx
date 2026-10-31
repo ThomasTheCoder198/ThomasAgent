@@ -285,6 +285,53 @@ describe("StepDetail", () => {
     expect(screen.getByRole("link", { name: en.inspector.openTrace })).toHaveAttribute("href", TRACE_URL);
   });
 
+  it("says a follow-up rewrite produced a standalone question, in both languages", () => {
+    const followUp = step({ step: 2, kind: "rewrite", detail: { kind: "followup", standalone: false } });
+    const { unmount } = render(withIntl(<StepDetail step={followUp} station={undefined} />));
+    expect(screen.getByText(en.inspector.followUpRewritten)).toBeInTheDocument();
+    expect(screen.queryByText(en.inspector.followUpStandalone)).not.toBeInTheDocument();
+    expect(screen.queryByText(en.inspector.rewriteRetried)).not.toBeInTheDocument();
+    expect(screen.queryByText(en.inspector.rewriteSkipped)).not.toBeInTheDocument();
+    unmount();
+    render(withVietnamese(<StepDetail step={followUp} station={undefined} />));
+    expect(screen.getByText(vi.inspector.followUpRewritten)).toBeInTheDocument();
+    expect(vi.inspector.followUpRewritten).toMatch(/^Câu độc lập/);
+  });
+
+  it("says a question that was already standalone got no hint", () => {
+    const followUp = step({ step: 2, kind: "rewrite", detail: { kind: "followup", standalone: true } });
+    render(withVietnamese(<StepDetail step={followUp} station={undefined} />));
+    expect(screen.getByText(vi.inspector.followUpStandalone)).toBeInTheDocument();
+    expect(vi.inspector.followUpStandalone).toMatch(/^Đã độc lập/);
+    expect(screen.queryByText(vi.inspector.followUpRewritten)).not.toBeInTheDocument();
+  });
+
+  it("names the two rewrites apart in the waterfall and keeps the follow-up off the KB line", () => {
+    const steps = [
+      step({ step: 1, kind: "rewrite", detail: { kind: "followup", standalone: false } }),
+      step({
+        step: 2,
+        kind: "rewrite",
+        name: "kb_search",
+        detail: { kind: "corrective", toolCallId: "call-1" },
+      }),
+      step({ step: 3, kind: "rewrite", name: "kb_search", detail: { toolCallId: "call-1" } }), // a run from before 6.2-2
+    ];
+    const { unmount, container } = render(
+      withVietnamese(<InspectorWaterfall inspection={inspection(steps)} stations={[]} />),
+    );
+    expect(screen.getByText("Viết lại câu nối tiếp")).toBeInTheDocument();
+    expect(screen.getByText("Viết lại khi không có kết quả")).toBeInTheDocument();
+    expect(screen.getByText(vi.inspector.kind.rewrite)).toBeInTheDocument();
+    const bars = [...container.querySelectorAll<HTMLElement>('[data-slot="step-bar"]')];
+    expect(bars[0]?.className).not.toBe(bars[1]?.className); // the follow-up is a model call, the corrective one a KB search
+    expect(bars[1]?.className).toBe(bars[2]?.className);
+    unmount();
+    render(withIntl(<InspectorWaterfall inspection={inspection(steps)} stations={[]} />));
+    expect(screen.getByText(en.inspector.kind.followup)).toBeInTheDocument();
+    expect(screen.getByText(en.inspector.kind.corrective)).toBeInTheDocument();
+  });
+
   it("shows how many citation pairs were checked and flagged", () => {
     const check = step({ step: 5, kind: "citation_check", detail: { pairs: 2, flagged: 1 } });
     render(withIntl(<StepDetail step={check} station={undefined} />));

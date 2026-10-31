@@ -559,6 +559,8 @@
       "model": "Model",
       "tool": "Tool",
       "rewrite": "Query rewrite",
+      "followup": "Follow-up rewrite",
+      "corrective": "Rewrite after no results",
       "citation_check": "Citation check",
       "compaction": "Compaction",
       "title": "Title"
@@ -584,6 +586,8 @@
     "noChunks": "No passage matched.",
     "rewriteRetried": "The first search found nothing, so it ran again with a rewritten query. Core does not keep the rewritten text; the Phoenix trace shows it only when ragx content tracing is on. The chunks of the search step come from the second search.",
     "rewriteSkipped": "A rewrite was tried but its result was not used.",
+    "followUpRewritten": "Standalone question: the follow-up was restated for the search. Core does not keep the rewritten text.",
+    "followUpStandalone": "Already standalone: no search hint was added.",
     "citationCheck": "{pairs, plural, one {# pair checked} other {# pairs checked}}, {flagged} flagged",
     "compaction": "{count, plural, one {# earlier turn} other {# earlier turns}} summarized",
     "openTrace": "Open trace in Phoenix"

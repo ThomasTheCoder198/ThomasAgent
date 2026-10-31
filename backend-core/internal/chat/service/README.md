@@ -17,7 +17,7 @@ an HTTP handler. It does not claim runs, heartbeat, write the terminal event or 
   unusable model is a plain JSON error (R5).
 - Files: `step.go` (one streamed model call), `tools.go` (the four ragx KB tools: parallel calls, scope scrubbing,
   `<tool_output>` wrapping), `sources.go` (run-wide source numbering and `source-document` events), `rewrite.go`
-  (the one corrective rewrite), `history.go` and `prompt.go` (model input), `decider.go` (the two deciders) and `router.go`
+  (the one corrective rewrite), `followup.go` (the follow-up question rewrite), `history.go` and `prompt.go` (model input), `decider.go` (the two deciders) and `router.go`
   (the pre-router and its fast path), `citations.go` (claim splitting and the check), `compaction.go` (summary pages)
   and `title.go`. Each persisted `run_steps.detail` is metadata only: router confidence, model prompt rune counts and offered tools, tool call id and validated ragx trace id, citation pair and flag counts, and compaction turn counts. User and document text stays in message parts.
 
@@ -63,6 +63,7 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
   uncalibrated, with no model call), and it checks citations with a structured yes/no (supported = probability 1). The
   citation check (2b-8) runs on both. Both return the call's `genkitx.Usage` next to the answer (R6, also when the call
   failed after the provider answered); `routeFast` and `askCitations` pass it to `logLLM`, `addUsage` and the step row.
+- **Follow-up rewrite (M6 6.2-2)** (`followup.go`). Behind `CORE_CHAT_FOLLOWUP_REWRITE_ENABLED` (default off; `CORE_CHAT_FOLLOWUP_MAX_OUTPUT_TOKENS` caps the call). On the full path, when the history holds an earlier user message and the run may still housekeep (no Stop, lease loss or run cap), `withFollowUpHint` makes one `chat.fast` call with the last `followUpTurnsMax` turns and the newest question. A one-word `ĐỘC_LẬP` reply changes nothing; an empty or over-`followUpMaxRunes` reply is skipped; any other reply is appended to the newest user message as a search hint, in a copy of the message slice (the stored message, the title and the Inspector never see it). It runs once per run, in `answer` after the fast-path decision, so tool-loop steps, steers and the fast path never repeat or trigger it. The worker cannot tell a regenerate from a submit (the run row names no trigger), so a regenerated follow-up is rewritten again like the first time. A failure is one `warn` log and an `error` step, never a failed run. One `rewrite` run step (`detail` `{kind:"followup", standalone}`, no text) and one `chat.fast` ledger row share the step number. The corrective rewrite's detail gets `kind:"corrective"`.
 - **Pre-router (O3)** (`router.go`). Before the loop, `routeFast` asks the System One decider for a route (one
   `router` run step, one `llm.call` with role `decision`, bounded by `CORE_LLM_DECISION_TIMEOUT`). A calibrated
   `smalltalk` or `out_of_scope` verdict with confidence ≥ the route's threshold (`fastPath`; `ChatConfig.RouterThresholdFor`: `CORE_CHAT_ROUTER_THRESHOLD_SMALLTALK` / `CORE_CHAT_ROUTER_THRESHOLD_OUT_OF_SCOPE` when set, 0 = unset, else `CORE_CHAT_ROUTER_THRESHOLD`; a `kb` or `tool` verdict never qualifies) answers on `chat.fast` with no
@@ -158,6 +159,7 @@ The chat route's trace is `POST /api/v1/orgs/{orgId}/chat` (API process, `httpx.
 - No `chat.run` under the request's server span in Phoenix → the worker has no `CORE_TRACES_OTLP_ENDPOINT`, or the request was untraced (no server span, so the job has no `traceparent` and `chat.run` is a new root with the same `request_id`) → configure both containers.
 - `ErrToolSchemaMissing` at startup → `task gen:ragx-client` lost `embedded-spec: true` → restore it in
   `internal/platform/ragx/oapi-codegen.yaml` and regenerate.
+- No `rewrite` step with `kind:"followup"` on a follow-up turn → `CORE_CHAT_FOLLOWUP_REWRITE_ENABLED` is off (default), the turn is the conversation's first, the run took the fast path, or `chat.fast` is unassigned.
 - Every turn takes the full path → role `decision` is unassigned (the chat fallback never routes), the router is off
   (`CORE_CHAT_ROUTER_ENABLED`), or the verdicts are below the route's threshold (`CORE_CHAT_ROUTER_THRESHOLD`, or its per-route override); the `router` run step and the
   `llm.call` lines with role `decision` show which.

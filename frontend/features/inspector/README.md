@@ -19,11 +19,11 @@ view (`features/chat/evidence/RunInspector.tsx`), and it never builds a Phoenix 
   button), a zero/middle/end time axis and one row per step. A row is a button: it shows the step's kind and name,
   duration and cost over a hairline track with proportional duration width on the run's own time scale; zero-duration
   steps use a tick and screen-reader label. It opens in place into
-  `StepDetail`. Bars are thin marks coloured through `components/lines.ts` only (KB tools and rewrites green, other
+  `StepDetail`. Bars are thin marks coloured through `components/lines.ts` only (KB tools and the corrective rewrite green, the follow-up rewrite ink like other model work, other
   tools by the line of the part they join, model work ink); an error or skipped step also says so in words.
 - `StepDetail.tsx` — by kind: router (route, confidence as a percent, "calibrated"), model (prompt sizes, tools
   offered), tool and rewrite (the query the model sent and, for a search, the selected chunks with file, section,
-  page and score, from the message part with the same `toolCallId`; D5), citation check, compaction, plus the error
+  page and score, from the message part with the same `toolCallId`; D5), the follow-up rewrite (6.2-2: `detail.kind` `followup`, shown as "Viết lại câu nối tiếp" with "Câu độc lập" or "Đã độc lập" from `detail.standalone`; the corrective one is "Viết lại khi không có kết quả"; `kindLabelKey` and `rewriteKindOf` in `step-view.ts`), citation check, compaction, plus the error
   and core's `traceUrl` as "Mở trace trong Phoenix" (`target="_blank" rel="noreferrer"`).
 - `EvalCandidateButton.tsx` + `evalCandidate.api.ts` (6.1-7) — "Thêm vào eval dataset" in the run summary, shown for a completed run when the org id is known. A popover with a label (Tốt / Chưa tốt / Cần xem, required) and an optional note; it posts only `{label, note}` to `POST …/runs/{runId}/eval-candidate` (core copies the turn from the stored conversation). 201 toasts "Đã thêm vào eval dataset", 200 "Đã có trong eval dataset"; a failure goes through the error toast (request id for 5xx). `apiFetchStatus` in `lib/api/client.ts` exposes the status.
 - `step-view.ts` — pure logic: the run's time scale (`timelineOf`, `barOf`), cost views (`stepCostOf`, `runCostOf`),

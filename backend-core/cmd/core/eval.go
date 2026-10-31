@@ -118,6 +118,9 @@ func (rt *coreRuntime) evalEstimate(ctx context.Context, opts evalRunOptions) er
 	if err != nil {
 		return err
 	}
+	if items, err = selectItems(items, opts.ids); err != nil {
+		return err
+	}
 	deps, err := rt.openEvalDeps(ctx)
 	if err != nil {
 		return err
@@ -149,6 +152,15 @@ type runInputs struct {
 	measures json.RawMessage
 }
 
+// selectItems applies --ids after the freeze check, so a subset never changes the hash the report carries.
+func selectItems(items []evalmodel.Item, ids []string) ([]evalmodel.Item, error) {
+	picked, err := evalutil.SelectItems(items, ids)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
+	}
+	return picked, nil
+}
+
 func loadRunInputs(opts evalRunOptions) (runInputs, error) {
 	items, setSha, err := evalutil.ReadSet(opts.set)
 	if err != nil {
@@ -161,6 +173,10 @@ func loadRunInputs(opts evalRunOptions) (runInputs, error) {
 	if frozen != setSha {
 		return runInputs{}, fmt.Errorf("%w: %s", apperrors.ErrEvalSetChanged, opts.set)
 	}
+	if items, err = selectItems(items, opts.ids); err != nil {
+		return runInputs{}, err
+	}
+	// A subset keeps the whole frozen set's hash: compare matches reports by it and then scores the common ids.
 	in := runInputs{items: items, setSha: frozen}
 	if opts.measuresFrom != "" {
 		if in.measures, err = evalutil.ReadMeasures(opts.measuresFrom, frozen); err != nil {

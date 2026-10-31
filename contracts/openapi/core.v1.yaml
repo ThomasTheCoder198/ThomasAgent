@@ -1626,7 +1626,9 @@ components:
           additionalProperties: true
           description: >-
             Metadata only, as stored. router: route, confidence, calibrated. model: promptRunes {system, history, summary}
-            and toolsOffered. tool and rewrite: toolCallId and, when ragx returned a valid one, ragxTraceId.
+            and toolsOffered. tool: toolCallId and, when ragx returned a valid one, ragxTraceId.
+            rewrite: `kind` is `corrective` (a retried empty kb_search; also toolCallId and ragxTraceId) or `followup`
+            (the follow-up question rewrite; `standalone` says chat.fast judged the question already standalone).
             citation_check: pairs, flagged. compaction: summarizedTurns. title: empty. A step from before M4 has an empty object.
         costUsd: { type: [number, "null"], description: "Sum of the step's priced ledger rows; null when none was priced." }
         costSource:

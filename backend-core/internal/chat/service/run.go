@@ -468,6 +468,8 @@ type modelDetail struct {
 	ToolsOffered []string    `json:"toolsOffered"`
 }
 type toolDetail struct {
+	// Kind names the rewrite a tool-shaped detail belongs to (stepDetailKindCorrective); tool steps leave it empty.
+	Kind        string `json:"kind,omitempty"`
 	ToolCallID  string `json:"toolCallId"`
 	RagxTraceID string `json:"ragxTraceId,omitempty"`
 }

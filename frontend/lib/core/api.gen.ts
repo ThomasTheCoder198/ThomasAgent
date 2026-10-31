@@ -1079,7 +1079,7 @@ export interface components {
             durationMs: number;
             /** Format: date-time */
             startedAt: string;
-            /** @description Metadata only, as stored. router: route, confidence, calibrated. model: promptRunes {system, history, summary} and toolsOffered. tool and rewrite: toolCallId and, when ragx returned a valid one, ragxTraceId. citation_check: pairs, flagged. compaction: summarizedTurns. title: empty. A step from before M4 has an empty object. */
+            /** @description Metadata only, as stored. router: route, confidence, calibrated. model: promptRunes {system, history, summary} and toolsOffered. tool: toolCallId and, when ragx returned a valid one, ragxTraceId. rewrite: `kind` is `corrective` (a retried empty kb_search; also toolCallId and ragxTraceId) or `followup` (the follow-up question rewrite; `standalone` says chat.fast judged the question already standalone). citation_check: pairs, flagged. compaction: summarizedTurns. title: empty. A step from before M4 has an empty object. */
             detail: {
                 [key: string]: unknown;
             };

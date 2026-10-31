@@ -559,6 +559,8 @@
       "model": "Model",
       "tool": "Công cụ",
       "rewrite": "Viết lại truy vấn",
+      "followup": "Viết lại câu nối tiếp",
+      "corrective": "Viết lại khi không có kết quả",
       "citation_check": "Kiểm tra trích dẫn",
       "compaction": "Nén hội thoại",
       "title": "Đặt tiêu đề"
@@ -584,6 +586,8 @@
     "noChunks": "Không có đoạn nào khớp.",
     "rewriteRetried": "Lần tìm đầu không có kết quả nên đã tìm lại bằng truy vấn viết lại. Core không lưu nội dung bản viết lại; trace Phoenix chỉ hiện nội dung này khi ragx bật ghi nội dung trace. Các đoạn ở bước tìm kiếm là của lần tìm thứ hai.",
     "rewriteSkipped": "Đã thử viết lại truy vấn nhưng không dùng kết quả.",
+    "followUpRewritten": "Câu độc lập: câu nối tiếp đã được viết lại để tìm kiếm. Core không lưu nội dung viết lại.",
+    "followUpStandalone": "Đã độc lập: không thêm gợi ý tìm kiếm.",
     "citationCheck": "{pairs} cặp được kiểm tra, {flagged} bị gắn cờ",
     "compaction": "Đã tóm tắt {count} lượt cũ",
     "openTrace": "Mở trace trong Phoenix"

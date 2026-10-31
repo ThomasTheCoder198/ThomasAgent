@@ -552,6 +552,26 @@ func TestLoad_PerRouteThresholdsComeFromTheEnvironment(t *testing.T) {
 	require.InDelta(t, 0.9, cfg.Chat.RouterThresholdFor("out_of_scope"), 1e-9)
 }
 
+func TestConfig_FollowUpRewriteIsOffByDefaultWithAnOutputCap(t *testing.T) {
+	c := loadDefaultsForTest(t).Chat
+	require.False(t, c.FollowUpRewriteEnabled)
+	require.Positive(t, c.FollowUpMaxOutputTokens)
+	c.FollowUpMaxOutputTokens = 0
+	cfg := loadDefaultsForTest(t)
+	cfg.Chat = c
+	require.ErrorContains(t, cfg.validate(), "CORE_CHAT_")
+}
+
+func TestLoad_FollowUpRewriteSwitchComesFromTheEnvironment(t *testing.T) {
+	setRequired(t)
+	t.Setenv("CORE_CHAT_FOLLOWUP_REWRITE_ENABLED", "true")
+	t.Setenv("CORE_CHAT_FOLLOWUP_MAX_OUTPUT_TOKENS", "96")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.True(t, cfg.Chat.FollowUpRewriteEnabled)
+	require.Equal(t, 96, cfg.Chat.FollowUpMaxOutputTokens)
+}
+
 func TestLoad_StreamMaxLenComesFromTheEnvironmentOverYAML(t *testing.T) {
 	setRequired(t)
 	t.Setenv("CORE_RELAY_STREAM_MAX_LEN", "250")

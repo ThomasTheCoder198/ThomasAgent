@@ -69,7 +69,7 @@ func (r *run) answer(messages []*ai.Message) error {
 	if r.ctx.Err() != nil { // a Stop, deadline or lost lease during the decision: the loop would only find it too
 		return context.Canceled
 	}
-	return r.loop(messages)
+	return r.loop(r.withFollowUpHint(messages))
 }
 
 // takeFastPath swaps the run to chat.fast with no tools. chat.fast unassigned or unusable keeps the full path (B2-13).

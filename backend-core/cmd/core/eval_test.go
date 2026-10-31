@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -74,6 +76,42 @@ func TestParseEvalRunFlags_DefaultsMatchTheGoldenLayoutAndThreeRepeats(t *testin
 	require.Equal(t, map[string]string{"CORE_CHAT_FOLLOWUP_REWRITE_ENABLED": "false"}, opts.toggles)
 	require.InDelta(t, 0.03, opts.baselineRunUSD, 1e-9)
 	require.Equal(t, "docs/golden/reports/m6-6.2-2-before-retrieval.json", opts.measuresFrom)
+}
+
+func TestParseEvalFlags_IDsSelectASubsetOfTheSetForRunAndEstimate(t *testing.T) {
+	run, err := parseEvalRunFlags([]string{"--label", "l", "--agent", "a", "--out", "o.json", "--ids", "g-3,g-1"})
+	require.NoError(t, err)
+	require.Equal(t, []string{"g-3", "g-1"}, run.ids)
+	estimate, err := parseEvalEstimateFlags([]string{"--ids", "g-3"})
+	require.NoError(t, err)
+	require.Equal(t, []string{"g-3"}, estimate.ids)
+	_, err = parseEvalRunFlags([]string{"--label", "l", "--agent", "a", "--out", "o.json", "--ids", "g-1,g-1"})
+	require.ErrorIs(t, err, errors.ErrEvalUsage)
+	defaults, err := parseEvalRunFlags([]string{"--label", "l", "--agent", "a", "--out", "o.json"})
+	require.NoError(t, err)
+	require.Empty(t, defaults.ids)
+}
+
+func TestLoadRunInputs_ASubsetKeepsTheFrozenSetHash(t *testing.T) {
+	dir := t.TempDir()
+	set := filepath.Join(dir, "set.jsonl")
+	raw := `{"id":"g-1","lang":"vi","category":"A4","question":"a","expected":[]}` + "\n" +
+		`{"id":"g-2","lang":"vi","category":"A4","question":"b","expected":[]}` + "\n"
+	require.NoError(t, os.WriteFile(set, []byte(raw), 0o600))
+	sum := sha256.Sum256([]byte(raw))
+	frozen := filepath.Join(dir, "set.frozen.json")
+	require.NoError(t, os.WriteFile(frozen, []byte(`{"setSha256":"`+hex.EncodeToString(sum[:])+`"}`), 0o600))
+	opts := evalRunOptions{set: set, frozen: frozen, out: filepath.Join(dir, "r.json"), ids: []string{"g-2"}}
+
+	in, err := loadRunInputs(opts)
+
+	require.NoError(t, err)
+	require.Len(t, in.items, 1)
+	require.Equal(t, "g-2", in.items[0].ID)
+	require.Equal(t, hex.EncodeToString(sum[:]), in.setSha, "the report keeps the hash of the whole frozen set, so compare matches it")
+	opts.ids = []string{"g-404"}
+	_, err = loadRunInputs(opts)
+	require.ErrorIs(t, err, errors.ErrEvalUsage)
 }
 
 func TestParseEvalRunFlags_PairsOutputStaysInIgnoredGoldenDirectory(t *testing.T) {

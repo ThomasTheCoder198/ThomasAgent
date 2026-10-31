@@ -22,6 +22,8 @@ const (
 	rewriteMaxRunes     = 1000
 	rewriteOutputTokens = 64
 	queryField          = "query"
+	// stepDetailKindCorrective marks the rewrite that retries an empty kb_search; the Inspector tells it from the follow-up rewrite by it.
+	stepDetailKindCorrective = "corrective"
 )
 
 type searchFlag struct {
@@ -72,18 +74,18 @@ func (r *run) rewriteIfEmpty(ctx context.Context, input, data json.RawMessage, c
 	rewritten, usage, err := r.rewriteQuery(ctx, step, callKey, fast, query)
 	llmFinished := r.svc.deps.Now()
 	if rewritten == "" || rewritten == query || utf8.RuneCountInString(rewritten) > rewriteMaxRunes {
-		r.recordStepAt(step, stepKindRewrite, string(ragx.ToolKBSearch), outcomeSkipped, err, usage, started, llmFinished, toolDetail{ToolCallID: callID, RagxTraceID: traceID})
+		r.recordStepAt(step, stepKindRewrite, string(ragx.ToolKBSearch), outcomeSkipped, err, usage, started, llmFinished, toolDetail{Kind: stepDetailKindCorrective, ToolCallID: callID, RagxTraceID: traceID})
 		return data, nil
 	}
 	r.status(model.StatusRetryingSearch)
 	object[queryField] = rewritten
 	retried, err := json.Marshal(object)
 	if err != nil {
-		r.recordStepAt(step, stepKindRewrite, string(ragx.ToolKBSearch), outcomeSuccess, nil, usage, started, llmFinished, toolDetail{ToolCallID: callID, RagxTraceID: traceID})
+		r.recordStepAt(step, stepKindRewrite, string(ragx.ToolKBSearch), outcomeSuccess, nil, usage, started, llmFinished, toolDetail{Kind: stepDetailKindCorrective, ToolCallID: callID, RagxTraceID: traceID})
 		return data, nil
 	}
 	again, err := r.callRagx(ctx, ragx.ToolKBSearch, retried)
-	r.recordStepAt(step, stepKindRewrite, string(ragx.ToolKBSearch), outcomeSuccess, nil, usage, started, llmFinished, toolDetail{ToolCallID: callID, RagxTraceID: again.TraceID})
+	r.recordStepAt(step, stepKindRewrite, string(ragx.ToolKBSearch), outcomeSuccess, nil, usage, started, llmFinished, toolDetail{Kind: stepDetailKindCorrective, ToolCallID: callID, RagxTraceID: again.TraceID})
 	if err != nil {
 		if stderrors.Is(err, errors.ErrKbNotFound) {
 			return nil, err

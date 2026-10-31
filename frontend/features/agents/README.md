@@ -63,3 +63,5 @@ An Agent whose KB is deleted advertises no tools (`AgentMeta` shows 0 and no too
 
 - Save bar never appears → the draft equals the stored Agent after normalising (trimmed name, empty description).
 - "Không tải được danh sách …" on the Knowledge or Models tab → core returned 404/5xx for that list; it is reported, not hidden.
+
+Knowledge-tab test KB fixtures include the required describeImages response snapshot (false by default).

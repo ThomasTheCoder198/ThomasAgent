@@ -1,6 +1,6 @@
 import type { Locale } from "@/i18n/config";
 import { apiFetch, apiFetchPage, type Page } from "@/lib/api/client";
-import type { KbFile, KnowledgeBase, KnowledgeBaseWrite } from "@/lib/ragx/types";
+import type { KbFile, KnowledgeBase, KnowledgeBaseRename, KnowledgeBaseWrite } from "@/lib/ragx/types";
 
 import { FILE_PAGE_LIMIT, RAGX_PATHS } from "./contract";
 
@@ -14,7 +14,7 @@ export function createKnowledgeBase(orgId: string, input: KnowledgeBaseWrite, lo
   });
 }
 
-export function renameKnowledgeBase(orgId: string, kbId: string, input: KnowledgeBaseWrite, locale: Locale) {
+export function renameKnowledgeBase(orgId: string, kbId: string, input: KnowledgeBaseRename, locale: Locale) {
   return apiFetch<KnowledgeBase>(RAGX_PATHS.knowledgeBase(orgId, kbId), {
     method: "PATCH",
     body: json(input),

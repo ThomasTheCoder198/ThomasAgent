@@ -59,3 +59,5 @@ Follow the root `AGENTS.md`. Every timing lives in `config.ts`; every scripted s
 
 - `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` → strip-only mode rejects enums, namespaces and parameter properties → use plain fields and `as const` objects.
 - Port 8787 in use → an older fake core is still running → stop it or set `MOCK_CORE_PORT`.
+
+Synthetic KnowledgeBase responses include describeImages=false, matching the required ragx response snapshot.

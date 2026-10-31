@@ -6,7 +6,7 @@ from fastapi import Request, Response, status
 from thomas_ragx.api.routing import api_router
 from thomas_ragx.api.services import KbServiceDep
 from thomas_ragx.auth.dependencies import KbReadCaller, KbWriteCaller
-from thomas_ragx.kb.dto import KnowledgeBaseResponse, KnowledgeBaseWrite, to_json
+from thomas_ragx.kb.dto import KnowledgeBaseRename, KnowledgeBaseResponse, KnowledgeBaseWrite, to_json
 from thomas_ragx.platform.http_response import request_id_of, success_body
 
 router = api_router("/v1/knowledge-bases")
@@ -24,7 +24,7 @@ async def list_knowledge_bases(
 async def create_knowledge_base(
     body: KnowledgeBaseWrite, caller: KbWriteCaller, service: KbServiceDep, request: Request
 ) -> dict[str, Any]:
-    kb = await service.create(caller, body.name)
+    kb = await service.create(caller, body.name, describe_images=body.describe_images)
     return success_body(to_json(KnowledgeBaseResponse.from_model(kb)), request_id_of(request))
 
 
@@ -38,7 +38,7 @@ async def get_knowledge_base(
 
 @router.patch("/{kb_id}")
 async def rename_knowledge_base(
-    kb_id: UUID, body: KnowledgeBaseWrite, caller: KbWriteCaller, service: KbServiceDep, request: Request
+    kb_id: UUID, body: KnowledgeBaseRename, caller: KbWriteCaller, service: KbServiceDep, request: Request
 ) -> dict[str, Any]:
     kb = await service.rename(caller, kb_id, body.name)
     return success_body(to_json(KnowledgeBaseResponse.from_model(kb)), request_id_of(request))

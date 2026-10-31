@@ -5,6 +5,7 @@ from uuid import UUID
 
 from thomas_ragx.ingest.chunker import Chunker
 from thomas_ragx.ingest.embedding_cache import CachedEmbedder
+from thomas_ragx.ingest.figure_describer import FigureConfig, FigureStage, LiteLLMFigureDescriber
 from thomas_ragx.ingest.summaries import NodeSummarizer
 from thomas_ragx.platform.config import Config
 from thomas_ragx.platform.retry import retrying
@@ -28,6 +29,7 @@ class Indexing:
     store: QdrantStore
     summarizer: NodeSummarizer
     models: Callable[[UUID], Awaitable[ModelHandle]]
+    figures: FigureStage | None = None
 
 
 def create_indexing(
@@ -58,4 +60,17 @@ def create_indexing(
             max_tokens=config.node_summary_max_tokens,
         ),
         models=registry.model_handle,
+        figures=FigureStage(
+            LiteLLMFigureDescriber(
+                lambda: retrying(config), metrics=metrics, max_tokens=config.image_describe_max_tokens
+            ),
+            lambda: registry.role_handle(Role.VISION),
+            FigureConfig(
+                config.image_describe_enabled,
+                False,
+                config.image_min_side_px,
+                config.image_min_area_ratio,
+                config.image_render_zoom,
+            ),
+        ),
     )

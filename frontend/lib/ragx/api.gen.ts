@@ -441,8 +441,16 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
         };
+        KnowledgeBaseRename: {
+            name: string;
+        };
         KnowledgeBaseWrite: {
             name: string;
+            /**
+             * @description Describe filtered PDF figures on ingest when the platform switch is enabled.
+             * @default false
+             */
+            describeImages: boolean;
         };
         KnowledgeBase: {
             /** Format: uuid */
@@ -451,6 +459,7 @@ export interface components {
             isDefault: boolean;
             embeddingModel: string;
             embeddingDims: number;
+            describeImages: boolean;
             fileCount: number;
             /** Format: date-time */
             createdAt: string;
@@ -1021,7 +1030,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["KnowledgeBaseWrite"];
+                "application/json": components["schemas"]["KnowledgeBaseRename"];
             };
         };
         responses: {

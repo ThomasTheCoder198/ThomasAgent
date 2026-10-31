@@ -36,6 +36,7 @@ from thomas_ragx.retrieval.qdrant_store import PointOwner, build_point
 T = TypeVar("T")
 STEP_FETCH: Final = "fetch"
 STEP_PARSE: Final = "parse"
+STEP_FIGURES: Final = "describe_figures"
 STEP_PERSIST: Final = "persist"
 STEP_ENRICH: Final = "enrich"
 STEP_CHUNK: Final = "chunk"
@@ -165,6 +166,16 @@ class IngestPipeline:
                 ),
                 target,
             )
+            if (
+                self._indexing.figures is not None
+                and self._indexing.figures.enabled
+                and target.describe_images
+            ):
+                parsed = await self._step(
+                    STEP_FIGURES,
+                    self._indexing.figures.describe(parsed, path, kb_enabled=target.describe_images),
+                    target,
+                )
         finally:
             # A cancelled fetch may still have a writer thread; storage removes that copy when it closes.
             with suppress(OSError):

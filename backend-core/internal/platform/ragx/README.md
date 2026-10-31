@@ -45,3 +45,5 @@ go test ./internal/platform/ragx/... -count=1
 - `RAGX_UNAVAILABLE` with cause "403" → the token scope does not cover the route; check the scope used by the method.
 
 The generated client includes M1.3 `KbSearch`, `KbOutline`, `KbReadSection`, and `KbListDocuments` operations plus manifest tool definitions.
+
+The generated KB contract includes `describeImages` in responses and as an optional write field. Core's generic app proxy forwards the JSON unchanged; the field is owned and enforced by ragx.

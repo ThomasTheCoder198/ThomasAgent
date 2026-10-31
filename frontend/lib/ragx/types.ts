@@ -4,7 +4,10 @@ import type { components } from "./api.gen";
 type Schemas = components["schemas"];
 
 export type KnowledgeBase = Schemas["KnowledgeBase"];
-export type KnowledgeBaseWrite = Schemas["KnowledgeBaseWrite"];
+// The generator makes defaulted fields required; callers may omit the server's false default.
+export type KnowledgeBaseWrite = Omit<Schemas["KnowledgeBaseWrite"], "describeImages"> &
+  Partial<Pick<Schemas["KnowledgeBaseWrite"], "describeImages">>;
+export type KnowledgeBaseRename = Schemas["KnowledgeBaseRename"];
 export type KbFile = Schemas["KbFile"];
 export type FileStatus = KbFile["status"];
 export type UploadRequest = Schemas["UploadRequest"];

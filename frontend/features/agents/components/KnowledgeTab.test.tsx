@@ -28,6 +28,7 @@ const kb = (id: string, name: string): KnowledgeBase => ({
   isDefault: false,
   embeddingModel: "m",
   embeddingDims: 3,
+  describeImages: false,
   fileCount: 3,
   createdAt: "",
   updatedAt: "",

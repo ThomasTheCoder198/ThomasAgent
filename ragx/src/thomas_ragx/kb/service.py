@@ -55,13 +55,15 @@ class KnowledgeBaseService:
             await require_org(conn, caller.org_id)
             return await repository.list_kbs(conn, caller.org_id)
 
-    async def create(self, caller: Caller, name: str) -> KnowledgeBase:
+    async def create(self, caller: Caller, name: str, *, describe_images: bool = False) -> KnowledgeBase:
         kb_id = uuid.uuid4()
         try:
             async with self._transaction() as conn:
                 await require_org(conn, caller.org_id)
                 model = await self._registry.role_model(conn, Role.EMBEDDING)
-                await repository.insert_kb(conn, kb_id, caller.org_id, name, False, model)
+                await repository.insert_kb(
+                    conn, kb_id, caller.org_id, name, False, model, describe_images=describe_images
+                )
                 created = await repository.get_kb(conn, caller.org_id, kb_id)
         except pg_errors.UniqueViolation:
             raise AppError(ErrorCode.CONFLICT) from None

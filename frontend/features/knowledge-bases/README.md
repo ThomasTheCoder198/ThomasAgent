@@ -101,3 +101,5 @@ npm run e2e -- e2e/knowledge-bases.spec.ts
 - The upload row fails with `NETWORK` / status 0 → the browser could not reach MinIO (CORS or the public endpoint) → check `MINIO_API_CORS_ALLOW_ORIGIN` and `RAG_S3_PUBLIC_ENDPOINT`.
 - The upload row shows `EntityTooLarge` or `EntityTooSmall` → the file's size changed after presign, or `sizeBytes` was edited → pick the file again.
 - Confirm says `MISSING` → the bytes never reached storage; Retry posts them again.
+
+KB rename uses the generated name-only KnowledgeBaseRename transport type; create accepts the optional describeImages snapshot while existing name-only forms use the server default.

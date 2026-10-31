@@ -39,6 +39,7 @@ class KnowledgeBase:
     file_count: int
     created_at: datetime
     updated_at: datetime
+    describe_images: bool = False
 
 
 class FileStatus(StrEnum):

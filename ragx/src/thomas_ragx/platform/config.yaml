@@ -99,6 +99,11 @@ bm25_avg_len: 256.0
 qdrant_upsert_batch_size: 128
 qdrant_timeout_seconds: 30
 
+image_describe_enabled: false
+image_min_side_px: 150
+image_min_area_ratio: 0.02
+image_render_zoom: 2.0
+image_describe_max_tokens: 300
 node_summaries_enabled: true
 node_summary_max_nodes: 200
 node_summary_input_chars: 4000
@@ -112,13 +117,13 @@ search_fused_limit: 30
 search_result_limit: 8
 search_min_rerank_score: 0.1
 
-tool_timeout_ms: 20000
-section_max_chars: 8000
-section_page_rows: 64
-outline_max_nodes: 500
 # M6 measure 3. false skips the rerank call and returns the fused (RRF) order with no score floor.
 rerank_enabled: true
 # A decision model answers a probability; 0.5 is its "could not tell" point.
 rerank_min_score_decision: 0.5
 rerank_decision_batch: 30
 
+tool_timeout_ms: 20000
+section_max_chars: 8000
+section_page_rows: 64
+outline_max_nodes: 500

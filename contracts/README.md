@@ -72,3 +72,5 @@ The four M1.3 tool operations are POST `/v1/tools/kb_search`, `/kb_outline`, `/k
 - Missing dependency checksum → dependencies have not been resolved → run `go mod tidy`.
 - Missing Node tooling → contract dependencies have not been installed → run `npm ci` in this folder.
 - Newman expected-status failure → an endpoint failed the authenticated flow → inspect its status and the core trace; do not accept an unauthorized response as success.
+
+Ragx KnowledgeBaseWrite includes optional `describeImages` (default false), and KnowledgeBase responses require that snapshot. Run `task gen` after changes; this regenerates the core ragx client and frontend API types.

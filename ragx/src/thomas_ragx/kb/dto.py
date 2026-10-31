@@ -24,8 +24,12 @@ class OrgProvisionRequest(CamelModel):
     settings_version: StrictInt = Field(gt=0)
 
 
-class KnowledgeBaseWrite(CamelModel):
+class KnowledgeBaseRename(CamelModel):
     name: DisplayName
+
+
+class KnowledgeBaseWrite(KnowledgeBaseRename):
+    describe_images: bool = False
 
 
 class OrgResponse(CamelModel):
@@ -49,6 +53,7 @@ class OrgResponse(CamelModel):
 
 
 class KnowledgeBaseResponse(CamelModel):
+    describe_images: bool
     id: UUID
     name: str
     is_default: bool
@@ -62,6 +67,7 @@ class KnowledgeBaseResponse(CamelModel):
     def from_model(cls, kb: KnowledgeBase) -> "KnowledgeBaseResponse":
         return cls(
             id=kb.id,
+            describe_images=kb.describe_images,
             name=kb.name,
             is_default=kb.is_default,
             embedding_model=kb.embedding_model,

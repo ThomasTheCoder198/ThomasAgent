@@ -116,14 +116,19 @@ class Config(BaseSettings):
     datalab_poll_interval_seconds: int
     datalab_skip_cache: bool
     local_first_extensions: tuple[str, ...]
-    node_summaries_enabled: bool
-    node_summary_max_nodes: int = Field(gt=0)
-    node_summary_input_chars: int = Field(gt=0)
-    node_summary_max_tokens: int = Field(gt=0)
     pdf_local_first_enabled: bool
     pdf_local_min_chars_per_page: int = Field(gt=0)
     pdf_local_min_text_page_ratio: float = Field(ge=0, le=1)
     pdf_local_tables_to_datalab: bool
+    image_describe_enabled: bool
+    image_min_side_px: int = Field(ge=0)
+    image_min_area_ratio: float = Field(ge=0, le=1)
+    image_render_zoom: float = Field(gt=0)
+    image_describe_max_tokens: int = Field(gt=0)
+    node_summaries_enabled: bool
+    node_summary_max_nodes: int = Field(gt=0)
+    node_summary_input_chars: int = Field(gt=0)
+    node_summary_max_tokens: int = Field(gt=0)
     embedding_batch_size: int = Field(gt=0)
     chunk_target_words: int = Field(gt=0)
     chunk_max_words: int = Field(gt=0)

@@ -62,6 +62,7 @@ function makeKb(id: string, name: string, isDefault: boolean, at = now()): Knowl
   return {
     id,
     name,
+    describeImages: false,
     isDefault,
     embeddingModel: EMBEDDING_MODEL,
     embeddingDims: EMBEDDING_DIMS,

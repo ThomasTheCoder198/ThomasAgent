@@ -12,7 +12,7 @@ from thomas_ragx.registry.model import ModelRecord
 type Connection = AsyncConnection[DictRow]
 KB_SELECT: Final = (
     b"SELECT kb.id, kb.org_id, kb.name, kb.is_default, kb.embedding_dims, kb.embedding_model_id, "
-    b"kb.collection_name, "
+    b"kb.collection_name, kb.describe_images, "
     b"kb.created_at, kb.updated_at, "
     b"m.name AS embedding_model, "
     b"(SELECT count(*) FROM kb_files f WHERE f.kb_id = kb.id AND f.deleted_at IS NULL "
@@ -33,6 +33,7 @@ def to_kb(row: DictRow) -> KnowledgeBase:
         embedding_dims=row["embedding_dims"],
         collection_name=row["collection_name"],
         file_count=row["file_count"],
+        describe_images=row["describe_images"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
@@ -66,7 +67,14 @@ async def default_kb_id(conn: Connection, org_id: str) -> UUID | None:
 
 
 async def insert_kb(
-    conn: Connection, kb_id: UUID, org_id: str, name: str, is_default: bool, model: ModelRecord
+    conn: Connection,
+    kb_id: UUID,
+    org_id: str,
+    name: str,
+    is_default: bool,
+    model: ModelRecord,
+    *,
+    describe_images: bool = False,
 ) -> None:
     if model.embedding_dims is None:
         # The registry measures dims before assigning the role, so this is a legacy or corrupt row.
@@ -74,9 +82,10 @@ async def insert_kb(
     collection = collection_name_for(model.id, model.embedding_dims)
     await conn.execute(
         b"INSERT INTO knowledge_bases "
-        b"(id, org_id, name, is_default, embedding_model_id, embedding_dims, collection_name) "
-        b"VALUES (%s, %s, %s, %s, %s, %s, %s)",
-        (kb_id, org_id, name, is_default, model.id, model.embedding_dims, collection),
+        b"(id, org_id, name, is_default, embedding_model_id, embedding_dims, "
+        b"collection_name, describe_images) "
+        b"VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+        (kb_id, org_id, name, is_default, model.id, model.embedding_dims, collection, describe_images),
     )
 
 

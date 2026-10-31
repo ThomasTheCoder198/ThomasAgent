@@ -116,3 +116,9 @@ tool_timeout_ms: 20000
 section_max_chars: 8000
 section_page_rows: 64
 outline_max_nodes: 500
+# M6 measure 3. false skips the rerank call and returns the fused (RRF) order with no score floor.
+rerank_enabled: true
+# A decision model answers a probability; 0.5 is its "could not tell" point.
+rerank_min_score_decision: 0.5
+rerank_decision_batch: 30
+

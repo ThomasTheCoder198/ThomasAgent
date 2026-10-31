@@ -25,10 +25,21 @@ Optional file IDs and document types only narrow that filter. A missing collecti
 The 30 fused candidates are checked in Postgres before reranking: only non-deleted files in the org
 with `ready` or `degraded` status remain, excluding superseded files pending purge (C3).
 
-Role `rerank` is required even for an empty KB: an unassigned role raises `LLM_ROLE_NOT_ASSIGNED`.
-A decision-only model raises `LLM_MODEL_CAPABILITY_MISMATCH` until M6 (C1).
-Reranked scores below `RAG_SEARCH_MIN_RERANK_SCORE` (0.1) are removed; at most
+Role `rerank` takes a model with the `rerank` or the `decision` capability (M6 measure 3). `rerank_router.RoutingReranker`
+sends it to the provider reranker (`LiteLLMReranker`) or to `providers.decision_rerank.DecisionReranker` by `rerank_kind`
+(`rerank` wins when a model has both). A model with neither raises `LLM_MODEL_CAPABILITY_MISMATCH`.
+Scores below the floor of the kind are removed: `RAG_SEARCH_MIN_RERANK_SCORE` (0.1) for provider relevance scores,
+`RAG_RERANK_MIN_SCORE_DECISION` (0.5) for decision probabilities, because the scales differ. At most
 `RAG_SEARCH_RESULT_LIMIT` (8) results remain. An empty answer sets `insufficient_evidence=true` (C4).
+
+**Fused-order fallback.** Search returns the fused (RRF) order, first `RAG_SEARCH_RESULT_LIMIT` candidates and no floor,
+when `RAG_RERANK_ENABLED=false`, when role `rerank` has no model (reason `role_not_assigned`), or when the reranker fails
+with a retryable error (reason `rerank_failed`; the retries of the platform policy ran first). Each degraded search logs
+one `rerank fallback` warning (`reason`, `error_code`, request id from the context) and sets the span attribute
+`retrieval.rerank_fallback=true` on `rag.retrieval.search`. A refusal (`LLM_PROVIDER_REJECTED`: bad key, no credits,
+bad request) is never turned into a fallback, because that would hide a broken setup. With no floor, a question the
+KB cannot answer still gets evidence, so the answer can sound sure when it should not: the eval reports
+`noEvidenceRate` for the fallback. The score of a fused result is its RRF score, not a relevance score.
 Core owns the corrective query rewrite in M2. Parent/neighbour expansion waits for M6; callers use
 `node_id` to request sections (C5).
 

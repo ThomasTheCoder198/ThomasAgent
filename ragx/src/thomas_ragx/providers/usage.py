@@ -47,6 +47,21 @@ def _count(value: Any) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
+def record_reported_usage(
+    model: ModelHandle, usage: Any, *, input_key: str, output_key: str, cost_key: str
+) -> None:
+    """For providers that name their counts differently; a field the provider left out stays `None`."""
+    if not isinstance(usage, Mapping):
+        record_usage(model, cost=None, input_tokens=None, output_tokens=None)
+        return
+    record_usage(
+        model,
+        cost=_number(usage.get(cost_key)),
+        input_tokens=_count(usage.get(input_key)),
+        output_tokens=_count(usage.get(output_key)),
+    )
+
+
 def record_input_only_usage(model: ModelHandle, usage: Any) -> None:
     """Embedding and rerank calls have no output side: a reported input count means zero output tokens."""
 

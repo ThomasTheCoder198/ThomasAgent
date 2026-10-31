@@ -68,6 +68,10 @@ class Config(BaseSettings):
     search_fused_limit: int = Field(gt=0)
     search_result_limit: int = Field(gt=0)
     search_min_rerank_score: float = Field(ge=0, le=1)
+    rerank_enabled: bool
+    # Decision probabilities and provider relevance scores sit on different scales: one floor per kind.
+    rerank_min_score_decision: float = Field(ge=0, le=1)
+    rerank_decision_batch: int = Field(gt=0)
     qdrant_url: str
     minio_endpoint: str
     minio_access_key: str

@@ -6,11 +6,13 @@ from opentelemetry.trace import Tracer
 from thomas_ragx.platform.config import Config
 from thomas_ragx.platform.retry import retrying
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
+from thomas_ragx.providers.decision_rerank import DecisionReranker
 from thomas_ragx.providers.embedding import LiteLLMEmbedder
 from thomas_ragx.registry.service import LLMProviderService
 from thomas_ragx.resources import Resources
 from thomas_ragx.retrieval.qdrant_store import QdrantStore
 from thomas_ragx.retrieval.rerank import LiteLLMReranker
+from thomas_ragx.retrieval.rerank_router import RoutingReranker
 from thomas_ragx.retrieval.search_service import SearchService
 from thomas_ragx.retrieval.segmenter import create_segmenter
 from thomas_ragx.retrieval.sparse import SparseEncoder
@@ -40,10 +42,18 @@ def create_search_service(
             avg_len=config.bm25_avg_len,
         ),
         QdrantStore(resources.qdrant, upsert_batch_size=config.qdrant_upsert_batch_size),
-        LiteLLMReranker(
-            lambda: retrying(config),
-            metrics=metrics,
-            timeout_seconds=config.tool_timeout_ms / MILLISECONDS_PER_SECOND,
+        RoutingReranker(
+            LiteLLMReranker(
+                lambda: retrying(config),
+                metrics=metrics,
+                timeout_seconds=config.tool_timeout_ms / MILLISECONDS_PER_SECOND,
+            ),
+            DecisionReranker(
+                lambda: retrying(config),
+                metrics=metrics,
+                timeout_seconds=config.tool_timeout_ms / MILLISECONDS_PER_SECOND,
+                batch_size=config.rerank_decision_batch,
+            ),
         ),
         tracer,
         dense_limit=config.search_dense_limit,
@@ -51,5 +61,7 @@ def create_search_service(
         fused_limit=config.search_fused_limit,
         result_limit=config.search_result_limit,
         min_score=config.search_min_rerank_score,
+        min_score_decision=config.rerank_min_score_decision,
+        rerank_enabled=config.rerank_enabled,
         trace_content=config.trace_content,
     )

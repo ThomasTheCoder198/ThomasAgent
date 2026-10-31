@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any, Final, Protocol
 from uuid import UUID
 
+import structlog
 from opentelemetry.trace import Span, StatusCode, Tracer
 from opentelemetry.util.types import Attributes
 from qdrant_client.models import ScoredPoint
@@ -30,6 +31,7 @@ from thomas_ragx.retrieval.qdrant_store import (
     tenant_filter,
 )
 from thomas_ragx.retrieval.rerank import Reranker
+from thomas_ragx.retrieval.rerank_router import RerankKind, rerank_kind
 from thomas_ragx.retrieval.sparse import SparseEncoder
 
 FIELD_DOC_TYPE: Final = "doc_type"
@@ -37,6 +39,10 @@ LABEL_FORMAT: Final = "[{source}.{block}]"
 SEARCHABLE_STATUSES: Final = ["ready", "degraded"]
 ATTR_CANDIDATES: Final = "retrieval.candidates"
 ATTR_RESULTS: Final = "retrieval.results"
+ATTR_RERANK_FALLBACK: Final = "retrieval.rerank_fallback"
+FALLBACK_ROLE_NOT_ASSIGNED: Final = "role_not_assigned"
+FALLBACK_RERANK_FAILED: Final = "rerank_failed"
+log = structlog.get_logger(__name__)
 
 
 class ModelSource(Protocol):
@@ -120,7 +126,7 @@ def _safe_span(tracer: Tracer, name: str, attributes: Attributes) -> Iterator[Sp
 
 
 class SearchService:
-    """Hybrid retrieval with required rerank, live-file checks and labelled evidence (C1-C6)."""
+    """Hybrid retrieval with rerank (fused order when off or down), live-file checks and labelled evidence."""
 
     def __init__(
         self,
@@ -137,6 +143,8 @@ class SearchService:
         fused_limit: int,
         result_limit: int,
         min_score: float,
+        min_score_decision: float,
+        rerank_enabled: bool,
         trace_content: bool,
     ) -> None:
         self._pool = pool
@@ -151,12 +159,20 @@ class SearchService:
         self._fused_limit = fused_limit
         self._result_limit = result_limit
         self._min_score = min_score
+        self._min_score_decision = min_score_decision
+        self._rerank_enabled = rerank_enabled
         self._trace_content = trace_content
 
-    async def _rerank_model(self) -> ModelHandle:
-        model = await self._models.role_handle(Role.RERANK)  # LLM_ROLE_NOT_ASSIGNED when unset (ruling C1)
-        if Capability.RERANK not in model.record.capabilities:
-            raise AppError(ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH)  # Jev (decision) reranks from M6
+    async def _rerank_model(self) -> ModelHandle | None:
+        """None when no model is assigned: search then degrades to the fused order instead of failing."""
+        try:
+            model = await self._models.role_handle(Role.RERANK)
+        except AppError as exc:
+            if exc.code is not ErrorCode.LLM_ROLE_NOT_ASSIGNED:
+                raise
+            return None
+        if not {Capability.RERANK, Capability.DECISION} & model.record.capabilities:
+            raise AppError(ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH)
         return model
 
     async def _live(self, org_id: str, points: list[ScoredPoint]) -> list[ScoredPoint]:
@@ -182,7 +198,7 @@ class SearchService:
         ) as span:
             if self._trace_content:
                 span.set_attribute(ATTR_INPUT_VALUE, query)
-            rerank_model = await self._rerank_model()
+            rerank_model = await self._rerank_model() if self._rerank_enabled else None
             embedding_model = await self._models.model_handle(kb.embedding_model_id)
             dense = (await self._embedder.embed(embedding_model, [query]))[0]
             # The sparse encode and the Qdrant query were ~0.6 s of untraced time inside this span.
@@ -209,10 +225,39 @@ class SearchService:
             span.set_attribute(ATTR_CANDIDATES, len(candidates))
             if not candidates:
                 return SearchAnswer([], insufficient_evidence=True)
-            kept = await self._rerank(rerank_model, query, candidates)
+            kept = await self._order(span, rerank_model, query, candidates)
             span.set_attribute(ATTR_RESULTS, len(kept))
             results = [_result(n, point, score) for n, (point, score) in enumerate(kept, start=1)]
             return SearchAnswer(results, insufficient_evidence=not results)
+
+    def _fused_order(self, candidates: Sequence[ScoredPoint]) -> list[tuple[ScoredPoint, float]]:
+        # No floor: RRF scores say nothing about relevance, so every fused neighbour is evidence (the eval
+        # reports what that does to the no-evidence questions).
+        return [(point, point.score) for point in candidates[: self._result_limit]]
+
+    async def _order(
+        self, span: Span, model: ModelHandle | None, query: str, candidates: Sequence[ScoredPoint]
+    ) -> list[tuple[ScoredPoint, float]]:
+        if not self._rerank_enabled:
+            return self._fused_order(candidates)
+        if model is None:
+            return self._fallback(
+                span, FALLBACK_ROLE_NOT_ASSIGNED, candidates, ErrorCode.LLM_ROLE_NOT_ASSIGNED
+            )
+        try:
+            return await self._rerank(model, query, candidates)
+        except AppError as exc:
+            # A refusal (bad key, bad request) must surface: a silent fallback would hide it.
+            if not exc.retryable():
+                raise
+            return self._fallback(span, FALLBACK_RERANK_FAILED, candidates, exc.code)
+
+    def _fallback(
+        self, span: Span, reason: str, candidates: Sequence[ScoredPoint], code: ErrorCode
+    ) -> list[tuple[ScoredPoint, float]]:
+        span.set_attribute(ATTR_RERANK_FALLBACK, True)
+        log.warning("rerank fallback", reason=reason, error_code=code.value)
+        return self._fused_order(candidates)
 
     async def _rerank(
         self, model: ModelHandle, query: str, candidates: Sequence[ScoredPoint]
@@ -221,7 +266,7 @@ class SearchService:
             scores = await self._reranker.rerank(
                 model, query, [str((c.payload or {})["text"]) for c in candidates], self._result_limit
             )
+        # Decision probabilities and provider relevance scores sit on different scales (Review Focus 1).
+        floor = self._min_score_decision if rerank_kind(model) is RerankKind.DECISION else self._min_score
         ranked = sorted(scores, key=lambda s: s.score, reverse=True)
-        return [(candidates[s.index], s.score) for s in ranked if s.score >= self._min_score][
-            : self._result_limit
-        ]
+        return [(candidates[s.index], s.score) for s in ranked if s.score >= floor][: self._result_limit]

@@ -8,18 +8,21 @@ from minio import Minio
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.trace import Tracer
 from qdrant_client import AsyncQdrantClient
+from qdrant_client.models import ScoredPoint
 
 from tests.integration.api_client import api_client, bearer, upload
 from tests.integration.ingest_support import pipeline_for
 from tests.rag_fakes import FakeReranker, HashEmbedder
 from thomas_ragx.db.pool import Pool
 from thomas_ragx.ingest.job import IngestJob
+from thomas_ragx.kb.model import KnowledgeBase
 from thomas_ragx.platform.config import Config
 from thomas_ragx.registry.dev_seed import seed_dev_registry
 from thomas_ragx.registry.factory import create_registry_service
 from thomas_ragx.registry.model import Capability, ModelRecord, Role
 from thomas_ragx.registry.service import LLMProviderService
-from thomas_ragx.retrieval.qdrant_store import QdrantStore
+from thomas_ragx.retrieval.qdrant_store import QdrantStore, tenant_filter
+from thomas_ragx.retrieval.rerank import Reranker
 from thomas_ragx.retrieval.search_service import SearchService
 from thomas_ragx.retrieval.segmenter import IdentitySegmenter
 from thomas_ragx.retrieval.sparse import SparseEncoder
@@ -62,6 +65,10 @@ def search_service_for(
     *,
     trace_content: bool = False,
     tracer: Tracer | None = None,
+    reranker: Reranker | None = None,
+    rerank_enabled: bool = True,
+    min_score: float | None = None,
+    min_score_decision: float | None = None,
 ) -> SearchService:
     config = Config(minio_access_key="a", minio_secret_key="s")
     return SearchService(
@@ -76,15 +83,49 @@ def search_service_for(
             avg_len=config.bm25_avg_len,
         ),
         QdrantStore(qdrant, upsert_batch_size=64),
-        FakeReranker(),
+        reranker or FakeReranker(),
         tracer or TracerProvider().get_tracer(__name__),
         dense_limit=config.search_dense_limit,
         sparse_limit=config.search_sparse_limit,
         fused_limit=config.search_fused_limit,
         result_limit=config.search_result_limit,
-        min_score=config.search_min_rerank_score,
+        min_score=config.search_min_rerank_score if min_score is None else min_score,
+        min_score_decision=(
+            config.rerank_min_score_decision if min_score_decision is None else min_score_decision
+        ),
+        rerank_enabled=rerank_enabled,
         trace_content=trace_content,
     )
+
+
+async def assign_decision_rerank_model(service: LLMProviderService) -> ModelRecord:
+    """A decision-only model on the rerank role, as the owner assigns pplx-decider."""
+    seeded = (await service.roles())[Role.EMBEDDING]
+    assert seeded is not None
+    model = await service.add_manual_model(
+        seeded.provider_id, "fake-decider", frozenset({Capability.DECISION}), None, None
+    )
+    await service.assign_role(Role.RERANK, model.id)
+    return model
+
+
+async def fused_candidates(
+    service: SearchService, org_id: str, kb: KnowledgeBase, query: str
+) -> list[ScoredPoint]:
+    """What the service hands the reranker: the live fused candidates, in fused (RRF) order."""
+    embedding = await service._models.model_handle(kb.embedding_model_id)
+    dense = (await service._embedder.embed(embedding, [query]))[0]
+    sparse = service._sparse.encode_query(query)
+    points = await service._store.hybrid_query(
+        kb.collection_name,
+        tenant_filter(org_id, kb.id),
+        dense,
+        sparse,
+        dense_limit=service._dense_limit,
+        sparse_limit=service._sparse_limit,
+        limit=service._fused_limit,
+    )
+    return await service._live(org_id, points)
 
 
 def tool_service_for(

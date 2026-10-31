@@ -89,6 +89,7 @@ Optional summaries use `RAG_NODE_SUMMARIES_ENABLED` (true), `RAG_NODE_SUMMARY_MA
 Hybrid retrieval defaults live in `config.yaml`: `RAG_SEARCH_DENSE_LIMIT=40`,
 `RAG_SEARCH_SPARSE_LIMIT=40`, `RAG_SEARCH_FUSED_LIMIT=30`, `RAG_SEARCH_RESULT_LIMIT=8`,
 and `RAG_SEARCH_MIN_RERANK_SCORE=0.1`. Limits must be positive and the score floor is in [0, 1].
+Rerank (M6 measure 3): `RAG_RERANK_ENABLED=true` (false returns the fused order with no floor), `RAG_RERANK_MIN_SCORE_DECISION=0.5` (floor for decision-model probabilities, in [0, 1]) and `RAG_RERANK_DECISION_BATCH=30` (documents per decision request, positive).
 Normal constructor > process environment > dotenv > YAML precedence applies.
 Tracing also exports `SPAN_KIND_RETRIEVER`, `SPAN_KIND_RERANKER`, `SPAN_KIND_TOOL` and
 `ATTR_INPUT_VALUE`; retrieval query attributes follow `RAG_TRACE_CONTENT`.

@@ -29,3 +29,13 @@ func WithTransaction(ctx context.Context, db TxStarter, fn func(tx pgx.Tx) error
 	}
 	return nil
 }
+
+// Transactor binds WithTransaction to one pool, for services that declare a one-method TxRunner port instead of
+// holding the pool.
+type Transactor struct{ db TxStarter }
+
+func NewTransactor(db TxStarter) Transactor { return Transactor{db: db} }
+
+func (t Transactor) WithTransaction(ctx context.Context, fn func(tx pgx.Tx) error) error {
+	return WithTransaction(ctx, t.db, fn)
+}

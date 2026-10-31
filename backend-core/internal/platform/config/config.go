@@ -481,6 +481,62 @@ func (c RagxConfig) validate() []error {
 	return append(errs, c.validateLimits()...)
 }
 
+// MaxCustomAppTimeout is the contract's ceiling for a tool's timeoutMs (contracts/app-manifest.schema.json): an
+// operator may lower CORE_CUSTOM_APP_MAX_TIMEOUT, never raise it.
+const MaxCustomAppTimeout = 30 * time.Second
+
+// CustomAppConfig bounds Custom Apps (M3a): the manifest upload and the calls core makes to an App. The env prefix is
+// CUSTOM_APP_, not APP_, because CORE_APP_* already means the App token (AppConfig).
+type CustomAppConfig struct {
+	ManifestMaxBytes int           `env:"MANIFEST_MAX_BYTES"`
+	MaxTimeout       time.Duration `env:"MAX_TIMEOUT"`
+	ConnectTimeout   time.Duration `env:"CONNECT_TIMEOUT"`
+	// PrivateAllowlist lists exact host:port destinations that may use http or a private IP (dev: the sample app).
+	PrivateAllowlist   []string      `env:"PRIVATE_ALLOWLIST" envSeparator:","`
+	MaxResponseBytes   int64         `env:"MAX_RESPONSE_BYTES"`
+	MaxErrorBodyBytes  int64         `env:"MAX_ERROR_BODY_BYTES"`
+	MaxAttempts        int           `env:"TOOL_MAX_ATTEMPTS"`
+	RetryBaseDelay     time.Duration `env:"RETRY_BASE_DELAY"`
+	RetryMaxDelay      time.Duration `env:"RETRY_MAX_DELAY"`
+	ToolCallsPageLimit int           `env:"TOOL_CALLS_PAGE_LIMIT"`
+	ToolCallsPageMax   int           `env:"TOOL_CALLS_PAGE_MAX"`
+}
+
+func (c CustomAppConfig) validate() []error {
+	var errs []error
+	if c.ManifestMaxBytes < 1 {
+		errs = append(errs, errors.New("CORE_CUSTOM_APP_MANIFEST_MAX_BYTES must be >= 1"))
+	}
+	if c.MaxTimeout <= 0 || c.MaxTimeout > MaxCustomAppTimeout {
+		errs = append(errs, fmt.Errorf("CORE_CUSTOM_APP_MAX_TIMEOUT must be > 0 and <= %s", MaxCustomAppTimeout))
+	}
+	if err := outbound.ValidatePrivateAllowlist(c.PrivateAllowlist); err != nil {
+		errs = append(errs, fmt.Errorf("CORE_CUSTOM_APP_PRIVATE_ALLOWLIST: %w", err))
+	}
+	return append(errs, c.validateCalls()...)
+}
+
+// validateCalls checks the settings of the calls core makes to an App and of the tool-call list.
+func (c CustomAppConfig) validateCalls() []error {
+	var errs []error
+	if c.ConnectTimeout <= 0 {
+		errs = append(errs, errors.New("CORE_CUSTOM_APP_CONNECT_TIMEOUT must be > 0"))
+	}
+	if c.MaxResponseBytes < 1 || c.MaxErrorBodyBytes < 1 {
+		errs = append(errs, errors.New("CORE_CUSTOM_APP_MAX_RESPONSE_BYTES and CORE_CUSTOM_APP_MAX_ERROR_BODY_BYTES must be >= 1"))
+	}
+	if c.MaxAttempts < 1 {
+		errs = append(errs, errors.New("CORE_CUSTOM_APP_TOOL_MAX_ATTEMPTS must be >= 1"))
+	}
+	if c.RetryBaseDelay <= 0 || c.RetryMaxDelay < c.RetryBaseDelay {
+		errs = append(errs, errors.New("CORE_CUSTOM_APP_RETRY_BASE_DELAY must be > 0 and <= CORE_CUSTOM_APP_RETRY_MAX_DELAY"))
+	}
+	if c.ToolCallsPageLimit < 1 || c.ToolCallsPageMax < c.ToolCallsPageLimit {
+		errs = append(errs, errors.New("CORE_CUSTOM_APP_TOOL_CALLS_PAGE_LIMIT must be >= 1 and <= CORE_CUSTOM_APP_TOOL_CALLS_PAGE_MAX"))
+	}
+	return errs
+}
+
 // ConversationConfig bounds the conversation list page (meta.page, ruling A2-11).
 type ConversationConfig struct {
 	PageDefaultLimit       int           `env:"PAGE_DEFAULT_LIMIT"`
@@ -638,6 +694,7 @@ type Config struct {
 	Vault                    VaultConfig        `envPrefix:"VAULT_"`
 	App                      AppConfig          `envPrefix:"APP_"`
 	Ragx                     RagxConfig         `envPrefix:"RAGX_"`
+	CustomApp                CustomAppConfig    `envPrefix:"CUSTOM_APP_"`
 	Conversation             ConversationConfig `envPrefix:"CONVERSATION_"`
 	HTTP                     HTTPConfig         `envPrefix:"HTTP_"`
 	Metrics                  MetricsConfig      `envPrefix:"METRICS_"`
@@ -784,6 +841,7 @@ func (c Config) validate() error {
 	errs = append(errs, c.Auth.validate()...)
 	errs = append(errs, c.App.validate()...)
 	errs = append(errs, c.Ragx.validate()...)
+	errs = append(errs, c.CustomApp.validate()...)
 	errs = append(errs, c.Conversation.validate()...)
 	errs = append(errs, c.validateProvisionBudget()...)
 	errs = append(errs, c.validateLoginLimiterKey()...)

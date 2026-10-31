@@ -816,6 +816,86 @@ export interface paths {
         patch: operations["renameConversation"];
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List the org's Custom Apps
+         * @description Live apps by slug, each with its active version and the number of tools that version declares.
+         */
+        get: operations["listApps"];
+        put?: never;
+        /**
+         * Upload a Custom App manifest as a new immutable version
+         * @description The manifest is YAML or JSON text that follows contracts/app-manifest.schema.json. The app is the one the manifest id names in this org (created on first upload). 201 stores a new version; 200 means the same version with the same content was already stored and nothing changed. The same version with different content is APP_VERSION_EXISTS (409). The first version of an app is activated; a later one only with activate=true (or through the activate route). Activation creates the tool rows of new tools with their default policy and public=false and never makes a policy more permissive.
+         */
+        post: operations["uploadApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/apps/{appId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{appId}} */
+                appId: string;
+            };
+            cookie?: never;
+        };
+        /** One Custom App with its versions and tools */
+        get: operations["getApp"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a Custom App
+         * @description Hides the app and removes it from every Agent. Versions and tool rows stay for the audit trail; the slug becomes free for a new app.
+         */
+        delete: operations["deleteApp"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/apps/{appId}/versions/{versionId}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{appId}} */
+                appId: string;
+                /** @example {{versionId}} */
+                versionId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a version of the app the active one (also the rollback)
+         * @description Applies the activation rules to every tool of the version: new tools get their default policy and public=false; a changed definition that is no longer readOnly cannot stay auto (it becomes ask); a manifest that is not public switches the operator's public flag off. Activating an older version never makes a policy more permissive. A version id of another app is APP_VERSION_NOT_FOUND.
+         */
+        post: operations["activateAppVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/apps/ragx/{path}": {
         parameters: {
             query?: never;
@@ -1495,6 +1575,102 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        UploadAppRequest: {
+            /** @description The manifest as YAML or JSON text (at most CORE_CUSTOM_APP_MANIFEST_MAX_BYTES). */
+            manifest: string;
+            /**
+             * @description Run this version now. The first version of an app always runs.
+             * @default false
+             */
+            activate: boolean;
+        };
+        App: {
+            /**
+             * Format: uuid
+             * @description Also the audience (aud) of the App tokens core signs for this app.
+             */
+            id: string;
+            /** @description The manifest id; the model sees tools as app_<slug>_<tool>. */
+            slug: string;
+            name: string;
+            /** Format: uuid */
+            activeVersionId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /** @description An App plus what the list shows of its active version. */
+        AppSummary: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            /** Format: uuid */
+            activeVersionId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /**
+             * Format: uuid
+             * @description The tool source an Agent enables.
+             */
+            sourceId: string;
+            /** @description Empty when no version is active. */
+            activeVersion: string;
+            /** @description Tools the active version declares. */
+            toolCount: number;
+        };
+        AppVersion: {
+            /** Format: uuid */
+            id: string;
+            /** @description SemVer from the manifest; immutable once stored. */
+            version: string;
+            /** @description Hash of the canonical manifest JSON; YAML formatting does not change it. */
+            sha256: string;
+            baseUrl: string;
+            /** Format: date-time */
+            createdAt: string;
+            active: boolean;
+        };
+        Tool: {
+            /** Format: uuid */
+            id: string;
+            /** @description The manifest tool name. */
+            name: string;
+            /** @description app_<slug>_<name>, the name the model sees. */
+            modelName: string;
+            /** @description Empty when the active version no longer declares the tool. */
+            description: string;
+            /** @enum {string} */
+            policy: "auto" | "ask" | "off";
+            /** @description The operator's switch for the public widget (default false). */
+            public: boolean;
+            /** @description The author's ceiling: public cannot be turned on when this is false. */
+            manifestPublic: boolean;
+            readOnly: boolean;
+            idempotent: boolean;
+            timeoutMs: number;
+            /** @enum {string} */
+            failureMode: "" | "skip" | "abort";
+            /** @description False for a tool the active version dropped: its row stays and it is never offered. */
+            inActiveVersion: boolean;
+        };
+        AppDetail: {
+            app: components["schemas"]["App"];
+            /** @description Newest first. */
+            versions: components["schemas"]["AppVersion"][];
+            /** @description Active version's tools in manifest order, then the dropped ones by name. */
+            tools: components["schemas"]["Tool"][];
+            /**
+             * Format: uuid
+             * @description The aud the App must accept; equals app.id.
+             */
+            audience: string;
+            /** Format: uuid */
+            sourceId: string;
+        };
     };
     responses: {
         /** @description Agent. */
@@ -1505,6 +1681,28 @@ export interface components {
             content: {
                 "application/json": components["schemas"]["SuccessResponse"] & {
                     data?: components["schemas"]["Agent"];
+                };
+            };
+        };
+        /** @description One Custom App with its versions (newest first) and tools. */
+        AppDetail: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessResponse"] & {
+                    data?: components["schemas"]["AppDetail"];
+                };
+            };
+        };
+        /** @description The org's live Custom Apps by slug. */
+        AppList: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessResponse"] & {
+                    data?: components["schemas"]["AppSummary"][];
                 };
             };
         };
@@ -3237,6 +3435,137 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    listApps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["AppList"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    uploadApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "manifest": "schemaVersion: 1\nid: sample\nname: Sample App\nversion: 1.0.0\nservice:\n  baseUrl: https://sample.example.com\ntools:\n  - name: echo_time\n    description: Returns the current UTC time.\n    route: /tools/echo_time\n    readOnly: true\n    inputSchema:\n      type: object\n      additionalProperties: false\n",
+                 *       "activate": false
+                 *     }
+                 */
+                "application/json": components["schemas"]["UploadAppRequest"];
+            };
+        };
+        responses: {
+            /** @description The same version with the same content was already stored; nothing changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["AppDetail"];
+                    };
+                };
+            };
+            201: components["responses"]["AppDetail"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    getApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{appId}} */
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["AppDetail"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    deleteApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{appId}} */
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    activateAppVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{appId}} */
+                appId: string;
+                /** @example {{versionId}} */
+                versionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["AppDetail"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     proxyRagxGet: {

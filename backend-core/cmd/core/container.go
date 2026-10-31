@@ -13,8 +13,8 @@ import (
 	agentcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/controller"
 	agentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/repository"
 	agentservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/service"
-	appcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/controller"
-	appservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/service"
+	proxycontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/controller"
+	proxyservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/service"
 	authcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/controller"
 	authlimiter "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/limiter"
 	authrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/repository"
@@ -30,6 +30,9 @@ import (
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	convrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
 	convservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/service"
+	appcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/controller"
+	apprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/repository"
+	appservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/service"
 	evalcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/controller"
 	evalrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/repository"
 	evalservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/service"
@@ -45,11 +48,13 @@ import (
 	orgrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/repository"
 	orgservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/apptoken"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/calllog"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
 	platformjobs "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/retry"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
@@ -116,6 +121,8 @@ type RepositoryContainer struct {
 	UsageRepo        usagerepository.UsageRepo
 	BudgetRepo       budgetrepository.BudgetRepo
 	CandidateRepo    evalrepository.CandidateRepo
+	CustomAppRepo    apprepository.AppRepo
+	CustomToolRepo   apprepository.ToolRepo
 
 	OrganizationRepo orgrepository.OrganizationRepo
 }
@@ -135,6 +142,8 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 		UsageRepo:        usagerepository.NewUsageRepo(),
 		BudgetRepo:       budgetrepository.NewBudgetRepo(),
 		CandidateRepo:    evalrepository.NewCandidateRepo(),
+		CustomAppRepo:    apprepository.NewAppRepo(),
+		CustomToolRepo:   apprepository.NewToolRepo(),
 
 		OrganizationRepo: orgrepository.NewOrganizationRepo(),
 	}
@@ -163,9 +172,10 @@ type ServiceContainer struct {
 	InspectorService  inspectorservice.InspectorService
 	CandidateService  evalservice.CandidateService
 	DeadLetterService jobsservice.DeadLetterService
+	CustomAppService  appservice.AppService
 
 	OrganizationService orgservice.OrganizationService
-	AppProxyService     appservice.AppProxyService
+	AppProxyService     proxyservice.AppProxyService
 }
 
 // newModelServices builds the provider vault service and the role resolver; `core serve` and `core worker` share them.
@@ -271,9 +281,11 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		InspectorService:  inspectorservice.NewInspectorService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.UsageRepo, rt.cfg.PhoenixURL),
 		CandidateService:  evalservice.NewCandidateService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.MessageRepo, repositories.CandidateRepo, rt.cfg.Eval.CandidateMaxRunes, time.Now),
 		DeadLetterService: jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx, rt.cfg.Jobs.DeadLetterPageLimit),
+		CustomAppService: appservice.NewAppService(repositories.CustomAppRepo, repositories.CustomToolRepo, postgres.NewTransactor(pool),
+			audit.NewWriter(), rt.cfg.CustomApp, time.Now),
 
 		OrganizationService: organizationService,
-		AppProxyService:     appservice.NewAppProxyService(clients.Ragx),
+		AppProxyService:     proxyservice.NewAppProxyService(clients.Ragx),
 	}, nil
 }
 
@@ -293,9 +305,10 @@ type ControllerContainer struct {
 	InspectorController    *inspectorcontroller.InspectorController
 	CandidateController    *evalcontroller.CandidateController
 	JobsController         *jobscontroller.JobsController
+	CustomAppController    *appcontroller.AppController
 
 	OrganizationController *orgcontroller.OrganizationController
-	AppProxyController     *appcontroller.AppProxyController
+	AppProxyController     *proxycontroller.AppProxyController
 }
 
 func (rt *coreRuntime) initControllerContainer(services ServiceContainer, redisClient *redis.Client) (ControllerContainer, error) {
@@ -327,8 +340,9 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, redisC
 		InspectorController:  inspectorcontroller.NewInspectorController(services.InspectorService),
 		CandidateController:  evalcontroller.NewCandidateController(services.CandidateService, rt.cfg.Conversation, maxBodyBytes),
 		JobsController:       jobscontroller.NewJobsController(services.DeadLetterService, maxBodyBytes),
+		CustomAppController:  appcontroller.NewAppController(services.CustomAppService, rt.cfg.CustomApp.ManifestMaxBytes),
 
 		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes),
-		AppProxyController:     appcontroller.NewAppProxyController(services.AppProxyService, maxBodyBytes),
+		AppProxyController:     proxycontroller.NewAppProxyController(services.AppProxyService, maxBodyBytes),
 	}, nil
 }

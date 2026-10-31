@@ -25,6 +25,9 @@ HTTP tests that cross layers and domains: real login, session, CSRF, rate limiti
 - `eval_candidates_test.go`: the Inspector "Thêm vào eval dataset" routes and table (`TestCandidates_*`) on the chat API fixture and real SQL: content copied from the stored conversation and never from the body, idempotent repeat (201 then 200), org A/org B and user U1/U2 isolation, cascade on conversation delete and on the retention purge, keyset paging, the org-scoped export, and the migration Down/Up on a throwaway container.
 - `inspector_api_test.go`: the Run Inspector route on the chat API fixture (`TestInspectorAPI_*`, `TestInspector_*`): the response keys (`run.requestId`, `steps[].detail`, `traceUrl`, `costUsd`) against real steps and ledger rows, exclusion of same-run ledger rows from another tenant, a pre-M4 run with default `detail` and no ledger rows, and 404 `NOT_FOUND` (never 403) for another org's run, another user's run, an unknown id and a malformed id, each with a positive control that the owner reads the same run.
 
+- `custom_app_migration_test.go`: the `20261031000003_custom_apps.sql` constraints (immutable versions, composite tenant keys, active version owned by its app) and its down/up on a throwaway container (3a.1-2).
+- `custom_app_http_test.go`, `custom_app_registry_test.go`, `custom_app_tenant_isolation_test.go` + `custom_app_fixture_test.go` (3a.1-4, `TestCustomApp*`): the App registry routes behind the real session, CSRF and `RequireOrg` with two ready orgs (`org-a`, `org-b` are names mapped to UUIDs, because `RequireOrg` only accepts UUID ids). They cover upload, idempotent repeat, 409 on changed content, validation, activate and rollback (fingerprints stored as reloaded, a policy never widened), soft delete (agent enablement removed, rows kept, slug reusable), foreign versions and malformed ids, the body limit, the stored rows and audit trail with the owner as actor, the unique live slug, and org B never seeing org A's apps. The two `3a.1-5` rows of `TestCustomAppTenantIsolation` (tool PATCH, tool calls) stay commented until that task adds the routes.
+
 ## Dependencies
 - Uses: every domain, Docker Postgres and Redis
 - Used by: CI (`task test:core`)
@@ -37,5 +40,7 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -count=1
 
 ## Conventions
 Unit tests belong next to their code; only tests that need several layers wired together go here.
+
+The Custom App repository regression also checks that an upsert conflict cannot change another tenant's tool, with a successful same-tenant update as a positive control. Audit rows are compared in deterministic action order; the service tests verify the order in which events are written.
 
 roles_cleanup_test.go verifies removed-role API validation, rejected agent overrides, and the core role cleanup migration up/down/up on disposable Postgres. org_roles_test.go expects the four core roles, including vision.

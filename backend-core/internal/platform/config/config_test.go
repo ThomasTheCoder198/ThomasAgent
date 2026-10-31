@@ -754,3 +754,48 @@ func TestConfig_EvalRejectsInvalidBounds(t *testing.T) {
 		})
 	}
 }
+
+func TestLoad_CustomAppDefaults(t *testing.T) {
+	setRequired(t)
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, 262144, cfg.CustomApp.ManifestMaxBytes)
+	require.Equal(t, 30*time.Second, cfg.CustomApp.MaxTimeout)
+	require.Equal(t, 5*time.Second, cfg.CustomApp.ConnectTimeout)
+	require.Empty(t, cfg.CustomApp.PrivateAllowlist)
+	require.EqualValues(t, 1048576, cfg.CustomApp.MaxResponseBytes)
+	require.EqualValues(t, 65536, cfg.CustomApp.MaxErrorBodyBytes)
+	require.Equal(t, 3, cfg.CustomApp.MaxAttempts)
+	require.Equal(t, 200*time.Millisecond, cfg.CustomApp.RetryBaseDelay)
+	require.Equal(t, 2*time.Second, cfg.CustomApp.RetryMaxDelay)
+	require.Equal(t, 50, cfg.CustomApp.ToolCallsPageLimit)
+	require.Equal(t, 200, cfg.CustomApp.ToolCallsPageMax)
+}
+
+func TestLoad_CustomAppAllowlistIsCommaSeparated(t *testing.T) {
+	setRequired(t)
+	t.Setenv("CORE_CUSTOM_APP_PRIVATE_ALLOWLIST", "sample-app:8100,127.0.0.1:9000")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, []string{"sample-app:8100", "127.0.0.1:9000"}, cfg.CustomApp.PrivateAllowlist)
+}
+
+func TestLoad_RejectsInvalidCustomAppSettings(t *testing.T) {
+	for name, value := range map[string]string{
+		"CORE_CUSTOM_APP_MAX_TIMEOUT":           "31s",
+		"CORE_CUSTOM_APP_MANIFEST_MAX_BYTES":    "0",
+		"CORE_CUSTOM_APP_CONNECT_TIMEOUT":       "0s",
+		"CORE_CUSTOM_APP_MAX_RESPONSE_BYTES":    "0",
+		"CORE_CUSTOM_APP_TOOL_MAX_ATTEMPTS":     "0",
+		"CORE_CUSTOM_APP_RETRY_BASE_DELAY":      "3s",
+		"CORE_CUSTOM_APP_TOOL_CALLS_PAGE_LIMIT": "201",
+		"CORE_CUSTOM_APP_PRIVATE_ALLOWLIST":     "no-port",
+	} {
+		t.Run(name, func(t *testing.T) {
+			setRequired(t)
+			t.Setenv(name, value)
+			_, err := Load()
+			require.ErrorContains(t, err, "CORE_CUSTOM_APP_")
+		})
+	}
+}

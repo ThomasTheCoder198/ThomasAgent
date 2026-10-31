@@ -24,6 +24,7 @@ tags:
   - name: Chat
   - name: Jobs
   - name: Apps
+  - name: Custom Apps
 security:
   - sessionCookie: []
     csrfHeader: []
@@ -1136,6 +1137,97 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/apps:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    get:
+      tags: [Custom Apps]
+      operationId: listApps
+      summary: List the org's Custom Apps
+      description: Live apps by slug, each with its active version and the number of tools that version declares.
+      responses:
+        "200": { $ref: "#/components/responses/AppList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Custom Apps]
+      operationId: uploadApp
+      summary: Upload a Custom App manifest as a new immutable version
+      description: >-
+        The manifest is YAML or JSON text that follows contracts/app-manifest.schema.json. The app is the one the
+        manifest id names in this org (created on first upload). 201 stores a new version; 200 means the same version
+        with the same content was already stored and nothing changed. The same version with different content is
+        APP_VERSION_EXISTS (409). The first version of an app is activated; a later one only with activate=true (or
+        through the activate route). Activation creates the tool rows of new tools with their default policy and
+        public=false and never makes a policy more permissive.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UploadAppRequest" }
+            example: { manifest: "schemaVersion: 1\nid: sample\nname: Sample App\nversion: 1.0.0\nservice:\n  baseUrl: https://sample.example.com\ntools:\n  - name: echo_time\n    description: Returns the current UTC time.\n    route: /tools/echo_time\n    readOnly: true\n    inputSchema:\n      type: object\n      additionalProperties: false\n", activate: false }
+      responses:
+        "200":
+          description: The same version with the same content was already stored; nothing changed.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { $ref: "#/components/schemas/AppDetail" } } }
+        "201": { $ref: "#/components/responses/AppDetail" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+  /api/v1/orgs/{orgId}/apps/{appId}:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: appId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{appId}}" }
+    get:
+      tags: [Custom Apps]
+      operationId: getApp
+      summary: One Custom App with its versions and tools
+      responses:
+        "200": { $ref: "#/components/responses/AppDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Custom Apps]
+      operationId: deleteApp
+      summary: Delete a Custom App
+      description: Hides the app and removes it from every Agent. Versions and tool rows stay for the audit trail; the slug becomes free for a new app.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/apps/{appId}/versions/{versionId}/activate:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: appId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{appId}}" }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{versionId}}" }
+    post:
+      tags: [Custom Apps]
+      operationId: activateAppVersion
+      summary: Make a version of the app the active one (also the rollback)
+      description: >-
+        Applies the activation rules to every tool of the version: new tools get their default policy and public=false;
+        a changed definition that is no longer readOnly cannot stay auto (it becomes ask); a manifest that is not public
+        switches the operator's public flag off. Activating an older version never makes a policy more permissive.
+        A version id of another app is APP_VERSION_NOT_FOUND.
+      responses:
+        "200": { $ref: "#/components/responses/AppDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/v1/orgs/{orgId}/apps/ragx/{path}:
     parameters:
       - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
@@ -1256,6 +1348,22 @@ components:
             allOf:
               - { $ref: "#/components/schemas/SuccessResponse" }
               - { type: object, properties: { data: { $ref: "#/components/schemas/Agent" } } }
+    AppDetail:
+      description: One Custom App with its versions (newest first) and tools.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/SuccessResponse" }
+              - { type: object, properties: { data: { $ref: "#/components/schemas/AppDetail" } } }
+    AppList:
+      description: The org's live Custom Apps by slug.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/SuccessResponse" }
+              - { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/AppSummary" } } } }
     AppProxyResponse:
       description: The app's own response, verbatim (2xx, or a 4xx catalog error)
       content:
@@ -2109,3 +2217,74 @@ components:
         defaultKnowledgeBaseId: { type: [string, "null"], format: uuid }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    UploadAppRequest:
+      type: object
+      additionalProperties: false
+      required: [manifest]
+      properties:
+        manifest: { type: string, description: "The manifest as YAML or JSON text (at most CORE_CUSTOM_APP_MANIFEST_MAX_BYTES)." }
+        activate: { type: boolean, default: false, description: "Run this version now. The first version of an app always runs." }
+    App:
+      type: object
+      additionalProperties: false
+      required: [id, slug, name, activeVersionId, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid, description: "Also the audience (aud) of the App tokens core signs for this app." }
+        slug: { type: string, pattern: "^[a-z][a-z0-9]{1,19}$", description: "The manifest id; the model sees tools as app_<slug>_<tool>." }
+        name: { type: string }
+        activeVersionId: { type: [string, "null"], format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    AppSummary:
+      type: object
+      additionalProperties: false
+      required: [id, slug, name, activeVersionId, createdAt, updatedAt, sourceId, activeVersion, toolCount]
+      description: An App plus what the list shows of its active version.
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string, pattern: "^[a-z][a-z0-9]{1,19}$" }
+        name: { type: string }
+        activeVersionId: { type: [string, "null"], format: uuid }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        sourceId: { type: string, format: uuid, description: "The tool source an Agent enables." }
+        activeVersion: { type: string, description: "Empty when no version is active." }
+        toolCount: { type: integer, minimum: 0, description: "Tools the active version declares." }
+    AppVersion:
+      type: object
+      additionalProperties: false
+      required: [id, version, sha256, baseUrl, createdAt, active]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: string, description: "SemVer from the manifest; immutable once stored." }
+        sha256: { type: string, description: "Hash of the canonical manifest JSON; YAML formatting does not change it." }
+        baseUrl: { type: string }
+        createdAt: { type: string, format: date-time }
+        active: { type: boolean }
+    Tool:
+      type: object
+      additionalProperties: false
+      required: [id, name, modelName, description, policy, public, manifestPublic, readOnly, idempotent, timeoutMs, failureMode, inActiveVersion]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, description: "The manifest tool name." }
+        modelName: { type: string, description: "app_<slug>_<name>, the name the model sees." }
+        description: { type: string, description: "Empty when the active version no longer declares the tool." }
+        policy: { type: string, enum: [auto, ask, off] }
+        public: { type: boolean, description: "The operator's switch for the public widget (default false)." }
+        manifestPublic: { type: boolean, description: "The author's ceiling: public cannot be turned on when this is false." }
+        readOnly: { type: boolean }
+        idempotent: { type: boolean }
+        timeoutMs: { type: integer, minimum: 0 }
+        failureMode: { type: string, enum: ["", skip, abort] }
+        inActiveVersion: { type: boolean, description: "False for a tool the active version dropped: its row stays and it is never offered." }
+    AppDetail:
+      type: object
+      additionalProperties: false
+      required: [app, versions, tools, audience, sourceId]
+      properties:
+        app: { $ref: "#/components/schemas/App" }
+        versions: { type: array, items: { $ref: "#/components/schemas/AppVersion" }, description: "Newest first." }
+        tools: { type: array, items: { $ref: "#/components/schemas/Tool" }, description: "Active version's tools in manifest order, then the dropped ones by name." }
+        audience: { type: string, format: uuid, description: "The aud the App must accept; equals app.id." }
+        sourceId: { type: string, format: uuid }

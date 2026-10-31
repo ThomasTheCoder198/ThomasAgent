@@ -1,0 +1,112 @@
+package repository
+
+import (
+	"context"
+	stderrors "errors"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
+)
+
+const toolColumns = `t.id, t.source_id, t.name, t.policy, t.public, t.fingerprint`
+
+// liveSourceClause keeps a tool of a soft-deleted app out of reads and writes (index "Soft delete"): tools of other
+// source kinds (M3b) have no app row and pass.
+const liveSourceClause = `NOT EXISTS (SELECT 1 FROM tool_sources s JOIN apps a ON a.id = s.app_id AND a.tenant_id = s.tenant_id
+		WHERE s.id = t.source_id AND s.tenant_id = t.tenant_id AND a.deleted_at IS NOT NULL)`
+
+// ToolRepo stores the operator's per-tool rows; every method scopes by the tenant in ctx.
+type ToolRepo interface {
+	ListBySource(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) ([]appmodel.Tool, error)
+	Upsert(ctx context.Context, db postgres.DBTX, tool appmodel.Tool) (appmodel.Tool, error)
+	Get(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.Tool, error)
+	Update(ctx context.Context, db postgres.DBTX, tool appmodel.Tool) error
+}
+
+type toolRepo struct{}
+
+func NewToolRepo() ToolRepo { return toolRepo{} }
+
+func scanTool(row pgx.Row) (appmodel.Tool, error) {
+	var tool appmodel.Tool
+	var policy string
+	err := row.Scan(&tool.ID, &tool.SourceID, &tool.Name, &policy, &tool.Public, &tool.Fingerprint)
+	switch {
+	case stderrors.Is(err, pgx.ErrNoRows):
+		return appmodel.Tool{}, errors.ErrToolNotFound
+	case err != nil:
+		return appmodel.Tool{}, fmt.Errorf("scan tool: %w", err)
+	}
+	tool.Policy = appmodel.Policy(policy)
+	return tool, nil
+}
+
+// ListBySource returns the source's tools by name, including those the active version no longer has.
+func (toolRepo) ListBySource(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) ([]appmodel.Tool, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query(ctx, `SELECT `+toolColumns+` FROM tools t WHERE t.tenant_id = $1 AND t.source_id = $2 ORDER BY t.name`, tenantID, sourceID)
+	if err != nil {
+		return nil, fmt.Errorf("list tools: %w", err)
+	}
+	defer rows.Close()
+	tools := []appmodel.Tool{}
+	for rows.Next() {
+		tool, err := scanTool(rows)
+		if err != nil {
+			return nil, err
+		}
+		tools = append(tools, tool)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list tools: %w", err)
+	}
+	return tools, nil
+}
+
+// Upsert writes the tool row keyed by (source, name) and returns what is stored; the id of an existing row wins.
+func (toolRepo) Upsert(ctx context.Context, db postgres.DBTX, tool appmodel.Tool) (appmodel.Tool, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return appmodel.Tool{}, err
+	}
+	return scanTool(db.QueryRow(ctx, `INSERT INTO tools AS t (id, tenant_id, source_id, name, policy, public, fingerprint)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		ON CONFLICT (source_id, name) DO UPDATE
+		SET policy = EXCLUDED.policy, public = EXCLUDED.public, fingerprint = EXCLUDED.fingerprint, updated_at = now()
+		WHERE t.tenant_id = EXCLUDED.tenant_id
+		RETURNING `+toolColumns, tool.ID, tenantID, tool.SourceID, tool.Name, string(tool.Policy), tool.Public, tool.Fingerprint))
+}
+
+func (toolRepo) Get(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.Tool, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return appmodel.Tool{}, err
+	}
+	return scanTool(db.QueryRow(ctx, `SELECT `+toolColumns+` FROM tools t WHERE t.tenant_id = $1 AND t.id = $2 AND `+liveSourceClause, tenantID, id))
+}
+
+// Update writes the operator's choices and the fingerprint of an existing row; the name and source never change.
+func (toolRepo) Update(ctx context.Context, db postgres.DBTX, tool appmodel.Tool) error {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return err
+	}
+	tag, err := db.Exec(ctx, `UPDATE tools t SET policy = $3, public = $4, fingerprint = $5, updated_at = now()
+		WHERE t.id = $1 AND t.tenant_id = $2 AND `+liveSourceClause, tool.ID, tenantID, string(tool.Policy), tool.Public, tool.Fingerprint)
+	if err != nil {
+		return fmt.Errorf("update tool: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return errors.ErrToolNotFound
+	}
+	return nil
+}

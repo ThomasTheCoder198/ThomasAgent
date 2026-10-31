@@ -6,7 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/otel/trace"
 
-	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/model"
+	proxymodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/model"
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	authservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
 	evalcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/controller"
@@ -64,7 +64,7 @@ func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 
 	// Session (with CSRF) first, then RequireOrg: an unknown or unready org never reaches the proxy.
 	orgScoped := session.Group("", orgmiddleware.RequireOrg(mw.organizations))
-	for _, method := range appmodel.ForwardedMethods() {
+	for _, method := range proxymodel.ForwardedMethods() {
 		orgScoped.Handle(method, appProxyRoute, c.AppProxyController.HandleForward)
 	}
 	registerOrgRoutes(orgScoped, c)
@@ -100,6 +100,11 @@ func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.POST(jobscontroller.ReplayDeadLettersPath, c.JobsController.HandleReplayDeadLetters)
 	orgScoped.DELETE(jobscontroller.DeadLetterPath, c.JobsController.HandleDiscardDeadLetter)
 	orgScoped.GET(jobscontroller.IngestSummaryPath, c.JobsController.HandleGetIngestSummary)
+	orgScoped.GET("/api/v1/orgs/:orgId/apps", c.CustomAppController.HandleListApps)
+	orgScoped.POST("/api/v1/orgs/:orgId/apps", c.CustomAppController.HandleUploadApp)
+	orgScoped.GET("/api/v1/orgs/:orgId/apps/:appId", c.CustomAppController.HandleGetApp)
+	orgScoped.DELETE("/api/v1/orgs/:orgId/apps/:appId", c.CustomAppController.HandleDeleteApp)
+	orgScoped.POST("/api/v1/orgs/:orgId/apps/:appId/versions/:versionId/activate", c.CustomAppController.HandleActivateVersion)
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations", c.ConversationController.HandleListConversations)
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleGetConversation)
 	orgScoped.PATCH("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleRenameConversation)

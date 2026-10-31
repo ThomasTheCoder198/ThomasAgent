@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Domain types and rules of a Custom App manifest tool: `ToolDef`, `Manifest`, `Policy`, `FailureMode`, the model-visible tool name and the definition fingerprint. It has no I/O; persistence types (`App`, `AppVersion`, `Tool`, …) join it in task 3a.1-4.
+Domain types and rules of a Custom App: `ToolDef`, `Manifest`, `Policy`, `FailureMode`, the model-visible tool name and the definition fingerprint, plus the registry types (`App`, `AppVersion`, `Tool`, the `AppSummary`, `AppDetail` and `ToolView` views, `UploadInput`, `UploadResult`). It has no I/O.
 
 ## Entry points
 
@@ -11,6 +11,7 @@ Domain types and rules of a Custom App manifest tool: `ToolDef`, `Manifest`, `Po
 - `FailureMode` (`skip`, `abort`) — what a failed call does to the run.
 - `ModelToolName(slug, tool)` / `ParseModelToolName(name)` — `app_<slug>_<tool>`; the slug has no `_` (R9), so the first `_` after the prefix splits it.
 - `Fingerprint(def)` — hex sha256 of the definition's canonical JSON; a change in it re-evaluates an `auto` policy on activation (R16).
+- `App` (with `SourceID`, the id Agents enable), `AppVersion` (lists leave `Manifest` empty), `Tool` (the operator's row), `AppSummary`, `AppDetail` (`ActiveVersion()`), `ToolView` (`Def` is nil for a tool the active version dropped), `UploadInput`, `UploadResult` (`Created` false = idempotent repeat) — what `customapp/service` returns.
 
 ## Dependencies
 
@@ -26,7 +27,7 @@ go test ./internal/customapp/model -count=1
 
 ## Conventions
 
-`ToolDef` carries JSON tags because they define the fingerprint's canonical form; renaming a tag changes every stored fingerprint.
+`ToolDef` carries JSON tags because they define the fingerprint's canonical form; renaming a tag changes every stored fingerprint. `Manifest` carries camelCase tags too: `json.Marshal(Manifest)` is the stored form of `app_versions.manifest`, which `List` reads (`manifest -> 'tools'`).
 
 ## Common failures
 

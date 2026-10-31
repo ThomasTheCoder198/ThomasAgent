@@ -12,6 +12,7 @@ SQL migrations. Business queries remain in their consuming modules.
 - `DBTX` supplies the query methods shared by pgx pools and transactions.
 - `TransactionDB` is `DBTX` plus `Begin`: what a service takes when it both queries and opens transactions (the pool).
 - `WithTransaction(ctx, db, fn)` runs a service step in one transaction: commit on success, rollback otherwise, errors normalized to the catalog.
+- `Transactor` / `NewTransactor(db)` is `WithTransaction` bound to one pool, for services that declare a one-method `TxRunner` port instead of holding the pool.
 - `IsUniqueViolation` and `IsForeignKeyViolation` recognize wrapped Postgres constraint errors, including delete restrictions.
 - `pgtest.Start(t)` supplies a disposable, fully migrated pool to consuming modules' tests.
 

@@ -22,12 +22,13 @@ type ToolDef struct {
 }
 
 // Manifest is a validated, defaulted App manifest. BaseURL is empty for a manifest without a service (ragx).
+// The json tags are the stored form (app_versions.manifest, jsonb): camelCase like the contract, with BaseURL flat.
 type Manifest struct {
-	SchemaVersion int
-	ID            string
-	Name          string
-	Version       string
-	Description   string
-	BaseURL       string
-	Tools         []ToolDef
+	SchemaVersion int       `json:"schemaVersion"`
+	ID            string    `json:"id"`
+	Name          string    `json:"name"`
+	Version       string    `json:"version"`
+	Description   string    `json:"description"`
+	BaseURL       string    `json:"baseUrl"`
+	Tools         []ToolDef `json:"tools"`
 }

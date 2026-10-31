@@ -8,6 +8,7 @@ Explicit platform boundaries set the [Platform tenant](../../../../docs/glossary
 ## Entry points
 
 - `Record(ctx, db, Event)` is called by domain services; `Event` carries actor, action, target and metadata.
+- `Writer` / `NewWriter()` is `Record` as a value, for services that declare a one-method `AuditWriter` port (rule 2).
 
 ## Dependencies
 

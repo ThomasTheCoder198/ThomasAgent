@@ -39,3 +39,10 @@ func Record(ctx context.Context, db postgres.DBTX, e Event) error {
 	}
 	return nil
 }
+
+// Writer is Record as a value, for services that declare a one-method AuditWriter port (rule 2).
+type Writer struct{}
+
+func NewWriter() Writer { return Writer{} }
+
+func (Writer) Record(ctx context.Context, db postgres.DBTX, e Event) error { return Record(ctx, db, e) }

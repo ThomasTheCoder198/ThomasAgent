@@ -41,6 +41,12 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
 ```
 
 ## Conventions
+- **The prompt prefix is cache-ordered (M6 measure 8).** The system message is `baseSystemPrompt()` followed by
+  `summaryBlock()`, the only part that changes between turns, so it comes last; the tool block (`kbTools`, a slice, never
+  a map) is the same on every step. No date, run id, request id or conversation id may enter either. Providers cache
+  the longest identical prefix on their own (see `docs/superpowers/reports/m6-prompt-cache-report.md`: no
+  `cache_control` is sent or needed for the chat models in use). Pinned by `prompt_cache_test.go` and
+  `prompt_cache_internal_test.go`.
 - **Events are the only output.** Everything the browser sees goes through `ExecuteInput.Emit`; the stored message is
   built from the same events by `MessageBuilder`. `Emit` never gets `Finish` or `Error`: the terminal event is the
   return value, written after `FinishRun` committed.

@@ -41,7 +41,8 @@ func TestRolesCleanupMigration_UpDown(t *testing.T) {
 	const migration = "20261031000002_cleanup_core_roles.sql"
 	_, err := migrations.FS.ReadFile(migration)
 	require.NoError(t, err)
-	require.NoError(t, postgres.Migrate(ctx, url, migrations.FS, postgres.Down))
+	// Not a bare Down: later migrations (custom_apps) sit above this one.
+	downThroughMigration(t, ctx, url, migration)
 	var constraint string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conname = 'model_roles_role_check'`).Scan(&constraint))
 	require.Contains(t, constraint, "vision", "down restores the previous role constraint")

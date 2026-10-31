@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api/client";
 import type { RunInspection } from "@/lib/core/types";
 import { ErrorCode } from "@/lib/errors/codes.gen";
 import en from "@/messages/en.json";
+import viMessages from "@/messages/vi.json";
 
 import type { Station } from "../run-view";
 import { RunInspector } from "./RunInspector";
@@ -75,9 +76,9 @@ const inspection: RunInspection = {
   unpricedCalls: 0,
 };
 
-function withIntl(node: ReactNode) {
+function withIntl(node: ReactNode, locale = "en") {
   return (
-    <NextIntlClientProvider locale="en" messages={en}>
+    <NextIntlClientProvider locale={locale} messages={locale === "vi" ? viMessages : en}>
       {node}
     </NextIntlClientProvider>
   );
@@ -255,5 +256,41 @@ describe("RunInspector", () => {
     view.unmount();
     expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();
+  });
+});
+
+describe("translated router routes", () => {
+  it.each([
+    ["en", "kb", "Search documents"],
+    ["vi", "kb", "Tra tài liệu"],
+    ["en", "smalltalk", "Conversation"],
+    ["vi", "smalltalk", "Trò chuyện"],
+    ["en", "tool", "Action"],
+    ["vi", "tool", "Thao tác"],
+    ["en", "out_of_scope", "Out of scope"],
+    ["vi", "out_of_scope", "Ngoài phạm vi"],
+    ["en", "future_route", "Other route"],
+    ["vi", "future_route", "Hướng xử lý khác"],
+  ])("translates %s %s in the waterfall and opened detail", async (locale, route, label) => {
+    const user = userEvent.setup();
+    getInspection.mockResolvedValueOnce({
+      ...inspection,
+      steps: [{ ...inspection.steps[0], kind: "router", name: route, detail: { route } }],
+    });
+    const view = render(
+      withIntl(
+        <RunInspector orgId={ORG} active live={false} stations={[]} usage={undefined} runId={RUN} />,
+        locale,
+      ),
+    );
+    const row = await screen.findByRole("button", { name: new RegExp(label) });
+    expect(row).toHaveTextContent(label);
+    expect(row.querySelector("[title]")).toHaveAttribute("title", label);
+    await user.click(row);
+    expect(
+      screen.getByText((locale === "vi" ? viMessages : en).inspector.routerRoute.replace("{route}", label)),
+    ).toBeInTheDocument();
+    expect(view.container.textContent).not.toContain(route);
+    view.unmount();
   });
 });

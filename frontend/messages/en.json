@@ -536,6 +536,13 @@
     "loadFailed": "Could not load the usage numbers"
   },
   "inspector": {
+    "routes": {
+      "kb": "Search documents",
+      "smalltalk": "Conversation",
+      "tool": "Action",
+      "outOfScope": "Out of scope",
+      "unknown": "Other route"
+    },
     "evalCandidate": {
       "trigger": "Add to eval dataset",
       "labelLegend": "How was the answer?",

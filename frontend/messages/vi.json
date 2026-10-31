@@ -536,6 +536,13 @@
     "loadFailed": "Không đọc được số liệu chi phí"
   },
   "inspector": {
+    "routes": {
+      "kb": "Tra tài liệu",
+      "smalltalk": "Trò chuyện",
+      "tool": "Thao tác",
+      "outOfScope": "Ngoài phạm vi",
+      "unknown": "Hướng xử lý khác"
+    },
     "evalCandidate": {
       "trigger": "Thêm vào eval dataset",
       "labelLegend": "Câu trả lời thế nào?",

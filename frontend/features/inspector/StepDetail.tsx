@@ -19,6 +19,7 @@ import {
   queryOf,
   rewriteKindOf,
   routerDetailOf,
+  routeLabelKey,
 } from "./step-view";
 
 type Props = {
@@ -37,7 +38,7 @@ function RouterFacts({ step }: { step: InspectedStep }) {
   const { route, confidence, calibrated } = routerDetailOf(step.detail);
   return (
     <div className="flex flex-col gap-1">
-      {route && <p>{t("routerRoute", { route })}</p>}
+      {route && <p>{t("routerRoute", { route: t(routeLabelKey(route)) })}</p>}
       {confidence !== undefined && (
         <p className="tabular text-muted-foreground text-xs">
           {t("routerConfidence", { percent: formatPercent(confidence, locale) })}

@@ -108,6 +108,22 @@ export function stationOf(step: InspectedStep, stations: readonly { kind: string
   return stations.find((s): s is ToolStation => s.kind === "tool" && s.id === id);
 }
 
+/** Unknown routes stay generic so future server codes never leak into user-facing copy. */
+export function routeLabelKey(route: string | undefined) {
+  switch (route) {
+    case "kb":
+      return "routes.kb";
+    case "smalltalk":
+      return "routes.smalltalk";
+    case "tool":
+      return "routes.tool";
+    case "out_of_scope":
+      return "routes.outOfScope";
+    default:
+      return "routes.unknown";
+  }
+}
+
 export type RouterDetail = { route: string | undefined; confidence: number | undefined; calibrated: boolean };
 export function routerDetailOf(detail: InspectedStep["detail"]): RouterDetail {
   return {

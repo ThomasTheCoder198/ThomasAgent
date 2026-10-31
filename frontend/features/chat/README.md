@@ -67,3 +67,5 @@ npm run e2e -- e2e/chat.spec.ts
 
 - Stations appear all at once → the stream is buffered by compression → core must send `Cache-Control: no-transform` (S8).
 - Approval click does nothing → `sendAutomaticallyWhen` needs `lastAssistantMessageIsCompleteWithApprovalResponses` and core must continue the same assistant message.
+
+The evidence RunInspector delegates completed runs to the shared waterfall; router labels there are translated, including the unknown-route fallback.

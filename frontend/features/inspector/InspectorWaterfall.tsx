@@ -25,6 +25,8 @@ import {
   lineOfStep,
   offsetMs,
   runCostOf,
+  routeLabelKey,
+  routerDetailOf,
   stationOf,
   stepCostOf,
   timelineOf,
@@ -176,7 +178,8 @@ function StepRow({ step, timeline, station, open, onToggle }: RowProps) {
   const detailId = useId();
   const line = lineOfStep(step, station);
   const bar = barOf(step, timeline);
-  const { name } = step;
+  const name =
+    step.kind === "router" ? t(routeLabelKey(routerDetailOf(step.detail).route ?? step.name)) : step.name;
   return (
     <li>
       <button

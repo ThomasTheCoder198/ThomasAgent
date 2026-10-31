@@ -66,3 +66,5 @@ bunx playwright test e2e/inspector-jobs.spec.ts   # against `bun run dev:mock`
 - The Inspector tab shows the station table with an error → the read failed (the request id is shown); Retry asks again.
 - The tab says "Đang cập nhật chi tiết lượt chạy…" → core has not finished recording the run; the Inspector refreshes
   automatically a few times, and its reload button remains available after that bounded polling ends.
+
+Router row names, titles and opened route details use the same translated label for kb, smalltalk, tool and out_of_scope. Unknown routes use a generic translated label; raw route codes are never displayed. RunInspector tests cover both locales.

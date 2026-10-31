@@ -24,7 +24,12 @@ async def list_knowledge_bases(
 async def create_knowledge_base(
     body: KnowledgeBaseWrite, caller: KbWriteCaller, service: KbServiceDep, request: Request
 ) -> dict[str, Any]:
-    kb = await service.create(caller, body.name, describe_images=body.describe_images)
+    kb = await service.create(
+        caller,
+        body.name,
+        describe_images=body.describe_images,
+        embedding_dimensions=body.embedding_dimensions,
+    )
     return success_body(to_json(KnowledgeBaseResponse.from_model(kb)), request_id_of(request))
 
 

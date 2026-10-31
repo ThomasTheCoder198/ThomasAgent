@@ -30,7 +30,9 @@ async def test_decision_role_is_rejected_by_admin(pool: Pool, redis_url: str) ->
 def test_decision_role_migration_up_down(postgres_url: str) -> None:
     url = _fresh_database(postgres_url, "cleanup_decision_role")
     migrate_up(url)
-    assert migrate_down(url, steps=1) == [9]
+    # Later migrations may follow 0009; roll back through them to reach it.
+    newer = [m.version for m in load_migrations() if m.version >= 9]
+    assert migrate_down(url, steps=len(newer)) == list(reversed(newer))
     provider, model = uuid.uuid4(), uuid.uuid4()
     with psycopg.connect(url) as conn:
         conn.execute(b"INSERT INTO providers (id, kind, name) VALUES (%s, 'openai', 'cleanup')", (provider,))
@@ -42,11 +44,11 @@ def test_decision_role_migration_up_down(postgres_url: str) -> None:
             b"INSERT INTO model_roles (role, model_id) VALUES ('decision', %s), ('rerank', %s)",
             (model, model),
         )
-    assert migrate_up(url) == [9]
+    assert migrate_up(url) == newer
     with psycopg.connect(url) as conn:
         assert conn.execute(b"SELECT role FROM model_roles ORDER BY role").fetchall() == [("rerank",)]
-    assert migrate_down(url, steps=1) == [9]
+    assert migrate_down(url, steps=len(newer)) == list(reversed(newer))
     with psycopg.connect(url) as conn:
         assert conn.execute(b"SELECT role FROM model_roles ORDER BY role").fetchall() == [("rerank",)]
-    assert migrate_up(url) == [9]
-    assert load_migrations()[-1].version == 9
+    assert migrate_up(url) == newer
+    assert newer[0] == 9

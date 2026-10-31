@@ -69,12 +69,13 @@ def search_service_for(
     rerank_enabled: bool = True,
     min_score: float | None = None,
     min_score_decision: float | None = None,
+    embedder: Any = None,
 ) -> SearchService:
     config = Config(minio_access_key="a", minio_secret_key="s")
     return SearchService(
         pool,
         registry,
-        HashEmbedder(1536),
+        embedder or HashEmbedder(1536),
         SparseEncoder(
             IdentitySegmenter(),
             tmp_path / "bm25",

@@ -110,6 +110,8 @@ node_summary_input_chars: 4000
 node_summary_max_tokens: 120
 
 embedding_batch_size: 100
+# Lets a KB ask for fewer vector dimensions than the model's native size (MRL), which stores less per chunk.
+embedding_dims_override_enabled: false
 
 search_dense_limit: 40
 search_sparse_limit: 40

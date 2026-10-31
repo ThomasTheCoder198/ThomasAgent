@@ -1,6 +1,7 @@
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Protocol
 from uuid import UUID
 
 from psycopg import errors as pg_errors
@@ -13,7 +14,7 @@ from thomas_ragx.kb.model import DEFAULT_KB_NAME, KnowledgeBase, Org
 from thomas_ragx.kb.repository import Connection
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
-from thomas_ragx.registry.model import Role
+from thomas_ragx.registry.model import ModelRecord, ProviderAccess, Role
 from thomas_ragx.registry.service import LLMProviderService
 
 
@@ -22,10 +23,48 @@ async def require_org(conn: Connection, org_id: str) -> None:
         raise AppError(ErrorCode.ORG_NOT_PROVISIONED)
 
 
+class DimensionProbe(Protocol):
+    async def probe_embedding_dimensions(
+        self, access: ProviderAccess, model: ModelRecord, dimensions: int
+    ) -> int: ...
+
+
 class KnowledgeBaseService:
-    def __init__(self, pool: Pool, registry: LLMProviderService) -> None:
+    def __init__(
+        self,
+        pool: Pool,
+        registry: LLMProviderService,
+        *,
+        probe: DimensionProbe,
+        dims_override_enabled: bool,
+    ) -> None:
         self._pool = pool
         self._registry = registry
+        self._probe = probe
+        self._dims_override_enabled = dims_override_enabled
+
+    async def _checked_dims_override(self, requested: int | None) -> tuple[int | None, UUID | None]:
+        """The reduced size to store (None: native) and the model it was probed on. The provider is called
+        before the transaction, like every probe, and a model that cannot return that size is refused."""
+        if requested is None or not self._dims_override_enabled:
+            return None, None
+        handle = await self._registry.role_handle(Role.EMBEDDING)
+        native = handle.record.embedding_dims
+        if native is None:
+            raise AppError(ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH)
+        if requested > native:
+            raise AppError(
+                ErrorCode.VALIDATION_FAILED,
+                details={"fields": [{"field": "embeddingDimensions", "code": "TOO_LARGE"}]},
+            )
+        if requested == native:
+            return None, None
+        returned = await self._probe.probe_embedding_dimensions(handle.access, handle.record, requested)
+        if returned != requested:
+            raise AppError(
+                ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH
+            )  # the vectors would not fit the collection
+        return requested, handle.record.id
 
     @asynccontextmanager
     async def _transaction(self) -> AsyncIterator[Connection]:
@@ -55,14 +94,31 @@ class KnowledgeBaseService:
             await require_org(conn, caller.org_id)
             return await repository.list_kbs(conn, caller.org_id)
 
-    async def create(self, caller: Caller, name: str, *, describe_images: bool = False) -> KnowledgeBase:
+    async def create(
+        self,
+        caller: Caller,
+        name: str,
+        *,
+        describe_images: bool = False,
+        embedding_dimensions: int | None = None,
+    ) -> KnowledgeBase:
         kb_id = uuid.uuid4()
+        dims_override, probed_model_id = await self._checked_dims_override(embedding_dimensions)
         try:
             async with self._transaction() as conn:
                 await require_org(conn, caller.org_id)
                 model = await self._registry.role_model(conn, Role.EMBEDDING)
+                if probed_model_id is not None and model.id != probed_model_id:
+                    raise AppError(ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH)  # the role moved during the probe
                 await repository.insert_kb(
-                    conn, kb_id, caller.org_id, name, False, model, describe_images=describe_images
+                    conn,
+                    kb_id,
+                    caller.org_id,
+                    name,
+                    False,
+                    model,
+                    describe_images=describe_images,
+                    dims_override=dims_override,
                 )
                 created = await repository.get_kb(conn, caller.org_id, kb_id)
         except pg_errors.UniqueViolation:

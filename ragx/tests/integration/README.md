@@ -16,6 +16,7 @@ Integration tests against real Postgres, Redis and MinIO through testcontainers.
 - `test_dlq_replay.py`: a provider outage is delivered `MAX_DELIVERIES` times (pinned by the DLQ entry's `deliveries` field and the embedder's failed calls) before the DLQ entry and the `failed` mark; `DeadLetterReplayer` puts it back and the file ends `ready` with its stale error code cleared. A corrupt file replays into the same `INGEST_PARSE_FAILED`, with one entry left in the DLQ.
 - `ingest_support.py` and `search_support.py`: shared helpers for these files (`uploaded_file`, `file_row`, `pipeline_for`, `indexed_corpus`, `call_tool`, `tool_service_for`).
 - `test_kb_api.py`: provisioning, tenant isolation, Knowledge Base CRUD and manifest tests.
+- `test_kb_dimensions.py`: MRL per KB (M6 6.3-4) with a fake provider: reduced-size KB create and its refusals, the switch, ingest and search sending the KB's `dimensions`, the dims-aware embedding cache, and migrations 0010/0011 up/down on a throwaway database.
 
 ## Dependencies
 - Uses: pytest, testcontainers and Docker.

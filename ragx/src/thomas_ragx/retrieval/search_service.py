@@ -175,6 +175,12 @@ class SearchService:
             raise AppError(ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH)
         return model
 
+    async def _embed_query(self, model: ModelHandle, query: str, dimensions: int | None) -> list[list[float]]:
+        """The query must be in the KB's vector space, so it asks for the KB's reduced size (None: native)."""
+        if dimensions is None:
+            return await self._embedder.embed(model, [query])
+        return await self._embedder.embed(model, [query], dimensions=dimensions)
+
     async def _live(self, org_id: str, points: list[ScoredPoint]) -> list[ScoredPoint]:
         ids = list({str((p.payload or {})["file_id"]) for p in points})
         if not ids:
@@ -200,7 +206,7 @@ class SearchService:
                 span.set_attribute(ATTR_INPUT_VALUE, query)
             rerank_model = await self._rerank_model() if self._rerank_enabled else None
             embedding_model = await self._models.model_handle(kb.embedding_model_id)
-            dense = (await self._embedder.embed(embedding_model, [query]))[0]
+            dense = (await self._embed_query(embedding_model, query, kb.embedding_dimensions_requested))[0]
             # The sparse encode and the Qdrant query were ~0.6 s of untraced time inside this span.
             with _safe_span(self._tracer, "rag.retrieval.sparse_encode", {ATTR_SPAN_KIND: SPAN_KIND_CHAIN}):
                 sparse = await asyncio.to_thread(self._sparse.encode_query, query)

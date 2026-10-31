@@ -18,7 +18,7 @@ Indexed points carry org_id, kb_id, file_id, version, chunk_id/index, node_id, s
 
 
 ## Hybrid search
-`SearchService.search(org_id, kb, query, filters)` embeds with the KB's stored embedding model,
+`SearchService.search(org_id, kb, query, filters)` embeds with the KB's stored embedding model (asking for `kb.embedding_dimensions_requested` when the KB uses a reduced size, so the query sits in the same vector space as its passages),
 encodes the query with the same BM25 segmenter as ingest, and calls `QdrantStore.hybrid_query`.
 Dense and sparse prefetches (40 each) and the final RRF query all carry `tenant_filter(org_id, kb.id, ...)`.
 Optional file IDs and document types only narrow that filter. A missing collection returns no candidates.

@@ -32,7 +32,8 @@ CLAIM: Final = (
     b"AND kb.id = f.kb_id AND kb.deleted_at IS NULL AND o.id = f.org_id "
     b"AND (f.status = ANY(%s) OR (f.status = ANY(%s) AND f.ingest_lease_until < now())) "
     b"RETURNING f.id, f.org_id, f.kb_id, f.version, f.name, f.sha256, o.external_parsing, "
-    b"kb.collection_name, kb.embedding_model_id, kb.embedding_dims, kb.describe_images, f.ingest_attempt_id"
+    b"kb.collection_name, kb.embedding_model_id, kb.embedding_dims, kb.embedding_dimensions_requested, "
+    b"kb.describe_images, f.ingest_attempt_id"
 )
 # Matches only the attempt that still holds the claim (Codex I1); a stale attempt's write matches no row.
 OWNED_BY_ATTEMPT: Final = (
@@ -60,6 +61,7 @@ class IngestTarget:
     embedding_dims: int
     attempt_id: UUID
     describe_images: bool = False
+    embedding_dimensions_requested: int | None = None
 
 
 async def claim_file(conn: Connection, job: IngestJob, lease_seconds: float) -> IngestTarget | None:
@@ -93,6 +95,7 @@ async def claim_file(conn: Connection, job: IngestJob, lease_seconds: float) -> 
         embedding_dims=row["embedding_dims"],
         attempt_id=row["ingest_attempt_id"],
         describe_images=row["describe_images"],
+        embedding_dimensions_requested=row["embedding_dimensions_requested"],
     )
 
 

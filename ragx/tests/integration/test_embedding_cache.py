@@ -61,4 +61,54 @@ async def test_warm_cache_rejects_a_different_kb_dimension(pool: Pool) -> None:
         await cache.embed(handle, dims - 1, ["warm dimension"])
     assert caught.value.code is ErrorCode.INGEST_EMBEDDING_MISMATCH
     assert not caught.value.retryable()
-    assert fake.calls == [["warm dimension"]]
+    # The key carries `dims`, so the warm row is no longer consulted: the provider is asked again and its
+    # wrong-sized answer is what the guard rejects (a model that ignores `dimensions`).
+    assert fake.calls == [["warm dimension"], ["warm dimension"]]
+
+
+async def test_cache_separates_vectors_by_dims(pool: Pool) -> None:
+    handle, dims = await _handle(pool)
+    fake = HashEmbedder(dims)
+    cache = CachedEmbedder(pool, fake, batch_size=100)
+    full = await cache.embed(handle, dims, ["xin chào"])
+    reduced = await cache.embed(handle, dims // 2, ["xin chào"], dimensions=dims // 2)
+    assert len(full.vectors[0]) == dims and len(reduced.vectors[0]) == dims // 2
+    assert (full.misses, reduced.misses) == (1, 1)  # not a hit, not INGEST_EMBEDDING_MISMATCH
+    again = await cache.embed(handle, dims // 2, ["xin chào"], dimensions=dims // 2)
+    assert again.hits == 1
+    assert fake.dimensions == [None, dims // 2]  # `dimensions` is sent only for the reduced KB
+
+
+async def test_a_second_org_hits_the_cache_but_never_sees_the_first_orgs_chunk_text(pool: Pool) -> None:
+    handle, dims = await _handle(pool)
+    cache = CachedEmbedder(pool, HashEmbedder(dims), batch_size=100)
+    await cache.embed(handle, dims, ["Điều 5. Nghỉ phép 12 ngày"])  # org A's ingest
+    second = await cache.embed(handle, dims, ["Điều 5. Nghỉ phép 12 ngày"])  # org B's ingest of the same text
+    assert second.hits == 1 and second.misses == 0
+    async with pool.connection() as conn:
+        rows = await (
+            await conn.execute(
+                b"SELECT column_name FROM information_schema.columns WHERE table_name = 'embedding_cache'"
+            )
+        ).fetchall()
+    assert {row["column_name"] for row in rows} == {
+        "model_id",
+        "content_sha256",
+        "dims",
+        "vector",
+        "created_at",
+    }
+
+
+async def test_the_same_text_stored_under_two_dims_is_two_rows(pool: Pool) -> None:
+    handle, dims = await _handle(pool)
+    cache = CachedEmbedder(pool, HashEmbedder(dims), batch_size=100)
+    await cache.embed(handle, dims, ["một văn bản"])
+    await cache.embed(handle, dims // 2, ["một văn bản"], dimensions=dims // 2)
+    async with pool.connection() as conn:
+        rows = await (
+            await conn.execute(
+                b"SELECT dims FROM embedding_cache WHERE model_id = %s ORDER BY dims", (handle.record.id,)
+            )
+        ).fetchall()
+    assert [row["dims"] for row in rows] == [dims // 2, dims]

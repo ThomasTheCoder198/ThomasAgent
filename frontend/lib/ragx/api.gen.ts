@@ -451,6 +451,8 @@ export interface components {
              * @default false
              */
             describeImages: boolean;
+            /** @description Reduced vector size (MRL) for this KB. Honoured only when the platform switch embedding_dims_override_enabled is on; must not exceed the model's native size, and the model must return exactly that many floats (else LLM_MODEL_CAPABILITY_MISMATCH). */
+            embeddingDimensions?: number;
         };
         KnowledgeBase: {
             /** Format: uuid */
@@ -459,6 +461,8 @@ export interface components {
             isDefault: boolean;
             embeddingModel: string;
             embeddingDims: number;
+            /** @description The reduced size the KB asked for; null means the model's native size. */
+            embeddingDimensionsRequested?: number | null;
             describeImages: boolean;
             fileCount: number;
             /** Format: date-time */

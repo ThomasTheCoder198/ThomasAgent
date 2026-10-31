@@ -30,6 +30,7 @@ class KnowledgeBaseRename(CamelModel):
 
 class KnowledgeBaseWrite(KnowledgeBaseRename):
     describe_images: bool = False
+    embedding_dimensions: StrictInt | None = Field(default=None, gt=0)
 
 
 class OrgResponse(CamelModel):
@@ -59,6 +60,7 @@ class KnowledgeBaseResponse(CamelModel):
     is_default: bool
     embedding_model: str
     embedding_dims: int
+    embedding_dimensions_requested: int | None
     file_count: int
     created_at: datetime
     updated_at: datetime
@@ -72,6 +74,7 @@ class KnowledgeBaseResponse(CamelModel):
             is_default=kb.is_default,
             embedding_model=kb.embedding_model,
             embedding_dims=kb.embedding_dims,
+            embedding_dimensions_requested=kb.embedding_dimensions_requested,
             file_count=kb.file_count,
             created_at=kb.created_at,
             updated_at=kb.updated_at,

@@ -662,6 +662,7 @@ components:
       properties:
         name: { type: string, minLength: 1, maxLength: 200 }
         describeImages: { type: boolean, default: false, description: Describe filtered PDF figures on ingest when the platform switch is enabled. }
+        embeddingDimensions: { type: integer, minimum: 1, description: "Reduced vector size (MRL) for this KB. Honoured only when the platform switch embedding_dims_override_enabled is on; must not exceed the model's native size, and the model must return exactly that many floats (else LLM_MODEL_CAPABILITY_MISMATCH)." }
     KnowledgeBase:
       type: object
       required: [id, name, isDefault, embeddingModel, embeddingDims, describeImages, fileCount, createdAt, updatedAt]
@@ -671,6 +672,7 @@ components:
         isDefault: { type: boolean }
         embeddingModel: { type: string }
         embeddingDims: { type: integer }
+        embeddingDimensionsRequested: { type: [integer, "null"], description: The reduced size the KB asked for; null means the model's native size. }
         describeImages: { type: boolean }
         fileCount: { type: integer, minimum: 0 }
         createdAt: { type: string, format: date-time }

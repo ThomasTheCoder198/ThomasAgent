@@ -12,7 +12,7 @@ from thomas_ragx.registry.model import ModelRecord
 type Connection = AsyncConnection[DictRow]
 KB_SELECT: Final = (
     b"SELECT kb.id, kb.org_id, kb.name, kb.is_default, kb.embedding_dims, kb.embedding_model_id, "
-    b"kb.collection_name, kb.describe_images, "
+    b"kb.collection_name, kb.describe_images, kb.embedding_dimensions_requested, "
     b"kb.created_at, kb.updated_at, "
     b"m.name AS embedding_model, "
     b"(SELECT count(*) FROM kb_files f WHERE f.kb_id = kb.id AND f.deleted_at IS NULL "
@@ -34,6 +34,7 @@ def to_kb(row: DictRow) -> KnowledgeBase:
         collection_name=row["collection_name"],
         file_count=row["file_count"],
         describe_images=row["describe_images"],
+        embedding_dimensions_requested=row["embedding_dimensions_requested"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
@@ -75,17 +76,20 @@ async def insert_kb(
     model: ModelRecord,
     *,
     describe_images: bool = False,
+    dims_override: int | None = None,
 ) -> None:
     if model.embedding_dims is None:
         # The registry measures dims before assigning the role, so this is a legacy or corrupt row.
         raise AppError(ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH)
-    collection = collection_name_for(model.id, model.embedding_dims)
+    dims = dims_override or model.embedding_dims
+    # One collection per (model, size): a reduced KB never shares vectors with the native one.
+    collection = collection_name_for(model.id, dims)
     await conn.execute(
         b"INSERT INTO knowledge_bases "
         b"(id, org_id, name, is_default, embedding_model_id, embedding_dims, "
-        b"collection_name, describe_images) "
-        b"VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
-        (kb_id, org_id, name, is_default, model.id, model.embedding_dims, collection, describe_images),
+        b"collection_name, describe_images, embedding_dimensions_requested) "
+        b"VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        (kb_id, org_id, name, is_default, model.id, dims, collection, describe_images, dims_override),
     )
 
 

@@ -84,6 +84,8 @@ Optional summaries use `RAG_NODE_SUMMARIES_ENABLED` (true), `RAG_NODE_SUMMARY_MA
 
 `RAG_EMBEDDING_BATCH_SIZE` (`embedding_batch_size` in config.yaml, default 100) bounds provider embedding batches and must be positive.
 
+`RAG_EMBEDDING_DIMS_OVERRIDE_ENABLED` (`embedding_dims_override_enabled`, default `false`) lets `POST /v1/knowledge-bases` honour `embeddingDimensions` (MRL, a smaller vector per chunk). Off ignores the field. Turn it on only for a model that supports `dimensions`; KB create probes it and refuses a model that does not. The M6 6.3-4 check verified the code path, not retrieval quality, so the default stays off.
+
 
 ## Search settings
 Hybrid retrieval defaults live in `config.yaml`: `RAG_SEARCH_DENSE_LIMIT=40`,

@@ -29,7 +29,7 @@ Migration 0004 (`rag_pipeline`, M1.3) adds:
 - `doc_nodes`: the document tree (one row per section, `parent_id`, `position`, `depth`, `title`, `summary`);
 - `doc_blocks`: one row per normalized block with its `locator` JSON, keyed by `(file_id, block_id)` and ordered inside a node by `position`;
 - `kb_tables`: table JSON (`header`, `rows`) with its locator;
-- `embedding_cache`: vectors keyed by `(model_id, content_sha256)`, shared across orgs on purpose.
+- `embedding_cache`: vectors keyed by `(model_id, content_sha256, dims)` (migration 0010; the same text at two sizes is two rows), shared across orgs on purpose; it holds vectors only, never text or an org id.
 
 The new tables reference `kb_files` with `ON DELETE CASCADE`, so purging a file removes its tree, blocks and tables.
 
@@ -45,6 +45,8 @@ Migration 0006 (`ingest_attempts`) adds `kb_files.ingest_attempt_id`, the fencin
 
 Migration 0007 adds `orgs.settings_version bigint NOT NULL DEFAULT 0` with a nonnegative check. Existing orgs get version 0 so the next core PUT at version 1 refreshes their settings; new provision requests carry their positive version. Its down migration removes the check and column.
 
-Migration 0008 adds `knowledge_bases.describe_images boolean NOT NULL DEFAULT false`; existing and provisioned KBs stay off. Down drops only that column. `tests/integration/test_ingest_figures.py` checks up/down/up on a disposable Postgres container, never shared dev volumes.
+Migration 0008 adds `knowledge_bases.describe_images boolean NOT NULL DEFAULT false`; existing and provisioned KBs stay off. Down drops only that column.
+
+Migration 0010 widens the `embedding_cache` primary key to `(model_id, content_sha256, dims)`; its down deletes every row that has an earlier twin on `(model_id, content_sha256)` (earliest `created_at`, then physical order, survives) before restoring the two-column key, so a rollback loses the other sizes' cached vectors. Migration 0011 adds `knowledge_bases.embedding_dimensions_requested integer CHECK (> 0)`, NULL = the model's native size; down drops it. `tests/integration/test_kb_dimensions.py` checks both up/down/up on a disposable Postgres container, never shared dev volumes. `tests/integration/test_ingest_figures.py` checks up/down/up on a disposable Postgres container, never shared dev volumes.
 
 Migration 0009 (drop_decision_role) deletes the unused decision assignment from model_roles. Rerank assignments and decision-capable models are unchanged. Down intentionally restores no deleted data; up/down/up is verified on disposable Postgres.

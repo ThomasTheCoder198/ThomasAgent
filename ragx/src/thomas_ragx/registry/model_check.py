@@ -1,4 +1,5 @@
 from collections.abc import Awaitable, Callable
+from http import HTTPStatus
 from time import perf_counter
 from typing import Any, Final, Protocol
 
@@ -15,6 +16,17 @@ PROBE_TEXT: Final = "ping"
 PROBE_MAX_TOKENS: Final = 1
 OUTCOME_SUCCESS: Final = "success"
 OUTCOME_ERROR: Final = "error"
+# A 4xx on `dimensions` means the model cannot do it; these five say something else (key, credits, quota,
+# timeout), and blaming the model for them would hide the real cause (ruling R-8u).
+NOT_ABOUT_DIMENSIONS: Final = frozenset(
+    {
+        HTTPStatus.UNAUTHORIZED,
+        HTTPStatus.PAYMENT_REQUIRED,
+        HTTPStatus.FORBIDDEN,
+        HTTPStatus.REQUEST_TIMEOUT,
+        HTTPStatus.TOO_MANY_REQUESTS,
+    }
+)
 log = structlog.get_logger(__name__)
 
 
@@ -25,6 +37,17 @@ class ModelChecker(Protocol):
         """Embeds one text and returns the vector length; the embedder passes no `dimensions`, so this is
         the size a KB collection must be created with."""
         ...
+
+    async def probe_embedding_dimensions(
+        self, access: ProviderAccess, model: ModelRecord, dimensions: int
+    ) -> int:
+        """Embeds one text asking for `dimensions`; a model or provider that cannot return exactly that many
+        floats is refused with LLM_MODEL_CAPABILITY_MISMATCH."""
+        ...
+
+
+def _client_error(status: int) -> bool:
+    return HTTPStatus.BAD_REQUEST <= status < HTTPStatus.INTERNAL_SERVER_ERROR
 
 
 def _rejected() -> AppError:
@@ -44,11 +67,17 @@ class LiteLLMModelChecker:
             "timeout": self._timeout_seconds,
         }
 
-    async def _embed_once(self, access: ProviderAccess, model: ModelRecord) -> int:
+    async def _embed_once(
+        self, access: ProviderAccess, model: ModelRecord, dimensions: int | None = None
+    ) -> int:
         import litellm
 
+        extra = {} if dimensions is None else {"dimensions": dimensions}
         response = await litellm.aembedding(
-            model=litellm_model_name(access.kind, model.name), input=[PROBE_TEXT], **self._options(access)
+            model=litellm_model_name(access.kind, model.name),
+            input=[PROBE_TEXT],
+            **self._options(access),
+            **extra,
         )
         dims = len(response.data[0]["embedding"])
         if not dims:
@@ -118,3 +147,24 @@ class LiteLLMModelChecker:
 
     async def measure_embedding_dims(self, access: ProviderAccess, model: ModelRecord) -> int:
         return await self._run("embedding probe completed", access, lambda: self._embed_once(access, model))
+
+    async def _probe_dimensions(self, access: ProviderAccess, model: ModelRecord, dimensions: int) -> int:
+        try:
+            returned = await self._embed_once(access, model, dimensions)
+        except Exception as exc:
+            status = getattr(exc, "status_code", None)
+            if isinstance(status, int) and _client_error(status) and status not in NOT_ABOUT_DIMENSIONS:
+                raise AppError(ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH) from None
+            raise
+        if returned != dimensions:
+            raise AppError(ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH)
+        return returned
+
+    async def probe_embedding_dimensions(
+        self, access: ProviderAccess, model: ModelRecord, dimensions: int
+    ) -> int:
+        return await self._run(
+            "embedding dimensions probe completed",
+            access,
+            lambda: self._probe_dimensions(access, model, dimensions),
+        )

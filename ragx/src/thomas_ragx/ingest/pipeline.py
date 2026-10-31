@@ -281,7 +281,10 @@ class IngestPipeline:
     ) -> tuple[list[list[float]], list[SparseVector]]:
         model = await self._indexing.models(target.embedding_model_id)  # the KB's model, never the role (B5)
         result = await self._indexing.embedder.embed(
-            model, target.embedding_dims, [c.embed_text for c in chunks]
+            model,
+            target.embedding_dims,
+            [c.embed_text for c in chunks],
+            dimensions=target.embedding_dimensions_requested,
         )
         sparse = await asyncio.to_thread(self._indexing.sparse.encode_passages, [c.text for c in chunks])
         trace.get_current_span().set_attributes(

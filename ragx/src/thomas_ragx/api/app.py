@@ -46,6 +46,7 @@ from thomas_ragx.platform.tracing import (
     format_trace_id,
 )
 from thomas_ragx.registry.factory import create_registry_service
+from thomas_ragx.registry.model_check import LiteLLMModelChecker
 from thomas_ragx.resources import Resources
 from thomas_ragx.retrieval.factory import create_search_service
 from thomas_ragx.retrieval.tool_catalog import manifest_tools
@@ -106,7 +107,12 @@ def create_app(config: Config | None = None, resources: Resources | None = None)
         max_lifetime_seconds=config.app_token_max_lifetime_seconds,
     )
     registry_service = create_registry_service(config, resources.pool)
-    kb_service = KnowledgeBaseService(resources.pool, registry_service)
+    kb_service = KnowledgeBaseService(
+        resources.pool,
+        registry_service,
+        probe=LiteLLMModelChecker(config.model_probe_timeout_seconds),
+        dims_override_enabled=config.embedding_dims_override_enabled,
+    )
     file_service = FileService(
         resources.pool,
         resources.storage,

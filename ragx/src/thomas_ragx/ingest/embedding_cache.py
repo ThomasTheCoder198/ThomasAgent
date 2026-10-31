@@ -51,14 +51,17 @@ class CachedEmbedder:
         self._batch = batch_size
         self._metrics = metrics
 
-    async def embed(self, model: ModelHandle, dims: int, texts: Sequence[str]) -> EmbedResult:
+    async def embed(
+        self, model: ModelHandle, dims: int, texts: Sequence[str], *, dimensions: int | None = None
+    ) -> EmbedResult:
+        """`dims` is the size the KB stores; `dimensions` is what the provider is asked for (None: native)."""
         keys = [content_key(text) for text in texts]
         async with self._pool.connection() as conn:
             rows = await (
                 await conn.execute(
                     b"SELECT content_sha256, dims, vector FROM embedding_cache "
-                    b"WHERE model_id = %s AND content_sha256 = ANY(%s)",
-                    (model.record.id, list(set(keys))),
+                    b"WHERE model_id = %s AND dims = %s AND content_sha256 = ANY(%s)",
+                    (model.record.id, dims, list(set(keys))),
                 )
             ).fetchall()
         known = {row["content_sha256"]: _unpack(bytes(row["vector"])) for row in rows}
@@ -69,14 +72,19 @@ class CachedEmbedder:
         text_of = dict(zip(keys, texts, strict=True))
         for start in range(0, len(missing), self._batch):
             batch = missing[start : start + self._batch]
-            vectors = await self._embedder.embed(model, [text_of[key] for key in batch])
+            batch_texts = [text_of[key] for key in batch]
+            vectors = (
+                await self._embedder.embed(model, batch_texts)
+                if dimensions is None
+                else await self._embedder.embed(model, batch_texts, dimensions=dimensions)
+            )
             if len(vectors) != len(batch) or any(len(vector) != dims for vector in vectors):
                 raise AppError(ErrorCode.INGEST_EMBEDDING_MISMATCH)  # ruling B6
             async with self._pool.connection() as conn, conn.cursor() as cursor:
                 await cursor.executemany(
                     b"INSERT INTO embedding_cache (model_id, content_sha256, dims, vector) "
                     b"VALUES (%s, %s, %s, %s) "
-                    b"ON CONFLICT DO NOTHING",
+                    b"ON CONFLICT (model_id, content_sha256, dims) DO NOTHING",
                     [
                         (model.record.id, key, dims, _pack(vector))
                         for key, vector in zip(batch, vectors, strict=True)

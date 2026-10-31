@@ -21,7 +21,9 @@ log = structlog.get_logger(__name__)
 
 
 class Embedder(Protocol):
-    async def embed(self, model: ModelHandle, texts: Sequence[str]) -> list[list[float]]: ...
+    async def embed(
+        self, model: ModelHandle, texts: Sequence[str], *, dimensions: int | None = None
+    ) -> list[list[float]]: ...
 
 
 class EmbeddingRecorder(Protocol):
@@ -42,15 +44,20 @@ class LiteLLMEmbedder:
         self._retrying = retrying_factory
         self._metrics = metrics
 
-    async def _call(self, model: ModelHandle, texts: Sequence[str]) -> list[list[float]]:
+    async def _call(
+        self, model: ModelHandle, texts: Sequence[str], dimensions: int | None
+    ) -> list[list[float]]:
         started = perf_counter()
         outcome = OUTCOME_ERROR
+        # Only a KB that asked for a reduced size sends `dimensions`; some providers reject the parameter.
+        extra = {} if dimensions is None else {"dimensions": dimensions}
         try:
             response = await litellm.aembedding(
                 model=model.litellm_model,
                 input=list(texts),
                 api_key=model.access.api_key.get_secret_value() if model.access.api_key else None,
                 api_base=model.access.base_url or None,
+                **extra,
             )
             vectors = _ordered_vectors(response.data, len(texts))
             record_input_only_usage(model, getattr(response, "usage", None))
@@ -69,8 +76,10 @@ class LiteLLMEmbedder:
                 duration_ms=round(duration * MILLISECONDS_PER_SECOND),
             )
 
-    async def embed(self, model: ModelHandle, texts: Sequence[str]) -> list[list[float]]:
+    async def embed(
+        self, model: ModelHandle, texts: Sequence[str], *, dimensions: int | None = None
+    ) -> list[list[float]]:
         async for attempt in self._retrying():
             with attempt:
-                return await self._call(model, texts)
+                return await self._call(model, texts, dimensions)
         raise AssertionError("unreachable: retrying reraises")  # pragma: no cover

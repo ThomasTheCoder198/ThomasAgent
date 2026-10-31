@@ -40,6 +40,8 @@ class KnowledgeBase:
     created_at: datetime
     updated_at: datetime
     describe_images: bool = False
+    # NULL = the model's native size; embedding_dims is the snapshot either way.
+    embedding_dimensions_requested: int | None = None
 
 
 class FileStatus(StrEnum):

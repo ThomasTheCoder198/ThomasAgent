@@ -19,14 +19,19 @@ class HashEmbedder:
         self.dims = dims
         self.vector_length = vector_length or dims
         self.calls: list[list[str]] = []
+        self.dimensions: list[int | None] = []
 
-    async def embed(self, model: ModelHandle, texts: Sequence[str]) -> list[list[float]]:
+    async def embed(
+        self, model: ModelHandle, texts: Sequence[str], *, dimensions: int | None = None
+    ) -> list[list[float]]:
         self.calls.append(list(texts))
+        self.dimensions.append(dimensions)
+        length = dimensions or self.vector_length  # an MRL provider honours the request
         vectors = []
         for text in texts:
-            vector = [0.0] * self.vector_length
+            vector = [0.0] * length
             for token in text.lower().split():
-                vector[_bucket(token, self.vector_length)] += 1.0
+                vector[_bucket(token, length)] += 1.0
             norm = math.sqrt(sum(v * v for v in vector)) or 1.0
             vectors.append([v / norm for v in vector])
         return vectors

@@ -60,4 +60,11 @@ Publication holds the KB row lock across indexing, preview and finish, using the
 
 The vision role is resolved only for eligible PDF documents. The caption is untrusted user data alongside a base64 PNG; the Vietnamese system rule never includes document content. Descriptions append to captions without changing block order, ids or locators, so stored blocks, preview and indexed chunks agree. Missing roles, crop failures and individual provider failures preserve captions; cancellation propagates. No descriptions or crop hashes are cached across orgs. Stats (figures, described, skipped_small, skipped_repeat, failed) annotate the active step span; vision attempts emit RED chat metrics and duration/outcome/cost logs under the bound request_id, never raw content or secrets. Missing provider usage cost remains null.
 
+### Decision (2026-10-31): measure 6 is closed, vision stays off
+The owner stopped M6 measure 6. There is no free vision-model check, so the figure-description code is kept as shipped but never enabled: platform `image_describe_enabled` is `false` in `platform/config.yaml`, the per-KB `describe_images` column defaults to `false` (migration 0008, `DEFAULT false`), and the KB API, the default-KB provisioning and the frontend mock all default to `false`. With both off the stage makes no vision call and costs nothing. Do not flip either switch without a new owner decision and a measured check.
+
+Why: ragx needs its own vision model only for figures in PDFs parsed locally (the 6.3-2 text-layer route, `pdf_local_first_enabled`, itself off by default). That route skips Datalab, so those figures get no caption. A PDF sent to Datalab already gets Datalab's image handling, so describing its figures would repeat work.
+
+Known gap: charts and other figures in locally parsed PDFs get no description, so a question that depends on chart content cannot be answered from the index. A possible future fix is routing PDFs with large images to Datalab instead of describing the images in ragx; it is not planned or measured. Closing notes: `docs/superpowers/reports/m6-6.3-3-report.md` (Decision section).
+
 Run `uv run pytest -q tests/unit/test_figure_filter.py tests/unit/test_figure_describer.py tests/integration/test_ingest_figures.py` (vision fakes only). The integration test checks storage, preview, Qdrant, search locators and org isolation.

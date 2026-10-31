@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/manifest"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
@@ -22,6 +23,8 @@ import (
 type AppRepository interface {
 	FindLiveBySlug(ctx context.Context, db postgres.DBTX, slug string) (appmodel.App, error)
 	Get(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.App, error)
+	// GetBySource finds the live app a tool source belongs to.
+	GetBySource(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) (appmodel.App, error)
 	// GetForUpdate locks the live app row, so uploads, activations and deletes of one app run one at a time.
 	GetForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.App, error)
 	List(ctx context.Context, db postgres.DBTX) ([]appmodel.AppSummary, error)
@@ -40,6 +43,34 @@ type AppRepository interface {
 type ToolRepository interface {
 	ListBySource(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) ([]appmodel.Tool, error)
 	Upsert(ctx context.Context, db postgres.DBTX, tool appmodel.Tool) (appmodel.Tool, error)
+	// Get and Update see tools of live apps only (index "Soft delete").
+	Get(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.Tool, error)
+	Update(ctx context.Context, db postgres.DBTX, tool appmodel.Tool) error
+}
+
+// AgentSourceRepository is what the service needs of agent_tool_sources and the offer join.
+type AgentSourceRepository interface {
+	// LockAgent serializes replacements before source validation and the cap check.
+	LockAgent(ctx context.Context, db postgres.DBTX, agentID uuid.UUID) error
+	// List returns the source ids enabled for the Agent, in a stable order.
+	List(ctx context.Context, db postgres.DBTX, agentID uuid.UUID) ([]uuid.UUID, error)
+	// Replace makes sourceIDs the Agent's whole set.
+	Replace(ctx context.Context, db postgres.DBTX, agentID uuid.UUID, sourceIDs []uuid.UUID) error
+	// SourceStates answers for the ids that are sources of this tenant; any other id is simply absent.
+	SourceStates(ctx context.Context, db postgres.DBTX, ids []uuid.UUID) ([]appmodel.SourceState, error)
+	// OfferedForSources and OfferedForAgent list the tools of live apps' active versions whose policy is not off.
+	OfferedForSources(ctx context.Context, db postgres.DBTX, sourceIDs []uuid.UUID) ([]appmodel.OfferedAppTool, error)
+	OfferedForAgent(ctx context.Context, db postgres.DBTX, agentID uuid.UUID) ([]appmodel.OfferedAppTool, error)
+}
+
+// ToolCallRepository reads the tool-call audit rows of the tenant, newest first.
+type ToolCallRepository interface {
+	List(ctx context.Context, db postgres.DBTX, appID *uuid.UUID, after *appmodel.ToolCallPosition, limit int) ([]appmodel.ToolCallRow, error)
+}
+
+// AgentReader checks that an Agent exists in the tenant (rule 2: declared by the consumer; agent service Get).
+type AgentReader interface {
+	Get(ctx context.Context, id uuid.UUID) (agentmodel.Agent, error)
 }
 
 // TxRunner opens the transaction a step runs in; postgres.Transactor implements it.
@@ -59,20 +90,41 @@ type AppService interface {
 	Upload(ctx context.Context, in appmodel.UploadInput) (appmodel.UploadResult, error)
 	Activate(ctx context.Context, appID, versionID uuid.UUID) (appmodel.AppDetail, error)
 	Delete(ctx context.Context, appID uuid.UUID) error
+
+	// UpdateTool changes a tool's policy and/or public flag; public needs the active manifest's consent (R7).
+	UpdateTool(ctx context.Context, toolID uuid.UUID, in appmodel.ToolUpdate) (appmodel.ToolView, error)
+	// SetAgentSources replaces the Apps enabled for an Agent (R17); AgentSources reads them back.
+	SetAgentSources(ctx context.Context, agentID uuid.UUID, sourceIDs []uuid.UUID) error
+	AgentSources(ctx context.Context, agentID uuid.UUID) (appmodel.AgentSources, error)
+	// OfferedTools is what the chat toolset builder offers an Agent: enabled, live, active, policy not off.
+	OfferedTools(ctx context.Context, agentID uuid.UUID) ([]appmodel.OfferedAppTool, error)
+	// ListToolCalls pages the audited tool calls of the org, newest first.
+	ListToolCalls(ctx context.Context, q appmodel.ToolCallQuery) (appmodel.ToolCallPage, error)
 }
 
 type AppServiceImpl struct {
-	apps   AppRepository
-	tools  ToolRepository
-	tx     TxRunner
-	audit  AuditWriter
-	limits manifest.Limits
-	now    func() time.Time
+	apps        AppRepository
+	tools       ToolRepository
+	sources     AgentSourceRepository
+	calls       ToolCallRepository
+	agents      AgentReader
+	tx          TxRunner
+	audit       AuditWriter
+	limits      manifest.Limits
+	kbToolCount int
+	maxTools    int
+	callsLimit  int
+	callsMax    int
+	now         func() time.Time
 }
 
-func NewAppService(apps AppRepository, tools ToolRepository, tx TxRunner, audit AuditWriter, cfg config.CustomAppConfig, now func() time.Time) AppService {
+// NewAppService wires the registry. kbToolCount is the number of KB tools every Agent offers; the service cannot
+// import the chat package, so the container passes it (3a.4-2 replaces the static count by the ragx manifest's).
+func NewAppService(apps AppRepository, tools ToolRepository, sources AgentSourceRepository, calls ToolCallRepository, agents AgentReader,
+	tx TxRunner, audit AuditWriter, cfg config.CustomAppConfig, kbToolCount, maxTools int, now func() time.Time) AppService {
 	return &AppServiceImpl{
-		apps: apps, tools: tools, tx: tx, audit: audit, now: now,
+		apps: apps, tools: tools, sources: sources, calls: calls, agents: agents, tx: tx, audit: audit, now: now,
+		kbToolCount: kbToolCount, maxTools: maxTools, callsLimit: cfg.ToolCallsPageLimit, callsMax: cfg.ToolCallsPageMax,
 		limits: manifest.Limits{MaxBytes: cfg.ManifestMaxBytes, MaxTimeout: cfg.MaxTimeout, RequireService: true, PrivateAllowlist: cfg.PrivateAllowlist},
 	}
 }

@@ -1228,6 +1228,104 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/tools/{toolId}:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: toolId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{toolId}}" }
+    patch:
+      tags: [Custom Apps]
+      operationId: updateTool
+      summary: Set a tool's policy and public flag
+      description: >-
+        The operator's switches for one tool of a live app; send at least one field (VALIDATION_FAILED with field body
+        REQUIRED otherwise). policy is auto, ask or off (off removes the tool from every Agent's toolset). public=true needs
+        the author's consent in the active manifest (NOT_PUBLIC_IN_MANIFEST on field public); public=false is always
+        allowed. A tool of a deleted app, or of another org, is TOOL_NOT_FOUND. Each change is audited with its from and to.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateToolRequest" }
+            example: { policy: ask }
+      responses:
+        "200": { $ref: "#/components/responses/Tool" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+  /api/v1/orgs/{orgId}/agents/{agentId}/tool-sources:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: agentId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{agentId}}" }
+    get:
+      tags: [Custom Apps]
+      operationId: getAgentToolSources
+      summary: The Apps enabled for an Agent
+      description: >-
+        The tool sources (an App's sourceId) the Agent offers its model, with how many tools they add up to together with
+        the KB tools (toolCount) and the cap that count is held to (maxTools, CORE_CHAT_MAX_TOOLS). A new App is enabled for no Agent.
+      responses:
+        "200": { $ref: "#/components/responses/AgentToolSources" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Custom Apps]
+      operationId: setAgentToolSources
+      summary: Replace the Apps enabled for an Agent
+      description: >-
+        sourceIds becomes the Agent's whole set (an empty list disables every App). A source id that is not one of the org's
+        tool sources is VALIDATION_FAILED (field sourceIds, INVALID); a source whose app was deleted is APP_NOT_FOUND;
+        KB tools plus the enabled apps' active, non-off tools above maxTools is VALIDATION_FAILED (field sourceIds,
+        TOO_MANY_TOOLS). An Agent of another org is AGENT_NOT_FOUND. The response is the stored set.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentToolSourcesRequest" }
+            example: { sourceIds: [] }
+      responses:
+        "200": { $ref: "#/components/responses/AgentToolSources" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+  /api/v1/orgs/{orgId}/tool-calls:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    get:
+      tags: [Custom Apps]
+      operationId: listToolCalls
+      summary: The org's audited tool calls
+      description: >-
+        One row per tool call (KB and App), newest first, one cursor page at a time; metadata only, never the input or the
+        output. Send the previous response's meta.page.cursor to get the next page; a null cursor marks the last page.
+        appId keeps the calls of one app.
+      parameters:
+        - { name: appId, in: query, required: false, description: "Only the calls of this app.", schema: { type: string, format: uuid } }
+        - { name: cursor, in: query, required: false, description: "Opaque cursor from the previous page.", schema: { type: string } }
+        - { name: limit, in: query, required: false, description: "Page size from 1; the default is CORE_CUSTOM_APP_TOOL_CALLS_PAGE_LIMIT (50), larger values are capped at CORE_CUSTOM_APP_TOOL_CALLS_PAGE_MAX (200).", schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: One page of tool calls.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - type: object
+                    required: [meta]
+                    properties:
+                      data: { type: array, items: { $ref: "#/components/schemas/ToolCall" } }
+                      meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/v1/orgs/{orgId}/apps/ragx/{path}:
     parameters:
       - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
@@ -1348,6 +1446,22 @@ components:
             allOf:
               - { $ref: "#/components/schemas/SuccessResponse" }
               - { type: object, properties: { data: { $ref: "#/components/schemas/Agent" } } }
+    Tool:
+      description: One tool with its operator settings.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/SuccessResponse" }
+              - { type: object, properties: { data: { $ref: "#/components/schemas/Tool" } } }
+    AgentToolSources:
+      description: The tool sources enabled for the Agent and how full its tool cap is.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/SuccessResponse" }
+              - { type: object, properties: { data: { $ref: "#/components/schemas/AgentToolSources" } } }
     AppDetail:
       description: One Custom App with its versions (newest first) and tools.
       content:
@@ -2288,3 +2402,41 @@ components:
         tools: { type: array, items: { $ref: "#/components/schemas/Tool" }, description: "Active version's tools in manifest order, then the dropped ones by name." }
         audience: { type: string, format: uuid, description: "The aud the App must accept; equals app.id." }
         sourceId: { type: string, format: uuid }
+    UpdateToolRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        policy: { type: string, enum: [auto, ask, off] }
+        public: { type: boolean, description: "true needs the active manifest to declare the tool public." }
+    AgentToolSourcesRequest:
+      type: object
+      additionalProperties: false
+      required: [sourceIds]
+      properties:
+        sourceIds: { type: array, items: { type: string, format: uuid }, description: "The Agent's whole set of enabled App sources; repeats count once." }
+    AgentToolSources:
+      type: object
+      additionalProperties: false
+      required: [sourceIds, toolCount, maxTools]
+      properties:
+        sourceIds: { type: array, items: { type: string, format: uuid } }
+        toolCount: { type: integer, minimum: 0, description: "KB tools plus the active, non-off tools of the enabled apps." }
+        maxTools: { type: integer, minimum: 1, description: "CORE_CHAT_MAX_TOOLS: the most tools one Agent offers." }
+    ToolCall:
+      type: object
+      additionalProperties: false
+      required: [id, at, tool, status, errorCode, source, appVersion, approvalId, channel, durationMs, runId]
+      description: One audited tool call. Metadata only.
+      properties:
+        id: { type: string, format: uuid }
+        at: { type: string, format: date-time }
+        tool: { type: string }
+        status: { type: string, description: "success, error, denied, expired, cancelled, superseded or rejected." }
+        errorCode: { type: string, description: "Catalog code; empty when the call succeeded." }
+        source: { type: string, description: "kb or app." }
+        appVersion: { type: string, description: "Empty for KB calls." }
+        approvalId: { type: string, description: "Empty when no approval was asked." }
+        channel: { type: string, description: "app or widget; empty when not recorded." }
+        durationMs: { type: integer, minimum: 0 }
+        runId: { type: [string, "null"], format: uuid }

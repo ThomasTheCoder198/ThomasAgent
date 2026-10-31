@@ -34,6 +34,7 @@ const (
 type AppRepo interface {
 	FindLiveBySlug(ctx context.Context, db postgres.DBTX, slug string) (appmodel.App, error)
 	Get(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.App, error)
+	GetBySource(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) (appmodel.App, error)
 	GetForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.App, error)
 	List(ctx context.Context, db postgres.DBTX) ([]appmodel.AppSummary, error)
 	Insert(ctx context.Context, db postgres.DBTX, app appmodel.App) (appmodel.App, error)
@@ -68,6 +69,15 @@ func (appRepo) FindLiveBySlug(ctx context.Context, db postgres.DBTX, slug string
 		return appmodel.App{}, err
 	}
 	return scanApp(db.QueryRow(ctx, appSelect+` WHERE a.tenant_id = $1 AND a.slug = $2 AND a.deleted_at IS NULL`, tenantID, slug))
+}
+
+// GetBySource finds the live app a tool source belongs to; a source of another kind or tenant is not found.
+func (appRepo) GetBySource(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) (appmodel.App, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return appmodel.App{}, err
+	}
+	return scanApp(db.QueryRow(ctx, appSelect+` WHERE a.tenant_id = $1 AND s.id = $2 AND a.deleted_at IS NULL`, tenantID, sourceID))
 }
 
 func (appRepo) Get(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.App, error) {

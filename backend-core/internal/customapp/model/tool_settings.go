@@ -1,0 +1,97 @@
+package model
+
+import (
+	"encoding/base64"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// ToolUpdate is the operator's PATCH of one tool; a nil field is left as it is.
+type ToolUpdate struct {
+	Policy *Policy
+	Public *bool
+}
+
+// OfferedAppTool is one tool an Agent may offer the model: enabled for the Agent, its app live and active, its
+// policy not off, and its name present in the active version. Tool is that version's definition.
+type OfferedAppTool struct {
+	AppID                                 uuid.UUID
+	AppSlug, AppName, AppVersion, BaseURL string
+	Tool                                  ToolDef
+	ToolID                                uuid.UUID
+	Policy                                Policy
+	OperatorPublic                        bool
+}
+
+// SourceState says whether a tool source of the tenant still has a live app behind it.
+type SourceState struct {
+	SourceID uuid.UUID
+	Live     bool
+}
+
+// AgentSources is what an Agent has enabled: the source ids, the tools they add up to together with the KB tools
+// (ToolCount), and the cap that sum is held to (MaxTools).
+type AgentSources struct {
+	SourceIDs []uuid.UUID
+	ToolCount int
+	MaxTools  int
+}
+
+// ToolCallQuery filters the tool-call history; Limit 0 means the configured default.
+type ToolCallQuery struct {
+	AppID  *uuid.UUID
+	Cursor string
+	Limit  int
+}
+
+// ToolCallRow is one audited tool call (R20), metadata only: never the input or the output.
+type ToolCallRow struct {
+	ID                                                               uuid.UUID
+	At                                                               time.Time
+	Tool, Status, ErrorCode, Source, AppVersion, ApprovalID, Channel string
+	DurationMS                                                       int64
+	RunID                                                            *uuid.UUID
+}
+
+// ToolCallPage is one page of the history, newest first. NextCursor is empty on the last page.
+type ToolCallPage struct {
+	Rows       []ToolCallRow
+	NextCursor string
+	Limit      int
+}
+
+// ToolCallPosition is where a page ends: the next page holds the rows strictly older than (At, ID).
+type ToolCallPosition struct {
+	At time.Time
+	ID uuid.UUID
+}
+
+const cursorSeparator = "|"
+
+// EncodeCursor is opaque to clients: base64url("<created_at RFC3339Nano>|<id>").
+func (p ToolCallPosition) EncodeCursor() string {
+	return base64.RawURLEncoding.EncodeToString([]byte(p.At.UTC().Format(time.RFC3339Nano) + cursorSeparator + p.ID.String()))
+}
+
+// ParseToolCallCursor reverses EncodeCursor; ok is false for anything else.
+func ParseToolCallCursor(cursor string) (ToolCallPosition, bool) {
+	raw, err := base64.RawURLEncoding.DecodeString(cursor)
+	if err != nil {
+		return ToolCallPosition{}, false
+	}
+	at, idText, found := strings.Cut(string(raw), cursorSeparator)
+	if !found {
+		return ToolCallPosition{}, false
+	}
+	when, err := time.Parse(time.RFC3339Nano, at)
+	if err != nil {
+		return ToolCallPosition{}, false
+	}
+	id, err := uuid.Parse(idText)
+	if err != nil {
+		return ToolCallPosition{}, false
+	}
+	return ToolCallPosition{At: when, ID: id}, true
+}

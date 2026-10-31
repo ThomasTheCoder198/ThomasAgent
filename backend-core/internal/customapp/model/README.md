@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Domain types and rules of a Custom App: `ToolDef`, `Manifest`, `Policy`, `FailureMode`, the model-visible tool name and the definition fingerprint, plus the registry types (`App`, `AppVersion`, `Tool`, the `AppSummary`, `AppDetail` and `ToolView` views, `UploadInput`, `UploadResult`). It has no I/O.
+Domain types and rules of a Custom App: `ToolDef`, `Manifest`, `Policy`, `FailureMode`, the model-visible tool name and the definition fingerprint, plus the registry types (`App`, `AppVersion`, `Tool`, the `AppSummary`, `AppDetail` and `ToolView` views, `UploadInput`, `UploadResult`) and the tool-settings types (`tool_settings.go`). It has no I/O.
 
 ## Entry points
 
@@ -12,6 +12,7 @@ Domain types and rules of a Custom App: `ToolDef`, `Manifest`, `Policy`, `Failur
 - `ModelToolName(slug, tool)` / `ParseModelToolName(name)` — `app_<slug>_<tool>`; the slug has no `_` (R9), so the first `_` after the prefix splits it.
 - `Fingerprint(def)` — hex sha256 of the definition's canonical JSON; a change in it re-evaluates an `auto` policy on activation (R16).
 - `App` (with `SourceID`, the id Agents enable), `AppVersion` (lists leave `Manifest` empty), `Tool` (the operator's row), `AppSummary`, `AppDetail` (`ActiveVersion()`), `ToolView` (`Def` is nil for a tool the active version dropped), `UploadInput`, `UploadResult` (`Created` false = idempotent repeat) — what `customapp/service` returns.
+- `ToolUpdate`, `OfferedAppTool` (one tool an Agent may offer, with its active definition), `SourceState`, `AgentSources`, and for the tool-call history `ToolCallQuery`, `ToolCallRow`, `ToolCallPage` and `ToolCallPosition` with `EncodeCursor` / `ParseToolCallCursor` (opaque base64url of `created_at|id`).
 
 ## Dependencies
 

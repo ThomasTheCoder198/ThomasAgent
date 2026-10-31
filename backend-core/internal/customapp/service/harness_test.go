@@ -23,6 +23,13 @@ const (
 	testOrg         = "org-a"
 	testManifestMax = 262144
 	testMaxTimeout  = 30 * time.Second
+	// testKBTools is what the KB contributes to every Agent; testMaxTools is the default cap. The cap tests use
+	// withMaxTools(testTightMaxTools): 4 KB tools leave room for two App tools.
+	testKBTools        = 4
+	testMaxTools       = 40
+	testTightMaxTools  = 6
+	testCallsPageLimit = 2
+	testCallsPageMax   = 3
 )
 
 // manifestV is the weather manifest of the 3a.1-3 parser tests with the version replaced and extra added as one
@@ -50,19 +57,36 @@ tools:
 }
 
 type harness struct {
-	t     *testing.T
-	svc   service.AppService
-	repo  *memoryStore
-	audit *memoryAudit
+	t      *testing.T
+	svc    service.AppService
+	repo   *memoryStore
+	audit  *memoryAudit
+	agents *memoryAgents
 }
 
-func newHarness(t *testing.T) *harness {
+type harnessOption func(*harnessSettings)
+
+type harnessSettings struct{ maxTools int }
+
+// withMaxTools sets the Agent tool cap (CORE_CHAT_MAX_TOOLS) the service enforces.
+func withMaxTools(n int) harnessOption { return func(s *harnessSettings) { s.maxTools = n } }
+
+func newHarness(t *testing.T, opts ...harnessOption) *harness {
 	t.Helper()
+	settings := harnessSettings{maxTools: testMaxTools}
+	for _, opt := range opts {
+		opt(&settings)
+	}
 	repo := newMemoryStore()
 	recorder := &memoryAudit{}
-	cfg := config.CustomAppConfig{ManifestMaxBytes: testManifestMax, MaxTimeout: testMaxTimeout}
+	agents := newMemoryAgents()
+	cfg := config.CustomAppConfig{
+		ManifestMaxBytes: testManifestMax, MaxTimeout: testMaxTimeout,
+		ToolCallsPageLimit: testCallsPageLimit, ToolCallsPageMax: testCallsPageMax,
+	}
 	now := func() time.Time { return time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC) }
-	return &harness{t: t, repo: repo, audit: recorder, svc: service.NewAppService(repo, repo, inlineTx{}, recorder, cfg, now)}
+	svc := service.NewAppService(repo, memoryTools{repo}, memorySources{repo}, memoryCalls{repo}, agents, inlineTx{}, recorder, cfg, testKBTools, settings.maxTools, now)
+	return &harness{t: t, repo: repo, audit: recorder, agents: agents, svc: svc}
 }
 
 func (h *harness) ctx() context.Context { return tenant.WithID(context.Background(), testOrg) }
@@ -95,10 +119,15 @@ type memoryStore struct {
 	deleted  map[uuid.UUID]bool
 	versions []appmodel.AppVersion
 	tools    map[uuid.UUID]appmodel.Tool
+	enabled  map[uuid.UUID][]uuid.UUID // agent id -> enabled source ids
+	calls    []appmodel.ToolCallRow    // newest first, like the repository returns them
 }
 
 func newMemoryStore() *memoryStore {
-	return &memoryStore{apps: map[uuid.UUID]*appmodel.App{}, deleted: map[uuid.UUID]bool{}, tools: map[uuid.UUID]appmodel.Tool{}}
+	return &memoryStore{
+		apps: map[uuid.UUID]*appmodel.App{}, deleted: map[uuid.UUID]bool{}, tools: map[uuid.UUID]appmodel.Tool{},
+		enabled: map[uuid.UUID][]uuid.UUID{},
+	}
 }
 
 func (m *memoryStore) versionCount() int { return len(m.versions) }

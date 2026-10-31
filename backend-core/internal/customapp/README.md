@@ -2,13 +2,13 @@
 
 ## Purpose
 
-Owns the Custom App domain in core: manifests, immutable versions, the operator's tool rows and (in 3a.1-5) per-Agent enablement (M3a). An org uploads a manifest, gets a new immutable version, activates it, and later sets each tool's policy. It does not call Apps (`client/`, 3a.2-4) or build the Agent's toolset (`chat/service`, 3a.3-1).
+Owns the Custom App domain in core: manifests, immutable versions, the operator's tool rows, per-Agent enablement and the tool-call history (M3a). An org uploads a manifest, gets a new immutable version, activates it, sets each tool's policy and public flag, and chooses which Agents get the App. It does not call Apps (`client/`, 3a.2-4) or build the Agent's toolset (`chat/service`, 3a.3-1).
 
 ## Entry points
 
-- `controller/app_controller.go` — `AppController`: `GET/POST /api/v1/orgs/{orgId}/apps`, `GET/DELETE …/apps/{appId}`, `POST …/apps/{appId}/versions/{versionId}/activate`. Registered in `cmd/core/routes.go` (`registerOrgRoutes`, behind session, CSRF and `RequireOrg`).
-- `service/app_service.go` — `AppService` (`List`, `Get`, `Upload`, `Activate`, `Delete`); ports `AppRepository`, `ToolRepository`, `TxRunner`, `AuditWriter` are declared there.
-- `repository/` — `AppRepo` (apps, tool sources, versions) and `ToolRepo` (tool rows): SQL only, every query filters `tenant_id` from ctx.
+- `controller/app_controller.go` — `AppController`: `GET/POST /api/v1/orgs/{orgId}/apps`, `GET/DELETE …/apps/{appId}`, `POST …/apps/{appId}/versions/{versionId}/activate`, `PATCH …/tools/{toolId}`, `GET|PUT …/agents/{agentId}/tool-sources`, `GET …/tool-calls`. Registered in `cmd/core/routes.go` (`registerOrgRoutes`, behind session, CSRF and `RequireOrg`).
+- `service/app_service.go` — `AppService` (`List`, `Get`, `Upload`, `Activate`, `Delete`, `UpdateTool`, `SetAgentSources`, `AgentSources`, `OfferedTools`, `ListToolCalls`); ports `AppRepository`, `ToolRepository`, `AgentSourceRepository`, `ToolCallRepository`, `AgentReader`, `TxRunner`, `AuditWriter` are declared there.
+- `repository/` — `AppRepo` (apps, tool sources, versions), `ToolRepo` (tool rows), `AgentSourceRepo` (`agent_tool_sources` and the offer join) and `ToolCallRepo` (the `tool.call` audit rows): SQL only, every query filters `tenant_id` from ctx.
 - `dto/app_dto.go` — request and response shapes.
 - `manifest/` — schema copy and `manifest.Parse`: YAML to a validated, defaulted `appmodel.Manifest` plus content hash.
 - `model/` — manifest, app, version, tool and view types; policy, model-visible tool names, fingerprints.
@@ -17,14 +17,14 @@ Owns the Custom App domain in core: manifests, immutable versions, the operator'
 ## Dependencies
 
 - Uses: `contracts/` (schema, error codes), `platform/outbound` (static URL check), `platform/ragx` (scope keys), `platform/audit`, `platform/postgres`, `auth/middleware` (the session user, for the audit actor).
-- Used by: `cmd/core` (wiring) and, later in M3a, the tool runtime and the Agent tool-source routes.
+- Used by: `cmd/core` (wiring) and, later in M3a, the chat toolset builder (`OfferedTools`) and the approval path.
 
 ## Rulings in short
 
 - **R14** manifest validation: closed schemas, local `$ref` only, scope keys refused, limits from `CustomAppConfig`.
 - **R15** versions are immutable: same version and same hash is `200` and changes nothing; same version and a different hash is `409 APP_VERSION_EXISTS`. The first version of an app is activated; a later one only with `activate: true` or through the activate route (rollback is activating an older version).
 - **R16** tool rows are keyed by `(source, name)` and survive versions. Activation inserts new tools with `DefaultPolicy` and `public=false`; a changed definition that is no longer `readOnly` cannot stay `auto` (becomes `ask`, audit `tool.policy.changed`); a manifest that is not `public` switches `tools.public` off (audit `tool.public.changed`). It never makes a policy more permissive. A tool the active version dropped keeps its row and is never offered.
-- **R17** a new app is enabled for no Agent; deleting an app removes it from every Agent (enablement routes: 3a.1-5).
+- **R17** a new app is enabled for no Agent; `PUT …/tool-sources` replaces an Agent's set, and the KB tools plus the enabled apps' active non-off tools may not exceed `CORE_CHAT_MAX_TOOLS` (`TOO_MANY_TOOLS` on `sourceIds`). Deleting an app removes it from every Agent.
 
 ## Behaviour worth knowing
 
@@ -48,6 +48,12 @@ export DOCKER_HOST='npipe:////./pipe/docker_engine' TESTCONTAINERS_DOCKER_SOCKET
 go test ./tests/integration -run 'TestCustomApp' -count=1 -p 1
 go test ./cmd/core -run 'TestOpenAPI|TestRoutes' -count=1
 ```
+
+- `PATCH …/tools/{toolId}` needs `policy` and/or `public`; `public: true` needs the active manifest to declare the tool public (`NOT_PUBLIC_IN_MANIFEST`). It locks the app row like an activation does, so a change cannot interleave with R16 narrowing. A value that is already set audits nothing; each change audits `tool.policy.changed` / `tool.public.changed` with `{toolId, from, to, reason: operator}`.
+- Soft delete (`apps.deleted_at`) cascades nothing, so every path that offers, enables or changes a tool joins live apps: a deleted app's tool is `TOOL_NOT_FOUND`, its source is `APP_NOT_FOUND` on `PUT …/tool-sources`, and `OfferedTools` skips it.
+- `OfferedTools` is one SQL join (`agent_tool_sources` → `tool_sources` → live `apps` with an active version → `app_versions` → `tools` with policy not `off`); the tool's definition is read out of the stored manifest in SQL (`jsonb_path_query_first`), and a tool the active version dropped yields no row.
+- `GET …/tool-calls` reads `audit_events` rows with `action = 'tool.call'` of the org, newest first (`created_at DESC, id DESC`), keyset-paged by an opaque cursor (base64url of `created_at|id`); `appId` filters `metadata->>'appId'`. The page size defaults to `CORE_CUSTOM_APP_TOOL_CALLS_PAGE_LIMIT` and is capped at `…_PAGE_MAX`. Rows carry metadata only (R20). Nothing writes `tool.call` rows until 3a.3; the route reads whatever is there.
+- The per-Agent tool cap needs the KB tool count: `NewAppService` takes `kbToolCount` (the container passes the constant `kbToolCountStatic = 4`; 3a.4-2 replaces it with the ragx manifest's count) and `maxTools` (`CORE_CHAT_MAX_TOOLS`).
 
 ## Common failures
 

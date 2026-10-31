@@ -107,3 +107,62 @@ func NewAppDetailResponse(d appmodel.AppDetail) AppDetailResponse {
 	}
 	return AppDetailResponse{App: NewAppResponse(d.App), Versions: versions, Tools: tools, Audience: d.ID.String(), SourceID: d.SourceID}
 }
+
+// UpdateToolRequest is the PATCH of one tool: a nil field is left as it is, and at least one must be set.
+type UpdateToolRequest struct {
+	Policy *string `json:"policy"`
+	Public *bool   `json:"public"`
+}
+
+func (r UpdateToolRequest) ToUpdate() appmodel.ToolUpdate {
+	update := appmodel.ToolUpdate{Public: r.Public}
+	if r.Policy != nil {
+		policy := appmodel.Policy(*r.Policy)
+		update.Policy = &policy
+	}
+	return update
+}
+
+// AgentToolSourcesRequest replaces the Apps enabled for an Agent. A missing sourceIds is refused: only an explicit
+// empty list clears the Agent.
+type AgentToolSourcesRequest struct {
+	SourceIDs []uuid.UUID `json:"sourceIds"`
+}
+
+// AgentToolSourcesResponse names the enabled sources and how full the Agent's tool cap is.
+type AgentToolSourcesResponse struct {
+	SourceIDs []uuid.UUID `json:"sourceIds"`
+	ToolCount int         `json:"toolCount"`
+	MaxTools  int         `json:"maxTools"`
+}
+
+func NewAgentToolSourcesResponse(s appmodel.AgentSources) AgentToolSourcesResponse {
+	return AgentToolSourcesResponse{SourceIDs: s.SourceIDs, ToolCount: s.ToolCount, MaxTools: s.MaxTools}
+}
+
+// ToolCallResponse is one audited call: metadata only, never the input or the output (R20).
+type ToolCallResponse struct {
+	ID         uuid.UUID  `json:"id"`
+	At         time.Time  `json:"at"`
+	Tool       string     `json:"tool"`
+	Status     string     `json:"status"`
+	ErrorCode  string     `json:"errorCode"`
+	Source     string     `json:"source"`
+	AppVersion string     `json:"appVersion"`
+	ApprovalID string     `json:"approvalId"`
+	Channel    string     `json:"channel"`
+	DurationMS int64      `json:"durationMs"`
+	RunID      *uuid.UUID `json:"runId"`
+}
+
+// NewToolCallResponses never returns nil: an empty page is [].
+func NewToolCallResponses(rows []appmodel.ToolCallRow) []ToolCallResponse {
+	out := make([]ToolCallResponse, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, ToolCallResponse{
+			ID: r.ID, At: r.At, Tool: r.Tool, Status: r.Status, ErrorCode: r.ErrorCode, Source: r.Source, AppVersion: r.AppVersion,
+			ApprovalID: r.ApprovalID, Channel: r.Channel, DurationMS: r.DurationMS, RunID: r.RunID,
+		})
+	}
+	return out
+}

@@ -6,6 +6,7 @@ JSON request and response types of the App registry routes, and their conversion
 ## Entry points
 - `UploadAppRequest` (`manifest` text, `activate`) and `ToInput`.
 - `AppResponse`, `AppSummaryResponse`, `AppVersionResponse`, `ToolResponse`, `AppDetailResponse` and their `New…` converters (`app_dto.go`). Lists are never `null`.
+- `UpdateToolRequest` (`policy`, `public`, both optional) and `ToUpdate`; `AgentToolSourcesRequest` / `AgentToolSourcesResponse` (`sourceIds`, `toolCount`, `maxTools`); `ToolCallResponse` and `NewToolCallResponses` (metadata only: `id`, `at`, `tool`, `status`, `errorCode`, `source`, `appVersion`, `approvalId`, `channel`, `durationMs`, `runId`).
 
 ## Dependencies
 - Uses: `customapp/model`

@@ -2,6 +2,7 @@ package integration
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
+	agentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/repository"
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	customappcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/controller"
 	customapprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/repository"
@@ -37,6 +40,13 @@ const (
 	sampleVersionLine   = "version: 1.0.0\n"
 	// sampleToolAnchor is the one line of the second sample tool (create_note) after which an extra tool line fits.
 	sampleToolAnchor = "    failureMode: skip\n"
+	// customAppKBTools and customAppMaxTools: the KB adds 4 tools and the Agent cap is 6, so the two-tool sample app
+	// fits exactly and a second app does not.
+	customAppKBTools  = 4
+	customAppMaxTools = 6
+	// The tool-call pages are small so a handful of rows exercises the cursor.
+	customAppCallsLimit = 2
+	customAppCallsMax   = 3
 )
 
 // mountCustomAppsForTest registers the App routes exactly as cmd/core/routes.go does (inside RequireOrg there).
@@ -46,12 +56,28 @@ func mountCustomAppsForTest(routes gin.IRoutes, c *customappcontroller.AppContro
 	routes.GET("/api/v1/orgs/:orgId/apps/:appId", c.HandleGetApp)
 	routes.DELETE("/api/v1/orgs/:orgId/apps/:appId", c.HandleDeleteApp)
 	routes.POST("/api/v1/orgs/:orgId/apps/:appId/versions/:versionId/activate", c.HandleActivateVersion)
+	routes.PATCH("/api/v1/orgs/:orgId/tools/:toolId", c.HandleUpdateTool)
+	routes.GET("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.HandleGetAgentToolSources)
+	routes.PUT("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.HandlePutAgentToolSources)
+	routes.GET("/api/v1/orgs/:orgId/tool-calls", c.HandleListToolCalls)
+}
+
+// repoAgentReader answers the service's AgentReader from the agent repository, like the agent service does (a
+// tenant-scoped read that is AGENT_NOT_FOUND for another org's id), without the ragx lookup the service also makes.
+type repoAgentReader struct {
+	pool *pgxpool.Pool
+	repo agentrepository.AgentRepo
+}
+
+func (r repoAgentReader) Get(ctx context.Context, id uuid.UUID) (agentmodel.Agent, error) {
+	return r.repo.GetAgent(ctx, r.pool, id)
 }
 
 // customAppFixture serves the App routes behind the real session, CSRF and RequireOrg middleware, in the order
 // routes.go uses, with two ready orgs and the platform owner's session.
 type customAppFixture struct {
 	router  http.Handler
+	service customappservice.AppService
 	pool    *pgxpool.Pool
 	headers map[string]string // session cookie + CSRF header of the owner
 	ownerID uuid.UUID
@@ -67,9 +93,14 @@ func newCustomAppFixture(t *testing.T) *customAppFixture {
 		seedReadyOrg(t, auth.pool, id)
 	}
 	organizations, _, _ := proxyServices(t, newFakeRagx(t), auth.pool, &bytes.Buffer{})
-	cfg := config.CustomAppConfig{ManifestMaxBytes: customAppManifestMax, MaxTimeout: config.MaxCustomAppTimeout, PrivateAllowlist: []string{customAppSampleHost}}
+	cfg := config.CustomAppConfig{
+		ManifestMaxBytes: customAppManifestMax, MaxTimeout: config.MaxCustomAppTimeout, PrivateAllowlist: []string{customAppSampleHost},
+		ToolCallsPageLimit: customAppCallsLimit, ToolCallsPageMax: customAppCallsMax,
+	}
 	service := customappservice.NewAppService(customapprepository.NewAppRepo(), customapprepository.NewToolRepo(),
-		postgres.NewTransactor(auth.pool), audit.NewWriter(), cfg, time.Now)
+		customapprepository.NewAgentSourceRepo(), customapprepository.NewToolCallRepo(),
+		repoAgentReader{pool: auth.pool, repo: agentrepository.NewAgentRepo()},
+		postgres.NewTransactor(auth.pool), audit.NewWriter(), cfg, customAppKBTools, customAppMaxTools, time.Now)
 	router := httpx.NewRouter(nil)
 	api := router.Group("", httpx.LimitRequestDuration(customAppRouteBudget))
 	session := api.Group("", authmiddleware.RequireSession(auth, false))
@@ -77,7 +108,7 @@ func newCustomAppFixture(t *testing.T) *customAppFixture {
 
 	user, issued, err := auth.Login(platformContext(t.Context()), ownerEmail, ownerPassword)
 	require.NoError(t, err)
-	return &customAppFixture{router: router, pool: auth.pool, ownerID: user.ID, headers: sessionHeaders(issued.Token, issued.CSRFToken), orgs: orgs}
+	return &customAppFixture{router: router, service: service, pool: auth.pool, ownerID: user.ID, headers: sessionHeaders(issued.Token, issued.CSRFToken), orgs: orgs}
 }
 
 func (f *customAppFixture) do(method, org, path string, body any, headers map[string]string) *httptest.ResponseRecorder {
@@ -108,6 +139,16 @@ func (f *customAppFixture) post(t *testing.T, org, path string, body any) *httpt
 func (f *customAppFixture) postWithoutCSRF(t *testing.T, org, path string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	return f.do(http.MethodPost, org, path, body, map[string]string{"Cookie": f.headers["Cookie"]})
+}
+
+func (f *customAppFixture) patch(t *testing.T, org, path string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	return f.do(http.MethodPatch, org, path, body, f.headers)
+}
+
+func (f *customAppFixture) put(t *testing.T, org, path string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	return f.do(http.MethodPut, org, path, body, f.headers)
 }
 
 func (f *customAppFixture) delete(t *testing.T, org, path string) *httptest.ResponseRecorder {

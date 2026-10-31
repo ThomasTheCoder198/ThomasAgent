@@ -896,6 +896,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/tools/{toolId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{toolId}} */
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set a tool's policy and public flag
+         * @description The operator's switches for one tool of a live app; send at least one field (VALIDATION_FAILED with field body REQUIRED otherwise). policy is auto, ask or off (off removes the tool from every Agent's toolset). public=true needs the author's consent in the active manifest (NOT_PUBLIC_IN_MANIFEST on field public); public=false is always allowed. A tool of a deleted app, or of another org, is TOOL_NOT_FOUND. Each change is audited with its from and to.
+         */
+        patch: operations["updateTool"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/agents/{agentId}/tool-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Apps enabled for an Agent
+         * @description The tool sources (an App's sourceId) the Agent offers its model, with how many tools they add up to together with the KB tools (toolCount) and the cap that count is held to (maxTools, CORE_CHAT_MAX_TOOLS). A new App is enabled for no Agent.
+         */
+        get: operations["getAgentToolSources"];
+        /**
+         * Replace the Apps enabled for an Agent
+         * @description sourceIds becomes the Agent's whole set (an empty list disables every App). A source id that is not one of the org's tool sources is VALIDATION_FAILED (field sourceIds, INVALID); a source whose app was deleted is APP_NOT_FOUND; KB tools plus the enabled apps' active, non-off tools above maxTools is VALIDATION_FAILED (field sourceIds, TOO_MANY_TOOLS). An Agent of another org is AGENT_NOT_FOUND. The response is the stored set.
+         */
+        put: operations["setAgentToolSources"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/tool-calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The org's audited tool calls
+         * @description One row per tool call (KB and App), newest first, one cursor page at a time; metadata only, never the input or the output. Send the previous response's meta.page.cursor to get the next page; a null cursor marks the last page. appId keeps the calls of one app.
+         */
+        get: operations["listToolCalls"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/apps/ragx/{path}": {
         parameters: {
             query?: never;
@@ -1671,6 +1748,46 @@ export interface components {
             /** Format: uuid */
             sourceId: string;
         };
+        UpdateToolRequest: {
+            /** @enum {string} */
+            policy?: "auto" | "ask" | "off";
+            /** @description true needs the active manifest to declare the tool public. */
+            public?: boolean;
+        };
+        AgentToolSourcesRequest: {
+            /** @description The Agent's whole set of enabled App sources; repeats count once. */
+            sourceIds: string[];
+        };
+        AgentToolSources: {
+            sourceIds: string[];
+            /** @description KB tools plus the active, non-off tools of the enabled apps. */
+            toolCount: number;
+            /** @description CORE_CHAT_MAX_TOOLS: the most tools one Agent offers. */
+            maxTools: number;
+        };
+        /** @description One audited tool call. Metadata only. */
+        ToolCall: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            tool: string;
+            /** @description success, error, denied, expired, cancelled, superseded or rejected. */
+            status: string;
+            /** @description Catalog code; empty when the call succeeded. */
+            errorCode: string;
+            /** @description kb or app. */
+            source: string;
+            /** @description Empty for KB calls. */
+            appVersion: string;
+            /** @description Empty when no approval was asked. */
+            approvalId: string;
+            /** @description app or widget; empty when not recorded. */
+            channel: string;
+            durationMs: number;
+            /** Format: uuid */
+            runId: string | null;
+        };
     };
     responses: {
         /** @description Agent. */
@@ -1681,6 +1798,28 @@ export interface components {
             content: {
                 "application/json": components["schemas"]["SuccessResponse"] & {
                     data?: components["schemas"]["Agent"];
+                };
+            };
+        };
+        /** @description One tool with its operator settings. */
+        Tool: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessResponse"] & {
+                    data?: components["schemas"]["Tool"];
+                };
+            };
+        };
+        /** @description The tool sources enabled for the Agent and how full its tool cap is. */
+        AgentToolSources: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessResponse"] & {
+                    data?: components["schemas"]["AgentToolSources"];
                 };
             };
         };
@@ -3564,6 +3703,127 @@ export interface operations {
             200: components["responses"]["AppDetail"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updateTool: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{toolId}} */
+                toolId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "policy": "ask"
+                 *     }
+                 */
+                "application/json": components["schemas"]["UpdateToolRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["Tool"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    getAgentToolSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["AgentToolSources"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setAgentToolSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "sourceIds": []
+                 *     }
+                 */
+                "application/json": components["schemas"]["AgentToolSourcesRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["AgentToolSources"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    listToolCalls: {
+        parameters: {
+            query?: {
+                /** @description Only the calls of this app. */
+                appId?: string;
+                /** @description Opaque cursor from the previous page. */
+                cursor?: string;
+                /** @description Page size from 1; the default is CORE_CUSTOM_APP_TOOL_CALLS_PAGE_LIMIT (50), larger values are capped at CORE_CUSTOM_APP_TOOL_CALLS_PAGE_MAX (200). */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of tool calls. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["ToolCall"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };

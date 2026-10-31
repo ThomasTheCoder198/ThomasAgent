@@ -486,6 +486,7 @@ func TestConfig_ChatDefaults(t *testing.T) {
 	require.Equal(t, 128000, c.DefaultContextWindow)
 	require.Equal(t, 10*time.Second, c.FinishTimeout)
 	require.Equal(t, 4, c.MaxParallelTools)
+	require.Equal(t, 40, c.MaxTools)
 	require.Equal(t, 8, c.MaxToolCallsPerStep)
 	require.Equal(t, 4096, c.MaxOutputTokens)
 	require.Equal(t, 64, c.TitleMaxOutputTokens)
@@ -505,6 +506,9 @@ func TestConfig_ChatRejectsOutOfRangeRatios(t *testing.T) {
 	require.ErrorContains(t, cfg.validate(), "CORE_CHAT_COMPACTION_RATIO")
 	cfg = loadDefaultsForTest(t)
 	cfg.Chat.MaxParallelTools = 0
+	require.ErrorContains(t, cfg.validate(), "CORE_CHAT_")
+	cfg = loadDefaultsForTest(t)
+	cfg.Chat.MaxTools = 0
 	require.ErrorContains(t, cfg.validate(), "CORE_CHAT_")
 	cfg = loadDefaultsForTest(t)
 	cfg.Chat.CitationFlagBelow = -0.1

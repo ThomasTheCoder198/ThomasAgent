@@ -34,6 +34,8 @@ Metric buckets must be nonempty, finite, positive and strictly ascending. The me
 
 `CustomAppConfig` (`CORE_CUSTOM_APP_*`, M3a) bounds Custom Apps. The prefix is `CUSTOM_APP_` because `CORE_APP_*` already means the App token. The registry uses `MANIFEST_MAX_BYTES` (262144, >= 1), `MAX_TIMEOUT` (30s: > 0 and never above `MaxCustomAppTimeout`, the contract's ceiling for a tool's `timeoutMs`) and `PRIVATE_ALLOWLIST` (comma-separated exact `host:port`, checked with `outbound.ValidatePrivateAllowlist`; empty by default, the dev `.env` adds the sample app). The App client of 3a.2-4 will use `CONNECT_TIMEOUT` (5s), `MAX_RESPONSE_BYTES` (1 MiB), `MAX_ERROR_BODY_BYTES` (64 KiB), `TOOL_MAX_ATTEMPTS` (3, >= 1), `RETRY_BASE_DELAY` (200ms, > 0 and <= `RETRY_MAX_DELAY`, 2s); the tool-call list of 3a.1-5 uses `TOOL_CALLS_PAGE_LIMIT` (50) and `TOOL_CALLS_PAGE_MAX` (200, not below the limit). Defaults are in `config.yaml`.
 
+`ChatConfig.MaxTools` (`CORE_CHAT_MAX_TOOLS`, 40, >= 1) is the most tools one Agent offers its model: the KB tools plus the active, non-off tools of the Apps enabled for it (M3a R17). `AppService.SetAgentSources` refuses a set above it with `TOO_MANY_TOOLS`; the toolset builder (3a.3-1) truncates to it.
+
 `ConversationConfig` (`CORE_CONVERSATION_*`) bounds the conversation list page: `PAGE_DEFAULT_LIMIT` (30) must be >= 1 and not above `PAGE_MAX_LIMIT` (100).
 It also sets inactive conversation retention (720h), purge interval (1h), and batch size (500). All three must be positive.
 

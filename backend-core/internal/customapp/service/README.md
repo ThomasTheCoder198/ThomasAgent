@@ -3,9 +3,11 @@
 ## Purpose
 The App registry's business rules: parse and store immutable versions, activate them, keep the operator's tool rows safe across versions, and audit every change. It opens each transaction itself and calls repositories only inside it.
 
+Source changes lock the Agent and then selected apps in id order before checking liveness and the cap. The locks last through replacement and audit so competing PUTs store a whole requested set and a concurrent deletion cannot re-enable its source.
+
 ## Entry points
-- `AppService` / `NewAppService` (`app_service.go`): `List`, `Get`, `Upload`, `Activate`, `Delete`.
-- `AppRepository`, `ToolRepository`, `TxRunner`, `AuditWriter`: the ports the service declares (rule 2). In `cmd/core` they are `customapp/repository`, `postgres.NewTransactor(pool)` and `audit.NewWriter()`.
+- `AppService` / `NewAppService` (`app_service.go`): `List`, `Get`, `Upload`, `Activate`, `Delete`; and in `tool_settings.go` `UpdateTool`, `SetAgentSources`, `AgentSources`, `OfferedTools`, `ListToolCalls`.
+- `AppRepository`, `ToolRepository`, `AgentSourceRepository`, `ToolCallRepository`, `AgentReader`, `TxRunner`, `AuditWriter`: the ports the service declares (rule 2). In `cmd/core` they are `customapp/repository`, `cmd/core`'s `agentLookup` over the agent repository (existence check, tenant-scoped), `postgres.NewTransactor(pool)` and `audit.NewWriter()`. `NewAppService` also takes `kbToolCount` and `maxTools` for the per-Agent cap.
 - `audit_events.go`: the audit action, target and metadata names.
 
 ## Dependencies
@@ -24,3 +26,7 @@ The tests use in-memory fakes (`harness_test.go`) and need no database; the SQL 
 - `activate` is the one activation path (upload and rollback): it re-reads the version, sets it active, applies R16 to every tool, then audits `app.version.activated`.
 - Reads (`List`, `Get`) also run in a transaction so the app, versions and tools of one answer are consistent.
 - The audit actor is `user:<id>` from ctx, or `system` when there is none.
+- `UpdateTool` validates the request, locks the tool's app row, re-reads the tool under the lock, and refuses `public: true` unless the active manifest declares the tool public. It returns a `ToolView` (the tool with its definition and model name). Unchanged values write and audit nothing.
+- `SetAgentSources` checks in order: the Agent exists in the org (`AGENT_NOT_FOUND`), every id is one of the org's sources (`INVALID` on `sourceIds`; another org's id looks unknown), none belongs to a deleted app (`APP_NOT_FOUND`), and `kbToolCount` + the active non-off tools of the sources fits `maxTools` (`TOO_MANY_TOOLS`). It dedupes the ids, replaces the rows in one transaction and audits `agent.tool_sources.changed`.
+- `AgentSources` returns the ids with the `toolCount` the cap is checked against and `maxTools`. `OfferedTools` is what the chat toolset builder offers an Agent; it sorts by app slug and tool name, the builder applies its own order.
+- `ListToolCalls` reads one row more than the page to know whether another exists, and returns `ToolCallPage{Rows, NextCursor, Limit}`.

@@ -108,6 +108,10 @@ func (rt *coreRuntime) initClientContainer(signingKey ed25519.PrivateKey) (Clien
 	return ClientContainer{ModelCatalog: modelCatalog, Ragx: ragxCaller, CallLog: callLog, ModelRegistry: modelRegistry, ProbeRegistry: probeRegistry}, nil
 }
 
+// kbToolCountStatic is the number of KB tools every Agent offers (the four ragx.ToolKB* tools); it counts toward the
+// per-Agent tool cap. 3a.4-2 replaces it with the count of the ragx manifest's tools.
+const kbToolCountStatic = 4
+
 type RepositoryContainer struct {
 	AgentRepo        agentrepository.AgentRepo
 	ConversationRepo convrepository.ConversationRepo
@@ -123,6 +127,8 @@ type RepositoryContainer struct {
 	CandidateRepo    evalrepository.CandidateRepo
 	CustomAppRepo    apprepository.AppRepo
 	CustomToolRepo   apprepository.ToolRepo
+	AgentSourceRepo  apprepository.AgentSourceRepo
+	ToolCallRepo     apprepository.ToolCallRepo
 
 	OrganizationRepo orgrepository.OrganizationRepo
 }
@@ -144,6 +150,8 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 		CandidateRepo:    evalrepository.NewCandidateRepo(),
 		CustomAppRepo:    apprepository.NewAppRepo(),
 		CustomToolRepo:   apprepository.NewToolRepo(),
+		AgentSourceRepo:  apprepository.NewAgentSourceRepo(),
+		ToolCallRepo:     apprepository.NewToolCallRepo(),
 
 		OrganizationRepo: orgrepository.NewOrganizationRepo(),
 	}
@@ -281,8 +289,9 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		InspectorService:  inspectorservice.NewInspectorService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.UsageRepo, rt.cfg.PhoenixURL),
 		CandidateService:  evalservice.NewCandidateService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.MessageRepo, repositories.CandidateRepo, rt.cfg.Eval.CandidateMaxRunes, time.Now),
 		DeadLetterService: jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx, rt.cfg.Jobs.DeadLetterPageLimit),
-		CustomAppService: appservice.NewAppService(repositories.CustomAppRepo, repositories.CustomToolRepo, postgres.NewTransactor(pool),
-			audit.NewWriter(), rt.cfg.CustomApp, time.Now),
+		CustomAppService: appservice.NewAppService(repositories.CustomAppRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
+			repositories.ToolCallRepo, agentLookup{pool: pool, repo: repositories.AgentRepo}, postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.CustomApp,
+			kbToolCountStatic, rt.cfg.Chat.MaxTools, time.Now),
 
 		OrganizationService: organizationService,
 		AppProxyService:     proxyservice.NewAppProxyService(clients.Ragx),

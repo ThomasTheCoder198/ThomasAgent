@@ -2,35 +2,48 @@ package controller
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/dto"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/service"
+	customappdto "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/dto"
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
+	customappservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 )
 
 const (
-	// PathParamAppID and PathParamVersionID are the route parameters.
+	// PathParamAppID, PathParamVersionID, PathParamToolID and PathParamAgentID are the route parameters.
 	PathParamAppID     = "appId"
 	PathParamVersionID = "versionId"
+	PathParamToolID    = "toolId"
+	PathParamAgentID   = "agentId"
+
+	queryAppID  = "appId"
+	queryCursor = "cursor"
+	queryLimit  = "limit"
+
+	// settingsBodyBytes bounds the small JSON bodies of the settings routes (a tool patch, a list of source ids).
+	settingsBodyBytes = 64 << 10
 
 	// manifestEnvelopeBytes is the room the JSON wrapper ({"manifest":"…","activate":…}) needs beyond the manifest.
 	manifestEnvelopeBytes = 4096
+
+	fieldSourceIDs = "sourceIds"
 )
 
 // AppController serves /api/v1/orgs/{orgId}/apps; RequireOrg has already scoped the request to the org. A malformed
 // id is the same not-found as a missing one, so ids never leak through validation errors.
 type AppController struct {
-	appService  service.AppService
+	appService  customappservice.AppService
 	uploadLimit int64
 }
 
 // NewAppController takes the manifest size limit (CORE_CUSTOM_APP_MANIFEST_MAX_BYTES); the request body may carry
 // the manifest plus its JSON envelope.
-func NewAppController(appService service.AppService, manifestMaxBytes int) *AppController {
+func NewAppController(appService customappservice.AppService, manifestMaxBytes int) *AppController {
 	return &AppController{appService: appService, uploadLimit: int64(manifestMaxBytes) + manifestEnvelopeBytes}
 }
 
@@ -52,12 +65,12 @@ func versionID(ctx *gin.Context) (uuid.UUID, error) {
 
 func (c *AppController) HandleListApps(ctx *gin.Context) {
 	apps, err := c.appService.List(ctx.Request.Context())
-	httpx.Respond(ctx, http.StatusOK, dto.NewAppSummaryResponses(apps), err)
+	httpx.Respond(ctx, http.StatusOK, customappdto.NewAppSummaryResponses(apps), err)
 }
 
 // HandleUploadApp answers 201 for a new version and 200 when the same version and content were already stored.
 func (c *AppController) HandleUploadApp(ctx *gin.Context) {
-	var request dto.UploadAppRequest
+	var request customappdto.UploadAppRequest
 	if err := httpx.DecodeJSON(ctx.Writer, ctx.Request, &request, c.uploadLimit); err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -71,7 +84,7 @@ func (c *AppController) HandleUploadApp(ctx *gin.Context) {
 	if result.Created {
 		status = http.StatusCreated
 	}
-	httpx.Success(ctx, status, dto.NewAppDetailResponse(result.App))
+	httpx.Success(ctx, status, customappdto.NewAppDetailResponse(result.App))
 }
 
 func (c *AppController) HandleGetApp(ctx *gin.Context) {
@@ -81,7 +94,7 @@ func (c *AppController) HandleGetApp(ctx *gin.Context) {
 		return
 	}
 	detail, err := c.appService.Get(ctx.Request.Context(), id)
-	httpx.Respond(ctx, http.StatusOK, dto.NewAppDetailResponse(detail), err)
+	httpx.Respond(ctx, http.StatusOK, customappdto.NewAppDetailResponse(detail), err)
 }
 
 func (c *AppController) HandleDeleteApp(ctx *gin.Context) {
@@ -108,5 +121,97 @@ func (c *AppController) HandleActivateVersion(ctx *gin.Context) {
 		return
 	}
 	detail, err := c.appService.Activate(ctx.Request.Context(), id, version)
-	httpx.Respond(ctx, http.StatusOK, dto.NewAppDetailResponse(detail), err)
+	httpx.Respond(ctx, http.StatusOK, customappdto.NewAppDetailResponse(detail), err)
+}
+
+// HandleUpdateTool is PATCH …/tools/{toolId}: the operator's policy and public switches.
+func (c *AppController) HandleUpdateTool(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param(PathParamToolID))
+	if err != nil {
+		httpx.Fail(ctx, errors.ErrToolNotFound)
+		return
+	}
+	var request customappdto.UpdateToolRequest
+	if err := httpx.DecodeJSON(ctx.Writer, ctx.Request, &request, settingsBodyBytes); err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	view, err := c.appService.UpdateTool(ctx.Request.Context(), id, request.ToUpdate())
+	httpx.Respond(ctx, http.StatusOK, customappdto.NewToolResponse(view), err)
+}
+
+func agentID(ctx *gin.Context) (uuid.UUID, error) {
+	id, err := uuid.Parse(ctx.Param(PathParamAgentID))
+	if err != nil {
+		return uuid.Nil, errors.ErrAgentNotFound
+	}
+	return id, nil
+}
+
+// HandleGetAgentToolSources is GET …/agents/{agentId}/tool-sources.
+func (c *AppController) HandleGetAgentToolSources(ctx *gin.Context) {
+	id, err := agentID(ctx)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	sources, err := c.appService.AgentSources(ctx.Request.Context(), id)
+	httpx.Respond(ctx, http.StatusOK, customappdto.NewAgentToolSourcesResponse(sources), err)
+}
+
+// HandlePutAgentToolSources is PUT …/agents/{agentId}/tool-sources: it replaces the Apps enabled for the Agent and
+// answers with the stored set.
+func (c *AppController) HandlePutAgentToolSources(ctx *gin.Context) {
+	id, err := agentID(ctx)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	var request customappdto.AgentToolSourcesRequest
+	if err := httpx.DecodeJSON(ctx.Writer, ctx.Request, &request, settingsBodyBytes); err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	if request.SourceIDs == nil {
+		httpx.Fail(ctx, errors.FieldError(fieldSourceIDs, errors.FieldCodeRequired))
+		return
+	}
+	reqCtx := ctx.Request.Context()
+	if err := c.appService.SetAgentSources(reqCtx, id, request.SourceIDs); err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	sources, err := c.appService.AgentSources(reqCtx, id)
+	httpx.Respond(ctx, http.StatusOK, customappdto.NewAgentToolSourcesResponse(sources), err)
+}
+
+// HandleListToolCalls is GET …/tool-calls?appId=&cursor=&limit=: audited calls, newest first, metadata only.
+func (c *AppController) HandleListToolCalls(ctx *gin.Context) {
+	query := appmodel.ToolCallQuery{Cursor: ctx.Query(queryCursor)}
+	if raw := ctx.Query(queryAppID); raw != "" {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			httpx.Fail(ctx, errors.FieldError(queryAppID, errors.FieldCodeInvalid))
+			return
+		}
+		query.AppID = &id
+	}
+	if raw := ctx.Query(queryLimit); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit < 1 {
+			httpx.Fail(ctx, errors.FieldError(queryLimit, errors.FieldCodeInvalid))
+			return
+		}
+		query.Limit = limit
+	}
+	page, err := c.appService.ListToolCalls(ctx.Request.Context(), query)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	var cursor *string
+	if page.NextCursor != "" {
+		cursor = &page.NextCursor
+	}
+	httpx.RespondPage(ctx, http.StatusOK, customappdto.NewToolCallResponses(page.Rows), httpx.PageInfo{Cursor: cursor, Limit: page.Limit}, nil)
 }

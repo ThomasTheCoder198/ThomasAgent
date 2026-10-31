@@ -75,7 +75,17 @@ func validHost(host string) bool {
 			return false
 		}
 	}
-	return true
+	// Runs only after ParseAddr failed: "2130706433" and "0177.0.0.1" are IPv4 spellings some resolvers accept.
+	return !allDigits(host[strings.LastIndexByte(host, '.')+1:])
+}
+
+func allDigits(label string) bool {
+	for _, character := range label {
+		if character < '0' || character > '9' {
+			return false
+		}
+	}
+	return label != ""
 }
 
 func validLabel(label string) bool {
@@ -101,18 +111,53 @@ func (p *policy) validateURL(destination *url.URL) error {
 	if destination.Scheme != schemeHTTPS && destination.Scheme != schemeHTTP {
 		return errors.ErrLLMProviderRejected.WithMessage("outbound scheme is not permitted")
 	}
-	port := destination.Port()
-	if port == "" {
-		port = portHTTPS
-		if destination.Scheme == schemeHTTP {
-			port = portHTTP
-		}
-	}
+	port := effectivePort(destination)
 	if !validPort(port) {
 		return errors.ErrLLMProviderRejected.WithMessage("outbound port is invalid")
 	}
 	if destination.Scheme == schemeHTTP && !p.privateDestinations[net.JoinHostPort(strings.ToLower(destination.Hostname()), port)] {
 		return errors.ErrLLMProviderRejected.WithMessage("outbound HTTP destination is not allowlisted")
+	}
+	return nil
+}
+
+func effectivePort(destination *url.URL) string {
+	if port := destination.Port(); port != "" {
+		return port
+	}
+	if destination.Scheme == schemeHTTP {
+		return portHTTP
+	}
+	return portHTTPS
+}
+
+// ValidateStaticURL checks a URL as written (an App manifest's baseUrl) without any DNS call: DNS is only
+// meaningful at call time, where the guarded dialer pins the address (R13).
+func ValidateStaticURL(raw string, privateAllowlist []string) error {
+	p, err := newPolicy(privateAllowlist)
+	if err != nil {
+		return err
+	}
+	destination, err := url.Parse(raw)
+	if err != nil {
+		return errors.ErrValidationFailed.WithMessage("URL is not parseable")
+	}
+	// url.Parse drops an empty fragment ("…/api#"), but a caller that appends a route would then make the route
+	// the fragment and every request would reach the base path.
+	if strings.Contains(raw, "#") {
+		return errors.ErrValidationFailed.WithMessage("URL must not carry a fragment")
+	}
+	if destination.RawQuery != "" || destination.ForceQuery {
+		return errors.ErrValidationFailed.WithMessage("URL must not carry a query")
+	}
+	if err := p.validateURL(destination); err != nil {
+		return errors.ErrValidationFailed.WithCause(err)
+	}
+	if address, err := netip.ParseAddr(destination.Hostname()); err == nil {
+		allowed := p.privateDestinations[net.JoinHostPort(strings.ToLower(destination.Hostname()), effectivePort(destination))]
+		if !p.permitsAddress(address, allowed) {
+			return errors.ErrValidationFailed.WithMessage("URL address is not permitted")
+		}
 	}
 	return nil
 }

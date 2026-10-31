@@ -12,6 +12,7 @@ Creates the provider HTTP client with destination validation and DNS pinning. LL
 `Instrument` clones requests, removes every case spelling of supplied `X-Request-Id` headers, and adds a validated context ID only when propagation is enabled for the `ragx` target. HTTP 4xx/5xx responses and transport failures are recorded as errors.
 - `IsRagxTraceID(id)` is the one check for the OpenTelemetry 32-hex trace id read from the `X-Ragx-Trace-Id` response header; `calllog` and `ragx` log it only when it passes.
 - `IsSupportedScheme` shares the named HTTP/HTTPS scheme policy with LLM provider service validation.
+- `ValidateStaticURL(raw, privateAllowlist)` checks a URL as written (an App manifest's `service.baseUrl`) with no DNS call and returns `VALIDATION_FAILED`: HTTPS (or an allowlisted `host:port`), no userinfo, query or fragment, no IP literal the policy refuses, no hostname whose last label is all digits. DNS is checked only at call time, where the dialer pins the address.
 - `ValidatePrivateAllowlist` validates exact `hostname:port` configuration without reading environment variables.
 
 ## Dependencies
@@ -29,7 +30,7 @@ go test ./internal/platform/outbound ./internal/platform/config -count=1
 
 ## Conventions
 
-Public destinations require HTTPS. Requests with credentials, fragments or unsupported schemes are rejected before transport. Every DNS answer must be permitted before any dial; connections use checked IP literals while HTTP keeps the hostname for TLS verification. Reserved and special-use ranges, IPv4-mapped IPv6, unspecified addresses and multicast are rejected. Exact private allowlist entries permit HTTP plus private/loopback addresses; link-local metadata addresses remain blocked.
+Public destinations require HTTPS. Requests with credentials, fragments or unsupported schemes are rejected before transport. Every DNS answer must be permitted before any dial; connections use checked IP literals while HTTP keeps the hostname for TLS verification. Hostnames whose last label is all digits (`2130706433`, `0177.0.0.1`) are rejected at validation and at dial time: some resolvers read them as IPv4. Real IP literals are unaffected. Reserved and special-use ranges, IPv4-mapped IPv6, unspecified addresses and multicast are rejected. Exact private allowlist entries permit HTTP plus private/loopback addresses; link-local metadata addresses remain blocked.
 
 Redirects are rejected and ambient HTTP proxies are disabled. No package state is mutable globally. Dial/DNS/TLS/body errors discard raw causes; operational policy errors use nonretryable `LLM_PROVIDER_REJECTED` and network failures use retryable catalog errors. This layer does not log: LLM provider service logs once, with the request id.
 

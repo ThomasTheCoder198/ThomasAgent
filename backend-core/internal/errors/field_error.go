@@ -35,3 +35,12 @@ func FieldConflict(field string) *AppError {
 		detailsKeyFields: []map[string]string{{fieldKeyName: field, fieldKeyCode: FieldCodeTaken}},
 	}))
 }
+
+// FieldErrors reports several fields at once, in the same details shape as FieldError. Each pair is {field, code}.
+func FieldErrors(fields ...[2]string) *AppError {
+	list := make([]map[string]string, 0, len(fields))
+	for _, f := range fields {
+		list = append(list, map[string]string{fieldKeyName: f[0], fieldKeyCode: f[1]})
+	}
+	return New(CodeValidationFailed, WithDetails(map[string]any{detailsKeyFields: list}))
+}

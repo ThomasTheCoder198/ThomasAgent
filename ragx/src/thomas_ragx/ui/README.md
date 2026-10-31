@@ -46,3 +46,5 @@ Then rebuild with `task up:ragx` and check `/ui` in a browser at 390 px and 1280
 - 403 `AUTH_CSRF_INVALID` → stale page after a new login → reload.
 - Unstyled page → static files missing from the wheel → check the image contains `thomas_ragx/ui/static`.
 - Saving the Embedding role fails with the provider-rejected message → the one-text probe call failed (no key, wrong key, model unavailable); fix the provider on the Providers page and save again.
+
+The role list is derived from registry Role: embedding, vision, chat.fast and rerank. The removed decision role is rejected as VALIDATION_FAILED by POST /ui/roles (the existing error redirect identifies field role); decision remains a selectable model capability.

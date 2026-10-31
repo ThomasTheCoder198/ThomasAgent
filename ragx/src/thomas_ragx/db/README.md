@@ -46,3 +46,5 @@ Migration 0006 (`ingest_attempts`) adds `kb_files.ingest_attempt_id`, the fencin
 Migration 0007 adds `orgs.settings_version bigint NOT NULL DEFAULT 0` with a nonnegative check. Existing orgs get version 0 so the next core PUT at version 1 refreshes their settings; new provision requests carry their positive version. Its down migration removes the check and column.
 
 Migration 0008 adds `knowledge_bases.describe_images boolean NOT NULL DEFAULT false`; existing and provisioned KBs stay off. Down drops only that column. `tests/integration/test_ingest_figures.py` checks up/down/up on a disposable Postgres container, never shared dev volumes.
+
+Migration 0009 (drop_decision_role) deletes the unused decision assignment from model_roles. Rerank assignments and decision-capable models are unchanged. Down intentionally restores no deleted data; up/down/up is verified on disposable Postgres.

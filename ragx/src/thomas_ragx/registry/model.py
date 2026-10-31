@@ -36,7 +36,6 @@ class Role(StrEnum):
     VISION = "vision"
     CHAT_FAST = "chat.fast"
     RERANK = "rerank"
-    DECISION = "decision"
 
 
 class ModelSource(StrEnum):
@@ -50,7 +49,6 @@ ROLE_CAPABILITIES: Final[Mapping[Role, frozenset[Capability]]] = {
     Role.VISION: frozenset({Capability.VISION}),
     Role.CHAT_FAST: frozenset({Capability.CHAT}),
     Role.RERANK: frozenset({Capability.RERANK, Capability.DECISION}),
-    Role.DECISION: frozenset({Capability.DECISION}),
 }
 
 

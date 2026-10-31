@@ -90,7 +90,6 @@
   "roles.role_vision": "Vision",
   "roles.role_chat_fast": "Chat nhanh",
   "roles.role_rerank": "Rerank",
-  "roles.role_decision": "Decision",
   "capability.chat": "chat",
   "capability.tools": "tool",
   "capability.vision": "vision",

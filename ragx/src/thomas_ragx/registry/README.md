@@ -1,4 +1,4 @@
-﻿# Model registry
+# Model registry
 
 ## Purpose
 Ragx owns its model registry: providers with API keys sealed under `RAG_VAULT_MASTER_KEY`, models with capabilities, and one model per role. Core's registry is separate; ragx never asks core for a model.
@@ -21,7 +21,7 @@ uv run pytest -q tests/unit/test_vault.py tests/unit/test_listing.py tests/unit/
 ```
 
 ## Conventions
-Keys are write-only. `Provider` exposes only `has_api_key`; `ProviderAccess` holds a `SecretStr` for one call. LiteLLM is imported lazily after `apply_litellm_policy`, using its bundled model map without downloading one. The typesafe kind arrives with the decision role in M6.
+Keys are write-only. `Provider` exposes only `has_api_key`; `ProviderAccess` holds a `SecretStr` for one call. LiteLLM is imported lazily after `apply_litellm_policy`, using its bundled model map without downloading one. Decision-capable models can serve the rerank role without a separate decision role.
 
 Listing routes (`LISTING_ROUTES` is data; the lister behind each method returns `ListedModel` rows):
 
@@ -56,3 +56,5 @@ Embedding size is measured, not typed. The embedder passes no `dimensions`, so t
 
 ## Model handles
 `LLMProviderService.model_handle(model_id)` resolves the KB-selected model and decrypts provider access for one call. Missing IDs raise `LLM_MODEL_NOT_FOUND`. `role_handle(role)` resolves the current role or raises `LLM_ROLE_NOT_ASSIGNED`. `ModelHandle.litellm_model` uses the shared provider-name mapping. Handles contain `SecretStr` credentials and must never be logged.
+
+Assignable roles are embedding, vision, chat.fast and rerank. decision is only a capability: a decision-capable model remains eligible for the rerank role. Unknown/removed roles are rejected by the admin form enum parser.

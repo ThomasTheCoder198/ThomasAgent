@@ -38,3 +38,5 @@ Config alias coverage tests the installed pydantic-settings resolution directly;
 - Bootstrap connection failure: start MinIO and Qdrant.
 
 Segmenter tests verify Vietnamese compounds and factory selection. Sparse encoder tests block network access and verify matching query/passage tokens. Readiness tests include Qdrant failure.
+
+test_registry_roles_cleanup.py rejects the removed decision role and verifies decision-capable models remain eligible for rerank.

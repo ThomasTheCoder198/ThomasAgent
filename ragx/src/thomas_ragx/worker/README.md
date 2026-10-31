@@ -71,3 +71,8 @@ Purge now holds the same KB row lock as ingestion publication until point/object
 with bounded provider kind and success/error outcome labels. Pass the configured exported recorder
 explicitly to `LiteLLMReranker(..., metrics=metrics)` when assembling API tool services;
 request IDs remain log context and never metric labels.
+
+The worker injects the dense-text PDF router into `ParseService` only when
+`RAG_PDF_LOCAL_FIRST_ENABLED` is true (default false). Its character coverage and table
+thresholds come from typed `pdf_local_*` config; see `parsing/README.md` for routing
+and rescue rules. Existing ingest step duration and file outcome metrics cover both routes.

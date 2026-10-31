@@ -116,6 +116,10 @@ class Config(BaseSettings):
     node_summary_max_nodes: int = Field(gt=0)
     node_summary_input_chars: int = Field(gt=0)
     node_summary_max_tokens: int = Field(gt=0)
+    pdf_local_first_enabled: bool
+    pdf_local_min_chars_per_page: int = Field(gt=0)
+    pdf_local_min_text_page_ratio: float = Field(ge=0, le=1)
+    pdf_local_tables_to_datalab: bool
     embedding_batch_size: int = Field(gt=0)
     chunk_target_words: int = Field(gt=0)
     chunk_max_words: int = Field(gt=0)

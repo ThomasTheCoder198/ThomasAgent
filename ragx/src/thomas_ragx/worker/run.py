@@ -3,6 +3,7 @@ import contextlib
 import os
 import socket
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 
 import structlog
@@ -13,6 +14,7 @@ from thomas_ragx.ingest.indexing import create_indexing
 from thomas_ragx.ingest.job import FIELD_FILE_ID, FIELD_KB_ID
 from thomas_ragx.ingest.pipeline import IngestPipeline
 from thomas_ragx.parsing.datalab import create_converter
+from thomas_ragx.parsing.pdf_router import route_pdf
 from thomas_ragx.parsing.registry import local_registry
 from thomas_ragx.parsing.service import ParseService
 from thomas_ragx.platform.config import Config
@@ -90,6 +92,16 @@ async def _run_worker(
         local_first_extensions=config.local_first_extensions,
         min_quality=config.datalab_min_quality,
         tracer=tracer,
+        pdf_route=(
+            partial(
+                route_pdf,
+                min_chars_per_page=config.pdf_local_min_chars_per_page,
+                min_text_page_ratio=config.pdf_local_min_text_page_ratio,
+                tables_to_datalab=config.pdf_local_tables_to_datalab,
+            )
+            if config.pdf_local_first_enabled
+            else None
+        ),
     )
     registry = create_registry_service(config, resources.pool)
     indexing = create_indexing(config, resources, registry, metrics)

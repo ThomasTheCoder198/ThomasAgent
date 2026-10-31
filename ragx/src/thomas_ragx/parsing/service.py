@@ -1,7 +1,7 @@
 import asyncio
 import dataclasses
 import time
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 from typing import Final, Protocol
 
@@ -13,6 +13,7 @@ from thomas_ragx.parsing.datalab_blocks import to_parsed_document
 from thomas_ragx.parsing.locators import DATALAB_EXTENSIONS
 from thomas_ragx.parsing.model import ParsedDocument, ParseProvider
 from thomas_ragx.parsing.page_sizes import read_page_sizes
+from thomas_ragx.parsing.pdf_router import PdfRoute
 from thomas_ragx.parsing.registry import ParserRegistry
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
@@ -21,6 +22,8 @@ from thomas_ragx.platform.tracing import ATTR_SPAN_KIND, SPAN_KIND_CHAIN
 
 SPAN_DATALAB: Final = "rag.parse.datalab"
 SPAN_LOCAL: Final = "rag.parse.local"
+PDF_EXTENSION: Final = ".pdf"
+ATTR_ROUTE: Final = "parse.route"
 ATTR_PROVIDER: Final = "parse.provider"
 ATTR_MODE: Final = "parse.mode"
 ATTR_PAGES: Final = "parse.page_count"
@@ -85,6 +88,7 @@ class ParseService:
         min_quality: float,
         local_first_extensions: Collection[str],
         tracer: Tracer,
+        pdf_route: Callable[[Path], PdfRoute] | None = None,
     ) -> None:
         self._registry = registry
         self._converter = converter
@@ -93,6 +97,7 @@ class ParseService:
         self._min_quality = min_quality
         self._local_first = frozenset(extension.lower() for extension in local_first_extensions)
         self._tracer = tracer
+        self._pdf_route = pdf_route
 
     async def parse(
         self,
@@ -106,12 +111,20 @@ class ParseService:
         extension = extension.lower()
         attributes = dict(span_attributes or {})
         converter = self._converter if external_parsing else None
-        if extension in self._local_first:
+        started = time.perf_counter()
+        routed_local = False
+        if extension == PDF_EXTENSION and self._pdf_route is not None:
+            route = await asyncio.to_thread(self._pdf_route, path)
+            attributes[ATTR_ROUTE] = route.value
+            routed_local = route is PdfRoute.LOCAL
+        if routed_local or extension in self._local_first:
             parsed = await self._local_first_parse(path, extension, converter, attributes)
         else:
             parsed = await self._choose(path, extension, converter, attributes)
         if not parsed.blocks:
             raise AppError(ErrorCode.INGEST_NO_TEXT)
+        if routed_local:
+            log.info("pdf routed local", page_count=parsed.page_count, duration_ms=elapsed_ms(started))
         return parsed
 
     async def _choose(

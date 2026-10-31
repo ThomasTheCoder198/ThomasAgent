@@ -77,3 +77,17 @@ Datalab heading levels are layout-guessed (the `<hN>` tag is kept as is): in the
 - A formula cell in an `.xlsx` is empty → the file has no cached result (never calculated by Excel); openpyxl `data_only` reads none.
 
 The local PDF parser opens the verified bytes as a MuPDF stream so corrupt input cannot retain a Windows filename handle and mask the parse error during ingest cleanup. This requires at most one upload-sized byte buffer.
+
+## Optional dense-PDF routing (M6 measure 5)
+`pdf_router.page_stats` inspects the PDF text layer and detected tables; `decide` selects
+`PdfRoute.LOCAL` only when at least `RAG_PDF_LOCAL_MIN_TEXT_PAGE_RATIO` (default 0.9)
+of pages contain at least `RAG_PDF_LOCAL_MIN_CHARS_PER_PAGE` (500) characters and no
+page contains a table when `RAG_PDF_LOCAL_TABLES_TO_DATALAB=true` (default).
+Empty, encrypted, corrupt, thin-OCR or table-bearing PDFs keep the Datalab route.
+The worker injects this callable only with `RAG_PDF_LOCAL_FIRST_ENABLED=true`
+(default false); configuration changes require a worker restart.
+A locally routed PDF uses the existing local-first rescue policy and is never degraded.
+The org external-parsing setting still prevents every Datalab call, including rescue.
+Inspection runs in a thread. Parse spans carry `parse.route`, and successful local routing
+logs `pdf routed local` with `page_count` and `duration_ms` in the worker's request context.
+Run `uv run pytest -q tests/unit/parsing/test_pdf_router.py tests/unit/parsing/test_parse_service_pdf_route.py`.

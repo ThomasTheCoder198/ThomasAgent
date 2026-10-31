@@ -181,7 +181,12 @@ describe("validateUsd", () => {
   });
 });
 
-const details = { spentUsd: 5.0123, limitUsd: 5, resetsAt: "2026-10-25T00:00:00Z" };
+const details = {
+  spentUsd: 5.0123,
+  limitUsd: 5,
+  resetsAt: "2026-10-25T00:00:00Z",
+  scope: "platform" as const,
+};
 
 describe("BudgetNotice", () => {
   it("shows spent, limit and reset time in English", () => {

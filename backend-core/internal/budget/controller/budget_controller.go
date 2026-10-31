@@ -69,6 +69,54 @@ func (c *BudgetController) HandleRaiseToday(ctx *gin.Context) {
 	httpx.Respond(ctx, http.StatusOK, dto.NewStatusResponse(status), err)
 }
 
+// The org routes (M6 6.2-5) sit behind RequireOrg, which puts the org on ctx: the service reads the tenant from there,
+// so no handler passes an org id on from the URL or the body.
+
+func (c *BudgetController) HandleGetOrgBudget(ctx *gin.Context) {
+	status, err := c.budgetService.OrgStatus(ctx.Request.Context())
+	httpx.Respond(ctx, http.StatusOK, dto.NewOrgStatusResponse(status), err)
+}
+
+func (c *BudgetController) HandleUpdateOrgLimits(ctx *gin.Context) {
+	actor, err := sessionUser(ctx)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	var request dto.OrgLimitsRequest
+	if err := httpx.DecodeJSON(ctx.Writer, ctx.Request, &request, c.maxBodyBytes); err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	limits, err := request.ToOrgLimits()
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	status, err := c.budgetService.UpdateOrgLimits(ctx.Request.Context(), actor, limits)
+	httpx.Respond(ctx, http.StatusOK, dto.NewOrgStatusResponse(status), err)
+}
+
+func (c *BudgetController) HandleRaiseOrgToday(ctx *gin.Context) {
+	actor, err := sessionUser(ctx)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	var request dto.RaiseRequest
+	if err := httpx.DecodeJSON(ctx.Writer, ctx.Request, &request, c.maxBodyBytes); err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	dailyUSD, err := request.ToDailyUSD()
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	status, err := c.budgetService.RaiseOrgToday(ctx.Request.Context(), actor, dailyUSD)
+	httpx.Respond(ctx, http.StatusOK, dto.NewOrgStatusResponse(status), err)
+}
+
 // sessionUser is the id RequireSession authenticated; a request that reaches a budget write without one is a wiring bug.
 func sessionUser(ctx *gin.Context) (uuid.UUID, error) {
 	user, ok := authmiddleware.UserFromContext(ctx.Request.Context())

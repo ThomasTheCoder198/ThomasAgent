@@ -13,3 +13,23 @@ export function saveBarState(roles: Roles, caps: Caps) {
     saving: roles.saving || caps.saving,
   };
 }
+
+/** A cap draft the page owns: the platform's Budget guard caps or the org tab's own caps (M6 6.2-5). */
+type CapsDraft = Caps & { save: () => Promise<void>; discard: () => void };
+
+/**
+ * The page's cap drafts seen as one for the Save bar and the "leave this tab?" prompt: dirty or saving when any is,
+ * valid when every edited one is. Save writes only the edited drafts; discard resets all of them.
+ */
+export function combineCaps(drafts: CapsDraft[]): CapsDraft {
+  const edited = drafts.filter((draft) => draft.dirty);
+  return {
+    dirty: edited.length > 0,
+    valid: edited.every((draft) => draft.valid),
+    saving: drafts.some((draft) => draft.saving),
+    save: async () => {
+      await Promise.all(edited.map((draft) => draft.save()));
+    },
+    discard: () => drafts.forEach((draft) => draft.discard()),
+  };
+}

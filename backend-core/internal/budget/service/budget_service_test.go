@@ -43,6 +43,13 @@ type fakeRepo struct {
 	writeDBs    []postgres.DBTX
 	upsertedFor []string
 	operations  []string
+
+	// Org rows live apart from the platform fields above: the platform tests assert every platform read and write used
+	// tenant.PlatformID, and org reads are a different method with a different tenant.
+	orgLimits    map[string]model.OrgLimits
+	orgOverrides map[string]float64
+	orgReads     []string
+	orgWrites    []string
 }
 
 func (f *fakeRepo) LockMutations(_ context.Context, db postgres.DBTX, tenantID string) error {
@@ -65,7 +72,30 @@ func (f *fakeRepo) UpsertLimits(_ context.Context, db postgres.DBTX, tenantID st
 	return nil
 }
 
+func (f *fakeRepo) GetOrgLimits(_ context.Context, _ postgres.DBTX, tenantID string) (model.OrgLimits, bool, error) {
+	f.orgReads = append(f.orgReads, tenantID)
+	limits, ok := f.orgLimits[tenantID]
+	return limits, ok, nil
+}
+
+func (f *fakeRepo) UpsertOrgLimits(_ context.Context, db postgres.DBTX, tenantID string, in model.OrgLimits, _ uuid.UUID) error {
+	f.orgWrites = append(f.orgWrites, tenantID)
+	f.writeDBs = append(f.writeDBs, db)
+	if f.orgLimits == nil {
+		f.orgLimits = map[string]model.OrgLimits{}
+	}
+	f.orgLimits[tenantID] = in
+	return nil
+}
+
 func (f *fakeRepo) GetOverride(_ context.Context, _ postgres.DBTX, tenantID string, day time.Time) (*float64, error) {
+	if tenantID != tenant.PlatformID {
+		f.orgReads = append(f.orgReads, tenantID)
+		if value, ok := f.orgOverrides[tenantID+"|"+day.UTC().Format(time.DateOnly)]; ok {
+			return &value, nil
+		}
+		return nil, nil
+	}
 	f.tenants = append(f.tenants, tenantID)
 	f.operations = append(f.operations, "override")
 	if value, ok := f.overrides[day.UTC().Format(time.DateOnly)]; ok {
@@ -75,6 +105,15 @@ func (f *fakeRepo) GetOverride(_ context.Context, _ postgres.DBTX, tenantID stri
 }
 
 func (f *fakeRepo) UpsertOverride(_ context.Context, db postgres.DBTX, tenantID string, day time.Time, dailyUSD float64, _ uuid.UUID) error {
+	if tenantID != tenant.PlatformID {
+		f.orgWrites = append(f.orgWrites, tenantID)
+		f.writeDBs = append(f.writeDBs, db)
+		if f.orgOverrides == nil {
+			f.orgOverrides = map[string]float64{}
+		}
+		f.orgOverrides[tenantID+"|"+day.UTC().Format(time.DateOnly)] = dailyUSD
+		return nil
+	}
 	f.tenants = append(f.tenants, tenantID)
 	f.writeDBs = append(f.writeDBs, db)
 	key := day.UTC().Format(time.DateOnly)
@@ -87,11 +126,24 @@ type fakeSpend struct {
 	cost     float64
 	unpriced int64
 	from, to time.Time
+	// byTenant is each tenant's own spend: SumCostForTenant reads one entry, SumCostAcrossTenants adds them all to cost.
+	byTenant   map[string]float64
+	tenantSums []string
 }
 
 func (f *fakeSpend) SumCostAcrossTenants(_ context.Context, _ postgres.DBTX, from, to time.Time) (float64, int64, error) {
 	f.from, f.to = from, to
-	return f.cost, f.unpriced, nil
+	total := f.cost
+	for _, spent := range f.byTenant {
+		total += spent
+	}
+	return total, f.unpriced, nil
+}
+
+func (f *fakeSpend) SumCostForTenant(_ context.Context, _ postgres.DBTX, tenantID string, from, to time.Time) (float64, int64, error) {
+	f.tenantSums = append(f.tenantSums, tenantID)
+	f.from, f.to = from, to
+	return f.byTenant[tenantID], 0, nil
 }
 
 // fakeDB opens fakeTx values; the embedded interface stays nil because the fake repo and spend reader ignore it.
@@ -136,12 +188,13 @@ type fixture struct {
 	spend *fakeSpend
 	db    *fakeDB
 	clock time.Time
+	cfg   config.BudgetConfig
 }
 
 func newFixture(now string) *fixture {
 	f := &fixture{repo: &fakeRepo{overrides: map[string]float64{}}, spend: &fakeSpend{}, db: &fakeDB{}, clock: at(now)}
-	cfg := config.BudgetConfig{DailyUSD: testDailySeed, RunUSD: testRunSeed, MaxUSD: testMaxUSD}
-	f.svc = NewBudgetService(f.db, f.repo, f.spend, cfg, func() time.Time { return f.clock })
+	f.cfg = config.BudgetConfig{DailyUSD: testDailySeed, RunUSD: testRunSeed, MaxUSD: testMaxUSD}
+	f.svc = NewBudgetService(f.db, f.repo, f.spend, f.cfg, func() time.Time { return f.clock })
 	return f
 }
 

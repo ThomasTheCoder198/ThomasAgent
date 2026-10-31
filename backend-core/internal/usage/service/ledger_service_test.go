@@ -29,6 +29,10 @@ func (f *fakeUsageRepo) InsertEntry(_ context.Context, _ postgres.DBTX, e model.
 	return f.insertedOK, f.insertErr
 }
 
+func (*fakeUsageRepo) SumCostForTenant(context.Context, postgres.DBTX, string, time.Time, time.Time) (float64, int64, error) {
+	return 0, 0, nil
+}
+
 func (*fakeUsageRepo) SumCostAcrossTenants(context.Context, postgres.DBTX, time.Time, time.Time) (float64, int64, error) {
 	return 0, 0, nil
 }

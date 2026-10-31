@@ -41,7 +41,8 @@ The integration tests start Postgres with testcontainers; on the Windows host se
   `ResolvedModel.ProviderTenantID`. `LedgerCall.Outcome` is ignored: the outcome is `error` when `ErrorCode` is set,
   else `success`.
 - **Tenancy (R1).** `Entry.TenantID` is the tenant in ctx (the org that ran the call). The budget is platform-wide, so
-  the daily sum goes through `SumCostAcrossTenants`, which only `BudgetService` may call. `SummaryAcrossTenants` is only
+  the daily sum goes through `SumCostAcrossTenants`, which only `BudgetService` may call, and an org's own daily sum through
+  `SumCostForTenant` (`WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3`; NULL-cost rows counted as unpriced), also only for `BudgetService`, with the tenant taken from ctx. `SummaryAcrossTenants` is only
   called by `UsageService`; every other read filters by `tenant.ID(ctx)`.
 - **Usage API.** `CORE_USAGE_DEFAULT_RANGE_DAYS` selects the default (30 days); `CORE_USAGE_MAX_RANGE_DAYS` caps explicit
   ranges (92 days). Omit both `from` and `to` for the default; supplying only one is `VALIDATION_FAILED`. Explicit bounds

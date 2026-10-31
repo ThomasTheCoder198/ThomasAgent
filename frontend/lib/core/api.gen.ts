@@ -452,6 +452,56 @@ export interface paths {
         patch: operations["updateAgent"];
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The org's own caps, today's override and the org's spend (UTC day)
+         * @description A cap is null while the org has none; then only the platform caps apply. spentTodayUsd is this org's ledgered spend only, never another org's.
+         */
+        get: operations["getOrgBudget"];
+        /**
+         * Save the org's daily and per-run caps (audited as budget.org_limits_updated)
+         * @description Both keys are required; null clears that cap, which means "no org cap" and never a zero budget. A number must be greater than 0 and at most CORE_BUDGET_MAX_USD, otherwise VALIDATION_FAILED names the field. The platform caps still apply on top of the org's.
+         */
+        put: operations["updateOrgBudgetLimits"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/budget/raise-today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Raise the org's daily cap for today (audited as budget.org_raised_today)
+         * @description Stores an override of the org's daily cap for the current UTC day. dailyUsd must be greater than the org cap now in force and at most CORE_BUDGET_MAX_USD, otherwise VALIDATION_FAILED on dailyUsd; an org with no daily cap has nothing to raise. The override ends at 00:00 UTC and never lifts the platform cap.
+         */
+        post: operations["raiseOrgBudgetToday"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/chat": {
         parameters: {
             query?: never;
@@ -1370,6 +1420,30 @@ export interface components {
              */
             resetsAt: string;
         };
+        OrgBudgetLimits: {
+            /** @description Cap on this org's LLM spend per UTC day, in USD; null clears it. */
+            dailyUsd: number | null;
+            /** @description Cap on the spend of one of this org's runs, in USD; null clears it. */
+            runUsd: number | null;
+        };
+        OrgBudgetStatus: {
+            /** @description The org's daily cap, null when it has none. */
+            dailyUsd: number | null;
+            /** @description The org's per-run cap, null when it has none. */
+            runUsd: number | null;
+            /** @description Cap raised for today (UTC), null when none. */
+            todayOverrideUsd: number | null;
+            /** @description The org cap new runs are checked against; null when the org has no daily cap. */
+            effectiveDailyUsd: number | null;
+            /** @description This org's ledgered spend since 00:00 UTC; unpriced calls count as 0. */
+            spentTodayUsd: number;
+            unpricedCallsToday: number;
+            /**
+             * Format: date-time
+             * @description Next 00:00 UTC.
+             */
+            resetsAt: string;
+        };
         RoleAssignment: {
             role?: components["schemas"]["Role"];
             /** Format: uuid */
@@ -1516,6 +1590,17 @@ export interface components {
             content: {
                 "application/json": components["schemas"]["SuccessResponse"] & {
                     data?: components["schemas"]["BudgetStatus"];
+                };
+            };
+        };
+        /** @description The org's budget status. */
+        OrgBudgetStatus: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessResponse"] & {
+                    data?: components["schemas"]["OrgBudgetStatus"];
                 };
             };
         };
@@ -2535,6 +2620,85 @@ export interface operations {
             503: components["responses"]["Error"];
         };
     };
+    getOrgBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["OrgBudgetStatus"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    updateOrgBudgetLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "dailyUsd": 2,
+                 *       "runUsd": null
+                 *     }
+                 */
+                "application/json": components["schemas"]["OrgBudgetLimits"];
+            };
+        };
+        responses: {
+            200: components["responses"]["OrgBudgetStatus"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    raiseOrgBudgetToday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "dailyUsd": 4
+                 *     }
+                 */
+                "application/json": components["schemas"]["BudgetRaise"];
+            };
+        };
+        responses: {
+            200: components["responses"]["OrgBudgetStatus"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
     chat: {
         parameters: {
             query?: never;
@@ -2580,6 +2744,15 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
+            /** @description BUDGET_DAILY_EXCEEDED. error.details carries spentUsd, limitUsd, resetsAt and scope: "platform" when the platform's daily cap was reached, "org" when this org's own daily cap was (spentUsd is then the org's spend). */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];

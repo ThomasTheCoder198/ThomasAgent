@@ -127,6 +127,9 @@ CORE_PHOENIX_URL: ""
 CORE_BUDGET_DAILY_USD: "5"
 CORE_BUDGET_RUN_USD: "0.5"
 CORE_BUDGET_MAX_USD: "1000"
+# Per-org seeds (M6 6.2-5): an org that has not saved limits gets these; 0 = no org cap, only the platform caps apply.
+CORE_BUDGET_ORG_DAILY_USD: "0"
+CORE_BUDGET_ORG_RUN_USD: "0"
 # core eval (M6 plan 6.1-5). The judge model id stays empty here: the coordinator sets it in .env, and only the
 # `core eval` subcommands require it. CORE_EVAL_EMAIL and CORE_EVAL_PASSWORD (the eval user's login) belong in .env too.
 CORE_EVAL_JUDGE_MODEL_ID: ""

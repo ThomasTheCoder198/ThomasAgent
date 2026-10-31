@@ -24,6 +24,8 @@ export type CitationRegenerated = Schemas["CitationRegenerated"];
 export type BudgetStatus = Schemas["BudgetStatus"];
 export type BudgetLimits = Schemas["BudgetLimits"];
 export type BudgetRaise = Schemas["BudgetRaise"];
+export type OrgBudgetStatus = Schemas["OrgBudgetStatus"];
+export type OrgBudgetLimits = Schemas["OrgBudgetLimits"];
 export type UsageSummary = Schemas["UsageSummary"];
 
 export type RunInspection = Schemas["RunInspection"];

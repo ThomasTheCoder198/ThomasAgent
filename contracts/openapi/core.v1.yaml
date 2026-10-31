@@ -661,6 +661,68 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/budget:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    get:
+      tags: [Budget]
+      operationId: getOrgBudget
+      summary: The org's own caps, today's override and the org's spend (UTC day)
+      description: >-
+        A cap is null while the org has none; then only the platform caps apply. spentTodayUsd is this org's ledgered
+        spend only, never another org's.
+      responses:
+        "200": { $ref: "#/components/responses/OrgBudgetStatus" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Budget]
+      operationId: updateOrgBudgetLimits
+      summary: Save the org's daily and per-run caps (audited as budget.org_limits_updated)
+      description: >-
+        Both keys are required; null clears that cap, which means "no org cap" and never a zero budget. A number must be
+        greater than 0 and at most CORE_BUDGET_MAX_USD, otherwise VALIDATION_FAILED names the field. The platform caps
+        still apply on top of the org's.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrgBudgetLimits" }
+            example: { dailyUsd: 2, runUsd: null }
+      responses:
+        "200": { $ref: "#/components/responses/OrgBudgetStatus" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+  /api/v1/orgs/{orgId}/budget/raise-today:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    post:
+      tags: [Budget]
+      operationId: raiseOrgBudgetToday
+      summary: Raise the org's daily cap for today (audited as budget.org_raised_today)
+      description: >-
+        Stores an override of the org's daily cap for the current UTC day. dailyUsd must be greater than the org cap now
+        in force and at most CORE_BUDGET_MAX_USD, otherwise VALIDATION_FAILED on dailyUsd; an org with no daily cap has
+        nothing to raise. The override ends at 00:00 UTC and never lifts the platform cap.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BudgetRaise" }
+            example: { dailyUsd: 4 }
+      responses:
+        "200": { $ref: "#/components/responses/OrgBudgetStatus" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
   /api/v1/orgs/{orgId}/chat:
     parameters:
       - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
@@ -694,6 +756,13 @@ paths:
           content:
             text/event-stream:
               schema: { type: string }
+        "402":
+          description: >-
+            BUDGET_DAILY_EXCEEDED. error.details carries spentUsd, limitUsd, resetsAt and scope: "platform" when the
+            platform's daily cap was reached, "org" when this org's own daily cap was (spentUsd is then the org's spend).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1240,6 +1309,14 @@ components:
             allOf:
               - { $ref: "#/components/schemas/SuccessResponse" }
               - { type: object, properties: { data: { $ref: "#/components/schemas/BudgetStatus" } } }
+    OrgBudgetStatus:
+      description: The org's budget status.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/SuccessResponse" }
+              - { type: object, properties: { data: { $ref: "#/components/schemas/OrgBudgetStatus" } } }
     RoleAssignment:
       description: Role assignment.
       content:
@@ -1965,6 +2042,25 @@ components:
         todayOverrideUsd: { type: [number, "null"], description: "Cap raised for today (UTC), null when none." }
         effectiveDailyUsd: { type: number, description: The cap new runs are checked against. }
         spentTodayUsd: { type: number, description: "Ledgered spend across tenants since 00:00 UTC; unpriced calls count as 0." }
+        unpricedCallsToday: { type: integer, minimum: 0 }
+        resetsAt: { type: string, format: date-time, description: Next 00:00 UTC. }
+    OrgBudgetLimits:
+      type: object
+      additionalProperties: false
+      required: [dailyUsd, runUsd]
+      properties:
+        dailyUsd: { type: [number, "null"], exclusiveMinimum: 0, description: "Cap on this org's LLM spend per UTC day, in USD; null clears it." }
+        runUsd: { type: [number, "null"], exclusiveMinimum: 0, description: "Cap on the spend of one of this org's runs, in USD; null clears it." }
+    OrgBudgetStatus:
+      type: object
+      additionalProperties: false
+      required: [dailyUsd, runUsd, todayOverrideUsd, effectiveDailyUsd, spentTodayUsd, unpricedCallsToday, resetsAt]
+      properties:
+        dailyUsd: { type: [number, "null"], description: "The org's daily cap, null when it has none." }
+        runUsd: { type: [number, "null"], description: "The org's per-run cap, null when it has none." }
+        todayOverrideUsd: { type: [number, "null"], description: "Cap raised for today (UTC), null when none." }
+        effectiveDailyUsd: { type: [number, "null"], description: "The org cap new runs are checked against; null when the org has no daily cap." }
+        spentTodayUsd: { type: number, description: "This org's ledgered spend since 00:00 UTC; unpriced calls count as 0." }
         unpricedCallsToday: { type: integer, minimum: 0 }
         resetsAt: { type: string, format: date-time, description: Next 00:00 UTC. }
     RoleAssignment:

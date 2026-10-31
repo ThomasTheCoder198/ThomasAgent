@@ -10,6 +10,13 @@ type Bounds = { min: number };
 /** Compared at the ledger's six decimals, so `5 + 0.01` and a typed `5.01` are the same amount. */
 const atScale = (usd: number) => Math.round(usd * SCALE);
 
+export type OptionalUsdResult = { ok: true; value: number | null } | { ok: false; problem: UsdProblem };
+
+/** An org cap may be left empty: empty means "no org cap" (sent as null), never a zero budget. */
+export function validateOptionalUsd(raw: string, bounds: Bounds): OptionalUsdResult {
+  return raw.trim() === "" ? { ok: true, value: null } : validateUsd(raw, bounds);
+}
+
 /** Frontend validation for a cap or a raise; core's `VALIDATION_FAILED` stays the authority. */
 export function validateUsd(raw: string, { min }: Bounds): UsdResult {
   const text = raw.trim().replace(",", ".");

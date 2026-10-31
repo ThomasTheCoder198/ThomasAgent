@@ -25,6 +25,7 @@ the old defaults without modifying row ownership.
 - `20261018000003_runs_lease.sql` adds `runs.lease_owner`, `lease_token`, `lease_until` (the chat run lease, amendment W5) and `request_id` (the X-Request-Id of the chat request, W9), plus the index `runs_conversation_started` for the latest-run lookup; Down drops them.
 - `20261019000001_runs_model_locale.sql` adds `runs.requested_model_id` (the composer's model for the run, B2-8; no foreign key, models are platform rows) and `runs.locale` (`vi`|`en`, B2-9), which the worker reads to pick the model and word status labels; Down drops them.
 - `20261021000001_llm_usage_budget.sql` creates the cost ledger `llm_usage` (unique `call_key`, NULL `cost_usd` = unknown), `budget_limits` and `budget_overrides` (UTC day) and adds `runs.cost_usd`; Down drops them.
+- `20261031000001_budget_limits_org_caps.sql` (M6 6.2-5) makes `budget_limits.daily_usd` and `run_usd` nullable (an org may cap only the day or only the run, or clear a cap; NULL = no cap) and adds `budget_limits_platform_caps_set`, which keeps the platform row (`tenant_id = 'default'`) complete. Down drops the constraint, deletes the rows that hold a NULL cap (org rows only) and restores NOT NULL; complete rows and the platform row survive. Verified up, down and up again on a throwaway container by `tests/integration/budget_org_test.go`.
 - `20261018000001_conversations_retention_index.sql` indexes `conversations.updated_at` for the cross-tenant inactivity purge; Down removes the index.
 
 ## Dependencies

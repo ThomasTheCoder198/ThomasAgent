@@ -138,6 +138,7 @@ function ChatBody({ session, evidence, lastView, scope, modelChoice }: BodyProps
         {session.budget && (
           <BudgetNotice
             details={session.budget.details}
+            orgId={session.budget.orgId}
             onRaised={session.budget.onRaised}
             returnFocusRef={fieldRef}
           />

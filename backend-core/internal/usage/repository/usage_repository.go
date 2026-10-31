@@ -26,6 +26,9 @@ type UsageRepo interface {
 	InsertEntry(ctx context.Context, db postgres.DBTX, e model.Entry) (inserted bool, err error)
 	// SumCostAcrossTenants sums cost_usd (NULL as 0) and counts NULL-cost rows in [from, to).
 	SumCostAcrossTenants(ctx context.Context, db postgres.DBTX, from, to time.Time) (costUSD float64, unpriced int64, err error)
+	// SumCostForTenant is SumCostAcrossTenants for one org: the org budget's spend. The tenant is an argument the
+	// budget service takes from ctx, never from a request field.
+	SumCostForTenant(ctx context.Context, db postgres.DBTX, tenantID string, from, to time.Time) (costUSD float64, unpriced int64, err error)
 	ListByRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID) ([]model.Entry, error)
 	SumByRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID) (costUSD float64, unpriced int64, err error)
 	SummaryAcrossTenants(ctx context.Context, db postgres.DBTX, from, to time.Time, orgID string) (model.Summary, error)
@@ -57,6 +60,17 @@ func (usageRepo) SumCostAcrossTenants(ctx context.Context, db postgres.DBTX, fro
 		FROM llm_usage WHERE created_at >= $1 AND created_at < $2`, from, to).Scan(&cost, &unpriced)
 	if err != nil {
 		return 0, 0, fmt.Errorf("sum llm usage across tenants: %w", err)
+	}
+	return cost, unpriced, nil
+}
+
+func (usageRepo) SumCostForTenant(ctx context.Context, db postgres.DBTX, tenantID string, from, to time.Time) (float64, int64, error) {
+	var cost float64
+	var unpriced int64
+	err := db.QueryRow(ctx, `SELECT COALESCE(sum(cost_usd), 0)::float8, count(*) FILTER (WHERE cost_usd IS NULL)
+		FROM llm_usage WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3`, tenantID, from, to).Scan(&cost, &unpriced)
+	if err != nil {
+		return 0, 0, fmt.Errorf("sum llm usage for tenant: %w", err)
 	}
 	return cost, unpriced, nil
 }

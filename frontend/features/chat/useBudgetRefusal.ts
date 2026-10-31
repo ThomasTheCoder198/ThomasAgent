@@ -58,6 +58,7 @@ export function useBudgetRefusal({ orgId, chatId, run, setMessages }: Options) {
       refusal && refused
         ? {
             details: refusal,
+            orgId,
             draft: { key: refused, text: sent.text },
             onRaised: () => run.setStreamError(undefined),
           }

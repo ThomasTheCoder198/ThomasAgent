@@ -2,7 +2,8 @@
 
 ## Purpose
 Domain types of the cost caps: `Limits` (daily and run cap) and `Status` (limits, today's override, effective cap, spend,
-unpriced calls, next reset). No behaviour beyond `USDScale`, the 6-decimal scale of the money columns.
+unpriced calls, next reset); `OrgLimits` / `OrgStatus` (6.2-5: optional caps, `nil` = no org cap) and the refusal scopes
+`ScopePlatform` / `ScopeOrg`. No behaviour beyond `USDScale`, the 6-decimal scale of the money columns.
 
 ## Entry points
 - `budget.go`

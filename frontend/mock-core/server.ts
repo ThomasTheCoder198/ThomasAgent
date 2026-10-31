@@ -3,7 +3,15 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
 import { createAgent, deleteAgent, getAgent, listAgents, patchAgent, resetAgents } from "./agents.ts";
 import { guard, login, logout, me } from "./auth.ts";
-import { getBudget, putBudget, raiseToday, resetBudget } from "./budget.ts";
+import {
+  getBudget,
+  getOrgBudget,
+  putBudget,
+  putOrgBudget,
+  raiseOrgToday,
+  raiseToday,
+  resetBudget,
+} from "./budget.ts";
 import { resetCatalog, roles } from "./catalog.ts";
 import { chat, resetRuns, steerMock, stopRun } from "./chat/handler.ts";
 import { mockConfig } from "./config.ts";
@@ -143,6 +151,22 @@ const routes: Route[] = [
     method: "POST",
     pattern: /^\/api\/v1\/orgs\/([^/]+)\/provision$/,
     handler: (req, res, [id]) => provisionOrg(req, res, decodeURIComponent(id ?? "")),
+  },
+  // The org's own budget caps (M6 6.2-5), behind RequireOrg in core.
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/budget$`),
+    handler: (q, r, [o]) => getOrgBudget(q, r, orgOf(o)),
+  },
+  {
+    method: "PUT",
+    pattern: new RegExp(`^${ORG}/budget$`),
+    handler: (q, r, [o]) => putOrgBudget(q, r, orgOf(o)),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^${ORG}/budget/raise-today$`),
+    handler: (q, r, [o]) => raiseOrgToday(q, r, orgOf(o)),
   },
   // Core's generic app proxy to ragx: every method, one pattern, dispatched like ragx would.
   ...PROXY_METHODS.map((method): Route => ({ method, pattern: RAGX_PROXY_PATTERN, handler: ragxProxy })),

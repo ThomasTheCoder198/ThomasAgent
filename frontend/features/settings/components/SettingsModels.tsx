@@ -7,21 +7,21 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { Tabs, TabsContent } from "@/components/ui/Tabs";
 import { SaveBar } from "@/features/agents/components/SaveBar";
-import { BudgetSection } from "@/features/budget/BudgetSection";
-import { useBudgetDraft, type BudgetDraft } from "@/features/budget/useBudgetDraft";
+import { useBudgetDraft } from "@/features/budget/useBudgetDraft";
+import { useOrgBudgetDraft } from "@/features/budget/useOrgBudgetDraft";
 import type { Model } from "@/features/registry/types";
 import { PageHeader } from "@/features/shell/PageHeader";
 import { loadedOr } from "@/lib/api/loaded";
 
-import { saveBarState } from "../save-bar";
+import { combineCaps, saveBarState } from "../save-bar";
 import { orgOverrideCount } from "../scope-roles";
-import { SETTINGS_ROLE_ROW_COUNT } from "../row-index";
 import type { SettingsData } from "../server";
 import { useSettingsPage, type SettingsTab } from "../useSettingsPage";
 import { CapabilityDialog } from "./CapabilityDialog";
 import { ProviderDialog } from "./ProviderDialog";
 import { ProvidersSection } from "./ProvidersSection";
 import { RoleList } from "./RoleList";
+import { ScopeBudget } from "./ScopeBudget";
 import { DiscardDialog, NoOrg } from "./ScopeParts";
 import { ScopeHints, ScopeTabs } from "./ScopeTabs";
 
@@ -39,8 +39,19 @@ const NO_ERRORS = {};
 
 type Page = ReturnType<typeof useSettingsPage>;
 
-/** The Budget guard caps have their own endpoint but share this page's one Save bar: it saves whichever changed. */
-const saveChanged = (page: Page, caps: BudgetDraft) =>
+/** The platform caps and the current org's caps: each its own draft, seen as one by the Save bar and the tab prompt. */
+function usePageCaps(
+  budget: SettingsData["budget"],
+  orgId: string | null,
+  orgBudget: SettingsData["orgBudget"],
+) {
+  const platformCaps = useBudgetDraft(loadedOr(budget, null));
+  const orgCaps = useOrgBudgetDraft(orgId, orgBudget && loadedOr(orgBudget, null));
+  return { platformCaps, orgCaps, caps: combineCaps([platformCaps, orgCaps]) };
+}
+
+/** The caps have their own endpoints but share this page's one Save bar: it saves whichever changed. */
+const saveChanged = (page: Page, caps: ReturnType<typeof combineCaps>) =>
   void Promise.all([page.draft.dirty ? page.save() : undefined, caps.dirty ? caps.save() : undefined]);
 
 /**
@@ -55,12 +66,15 @@ export function SettingsModels({
   platformRoles,
   orgRoles,
   budget,
+  orgBudget,
   jobsLink,
 }: Props) {
   const t = useTranslations("settings");
-  const caps = useBudgetDraft(loadedOr(budget, null));
-  // Unsaved caps count when leaving a tab, and discarding the page discards them too.
-  const page = useSettingsPage(org?.id ?? null, { platformRoles, orgRoles }, caps);
+  const orgId = org?.id ?? null;
+  const orgCapsStatus = orgBudget ?? null;
+  const { platformCaps, orgCaps, caps } = usePageCaps(budget, orgId, orgCapsStatus);
+  // Unsaved caps (platform or org) count when leaving a tab, and discarding the page discards them too.
+  const page = useSettingsPage(orgId, { platformRoles, orgRoles }, caps);
   const saveBar = saveBarState(
     { dirty: page.draft.dirty, editable: page.editable, saving: page.saving },
     caps,
@@ -108,9 +122,14 @@ export function SettingsModels({
           ) : (
             <NoOrg failed={orgsFailed} />
           )}
-          {page.tab === "platform" && (
-            <BudgetSection status={budget} draft={caps} index={SETTINGS_ROLE_ROW_COUNT} />
-          )}
+          <ScopeBudget
+            tab={page.tab}
+            org={org}
+            budget={budget}
+            caps={platformCaps}
+            orgBudget={orgCapsStatus}
+            orgCaps={orgCaps}
+          />
           {jobsLink}
         </TabsContent>
         <ProvidersSection providers={providers} models={models} />

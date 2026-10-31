@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { saveBarState } from "./save-bar";
+import { combineCaps, saveBarState } from "./save-bar";
 
 const roles = { dirty: false, editable: true, saving: false };
 const caps = { dirty: false, valid: true, saving: false };
@@ -27,6 +27,27 @@ describe("saveBarState", () => {
   it("saves edited caps even on the org tab without an org", () => {
     expect(saveBarState({ ...roles, editable: false }, { ...caps, dirty: true }).canSave).toBe(true);
     expect(saveBarState({ ...roles, editable: false }, caps).canSave).toBe(false);
+  });
+
+  it("sees the platform and org cap drafts as one: dirty when any is, valid when every edited one is", async () => {
+    const draft = (dirty: boolean, valid = true) => ({
+      dirty,
+      valid,
+      saving: false,
+      save: vi.fn(async () => undefined),
+      discard: vi.fn(),
+    });
+    const platform = draft(false, false); // unreadable but untouched: never blocks
+    const org = draft(true);
+    const both = combineCaps([platform, org]);
+    expect(both).toMatchObject({ dirty: true, valid: true, saving: false });
+    await both.save();
+    expect(org.save).toHaveBeenCalledOnce();
+    expect(platform.save).not.toHaveBeenCalled();
+    both.discard();
+    expect(platform.discard).toHaveBeenCalledOnce();
+    expect(org.discard).toHaveBeenCalledOnce();
+    expect(combineCaps([platform, draft(true, false)]).valid).toBe(false);
   });
 
   it("is saving while either is", () => {

@@ -4,6 +4,13 @@ export const BUDGET_PATHS = {
   raiseToday: "/api/v1/budget/raise-today",
 } as const;
 
+/** The org budget routes (M6 6.2-5): behind RequireOrg, so the org in the path is the one core checks the caps of. */
+const enc = encodeURIComponent;
+export const ORG_BUDGET_PATHS = {
+  budget: (orgId: string) => `/api/v1/orgs/${enc(orgId)}/budget`,
+  raiseToday: (orgId: string) => `/api/v1/orgs/${enc(orgId)}/budget/raise-today`,
+} as const;
+
 /** The ledger's money scale (`numeric(14,6)`): the smallest positive cap core can store. */
 export const BUDGET_MIN_USD = 0.000001;
 
@@ -12,6 +19,9 @@ export const RAISE_MIN_STEP_USD = 0.01;
 
 /** What the raise dialog suggests above the cap in force. */
 export const RAISE_SUGGESTED_STEP_USD = 1;
+
+/** The org tab's row anchor (`/settings#org-budget`). */
+export const ORG_BUDGET_SECTION_ID = "org-budget";
 
 /** The Settings row's anchor: the run-cap notice links to it. */
 export const BUDGET_SECTION_ID = "budget-guard";

@@ -30,6 +30,11 @@ type BudgetRepo interface {
 	// GetOverride returns the cap raised for the UTC date of day, or nil when there is none.
 	GetOverride(ctx context.Context, db postgres.DBTX, tenantID string, day time.Time) (*float64, error)
 	UpsertOverride(ctx context.Context, db postgres.DBTX, tenantID string, day time.Time, dailyUSD float64, actor uuid.UUID) error
+	// GetOrgLimits reports found=false when the org has no row; a row may hold a NULL (nil) cap, which means "no cap".
+	GetOrgLimits(ctx context.Context, db postgres.DBTX, tenantID string) (limits model.OrgLimits, found bool, err error)
+	// UpsertOrgLimits saves an org's caps; a nil cap is stored as NULL, so a saved row without caps stays distinct from
+	// no row (the config seed applies only to an org that never saved).
+	UpsertOrgLimits(ctx context.Context, db postgres.DBTX, tenantID string, in model.OrgLimits, actor uuid.UUID) error
 }
 
 type budgetRepo struct{}
@@ -63,6 +68,29 @@ func (budgetRepo) UpsertLimits(ctx context.Context, db postgres.DBTX, tenantID s
 		updated_by = EXCLUDED.updated_by, updated_at = now()`, tenantID, in.DailyUSD, in.RunUSD, actor)
 	if err != nil {
 		return fmt.Errorf("upsert budget limits: %w", err)
+	}
+	return nil
+}
+
+func (budgetRepo) GetOrgLimits(ctx context.Context, db postgres.DBTX, tenantID string) (model.OrgLimits, bool, error) {
+	var limits model.OrgLimits
+	err := db.QueryRow(ctx, `SELECT daily_usd::float8, run_usd::float8 FROM budget_limits WHERE tenant_id = $1`, tenantID).
+		Scan(&limits.DailyUSD, &limits.RunUSD)
+	if stderrors.Is(err, pgx.ErrNoRows) {
+		return model.OrgLimits{}, false, nil
+	}
+	if err != nil {
+		return model.OrgLimits{}, false, fmt.Errorf("get org budget limits: %w", err)
+	}
+	return limits, true, nil
+}
+
+func (budgetRepo) UpsertOrgLimits(ctx context.Context, db postgres.DBTX, tenantID string, in model.OrgLimits, actor uuid.UUID) error {
+	_, err := db.Exec(ctx, `INSERT INTO budget_limits (tenant_id, daily_usd, run_usd, updated_by) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (tenant_id) DO UPDATE SET daily_usd = EXCLUDED.daily_usd, run_usd = EXCLUDED.run_usd,
+		updated_by = EXCLUDED.updated_by, updated_at = now()`, tenantID, in.DailyUSD, in.RunUSD, actor)
+	if err != nil {
+		return fmt.Errorf("upsert org budget limits: %w", err)
 	}
 	return nil
 }

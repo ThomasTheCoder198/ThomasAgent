@@ -207,11 +207,14 @@ func (c ChatConfig) validateLeaseAndStream() []error {
 }
 
 // BudgetConfig seeds the cost caps (D4): they apply until the operator saves limits in Settings. MaxUSD bounds every
-// cap and override that is set later.
+// cap and override that is set later. OrgDailyUSD and OrgRunUSD (M6 6.2-5) seed every org that has not saved limits of
+// its own; 0 leaves "no org cap", so only the platform caps apply.
 type BudgetConfig struct {
-	DailyUSD float64 `env:"DAILY_USD"`
-	RunUSD   float64 `env:"RUN_USD"`
-	MaxUSD   float64 `env:"MAX_USD"`
+	DailyUSD    float64 `env:"DAILY_USD"`
+	RunUSD      float64 `env:"RUN_USD"`
+	MaxUSD      float64 `env:"MAX_USD"`
+	OrgDailyUSD float64 `env:"ORG_DAILY_USD"`
+	OrgRunUSD   float64 `env:"ORG_RUN_USD"`
 }
 
 func (c BudgetConfig) validate() []error {
@@ -224,6 +227,12 @@ func (c BudgetConfig) validate() []error {
 	}
 	if c.RunUSD <= 0 || c.RunUSD > c.MaxUSD {
 		errs = append(errs, errors.New("CORE_BUDGET_RUN_USD must be > 0 and <= CORE_BUDGET_MAX_USD"))
+	}
+	if c.OrgDailyUSD < 0 || c.OrgDailyUSD > c.MaxUSD {
+		errs = append(errs, errors.New("CORE_BUDGET_ORG_DAILY_USD must be >= 0 and <= CORE_BUDGET_MAX_USD (0 = no org cap)"))
+	}
+	if c.OrgRunUSD < 0 || c.OrgRunUSD > c.MaxUSD {
+		errs = append(errs, errors.New("CORE_BUDGET_ORG_RUN_USD must be >= 0 and <= CORE_BUDGET_MAX_USD (0 = no org cap)"))
 	}
 	return errs
 }

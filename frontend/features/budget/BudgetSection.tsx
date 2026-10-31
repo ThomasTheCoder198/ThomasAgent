@@ -9,10 +9,11 @@ import { Input } from "@/components/ui/Input";
 import { SettingsSection } from "@/components/ui/SettingsSection";
 import type { Loaded } from "@/lib/api/loaded";
 import type { BudgetStatus } from "@/lib/core/types";
-import { formatCost, PERCENT } from "@/lib/format";
+import { formatCost } from "@/lib/format";
 
 import { BUDGET_SECTION_ID } from "./contract";
 import { formatResetsAt } from "./format";
+import { SpendMeter } from "./SpendMeter";
 import type { UsdProblem } from "./usd-input";
 import type { BudgetDraft } from "./useBudgetDraft";
 
@@ -23,41 +24,13 @@ type Props = {
   index?: number;
 };
 
-const FULL = 1;
-
-/** Today's spend against the cap in force. The fill turns destructive only once the cap is reached. */
-function SpendMeter({ status }: { status: BudgetStatus }) {
-  const t = useTranslations("budget");
-  const locale = useLocale();
-  const ratio = status.effectiveDailyUsd > 0 ? status.spentTodayUsd / status.effectiveDailyUsd : 0;
-  const label = t("statusSpent", {
-    spent: formatCost(status.spentTodayUsd, locale),
-    limit: formatCost(status.effectiveDailyUsd, locale),
-  });
-  return (
-    <div
-      role="meter"
-      aria-valuemin={0}
-      aria-valuemax={status.effectiveDailyUsd}
-      aria-valuenow={Math.min(status.spentTodayUsd, status.effectiveDailyUsd)}
-      aria-label={label}
-      className="bg-border h-1.5 w-full overflow-hidden rounded-full"
-    >
-      <span
-        className={`block h-full rounded-full ${ratio >= FULL ? "bg-destructive" : "bg-foreground"}`}
-        style={{ width: `${Math.min(ratio, FULL) * PERCENT}%` }}
-      />
-    </div>
-  );
-}
-
 /** What today looks like: spend, the reset time, a raised cap, and calls whose cost nobody knows (R3). */
 function BudgetFacts({ status }: { status: BudgetStatus }) {
   const t = useTranslations("budget");
   const locale = useLocale();
   return (
     <div className="flex flex-col gap-2">
-      <SpendMeter status={status} />
+      <SpendMeter spentUsd={status.spentTodayUsd} limitUsd={status.effectiveDailyUsd} />
       <p className="tabular text-muted-foreground text-xs">
         {t("statusSpent", {
           spent: formatCost(status.spentTodayUsd, locale),

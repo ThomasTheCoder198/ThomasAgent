@@ -475,6 +475,7 @@
     },
     "saved": "Đã lưu trần chi phí.",
     "noticeBody": "Đã dùng {spent} / {limit} hôm nay. Ngân sách đặt lại lúc {resetsAt}.",
+    "orgNoticeBody": "Tổ chức đã dùng {spent} / {limit} hôm nay. Ngân sách của tổ chức đặt lại lúc {resetsAt}.",
     "raiseButton": "Nâng trần hôm nay",
     "raiseTitle": "Nâng trần hôm nay",
     "raiseBody": "Trần mới có hiệu lực đến 00:00 UTC. Sang ngày mới, trần đã lưu trong Settings được áp dụng lại.",
@@ -486,7 +487,18 @@
     "runStopped": "Lượt này đã dừng vì chạm trần chi phí mỗi lượt ({cap}).",
     "runStoppedNoCap": "Lượt này đã dừng vì chạm trần chi phí mỗi lượt.",
     "runStoppedBody": "Phần trả lời có thể còn thiếu hoặc chưa có chữ nào, nhưng kết quả công cụ và nguồn đã tìm được vẫn được giữ lại. Nâng trần mỗi lượt rồi thử lại.",
-    "openSettings": "Mở Budget guard"
+    "openSettings": "Mở Budget guard",
+    "org": {
+      "title": "Ngân sách tổ chức",
+      "hint": "Trần chi phí riêng của tổ chức này. Trần nền tảng vẫn áp dụng bên trên.",
+      "dailyHint": "Chi phí của tổ chức này trong một ngày UTC. Để trống nghĩa là không có trần riêng, chỉ trần nền tảng áp dụng.",
+      "runHint": "Một lượt trả lời của tổ chức này dừng trước bước model kế tiếp khi chạm trần. Để trống nghĩa là không có trần riêng.",
+      "noCap": "Không giới hạn",
+      "statusSpentNoCap": "Hôm nay đã dùng {spent}. Tổ chức này chưa có trần riêng.",
+      "clear": "Xóa trần",
+      "saved": "Đã lưu ngân sách tổ chức.",
+      "cleared": "Đã xóa trần của tổ chức."
+    }
   },
   "usage": {
     "title": "Chi phí model",

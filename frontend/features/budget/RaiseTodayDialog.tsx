@@ -11,7 +11,7 @@ import type { Locale } from "@/i18n/config";
 import { formatCost } from "@/lib/format";
 import { useNotify } from "@/lib/useNotify";
 
-import { raiseToday } from "./api";
+import { raiseOrgToday, raiseToday } from "./api";
 import { RAISE_MIN_STEP_USD, RAISE_SUGGESTED_STEP_USD } from "./contract";
 import { validateUsd } from "./usd-input";
 import { rejectedBudgetFields } from "./validation-fields";
@@ -21,6 +21,8 @@ const DECIMALS = 6;
 type Props = {
   /** The cap that refused the send: today's new cap must beat it. */
   effectiveDailyUsd: number;
+  /** Set to raise this org's own cap (M6 6.2-5); absent raises the platform cap. */
+  orgId?: string;
   /** Called after core accepted the raise, so the caller can let the user send again. */
   onRaised: () => void;
   onOpenChange: (open: boolean) => void;
@@ -29,7 +31,13 @@ type Props = {
 };
 
 /** D1: raising stores an override for the current UTC day only; core refuses anything not above the cap in force. */
-export function RaiseTodayDialog({ effectiveDailyUsd, onRaised, onOpenChange, returnFocusRef }: Props) {
+export function RaiseTodayDialog({
+  effectiveDailyUsd,
+  orgId,
+  onRaised,
+  onOpenChange,
+  returnFocusRef,
+}: Props) {
   const t = useTranslations("budget");
   const common = useTranslations("common");
   const locale = useLocale() as Locale;
@@ -53,8 +61,10 @@ export function RaiseTodayDialog({ effectiveDailyUsd, onRaised, onOpenChange, re
     if (!result.ok || pending) return;
     setPending(true);
     try {
-      const next = await raiseToday(result.value, locale);
-      notify.success(t("raised", { amount: formatCost(next.effectiveDailyUsd, locale) }));
+      const next = orgId
+        ? await raiseOrgToday(orgId, result.value, locale)
+        : await raiseToday(result.value, locale);
+      notify.success(t("raised", { amount: formatCost(next.effectiveDailyUsd ?? result.value, locale) }));
       onOpenChange(false);
       onRaised();
     } catch (err) {

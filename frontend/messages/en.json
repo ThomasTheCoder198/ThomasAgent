@@ -475,6 +475,7 @@
     },
     "saved": "Budget caps saved.",
     "noticeBody": "Used {spent} of {limit} today. The budget resets at {resetsAt}.",
+    "orgNoticeBody": "Your org used {spent} of {limit} today. The org budget resets at {resetsAt}.",
     "raiseButton": "Raise today's cap",
     "raiseTitle": "Raise today's cap",
     "raiseBody": "The new cap lasts until 00:00 UTC. Then the cap saved in Settings applies again.",
@@ -486,7 +487,18 @@
     "runStopped": "This run stopped at the per-run cost cap ({cap}).",
     "runStoppedNoCap": "This run stopped at the per-run cost cap.",
     "runStoppedBody": "The answer may be incomplete or missing, but the tool results and sources found so far are kept. Raise the per-run cap, then try again.",
-    "openSettings": "Open Budget guard"
+    "openSettings": "Open Budget guard",
+    "org": {
+      "title": "Org budget",
+      "hint": "Caps for this org's own spend. The platform caps still apply on top.",
+      "dailyHint": "This org's spend in one UTC day. Empty means no org cap; only the platform cap applies.",
+      "runHint": "A run of this org stops before its next model step at this cap. Empty means no org cap.",
+      "noCap": "No cap",
+      "statusSpentNoCap": "Used today: {spent}. This org has no cap of its own.",
+      "clear": "Clear caps",
+      "saved": "Org budget saved.",
+      "cleared": "Org caps cleared."
+    }
   },
   "usage": {
     "title": "Model cost",

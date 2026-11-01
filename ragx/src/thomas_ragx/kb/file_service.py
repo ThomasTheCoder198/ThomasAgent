@@ -132,12 +132,13 @@ class FileService:
             raise field_error(IDEMPOTENCY_KEY_FIELD, CODE_INVALID)
         async with self._pool.connection() as conn:
             await self._require_kb(conn, caller, kb_id)
-            settled = await self._settled(conn, caller, kb_id, file_id)
-            if settled is not None:
-                return settled
             slot = await files.get_upload_slot(conn, caller.org_id, kb_id, file_id)
-        if slot is None:
-            raise AppError(ErrorCode.KB_FILE_NOT_FOUND)
+            if slot is None:
+                # Read the settled state after the slot: a concurrent commit can consume the slot.
+                settled = await self._settled(conn, caller, kb_id, file_id)
+                if settled is None:
+                    raise AppError(ErrorCode.KB_FILE_NOT_FOUND)
+                return settled
         key = raw_key(caller.org_id, kb_id, file_id)
         size = await self._storage.size_of(RAW_BUCKET, key)
         if size is None:

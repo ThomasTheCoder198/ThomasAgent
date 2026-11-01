@@ -7,6 +7,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
+from uuid import UUID
 
 import httpx
 import pytest
@@ -14,6 +15,9 @@ from minio import Minio
 
 from tests.integration.api_client import api_client, bearer, confirm, post_to_storage, presign, upload
 from thomas_ragx.db.pool import Pool
+from thomas_ragx.kb import file_repository as files
+from thomas_ragx.kb.model import UploadSlot
+from thomas_ragx.kb.repository import Connection
 from thomas_ragx.kb.storage import PREVIEW_BUCKET, RAW_BUCKET
 from thomas_ragx.registry.dev_seed import seed_dev_registry
 
@@ -162,6 +166,49 @@ async def test_concurrent_confirms_enqueue_one_ingest_job(
         results = await asyncio.gather(*(confirm(client, ORG, kb_id, ticket["fileId"]) for _ in range(5)))
     assert {r.status_code for r in results} == {200}
     assert {r.json()["data"]["id"] for r in results} == {ticket["fileId"]}
+    assert (
+        await _count(pool, b"SELECT count(*) AS n FROM outbox WHERE stream = 'thomas.ingest.requested'") == 1
+    )
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+async def test_confirm_survives_concurrent_settlement_before_slot_lookup(
+    pool: Pool, minio_config: dict[str, Any], minio: Minio, monkeypatch: pytest.MonkeyPatch, duplicate: bool
+) -> None:
+    async with api_client(pool, minio_config=minio_config) as (client, app):
+        kb_id = await _kb(client, app)
+        original = await upload(client, ORG, kb_id, "original.txt", b"abc") if duplicate else None
+        ticket = (await presign(client, ORG, kb_id, "racing.txt", 3)).json()["data"]
+        assert (await post_to_storage(ticket, b"abc", "racing.txt")).status_code == 204
+        lookup_started = asyncio.Event()
+        winner_finished = asyncio.Event()
+        get_upload_slot = files.get_upload_slot
+        pause_next_lookup = True
+
+        async def paused_lookup(
+            conn: Connection, org_id: str, requested_kb_id: UUID, file_id: UUID
+        ) -> UploadSlot | None:
+            nonlocal pause_next_lookup
+            if pause_next_lookup:
+                pause_next_lookup = False
+                lookup_started.set()
+                await asyncio.wait_for(winner_finished.wait(), timeout=10)
+            return await get_upload_slot(conn, org_id, requested_kb_id, file_id)
+
+        monkeypatch.setattr(files, "get_upload_slot", paused_lookup)
+        delayed = asyncio.create_task(confirm(client, ORG, kb_id, ticket["fileId"]))
+        try:
+            await asyncio.wait_for(lookup_started.wait(), timeout=10)
+            winner = await confirm(client, ORG, kb_id, ticket["fileId"])
+        finally:
+            winner_finished.set()
+            repeated = await delayed
+        assert winner.status_code == 200, winner.text
+        assert repeated.status_code == 200, repeated.text
+        assert repeated.json()["data"] == winner.json()["data"]
+        if original is not None:
+            assert winner.json()["data"] == original.json()["data"]
+    assert await _count(pool, b"SELECT count(*) AS n FROM kb_files") == 1
     assert (
         await _count(pool, b"SELECT count(*) AS n FROM outbox WHERE stream = 'thomas.ingest.requested'") == 1
     )

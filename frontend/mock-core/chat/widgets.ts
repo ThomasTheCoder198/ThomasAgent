@@ -1,0 +1,89 @@
+import { runTool, streamText, type RunClock, type Writer } from "./writer.ts";
+
+const DEMO_ROWS = 203;
+const TOOL_DURATION_MS = 80;
+const TEXT_WORD_MS = 0;
+const DEMO_IMAGE = "https://example.com/widget.png";
+const SOURCE_VARIANTS = 2;
+
+const outputs = [
+  {
+    ui: {
+      type: "table",
+      columns: [
+        { key: "name", label: "Tên" },
+        { key: "value", label: "Giá trị" },
+      ],
+      rows: Array.from({ length: DEMO_ROWS }, (_, index) => ({
+        name: `Hàng ${index + 1}`,
+        value: index === 0 ? "<script>alert('widget')</script>" : index,
+      })),
+    },
+  },
+  {
+    ui: {
+      type: "cards",
+      items: [
+        {
+          title: "Tài liệu hướng dẫn",
+          subtitle: "Kết quả tổng hợp",
+          url: "https://example.com/guide",
+          image: DEMO_IMAGE,
+        },
+        {
+          title: "Liên kết không an toàn đã bị bỏ",
+          url: "javascript:alert(1)",
+          image: "data:image/svg+xml,bad",
+        },
+      ],
+    },
+  },
+  {
+    ui: {
+      type: "file",
+      name: "bao-cao.csv",
+      url: "https://example.com/report.csv",
+      mimeType: "text/csv",
+      sizeBytes: 1024,
+    },
+  },
+  ...["bar", "line"].map((kind) => ({
+    ui: {
+      type: "chart",
+      kind,
+      x: ["Tháng 1", "Tháng 2", "Tháng 3"],
+      series: [
+        { name: "Thu", values: Object.values({ january: 12, february: 8, march: 16 }) },
+        { name: "Chi", values: Object.values({ january: -4, february: -6, march: -3 }) },
+      ],
+    },
+  })),
+  { summary: "Kiểu mới: kết quả tóm tắt", ui: { type: "future" } },
+  { summary: "Dữ liệu lỗi: kết quả tóm tắt", ui: { type: "table", columns: "invalid", rows: [] } },
+  { summary: "Connect đang chờ chủ sở hữu", ui: { type: "connect" } },
+];
+
+/** The marker exercises the same streamed and stored tool parts as any source, without calling providers. */
+export async function runWidgets(writer: Writer, clock: RunClock, runId: string) {
+  writer.write({ type: "start", messageMetadata: { runId } });
+  for (const [index, output] of outputs.entries()) {
+    if (
+      !(await runTool(
+        writer,
+        clock,
+        {
+          id: `${runId}-widget-${index}`,
+          name: `widget_demo_${index}`,
+          title: `Kết quả ${index + 1}`,
+          input: {},
+          meta: { line: index % SOURCE_VARIANTS ? "app" : "mcp", source: "Widget demo" },
+        },
+        output,
+        TOOL_DURATION_MS,
+      ))
+    )
+      return;
+  }
+  await streamText(writer, clock, `${runId}-answer`, "Đã hiển thị kết quả công cụ.", TEXT_WORD_MS);
+  writer.write({ type: "finish" });
+}

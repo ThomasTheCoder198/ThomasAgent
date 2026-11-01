@@ -16,6 +16,7 @@ import { formatCost, formatTokens } from "@/lib/format";
 
 import { barPath, barWidth, HALF, labelEvery, niceMax, ticksOf } from "./chart-geometry";
 import { costLabel, NO_FIGURE } from "./cost-label";
+import { ChartGrid, ChartTooltip } from "./chart-primitives";
 
 export type DayPoint = {
   /** `YYYY-MM-DD`, UTC. */
@@ -47,7 +48,7 @@ const X_LABEL_DROP = 16;
 const PEAK_LABEL_GAP = 6;
 const PEAK_EDGE_PX = 48;
 
-function useElementWidth<T extends HTMLElement>() {
+export function useElementWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(FALLBACK_WIDTH);
   useLayoutEffect(() => {
@@ -86,18 +87,14 @@ function Tooltip({ point, left, unpricedCalls }: { point: DayPoint; left: number
   const dayLabel = useDayLabel();
   const cost = useDayCost(unpricedCalls);
   return (
-    <div
-      data-slot="usage-tooltip"
-      style={{ left, width: TIP_WIDTH }}
-      className="bg-popover text-popover-foreground border-border shadow-lift pointer-events-none absolute top-0 z-10 rounded-sm border px-3 py-2"
-    >
+    <ChartTooltip left={left} width={TIP_WIDTH}>
       <p className="tabular text-sm font-semibold">{cost(point)}</p>
       <p className="text-muted-foreground text-[0.8125rem]">{dayLabel(point.date, "long")}</p>
       <p className="text-muted-foreground tabular text-xs">
         {t("chartTip", { calls: point.calls })} · {formatTokens(point.inputTokens, locale)} /{" "}
         {formatTokens(point.outputTokens, locale)}
       </p>
-    </div>
+    </ChartTooltip>
   );
 }
 
@@ -141,7 +138,7 @@ function DayTable({ points, unpricedCalls }: Props) {
  * Which bar's tooltip is open. A mouse or pen hovers it open and out. A finger has no hover and `pointerleave` fires
  * as it lifts, so for touch a tap toggles the bar and it stays until a second tap, a tap outside the chart, or Escape.
  */
-function useActiveBar(wrapper: RefObject<HTMLElement | null>) {
+export function useActiveBar(wrapper: RefObject<HTMLElement | null>) {
   const [active, setActive] = useState<number>();
   useEffect(() => {
     const clearOnOutsideTap = (event: PointerEvent) => {
@@ -209,27 +206,14 @@ export function CostByDayChart({ points, unpricedCalls }: Props) {
   return (
     <div ref={wrapper} className="relative" onPointerLeave={leave}>
       <svg width={width} height={HEIGHT} aria-hidden className="block" fontSize={AXIS_FONT}>
-        {ticks.map((tick) => (
-          <g key={tick}>
-            <line
-              x1={left}
-              x2={width - MARGIN.right}
-              y1={yOf(tick)}
-              y2={yOf(tick)}
-              className="stroke-border"
-              strokeWidth={1}
-            />
-            <text
-              x={left - Y_LABEL_GAP}
-              y={yOf(tick)}
-              textAnchor="end"
-              dominantBaseline="middle"
-              className="fill-muted-foreground tabular"
-            >
-              {formatCost(tick, locale)}
-            </text>
-          </g>
-        ))}
+        <ChartGrid
+          ticks={ticks}
+          left={left}
+          right={width - MARGIN.right}
+          labelGap={Y_LABEL_GAP}
+          yOf={yOf}
+          label={(tick) => formatCost(tick, locale)}
+        />
         {points.map((point, index) => {
           const height = (point.costUsd / top) * plotHeight;
           return (

@@ -11,6 +11,8 @@ import type { KbOutlineOutput, KbReadSectionOutput, KbSearchInput, KbSearchOutpu
 import { KB_TOOLS } from "../contract";
 import type { ReasoningStation, ToolStation } from "../run-view";
 import { toolErrorText } from "../stream-error";
+import { ToolWidget } from "../widgets/ToolWidget";
+import { parseWidget, safeWidgetUrl } from "../widgets/schema";
 
 const FILE_TAIL = 18;
 
@@ -89,7 +91,7 @@ function ToolOutcome({ station }: { station: ToolStation }) {
     .filter(([key, value]) => key !== LINK_FIELD && (typeof value === "string" || typeof value === "number"))
     .slice(0, SUMMARY_FIELDS)
     .map(([, value]) => String(value));
-  const link = typeof output[LINK_FIELD] === "string" ? output[LINK_FIELD] : undefined;
+  const link = typeof output[LINK_FIELD] === "string" ? safeWidgetUrl(output[LINK_FIELD]) : undefined;
   if (ids.length === 0 && !link && !station.ownerApproved) return null;
   return (
     <p className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -108,7 +110,7 @@ function ToolOutcome({ station }: { station: ToolStation }) {
         <a
           href={link}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer nofollow"
           className="text-primary inline-flex items-center gap-1 hover:underline"
         >
           {t("openLink", { source: station.source })}
@@ -131,6 +133,9 @@ export function ToolBody({ station }: { station: ToolStation }) {
         {toolErrorText(station.errorText, locale, t("toolFailed"))}
       </p>
     );
+  const output = station.output;
+  const widget = parseWidget(output && typeof output === "object" && "ui" in output ? output.ui : undefined);
+  if (widget) return <ToolWidget widget={widget} />;
   if (station.name === KB_TOOLS.search) return <KbSearchBody station={station} />;
   if (KB_QUIET.has(station.name)) return null;
   return <ToolOutcome station={station} />;

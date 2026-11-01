@@ -5,6 +5,7 @@ import type { ChatMessage } from "../../features/chat/contract.ts";
  * so e2e can reach states a real model only produces by accident. Real core has no such markers.
  */
 export const SCENARIO = {
+  widgets: "[mock:widgets]",
   /** The run fails with a streamed `error` part (`RUN_DEADLINE_EXCEEDED`). */
   failure: "[mock:error]",
   /** The run starts with a compaction notice. */

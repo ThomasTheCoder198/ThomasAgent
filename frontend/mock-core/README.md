@@ -12,6 +12,9 @@ Error responses echo a valid `X-Request-Id` in both the header and `error.reques
 
 ## Entry points
 
+- `chat/widgets.ts`: `[mock:widgets]` streams table, cards, file, bar/line charts and invalid/unknown/connect
+  generic summaries through the normal chat handler. Synthetic fixtures only; no provider calls.
+
 - `mcp.ts`: synthetic org-scoped MCP create/list/read/delete, PUT secret, test, refresh and OAuth start. New servers are unknown; unset credentials test as auth_required; `unreachable.example` tests as unreachable; others test as ok. First refresh discovers two tools; second refresh changes search_notes (needsReview) and retains add_note as missing. Tool PATCH review/policy clears review. `POST /__mock/reset?mcp=1&prefix=<project>` resets that project's slugs only. Secrets are never retained or returned. OAuth start supplies a synthetic authorization URL, without an external auth server.
 
 - `tools.ts` — synthetic Custom App list/upload/detail/activation/deletion, tool PATCH, public signing keys and empty call history. Its small YAML fixture reader covers scalar/block manifests used by Tools E2E; production validation remains in core. Full reset clears Apps; parallel browser projects use distinct slugs.

@@ -19,6 +19,7 @@ import { readJson, requestIdOf, sendData, sendError, sendErrorDetails, sendField
 import { runCapStop, runFailure, runPhaseOne, runPhaseTwo, type Resume } from "./script.ts";
 import { COMPACTED_TURNS, failureCodeOf, RUN_CAP_CODE, scenarioOf } from "./scenarios.ts";
 import { RunClock } from "./writer.ts";
+import { runWidgets } from "./widgets.ts";
 
 const SSE_HEADERS = { "Cache-Control": "no-cache, no-transform" };
 const HTTP_ACCEPTED = 202;
@@ -98,7 +99,8 @@ async function playRun({ writer, clock, runId, decision, scenario, run }: Play):
     await runPhaseTwo(writer, clock, runId, approved, resume);
     return false;
   }
-  if (scenario === "runCap") await runCapStop(writer, clock, runId, RUN_CAP_CODE);
+  if (scenario === "widgets") await runWidgets(writer, clock, runId);
+  else if (scenario === "runCap") await runCapStop(writer, clock, runId, RUN_CAP_CODE);
   else if (scenario === "failure") await runFailure(writer, clock, runId, failureCodeOf(scenario) ?? "");
   else {
     const summarizedTurns = scenario === "compaction" ? COMPACTED_TURNS : undefined;

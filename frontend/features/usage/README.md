@@ -8,6 +8,9 @@ failed. Core aggregates the ledger; this module reads one summary and draws it. 
 
 ## Entry points
 
+- `chart-primitives.tsx`: shared chart grid and tooltip surface, used by Usage and declarative tool charts.
+  `CostByDayChart` exports its measured-width and pointer/touch selection hooks for the same interaction.
+
 - `app/(workspace)/usage/page.tsx` — reads `from`, `to` and `orgId` from the URL search params (`usage-range.ts` `rangeFromParams`: a missing, half-given, malformed or backwards range falls back to the 30-day preset; core validates the maximum), loads `server.ts` `loadUsage` and renders `UsageView`. A failed read is `UsageFailed` (core's own message, request id, never an empty chart) with the filters kept; Retry is offered unless core refused the range (`VALIDATION_FAILED`, `server.ts` `refused`), where the presets are the way out. `loading.tsx` shows `UsageSkeleton`.
 - `UsageFilters.tsx` — the filter row shared by `UsageView` and `UsageFailed`.
 - `UsageView.tsx` — the page: one filter row (presets 7 days, 30 days, this month UTC; all orgs or the org from the sidebar switcher; both move the URL, and the old numbers stay, dimmed, while the next load), the headline figures (total cost as the one large number, calls, tokens), `CostByDayChart` and `UsageTables`. A range with no calls shows an empty state under the filters.

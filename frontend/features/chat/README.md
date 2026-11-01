@@ -9,6 +9,9 @@ anything; core owns history.
 
 ## Entry points
 
+- `widgets/`: strict declarative `output.ui` renderer for table/cards/file/chart; unknown and invalid UI
+  keeps the generic summary. Connect is deferred. See `widgets/README.md` for limits and safe URL rules.
+
 Historical messages keep unanswered `approval-responded` calls labelled interrupted after another turn starts;
 only the newest message uses the latest run's status. Stale-approval recovery reads are invalidated when a new
 turn starts, so a late response cannot replace that turn's messages or run record.

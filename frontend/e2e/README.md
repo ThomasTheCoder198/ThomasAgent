@@ -8,6 +8,10 @@ next to their code.
 
 ## Entry points
 
+- `tool-widgets.spec.ts`: scripted declarative widgets through chat; table truncation/keyboard scrolling,
+  safe links/images and escaped strings, chart data, unknown/invalid/connect summaries; 390/1280 light/dark
+  screenshots with clean console and API network assertions. No global mock reset is needed.
+
 - `mcp-servers.spec.ts`: registration, missing credentials, secret, test, refresh, policy, changed-tool review, missing tools, delete, unreachable status and OAuth return feedback. Per-project mock resets; 390/768/1280 light/dark captures; console/network assertions on CRUD.
 
 - `helpers.ts` — `signIn`, the run timeouts, and the helpers that keep specs independent: `apiSession`, `Cleanup`, `createTestAgent`, `pickAgent`, `expectParked`, `storedRunStatus`, `chatIdOf`.

@@ -224,6 +224,15 @@
     "recentsEmpty": "Recent conversations will show up here."
   },
   "chat": {
+    "widgets": {
+      "table": "Tool result table",
+      "cards": "Tool result items",
+      "moreRows": "+{count} more rows",
+      "moreItems": "+{count} more items",
+      "bytes": "{count} bytes",
+      "chartData": "Chart data",
+      "category": "Category"
+    },
     "newTitle": "What do you need to look up today?",
     "newBody": "Answers cite your Knowledge Base. Risky tools only run when you allow them.",
     "sourcesLabel": "Tool sources",

@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -19,11 +21,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	agentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/repository"
+	chatmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	chatservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
 	appclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/client"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	customapprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/repository"
 	customappservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/service"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/apptoken"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
@@ -59,6 +63,9 @@ tools:
 	appToolMaxTools  = 40
 	appToolKBTools   = 4
 	appToolCallsPage = 10
+	// sampleAppManifestPath is the reference App's own manifest (3a.6-1), the one the acceptance run uploads.
+	sampleAppManifestPath = "../../../examples/sample-app/manifest.yaml"
+	widgetToolsetKBTools  = 4
 )
 
 // sampleApp is an httptest Custom App on 127.0.0.1 that verifies the App token like a real App would: signature with
@@ -243,3 +250,67 @@ func toolResponseOf(t *testing.T, body map[string]any, callID string) string {
 	t.Fatalf("no tool response for %s", callID)
 	return ""
 }
+
+// TestToolsetForWidgetChannel is acceptance criterion 2 (index Acceptance 2): there is no widget UI before M7, so the
+// evidence is the toolset the widget channel would get. The real sample manifest is uploaded into a real database, enabled
+// for an Agent, and the toolset is built through the same two calls a run makes (AppService.OfferedTools, then
+// BuildToolset). create_note (policy ask, not public) must never appear; echo_time (readOnly, public in the manifest)
+// appears only after the operator sets public=true.
+func TestToolsetForWidgetChannel(t *testing.T) {
+	f := newCustomAppFixture(t)
+	raw, err := os.ReadFile(filepath.FromSlash(sampleAppManifestPath))
+	require.NoError(t, err)
+	app := f.upload(t, "org-a", string(raw))
+	agent := uuid.MustParse(f.seedAgent(t, "org-a"))
+	require.Equal(t, http.StatusOK, f.put(t, "org-a", sourcesPath(agent.String()), map[string]any{"sourceIds": []string{app.SourceID}}).Code)
+	ctx := orgContext(f.orgs["org-a"])
+	kb, err := chatservice.KBToolDefs()
+	require.NoError(t, err)
+
+	toolset := func(channel chatmodel.Channel) []string {
+		t.Helper()
+		offered, err := f.service.OfferedTools(ctx, agent)
+		require.NoError(t, err)
+		set, _, err := chatservice.BuildToolset(kb, offered, channel, appToolMaxTools)
+		require.NoError(t, err)
+		names := make([]string, 0, len(set.Tools))
+		for _, tool := range set.Tools {
+			names = append(names, tool.ModelName)
+		}
+		return names
+	}
+
+	// The app channel offers both App tools: the owner's own chat is not filtered by public.
+	require.Subset(t, toolset(chatmodel.ChannelApp), []string{"app_sample_echo_time", "app_sample_create_note"})
+
+	// Widget, default state: the operator switch is off for both, so neither App tool is offered; the KB tools are.
+	widget := toolset(chatmodel.ChannelWidget)
+	require.Len(t, widget, widgetToolsetKBTools, "only the KB tools: %v", widget)
+	require.NotContains(t, widget, "app_sample_echo_time", "public in the manifest is only the ceiling; the operator switch is off")
+	require.NotContains(t, widget, "app_sample_create_note")
+
+	// The manifest never made create_note public, so the operator cannot either, and its policy ask keeps it out.
+	_, err = f.service.UpdateTool(ctx, uuid.MustParse(app.toolID("create_note")), appmodel.ToolUpdate{Public: ptr(true)})
+	var refused *errors.AppError
+	require.ErrorAs(t, err, &refused)
+	require.Equal(t, errors.CodeValidationFailed, refused.Code)
+	require.Equal(t, errors.FieldCodeNotPublicInManifest, refused.Details["fields"].([]map[string]string)[0]["code"])
+	require.NotContains(t, toolset(chatmodel.ChannelWidget), "app_sample_create_note")
+
+	// echo_time becomes available to the widget only after UpdateTool(public=true).
+	view, err := f.service.UpdateTool(ctx, uuid.MustParse(app.toolID("echo_time")), appmodel.ToolUpdate{Public: ptr(true)})
+	require.NoError(t, err)
+	require.True(t, view.Public)
+	widget = toolset(chatmodel.ChannelWidget)
+	require.Contains(t, widget, "app_sample_echo_time")
+	require.NotContains(t, widget, "app_sample_create_note", "create_note stays out of the widget toolset")
+	require.Len(t, widget, widgetToolsetKBTools+1)
+
+	// Policy ask removes even a public tool from the widget (a widget visitor cannot approve).
+	ask := appmodel.PolicyAsk
+	_, err = f.service.UpdateTool(ctx, uuid.MustParse(app.toolID("echo_time")), appmodel.ToolUpdate{Policy: &ask})
+	require.NoError(t, err)
+	require.NotContains(t, toolset(chatmodel.ChannelWidget), "app_sample_echo_time")
+}
+
+func ptr[T any](v T) *T { return &v }

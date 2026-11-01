@@ -54,6 +54,10 @@ Rule 4 exception: `WriteErrorExposing` / `FailExposing` / `RespondExposing` keep
 
 ## Health and observability
 `MountHealth` uses `LivenessPath` and `ReadinessPath` with injected `ReadinessDependency` capabilities. See [liveness and readiness](../../../../docs/glossary.md) for route meanings.
+Readiness pings all dependencies concurrently under the same request context and waits for every ping to return.
+Each `Ping` must honor context cancellation. A stalled dependency cannot consume another dependency's check budget.
+Only dependencies whose own ping fails appear in the logged details; JSON serialization sorts dependency names.
+The response remains 200 with `ready`, or the shared 503 `INTERNAL_ERROR` body with `requestId` and no dependency details.
 
 `assignRequestID` accepts `X-Request-Id` only when it matches the shared pattern (`contracts/request-id.json`);
 otherwise it generates a `req_` id and never logs the rejected value. The id is in context, in the response header,

@@ -14,7 +14,14 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
-const toolColumns = `t.id, t.source_id, t.name, t.policy, t.public, t.fingerprint`
+// toolColumns reads the source kind with the row: an App tool and an MCP tool are edited by different rules.
+const toolColumns = `t.id, t.source_id, t.name, t.policy, t.public, t.fingerprint, t.needs_review, t.missing,
+	(SELECT s.kind FROM tool_sources s WHERE s.id = t.source_id AND s.tenant_id = t.tenant_id)`
+
+// externalColumns adds the stored definition and, for an MCP source, the server's id and slug (empty for Composio).
+const externalColumns = toolColumns + `, t.description, t.input_schema, t.annotations,
+	(SELECT m.id FROM mcp_servers m WHERE m.source_id = t.source_id AND m.tenant_id = t.tenant_id),
+	(SELECT m.slug FROM mcp_servers m WHERE m.source_id = t.source_id AND m.tenant_id = t.tenant_id)`
 
 // liveSourceClause keeps a tool of a soft-deleted app or MCP server out of reads and writes (index "Soft delete"):
 // a Composio source (M3b) has neither row to delete and passes.
@@ -37,6 +44,15 @@ type ToolRepo interface {
 	// AppOfTool names the live App and the manifest tool name of a tool row; found=false when the tool or its App is gone
 	// or belongs to another org.
 	AppOfTool(ctx context.Context, db postgres.DBTX, toolID uuid.UUID) (ref appmodel.ToolAppRef, found bool, err error)
+	// ListBySourceWithDetails is ListBySource with the stored definition of an MCP or Composio tool, by name.
+	ListBySourceWithDetails(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) ([]appmodel.ExternalToolRow, error)
+	// GetExternalForUpdate locks and returns one live MCP or Composio tool, so a PATCH and a sync of it run one at a time.
+	GetExternalForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.ExternalToolRow, error)
+	// UpsertExternal writes what a sync found. A new row takes the policy the caller chose; an existing row keeps the
+	// operator's policy and public flag and takes the new definition, fingerprint, needs_review and missing.
+	UpsertExternal(ctx context.Context, db postgres.DBTX, row appmodel.ExternalToolRow) (appmodel.ExternalToolRow, error)
+	// MarkReviewed clears needs_review; changed=false means the tool was not waiting for review.
+	MarkReviewed(ctx context.Context, db postgres.DBTX, id uuid.UUID) (changed bool, err error)
 }
 
 type toolRepo struct{}
@@ -46,7 +62,12 @@ func NewToolRepo() ToolRepo { return toolRepo{} }
 func scanTool(row pgx.Row) (appmodel.Tool, error) {
 	var tool appmodel.Tool
 	var policy string
-	err := row.Scan(&tool.ID, &tool.SourceID, &tool.Name, &policy, &tool.Public, &tool.Fingerprint)
+	var kind *string
+	err := row.Scan(&tool.ID, &tool.SourceID, &tool.Name, &policy, &tool.Public, &tool.Fingerprint, &tool.NeedsReview, &tool.Missing, &kind)
+	return finishTool(tool, policy, kind, err)
+}
+
+func finishTool(tool appmodel.Tool, policy string, kind *string, err error) (appmodel.Tool, error) {
 	switch {
 	case stderrors.Is(err, pgx.ErrNoRows):
 		return appmodel.Tool{}, errors.ErrToolNotFound
@@ -54,7 +75,32 @@ func scanTool(row pgx.Row) (appmodel.Tool, error) {
 		return appmodel.Tool{}, fmt.Errorf("scan tool: %w", err)
 	}
 	tool.Policy = appmodel.Policy(policy)
+	tool.Kind = appmodel.SourceKindApp
+	if kind != nil {
+		tool.Kind = appmodel.SourceKind(*kind)
+	}
 	return tool, nil
+}
+
+func scanExternal(row pgx.Row) (appmodel.ExternalToolRow, error) {
+	var ext appmodel.ExternalToolRow
+	var policy string
+	var kind, slug *string
+	var serverID *uuid.UUID
+	err := row.Scan(&ext.ID, &ext.SourceID, &ext.Name, &policy, &ext.Public, &ext.Fingerprint, &ext.NeedsReview, &ext.Missing, &kind,
+		&ext.Description, &ext.InputSchema, &ext.Annotations, &serverID, &slug)
+	tool, err := finishTool(ext.Tool, policy, kind, err)
+	if err != nil {
+		return appmodel.ExternalToolRow{}, err
+	}
+	ext.Tool = tool
+	if serverID != nil {
+		ext.ServerID = *serverID
+	}
+	if slug != nil {
+		ext.ServerSlug = *slug
+	}
+	return ext, nil
 }
 
 // ListBySource returns the source's tools by name, including those the active version no longer has; a deleted app's
@@ -172,4 +218,78 @@ func (toolRepo) SetPolicyAlwaysAllow(ctx context.Context, db postgres.DBTX, tool
 		return "", false, fmt.Errorf("set tool policy always allow: %w", err)
 	}
 	return appmodel.Policy(from), true, nil
+}
+
+func (toolRepo) ListBySourceWithDetails(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) ([]appmodel.ExternalToolRow, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query(ctx, `SELECT `+externalColumns+` FROM tools t WHERE t.tenant_id = $1 AND t.source_id = $2 AND `+liveSourceClause+` ORDER BY t.name`, tenantID, sourceID)
+	if err != nil {
+		return nil, fmt.Errorf("list external tools: %w", err)
+	}
+	defer rows.Close()
+	out := []appmodel.ExternalToolRow{}
+	for rows.Next() {
+		ext, err := scanExternal(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ext)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list external tools: %w", err)
+	}
+	return out, nil
+}
+
+func (toolRepo) GetExternalForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.ExternalToolRow, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return appmodel.ExternalToolRow{}, err
+	}
+	// FOR UPDATE OF t: the subselects in the column list read other tables, which stay unlocked.
+	return scanExternal(db.QueryRow(ctx, `SELECT `+externalColumns+` FROM tools t WHERE t.tenant_id = $1 AND t.id = $2 AND `+liveSourceClause+` FOR UPDATE OF t`, tenantID, id))
+}
+
+func (toolRepo) UpsertExternal(ctx context.Context, db postgres.DBTX, row appmodel.ExternalToolRow) (appmodel.ExternalToolRow, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return appmodel.ExternalToolRow{}, err
+	}
+	var id uuid.UUID
+	err = db.QueryRow(ctx, `INSERT INTO tools AS t (id, tenant_id, source_id, name, policy, public, fingerprint, description, input_schema, annotations, needs_review, missing)
+		VALUES ($1, $2, $3, $4, $5, false, $6, $7, $8, $9, $10, $11)
+		ON CONFLICT (source_id, name) DO UPDATE
+		SET fingerprint = EXCLUDED.fingerprint, description = EXCLUDED.description, input_schema = EXCLUDED.input_schema,
+			annotations = EXCLUDED.annotations, needs_review = EXCLUDED.needs_review, missing = EXCLUDED.missing, updated_at = now()
+		WHERE t.tenant_id = EXCLUDED.tenant_id
+		RETURNING t.id`, row.ID, tenantID, row.SourceID, row.Name, string(row.Policy), row.Fingerprint, row.Description,
+		nullableJSON(row.InputSchema), nullableJSON(row.Annotations), row.NeedsReview, row.Missing).Scan(&id)
+	if err != nil {
+		return appmodel.ExternalToolRow{}, fmt.Errorf("upsert external tool: %w", err)
+	}
+	return scanExternal(db.QueryRow(ctx, `SELECT `+externalColumns+` FROM tools t WHERE t.tenant_id = $1 AND t.id = $2`, tenantID, id))
+}
+
+// nullableJSON stores an absent document as NULL, not as an empty jsonb value.
+func nullableJSON(raw []byte) any {
+	if len(raw) == 0 {
+		return nil
+	}
+	return raw
+}
+
+func (toolRepo) MarkReviewed(ctx context.Context, db postgres.DBTX, id uuid.UUID) (bool, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return false, err
+	}
+	tag, err := db.Exec(ctx, `UPDATE tools t SET needs_review = false, updated_at = now()
+		WHERE t.id = $1 AND t.tenant_id = $2 AND t.needs_review AND `+liveSourceClause, id, tenantID)
+	if err != nil {
+		return false, fmt.Errorf("mark tool reviewed: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
 }

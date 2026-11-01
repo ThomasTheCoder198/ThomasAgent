@@ -955,8 +955,8 @@ export interface paths {
         options?: never;
         head?: never;
         /**
-         * Set a tool's policy and public flag
-         * @description The operator's switches for one tool of a live app; send at least one field (VALIDATION_FAILED with field body REQUIRED otherwise). policy is auto, ask or off (off removes the tool from every Agent's toolset). public=true needs the author's consent in the active manifest (NOT_PUBLIC_IN_MANIFEST on field public); public=false is always allowed. A tool of a deleted app, or of another org, is TOOL_NOT_FOUND. Each change is audited with its from and to.
+         * Set a tool's policy, public flag or review state
+         * @description The operator's switches for one tool of a live app or MCP server; send at least one field (VALIDATION_FAILED with field body REQUIRED otherwise). policy is auto, ask or off (off removes the tool from every Agent's toolset). For an App tool, public=true needs the author's consent in the active manifest (NOT_PUBLIC_IN_MANIFEST on field public); public=false is always allowed. For an MCP or Composio tool, public=true is NOT_SUPPORTED_FOR_SOURCE on field public (those tools never reach the public widget). reviewed=true confirms a tool whose definition the server changed and clears needsReview (audited as tool.reviewed); any policy change clears it too, even to the same value; reviewed=false is INVALID and reviewed on an App tool is NOT_SUPPORTED_FOR_SOURCE. A tool of a deleted app or server, or of another org, is TOOL_NOT_FOUND. Each change is audited with its from and to.
          */
         patch: operations["updateTool"];
         trace?: never;
@@ -1088,8 +1088,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Connect and list tools without writing anything
-         * @description Answers 200 with ok=false and an errorCode when the server cannot be used, so the UI can show why. Planned (M3b 3b.2-3).
+         * Connect and list tools without storing any tool
+         * @description Connects with the server's auth and lists tools/list; no tool row or audit row is written, only the server's status, lastErrorCode and lastCheckedAt. Answers 200 with ok=false and an errorCode (MCP_UNAVAILABLE, MCP_AUTH_REQUIRED, MCP_DESTINATION_REJECTED, ...) when the server cannot be used, so the UI can show why.
          */
         post: operations["testMCPServer"];
         delete?: never;
@@ -1114,7 +1114,7 @@ export interface paths {
         put?: never;
         /**
          * Sync the server's tools now
-         * @description Lists every page of tools/list and stores new tools, changed tools (needsReview) and missing tools in one transaction. Planned (M3b 3b.2-4).
+         * @description Lists every page of tools/list, then in one transaction stores new tools (default policy: readOnlyHint auto, else ask; never public), stores the new definition of a changed tool and sets needsReview (its policy is untouched and it is not offered until reviewed), and marks tools the server no longer lists as missing (the row and the operator's policy stay). Each new, changed or missing tool writes one audit row (tool.discovered, tool.changed, tool.missing); an identical second sync writes nothing. Answers with the server and its tools. A failed probe records the server status and answers MCP_UNAVAILABLE (502), MCP_AUTH_REQUIRED (409) or MCP_DESTINATION_REJECTED (400); the stored tools stay as they were.
          */
         post: operations["refreshMCPServer"];
         delete?: never;
@@ -2082,6 +2082,12 @@ export interface components {
             source?: "app" | "mcp" | "composio";
             /** @description MCP and Composio only: the server changed the tool after it was stored, so it is not offered until the operator sets reviewed. Absent is false. */
             needsReview?: boolean;
+            /** @description MCP and Composio only: the last sync did not list the tool. Its row and policy stay, and it is not offered. Absent is false. */
+            missing?: boolean;
+            /** @description MCP and Composio only: the annotations the server listed (readOnlyHint, destructiveHint, idempotentHint, openWorldHint); the server's own claims. */
+            annotations?: {
+                [key: string]: unknown;
+            };
         };
         AppDetail: {
             app: components["schemas"]["App"];
@@ -4578,6 +4584,7 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["MCPServer"];
+            400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Error"];

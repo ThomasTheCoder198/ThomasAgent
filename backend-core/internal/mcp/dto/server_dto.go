@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
+	appdto "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/dto"
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 )
@@ -67,10 +68,10 @@ type ServerResponse struct {
 	LastErrorCode string    `json:"lastErrorCode"`
 	LastCheckedAt *string   `json:"lastCheckedAt"`
 	ToolCount     int       `json:"toolCount"`
-	// Tools is an empty list until tools are synced from the server (3b.2-3); absent in lists.
-	Tools     *[]struct{} `json:"tools,omitempty"`
-	CreatedAt string      `json:"createdAt"`
-	UpdatedAt string      `json:"updatedAt"`
+	// Tools is the stored tool list, empty until the first refresh; absent in lists.
+	Tools     *[]appdto.ToolResponse `json:"tools,omitempty"`
+	CreatedAt string                 `json:"createdAt"`
+	UpdatedAt string                 `json:"updatedAt"`
 }
 
 func formatTime(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
@@ -89,12 +90,26 @@ func NewServerResponse(s mcpmodel.Server) ServerResponse {
 	return out
 }
 
-// NewServerDetailResponse is the single read: the server plus its tools list.
-func NewServerDetailResponse(s mcpmodel.Server) ServerResponse {
-	out := NewServerResponse(s)
-	tools := []struct{}{}
+// NewServerDetailResponse is the single read and the refresh result: the server plus its tools list.
+func NewServerDetailResponse(d mcpmodel.ServerDetail) ServerResponse {
+	out := NewServerResponse(d.Server)
+	tools := make([]appdto.ToolResponse, 0, len(d.Tools))
+	for _, tool := range d.Tools {
+		tools = append(tools, appdto.NewToolResponse(tool))
+	}
 	out.Tools = &tools
 	return out
+}
+
+// TestResponse is the outcome of POST /mcp-servers/{id}/test.
+type TestResponse struct {
+	OK        bool   `json:"ok"`
+	ToolCount int    `json:"toolCount"`
+	ErrorCode string `json:"errorCode,omitempty"`
+}
+
+func NewTestResponse(r mcpmodel.TestResult) TestResponse {
+	return TestResponse{OK: r.OK, ToolCount: r.ToolCount, ErrorCode: r.ErrorCode}
 }
 
 // NewServerResponses never returns null for an empty list.

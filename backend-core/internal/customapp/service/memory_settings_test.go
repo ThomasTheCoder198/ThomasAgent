@@ -66,6 +66,9 @@ func (m memoryTools) live(id uuid.UUID) (appmodel.Tool, bool) {
 	if !ok {
 		return appmodel.Tool{}, false
 	}
+	if _, isExternal := m.external[id]; isExternal {
+		return tool, true
+	}
 	app, found := m.appOfSource(tool.SourceID)
 	return tool, found && !m.deleted[app.ID]
 }
@@ -76,6 +79,40 @@ func (m memoryTools) Get(_ context.Context, _ postgres.DBTX, id uuid.UUID) (appm
 		return appmodel.Tool{}, errors.ErrToolNotFound
 	}
 	return tool, nil
+}
+
+func (m memoryTools) ListBySourceWithDetails(_ context.Context, _ postgres.DBTX, sourceID uuid.UUID) ([]appmodel.ExternalToolRow, error) {
+	var out []appmodel.ExternalToolRow
+	for id, ext := range m.external {
+		if ext.SourceID == sourceID {
+			ext.Tool = m.tools[id]
+			out = append(out, ext)
+		}
+	}
+	return out, nil
+}
+
+func (m memoryTools) GetExternalForUpdate(_ context.Context, _ postgres.DBTX, id uuid.UUID) (appmodel.ExternalToolRow, error) {
+	ext, ok := m.external[id]
+	if !ok {
+		return appmodel.ExternalToolRow{}, errors.ErrToolNotFound
+	}
+	ext.Tool = m.tools[id]
+	return ext, nil
+}
+
+func (m memoryTools) UpsertExternal(context.Context, postgres.DBTX, appmodel.ExternalToolRow) (appmodel.ExternalToolRow, error) {
+	return appmodel.ExternalToolRow{}, errors.ErrToolNotFound // the sync is the mcp service's, not exercised here
+}
+
+func (m memoryTools) MarkReviewed(_ context.Context, _ postgres.DBTX, id uuid.UUID) (bool, error) {
+	tool, ok := m.tools[id]
+	if !ok || !tool.NeedsReview {
+		return false, nil
+	}
+	tool.NeedsReview = false
+	m.tools[id] = tool
+	return true, nil
 }
 
 func (m memoryTools) Update(_ context.Context, _ postgres.DBTX, tool appmodel.Tool) error {

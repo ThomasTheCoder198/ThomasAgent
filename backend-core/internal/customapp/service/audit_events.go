@@ -14,11 +14,16 @@ const (
 	auditActionAppDeleted       = "app.deleted"
 	auditActionPolicyChanged    = "tool.policy.changed"
 	auditActionPublicChanged    = "tool.public.changed"
+	auditActionToolReviewed     = "tool.reviewed"
 	auditActionSourcesChanged   = "agent.tool_sources.changed"
 
 	reasonFingerprintChanged = "fingerprint_changed"
 	reasonManifest           = "manifest"
 	reasonOperator           = "operator"
+
+	// How a changed external tool was confirmed (R6): the explicit reviewed flag, or any policy PATCH.
+	viaReviewed = "reviewed"
+	viaPolicy   = "policy"
 
 	metaAppID   = "appId"
 	metaSlug    = "slug"
@@ -28,6 +33,7 @@ const (
 	metaFrom    = "from"
 	metaTo      = "to"
 	metaReason  = "reason"
+	metaVia     = "via"
 	metaAgentID = "agentId"
 	metaSources = "sourceIds"
 )

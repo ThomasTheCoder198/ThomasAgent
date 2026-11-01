@@ -17,6 +17,9 @@ const (
 	FieldCodeTooManyTools        = "TOO_MANY_TOOLS"
 	FieldCodeApprovalMissing     = "APPROVAL_MISSING"
 
+	// FieldCodeNotSupportedForSource refuses a setting the tool's source kind cannot honour (M3b R14: no public MCP tools).
+	FieldCodeNotSupportedForSource = "NOT_SUPPORTED_FOR_SOURCE"
+
 	detailsKeyFields = "fields"
 	fieldKeyName     = "field"
 	fieldKeyCode     = "code"

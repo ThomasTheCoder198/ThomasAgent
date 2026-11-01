@@ -36,6 +36,13 @@ type Tool struct {
 	Policy      Policy
 	Public      bool
 	Fingerprint string
+	// Kind is the source kind of the tool_sources row that owns the tool; App tools never need review or go missing.
+	Kind SourceKind
+	// NeedsReview is set by a sync that found the server changed the tool's definition (R6); the tool is not offered
+	// until the operator confirms it.
+	NeedsReview bool
+	// Missing marks an MCP/Composio tool the last sync no longer listed: the row (and the operator's choices) stay.
+	Missing bool
 }
 
 // AppSummary is a list row.
@@ -52,6 +59,8 @@ type ToolView struct {
 	Def            *ToolDef
 	ModelName      string
 	ManifestPublic bool
+	// External is the stored definition of an MCP or Composio tool, which has no manifest Def.
+	External *ExternalToolRow
 }
 
 // AppDetail is an App with its versions (newest first) and tools.

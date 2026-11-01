@@ -2,16 +2,43 @@ package model
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 )
 
-// ToolUpdate is the operator's PATCH of one tool; a nil field is left as it is.
+// ToolUpdate is the operator's PATCH of one tool; a nil field is left as it is. Reviewed confirms a changed MCP or
+// Composio tool (R6).
 type ToolUpdate struct {
-	Policy *Policy
-	Public *bool
+	Policy   *Policy
+	Public   *bool
+	Reviewed *bool
+}
+
+// SourceKind is tool_sources.kind: which kind of source owns a tool.
+type SourceKind string
+
+const (
+	SourceKindApp      SourceKind = "app"
+	SourceKindMCP      SourceKind = "mcp"
+	SourceKindComposio SourceKind = "composio"
+)
+
+// External reports a source that lists its own tools (MCP, Composio), as opposed to an App's manifest.
+func (k SourceKind) External() bool { return k == SourceKindMCP || k == SourceKindComposio }
+
+// ExternalToolRow is a stored MCP or Composio tool with the definition the server last listed (R2). Description,
+// InputSchema and Annotations are the server's words, kept to show the operator what changed and to offer the tool.
+// ServerID and ServerSlug name the MCP server behind the source (empty for Composio).
+type ExternalToolRow struct {
+	Tool
+	Description string
+	InputSchema json.RawMessage
+	Annotations json.RawMessage
+	ServerID    uuid.UUID
+	ServerSlug  string
 }
 
 // OfferedAppTool is one tool an Agent may offer the model: enabled for the Agent, its app live and active, its

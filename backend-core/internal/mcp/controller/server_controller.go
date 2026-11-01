@@ -19,11 +19,12 @@ const PathParamServerID = "serverId"
 // malformed id is the same not-found as a missing one, so ids never leak through validation errors.
 type MCPServerController struct {
 	service  mcpservice.MCPServerService
+	sync     mcpservice.MCPSyncService
 	maxBytes int64
 }
 
-func NewMCPServerController(service mcpservice.MCPServerService, maxBodyBytes int64) *MCPServerController {
-	return &MCPServerController{service: service, maxBytes: maxBodyBytes}
+func NewMCPServerController(service mcpservice.MCPServerService, sync mcpservice.MCPSyncService, maxBodyBytes int64) *MCPServerController {
+	return &MCPServerController{service: service, sync: sync, maxBytes: maxBodyBytes}
 }
 
 func serverID(ctx *gin.Context) (uuid.UUID, error) {
@@ -59,12 +60,44 @@ func (c *MCPServerController) HandleGetServer(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	server, err := c.service.Get(ctx.Request.Context(), id)
+	detail, err := c.sync.Detail(ctx.Request.Context(), id)
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
 	}
-	httpx.Success(ctx, http.StatusOK, mcpdto.NewServerDetailResponse(server))
+	httpx.Success(ctx, http.StatusOK, mcpdto.NewServerDetailResponse(detail))
+}
+
+// HandleTestServer is POST …/test: a failed probe is a 200 with ok=false, so the UI can say why.
+func (c *MCPServerController) HandleTestServer(ctx *gin.Context) {
+	id, err := serverID(ctx)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	result, err := c.sync.Test(ctx.Request.Context(), id)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	httpx.Success(ctx, http.StatusOK, mcpdto.NewTestResponse(result))
+}
+
+// HandleRefreshServer is POST …/refresh: it syncs the tools and answers with the server and its tools. The server cause
+// stays in the log only; the body names the catalog code.
+func (c *MCPServerController) HandleRefreshServer(ctx *gin.Context) {
+	id, err := serverID(ctx)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	detail, err := c.sync.Refresh(ctx.Request.Context(), id)
+	if err != nil {
+		// Reporting why the server cannot be used is the point of this call, so the upstream 502 codes keep their code.
+		httpx.FailExposing(ctx, err, errors.CodeMCPUnavailable, errors.CodeMCPResponseInvalid)
+		return
+	}
+	httpx.Success(ctx, http.StatusOK, mcpdto.NewServerDetailResponse(detail))
 }
 
 func (c *MCPServerController) HandleUpdateServer(ctx *gin.Context) {

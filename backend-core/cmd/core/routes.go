@@ -13,6 +13,7 @@ import (
 	evalcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/controller"
 	inspectorcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/controller"
 	jobscontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/controller"
+	mcpcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/controller"
 	orgmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 )
@@ -121,14 +122,22 @@ func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.CustomAppController.HandleGetAgentToolSources)
 	orgScoped.PUT("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.CustomAppController.HandlePutAgentToolSources)
 	orgScoped.GET("/api/v1/orgs/:orgId/tool-calls", c.CustomAppController.HandleListToolCalls)
-	orgScoped.GET("/api/v1/orgs/:orgId/mcp-servers", c.MCPServerController.HandleListServers)
-	orgScoped.POST("/api/v1/orgs/:orgId/mcp-servers", c.MCPServerController.HandleCreateServer)
-	orgScoped.GET("/api/v1/orgs/:orgId/mcp-servers/:serverId", c.MCPServerController.HandleGetServer)
-	orgScoped.PATCH("/api/v1/orgs/:orgId/mcp-servers/:serverId", c.MCPServerController.HandleUpdateServer)
-	orgScoped.DELETE("/api/v1/orgs/:orgId/mcp-servers/:serverId", c.MCPServerController.HandleDeleteServer)
-	orgScoped.PUT("/api/v1/orgs/:orgId/mcp-servers/:serverId/secret", c.MCPServerController.HandlePutSecret)
+	registerMCPRoutes(orgScoped, c.MCPServerController)
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations", c.ConversationController.HandleListConversations)
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleGetConversation)
 	orgScoped.PATCH("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleRenameConversation)
 	orgScoped.DELETE("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleDeleteConversation)
+}
+
+// registerMCPRoutes mounts the MCP server registry (M3b) on the org-scoped group; kept apart so registerOrgRoutes stays
+// within the statement limit.
+func registerMCPRoutes(orgScoped *gin.RouterGroup, mcp *mcpcontroller.MCPServerController) {
+	orgScoped.GET("/api/v1/orgs/:orgId/mcp-servers", mcp.HandleListServers)
+	orgScoped.POST("/api/v1/orgs/:orgId/mcp-servers", mcp.HandleCreateServer)
+	orgScoped.GET("/api/v1/orgs/:orgId/mcp-servers/:serverId", mcp.HandleGetServer)
+	orgScoped.PATCH("/api/v1/orgs/:orgId/mcp-servers/:serverId", mcp.HandleUpdateServer)
+	orgScoped.DELETE("/api/v1/orgs/:orgId/mcp-servers/:serverId", mcp.HandleDeleteServer)
+	orgScoped.PUT("/api/v1/orgs/:orgId/mcp-servers/:serverId/secret", mcp.HandlePutSecret)
+	orgScoped.POST("/api/v1/orgs/:orgId/mcp-servers/:serverId/test", mcp.HandleTestServer)
+	orgScoped.POST("/api/v1/orgs/:orgId/mcp-servers/:serverId/refresh", mcp.HandleRefreshServer)
 }

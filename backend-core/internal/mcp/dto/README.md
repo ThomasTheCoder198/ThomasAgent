@@ -5,10 +5,10 @@ JSON request and response types of the MCP server routes and their conversion fr
 
 ## Entry points
 - `CreateServerRequest` / `ToInput`, `PatchServerRequest` / `ToPatch` (`clearSecret`), `SecretRequest` (write-only `value`) (`server_dto.go`).
-- `ServerResponse`, `NewServerResponse`, `NewServerDetailResponse` (single read, adds `tools: []`), `NewServerResponses` (never `null`).
+- `ServerResponse`, `NewServerResponse`, `NewServerDetailResponse` (single read and refresh result: adds `tools`, each rendered by `customapp/dto.NewToolResponse`), `NewServerResponses` (never `null`), `TestResponse` / `NewTestResponse` (`ok`, `toolCount`, `errorCode`).
 
 ## Dependencies
-- Uses: `mcp/model`, `platform/mcpx`
+- Uses: `mcp/model`, `customapp/dto` (the shared tool JSON), `platform/mcpx`
 - Used by: `mcp/controller`
 
 ## Run & test

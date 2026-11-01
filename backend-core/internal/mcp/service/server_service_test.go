@@ -71,6 +71,16 @@ func (f *fakes) Update(_ context.Context, _ postgres.DBTX, s mcpmodel.Server) er
 	return nil
 }
 
+func (f *fakes) UpdateStatus(_ context.Context, _ postgres.DBTX, id uuid.UUID, u mcpmodel.StatusUpdate) error {
+	s, ok := f.servers[id]
+	if !ok {
+		return errors.ErrMCPServerNotFound
+	}
+	s.Status, s.LastErrorCode, s.LastCheckedAt = u.Status, u.LastErrorCode, &u.CheckedAt
+	f.servers[id] = s
+	return nil
+}
+
 func (f *fakes) SoftDelete(_ context.Context, _ postgres.DBTX, id uuid.UUID) error {
 	delete(f.servers, id)
 	return nil

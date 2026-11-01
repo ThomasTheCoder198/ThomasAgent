@@ -162,9 +162,19 @@ func TestMigrations_MCP_DownAndUpAgain(t *testing.T) {
 		require.False(t, found, table)
 	}
 	var cols int
-	require.NoError(t, db.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_name = 'tools' AND column_name IN ('description','input_schema','annotations','needs_review')`).Scan(&cols))
+	require.NoError(t, db.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_name = 'tools' AND column_name IN ('description','input_schema','annotations','needs_review','missing')`).Scan(&cols))
 	require.Zero(t, cols)
 	require.NoError(t, postgres.Migrate(ctx, url, migrations.FS, postgres.Up))
-	require.NoError(t, db.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_name = 'tools' AND column_name IN ('description','input_schema','annotations','needs_review')`).Scan(&cols))
-	require.Equal(t, 4, cols)
+	require.NoError(t, db.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_name = 'tools' AND column_name IN ('description','input_schema','annotations','needs_review','missing')`).Scan(&cols))
+	require.Equal(t, 5, cols, "the up migration brings back every tool column, missing included")
+}
+
+func TestMigrations_MCP_MissingDefaultsToFalse(t *testing.T) {
+	ctx := context.Background()
+	db := pgtest.Start(t)
+	seedMCPOrg(t, db, "org-m")
+	src := seedMCPSource(t, db, "org-m", "mcp")
+	var missing bool
+	require.NoError(t, db.QueryRow(ctx, `INSERT INTO tools (id, tenant_id, source_id, name, policy, fingerprint) VALUES (gen_random_uuid(), 'org-m', $1, 't', 'ask', 'fp') RETURNING missing`, src).Scan(&missing))
+	require.False(t, missing, "a stored tool is listed until a sync says otherwise")
 }

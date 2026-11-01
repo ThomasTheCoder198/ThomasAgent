@@ -21,6 +21,7 @@ import (
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	customapprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/repository"
 	customappservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/service"
+	mcpclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/client"
 	mcpcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/controller"
 	mcprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/repository"
 	mcpservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/service"
@@ -28,6 +29,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/vault"
@@ -41,6 +43,11 @@ const (
 	mcpListPath    = "/mcp-servers"
 	mcpSlugNotes   = "notes"
 	mcpHeaderField = "X-Api-Key"
+
+	mcpConnectTimeout = 2 * time.Second
+	mcpListTimeout    = 5 * time.Second
+	mcpMaxResponse    = 1 << 20
+	mcpListPages      = 5
 )
 
 // mcpFixture serves the MCP routes and the Agent tool-source routes behind the real session, CSRF and RequireOrg
@@ -49,9 +56,12 @@ type mcpFixture struct {
 	*customAppFixture
 	store *vault.Store
 	mcp   mcpservice.MCPServerService
+	sync  mcpservice.MCPSyncService
 }
 
-func newMCPFixture(t *testing.T) *mcpFixture {
+// newMCPFixture serves the routes. extraAllow lists host:port pairs of local test servers the registry may reach, on
+// top of the sample server of the compose stack.
+func newMCPFixture(t *testing.T, extraAllow ...string) *mcpFixture {
 	t.Helper()
 	auth, _ := newAuthFixture(t)
 	orgs := map[string]string{"org-a": uuid.NewString(), "org-b": uuid.NewString()}
@@ -71,20 +81,27 @@ func newMCPFixture(t *testing.T) *mcpFixture {
 		customapprepository.NewAgentSourceRepo(), customapprepository.NewToolCallRepo(),
 		repoAgentReader{pool: auth.pool, repo: agentrepository.NewAgentRepo()},
 		postgres.NewTransactor(auth.pool), audit.NewWriter(), cfg, func() int { return customAppKBTools }, customAppMaxTools, time.Now)
+	allowlist := append([]string{mcpSampleHost}, extraAllow...)
 	mcpService := mcpservice.NewMCPServerService(mcprepository.NewMCPServerRepo(), customapprepository.NewToolRepo(),
-		customapprepository.NewAgentSourceRepo(), store, postgres.NewTransactor(auth.pool), audit.NewWriter(), []string{mcpSampleHost})
+		customapprepository.NewAgentSourceRepo(), store, postgres.NewTransactor(auth.pool), audit.NewWriter(), allowlist)
+	// The real dialer and guard, so a refresh crosses the same SSRF policy a deployed core applies.
+	mcpCfg := config.MCPConfig{ConnectTimeout: mcpConnectTimeout, ToolTimeout: mcpListTimeout, MaxResponseBytes: mcpMaxResponse,
+		ListMaxPages: mcpListPages, PrivateAllowlist: allowlist}
+	toolClient := mcpclient.NewMCPToolClient(mcpx.NewDialer(nil, mcpCfg, nil), mcpService, mcpCfg.ToolTimeout, nil)
+	syncService := mcpservice.NewMCPSyncService(mcprepository.NewMCPServerRepo(), customapprepository.NewToolRepo(), toolClient,
+		postgres.NewTransactor(auth.pool), audit.NewWriter(), time.Now)
 
 	router := httpx.NewRouter(nil)
 	api := router.Group("", httpx.LimitRequestDuration(customAppRouteBudget))
 	session := api.Group("", authmiddleware.RequireSession(auth, false))
 	scoped := session.Group("", orgmiddleware.RequireOrg(organizations))
 	mountCustomAppsForTest(scoped, customappcontroller.NewAppController(appService, cfg.ManifestMaxBytes))
-	mountMCPServersForTest(scoped, mcpcontroller.NewMCPServerController(mcpService, mcpBodyLimit))
+	mountMCPServersForTest(scoped, mcpcontroller.NewMCPServerController(mcpService, syncService, mcpBodyLimit))
 
 	user, issued, err := auth.Login(platformContext(t.Context()), ownerEmail, ownerPassword)
 	require.NoError(t, err)
 	base := &customAppFixture{router: router, service: appService, pool: auth.pool, ownerID: user.ID, headers: sessionHeaders(issued.Token, issued.CSRFToken), orgs: orgs}
-	return &mcpFixture{customAppFixture: base, store: store, mcp: mcpService}
+	return &mcpFixture{customAppFixture: base, store: store, mcp: mcpService, sync: syncService}
 }
 
 // mountMCPServersForTest registers the MCP routes exactly as cmd/core/routes.go does (inside RequireOrg there).
@@ -101,6 +118,8 @@ func mountMCPServersForTest(routes interface {
 	routes.PATCH("/api/v1/orgs/:orgId/mcp-servers/:serverId", c.HandleUpdateServer)
 	routes.DELETE("/api/v1/orgs/:orgId/mcp-servers/:serverId", c.HandleDeleteServer)
 	routes.PUT("/api/v1/orgs/:orgId/mcp-servers/:serverId/secret", c.HandlePutSecret)
+	routes.POST("/api/v1/orgs/:orgId/mcp-servers/:serverId/test", c.HandleTestServer)
+	routes.POST("/api/v1/orgs/:orgId/mcp-servers/:serverId/refresh", c.HandleRefreshServer)
 }
 
 type mcpServerView struct {

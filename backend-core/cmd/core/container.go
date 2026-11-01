@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"time"
@@ -49,6 +50,7 @@ import (
 	llmcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/controller"
 	llmrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/repository"
 	llmservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/service"
+	mcpclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/client"
 	mcpcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/controller"
 	mcprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/repository"
 	mcpservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/service"
@@ -61,6 +63,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
 	platformjobs "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
@@ -90,6 +93,8 @@ type ClientContainer struct {
 	// KBManifest caches ragx's App manifest, the source of the KB tool definitions the run loop offers; its Count backs
 	// the per-Agent tool cap.
 	KBManifest *ragx.KBManifest
+	// MCPDialer opens sessions to org-registered MCP servers through the SSRF guard (R11).
+	MCPDialer mcpx.Dialer
 }
 
 // customAppToolLogger marks every tool.call line of a Custom App call so the metrics get bounded labels (R21).
@@ -109,6 +114,17 @@ func newAppHTTPClient(cfg config.CustomAppConfig, recorder outbound.Recorder) (*
 		return nil, fmt.Errorf("custom app HTTP configuration: %w", err)
 	}
 	return &http.Client{Transport: outbound.Instrument(guarded.Transport, outbound.TargetApp, recorder, true), CheckRedirect: guarded.CheckRedirect}, nil
+}
+
+// newMCPDialer is the transport chain of MCP calls: the SSRF guard inside the outbound metrics (`target="mcp"`). Unlike
+// Apps, MCP servers are third parties: X-Request-Id is not forwarded (R17). Timeouts belong to the dialer and each call.
+func newMCPDialer(cfg config.MCPConfig, recorder outbound.Recorder, log *slog.Logger) (mcpx.Dialer, error) {
+	guarded, err := outbound.NewGuardedClientWith(mcpx.GuardConfig(cfg), &net.Resolver{}, &net.Dialer{Timeout: cfg.ConnectTimeout})
+	if err != nil {
+		return nil, fmt.Errorf("mcp HTTP configuration: %w", err)
+	}
+	client := &http.Client{Transport: outbound.Instrument(guarded.Transport, outbound.TargetMCP, recorder, false), CheckRedirect: guarded.CheckRedirect}
+	return mcpx.NewDialer(client, cfg, log), nil
 }
 
 func (rt *coreRuntime) initClientContainer(signingKey ed25519.PrivateKey) (ClientContainer, error) {
@@ -150,8 +166,12 @@ func (rt *coreRuntime) initClientContainer(signingKey ed25519.PrivateKey) (Clien
 	customApp := appclient.NewAppClient(rt.cfg.CustomApp, appHTTP, signer, rt.log, customAppToolLogger{log: callLog})
 	kbManifest := ragx.NewKBManifest(ragxCaller.GetManifest, rt.cfg.Ragx.ManifestTTL, time.Now, rt.log,
 		ragx.WithManifestLimits(appmanifest.Limits{MaxBytes: rt.cfg.CustomApp.ManifestMaxBytes, MaxTimeout: rt.cfg.CustomApp.MaxTimeout}))
+	mcpDialer, err := newMCPDialer(rt.cfg.MCP, recorder, rt.log)
+	if err != nil {
+		return ClientContainer{}, err
+	}
 	return ClientContainer{ModelCatalog: modelCatalog, Ragx: ragxCaller, CallLog: callLog, ModelRegistry: modelRegistry, ProbeRegistry: probeRegistry, Signer: signer, CustomApp: customApp,
-		KBManifest: kbManifest}, nil
+		KBManifest: kbManifest, MCPDialer: mcpDialer}, nil
 }
 
 // kbToolCountStatic is the number of KB tools every Agent offers (the four ragx.ToolKB* tools) until ragx's manifest has
@@ -243,6 +263,7 @@ type ServiceContainer struct {
 	DeadLetterService jobsservice.DeadLetterService
 	CustomAppService  appservice.AppService
 	MCPServerService  mcpservice.MCPServerService
+	MCPSyncService    mcpservice.MCPSyncService
 
 	OrganizationService orgservice.OrganizationService
 	AppProxyService     proxyservice.AppProxyService
@@ -328,6 +349,16 @@ func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, cipher *vault.Ci
 		rt.newCustomAppService(pool, repositories, clients), pool)
 }
 
+// newMCPServices builds the MCP registry and its sync. The tool client reads the auth header through the registry on
+// every request, so a rotated secret applies at once.
+func (rt *coreRuntime) newMCPServices(pool *pgxpool.Pool, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) (mcpservice.MCPServerService, mcpservice.MCPSyncService) {
+	transactor := postgres.NewTransactor(pool)
+	registry := mcpservice.NewMCPServerService(repositories.MCPServerRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
+		vault.NewStore(cipher), transactor, audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist)
+	toolClient := mcpclient.NewMCPToolClient(clients.MCPDialer, registry, rt.cfg.MCP.ToolTimeout, rt.log)
+	return registry, mcpservice.NewMCPSyncService(repositories.MCPServerRepo, repositories.CustomToolRepo, toolClient, transactor, audit.NewWriter(), time.Now)
+}
+
 // initServiceContainer also bootstraps the owner account, so startup fails before serving if it cannot.
 func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) (ServiceContainer, error) {
 	authService := authservice.NewAuthService(repositories.UserRepo, repositories.SessionRepo, pool, rt.cfg.Auth, time.Now)
@@ -348,6 +379,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	if err != nil {
 		return ServiceContainer{}, err
 	}
+	mcpServerService, mcpSyncService := rt.newMCPServices(pool, cipher, clients, repositories)
 	chatService := rt.newChatService(pool, redisClient, chatStore, runService)
 	return ServiceContainer{
 		AgentService: agentService,
@@ -372,8 +404,8 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		CandidateService:  evalservice.NewCandidateService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.MessageRepo, repositories.CandidateRepo, rt.cfg.Eval.CandidateMaxRunes, time.Now),
 		DeadLetterService: jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx, rt.cfg.Jobs.DeadLetterPageLimit),
 		CustomAppService:  rt.newCustomAppService(pool, repositories, clients),
-		MCPServerService: mcpservice.NewMCPServerService(repositories.MCPServerRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
-			vault.NewStore(cipher), postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist),
+		MCPServerService:  mcpServerService,
+		MCPSyncService:    mcpSyncService,
 
 		OrganizationService: organizationService,
 		AppProxyService:     proxyservice.NewAppProxyService(clients.Ragx),
@@ -435,7 +467,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 		JobsController:       jobscontroller.NewJobsController(services.DeadLetterService, maxBodyBytes),
 		CustomAppController:  appcontroller.NewAppController(services.CustomAppService, rt.cfg.CustomApp.ManifestMaxBytes),
 		SigningKeyController: appcontroller.NewSigningKeyController(clients.Signer, rt.cfg.App.JWKSMaxAge),
-		MCPServerController:  mcpcontroller.NewMCPServerController(services.MCPServerService, maxBodyBytes),
+		MCPServerController:  mcpcontroller.NewMCPServerController(services.MCPServerService, services.MCPSyncService, maxBodyBytes),
 
 		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes),
 		AppProxyController:     proxycontroller.NewAppProxyController(services.AppProxyService, maxBodyBytes),

@@ -33,3 +33,5 @@ go test ./internal/customapp/model -count=1
 ## Common failures
 
 - Fingerprints differ for the "same" tool → a field was added to `ToolDef` → expected; activation re-checks `auto` policies once.
+
+M3b 3b.2-3: `Tool` also carries `Kind` (`SourceKind`: `app|mcp|composio`), `NeedsReview` and `Missing`; it stays comparable, so the rich definition lives in `ExternalToolRow` (`Description`, `InputSchema`, `Annotations`, `ServerID`, `ServerSlug`) and `ToolView.External`. `ToolUpdate.Reviewed` confirms a changed MCP or Composio tool.

@@ -18,7 +18,7 @@ import (
 const (
 	serverColumns = `m.id, m.source_id, m.slug, m.name, m.url, m.transport, m.auth_kind, COALESCE(m.header_name, ''), m.secret_id,
 		m.status, COALESCE(m.last_error_code, ''), m.last_checked_at, m.created_at, m.updated_at,
-		(SELECT count(*) FROM tools t WHERE t.source_id = m.source_id AND t.tenant_id = m.tenant_id)`
+		(SELECT count(*) FROM tools t WHERE t.source_id = m.source_id AND t.tenant_id = m.tenant_id AND NOT t.missing)`
 )
 
 // ServerRepo stores the org's MCP servers; every method scopes by the tenant in ctx. A deleted server is invisible to
@@ -32,6 +32,8 @@ type ServerRepo interface {
 	Insert(ctx context.Context, db postgres.DBTX, server mcpmodel.Server) (mcpmodel.Server, error)
 	// Update writes the operator-editable fields, the status and the secret reference.
 	Update(ctx context.Context, db postgres.DBTX, server mcpmodel.Server) error
+	// UpdateStatus records a probe (status, last error, check time) and nothing else.
+	UpdateStatus(ctx context.Context, db postgres.DBTX, id uuid.UUID, update mcpmodel.StatusUpdate) error
 	SoftDelete(ctx context.Context, db postgres.DBTX, id uuid.UUID) error
 }
 
@@ -141,6 +143,24 @@ func (serverRepo) SoftDelete(ctx context.Context, db postgres.DBTX, id uuid.UUID
 	tag, err := db.Exec(ctx, `UPDATE mcp_servers SET deleted_at = now(), updated_at = now() WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL`, id, tenantID)
 	if err != nil {
 		return fmt.Errorf("delete mcp server: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return errors.ErrMCPServerNotFound
+	}
+	return nil
+}
+
+// UpdateStatus records the outcome of a probe. It touches nothing an operator edits, so a probe never overwrites a
+// concurrent PATCH.
+func (serverRepo) UpdateStatus(ctx context.Context, db postgres.DBTX, id uuid.UUID, update mcpmodel.StatusUpdate) error {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return err
+	}
+	tag, err := db.Exec(ctx, `UPDATE mcp_servers SET status = $3, last_error_code = NULLIF($4, ''), last_checked_at = $5
+		WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL`, id, tenantID, string(update.Status), update.LastErrorCode, update.CheckedAt)
+	if err != nil {
+		return fmt.Errorf("update mcp server status: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
 		return errors.ErrMCPServerNotFound

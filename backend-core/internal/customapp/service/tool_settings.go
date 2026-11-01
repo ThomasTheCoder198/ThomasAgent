@@ -9,6 +9,7 @@ import (
 
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
 )
 
 // Request fields the operator's settings calls report errors on.
@@ -16,6 +17,7 @@ const (
 	fieldBody      = "body"
 	fieldPolicy    = "policy"
 	fieldPublic    = "public"
+	fieldReviewed  = "reviewed"
 	fieldSourceIDs = "sourceIds"
 	fieldCursor    = "cursor"
 )
@@ -24,15 +26,19 @@ func validPolicy(p appmodel.Policy) bool {
 	return p == appmodel.PolicyAuto || p == appmodel.PolicyAsk || p == appmodel.PolicyOff
 }
 
-// UpdateTool applies the operator's choice to one tool of a live app. The app row is locked so the change cannot
-// interleave with an activation narrowing the same tool (R16); `public` needs the author's consent in the active
-// manifest (R7). A value that is already set changes nothing and audits nothing.
+// UpdateTool applies the operator's choice to one tool of a live app, MCP server or Composio source. An App's row is
+// locked so the change cannot interleave with an activation narrowing the same tool (R16); `public` needs the author's
+// consent in the active manifest (R7). An MCP or Composio tool follows updateExternalTool. A value that is already set
+// changes nothing and audits nothing.
 func (s *AppServiceImpl) UpdateTool(ctx context.Context, toolID uuid.UUID, in appmodel.ToolUpdate) (appmodel.ToolView, error) {
-	if in.Policy == nil && in.Public == nil {
+	if in.Policy == nil && in.Public == nil && in.Reviewed == nil {
 		return appmodel.ToolView{}, errors.FieldError(fieldBody, errors.FieldCodeRequired)
 	}
 	if in.Policy != nil && !validPolicy(*in.Policy) {
 		return appmodel.ToolView{}, errors.FieldError(fieldPolicy, errors.FieldCodeInvalid)
+	}
+	if in.Reviewed != nil && !*in.Reviewed {
+		return appmodel.ToolView{}, errors.FieldError(fieldReviewed, errors.FieldCodeInvalid) // there is no way to un-review
 	}
 	var view appmodel.ToolView
 	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
@@ -44,6 +50,21 @@ func (s *AppServiceImpl) UpdateTool(ctx context.Context, toolID uuid.UUID, in ap
 }
 
 func (s *AppServiceImpl) updateTool(ctx context.Context, tx pgx.Tx, toolID uuid.UUID, in appmodel.ToolUpdate) (appmodel.ToolView, error) {
+	found, err := s.tools.Get(ctx, tx, toolID)
+	if err != nil {
+		return appmodel.ToolView{}, err
+	}
+	if found.Kind.External() {
+		return s.updateExternalTool(ctx, tx, toolID, in)
+	}
+	return s.updateAppTool(ctx, tx, toolID, in)
+}
+
+// updateAppTool is the PATCH of an App tool; there is nothing to review in a manifest, so `reviewed` is refused.
+func (s *AppServiceImpl) updateAppTool(ctx context.Context, tx pgx.Tx, toolID uuid.UUID, in appmodel.ToolUpdate) (appmodel.ToolView, error) {
+	if in.Reviewed != nil {
+		return appmodel.ToolView{}, errors.FieldError(fieldReviewed, errors.FieldCodeNotSupportedForSource)
+	}
 	tool, app, err := s.lockToolApp(ctx, tx, toolID)
 	if err != nil {
 		return appmodel.ToolView{}, err
@@ -60,6 +81,81 @@ func (s *AppServiceImpl) updateTool(ctx context.Context, tx pgx.Tx, toolID uuid.
 		return appmodel.ToolView{}, err
 	}
 	return appmodel.ToolView{Tool: next, Def: def, ModelName: appmodel.ModelToolName(app.Slug, next.Name), ManifestPublic: def != nil && def.Public}, nil
+}
+
+// updateExternalTool is the PATCH of an MCP or Composio tool. The tool row is locked, so a sync of its server cannot
+// interleave and let a review confirm a definition the operator has not seen (R6). Any policy PATCH confirms the tool
+// like `reviewed` does; `public` is refused because those tools never reach the widget (R14).
+func (s *AppServiceImpl) updateExternalTool(ctx context.Context, tx pgx.Tx, toolID uuid.UUID, in appmodel.ToolUpdate) (appmodel.ToolView, error) {
+	if in.Public != nil && *in.Public {
+		return appmodel.ToolView{}, errors.FieldError(fieldPublic, errors.FieldCodeNotSupportedForSource)
+	}
+	row, err := s.tools.GetExternalForUpdate(ctx, tx, toolID)
+	if err != nil {
+		return appmodel.ToolView{}, err
+	}
+	next, err := s.applyExternalUpdate(ctx, tx, row.Tool, in)
+	if err != nil {
+		return appmodel.ToolView{}, err
+	}
+	row.Tool = next
+	return s.externalView(ctx, tx, row)
+}
+
+// applyExternalUpdate writes the policy change and the review confirmation and returns the tool as stored.
+func (s *AppServiceImpl) applyExternalUpdate(ctx context.Context, tx pgx.Tx, tool appmodel.Tool, in appmodel.ToolUpdate) (appmodel.Tool, error) {
+	next := tool
+	if in.Policy != nil && *in.Policy != tool.Policy {
+		next.Policy = *in.Policy
+		if err := s.setExternalPolicy(ctx, tx, tool, next); err != nil {
+			return appmodel.Tool{}, err
+		}
+	}
+	if in.Policy != nil || in.Reviewed != nil {
+		via := viaReviewed
+		if in.Reviewed == nil {
+			via = viaPolicy
+		}
+		cleared, err := s.confirmExternal(ctx, tx, tool.ID, via)
+		if err != nil {
+			return appmodel.Tool{}, err
+		}
+		next.NeedsReview = next.NeedsReview && !cleared
+	}
+	return next, nil
+}
+
+// setExternalPolicy stores the operator's new policy and audits the change.
+func (s *AppServiceImpl) setExternalPolicy(ctx context.Context, tx pgx.Tx, before, after appmodel.Tool) error {
+	if err := s.tools.Update(ctx, tx, after); err != nil {
+		return err
+	}
+	meta := map[string]any{metaToolID: before.ID.String(), metaFrom: string(before.Policy), metaTo: string(after.Policy), metaReason: reasonOperator}
+	return s.record(ctx, tx, auditActionPolicyChanged, auditTargetTool, before.ID.String(), meta)
+}
+
+// confirmExternal clears a pending review and audits it; a tool that was not waiting changes nothing and audits nothing.
+func (s *AppServiceImpl) confirmExternal(ctx context.Context, tx pgx.Tx, toolID uuid.UUID, via string) (bool, error) {
+	cleared, err := s.tools.MarkReviewed(ctx, tx, toolID)
+	if err != nil || !cleared {
+		return false, err
+	}
+	meta := map[string]any{metaToolID: toolID.String(), metaVia: via}
+	return true, s.record(ctx, tx, auditActionToolReviewed, auditTargetTool, toolID.String(), meta)
+}
+
+// externalView names the tool the way the toolset will: names are computed over every tool of the server, so a
+// collision is settled the same way in a list and here.
+func (s *AppServiceImpl) externalView(ctx context.Context, tx pgx.Tx, row appmodel.ExternalToolRow) (appmodel.ToolView, error) {
+	siblings, err := s.tools.ListBySourceWithDetails(ctx, tx, row.SourceID)
+	if err != nil {
+		return appmodel.ToolView{}, err
+	}
+	names := make([]string, 0, len(siblings))
+	for _, sibling := range siblings {
+		names = append(names, sibling.Name)
+	}
+	return appmodel.ToolView{Tool: row.Tool, ModelName: mcpmodel.ModelToolNames(row.ServerSlug, names)[row.Name], External: &row}, nil
 }
 
 // lockToolApp finds the tool and its live app, locks the app row and reads the tool again under the lock. A tool

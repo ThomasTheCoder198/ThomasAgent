@@ -60,6 +60,23 @@ func (s *stubService) HeadersFor(context.Context, mcpmodel.Server) (http.Header,
 	return nil, s.err
 }
 
+// stubSync answers the sync calls from its fields.
+type stubSync struct {
+	detail mcpmodel.ServerDetail
+	result mcpmodel.TestResult
+	err    error
+}
+
+func (s *stubSync) Detail(context.Context, uuid.UUID) (mcpmodel.ServerDetail, error) {
+	return s.detail, s.err
+}
+func (s *stubSync) Test(context.Context, uuid.UUID) (mcpmodel.TestResult, error) {
+	return s.result, s.err
+}
+func (s *stubSync) Refresh(context.Context, uuid.UUID) (mcpmodel.ServerDetail, error) {
+	return s.detail, s.err
+}
+
 func sampleServer() mcpmodel.Server {
 	secret := uuid.New()
 	return mcpmodel.Server{ID: uuid.New(), SourceID: uuid.New(), Slug: "notes", Name: "Notes", URL: "https://mcp.example.com/mcp",
@@ -68,7 +85,11 @@ func sampleServer() mcpmodel.Server {
 }
 
 func newRouter(svc *stubService) http.Handler {
-	c := controller.NewMCPServerController(svc, bodyLimit)
+	return newRouterWithSync(svc, &stubSync{detail: mcpmodel.ServerDetail{Server: svc.server}, err: svc.err})
+}
+
+func newRouterWithSync(svc *stubService, sync *stubSync) http.Handler {
+	c := controller.NewMCPServerController(svc, sync, bodyLimit)
 	r := httpx.NewRouter(nil)
 	r.GET("/mcp-servers", c.HandleListServers)
 	r.POST("/mcp-servers", c.HandleCreateServer)
@@ -76,6 +97,8 @@ func newRouter(svc *stubService) http.Handler {
 	r.PATCH("/mcp-servers/:serverId", c.HandleUpdateServer)
 	r.DELETE("/mcp-servers/:serverId", c.HandleDeleteServer)
 	r.PUT("/mcp-servers/:serverId/secret", c.HandlePutSecret)
+	r.POST("/mcp-servers/:serverId/test", c.HandleTestServer)
+	r.POST("/mcp-servers/:serverId/refresh", c.HandleRefreshServer)
 	return r
 }
 

@@ -15,7 +15,9 @@ const (
 	// TargetLLM labels calls to model providers; Instrument strips X-Request-Id from them, always.
 	TargetLLM = "llm"
 	// TargetApp labels Custom App tool calls (a bounded label: never an app id or URL).
-	TargetApp         = "app"
+	TargetApp = "app"
+	// TargetMCP labels MCP server calls (bounded: never a server slug, URL or tenant). Third parties never get X-Request-Id (R17).
+	TargetMCP         = "mcp"
 	HeaderRagxTraceID = "X-Ragx-Trace-Id"
 )
 

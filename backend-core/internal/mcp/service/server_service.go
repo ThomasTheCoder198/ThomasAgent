@@ -23,6 +23,7 @@ type ServerRepository interface {
 	GetForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (mcpmodel.Server, error)
 	Insert(ctx context.Context, db postgres.DBTX, server mcpmodel.Server) (mcpmodel.Server, error)
 	Update(ctx context.Context, db postgres.DBTX, server mcpmodel.Server) error
+	UpdateStatus(ctx context.Context, db postgres.DBTX, id uuid.UUID, update mcpmodel.StatusUpdate) error
 	SoftDelete(ctx context.Context, db postgres.DBTX, id uuid.UUID) error
 }
 
@@ -218,16 +219,23 @@ func (s *MCPServerServiceImpl) SetSecret(ctx context.Context, id uuid.UUID, valu
 }
 
 func (s *MCPServerServiceImpl) HeadersFor(ctx context.Context, server mcpmodel.Server) (http.Header, error) {
-	if server.AuthKind != mcpmodel.AuthHeader {
-		return http.Header{}, nil
-	}
-	if server.SecretID == nil {
-		return nil, errors.ErrMCPAuthRequired
-	}
 	var value string
+	var header string
 	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
-		var err error
-		value, err = s.secrets.Get(ctx, tx, *server.SecretID)
+		// The row is read again: the caller's copy may be older than a secret rotation, a header rename or a delete,
+		// and a session must use what is stored now (coordinator ruling for 3b.2-3).
+		current, err := s.servers.Get(ctx, tx, server.ID)
+		if err != nil {
+			return err
+		}
+		if current.AuthKind != mcpmodel.AuthHeader {
+			return nil
+		}
+		if current.SecretID == nil {
+			return errors.ErrMCPAuthRequired
+		}
+		header = current.HeaderName
+		value, err = s.secrets.Get(ctx, tx, *current.SecretID)
 		return err
 	})
 	if stderrors.Is(err, errors.ErrVaultSecretNotFound) {
@@ -236,8 +244,11 @@ func (s *MCPServerServiceImpl) HeadersFor(ctx context.Context, server mcpmodel.S
 	if err != nil {
 		return nil, err
 	}
+	if header == "" {
+		return http.Header{}, nil
+	}
 	// A literal map keeps the operator's header name as written; Header.Set would canonicalise it.
-	return http.Header{server.HeaderName: {value}}, nil
+	return http.Header{header: {value}}, nil
 }
 
 // changedFields names what the patch really changed (never values: a URL or header name may identify a customer).

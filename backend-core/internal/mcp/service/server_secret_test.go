@@ -121,3 +121,29 @@ func TestSecretNeverAppearsInServerOrErrors(t *testing.T) {
 		require.NotContains(t, text, markerSecret)
 	}
 }
+
+// A session reads the server row again: a snapshot taken before a rotation, a rename or a delete must not decide.
+func TestHeadersFor_ReadsTheCurrentRowNotTheSnapshot(t *testing.T) {
+	svc, _ := newService(t)
+	created, err := svc.Create(orgContext(), headerInput())
+	require.NoError(t, err)
+	require.NoError(t, svc.SetSecret(orgContext(), created.ID, markerSecret))
+	snapshot, err := svc.Get(orgContext(), created.ID)
+	require.NoError(t, err)
+
+	require.NoError(t, svc.SetSecret(orgContext(), created.ID, markerSecret+"-rotated"))
+	headers, err := svc.HeadersFor(orgContext(), snapshot)
+	require.NoError(t, err)
+	require.Equal(t, http.Header{"X-Api-Key": {markerSecret + "-rotated"}}, headers, "the rotated secret wins over the stale snapshot")
+
+	newName := "X-Other"
+	_, err = svc.Update(orgContext(), created.ID, mcpmodel.ServerPatch{HeaderName: &newName})
+	require.NoError(t, err)
+	headers, err = svc.HeadersFor(orgContext(), snapshot)
+	require.NoError(t, err)
+	require.Equal(t, http.Header{"X-Other": {markerSecret + "-rotated"}}, headers, "a renamed header is used at once")
+
+	require.NoError(t, svc.Delete(orgContext(), created.ID))
+	_, err = svc.HeadersFor(orgContext(), snapshot)
+	requireCode(t, err, errors.CodeMCPServerNotFound)
+}

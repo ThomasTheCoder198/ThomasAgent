@@ -46,6 +46,10 @@ type ToolRepository interface {
 	// Get and Update see tools of live apps only (index "Soft delete").
 	Get(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.Tool, error)
 	Update(ctx context.Context, db postgres.DBTX, tool appmodel.Tool) error
+	// ListBySourceWithDetails, GetExternalForUpdate and MarkReviewed serve the PATCH of an MCP or Composio tool (R6).
+	ListBySourceWithDetails(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) ([]appmodel.ExternalToolRow, error)
+	GetExternalForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.ExternalToolRow, error)
+	MarkReviewed(ctx context.Context, db postgres.DBTX, id uuid.UUID) (bool, error)
 }
 
 // AgentSourceRepository is what the service needs of agent_tool_sources and the offer join.

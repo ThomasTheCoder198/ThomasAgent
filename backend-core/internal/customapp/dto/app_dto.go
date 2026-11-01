@@ -1,6 +1,7 @@
 package dto
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -72,7 +73,15 @@ type ToolResponse struct {
 	FailureMode    string `json:"failureMode"`
 	// InActiveVersion is false for a tool the active version no longer declares: its row stays, it is never offered.
 	InActiveVersion bool `json:"inActiveVersion"`
+	// Source, NeedsReview, Missing and Annotations describe MCP and Composio tools; an App tool leaves them out.
+	Source      string          `json:"source,omitempty"`
+	NeedsReview bool            `json:"needsReview,omitempty"`
+	Missing     bool            `json:"missing,omitempty"`
+	Annotations json.RawMessage `json:"annotations,omitempty"`
 }
+
+// externalFailureMode is what an MCP or Composio tool reports: a failed call never aborts the run (R9).
+const externalFailureMode = "skip"
 
 func NewToolResponse(v appmodel.ToolView) ToolResponse {
 	out := ToolResponse{ID: v.ID, Name: v.Name, ModelName: v.ModelName, Policy: string(v.Policy), Public: v.Public, ManifestPublic: v.ManifestPublic}
@@ -80,7 +89,25 @@ func NewToolResponse(v appmodel.ToolView) ToolResponse {
 		out.Description, out.ReadOnly, out.Idempotent = v.Def.Description, v.Def.ReadOnly, v.Def.Idempotent
 		out.TimeoutMS, out.FailureMode, out.InActiveVersion = v.Def.TimeoutMS, string(v.Def.FailureMode), true
 	}
+	if v.External != nil {
+		fillExternal(&out, v)
+	}
 	return out
+}
+
+// fillExternal reports a tool a server lists. The hints are the server's claims; a tool the last sync did not list is
+// not in the active definition, like a dropped App tool.
+func fillExternal(out *ToolResponse, v appmodel.ToolView) {
+	ext := v.External
+	out.Source, out.Description, out.NeedsReview, out.Missing = string(ext.Kind), ext.Description, ext.NeedsReview, ext.Missing
+	out.FailureMode, out.InActiveVersion, out.Annotations = externalFailureMode, !ext.Missing, ext.Annotations
+	var hints struct {
+		ReadOnly   bool `json:"readOnlyHint"`
+		Idempotent bool `json:"idempotentHint"`
+	}
+	if len(ext.Annotations) > 0 && json.Unmarshal(ext.Annotations, &hints) == nil {
+		out.ReadOnly, out.Idempotent = hints.ReadOnly, hints.Idempotent
+	}
 }
 
 // AppDetailResponse also names the token audience (R10): the App configures it as the `aud` it accepts, and it is
@@ -110,12 +137,13 @@ func NewAppDetailResponse(d appmodel.AppDetail) AppDetailResponse {
 
 // UpdateToolRequest is the PATCH of one tool: a nil field is left as it is, and at least one must be set.
 type UpdateToolRequest struct {
-	Policy *string `json:"policy"`
-	Public *bool   `json:"public"`
+	Policy   *string `json:"policy"`
+	Public   *bool   `json:"public"`
+	Reviewed *bool   `json:"reviewed"`
 }
 
 func (r UpdateToolRequest) ToUpdate() appmodel.ToolUpdate {
-	update := appmodel.ToolUpdate{Public: r.Public}
+	update := appmodel.ToolUpdate{Public: r.Public, Reviewed: r.Reviewed}
 	if r.Policy != nil {
 		policy := appmodel.Policy(*r.Policy)
 		update.Policy = &policy

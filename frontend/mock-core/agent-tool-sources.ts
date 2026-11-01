@@ -9,6 +9,11 @@ const MAX_TOOLS = 40;
 const selections = new Map<string, string[]>();
 const keyOf = (orgId: string, agentId: string) => `${orgId}:${agentId}`;
 
+/** Joins `POST /__mock/reset`: seeded Agents keep their ids across a reset, so their old selections must not outlive it. */
+export function resetToolSources() {
+  selections.clear();
+}
+
 export async function agentToolSources(
   req: IncomingMessage,
   res: ServerResponse,

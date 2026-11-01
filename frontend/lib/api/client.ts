@@ -114,15 +114,16 @@ export async function apiFetch<T>(path: string, init?: FetchInit): Promise<T> {
   return parseResponse<T>(await send(path, init, locale), locale);
 }
 
-/** Like apiFetch, for a call whose answer depends on the status (201 created vs 200 already there). */
+/** Like apiFetch, for a call whose answer depends on the status (201 created vs 200 already there); also hands back the answer's request id. */
 export async function apiFetchStatus<T>(
   path: string,
   init?: FetchInit,
-): Promise<{ data: T; status: number }> {
+): Promise<{ data: T; status: number; requestId?: string }> {
   const locale = init?.locale ?? defaultLocale;
   const res = await send(path, init, locale);
   const { data } = await parseEnvelope<T>(res, locale);
-  return { data, status: res.status };
+  // Core echoes the request id on every answer; a success carries it only in the header.
+  return { data, status: res.status, requestId: res.headers.get(REQUEST_ID_HEADER) ?? undefined };
 }
 
 /** Ragx's preview is raw JSON on success; failures still use the shared catalog envelope. */

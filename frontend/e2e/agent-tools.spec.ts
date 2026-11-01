@@ -1,5 +1,11 @@
-import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { expect, test, type Response } from "@playwright/test";
+import { apiSession, Cleanup, createTestAgent, signIn } from "./helpers";
+
+const cleanup = new Cleanup();
+test.afterEach(() => cleanup.run());
+
+const isToolSourcesSave = (response: Response) =>
+  response.url().includes("/tool-sources") && response.request().method() === "PUT";
 
 test("enables Apps, keeps stored selection, protects drafts and reports source errors", async ({
   page,
@@ -8,18 +14,17 @@ test("enables Apps, keeps stored selection, protects drafts and reports source e
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await signIn(page, "/agents");
-  const csrf = (await page.context().cookies()).find((cookie) => cookie.name === "thomas_csrf")?.value ?? "";
-  const headers = { "X-CSRF-Token": csrf };
-  const orgs = (await (await page.request.get("/api/v1/orgs")).json()).data;
-  const orgId = orgs[0].id;
-  const agents = (await (await page.request.get(`/api/v1/orgs/${orgId}/agents`)).json()).data;
-  const agent = agents[info.project.name === "mobile" ? 1 : 0];
-  const slug = `at${info.project.name}${Date.now().toString(36)}`;
-  const name = `Sample ${info.project.name}`;
+  const { headers, orgId } = await apiSession(page);
+  // Its own Agent, so no other spec or project changes the selection this test reads back after a reload.
+  const agent = await createTestAgent(page, cleanup, `tools ${info.project.name}`);
+  const suffix = agent.name.split(" ").at(-1);
+  const slug = `at${info.project.name}${suffix}`;
+  const name = `Sample ${info.project.name} ${suffix}`;
   const manifest = `schemaVersion: 1\nid: ${slug}\nname: ${name}\nversion: 1.0.0\nservice:\n  baseUrl: https://example.com\ntools:\n  - name: echo_time\n    description: Time\n    route: /time\n    readOnly: true\n    inputSchema: {type: object, additionalProperties: false}\n`;
   const uploaded = await page.request.post(`/api/v1/orgs/${orgId}/apps`, { headers, data: { manifest } });
   expect(uploaded.ok()).toBeTruthy();
   const detail = (await uploaded.json()).data;
+  cleanup.add(() => page.request.delete(`/api/v1/orgs/${orgId}/apps/${detail.app.id}`, { headers }));
   const url = `/agents/${agent.id}?tab=tools`;
   const endpoint = `/api/v1/orgs/${orgId}/agents/${agent.id}/tool-sources`;
   await page.goto(url);
@@ -27,7 +32,10 @@ test("enables Apps, keeps stored selection, protects drafts and reports source e
   await expect(toggle).not.toBeChecked();
   const baseline = (await (await page.request.get(endpoint)).json()).data;
   await toggle.click();
+  // The reload below reads what core stored, so it waits for that save's own answer and not for a timer.
+  const saved = page.waitForResponse(isToolSourcesSave);
   await page.getByRole("button", { name: "Lưu công cụ", exact: true }).click();
+  expect((await saved).ok()).toBe(true);
   await expect(page.getByText("Đã lưu công cụ", { exact: true })).toBeVisible();
   const stored = (await (await page.request.get(endpoint)).json()).data;
   expect(stored.sourceIds).toContain(detail.sourceId);
@@ -81,7 +89,5 @@ test("enables Apps, keeps stored selection, protects drafts and reports source e
   });
   await page.getByRole("button", { name: "Hoàn tác", exact: true }).click();
   await page.unroute(`**${endpoint}`);
-  await page.request.put(endpoint, { headers, data: { sourceIds: baseline.sourceIds } });
-  await page.request.delete(`/api/v1/orgs/${orgId}/apps/${detail.app.id}`, { headers });
   expect(errors).toEqual([]);
 });

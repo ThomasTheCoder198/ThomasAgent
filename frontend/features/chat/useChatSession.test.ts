@@ -406,3 +406,48 @@ describe("useChatSession approvals", () => {
     expect(result.current.approvalPending).toBe(false);
   });
 });
+
+describe("useChatSession Stop answered 202 for a run that is already resumed (D2)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("explains it once with the response's request id and shows the stored thread, not Stopped", async () => {
+    const stored = {
+      ...storedConversationWithClosedApproval,
+      lastRun: { id: "run_2", status: "completed", errorCode: "", requestId: "req_2" },
+    };
+    const fetchMock = stubFetch([{ url: "/conversations/c1", status: 200, body: { data: stored } }]);
+    const normalFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("/stop")
+        ? Response.json(
+            { data: { runId: "run_1", status: "resumed" } },
+            { status: 202, headers: { "X-Request-Id": "req_from_stop" } },
+          )
+        : normalFetch(input, init),
+    );
+    const { result } = renderHook(() =>
+      useChatSession(sessionProps({ initialMessages: [parkedAssistant("appr_1")] })),
+    );
+    await act(async () => result.current.stop());
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining("/conversations/c1"), expect.anything()),
+    );
+    expect(staleStopNotice).toHaveBeenCalledTimes(1);
+    expect(staleStopNotice).toHaveBeenCalledWith(
+      "approvalStale",
+      expect.objectContaining({
+        props: expect.objectContaining({
+          children: expect.arrayContaining([
+            expect.objectContaining({ props: expect.objectContaining({ children: "req_from_stop" }) }),
+          ]),
+        }),
+      }),
+    );
+    await waitFor(() => expect(result.current.notice).toBeUndefined());
+    expect(result.current.views.get("asst_parked")?.stations[0]).toMatchObject({ closedReason: "expired" });
+    expect(onError).not.toHaveBeenCalled();
+  });
+});

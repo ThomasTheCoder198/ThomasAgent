@@ -15,6 +15,14 @@ export const STALE_APPROVAL_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Stop is idempotent: core answers 202 with the run's stored status. For a parked run only `cancelled` means this Stop
+ * did it; a run another tab already answered (`resumed`), or that ended, was settled elsewhere and the sign here is stale.
+ */
+const SETTLED_BEFORE_STOP: ReadonlySet<string> = new Set(["resumed", "completed", "failed"]);
+
+export const stoppedElsewhere = (status: string): boolean => SETTLED_BEFORE_STOP.has(status);
+
+/**
  * Mirrors core closing pending signs on Stop or a new message (R4, R5). Closing them locally prevents a stale sign
  * from accepting another decision while the saved state catches up. Returns the same array when nothing was pending.
  */

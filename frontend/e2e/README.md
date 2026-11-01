@@ -1,0 +1,57 @@
+# e2e
+
+## Purpose
+
+Playwright suites for the web app. The default suites run against the fake core (`mock-core/`), which every spec shares;
+`real-core.spec.ts` (`@real`) runs against the real stack (see `real-core.README.md`). It holds no unit tests: those sit
+next to their code.
+
+## Entry points
+
+- `helpers.ts` — `signIn`, the run timeouts, and the helpers that keep specs independent: `apiSession`, `Cleanup`, `createTestAgent`, `pickAgent`, `expectParked`, `storedRunStatus`, `chatIdOf`.
+- `parked-stop.spec.ts` — Stop on a parked approval and the tool chip; the real two-tab Stop race (A allows, B presses Stop on the closed sign: 202 `resumed`, a toast with the response's request id, the final state).
+- `agent-tools.spec.ts` — the Agent Tools tab: enable an App, stored selection after a reload, unsaved-change guard, field errors.
+- `title-refresh.spec.ts` — a new chat's title in the header and Recent as soon as its first answer ends.
+- `real-core.spec.ts` + `real-core.README.md` — the real-stack suite (`REAL_CORE=1`).
+
+## Dependencies
+
+- Uses: the app on `WEB_BASE_URL` (default `http://localhost:3000`) and, through it, the fake core on `:8787` (`mock-core/README.md`).
+- Used by: `npm run e2e`, the review of every UI task.
+
+## Run & test
+
+Start the app and the fake core together and leave it running (stop it with Ctrl+C):
+
+```bash
+npm run dev:mock        # mock core :8787 + next dev :3000
+```
+
+Then, from `frontend/` in another terminal, with the mock owner of `mock-core/README.md`:
+
+```bash
+CORE_AUTH_OWNER_EMAIL=owner@thomas.local CORE_AUTH_OWNER_PASSWORD=metro-wayfinding \
+  npx playwright test e2e/parked-stop.spec.ts e2e/agent-tools.spec.ts
+```
+
+PowerShell: `$env:CORE_AUTH_OWNER_EMAIL='owner@thomas.local'; $env:CORE_AUTH_OWNER_PASSWORD='metro-wayfinding'; npx playwright test …`.
+Playwright does not start the servers (`playwright.config.ts` has no `webServer`). Both projects (`desktop`, `mobile`) and
+different spec files run in parallel against the one fake core. A cold `dev:mock` compiles each route on first use; `signIn`
+and the 15 s `expect` timeout absorb that, and the specs wait on UI state and API answers, not on timers.
+`parked-stop`, `agent-tools` and `title-refresh` are proven independent (5 cold and 5 warm runs, both projects in parallel).
+The whole suite is not: with every spec at once on a loaded machine some of the older specs time out, and they pass when
+rerun, so run the full suite as `npx playwright test --workers=2`.
+
+## Conventions
+
+- Specs share one fake core and run in parallel, so a spec never relies on state another spec could change. A test that changes an Agent's tool selection creates an Agent of its own (`createTestAgent`) and picks it in the chat (`pickAgent`). A test that needs seeded data back uses the scoped resets (`POST /__mock/reset?agent=…|catalog=1|budget=1|jobs=1`). Do not call the unscoped `POST /__mock/reset` from a spec: it wipes the Agents, conversations and Apps of every spec running at the same time.
+- Everything a test creates (Agents, Apps, extra tabs) is registered with `Cleanup.add` as it is created and removed in `afterEach`, so a failed test leaves nothing that breaks the next one.
+- After a save, wait for the save's own response (`waitForResponse`) before reloading; after a send that parks, wait for the stored run to be `awaiting_approval` (`expectParked`) before pressing Stop.
+- A race is played for real with two pages of one browser context, not by faking an error response: the mock answers like core (Stop is idempotent: 202 with the stored status for a known run, 404 only for an unknown id).
+
+## Common failures
+
+- `ERR_CONNECTION_REFUSED` on `localhost:3000` → `npm run dev:mock` is not running → start it.
+- Login stays on `/login` → `CORE_AUTH_OWNER_EMAIL` / `CORE_AUTH_OWNER_PASSWORD` are not the mock owner's → use the values above.
+- A switch is "not checked" after a reload → another spec saved the same Agent's tools → give the test its own Agent (`createTestAgent`).
+- A parked Stop shows no "Stopped" → it was sent before the run parked → `expectParked` first.

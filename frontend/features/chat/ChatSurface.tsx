@@ -24,6 +24,7 @@ import { contextRatio, useChatSession } from "./useChatSession";
 import { useEvidence } from "./useEvidence";
 import { useStickToBottom } from "./useStickToBottom";
 import { useAgentToolCount } from "./useAgentToolCount";
+import { useConversationTitle } from "./useConversationTitle";
 
 export type ChatSurfaceProps = {
   orgId: string;
@@ -181,7 +182,7 @@ export function ChatSurface({
   chatId,
   initialMessages,
   lastRun = null,
-  title,
+  title: initialTitle,
   agents,
   scope,
   modelChoice,
@@ -199,6 +200,16 @@ export function ChatSurface({
     initialRun: lastRun,
     modelChoice,
     conversationPath,
+  });
+  const [isNew] = useState(initialMessages.length === 0);
+  const title = useConversationTitle({
+    orgId,
+    chatId,
+    initialTitle,
+    isNew,
+    busy: session.busy,
+    ready: session.status === "ready",
+    messages: session.messages,
   });
   const evidence = useEvidence(false);
   const { lastView, panelView, live } = viewsOf(session, evidence);

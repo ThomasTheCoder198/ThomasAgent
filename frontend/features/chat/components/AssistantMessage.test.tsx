@@ -216,6 +216,35 @@ describe("AssistantMessage citations, flags and compaction", () => {
   });
 });
 
+describe("AssistantMessage after an approval continuation", () => {
+  it("renders the parked turn and its continuation without a React key warning", () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const message: ChatMessage = {
+      id: "a1",
+      role: "assistant",
+      parts: [
+        { type: "reasoning", id: "r1", text: "before the sign", state: "done" },
+        {
+          type: "dynamic-tool",
+          toolName: "create_note",
+          toolCallId: "call_1",
+          state: "output-available",
+          input: {},
+          output: {},
+          approval: { id: "appr_1", approved: true },
+          toolMetadata: { line: "app", source: "Sample" },
+        },
+        { type: "reasoning", id: "r1", text: "after the sign", state: "done" },
+        { type: "text", text: "Done", state: "done" },
+      ],
+    };
+    renderIntl(<AssistantMessage message={message} streaming={false} {...handlers} />);
+    const keyWarnings = errors.mock.calls.filter((call) => String(call[0]).includes("same key"));
+    errors.mockRestore();
+    expect(keyWarnings).toEqual([]);
+  });
+});
+
 describe("HeroSources", () => {
   it("names every source the agent can reach", () => {
     renderIntl(<HeroSources />);

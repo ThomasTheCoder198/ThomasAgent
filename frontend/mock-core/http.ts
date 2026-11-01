@@ -22,6 +22,12 @@ function writeJson(
   res.end(JSON.stringify(body));
 }
 
+/** The id core echoes for a call: the caller's own when it is valid, else a new one. */
+export function requestIdOf(req: IncomingMessage): string {
+  const sent = req.headers["x-request-id"];
+  return typeof sent === "string" && REQUEST_ID_PATTERN.test(sent) ? sent : `req_${randomUUID()}`;
+}
+
 /** Success envelope, identical to core's `{ data, meta: { requestId } }`. */
 export function sendData(
   res: ServerResponse,

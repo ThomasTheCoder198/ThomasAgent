@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, apiFetch, apiFetchJson, apiFetchPage, describeApiError, mutationHeaders } from "./client";
+import {
+  ApiError,
+  apiFetch,
+  apiFetchJson,
+  apiFetchPage,
+  apiFetchStatus,
+  describeApiError,
+  mutationHeaders,
+} from "./client";
 import { REQUEST_ID_PATTERN } from "./request-id";
 
 function mockFetch(response: Response | Error) {
@@ -165,5 +173,27 @@ describe("apiFetchJson", () => {
       ),
     );
     await expect(apiFetchJson("/x")).rejects.toMatchObject({ code: "KB_FILE_NOT_FOUND", status: 404 });
+  });
+});
+
+describe("apiFetchStatus", () => {
+  it("hands back the status and the request id core echoed in the header", async () => {
+    mockFetch(
+      new Response(JSON.stringify({ data: { runId: "r1", status: "resumed" } }), {
+        status: 202,
+        headers: { "Content-Type": "application/json", "X-Request-Id": "req_from_header" },
+      }),
+    );
+    await expect(apiFetchStatus<{ status: string }>("/api/v1/stop", { method: "POST" })).resolves.toEqual({
+      data: { runId: "r1", status: "resumed" },
+      status: 202,
+      requestId: "req_from_header",
+    });
+  });
+
+  it("has no request id when the answer carries none", async () => {
+    mockFetch(json(200, { data: { ok: true } }));
+    const answer = await apiFetchStatus<{ ok: boolean }>("/api/v1/thing");
+    expect(answer.requestId).toBeUndefined();
   });
 });

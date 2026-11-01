@@ -431,3 +431,61 @@ describe("toToolStation: an answered approval whose continuation ended", () => {
     expect(view.stations[0]).toMatchObject({ kind: "tool", closedReason: "interrupted" });
   });
 });
+
+/**
+ * Core numbers a run's reasoning parts `r1`, `r2`, ... from one counter per run, and an approval continuation appends
+ * to the parked turn's message, so the merged parts carry the same explicit id twice (3a.fu-5 D1).
+ */
+describe("ids across a parked turn and its continuation", () => {
+  const reasoning = (id: string, text: string, state: "done" | "streaming" = "done"): ChatPart => ({
+    type: "reasoning",
+    id,
+    text,
+    state,
+  });
+  const parked: ChatMessage = {
+    id: "a1",
+    role: "assistant",
+    parts: [
+      reasoning("r1", "before the sign"),
+      {
+        type: "dynamic-tool",
+        toolName: "create_note",
+        toolCallId: "call_1",
+        state: "output-available",
+        input: {},
+        output: {},
+        approval: { id: "appr_1", approved: true },
+        toolMetadata: { line: "app", source: "Sample" },
+      },
+      reasoning("r1", "after the sign"),
+      { type: "text", text: "Done", state: "done" },
+    ],
+  };
+
+  it("gives every station and segment of the merged message its own id", () => {
+    const view = toRunView(parked);
+    const stationIds = view.stations.map((s) => s.id);
+    expect(new Set(stationIds).size).toBe(stationIds.length);
+    const segmentIds = view.segments.map((s) => s.id);
+    expect(new Set(segmentIds).size).toBe(segmentIds.length);
+    expect(view.segments.flatMap((s) => (s.kind === "steps" ? s.stations : [])).map((s) => s.id)).toEqual(
+      stationIds,
+    );
+  });
+
+  it("keeps the first id as it came and stays the same on every rebuild", () => {
+    const first = toRunView(parked).stations.map((s) => s.id);
+    expect(first[0]).toBe("r1");
+    expect(toRunView(structuredClone(parked)).stations.map((s) => s.id)).toEqual(first);
+  });
+
+  it("is also unique while the continuation is still streaming", () => {
+    const streaming: ChatMessage = {
+      ...parked,
+      parts: [...parked.parts.slice(0, 2), reasoning("r1", "thinking", "streaming")],
+    };
+    const ids = toRunView(streaming).stations.map((s) => s.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});

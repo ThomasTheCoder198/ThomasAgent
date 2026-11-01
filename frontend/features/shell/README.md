@@ -14,6 +14,7 @@ rail, the mobile drawer, page headers, empty states and the route status pages.
 - `MenuButton.tsx` — opens the drawer; renders nothing outside the shell.
 - `UserMenu.tsx` — shadcn `DropdownMenu` on the sidebar's settings button: theme and language radio items (`features/preferences`) and sign out. A failed sign-out toasts and stays; an expired session counts as signed out.
 - `NavLink.tsx` — `aria-current` from the live pathname (layouts persist across navigations).
+- `RecentsList.tsx` + `recents.ts` — the Recent rows (client): the server's list plus the conversations the chat surface announced with `announceRecent` (a `window` event) since the page was drawn, announced first; a conversation the server list already has keeps the server's row. A new chat's first answer announces it, so the list shows it with no navigation and no server refresh (a refresh re-renders the chat route and drops a run still going in the tab). `sidebar-style.ts` holds the row style shared with the nav rows.
 - `PageHeader.tsx` — Newsreader page title, muted description, actions (under the title below sm), `max-w-5xl` with 16/24/32px gutters.
 - `EmptyState.tsx` — centred: a 32px icon in a 48px circle (`line` tints it, `icon` overrides the line's glyph), a title, a muted body (max 56ch), optional action.
 - `RouteStatus.tsx` — route boundaries: `loading` is a Skeleton shaped like a page (announced through a `role="status"` node), `error` is a retryable service error with the `requestId` in mono, `notFound` is the 404 with a way back. Root and workspace variants share one copy.

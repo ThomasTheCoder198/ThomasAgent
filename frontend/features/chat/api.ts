@@ -1,8 +1,8 @@
 import type { Locale } from "@/i18n/config";
-import { apiFetch } from "@/lib/api/client";
+import { apiFetch, apiFetchStatus } from "@/lib/api/client";
 import type { RunStopAccepted, SteerRequest } from "@/lib/core/types";
 
-import { CHAT_PATHS, type ConversationDetail } from "./contract";
+import { CHAT_PATHS, type ConversationDetail, type ConversationSummary } from "./contract";
 
 /** R17: queue an instruction for the running run; core answers 202, or RUN_NOT_ACTIVE / STEER_QUEUE_FULL. */
 export async function steerRun(orgId: string, runId: string, text: string, locale: Locale): Promise<void> {
@@ -14,9 +14,19 @@ export async function steerRun(orgId: string, runId: string, text: string, local
   });
 }
 
-/** PW-2c3: ask core to stop the run before the stream is aborted; idempotent, 404 `NOT_FOUND` for an unknown run. */
-export function stopRun(orgId: string, runId: string, locale: Locale): Promise<RunStopAccepted> {
-  return apiFetch<RunStopAccepted>(CHAT_PATHS.stop(orgId, runId), { method: "POST", locale });
+/** The accepted Stop with the id of the request that carried it, which a "handled elsewhere" notice quotes. */
+export type StopAnswer = RunStopAccepted & { requestId?: string };
+
+/**
+ * PW-2c3: ask core to stop the run before the stream is aborted. Idempotent: a run that already ended answers 202 with
+ * its stored status, not an error; 404 `NOT_FOUND` only for an unknown run.
+ */
+export async function stopRun(orgId: string, runId: string, locale: Locale): Promise<StopAnswer> {
+  const { data, requestId } = await apiFetchStatus<RunStopAccepted>(CHAT_PATHS.stop(orgId, runId), {
+    method: "POST",
+    locale,
+  });
+  return { ...data, requestId };
 }
 
 /** The stored conversation again: used to pick up an answer that finished somewhere else or past a dropped stream. */
@@ -26,4 +36,9 @@ export function fetchConversation(
   locale: Locale,
 ): Promise<ConversationDetail> {
   return apiFetch<ConversationDetail>(CHAT_PATHS.conversation(orgId, chatId), { locale });
+}
+
+/** The org's conversation list (the sidebar's Recent rows): the cheapest read of one conversation's stored title. */
+export function fetchRecents(orgId: string, locale: Locale): Promise<ConversationSummary[]> {
+  return apiFetch<ConversationSummary[]>(CHAT_PATHS.conversations(orgId), { locale });
 }

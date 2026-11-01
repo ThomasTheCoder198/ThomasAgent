@@ -254,6 +254,18 @@ function addPart(view: RunView, part: ChatPart, index: number): boolean {
   }
 }
 
+/**
+ * Core numbers a run's reasoning parts `r1`, `r2`, ... from one counter per run, and an approval continuation appends
+ * to the parked turn's message, so a merged message can carry the same id twice. The first keeps its id; a later one
+ * gets its part index too, which is stable across renders and across a reload of the stored shape.
+ */
+function uniqueId(id: string, index: number, taken: Set<string>): string {
+  let next = id;
+  while (taken.has(next)) next = `${next}-${index}`;
+  taken.add(next);
+  return next;
+}
+
 export function toRunView(message: ChatMessage, context: RunViewContext = {}): RunView {
   const view: RunView = {
     segments: [],
@@ -266,10 +278,12 @@ export function toRunView(message: ChatMessage, context: RunViewContext = {}): R
     runId: message.metadata?.runId,
     stations: [],
   };
+  const taken = new Set<string>();
   message.parts.forEach((part, index) => {
     if (addPart(view, part, index)) return;
     const station = toStation(part, index, context);
     if (!station) return;
+    station.id = uniqueId(station.id, index, taken);
     pushStation(view.segments, station);
     view.stations.push(station);
   });

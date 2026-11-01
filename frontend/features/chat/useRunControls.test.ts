@@ -108,4 +108,62 @@ describe("useRunControls", () => {
     );
     expect(onError).not.toHaveBeenCalled();
   });
+
+  describe("Stop on a parked run answered with 202", () => {
+    function parked() {
+      const parkedRun = { setLastRun: vi.fn(), setStreamError: vi.fn() };
+      const setMessages = vi.fn();
+      const onError = vi.fn();
+      const { result } = renderHook(() =>
+        useRunControls({
+          orgId: "org",
+          busy: false,
+          approvalPending: true,
+          messages: [assistant("a1", "run-1")],
+          setMessages,
+          abort: vi.fn(),
+          requestId: () => "req_chat",
+          run: parkedRun as unknown as ReturnType<typeof useRunState>,
+          onError,
+        }),
+      );
+      return { result, parkedRun, setMessages, onError };
+    }
+
+    it.each(["resumed", "completed", "failed"] as const)(
+      "reads the thread again and explains it when the run is already %s",
+      async (status) => {
+        vi.mocked(stopRun).mockResolvedValueOnce({ runId: "run-1", status, requestId: "req_stale_202" });
+        const { result, parkedRun, setMessages, onError } = parked();
+        await act(() => result.current.stop());
+        expect(parkedRun.setStreamError).toHaveBeenCalledWith(
+          expect.objectContaining({ code: ErrorCode.RUN_NOT_ACTIVE, requestId: "req_stale_202" }),
+        );
+        expect(notifyProblem).toHaveBeenCalledWith(
+          "approvalStale",
+          expect.objectContaining({
+            props: expect.objectContaining({
+              children: expect.arrayContaining([
+                expect.objectContaining({ props: expect.objectContaining({ children: "req_stale_202" }) }),
+              ]),
+            }),
+          }),
+        );
+        // Nothing here says the run was stopped: it was settled elsewhere, and the stored thread tells how.
+        expect(parkedRun.setLastRun).not.toHaveBeenCalled();
+        expect(setMessages).not.toHaveBeenCalled();
+        expect(onError).not.toHaveBeenCalled();
+      },
+    );
+
+    it("keeps the plain Stopped state when this Stop cancelled the run", async () => {
+      vi.mocked(stopRun).mockResolvedValueOnce({ runId: "run-1", status: "cancelled", requestId: "req_ok" });
+      const { result, parkedRun, setMessages } = parked();
+      await act(() => result.current.stop());
+      expect(parkedRun.setLastRun).toHaveBeenCalledWith(expect.objectContaining({ status: "cancelled" }));
+      expect(setMessages).toHaveBeenCalled();
+      expect(parkedRun.setStreamError).not.toHaveBeenCalled();
+      expect(notifyProblem).not.toHaveBeenCalled();
+    });
+  });
 });

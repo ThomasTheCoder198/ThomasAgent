@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
 import * as tools from "./tools.ts";
-import { agentToolSources } from "./agent-tool-sources.ts";
+import { agentToolSources, resetToolSources } from "./agent-tool-sources.ts";
 import { createAgent, deleteAgent, getAgent, listAgents, patchAgent, resetAgents } from "./agents.ts";
 import { guard, login, logout, me } from "./auth.ts";
 import {
@@ -112,6 +112,7 @@ const routes: Route[] = [
         tools.resetTools();
         resetKnowledgeBases();
         resetAgents();
+        resetToolSources();
         resetConversations();
         resetRuns();
         resetInspector();

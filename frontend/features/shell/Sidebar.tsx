@@ -5,13 +5,16 @@ import type { ReactNode } from "react";
 
 import { BrandMark } from "@/components/BrandMark";
 import { LineDots } from "@/components/LineDots";
-import type { Line, ToolLine } from "@/components/lines";
+import type { Line } from "@/components/lines";
 import { Button } from "@/components/ui/Button";
 import type { SessionUser } from "@/features/auth/types";
 import { cn } from "@/lib/cn";
 
 import { NavGroup } from "./NavGroup";
 import { NavLink, type OrgScope } from "./NavLink";
+import { RecentsList } from "./RecentsList";
+import type { RecentItem } from "./recents";
+import { rowLink } from "./sidebar-style";
 
 export type NavItem = {
   href: string;
@@ -21,7 +24,7 @@ export type NavItem = {
   /** Makes `href` follow the org in the URL, with the server-resolved org as fallback. */
   orgScope?: OrgScope;
 };
-export type RecentItem = { id: string; title: string; lines: ToolLine[] };
+export type { RecentItem } from "./recents";
 export type SidebarLabels = {
   newChat: string;
   search: string;
@@ -51,48 +54,11 @@ type Props = {
 };
 
 const NEW_CHAT_HREF = "/chat";
-/** 40px rows (44px below md); the current page is a card with a 1px outline, a violet icon and a sliding violet bar. */
-const rowLink =
-  "group/row hover:bg-sidebar-accent aria-[current=page]:bg-card aria-[current=page]:border-outline relative flex min-h-10 items-center rounded-md border border-transparent text-sm transition-colors duration-150 max-md:min-h-11";
-
 /** Folded to the icon rail (desktop only): text stays for screen readers, decoration goes. */
 const RAIL_TEXT = "md:group-data-[collapsed=true]/shell:sr-only";
 const RAIL_GONE = "md:group-data-[collapsed=true]/shell:hidden";
 const RAIL_CENTER =
   "md:group-data-[collapsed=true]/shell:justify-center md:group-data-[collapsed=true]/shell:px-0";
-
-function Recents({ recents, labels, activeHref }: Pick<Props, "recents" | "labels" | "activeHref">) {
-  return (
-    <>
-      <h2 className="text-muted-foreground px-3 pt-6 pb-2 text-[0.8125rem] font-medium">{labels.recents}</h2>
-      <ul className="scroll-quiet flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
-        {recents.length === 0 && (
-          <li className="text-muted-foreground px-3 text-[0.8125rem] leading-snug">{labels.recentsEmpty}</li>
-        )}
-        {recents.map((r) => {
-          const href = `/chat/${r.id}`;
-          const title = r.title.trim() || labels.untitled;
-          return (
-            <li key={r.id}>
-              <NavLink
-                href={href}
-                match="exact"
-                serverPath={activeHref}
-                className={cn(rowLink, "grid grid-cols-[1fr_auto] gap-2 px-3")}
-              >
-                <span className={cn("truncate", !r.title.trim() && "text-muted-foreground")} title={title}>
-                  {title}
-                </span>
-                <LineDots lines={r.lines} />
-              </NavLink>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="text-muted-foreground px-3 pt-2 text-xs leading-snug">{labels.recentsRetention}</p>
-    </>
-  );
-}
 
 function PrimaryActions({ labels }: Pick<Props, "labels">) {
   return (
@@ -192,7 +158,7 @@ export function Sidebar({ items, recents, user, labels, activeHref, footer, org,
         </NavGroup>
       </nav>
       <div className={cn("flex min-h-0 flex-1 flex-col", RAIL_GONE)}>
-        <Recents recents={recents} labels={labels} activeHref={activeHref} />
+        <RecentsList recents={recents} labels={labels} activeHref={activeHref} />
       </div>
       <OwnerPlate user={user} labels={labels} footer={footer} />
     </aside>

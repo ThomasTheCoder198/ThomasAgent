@@ -39,16 +39,19 @@ function startOf(conversation: ConversationDetail | null, agents: Agent[], newTi
 export async function ChatPage({
   chatId,
   requireExisting = false,
+  fresh = false,
 }: {
   chatId: string;
   requireExisting?: boolean;
+  /** The id was minted by this request, so core cannot have stored it: skip the read that would only 404 (and log a WARN). */
+  fresh?: boolean;
 }) {
   const { org, failed, requestId } = await getCurrentOrg();
   if (failed) return <ServiceUnavailable requestId={requestId} />; // a 5xx is not "no organization" (frontend rule 9)
   if (!org) return <NoOrgState />;
   const [t, conversation, agents, modelChoice] = await Promise.all([
     getTranslations("shell"),
-    getConversation(org.id, chatId),
+    fresh ? null : getConversation(org.id, chatId),
     listAgents(org.id),
     getModelChoice(org.id),
   ]);

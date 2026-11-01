@@ -15,7 +15,7 @@ import {
   saveConversation,
 } from "../conversations.ts";
 import { markUnpriced } from "../inspector.ts";
-import { readJson, sendData, sendError, sendErrorDetails, sendFieldError } from "../http.ts";
+import { readJson, requestIdOf, sendData, sendError, sendErrorDetails, sendFieldError } from "../http.ts";
 import { runCapStop, runFailure, runPhaseOne, runPhaseTwo, type Resume } from "./script.ts";
 import { COMPACTED_TURNS, failureCodeOf, RUN_CAP_CODE, scenarioOf } from "./scenarios.ts";
 import { RunClock } from "./writer.ts";
@@ -257,7 +257,9 @@ export function stopRun(req: IncomingMessage, res: ServerResponse, orgId: string
     closePendingApprovals(orgId, run.chatId, "stopped", "cancelled");
     run.status = "cancelled";
   }
-  sendData(res, { runId, status: run.status }, HTTP_ACCEPTED);
+  // Idempotent like core: a run another tab already resumed or finished answers 202 with its stored status; the id
+  // header is core's echo on every answer, and the UI quotes it when it explains that the sign was already handled.
+  sendData(res, { runId, status: run.status }, HTTP_ACCEPTED, { "X-Request-Id": requestIdOf(req) });
 }
 
 /**

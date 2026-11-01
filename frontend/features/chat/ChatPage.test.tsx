@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const current = vi.hoisted(() => ({ value: { org: null, orgs: [], failed: false } as unknown }));
 vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) => key }));
@@ -38,5 +38,26 @@ describe("ChatPage org states", () => {
     const page = await ChatPage({ chatId: "c1" });
     expect(page.type).toBe(ServiceUnavailable);
     expect(page.props.requestId).toBe("req_agent-failure");
+  });
+
+  describe("the conversation read", () => {
+    beforeEach(() => {
+      current.value = { org: { id: "org-a" }, orgs: [], failed: false };
+      vi.mocked(getConversation).mockReset().mockResolvedValue(null);
+      vi.mocked(getModelChoice).mockResolvedValue({} as Awaited<ReturnType<typeof getModelChoice>>);
+      vi.mocked(listAgents).mockResolvedValue({ ok: true, data: [] } as Awaited<
+        ReturnType<typeof listAgents>
+      >);
+    });
+
+    it("does not ask core for a conversation the new-chat route has just minted", async () => {
+      await ChatPage({ chatId: "c-new", fresh: true });
+      expect(getConversation).not.toHaveBeenCalled();
+    });
+
+    it("reads an existing conversation when it opens a stored id", async () => {
+      await ChatPage({ chatId: "c-old", requireExisting: true }).catch(() => undefined);
+      expect(getConversation).toHaveBeenCalledWith("org-a", "c-old");
+    });
   });
 });

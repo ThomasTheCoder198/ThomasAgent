@@ -2,6 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./e2e",
+  // A cold `next dev` compiles each route on its first request, which can take longer than the 5 s default.
+  expect: { timeout: 15_000 },
   // Review captures run on demand (`SCREENS=1`); the real-core suite needs the full stack and real keys (`REAL_CORE=1`).
   grepInvert: new RegExp(
     [process.env.SCREENS ? null : "@screens", process.env.REAL_CORE ? null : "@real"]

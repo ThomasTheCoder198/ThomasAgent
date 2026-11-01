@@ -30,7 +30,7 @@ npm install
 bun run dev:mock    # fake core (mock-core/) on :8787 + next dev on :3000; sign in as owner@thomas.local / metro-wayfinding
 bun run dev         # against real core: WEB_CORE_URL=http://localhost:8080 bun run dev
 npm run lint && npm run typecheck && npm test && npm run build
-CORE_AUTH_OWNER_EMAIL=… CORE_AUTH_OWNER_PASSWORD=… npm run e2e          # needs a running app + core (or fake core)
+CORE_AUTH_OWNER_EMAIL=… CORE_AUTH_OWNER_PASSWORD=… npm run e2e          # needs a running app + core (or fake core); mock suite: e2e/README.md
 SCREENS=1 npx playwright test --grep @screens --project desktop        # review captures into ../.impeccable/review
 ```
 

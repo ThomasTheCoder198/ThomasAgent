@@ -44,6 +44,8 @@ func (rt *coreRuntime) serveHTTP(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = redisClient.Close() }()
+	probeClient := newProbeClient(redisClient)
+	defer func() { _ = probeClient.Close() }()
 	clients, err := rt.initClientContainer(signingKey)
 	if err != nil {
 		return err
@@ -60,12 +62,13 @@ func (rt *coreRuntime) serveHTTP(ctx context.Context) error {
 	gin.SetMode(gin.ReleaseMode)
 	engine := httpx.NewRouter(httpx.NewSlogErrorLogger(rt.log), httpx.LogAccess(rt.log), httpx.RecordMetrics(rt.metrics))
 	registerRoutes(engine, controllers, middlewares{
-		authService:    services.AuthService,
-		cookieSecure:   rt.cfg.Auth.CookieSecure,
-		health:         rt.readinessChecks(pool, redisClient),
-		requestTimeout: rt.cfg.HTTP.RequestTimeout,
-		organizations:  services.OrganizationService,
-		tracer:         rt.tracer(),
+		authService:      services.AuthService,
+		cookieSecure:     rt.cfg.Auth.CookieSecure,
+		health:           rt.readinessChecks(pool, probeClient),
+		requestTimeout:   rt.cfg.HTTP.RequestTimeout,
+		readinessTimeout: rt.cfg.ReadinessTimeout,
+		organizations:    services.OrganizationService,
+		tracer:           rt.tracer(),
 	})
 	go rt.serveMetrics(ctx)
 	return rt.listenAndServe(ctx, engine)

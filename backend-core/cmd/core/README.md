@@ -79,7 +79,7 @@ Host execution still needs reachable `CORE_DATABASE_URL` and `CORE_REDIS_URL`.
 
 `serve` starts an internal `/metrics` listener on `CORE_METRICS_ADDR` (default `:9464`, explicitly empty disables). `worker` serves `/healthz`, `/readyz` and `/metrics` on `CORE_WORKER_ADDR` (default `:9465`). Neither listener is published to the host by Compose.
 
-Worker health probes share a request deadline from `CORE_READINESS_TIMEOUT` (default `1s`, must be positive). Readiness checks PostgreSQL, Redis and the chat consumer group within that single budget. A separate deadline-aware Redis probe pool is closed with the worker; job consumers keep their original Redis settings. The session-purge log test uses the shared `syncBuffer` when polling background logs.
+Health probes of both processes share a request deadline from `CORE_READINESS_TIMEOUT` (default `1s`, must be positive). `serve` mounts `/healthz` and `/readyz` in their own `LimitRequestDuration` group (`mountHealthRoutes`), outside the API request group, and checks PostgreSQL and Redis within that single budget; `worker` also checks the chat consumer group. A hung dependency yields the shared 503 body (`INTERNAL_ERROR` + `requestId`, rule 4) at the deadline instead of holding the probe. Each process opens a separate deadline-aware Redis probe pool (`newProbeClient`, closed on shutdown); stream readers and job consumers keep their original Redis settings. The session-purge log test uses the shared `syncBuffer` when polling background logs.
 See the [shared naming glossary](../../../docs/glossary.md) for terms used across services.
 
 Missing or unknown commands report CLI usage before configuration or dependencies

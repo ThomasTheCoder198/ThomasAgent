@@ -132,7 +132,7 @@ func (rt *coreRuntime) serveWorker(ctx context.Context, pool *pgxpool.Pool, redi
 	}
 	relay := &platformjobs.OutboxRelay{Pool: pool, Redis: redisClient, BatchSize: rt.cfg.OutboxRelay.BatchSize, PollInterval: rt.cfg.OutboxRelay.PollInterval, StreamMaxLen: rt.cfg.OutboxRelay.StreamMaxLen, Log: rt.log, Metrics: rt.metrics}
 	runner := periodic.Runner{Redis: redisClient, Log: rt.log, Metrics: rt.metrics}
-	probeClient := newWorkerProbeClient(redisClient)
+	probeClient := newProbeClient(redisClient)
 	defer func() { _ = probeClient.Close() }()
 	server := &http.Server{Addr: rt.cfg.Worker.Addr, Handler: rt.workerHandler(pool, probeClient), ReadHeaderTimeout: rt.cfg.ReadHeaderTimeout}
 	loopCtx, stopLoops := context.WithCancel(ctx)
@@ -188,20 +188,6 @@ func (rt *coreRuntime) stopWorker(ctx context.Context, server *http.Server, loop
 		return fmt.Errorf("shutdown worker HTTP: %w", err)
 	}
 	return nil
-}
-
-// newWorkerProbeClient isolates deadline-aware probes from blocking job commands.
-// The caller closes this separate pool when the probe server stops.
-func newWorkerProbeClient(client *redis.Client) *redis.Client {
-	opts := *client.Options()
-	opts.ContextTimeoutEnabled = true
-	// Each pool needs its own push handlers; Options contains the parent's processor.
-	opts.PushNotificationProcessor = nil
-	if opts.MaintNotificationsConfig != nil {
-		maintenance := *opts.MaintNotificationsConfig
-		opts.MaintNotificationsConfig = &maintenance
-	}
-	return redis.NewClient(&opts)
 }
 
 func (rt *coreRuntime) workerHandler(pool *pgxpool.Pool, redisClient *redis.Client) http.Handler {

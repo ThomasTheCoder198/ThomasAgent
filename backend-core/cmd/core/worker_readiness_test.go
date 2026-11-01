@@ -37,7 +37,7 @@ func assertWorkerReadyzBound(t *testing.T, options *redis.Options) {
 	pool.Close()
 	client := redis.NewClient(options)
 	t.Cleanup(func() { _ = client.Close() })
-	probeClient := newWorkerProbeClient(client)
+	probeClient := newProbeClient(client)
 	t.Cleanup(func() { _ = probeClient.Close() })
 	handler := rt.workerHandler(pool, probeClient)
 	response := httptest.NewRecorder()

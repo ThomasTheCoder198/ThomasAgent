@@ -62,3 +62,17 @@ func (rt *coreRuntime) openRedis(ctx context.Context) (*redis.Client, error) {
 	}
 	return redisClient, nil
 }
+
+// newProbeClient isolates deadline-aware readiness probes from blocking stream and job commands on the main pool.
+// The caller closes this separate pool when the probe server stops.
+func newProbeClient(client *redis.Client) *redis.Client {
+	opts := *client.Options()
+	opts.ContextTimeoutEnabled = true
+	// Each pool needs its own push handlers; Options contains the parent's processor.
+	opts.PushNotificationProcessor = nil
+	if opts.MaintNotificationsConfig != nil {
+		maintenance := *opts.MaintNotificationsConfig
+		opts.MaintNotificationsConfig = &maintenance
+	}
+	return redis.NewClient(&opts)
+}

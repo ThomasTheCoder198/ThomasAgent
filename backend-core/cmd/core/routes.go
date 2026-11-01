@@ -25,14 +25,21 @@ type middlewares struct {
 	cookieSecure   bool
 	health         map[string]httpx.ReadinessDependency
 	requestTimeout time.Duration
+	// readinessTimeout bounds /healthz and /readyz so a hung dependency cannot pile probes up (CORE_READINESS_TIMEOUT).
+	readinessTimeout time.Duration
 	// organizations is kept for RequireOrg, which the app proxy route adds behind the session group.
 	organizations orgmiddleware.OrganizationLookup
 	// tracer opens the chat route's server span (B2-4); nil leaves the route untraced.
 	tracer trace.Tracer
 }
 
+// mountHealthRoutes keeps the probes outside /api/v1 and the session group, under their own deadline.
+func mountHealthRoutes(engine *gin.Engine, mw middlewares) {
+	httpx.MountHealth(engine.Group("", httpx.LimitRequestDuration(mw.readinessTimeout)), mw.health)
+}
+
 func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
-	httpx.MountHealth(engine, mw.health)
+	mountHealthRoutes(engine, mw)
 	// Public by design (OD-1): Apps fetch core's token keys without a session. Like the health routes it sits outside
 	// /api/v1 and the session group, and keeps the request-duration limit and the engine's access log.
 	engine.GET(appcontroller.JWKSPath, httpx.LimitRequestDuration(mw.requestTimeout), c.SigningKeyController.HandleJWKS)

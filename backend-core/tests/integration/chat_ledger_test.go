@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
 	chatservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	convrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
@@ -36,11 +37,11 @@ type revokeBeforeFinish struct {
 	pool *pgxpool.Pool
 }
 
-func (s *revokeBeforeFinish) FinishRun(ctx context.Context, lease convmodel.Lease, run convmodel.Run, assistant convmodel.Message) error {
+func (s *revokeBeforeFinish) FinishRun(ctx context.Context, lease convmodel.Lease, run convmodel.Run, assistant convmodel.Message, closed ...approvalmodel.Approval) error {
 	if _, err := s.pool.Exec(context.Background(), `UPDATE runs SET lease_until = now() - interval '1 second' WHERE id = $1`, lease.RunID); err != nil {
 		return err
 	}
-	return s.ChatStore.FinishRun(ctx, lease, run, assistant)
+	return s.ChatStore.FinishRun(ctx, lease, run, assistant, closed...)
 }
 
 func ledgerRunService(t *testing.T, f *workerFixture, provider *genkitxtest.OpenAIServer, adjust ...func(*chatservice.RunDeps)) chatservice.RunService {

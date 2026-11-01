@@ -46,6 +46,8 @@ const (
 
 	outcomeCompleted = "completed"
 	outcomeCancelled = "cancelled"
+	// outcomeParked is a run that ended waiting for the owner's approval of an `ask` tool: a settled outcome, not a failure.
+	outcomeParked    = "parked"
 	outcomeError     = "error"
 	outcomeFailed    = "failed"
 	outcomeLeaseLost = "lease_lost"
@@ -313,8 +315,13 @@ func (h *Handler) logFinished(ctx context.Context, run convmodel.Run, started ti
 		return
 	}
 	outcome := outcomeCompleted
-	if finish, ok := terminal.(model.Finish); ok && finish.Cancelled {
-		outcome = outcomeCancelled
+	if finish, ok := terminal.(model.Finish); ok {
+		switch {
+		case finish.Parked:
+			outcome = outcomeParked
+		case finish.Cancelled:
+			outcome = outcomeCancelled
+		}
 	}
 	h.observeRun(outcome, started)
 	h.Log.InfoContext(ctx, logFinished, logging.FieldRunID, run.ID, fieldOutcome, outcome, logging.FieldDurationMS, elapsed)

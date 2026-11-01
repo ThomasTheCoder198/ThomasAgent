@@ -51,6 +51,10 @@ type ToolOutputError struct {
 	DurationMS        int64
 }
 
+// ToolApprovalRequest asks the owner to decide a parked `ask` call: it becomes the tool-approval-request chunk the
+// browser answers with addToolApprovalResponse (M3a R1).
+type ToolApprovalRequest struct{ CallID, ApprovalID string }
+
 type Status struct{ Label string }
 
 type SourceDocument struct {
@@ -84,9 +88,11 @@ type Usage struct{ RunUsage }
 type Error struct{ Code, Message string }
 
 // Finish ends a run that was not a failure. Cancelled marks a user Stop, which the stream shows like an answer but
-// the worker's logs and metrics must tell apart.
+// the worker's logs and metrics must tell apart; Parked marks a run that waits for the owner's approval of an `ask`
+// tool, which the stream also shows as a plain finish.
 type Finish struct {
 	Cancelled bool `json:",omitempty"`
+	Parked    bool `json:",omitempty"`
 }
 
 func (Start) isEvent()               {}
@@ -96,6 +102,7 @@ func (ReasoningEnd) isEvent()        {}
 func (ToolInputAvailable) isEvent()  {}
 func (ToolOutputAvailable) isEvent() {}
 func (ToolOutputError) isEvent()     {}
+func (ToolApprovalRequest) isEvent() {}
 func (Status) isEvent()              {}
 func (SourceDocument) isEvent()      {}
 func (TextStart) isEvent()           {}

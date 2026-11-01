@@ -15,6 +15,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	agentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/repository"
+	approvalrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/repository"
 	authrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/repository"
 	authservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/control"
@@ -59,7 +60,7 @@ func workerOwner() string {
 // chatRunConsumer wires the chat.runs consumer to the run handler; the executor is the run loop (chat/service).
 func (rt *coreRuntime) chatRunConsumer(pool *pgxpool.Pool, redisClient *redis.Client, executor chatworker.Executor) (*platformjobs.Consumer, *chatworker.Handler) {
 	owner := workerOwner()
-	store := convservice.NewChatStore(pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(), convrepository.NewRunRepo(), agentrepository.NewAgentRepo(), rt.cfg.Chat.FinishTimeout)
+	store := convservice.NewChatStore(pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(), convrepository.NewRunRepo(), agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), rt.cfg.Chat.FinishTimeout)
 	handler := &chatworker.Handler{
 		Store: store, Control: control.NewBus(redisClient),
 		Stream:   runstream.NewWriter(redisClient, rt.cfg.Chat.FinishTimeout, rt.cfg.Chat.RunStreamGrace),

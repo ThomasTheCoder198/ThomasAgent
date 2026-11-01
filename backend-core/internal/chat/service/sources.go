@@ -22,7 +22,10 @@ const (
 	labelDot       = "."
 )
 
-type evidenceBlock struct{ Label, Text string }
+type evidenceBlock struct {
+	Label string `json:"label"`
+	Text  string `json:"text"`
+}
 
 // sourceRegistry numbers sources run-wide (R10) and keeps their blocks for the citation check (2b-8).
 type sourceRegistry struct {
@@ -34,6 +37,30 @@ type sourceRegistry struct {
 
 func newSourceRegistry() *sourceRegistry {
 	return &sourceRegistry{byChunk: map[string]int{}, blocks: map[int][]evidenceBlock{}}
+}
+
+// sourcesSnapshotVersion is the layout of ParkedRun.Sources; the continuation refuses a version it does not know.
+const sourcesSnapshotVersion = 1
+
+// sourcesSnapshot is the registry as a parked run stores it: every source number a chunk got and the blocks the run
+// returned for it, so a continuation goes on numbering where the parked run stopped.
+type sourcesSnapshot struct {
+	Version int                        `json:"version"`
+	ByChunk map[string]int             `json:"byChunk"`
+	Blocks  map[string][]evidenceBlock `json:"blocks"`
+}
+
+// snapshot returns the registry as JSON and its counter: the number of the last source it handed out (the next new
+// source is the counter plus one). A continuation seeds the registry with both.
+func (s *sourceRegistry) snapshot() (json.RawMessage, int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	blocks := make(map[string][]evidenceBlock, len(s.blocks))
+	for n, list := range s.blocks {
+		blocks[strconv.Itoa(n)] = list
+	}
+	raw, err := json.Marshal(sourcesSnapshot{Version: sourcesSnapshotVersion, ByChunk: s.byChunk, Blocks: blocks})
+	return raw, s.next, err
 }
 
 // number gives chunkID its run-wide number: the first one it was given, or the next one if it is new.

@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
+	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/uistream"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/worker"
@@ -37,7 +38,10 @@ const (
 	idPrefixReason  = "r"
 	idPrefixText    = "t"
 
-	logRunFinished   = "chat run loop finished"
+	logRunFinished = "chat run loop finished"
+	// logRunParked replaces the finished line for a run that waits for the owner's approval (R21).
+	logRunParked     = "chat run parked"
+	fieldApprovals   = "approvals"
 	logRunSaveError  = "chat run save failed"
 	logRunCloseError = "chat run close after save failure failed"
 	logStepError     = "chat run step record failed"
@@ -94,6 +98,12 @@ type run struct {
 	channel model.Channel
 	// toolset is this run's tool block, built once in prepare: the KB tools plus the Agent's App tools (R17).
 	toolset Toolset
+	// inputLen is how many messages the loop started with (the prompt and the history): what a park stores starts after it.
+	inputLen int
+	// pendingApprovals are the `ask` calls of the current tool batch. parked is the state loop hands to finish when it
+	// ends the run waiting for the owner.
+	pendingApprovals []approvalmodel.Approval
+	parked           model.ParkedRun
 
 	mu        sync.Mutex
 	open      map[string]string // tool calls started and not finished: call id → tool
@@ -192,6 +202,8 @@ func (r *run) execute() (model.Event, error) {
 			// Housekeeping never fails a turn, and it runs before finish so the title is stored before the stream ends.
 			r.checkCitations()
 			r.titleIfNew()
+		} else if stderrors.Is(err, errors.ErrRunParked) {
+			r.titleIfNew() // the first question names the conversation even while its first answer waits; there is no answer to check
 		}
 	}
 	return r.finish(err)
@@ -277,7 +289,7 @@ func (r *run) buildToolset(agentID uuid.UUID) error {
 			apps = nil
 		}
 	}
-	set, stats, err := BuildToolset(r.svc.kbDefs, withoutAsk(apps), r.channel, r.svc.deps.Config.MaxTools)
+	set, stats, err := BuildToolset(r.svc.kbDefs, apps, r.channel, r.svc.deps.Config.MaxTools)
 	if err != nil {
 		return err
 	}
@@ -286,13 +298,6 @@ func (r *run) buildToolset(agentID uuid.UUID) error {
 		r.svc.deps.Log.WarnContext(r.ctx, logToolsetTruncated, logging.FieldRunID, r.in.Run.ID, fieldOffered, stats.Offered, fieldDropped, stats.Dropped)
 	}
 	return nil
-}
-
-// withoutAsk keeps back every tool that needs the owner's approval: parking a run on one arrives in 3a.3-3, and a
-// tool the loop cannot yet wait on must not be offered.
-// removed by 3a.3-3 (approval)
-func withoutAsk(apps []appmodel.OfferedAppTool) []appmodel.OfferedAppTool {
-	return slices.DeleteFunc(slices.Clone(apps), func(app appmodel.OfferedAppTool) bool { return app.Policy == appmodel.PolicyAsk })
 }
 
 // watchStop turns a published Stop into a cancellation of the run's own context, so a model stream or a tool call that
@@ -353,22 +358,68 @@ func (r *run) finish(loopErr error) (model.Event, error) {
 		return nil, errors.ErrRunLeaseLost
 	}
 	status, failure = r.outcome(loopErr)
+	waiting := r.forgetParkedCalls(status) // calls that wait for the owner are not unfinished tools
 	r.closeOpenTools(status, failure)
-	if status == convmodel.RunStatusCompleted {
+	if status == convmodel.RunStatusCompleted || status == convmodel.RunStatusAwaitingApproval {
 		r.emitUsage()
 		// Emit may have failed on the usage event itself or tripped a stream cap: re-decide before committing.
-		status, failure = r.outcome(nil)
+		status, failure = r.outcome(redecideErr(status))
+		if status != convmodel.RunStatusAwaitingApproval && waiting != nil {
+			r.rememberOpenCalls(waiting) // the park did not happen after all: the calls it held are closed like the others
+			r.closeOpenTools(status, failure)
+		}
 	}
-	if err := r.save(status, failure); err != nil {
+	if err := r.commit(status, failure); err != nil {
 		status, failure = convmodel.RunStatusFailed, err
 		return r.saveFailed(err)
 	}
+	if status == convmodel.RunStatusAwaitingApproval {
+		r.svc.deps.Log.InfoContext(r.ctx, logRunParked, logging.FieldRunID, r.in.Run.ID, fieldApprovals, len(r.pendingApprovals),
+			fieldSteps, r.currentStep(), logging.FieldDurationMS, r.svc.deps.Now().Sub(r.started).Milliseconds())
+		return model.Finish{Parked: true}, nil
+	}
+	r.auditCancelledApprovals()
 	r.svc.deps.Log.InfoContext(r.ctx, logRunFinished, logging.FieldRunID, r.in.Run.ID, fieldStatus, status, fieldSteps, r.currentStep(),
 		logging.FieldErrorCode, codeOf(failure), logging.FieldDurationMS, r.svc.deps.Now().Sub(r.started).Milliseconds())
 	if status == convmodel.RunStatusFailed {
 		return model.ErrorEvent(failure, r.lang), nil
 	}
 	return model.Finish{Cancelled: status == convmodel.RunStatusCancelled}, nil // a Stop is not an error
+}
+
+// redecideErr is the loop result outcome sees again after the usage event: nothing for a completed run, the park
+// signal for a parked one.
+func redecideErr(status convmodel.RunStatus) error {
+	if status == convmodel.RunStatusAwaitingApproval {
+		return errors.ErrRunParked
+	}
+	return nil
+}
+
+// forgetParkedCalls takes the parked calls out of the open-tool set when the run ends waiting for the owner, so
+// closeOpenTools does not turn a call that asks for approval into an error. It returns what it took, nil otherwise.
+func (r *run) forgetParkedCalls(status convmodel.RunStatus) map[string]string {
+	if status != convmodel.RunStatusAwaitingApproval {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	taken := map[string]string{}
+	for _, approval := range r.pendingApprovals {
+		if tool, ok := r.open[approval.ToolCallID]; ok {
+			taken[approval.ToolCallID] = tool
+			delete(r.open, approval.ToolCallID)
+		}
+	}
+	return taken
+}
+
+func (r *run) rememberOpenCalls(calls map[string]string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for callID, tool := range calls {
+		r.open[callID] = tool
+	}
 }
 
 // outcome decides how the run ends. A cap or deadline that cancelled the run context wins, then a failed Emit, so
@@ -387,6 +438,8 @@ func (r *run) outcome(loopErr error) (convmodel.RunStatus, error) {
 		return convmodel.RunStatusCompleted, nil
 	case stderrors.Is(loopErr, errors.ErrRunStopped) || stderrors.Is(context.Cause(r.ctx), errors.ErrRunStopped):
 		return convmodel.RunStatusCancelled, nil
+	case stderrors.Is(loopErr, errors.ErrRunParked):
+		return convmodel.RunStatusAwaitingApproval, nil
 	case stderrors.Is(loopErr, context.Canceled):
 		// The run context ended for no reason the run knows (the worker is going away): the run is interrupted.
 		return convmodel.RunStatusFailed, errors.ErrRunInterrupted
@@ -422,12 +475,19 @@ func (r *run) emitUsage() {
 	r.emit(model.Usage{RunUsage: usage})
 }
 
-// save stores the message and ends the run in one fenced FinishRun. A run that streamed nothing and did not complete
-// stores no assistant message, only the run row.
-func (r *run) save(status convmodel.RunStatus, failure error) error {
-	ctx, cancel := r.writeContext()
-	defer cancel()
+// commit stores the run's end: a park for a run that waits for the owner, otherwise the fenced FinishRun.
+func (r *run) commit(status convmodel.RunStatus, failure error) error {
+	if status == convmodel.RunStatusAwaitingApproval {
+		return r.savePark()
+	}
+	return r.save(status, failure)
+}
+
+// endRow is the run row and the assistant message the run's end stores. A run that streamed nothing and did not
+// complete stores no assistant message, only the run row.
+func (r *run) endRow(status convmodel.RunStatus, failure error) (convmodel.Run, convmodel.Message, error) {
 	r.mu.Lock()
+	defer r.mu.Unlock()
 	row := r.in.Run // Route is set on it by the router, under mu
 	row.Status = status
 	row.ModelRef = r.resolved.ModelRef
@@ -436,16 +496,57 @@ func (r *run) save(status convmodel.RunStatus, failure error) error {
 	if status == convmodel.RunStatusCompleted || !r.builder.Empty() {
 		parts, err := r.builder.Parts()
 		if err != nil {
-			r.mu.Unlock()
-			return err
+			return convmodel.Run{}, convmodel.Message{}, err
 		}
 		assistant = convmodel.Message{ID: row.AssistantMessageID, Role: roleAssistant, Parts: parts, Metadata: r.builder.Metadata()}
 	}
-	r.mu.Unlock()
 	if status == convmodel.RunStatusFailed {
 		row.ErrorCode = codeOf(failure)
 	}
-	return r.svc.deps.Store.FinishRun(ctx, r.in.Lease, row, assistant)
+	return row, assistant, nil
+}
+
+// save stores the message and ends the run in one fenced FinishRun. Approvals the run cut off itself (a cap, a Stop, an
+// abort before it could park) go in with it, already cancelled.
+func (r *run) save(status convmodel.RunStatus, failure error) error {
+	ctx, cancel := r.writeContext()
+	defer cancel()
+	row, assistant, err := r.endRow(status, failure)
+	if err != nil {
+		return err
+	}
+	return r.svc.deps.Store.FinishRun(ctx, r.in.Lease, row, assistant, r.cancelledApprovals()...)
+}
+
+// savePark ends the run awaiting the owner in one fenced ParkRun: the message, the parked state and the pending
+// approvals.
+func (r *run) savePark() error {
+	ctx, cancel := r.writeContext()
+	defer cancel()
+	row, assistant, err := r.endRow(convmodel.RunStatusAwaitingApproval, nil)
+	if err != nil {
+		return err
+	}
+	state, err := json.Marshal(r.parked)
+	if err != nil {
+		return err
+	}
+	return r.svc.deps.Store.ParkRun(ctx, r.in.Lease, row, assistant, state, r.pendingApprovals)
+}
+
+// cancelledApprovals is the approvals of a batch the run could not park, written closed so the audit trail of a call
+// the owner never decided still exists (R6).
+func (r *run) cancelledApprovals() []approvalmodel.Approval {
+	if len(r.pendingApprovals) == 0 {
+		return nil
+	}
+	now := r.svc.deps.Now()
+	closed := make([]approvalmodel.Approval, len(r.pendingApprovals))
+	for i, approval := range r.pendingApprovals {
+		approval.Status, approval.DecidedAt = approvalmodel.StatusCancelled, &now
+		closed[i] = approval
+	}
+	return closed
 }
 
 // saveFailed handles a FinishRun that did not commit. A lost lease writes nothing more. Anything else gets one bounded
@@ -609,6 +710,7 @@ func (r *run) currentStep() int {
 // is checked before each model step and each tool batch (PW-2b4). Steer texts join the input before a step (when the
 // bus woke the run) and once more after an answer (B2-10).
 func (r *run) loop(messages []*ai.Message) error {
+	r.inputLen = len(messages)
 	for step := 0; ; step++ {
 		if step >= r.svc.deps.Config.MaxSteps {
 			return errors.ErrRunStepLimit
@@ -634,7 +736,7 @@ func (r *run) loop(messages []*ai.Message) error {
 			continue
 		}
 		var abort error
-		if messages, abort = r.toolStep(messages, requests, result.reasoned); abort != nil {
+		if messages, abort = r.toolStep(messages, requests, result.reasoned, step); abort != nil {
 			return abort
 		}
 	}
@@ -642,7 +744,8 @@ func (r *run) loop(messages []*ai.Message) error {
 
 // toolStep runs the tool batch of one model step and adds the responses to the model input. It returns the stop or
 // the failureMode abort (R19) that ends the run: the tool parts are stored with their errors and no model step follows.
-func (r *run) toolStep(messages []*ai.Message, requests []*ai.Part, reasoned bool) ([]*ai.Message, error) {
+// A batch with `ask` calls ends the run too: see parkBatch.
+func (r *run) toolStep(messages []*ai.Message, requests []*ai.Part, reasoned bool, step int) ([]*ai.Message, error) {
 	if r.stopRequested() {
 		return messages, errors.ErrRunStopped
 	}
@@ -651,7 +754,40 @@ func (r *run) toolStep(messages []*ai.Message, requests []*ai.Part, reasoned boo
 		r.emit(model.Status{Label: model.StatusLabelFor(key, r.lang, app)})
 	}
 	responses, abort := r.runTools(requests)
+	if abort == nil && len(r.pendingApprovals) > 0 {
+		return messages, r.parkBatch(messages, responses, step)
+	}
 	return append(messages, ai.NewMessage(ai.RoleTool, nil, responses...)), abort
+}
+
+// parkBatch ends the run after a tool batch that has `ask` calls (R1, R2): the auto and KB calls already ran, the ask
+// calls wait for the owner. A run that reached its cost cap, or was stopped, does not park (R6): finish writes the
+// approvals cancelled. Otherwise the model messages of this run, ending with the one that asked, and the responses
+// produced so far become the parked state, and the loop returns the park signal.
+func (r *run) parkBatch(messages []*ai.Message, responses []*ai.Part, step int) error {
+	if r.overRunCap() {
+		return errors.ErrRunBudgetExceeded
+	}
+	if r.stopRequested() {
+		return errors.ErrRunStopped
+	}
+	sources, next, err := r.sources.snapshot()
+	if err != nil {
+		return err
+	}
+	r.parked = model.ParkedRun{Version: model.ParkedRunVersion, Messages: slices.Clone(messages[r.inputLen:]), PartialResponses: responses,
+		Sources: sources, NextSource: next, StepsUsed: step + 1, ChainCostUSD: r.chainCost(), OriginRunID: r.originRunID()}
+	return errors.ErrRunParked
+}
+
+// chainCost is the priced cost of the whole chain of runs so far: this run's, until a continuation adds its parents'.
+func (r *run) chainCost() float64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.usage.CostUSD == nil {
+		return 0
+	}
+	return *r.usage.CostUSD
 }
 
 // stepBlocker is why the next model step must not start: a Stop is pending, or the run reached its cost cap (D2).

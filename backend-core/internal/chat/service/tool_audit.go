@@ -26,9 +26,10 @@ const (
 	auditSourceKB  = "kb"
 	auditSourceApp = "app"
 
-	auditStatusSuccess  = "success"
-	auditStatusError    = "error"
-	auditStatusRejected = "rejected"
+	auditStatusSuccess   = "success"
+	auditStatusError     = "error"
+	auditStatusRejected  = "rejected"
+	auditStatusCancelled = "cancelled"
 
 	// logToolAuditFailed is a warning: a failed audit write never fails the run (R20).
 	logToolAuditFailed = "tool audit write failed"
@@ -96,6 +97,20 @@ func (r *run) auditTool(a toolAudit) {
 	}
 	if err := auditor.Record(ctx, r.svc.deps.AuditDB, event); err != nil {
 		r.svc.deps.Log.WarnContext(ctx, logToolAuditFailed, logging.FieldRunID, r.in.Run.ID, fieldTool, a.ModelName, logging.FieldErrorCode, codeOf(err))
+	}
+}
+
+// auditCancelledApprovals writes the audit row of every approval the run closed cancelled (a cap, a Stop or an abort
+// before it could park): the call never ran, and R20 audits it when its approval closes. It runs after the run's end is
+// stored, so a lost lease writes nothing.
+func (r *run) auditCancelledApprovals() {
+	for _, approval := range r.cancelledApprovals() {
+		audited := toolAudit{ModelName: approval.ToolName, CallID: approval.ToolCallID, InputSHA: approval.InputSHA256,
+			Status: auditStatusCancelled, ApprovalID: approval.ID}
+		if tool, ok := r.toolset.Lookup(approval.ToolName); ok {
+			audited.setTool(tool)
+		}
+		r.auditTool(audited)
 	}
 }
 

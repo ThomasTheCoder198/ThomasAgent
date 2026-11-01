@@ -65,6 +65,8 @@ type RunDeps struct {
 	Budget      BudgetGuard
 	Config      config.ChatConfig
 	ToolTimeout time.Duration
+	// ApprovalTTL is how long a parked `ask` call waits for the owner (CORE_TOOL_APPROVAL_TTL, R4).
+	ApprovalTTL time.Duration
 	// DecisionTimeout bounds one decision call (CORE_LLM_DECISION_TIMEOUT); a slower decider counts as a failed one.
 	DecisionTimeout time.Duration
 	Log             *slog.Logger

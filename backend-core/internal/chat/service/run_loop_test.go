@@ -1658,15 +1658,16 @@ func TestRun_AppToolSourceFailureKeepsKBTools(t *testing.T) {
 	require.Equal(t, 1, logs.count("chat app tools unavailable"))
 }
 
-// The ask path (parking) arrives in 3a.3-3; until then a tool that needs approval is not offered at all.
-func TestRun_AskAppToolsAreNotOfferedYet(t *testing.T) {
+// Planned change of meaning (3a.3-3): the withoutAsk seam is gone, so a tool that needs approval is offered to the model
+// like any other; the run parks on it when the model calls it (park_test.go).
+func TestRun_AskAppToolsAreOfferedAndParkOnCall(t *testing.T) {
 	h := newHarness(t)
 	h.appTools.offer(offeredFixture("sample", "create_note", appmodel.PolicyAsk), offeredFixture("sample", "echo_time", appmodel.PolicyAuto))
 	h.server.Push(genkitxtest.Turn{Text: "ok"})
 	_, err := h.execute(t, tenantContext(), "chào")
 	require.NoError(t, err)
 	require.Contains(t, h.offeredToolNames(0), "app_sample_echo_time")
-	require.NotContains(t, h.offeredToolNames(0), "app_sample_create_note")
+	require.Contains(t, h.offeredToolNames(0), "app_sample_create_note")
 }
 
 func TestRun_ToolsetAboveTheCapIsTruncatedAndLogged(t *testing.T) {

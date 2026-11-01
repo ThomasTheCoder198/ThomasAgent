@@ -6,7 +6,7 @@ Business rules and transactions of the Conversations API (list, get, rename, del
 ## Entry points
 - `ConversationService` / `ConversationServiceImpl` / `NewConversationService` (`conversation_service.go`), plus `ParseLimit` for the controller.
 - `RetentionService` / `RetentionServiceImpl` / `NewRetentionService` (`retention_service.go`) scans all tenants in bounded batches from an injected clock; the scheduled core job is its only caller.
-- `ChatStore` / `ChatStoreImpl` / `NewChatStore` (`chat_store.go`). API side: `EnsureConversation`, `LoadHistory`, `BeginRun`, `RunStatus`, `ActiveRun`. Worker side, fenced by the run lease: `ClaimRun`, `RenewLease`, `RecordStep`, `FinishRun`, `FailRun`. Also `SaveSummary`, `ListMessagesRange`, `SetTitle`.
+- `ChatStore` / `ChatStoreImpl` / `NewChatStore` (`chat_store.go`). API side: `EnsureConversation`, `LoadHistory`, `BeginRun`, `RunStatus`, `ActiveRun`. Worker side, fenced by the run lease: `ClaimRun`, `RenewLease`, `RecordStep`, `FinishRun` (takes the approvals the run cut off itself, stored already `cancelled`), `ParkRun` (ends the run `awaiting_approval`: the same fenced write, plus the parked state in `runs.pending_approval`, the assistant message and the pending approvals, in one transaction; M3a R1), `FailRun`. Also `SaveSummary`, `ListMessagesRange`, `SetTitle`.
 - `ConversationService.Get` fills `lastRun` (the latest run of the conversation: id, status, error code, request id; nil when none) after the tenant and user check.
 - `encodeCursor` / `decodeCursor` (`cursor.go`).
 - `agentservice.KnowledgeBaseLookup` is the only ragx dependency, declared by the agent service and reused here.

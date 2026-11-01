@@ -3,6 +3,7 @@ package service
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	stderrors "errors"
 	"time"
 
@@ -11,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	agentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/repository"
+	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
+	approvalrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/repository"
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
@@ -41,7 +44,12 @@ type ChatStore interface {
 	ClaimRun(ctx context.Context, runID uuid.UUID, owner string, lease time.Duration) (model.Run, model.Lease, model.ClaimResult, error)
 	RenewLease(ctx context.Context, lease model.Lease, d time.Duration) error
 	RecordStep(ctx context.Context, lease model.Lease, step model.RunStep) error
-	FinishRun(ctx context.Context, lease model.Lease, run model.Run, assistant model.Message) error
+	// FinishRun ends the run. closed are approvals the run itself cut off (a cap or a Stop before it could park): they are
+	// stored already cancelled, so the audit trail of a call that never ran still exists.
+	FinishRun(ctx context.Context, lease model.Lease, run model.Run, assistant model.Message, closed ...approvalmodel.Approval) error
+	// ParkRun ends the run awaiting the owner's approval of its `ask` calls (M3a R1): the same fenced write as FinishRun,
+	// with the run's parked state and the pending approvals stored in the one transaction.
+	ParkRun(ctx context.Context, lease model.Lease, run model.Run, assistant model.Message, parked json.RawMessage, approvals []approvalmodel.Approval) error
 	FailRun(ctx context.Context, runID uuid.UUID, code string, onlyIfExpired bool) (bool, error)
 	RunStatus(ctx context.Context, runID uuid.UUID) (model.Run, error)
 	SaveSummary(ctx context.Context, conversationID uuid.UUID, summary string, throughSeq int64) error
@@ -57,12 +65,14 @@ type ChatStoreImpl struct {
 	messages      repository.MessageRepo
 	runs          repository.RunRepo
 	agents        agentrepository.AgentRepo
+	approvals     approvalrepository.ApprovalRepo
 	finishTimeout time.Duration
 }
 
 func NewChatStore(pool *pgxpool.Pool, conversations repository.ConversationRepo, messages repository.MessageRepo,
-	runs repository.RunRepo, agents agentrepository.AgentRepo, finishTimeout time.Duration) ChatStore {
-	return &ChatStoreImpl{pool: pool, conversations: conversations, messages: messages, runs: runs, agents: agents, finishTimeout: finishTimeout}
+	runs repository.RunRepo, agents agentrepository.AgentRepo, approvals approvalrepository.ApprovalRepo, finishTimeout time.Duration) ChatStore {
+	return &ChatStoreImpl{pool: pool, conversations: conversations, messages: messages, runs: runs, agents: agents, approvals: approvals,
+		finishTimeout: finishTimeout}
 }
 
 // EnsureConversation follows ruling A2-14.
@@ -318,8 +328,8 @@ func (s *ChatStoreImpl) RecordStep(ctx context.Context, lease model.Lease, step 
 
 // FinishRun locks the conversation first (for seq), then the fenced run update is the first run statement: a lost
 // lease rolls the whole transaction back and nothing is stored.
-func (s *ChatStoreImpl) FinishRun(ctx context.Context, lease model.Lease, run model.Run, assistant model.Message) error {
-	if run.Status == model.RunStatusRunning {
+func (s *ChatStoreImpl) FinishRun(ctx context.Context, lease model.Lease, run model.Run, assistant model.Message, closed ...approvalmodel.Approval) error {
+	if run.Status == model.RunStatusRunning || run.Status == model.RunStatusAwaitingApproval {
 		return errors.FieldError(fieldStatus, errors.FieldCodeInvalid)
 	}
 	return s.locked(ctx, run.ConversationID, func(tx pgx.Tx, _ model.Conversation) error {
@@ -330,14 +340,46 @@ func (s *ChatStoreImpl) FinishRun(ctx context.Context, lease model.Lease, run mo
 		if !finished {
 			return errors.ErrRunLeaseLost
 		}
-		if len(assistant.Parts) > 0 {
-			assistant.Role = model.RoleAssistant
-			if err := s.messages.InsertMessage(ctx, tx, run.ConversationID, assistant); err != nil {
-				return err
-			}
+		if err := s.storeAssistant(ctx, tx, run.ConversationID, assistant); err != nil {
+			return err
+		}
+		if err := s.approvals.InsertAll(ctx, tx, closed); err != nil {
+			return err
 		}
 		return s.conversations.Touch(ctx, tx, run.ConversationID)
 	})
+}
+
+// ParkRun is FinishRun for a run that waits for the owner: the conversation row first (for seq), then the fenced run
+// update, so a lost lease rolls everything back and nothing is stored.
+func (s *ChatStoreImpl) ParkRun(ctx context.Context, lease model.Lease, run model.Run, assistant model.Message, parked json.RawMessage, approvals []approvalmodel.Approval) error {
+	if len(approvals) == 0 || len(parked) == 0 {
+		return errors.FieldError(fieldStatus, errors.FieldCodeInvalid)
+	}
+	return s.locked(ctx, run.ConversationID, func(tx pgx.Tx, _ model.Conversation) error {
+		ok, err := s.runs.ParkFencedRun(ctx, tx, lease, run, parked)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errors.ErrRunLeaseLost
+		}
+		if err := s.storeAssistant(ctx, tx, run.ConversationID, assistant); err != nil {
+			return err
+		}
+		if err := s.approvals.InsertAll(ctx, tx, approvals); err != nil {
+			return err
+		}
+		return s.conversations.Touch(ctx, tx, run.ConversationID)
+	})
+}
+
+func (s *ChatStoreImpl) storeAssistant(ctx context.Context, tx pgx.Tx, conversationID uuid.UUID, assistant model.Message) error {
+	if len(assistant.Parts) == 0 {
+		return nil
+	}
+	assistant.Role = model.RoleAssistant
+	return s.messages.InsertMessage(ctx, tx, conversationID, assistant)
 }
 
 // FailRun is the interrupted and queued-past-deadline transition; false means the row was not the caller's to change.

@@ -17,7 +17,7 @@ the UI Message Stream (that is `uistream`) or decide what a run is (that is `con
   `TerminalRelayed`, `NoTerminal` (window over or Redis failed, with the error) or `RowEnded` (the row is no longer
   `running`, asked through `StatusFunc` every `CORE_CHAT_RELAY_STATUS_CHECK` after both empty reads and event batches,
   and no terminal event arrived after one final block).
-- `RelayEnd` (`relay.go`): the pure relay policy. `finish` only for `TerminalRelayed`; otherwise an `error` part from
+- `RelayEnd` (`relay.go`): the pure relay policy (a parked run relays its `Finish{Parked}` like any finish; a parked or `resumed` row with no relayed terminal is `RUN_STREAM_INCOMPLETE`, so the client reloads and reads the stored approval parts). `finish` only for `TerminalRelayed`; otherwise an `error` part from
   the run row: completed or cancelled → `RUN_STREAM_INCOMPLETE`, failed → the row's code, still running past
   `deadline_at + finish timeout` → `RUN_INTERRUPTED`.
 - `EncodeEvent` / `DecodeEvent` / `IsTerminal` (`codec.go`): `{type, data}` envelope for all 18 `model.Event` types.

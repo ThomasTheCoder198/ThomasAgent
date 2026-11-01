@@ -1160,7 +1160,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            status: "running" | "completed" | "failed" | "cancelled";
+            status: "running" | "completed" | "failed" | "cancelled" | "awaiting_approval" | "resumed";
             /** @description Catalog code of a failed run; empty otherwise */
             errorCode: string;
             /** @description The X-Request-Id of the chat request that started the run; empty for runs created before it was stored */
@@ -1285,7 +1285,7 @@ export interface components {
             /** @description The assistant message the run writes; the client reads that message's parts for tool inputs and outputs */
             assistantMessageId: string;
             /** @enum {string} */
-            status: "running" | "completed" | "failed" | "cancelled";
+            status: "running" | "completed" | "failed" | "cancelled" | "awaiting_approval" | "resumed";
             /** @description The router's route; empty until the router has run */
             route: string;
             /** @description The chat model of the run; empty until it is resolved */
@@ -1388,7 +1388,7 @@ export interface components {
              * @description The run row's status once the call returns
              * @enum {string}
              */
-            status: "running" | "completed" | "failed" | "cancelled";
+            status: "running" | "completed" | "failed" | "cancelled" | "awaiting_approval" | "resumed";
         };
         SteerRequest: {
             /** @description Trimmed by core; at most CORE_CHAT_STEER_MAX_RUNES runes. */

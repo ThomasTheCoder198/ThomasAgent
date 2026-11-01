@@ -36,6 +36,8 @@ Metric buckets must be nonempty, finite, positive and strictly ascending. The me
 
 `ChatConfig.MaxTools` (`CORE_CHAT_MAX_TOOLS`, 40, >= 1) is the most tools one Agent offers its model: the KB tools plus the active, non-off tools of the Apps enabled for it (M3a R17). `AppService.SetAgentSources` refuses a set above it with `TOO_MANY_TOOLS`; the toolset builder (3a.3-1) truncates to it.
 
+`ApprovalConfig` (`CORE_TOOL_APPROVAL_*`, M3a R4) bounds tool approvals: `TTL` (30m, > 0) is how long a parked `ask` call waits for the owner (the run reads it as `RunDeps.ApprovalTTL`); `SWEEP_INTERVAL` (1m) and `SWEEP_TIMEOUT` (30s), both > 0, belong to the expiry sweep job of 3a.3-5.
+
 `ConversationConfig` (`CORE_CONVERSATION_*`) bounds the conversation list page: `PAGE_DEFAULT_LIMIT` (30) must be >= 1 and not above `PAGE_MAX_LIMIT` (100).
 It also sets inactive conversation retention (720h), purge interval (1h), and batch size (500). All three must be positive.
 

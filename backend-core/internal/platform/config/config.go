@@ -554,6 +554,25 @@ func (c CustomAppConfig) validateCalls() []error {
 	return errs
 }
 
+// ApprovalConfig bounds tool approvals (M3a R4): how long a parked `ask` call waits for the owner, and the sweep that
+// expires the ones nobody decided. The sweep settings are read by the job that registers it (3a.3-5).
+type ApprovalConfig struct {
+	TTL           time.Duration `env:"TTL"`
+	SweepInterval time.Duration `env:"SWEEP_INTERVAL"`
+	SweepTimeout  time.Duration `env:"SWEEP_TIMEOUT"`
+}
+
+func (c ApprovalConfig) validate() []error {
+	var errs []error
+	if c.TTL <= 0 {
+		errs = append(errs, errors.New("CORE_TOOL_APPROVAL_TTL must be > 0"))
+	}
+	if c.SweepInterval <= 0 || c.SweepTimeout <= 0 {
+		errs = append(errs, errors.New("CORE_TOOL_APPROVAL_SWEEP_INTERVAL and CORE_TOOL_APPROVAL_SWEEP_TIMEOUT must be > 0"))
+	}
+	return errs
+}
+
 // ConversationConfig bounds the conversation list page (meta.page, ruling A2-11).
 type ConversationConfig struct {
 	PageDefaultLimit       int           `env:"PAGE_DEFAULT_LIMIT"`
@@ -712,6 +731,7 @@ type Config struct {
 	App                      AppConfig          `envPrefix:"APP_"`
 	Ragx                     RagxConfig         `envPrefix:"RAGX_"`
 	CustomApp                CustomAppConfig    `envPrefix:"CUSTOM_APP_"`
+	ToolApproval             ApprovalConfig     `envPrefix:"TOOL_APPROVAL_"`
 	Conversation             ConversationConfig `envPrefix:"CONVERSATION_"`
 	HTTP                     HTTPConfig         `envPrefix:"HTTP_"`
 	Metrics                  MetricsConfig      `envPrefix:"METRICS_"`
@@ -859,6 +879,7 @@ func (c Config) validate() error {
 	errs = append(errs, c.App.validate()...)
 	errs = append(errs, c.Ragx.validate()...)
 	errs = append(errs, c.CustomApp.validate()...)
+	errs = append(errs, c.ToolApproval.validate()...)
 	errs = append(errs, c.Conversation.validate()...)
 	errs = append(errs, c.validateProvisionBudget()...)
 	errs = append(errs, c.validateLoginLimiterKey()...)

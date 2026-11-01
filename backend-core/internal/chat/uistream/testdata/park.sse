@@ -1,0 +1,13 @@
+data: {"type":"start","messageId":"msg-golden","messageMetadata":{"runId":"11111111-2222-4333-8444-555555555555"}}
+
+data: {"type":"tool-input-start","toolCallId":"call_1","toolName":"app_sample_create_note","dynamic":true,"toolMetadata":{"line":"app","source":"Sample"}}
+
+data: {"type":"tool-input-available","toolCallId":"call_1","toolName":"app_sample_create_note","dynamic":true,"toolMetadata":{"line":"app","source":"Sample"},"input":{"title":"Mua sữa"}}
+
+data: {"type":"tool-approval-request","toolCallId":"call_1","approvalId":"appr_0123456789abcdef0123456789abcdef"}
+
+data: {"type":"data-usage","id":"11111111-2222-4333-8444-555555555555-usage","data":{"runId":"11111111-2222-4333-8444-555555555555","inputTokens":120,"outputTokens":8,"costUsd":0.0001,"ttftMs":300,"durationMs":900,"contextWindow":128000}}
+
+data: {"type":"finish"}
+
+data: [DONE]

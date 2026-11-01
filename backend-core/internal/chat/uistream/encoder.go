@@ -29,6 +29,7 @@ const (
 	chunkToolInputAvailable  = "tool-input-available"
 	chunkToolOutputAvailable = "tool-output-available"
 	chunkToolOutputError     = "tool-output-error"
+	chunkToolApprovalRequest = "tool-approval-request"
 	chunkSourceDocument      = "source-document"
 	chunkDataStatus          = "data-status"
 	chunkDataUsage           = "data-usage"
@@ -112,6 +113,12 @@ type toolErrorChunk struct {
 	ErrorText    string       `json:"errorText"`
 	Dynamic      bool         `json:"dynamic"`
 	ToolMetadata toolMetadata `json:"toolMetadata"`
+}
+
+type toolApprovalRequestChunk struct {
+	Type       string `json:"type"`
+	ToolCallID string `json:"toolCallId"`
+	ApprovalID string `json:"approvalId"`
 }
 
 type sourceChunk struct {
@@ -247,6 +254,8 @@ func (e *Encoder) chunks(event model.Event) ([]any, error) {
 
 func (e *Encoder) remainingChunks(event model.Event) ([]any, error) {
 	switch ev := event.(type) {
+	case model.ToolApprovalRequest:
+		return []any{toolApprovalRequestChunk{Type: chunkToolApprovalRequest, ToolCallID: ev.CallID, ApprovalID: ev.ApprovalID}}, nil
 	case model.Status:
 		e.statuses++
 		return []any{dataChunk{Type: chunkDataStatus, ID: e.runID + idStatusInfix + strconv.Itoa(e.statuses), Data: labelData{Label: ev.Label}}}, nil

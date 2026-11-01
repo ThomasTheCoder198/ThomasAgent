@@ -13,6 +13,7 @@ import (
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
 	agentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/repository"
+	approvalrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/repository"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	convrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
 	convservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/service"
@@ -50,7 +51,7 @@ func (r finishingRaceRepo) GetConversationForUpdate(ctx context.Context, db post
 
 func newChatStore(pool *pgxpool.Pool) convservice.ChatStore {
 	return convservice.NewChatStore(pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(),
-		convrepository.NewRunRepo(), agentrepository.NewAgentRepo(), testFinishTimeout)
+		convrepository.NewRunRepo(), agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), testFinishTimeout)
 }
 
 func seedAgent(t *testing.T, pool *pgxpool.Pool, orgID, name string) uuid.UUID {
@@ -308,7 +309,7 @@ func TestChatStore_BeginRunContendsWithFinishRunInsideFinishWindow(t *testing.T)
 	repo := finishingRaceRepo{ConversationRepo: convrepository.NewConversationRepo(), beginHasLock: make(chan struct{}),
 		releaseBegin: make(chan struct{}), finishPID: make(chan int, 1)}
 	contended := convservice.NewChatStore(pool, repo, convrepository.NewMessageRepo(), convrepository.NewRunRepo(),
-		agentrepository.NewAgentRepo(), contentionFinishTimeout)
+		agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), contentionFinishTimeout)
 	defer func() {
 		select {
 		case <-repo.releaseBegin:

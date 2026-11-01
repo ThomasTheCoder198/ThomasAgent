@@ -1818,7 +1818,7 @@ components:
       required: [id, status, errorCode, requestId]
       properties:
         id: { type: string, format: uuid }
-        status: { type: string, enum: [running, completed, failed, cancelled] }
+        status: { type: string, enum: [running, completed, failed, cancelled, awaiting_approval, resumed] }
         errorCode: { type: string, description: Catalog code of a failed run; empty otherwise }
         requestId: { type: string, description: The X-Request-Id of the chat request that started the run; empty for runs created before it was stored }
         costUsd: { type: [number, "null"], description: "What the run's LLM calls cost, from the priced ledger entries; null while the run is open or when nothing was priced (never 0 for unknown). Core always sends the key; it is not required so earlier clients keep compiling." }
@@ -1935,7 +1935,7 @@ components:
         id: { type: string, format: uuid }
         conversationId: { type: string, format: uuid }
         assistantMessageId: { type: string, description: The assistant message the run writes; the client reads that message's parts for tool inputs and outputs }
-        status: { type: string, enum: [running, completed, failed, cancelled] }
+        status: { type: string, enum: [running, completed, failed, cancelled, awaiting_approval, resumed] }
         route: { type: string, description: The router's route; empty until the router has run }
         modelRef: { type: string, description: The chat model of the run; empty until it is resolved }
         errorCode: { type: string, description: Catalog code of a failed run; empty otherwise }
@@ -2010,7 +2010,7 @@ components:
       required: [runId, status]
       properties:
         runId: { type: string, format: uuid }
-        status: { type: string, enum: [running, completed, failed, cancelled], description: The run row's status once the call returns }
+        status: { type: string, enum: [running, completed, failed, cancelled, awaiting_approval, resumed], description: The run row's status once the call returns }
     SteerRequest:
       type: object
       additionalProperties: false

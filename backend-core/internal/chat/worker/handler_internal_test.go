@@ -57,6 +57,7 @@ func TestLogFinished_NamesTheOutcomeOfTheRun(t *testing.T) {
 	}{
 		"an answer":     {model.Finish{}, outcomeCompleted},
 		"a stopped run": {model.Finish{Cancelled: true}, outcomeCancelled},
+		"a parked run":  {model.Finish{Parked: true}, outcomeParked},
 		"a failed run":  {model.Error{Code: "PROVIDER_UNAVAILABLE"}, outcomeError},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -100,6 +101,7 @@ func TestConclude_CountsHowEveryClaimedRunEnded(t *testing.T) {
 	}{
 		"an answer":          {terminal: model.Finish{}, want: "completed"},
 		"a stopped run":      {terminal: model.Finish{Cancelled: true}, want: "cancelled"},
+		"a parked run":       {terminal: model.Finish{Parked: true}, want: "parked"},
 		"an error terminal":  {terminal: model.Error{Code: "PROVIDER_UNAVAILABLE"}, want: "failed"},
 		"an executor error":  {execErr: errors.ErrProviderUnavailable, want: "failed"},
 		"a lost lease":       {execErr: errors.ErrRunLeaseLost, want: "lease_lost"},

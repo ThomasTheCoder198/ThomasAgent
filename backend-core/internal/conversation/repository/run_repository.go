@@ -3,6 +3,7 @@ package repository
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	stderrors "errors"
 	"fmt"
 	"time"
@@ -19,7 +20,7 @@ import (
 
 const (
 	runColumns = `id, conversation_id, assistant_message_id, status, route, model_ref, error_code, input_tokens,
-		output_tokens, deadline_at, started_at, finished_at, request_id, requested_model_id, locale, cost_usd::float8`
+		output_tokens, deadline_at, started_at, finished_at, request_id, requested_model_id, locale, cost_usd::float8, resumed_from_run_id`
 	// constraintOneActiveRun is the partial unique index of migration 20261017000001.
 	constraintOneActiveRun = "uq_runs_one_active"
 )
@@ -45,6 +46,9 @@ type RunRepo interface {
 	InsertFencedStep(ctx context.Context, db postgres.DBTX, lease model.Lease, step model.RunStep) (bool, error)
 	// FinishFencedRun writes the terminal state and clears the lease only while the lease is live.
 	FinishFencedRun(ctx context.Context, db postgres.DBTX, lease model.Lease, run model.Run) (bool, error)
+	// ParkFencedRun parks the run on an approval, fenced like FinishFencedRun: it stores the parked state, ends the lease
+	// and keeps the totals. ok=false when the lease is no longer live.
+	ParkFencedRun(ctx context.Context, db postgres.DBTX, lease model.Lease, run model.Run, parked json.RawMessage) (bool, error)
 	// FailRun is the interrupted / queued-past-deadline transition; onlyIfExpired also needs a lapsed lease.
 	FailRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID, code string, onlyIfExpired bool) (bool, error)
 	// PeakInputTokens is the largest input_tokens of a model step in the conversation's latest finished run, 0 when
@@ -118,7 +122,7 @@ func (runRepo) GetRun(ctx context.Context, db postgres.DBTX, id uuid.UUID) (mode
 func scanRun(row pgx.Row, run *model.Run) error {
 	return row.Scan(&run.ID, &run.ConversationID, &run.AssistantMessageID, &run.Status, &run.Route, &run.ModelRef, &run.ErrorCode,
 		&run.InputTokens, &run.OutputTokens, &run.DeadlineAt, &run.StartedAt, &run.FinishedAt, &run.RequestID,
-		&run.RequestedModelID, &run.Locale, &run.CostUSD)
+		&run.RequestedModelID, &run.Locale, &run.CostUSD, &run.ResumedFromRunID)
 }
 
 // FinishRun writes the terminal state once; a run that is no longer running is RUN_NOT_ACTIVE.
@@ -208,7 +212,7 @@ func (runRepo) ClaimRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID, 
 		RETURNING `+runColumns+`, EXTRACT(EPOCH FROM now() - started_at)::float8`,
 		runID, tenantID, userID, lease.Owner, lease.Token, d.Seconds()).Scan(
 		&run.ID, &run.ConversationID, &run.AssistantMessageID, &run.Status, &run.Route, &run.ModelRef, &run.ErrorCode,
-		&run.InputTokens, &run.OutputTokens, &run.DeadlineAt, &run.StartedAt, &run.FinishedAt, &run.RequestID, &run.RequestedModelID, &run.Locale, &run.CostUSD, &queuedSeconds)
+		&run.InputTokens, &run.OutputTokens, &run.DeadlineAt, &run.StartedAt, &run.FinishedAt, &run.RequestID, &run.RequestedModelID, &run.Locale, &run.CostUSD, &run.ResumedFromRunID, &queuedSeconds)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return model.Run{}, false, nil
 	}
@@ -314,6 +318,21 @@ func (runRepo) FinishFencedRun(ctx context.Context, db postgres.DBTX, lease mode
 		lease.RunID, tenantID, lease.Token, run.Status, run.Route, run.ModelRef, run.ErrorCode, run.InputTokens, run.OutputTokens, run.CostUSD)
 	if err != nil {
 		return false, fmt.Errorf("finish fenced run: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+func (runRepo) ParkFencedRun(ctx context.Context, db postgres.DBTX, lease model.Lease, run model.Run, parked json.RawMessage) (bool, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return false, err
+	}
+	tag, err := db.Exec(ctx, `UPDATE runs SET status = $4, route = $5, model_ref = $6, error_code = '', input_tokens = $7,
+		output_tokens = $8, cost_usd = $9, pending_approval = $10, finished_at = now(), lease_token = NULL, lease_until = NULL
+		WHERE id = $1 AND tenant_id = $2 AND lease_token = $3 AND status = 'running' AND lease_until > now()`,
+		lease.RunID, tenantID, lease.Token, model.RunStatusAwaitingApproval, run.Route, run.ModelRef, run.InputTokens, run.OutputTokens, run.CostUSD, parked)
+	if err != nil {
+		return false, fmt.Errorf("park run: %w", err)
 	}
 	return tag.RowsAffected() == 1, nil
 }

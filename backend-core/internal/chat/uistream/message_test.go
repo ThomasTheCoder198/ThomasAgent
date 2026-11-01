@@ -70,3 +70,19 @@ func extractField(t *testing.T, raw []byte, field string) string {
 	require.NoError(t, json.Unmarshal(raw, &doc))
 	return string(doc[field])
 }
+
+func TestMessageBuilder_ApprovalRequestedPart(t *testing.T) {
+	builder := uistream.NewMessageBuilder()
+	for _, event := range parkEvents() {
+		builder.Apply(event)
+	}
+
+	parts, err := builder.Parts()
+
+	require.NoError(t, err)
+	require.JSONEq(t, `[
+		{"type":"dynamic-tool","toolName":"app_sample_create_note","toolCallId":"call_1","state":"approval-requested",
+		 "input":{"title":"Mua sữa"},"approval":{"id":"`+goldenApprovalID+`"},"toolMetadata":{"line":"app","source":"Sample"}},
+		{"type":"data-usage","id":"`+goldenRunID+`-usage","data":{"runId":"`+goldenRunID+`","inputTokens":120,"outputTokens":8,
+		 "costUsd":0.0001,"ttftMs":300,"durationMs":900,"contextWindow":128000}}]`, string(parts))
+}

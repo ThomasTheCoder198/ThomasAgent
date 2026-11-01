@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
+	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/worker"
@@ -44,6 +45,7 @@ const (
 	testRequestID      = "req_run-loop-test"
 	testOrgID          = "org-a" // the org whose run the harness executes; the ledger takes its tenant from ctx
 	testAssistantID    = "a-run-1"
+	testApprovalTTL    = 30 * time.Minute
 	saveTimeoutForTest = 50 * time.Millisecond // short so the hung-write test finishes quickly
 	testFileVersion    = 2                     // the ingested version searchData's results report (Codex round 2 #4)
 )
@@ -78,6 +80,19 @@ type memoryStore struct {
 	finishErr func(ctx context.Context, assistant convmodel.Message) error
 	// stepErr, when set, fails RecordStep (a lost lease is errors.ErrRunLeaseLost).
 	stepErr func(step convmodel.RunStep) error
+	// parks is what ParkRun stored, in order; parkErr fails it; closedApprovals are the approvals FinishRun stored closed.
+	parks           []parkWrite
+	parkErr         error
+	closedApprovals []approvalmodel.Approval
+}
+
+// parkWrite is one ParkRun call: the run row as the executor ended it, the stored assistant message, the parked state
+// (runs.pending_approval) and the pending approvals.
+type parkWrite struct {
+	Run       convmodel.Run
+	Assistant convmodel.Message
+	State     json.RawMessage
+	Approvals []approvalmodel.Approval
 }
 
 // LoadHistory mirrors M2a (A2-15): the latest turns×2 messages, then only those after the summary.
@@ -137,7 +152,7 @@ func (s *memoryStore) RecordStep(_ context.Context, _ convmodel.Lease, step conv
 }
 
 // FinishRun fails on a done context, as a pgx write does, so a recovery that reuses an expired context fails here.
-func (s *memoryStore) FinishRun(ctx context.Context, _ convmodel.Lease, run convmodel.Run, assistant convmodel.Message) error {
+func (s *memoryStore) FinishRun(ctx context.Context, _ convmodel.Lease, run convmodel.Run, assistant convmodel.Message, closed ...approvalmodel.Approval) error {
 	s.mu.Lock()
 	s.finishes++
 	s.mu.Unlock()
@@ -152,6 +167,7 @@ func (s *memoryStore) FinishRun(ctx context.Context, _ convmodel.Lease, run conv
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.finished = append(s.finished, run)
+	s.closedApprovals = append(s.closedApprovals, closed...)
 	if assistant.ID != "" {
 		assistant.Seq = int64(len(s.messages) + 1)
 		assistant.Role = "assistant"
@@ -159,6 +175,52 @@ func (s *memoryStore) FinishRun(ctx context.Context, _ convmodel.Lease, run conv
 		s.assistant = append(s.assistant, assistant)
 	}
 	return nil
+}
+
+// ParkRun mirrors ChatStoreImpl.ParkRun: nothing is stored when it fails, the message and the approvals when it does not.
+func (s *memoryStore) ParkRun(ctx context.Context, _ convmodel.Lease, run convmodel.Run, assistant convmodel.Message, parked json.RawMessage, approvals []approvalmodel.Approval) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.parkErr != nil {
+		return s.parkErr
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.parks = append(s.parks, parkWrite{Run: run, Assistant: assistant, State: parked, Approvals: approvals})
+	if assistant.ID != "" {
+		assistant.Seq = int64(len(s.messages) + 1)
+		assistant.Role = "assistant"
+		s.messages = append(s.messages, assistant)
+	}
+	return nil
+}
+
+// parked is the one ParkRun call a test expects.
+func (s *memoryStore) parked(t *testing.T) parkWrite {
+	t.Helper()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	require.Len(t, s.parks, 1, "the run parked exactly once")
+	return s.parks[0]
+}
+
+func (s *memoryStore) parkCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.parks)
+}
+
+func (s *memoryStore) failPark(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.parkErr = err
+}
+
+func (s *memoryStore) finishedApprovals() []approvalmodel.Approval {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]approvalmodel.Approval(nil), s.closedApprovals...)
 }
 
 func (s *memoryStore) stepKinds() []string {
@@ -452,6 +514,7 @@ func newHarness(t *testing.T, configure ...func(*harness)) *harness {
 		Calls:       h.llm,
 		Config:      testChatConfig(),
 		ToolTimeout: 5 * time.Second,
+		ApprovalTTL: testApprovalTTL,
 		Log:         slog.New(slog.NewJSONHandler(h.logs, nil)),
 	}
 	h.run = convmodel.Run{
@@ -795,6 +858,19 @@ func (f *fakeAudit) fail(err error) {
 	f.err = err
 }
 
+// countStatus is how many audit rows carry the metadata status.
+func (f *fakeAudit) countStatus(status string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, e := range f.events {
+		if e.Metadata["status"] == status {
+			n++
+		}
+	}
+	return n
+}
+
 // only is the one audit row the run wrote; two rows for one call are a bug the assertion catches.
 func (f *fakeAudit) only(t *testing.T) audit.Event {
 	t.Helper()
@@ -803,6 +879,11 @@ func (f *fakeAudit) only(t *testing.T) audit.Event {
 	require.Len(t, f.events, 1)
 	return f.events[0]
 }
+
+// frozenNow is the clock withFrozenClock gives the run, so an expiry time can be compared exactly.
+var frozenNow = time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
+
+func withFrozenClock(h *harness) { h.deps.Now = func() time.Time { return frozenNow } }
 
 // eventLookup reads what the run emitted, by tool call id.
 type eventLookup struct {
@@ -821,6 +902,43 @@ func (e eventLookup) toolInput(callID string) model.ToolInputAvailable {
 	}
 	e.t.Fatalf("no tool input for %s", callID)
 	return model.ToolInputAvailable{}
+}
+
+func (e eventLookup) approvalRequest(callID string) model.ToolApprovalRequest {
+	e.t.Helper()
+	for _, event := range eventsOf[model.ToolApprovalRequest](e.sink.all()) {
+		if event.CallID == callID {
+			return event
+		}
+	}
+	e.t.Fatalf("no approval request for %s", callID)
+	return model.ToolApprovalRequest{}
+}
+
+// typesFor is the kinds of the tool-call events one call produced, in order.
+func (e eventLookup) typesFor(callID string) []string {
+	var out []string
+	for _, event := range e.sink.all() {
+		switch ev := event.(type) {
+		case model.ToolInputAvailable:
+			if ev.CallID == callID {
+				out = append(out, "tool-input-available")
+			}
+		case model.ToolApprovalRequest:
+			if ev.CallID == callID {
+				out = append(out, "tool-approval-request")
+			}
+		case model.ToolOutputAvailable:
+			if ev.CallID == callID {
+				out = append(out, "tool-output-available")
+			}
+		case model.ToolOutputError:
+			if ev.CallID == callID {
+				out = append(out, "tool-output-error")
+			}
+		}
+	}
+	return out
 }
 
 func (e eventLookup) toolOutput(callID string) model.ToolOutputAvailable {

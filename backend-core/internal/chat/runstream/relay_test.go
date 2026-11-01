@@ -44,3 +44,15 @@ func TestRelayEnd(t *testing.T) {
 		})
 	}
 }
+
+// A parked run relays its Finish like any other (the stream ends cleanly, the client reads the stored approval parts).
+// Without a relayed terminal the client reloads: RUN_STREAM_INCOMPLETE, never an error about the approval.
+func TestRelayEnd_ParkedRun(t *testing.T) {
+	parked := convmodel.Run{Status: convmodel.RunStatusAwaitingApproval}
+	require.Equal(t, model.Finish{}, RelayEnd(TerminalRelayed, parked, time.Now(), time.Second))
+	got := RelayEnd(RowEnded, parked, time.Now(), time.Second)
+	require.Equal(t, "RUN_STREAM_INCOMPLETE", got.(model.Error).Code, "no terminal relayed: the client reloads and reads the stored approval parts")
+	resumed := convmodel.Run{Status: convmodel.RunStatusResumed}
+	got = RelayEnd(RowEnded, resumed, time.Now(), time.Second)
+	require.Equal(t, "RUN_STREAM_INCOMPLETE", got.(model.Error).Code, "a resumed row relays like a finished one")
+}

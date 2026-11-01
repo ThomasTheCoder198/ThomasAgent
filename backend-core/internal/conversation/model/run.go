@@ -14,6 +14,10 @@ const (
 	RunStatusCompleted RunStatus = "completed"
 	RunStatusFailed    RunStatus = "failed"
 	RunStatusCancelled RunStatus = "cancelled"
+	// RunStatusAwaitingApproval is a run parked on an `ask` tool: it holds no lease and no worker slot while it waits
+	// (M3a R1). RunStatusResumed is a parked run whose decisions were consumed; its continuation carries the chain on.
+	RunStatusAwaitingApproval RunStatus = "awaiting_approval"
+	RunStatusResumed          RunStatus = "resumed"
 )
 
 type StepKind string
@@ -56,6 +60,8 @@ type Run struct {
 	RequestedModelID *uuid.UUID
 	// Locale is the request's UI language, vi or en (B2-9); it words the run's status labels.
 	Locale string
+	// ResumedFromRunID is the parked run this one continues (M3a R1); nil for an ordinary run.
+	ResumedFromRunID *uuid.UUID
 	// QueuedFor is how long the run waited for a worker, measured by the database clock; only ClaimRun fills it.
 	QueuedFor time.Duration
 }

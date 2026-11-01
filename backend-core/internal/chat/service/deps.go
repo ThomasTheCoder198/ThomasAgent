@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
+	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	appclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/client"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
@@ -24,7 +25,10 @@ import (
 type RunStore interface {
 	LoadHistory(ctx context.Context, conversationID uuid.UUID, turns int) (convmodel.History, error)
 	RecordStep(ctx context.Context, lease convmodel.Lease, step convmodel.RunStep) error
-	FinishRun(ctx context.Context, lease convmodel.Lease, run convmodel.Run, assistant convmodel.Message) error
+	// FinishRun ends the run; closed are the approvals the run itself cut off, stored already cancelled (R6, Stop).
+	FinishRun(ctx context.Context, lease convmodel.Lease, run convmodel.Run, assistant convmodel.Message, closed ...approvalmodel.Approval) error
+	// ParkRun ends the run awaiting the owner: the parked state and the pending approvals are stored with the message.
+	ParkRun(ctx context.Context, lease convmodel.Lease, run convmodel.Run, assistant convmodel.Message, parked json.RawMessage, approvals []approvalmodel.Approval) error
 	// ListMessagesRange pages the messages compaction folds: afterSeq < seq <= throughSeq, oldest first.
 	ListMessagesRange(ctx context.Context, conversationID uuid.UUID, afterSeq, throughSeq int64, limit int) ([]convmodel.Message, error)
 	SaveSummary(ctx context.Context, conversationID uuid.UUID, summary string, throughSeq int64) error

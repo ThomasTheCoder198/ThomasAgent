@@ -17,6 +17,7 @@ import (
 	agentservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/service"
 	proxycontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/controller"
 	proxyservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/service"
+	approvalrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/repository"
 	authcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/controller"
 	authlimiter "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/limiter"
 	authrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/repository"
@@ -149,6 +150,7 @@ const kbToolCountStatic = 4
 
 type RepositoryContainer struct {
 	AgentRepo        agentrepository.AgentRepo
+	ApprovalRepo     approvalrepository.ApprovalRepo
 	ConversationRepo convrepository.ConversationRepo
 	MessageRepo      convrepository.MessageRepo
 	RunRepo          convrepository.RunRepo
@@ -172,6 +174,7 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 	providerRepo := llmrepository.NewProviderRepo()
 	return RepositoryContainer{
 		AgentRepo:        agentrepository.NewAgentRepo(),
+		ApprovalRepo:     approvalrepository.NewApprovalRepo(),
 		ConversationRepo: convrepository.NewConversationRepo(),
 		MessageRepo:      convrepository.NewMessageRepo(),
 		RunRepo:          convrepository.NewRunRepo(),
@@ -250,7 +253,7 @@ func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentse
 	return chatservice.NewRunService(chatservice.RunDeps{
 		Store: store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, AppTools: appTools, Apps: clients.CustomApp,
 		Audit: auditor, AuditDB: auditDB, Calls: clients.CallLog, Ledger: ledger, Budget: budget,
-		Config: rt.cfg.Chat, ToolTimeout: rt.cfg.Ragx.ToolTimeout, DecisionTimeout: rt.cfg.LLM.DecisionTimeout, Log: rt.log,
+		Config: rt.cfg.Chat, ToolTimeout: rt.cfg.Ragx.ToolTimeout, ApprovalTTL: rt.cfg.ToolApproval.TTL, DecisionTimeout: rt.cfg.LLM.DecisionTimeout, Log: rt.log,
 		Tracer: rt.tracer(), LogContent: rt.cfg.LLMLog.Content, LogContentMaxBytes: rt.cfg.LLMLog.ContentMaxBytes,
 	})
 }
@@ -290,7 +293,7 @@ func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, cipher *vault.Ci
 	repositories := rt.initRepositoryContainer(pool)
 	_, resolveService := newModelServices(pool, cipher, clients, repositories)
 	agentService := agentservice.NewAgentService(pool, repositories.AgentRepo, clients.Ragx, resolveService, rt.log)
-	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, rt.cfg.Chat.FinishTimeout)
+	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, rt.cfg.Chat.FinishTimeout)
 	// Only the worker executes runs, so only it reads the Agent's App tools; `core serve` uses the service for pre-run checks.
 	return rt.newRunService(chatStore, agentService, resolveService, newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories), clients,
 		rt.newCustomAppService(pool, repositories), pool)
@@ -309,7 +312,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	})
 	organizationService := orgservice.NewOrganizationService(pool, repositories.OrganizationRepo, clients.Ragx, provisionPolicy, uuid.NewString)
 	agentService := agentservice.NewAgentService(pool, repositories.AgentRepo, clients.Ragx, resolveService, rt.log)
-	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, rt.cfg.Chat.FinishTimeout)
+	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, rt.cfg.Chat.FinishTimeout)
 	ledger := newLedgerService(pool, repositories)
 	budgetService := rt.newBudgetService(pool, repositories)
 	runService, err := rt.newRunService(chatStore, agentService, resolveService, ledger, budgetService, clients, nil, nil) // the API only runs the pre-run checks

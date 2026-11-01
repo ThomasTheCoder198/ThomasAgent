@@ -682,7 +682,9 @@
       "running": "Running",
       "completed": "Completed",
       "failed": "Failed",
-      "cancelled": "Stopped"
+      "cancelled": "Stopped",
+      "awaiting_approval": "Awaiting approval",
+      "resumed": "Resumed"
     },
     "tokensValue": "{input} in · {output} out",
     "copyRequestId": "Copy request ID",

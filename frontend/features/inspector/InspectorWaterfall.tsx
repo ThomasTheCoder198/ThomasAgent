@@ -52,6 +52,8 @@ const STATUS_VARIANT = {
   completed: "success",
   failed: "destructive",
   cancelled: "warning",
+  awaiting_approval: "warning",
+  resumed: "default",
 } as const satisfies Record<InspectedRun["status"], "default" | "success" | "destructive" | "warning">;
 
 function useSeconds() {

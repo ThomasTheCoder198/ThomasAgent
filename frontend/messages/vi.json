@@ -682,7 +682,9 @@
       "running": "Đang chạy",
       "completed": "Hoàn tất",
       "failed": "Lỗi",
-      "cancelled": "Đã dừng"
+      "cancelled": "Đã dừng",
+      "awaiting_approval": "Chờ duyệt",
+      "resumed": "Đã tiếp tục"
     },
     "tokensValue": "{input} vào · {output} ra",
     "copyRequestId": "Sao chép mã yêu cầu",

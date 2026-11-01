@@ -21,6 +21,7 @@ func sampleEvents() []model.Event {
 		model.ToolInputAvailable{CallID: "c1", Tool: "kb_search", Input: json.RawMessage(`{"query":"giá gói Pro"}`), Line: model.LineKB, Source: model.SourceKB},
 		model.ToolOutputAvailable{CallID: "c1", Output: json.RawMessage(`{"results":[{"source":1}]}`), DurationMS: 340},
 		model.ToolOutputError{CallID: "c2", ErrorText: "RAGX_UNAVAILABLE", DurationMS: 25},
+		model.ToolApprovalRequest{CallID: "c3", ApprovalID: "appr_0123456789abcdef0123456789abcdef"},
 		model.Status{Label: "Đang tìm tài liệu"},
 		model.SourceDocument{SourceID: "S1", Title: "Hợp đồng", FileName: "hd.pdf", Locator: model.CitationLocator{
 			FileID: uuid.MustParse("22222222-2222-4222-8222-222222222222"), KBID: uuid.MustParse("33333333-3333-4333-8333-333333333333"),
@@ -42,7 +43,7 @@ func sampleEvents() []model.Event {
 
 func TestCodec_RoundTripsEveryEventType(t *testing.T) {
 	events := sampleEvents()
-	require.Len(t, events, 19, "one sample per event type; add a sample when model gains an event")
+	require.Len(t, events, 20, "one sample per event type; add a sample when model gains an event")
 	seen := map[string]bool{}
 	for _, event := range events {
 		raw, err := EncodeEvent(event)
@@ -82,4 +83,13 @@ func TestIsTerminal(t *testing.T) {
 	require.True(t, IsTerminal(model.Error{Code: "X"}))
 	require.False(t, IsTerminal(model.TextDelta{}))
 	require.False(t, IsTerminal(model.Usage{}))
+}
+
+func TestCodec_RoundTripsAParkedFinish(t *testing.T) {
+	want := model.Finish{Parked: true}
+	raw, err := EncodeEvent(want)
+	require.NoError(t, err)
+	got, err := DecodeEvent(raw)
+	require.NoError(t, err)
+	require.Equal(t, want, got, "the worker's parked terminal reaches the relay as parked")
 }

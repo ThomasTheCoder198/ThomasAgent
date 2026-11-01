@@ -12,6 +12,7 @@ import (
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
 	agentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/repository"
+	approvalrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/repository"
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	authmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	chatmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
@@ -74,7 +75,7 @@ func (e completingExecutor) Execute(ctx context.Context, in chatworker.ExecuteIn
 
 func newTestChatStore(pool *pgxpool.Pool, rt *coreRuntime) convservice.ChatStore {
 	return convservice.NewChatStore(pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(), convrepository.NewRunRepo(),
-		agentrepository.NewAgentRepo(), rt.cfg.Chat.FinishTimeout)
+		agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), rt.cfg.Chat.FinishTimeout)
 }
 
 // TestWorker_ARunBegunByTheAPIEndsThroughTheWorker: BeginRun's outbox row is relayed, the chat.runs consumer claims the
@@ -92,7 +93,7 @@ func TestWorker_ARunBegunByTheAPIEndsThroughTheWorker(t *testing.T) {
 	apiCtx := authmiddleware.WithUser(tenant.WithID(ctx, chatTestOrg), authmodel.User{ID: userID})
 	agent, err := agentrepository.NewAgentRepo().InsertAgent(apiCtx, env.pool, agentmodel.Agent{ID: uuid.New(), Name: "A", KBID: uuid.New()})
 	require.NoError(t, err)
-	store := convservice.NewChatStore(env.pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(), convrepository.NewRunRepo(), agentrepository.NewAgentRepo(), rt.cfg.Chat.FinishTimeout)
+	store := convservice.NewChatStore(env.pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(), convrepository.NewRunRepo(), agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), rt.cfg.Chat.FinishTimeout)
 	conversation := uuid.New()
 	_, _, err = store.EnsureConversation(apiCtx, conversation, agent.ID, userID)
 	require.NoError(t, err)

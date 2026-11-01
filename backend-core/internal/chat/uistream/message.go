@@ -20,6 +20,7 @@ const (
 	stateInput          = "input-available"
 	stateOutput         = "output-available"
 	stateOutputError    = "output-error"
+	stateApprovalAsked  = "approval-requested"
 	keyType             = "type"
 	keyText             = "text"
 	keyState            = "state"
@@ -29,6 +30,7 @@ const (
 	keyInput            = "input"
 	keyOutput           = "output"
 	keyErrorText        = "errorText"
+	keyApproval         = "approval"
 	keyToolMetadata     = "toolMetadata"
 	keyID               = "id"
 	keyData             = "data"
@@ -94,6 +96,11 @@ func (b *MessageBuilder) applyChunk(chunk any) {
 		}
 	case toolInputChunk:
 		b.applyToolInput(c)
+	case toolApprovalRequestChunk:
+		if i, ok := b.byTool[c.ToolCallID]; ok {
+			b.parts[i][keyState] = stateApprovalAsked
+			b.parts[i][keyApproval] = map[string]string{keyID: c.ApprovalID}
+		}
 	default:
 		b.applyResultChunk(chunk)
 	}

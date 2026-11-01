@@ -184,3 +184,28 @@ func TestEncoder_UnknownInputsReturnNamedCauses(t *testing.T) {
 	_, err := encoder.Encode(nil)
 	require.ErrorIs(t, err, errors.ErrUIStreamUnknownEvent)
 }
+
+const goldenApprovalID = "appr_0123456789abcdef0123456789abcdef"
+
+// parkEvents is the run that asked for the owner's approval of one `ask` call and ended parked (M3a R1).
+func parkEvents() []model.Event {
+	return []model.Event{
+		model.Start{MessageID: goldenMessageID, RunID: uuid.MustParse(goldenRunID)},
+		model.ToolInputAvailable{CallID: "call_1", Tool: "app_sample_create_note", Input: json.RawMessage(`{"title":"Mua sữa"}`),
+			Line: model.LineApp, Source: "Sample"},
+		model.ToolApprovalRequest{CallID: "call_1", ApprovalID: goldenApprovalID},
+		model.Usage{RunUsage: model.RunUsage{RunID: goldenRunID, InputTokens: 120, OutputTokens: 8, CostUSD: floatPtr(0.0001),
+			TTFTMS: 300, DurationMS: 900, ContextWindow: 128000}},
+		model.Finish{Parked: true},
+	}
+}
+
+func TestEncoder_ParkedRunMatchesTheApprovalGolden(t *testing.T) {
+	requireSameFrames(t, goldenFrames(t, "park.sse"), encodeAll(t, parkEvents()))
+}
+
+func TestEncoder_ParkedFinishIsAPlainFinish(t *testing.T) {
+	frames, err := uistream.NewEncoder().Encode(model.Finish{Parked: true})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"type":"finish"}`, string(frames[0]), "no error part, no extra key: the client reads the approval part")
+}

@@ -6,6 +6,7 @@ Encodes run events as AI SDK UI Message Stream v1 chunks and rebuilds the assist
 ## Entry points
 - `NewEncoder(opts...)` and `Encoder.Encode` — produce JSON payloads for SSE data lines. `WithRequestID` stamps the stream's request id on every `error` part (`requestId`, W9); the SDK's chunk schema is a loose object, so the extra key is accepted and a user can quote it.
 - `CitationRegenerated` becomes the `data-citation-regenerated` data part (`{ofMessageId, text, flagsBefore, flagsAfter}`, id `<runId>-regenerated`, M6 6.2-3); the builder appends it after the answer and never edits the answer's text part.
+- `ToolApprovalRequest` becomes the `tool-approval-request` chunk (`{toolCallId, approvalId}`); the builder stores the call's part as `state: "approval-requested"` with `approval: {id}`. A parked `Finish` encodes to a plain `finish` chunk (golden `testdata/park.sse`).
 - `NewMessageBuilder`, `MessageBuilder.Apply`, `Parts`, and `Metadata` — assemble stored assistant messages.
 
 ## Dependencies

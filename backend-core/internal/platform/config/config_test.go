@@ -827,3 +827,27 @@ func TestLoad_RejectsInvalidCustomAppSettings(t *testing.T) {
 		})
 	}
 }
+
+func TestLoad_ToolApprovalDefaults(t *testing.T) {
+	setRequired(t)
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, 30*time.Minute, cfg.ToolApproval.TTL)
+	require.Equal(t, time.Minute, cfg.ToolApproval.SweepInterval)
+	require.Equal(t, 30*time.Second, cfg.ToolApproval.SweepTimeout)
+}
+
+func TestLoad_RejectsInvalidToolApprovalSettings(t *testing.T) {
+	for name, value := range map[string]string{
+		"CORE_TOOL_APPROVAL_TTL":            "0s",
+		"CORE_TOOL_APPROVAL_SWEEP_INTERVAL": "0s",
+		"CORE_TOOL_APPROVAL_SWEEP_TIMEOUT":  "0s",
+	} {
+		t.Run(name, func(t *testing.T) {
+			setRequired(t)
+			t.Setenv(name, value)
+			_, err := Load()
+			require.ErrorContains(t, err, "CORE_TOOL_APPROVAL_")
+		})
+	}
+}

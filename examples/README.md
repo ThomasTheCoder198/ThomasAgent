@@ -1,12 +1,14 @@
-# Reference Custom Apps
+# Reference integrations
 
 ## Purpose
 
 Runnable examples of the ThomasAgent App contract. These are references for App authors, separate from product code.
+The MCP reference server exercises external-tool discovery, approval policies and declarative results.
 
 ## Entry points
 
 - [sample-app](sample-app/README.md): JWKS token verification, a read-only clock tool and an approval-gated note tool.
+- [sample-mcp](sample-mcp/README.md): Streamable HTTP and optional SSE, header auth, synthetic notes and toolset changes.
 
 ## Dependencies
 
@@ -19,6 +21,10 @@ Runnable examples of the ThomasAgent App contract. These are references for App 
 task test:sample-app
 task lint:sample-app
 task up:sample-app
+task test:sample-mcp
+task lint:sample-mcp
+task up:sample-mcp
+task down:sample-mcp
 ```
 
 ## Conventions

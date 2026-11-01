@@ -74,6 +74,20 @@ tasks:
     desc: Test the reference Custom App
     dir: examples/sample-app
     cmds: [uv run pytest -q]
+  test:sample-mcp:
+    desc: Test the reference MCP server
+    dir: examples/sample-mcp
+    cmds: [uv run pytest -q]
+  lint:sample-mcp:
+    desc: Lint and typecheck the reference MCP server
+    dir: examples/sample-mcp
+    cmds: [uv run ruff check ., uv run ruff format --check ., uv run mypy src]
+  up:sample-mcp:
+    desc: Start only the reference MCP server on the core network
+    cmds: [docker compose -f deploy/core/compose.yaml --profile sample-mcp up -d --build --wait sample-mcp]
+  down:sample-mcp:
+    desc: Stop and remove only the reference MCP server
+    cmds: [docker compose -f deploy/core/compose.yaml --profile sample-mcp rm --stop --force sample-mcp]
   lint:sample-app:
     desc: Lint and typecheck the reference Custom App
     dir: examples/sample-app

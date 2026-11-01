@@ -44,6 +44,14 @@ CORE_TRACES_API_KEY=   # a Phoenix system API key when PHOENIX_ENABLE_AUTH is on
 
 Spans appear in Phoenix under project `thomas-core` (`CORE_TRACES_PROJECT`). Prompt and answer text are on spans only when `CORE_LLM_LOG_CONTENT=true`.
 
+## Optional reference Custom App
+
+`task up:sample-app` builds and starts only the `sample-app` service (profile `sample-app`), on the core network at `sample-app:8100`; it does not start core or its dependencies and publishes no host port. The container runs as a non-root user with a read-only root filesystem, no capabilities and `no-new-privileges`.
+The example environment includes `CORE_CUSTOM_APP_PRIVATE_ALLOWLIST=sample-app:8100` for development only. Existing local environments need that explicit deployment override for both core callers.
+Upload `examples/sample-app/manifest.yaml` on the Tools page, copy the Audience UUID into the shell's `SAMPLE_APP_AUDIENCE`, and rerun `task up:sample-app` to recreate it. It verifies tokens through `http://core:8080/.well-known/jwks.json`.
+Stop it with `docker compose -f deploy/core/compose.yaml --profile sample-app stop sample-app`.
+See [the sample README](../../examples/sample-app/README.md) for local running, tests and the in-memory storage limitations.
+
 ## Common failures
 
 - Startup fails when secrets or owner bootstrap credentials are missing or invalid.

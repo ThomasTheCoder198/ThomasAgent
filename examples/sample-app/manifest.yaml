@@ -1,0 +1,31 @@
+schemaVersion: 1
+id: sample
+name: Sample App
+version: 1.0.0
+description: Reference Custom App for the App contract.
+service:
+  baseUrl: http://sample-app:8100
+tools:
+  - name: echo_time
+    description: Returns the current UTC time and echoes a short note.
+    route: /tools/echo_time
+    readOnly: true
+    public: true
+    timeoutMs: 5000
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        note: { type: string, maxLength: 200 }
+  - name: create_note
+    description: Creates a note in the sample app's memory. Changes data, so it asks first.
+    route: /tools/create_note
+    failureMode: skip
+    timeoutMs: 5000
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 120 }
+        body: { type: string, maxLength: 2000 }

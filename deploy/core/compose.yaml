@@ -1,6 +1,22 @@
 name: thomas
 
 services:
+  sample-app:
+    profiles: ["sample-app"]
+    build: { context: ../../examples/sample-app }
+    environment:
+      SAMPLE_APP_JWKS_URL: http://core:8080/.well-known/jwks.json
+      SAMPLE_APP_ISSUER: thomas-core
+      SAMPLE_APP_AUDIENCE: ${SAMPLE_APP_AUDIENCE:-unset}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8100/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
   postgres:
     image: postgres:18.6-alpine
     environment:

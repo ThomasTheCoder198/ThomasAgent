@@ -66,9 +66,21 @@ tasks:
       - task: test:core
       - task: test:ragx
       - task: test:frontend
+      - task: test:sample-app
   test:contracts:
     dir: contracts
     cmds: [go test ./..., npm test]
+  test:sample-app:
+    desc: Test the reference Custom App
+    dir: examples/sample-app
+    cmds: [uv run pytest -q]
+  lint:sample-app:
+    desc: Lint and typecheck the reference Custom App
+    dir: examples/sample-app
+    cmds: [uv run ruff check ., uv run ruff format --check ., uv run mypy src]
+  up:sample-app:
+    desc: Start only the reference Custom App on the core network
+    cmds: [docker compose -f deploy/core/compose.yaml --profile sample-app up -d --build sample-app]
   test:core:
     dir: backend-core
     cmds: [go test ./... -count=1 -p 1 -timeout 40m]

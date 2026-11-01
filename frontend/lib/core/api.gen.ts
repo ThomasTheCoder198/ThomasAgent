@@ -1025,13 +1025,13 @@ export interface paths {
         };
         /**
          * List the org's MCP servers
-         * @description Live servers by slug with their status and tool counts. Planned (M3b 3b.2-1); no route is registered before then.
+         * @description Live servers by slug with their status and tool counts.
          */
         get: operations["listMCPServers"];
         put?: never;
         /**
          * Add an MCP server to the org
-         * @description Stores the server (URL, transport, auth kind), then connects once and syncs its tools. The URL must pass the outbound policy (MCP_DESTINATION_REJECTED otherwise); a taken slug is MCP_SERVER_SLUG_TAKEN. Planned (M3b 3b.2-1).
+         * @description Stores the server (URL, transport, auth kind) with status unknown; it does not connect. The UI then calls test and refresh. The URL must pass the outbound policy (MCP_DESTINATION_REJECTED otherwise); a taken slug is MCP_SERVER_SLUG_TAKEN.
          */
         post: operations["createMCPServer"];
         delete?: never;
@@ -1054,21 +1054,21 @@ export interface paths {
         };
         /**
          * One MCP server with its tools
-         * @description Planned (M3b 3b.2-1).
+         * @description The server with its tools list (empty until tools are synced).
          */
         get: operations["getMCPServer"];
         put?: never;
         post?: never;
         /**
          * Delete an MCP server
-         * @description Hides the server and removes it from every Agent; its slug becomes free. Planned (M3b 3b.2-1).
+         * @description Hides the server and removes it from every Agent; its slug becomes free and its stored secret is deleted.
          */
         delete: operations["deleteMCPServer"];
         options?: never;
         head?: never;
         /**
          * Rename an MCP server or change its URL, transport or auth
-         * @description Send at least one field. A changed URL or auth kind marks the status unknown until the next test or refresh. The slug is immutable. Planned (M3b 3b.2-1).
+         * @description Send at least one field. A changed URL or auth kind marks the status unknown until the next test or refresh. The slug is immutable. A changed URL keeps the stored secret unless clearSecret is true.
          */
         patch: operations["updateMCPServer"];
         trace?: never;
@@ -2164,6 +2164,8 @@ export interface components {
             /** @enum {string} */
             authKind?: "none" | "header" | "oauth";
             headerName?: string;
+            /** @description Delete the stored secret (the header value) in the same change. */
+            clearSecret?: boolean;
         };
         /** @description A write-only secret (an MCP header value or the Composio API key). */
         MCPServerSecret: {

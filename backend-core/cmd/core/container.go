@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"fmt"
+	"net"
+	"net/http"
 	"time"
 
 	"github.com/google/uuid"
@@ -30,6 +32,7 @@ import (
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	convrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
 	convservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/service"
+	appclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/client"
 	appcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/controller"
 	apprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/repository"
 	appservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/service"
@@ -77,6 +80,27 @@ type ClientContainer struct {
 	ProbeRegistry *genkitx.Registry
 	// Signer signs App tokens; the signing-key routes publish its public keys.
 	Signer *apptoken.Signer
+	// CustomApp makes one Custom App tool call (3a.3 wires it into the run loop).
+	CustomApp *appclient.AppClient
+}
+
+// customAppToolLogger marks every tool.call line of a Custom App call so the metrics get bounded labels (R21).
+type customAppToolLogger struct{ log *calllog.Logger }
+
+func (l customAppToolLogger) Tool(ctx context.Context, call calllog.ToolCall) {
+	call.CustomApp = true
+	l.log.Tool(ctx, call)
+}
+
+// newAppHTTPClient is the transport chain of App calls: the SSRF guard inside the outbound metrics (`target="app"`,
+// which also forwards X-Request-Id, R11). It has no client timeout: each call's deadline comes from its context, and
+// the connect timeout belongs to the dialer, so a slow tool is not cut off at the connect timeout.
+func newAppHTTPClient(cfg config.CustomAppConfig, recorder outbound.Recorder) (*http.Client, error) {
+	guarded, err := outbound.NewGuardedClientWith(appclient.GuardConfig(cfg), &net.Resolver{}, &net.Dialer{Timeout: cfg.ConnectTimeout})
+	if err != nil {
+		return nil, fmt.Errorf("custom app HTTP configuration: %w", err)
+	}
+	return &http.Client{Transport: outbound.Instrument(guarded.Transport, outbound.TargetApp, recorder, true), CheckRedirect: guarded.CheckRedirect}, nil
 }
 
 func (rt *coreRuntime) initClientContainer(signingKey ed25519.PrivateKey) (ClientContainer, error) {
@@ -111,7 +135,12 @@ func (rt *coreRuntime) initClientContainer(signingKey ed25519.PrivateKey) (Clien
 	if err != nil {
 		return ClientContainer{}, fmt.Errorf("ragx client: %w", err)
 	}
-	return ClientContainer{ModelCatalog: modelCatalog, Ragx: ragxCaller, CallLog: callLog, ModelRegistry: modelRegistry, ProbeRegistry: probeRegistry, Signer: signer}, nil
+	appHTTP, err := newAppHTTPClient(rt.cfg.CustomApp, recorder)
+	if err != nil {
+		return ClientContainer{}, err
+	}
+	customApp := appclient.NewAppClient(rt.cfg.CustomApp, appHTTP, signer, rt.log, customAppToolLogger{log: callLog})
+	return ClientContainer{ModelCatalog: modelCatalog, Ragx: ragxCaller, CallLog: callLog, ModelRegistry: modelRegistry, ProbeRegistry: probeRegistry, Signer: signer, CustomApp: customApp}, nil
 }
 
 // kbToolCountStatic is the number of KB tools every Agent offers (the four ragx.ToolKB* tools); it counts toward the

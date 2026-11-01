@@ -254,6 +254,7 @@ func withClientConfig(t *testing.T, rt *coreRuntime) {
 	rt.cfg.Vault = config.VaultConfig{KeyID: "v1", MasterKey: testVaultMasterKey}
 	rt.cfg.App = config.AppConfig{SigningKey: testSigningKeyPEM(t), SigningKeyID: "test-1", TokenIssuer: "thomas-core", TokenAudience: "ragx", TokenTTL: time.Minute}
 	rt.cfg.Ragx = config.RagxConfig{URL: "http://127.0.0.1:1", ConnectTimeout: time.Second, RequestTimeout: time.Second, ResponseHeaderTimeout: time.Second, MaxErrorBodyBytes: 1 << 10, MaxResponseBytes: 1 << 10, ProvisionAttempts: 1, ToolTimeout: time.Second}
+	rt.cfg.CustomApp = config.CustomAppConfig{MaxTimeout: time.Second, ConnectTimeout: time.Second}
 	rt.cfg.ProviderHTTPTimeout = time.Second
 	rt.cfg.ProviderMaxResponseBytes = config.DefaultProviderMaxResponseBytes
 	rt.cfg.ProviderBreaker = config.BreakerConfig{FailureThreshold: 5, OpenTimeout: time.Second, HalfOpenMaxCalls: 1}

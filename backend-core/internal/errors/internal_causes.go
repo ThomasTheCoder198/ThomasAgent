@@ -18,7 +18,9 @@ var (
 	// ErrAppPreviousPublicKeysInvalid is a startup misconfiguration of CORE_APP_PREVIOUS_PUBLIC_KEYS; its wrapped message names the entry, never a key.
 	ErrAppPreviousPublicKeysInvalid = stderrors.New("CORE_APP_PREVIOUS_PUBLIC_KEYS: expected kid=base64 entries separated by commas, each a 32-byte Ed25519 public key")
 	ErrAppTokenClaimsInvalid        = stderrors.New("app token: an org (not the platform), a scope and a valid request id are required")
-	ErrRagxResponseTooLarge         = stderrors.New("ragx response exceeds CORE_RAGX_MAX_RESPONSE_BYTES")
+	// ErrAppCallInvalid is a core bug in the caller of AppClient: nothing was sent.
+	ErrAppCallInvalid       = stderrors.New("app call: a valid request id and Idempotency-Key, and an org equal to the context tenant, are required")
+	ErrRagxResponseTooLarge = stderrors.New("ragx response exceeds CORE_RAGX_MAX_RESPONSE_BYTES")
 	// ErrToolWithoutKB is a core bug (A2-7): the tool caller was given no KB, so there is nothing to sign into the token.
 	ErrToolWithoutKB            = stderrors.New("ragx tool call without a knowledge base")
 	ErrToolInputNotObject       = stderrors.New("tool input is not a JSON object")

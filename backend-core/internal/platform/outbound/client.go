@@ -15,12 +15,19 @@ import (
 
 const resolverNetwork = "ip"
 
-type resolver interface {
+// Resolver and Dialer are the seams of NewGuardedClientWith: a caller's tests run the guard without DNS or sockets, and
+// a caller with its own connect timeout supplies a dialer.
+type Resolver interface {
 	LookupNetIP(context.Context, string, string) ([]netip.Addr, error)
 }
-type dialer interface {
+type Dialer interface {
 	DialContext(context.Context, string, string) (net.Conn, error)
 }
+
+type (
+	resolver = Resolver
+	dialer   = Dialer
+)
 
 // GuardConfig carries the transport limits and the per-target catalog mapping: one SSRF policy serves the LLM
 // provider and Custom App calls, and each reports its own error codes.
@@ -45,6 +52,13 @@ func llmGuard(timeout time.Duration, privateAllowlist []string) GuardConfig {
 
 func NewGuardedClient(cfg GuardConfig) (*http.Client, error) {
 	return newGuardedClientWith(cfg, &net.Resolver{}, &net.Dialer{Timeout: cfg.Timeout})
+}
+
+// NewGuardedClientWith is NewGuardedClient with a caller-chosen resolver and dialer. cfg.Timeout still bounds the TLS
+// handshake, the response headers and idle connections, so a caller whose requests run longer than its connect timeout
+// sets Timeout to the longest request and bounds the dial itself through its dialer.
+func NewGuardedClientWith(cfg GuardConfig, lookup Resolver, connection Dialer) (*http.Client, error) {
+	return newGuardedClientWith(cfg, lookup, connection)
 }
 
 // newGuardedClientWith is the test seam: tests inject a resolver and a dialer so the policy runs without sockets.

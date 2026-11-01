@@ -70,10 +70,16 @@ type LLMCall struct {
 	Content                                                  LLMContent
 }
 
+// CustomMetricLabel replaces the app and tool labels of a Custom App call in the metrics: slugs and tool names are
+// chosen by orgs, so they would make the label set unbounded (R21).
+const CustomMetricLabel = "custom"
+
 type ToolCall struct {
 	App, Tool              string
 	Duration               time.Duration
 	ErrorCode, RagxTraceID string
+	// CustomApp marks a Custom App call: the log line keeps the real names, the metrics get CustomMetricLabel.
+	CustomApp bool
 }
 
 // Logger writes one event per model or tool call; the shared logger adds request_id and redacts secrets.
@@ -135,7 +141,11 @@ func (l *Logger) Tool(ctx context.Context, call ToolCall) {
 	}
 	l.log.LogAttrs(ctx, level, eventToolCall, attrs...)
 	if recorder, ok := l.recorder.(ToolRecorder); ok {
-		recorder.ObserveToolCall(call.App, call.Tool, outcome, call.Duration)
+		app, tool := call.App, call.Tool
+		if call.CustomApp {
+			app, tool = CustomMetricLabel, CustomMetricLabel
+		}
+		recorder.ObserveToolCall(app, tool, outcome, call.Duration)
 	}
 }
 

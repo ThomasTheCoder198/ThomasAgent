@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Owns the Custom App domain in core: manifests, immutable versions, the operator's tool rows, per-Agent enablement and the tool-call history (M3a). An org uploads a manifest, gets a new immutable version, activates it, sets each tool's policy and public flag, and chooses which Agents get the App. It does not call Apps (`client/`, 3a.2-4) or build the Agent's toolset (`chat/service`, 3a.3-1).
+Owns the Custom App domain in core: manifests, immutable versions, the operator's tool rows, per-Agent enablement and the tool-call history (M3a). An org uploads a manifest, gets a new immutable version, activates it, sets each tool's policy and public flag, and chooses which Agents get the App. It does not decide when to call Apps (`client/` only performs a call) or build the Agent's toolset (`chat/service`, 3a.3-1).
 
 ## Entry points
 
@@ -12,11 +12,11 @@ Owns the Custom App domain in core: manifests, immutable versions, the operator'
 - `dto/app_dto.go` — request and response shapes.
 - `manifest/` — schema copy and `manifest.Parse`: YAML to a validated, defaulted `appmodel.Manifest` plus content hash.
 - `model/` — manifest, app, version, tool and view types; policy, model-visible tool names, fingerprints.
-- Later in M3a: `client/` (3a.2-4).
+- `client/` — `AppClient`: one signed, SSRF-guarded tool call with the retry and response rules (see its README).
 
 ## Dependencies
 
-- Uses: `contracts/` (schema, error codes), `platform/outbound` (static URL check), `platform/ragx` (scope keys), `platform/audit`, `platform/postgres`, `auth/middleware` (the session user, for the audit actor).
+- Uses: `contracts/` (schema, error codes), `platform/outbound` (static URL check; the guarded transport of `client/`), `platform/ragx` (scope keys), `platform/audit`, `platform/postgres`, `auth/middleware` (the session user, for the audit actor).
 - Used by: `cmd/core` (wiring) and, later in M3a, the chat toolset builder (`OfferedTools`) and the approval path.
 
 ## Rulings in short

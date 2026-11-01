@@ -16,4 +16,12 @@ const (
 	MediaTypeJSON        = "application/json"
 	HeaderAcceptLanguage = "Accept-Language"
 	HeaderIdempotencyKey = "Idempotency-Key"
+
+	// Set on core's calls to Custom Apps (contracts/app-contract.md).
+	HeaderAccept    = "Accept"
+	HeaderUserAgent = "User-Agent"
+
+	// Shared response headers for the Custom App caller's retry and redirect policy.
+	HeaderRetryAfter = "Retry-After"
+	HeaderLocation   = "Location"
 )

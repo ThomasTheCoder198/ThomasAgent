@@ -132,3 +132,27 @@ func TestIsRagxTraceID(t *testing.T) {
 		require.False(t, IsRagxTraceID(bad), bad)
 	}
 }
+
+// R11: a Custom App is the org's own service and receives the request id; a model provider never does, even when the
+// caller asks for propagation.
+func TestInstrument_ForwardsRequestIDToAppsButNotToTheLLM(t *testing.T) {
+	const id = "req_3f2b8c1e-9d4a-4b7e-8f21-0c6d5e4a3b21"
+	cases := map[string]string{TargetApp: id, TargetLLM: ""}
+	for target, want := range cases {
+		t.Run(target, func(t *testing.T) {
+			var received string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				received = r.Header.Get("X-Request-Id")
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer server.Close()
+			ctx := requestid.NewContext(t.Context(), id)
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL, nil)
+			require.NoError(t, err)
+			res, err := (&http.Client{Transport: Instrument(http.DefaultTransport, target, nil, true)}).Do(req)
+			require.NoError(t, err)
+			require.NoError(t, res.Body.Close())
+			require.Equal(t, want, received)
+		})
+	}
+}

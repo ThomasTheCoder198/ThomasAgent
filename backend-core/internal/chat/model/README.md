@@ -6,6 +6,7 @@ Defines chat requests, run events, citation metadata (flags and the regenerated 
 ## Entry points
 - `Event` — contract emitted by the run service and consumed by the stream encoder.
 - `ChatRequest` — input assembled by the chat controller.
+- `Channel` (`ChannelApp`, `ChannelWidget`) — where a run started; it becomes the `ch` claim of the App token and drives the widget toolset filter.
 
 ## Dependencies
 - Uses: shared error catalog and UUIDs.

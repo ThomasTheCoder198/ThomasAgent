@@ -8,6 +8,15 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
 
+// Channel is where a run was started. M3a runs are all ChannelApp; the widget channel exists for the toolset filter and
+// the App token claim `ch` (the widget route arrives in M7).
+type Channel string
+
+const (
+	ChannelApp    Channel = "app"
+	ChannelWidget Channel = "widget"
+)
+
 type Trigger string
 
 const (

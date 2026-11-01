@@ -218,3 +218,19 @@ func TestTool_RecordsOutcomeAndDurationMetric(t *testing.T) {
 		{"ragx", "kb_search", metrics.OutcomeError, time.Second},
 	}, recorder.tools)
 }
+
+// R21: a Custom App's slug and tool name are chosen by an org, so the metrics see one bounded label pair while the
+// log line keeps the real names.
+func TestTool_CustomAppCallsUseBoundedMetricLabels(t *testing.T) {
+	logger, output, recorder := newTestLogger(t, config.LLMLogConfig{})
+	logger.Tool(t.Context(), ToolCall{App: "weather", Tool: "get_forecast", Duration: time.Second, CustomApp: true})
+	logger.Tool(t.Context(), ToolCall{App: "ragx", Tool: "kb_search", Duration: time.Second})
+
+	require.Equal(t, []toolObservation{
+		{CustomMetricLabel, CustomMetricLabel, metrics.OutcomeSuccess, time.Second},
+		{"ragx", "kb_search", metrics.OutcomeSuccess, time.Second},
+	}, recorder.tools)
+	lines := bytes.Split(bytes.TrimSpace(output.Bytes()), []byte("\n"))
+	require.Contains(t, string(lines[0]), `"app":"weather"`)
+	require.Contains(t, string(lines[0]), `"tool":"get_forecast"`)
+}

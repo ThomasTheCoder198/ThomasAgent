@@ -12,7 +12,7 @@ import (
 
 const (
 	TargetRagx = "ragx"
-	// TargetLLM labels calls to model providers; Instrument strips X-Request-Id from them.
+	// TargetLLM labels calls to model providers; Instrument strips X-Request-Id from them, always.
 	TargetLLM = "llm"
 	// TargetApp labels Custom App tool calls (a bounded label: never an app id or URL).
 	TargetApp         = "app"
@@ -36,11 +36,13 @@ type instrumentedTransport struct {
 	propagateRequestID bool
 }
 
-// Instrument records every round trip under target. Only the ragx transport propagates X-Request-Id; external
-// providers never receive internal ids.
+// Instrument records every round trip under target. Only the ragx and Custom App transports propagate X-Request-Id
+// (R11: an App is the org's own service and its token carries the same rid); model providers never receive internal ids.
 func Instrument(next http.RoundTripper, target string, rec Recorder, propagateRequestID bool) http.RoundTripper {
 	return instrumentedTransport{next: next, target: target, recorder: rec, propagateRequestID: propagateRequestID}
 }
+
+func propagatesRequestID(target string) bool { return target == TargetRagx || target == TargetApp }
 
 func (t instrumentedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
@@ -53,7 +55,7 @@ func (t instrumentedTransport) RoundTrip(req *http.Request) (*http.Response, err
 			delete(req.Header, key)
 		}
 	}
-	if t.propagateRequestID && t.target == TargetRagx {
+	if t.propagateRequestID && propagatesRequestID(t.target) {
 		if id := requestid.FromContext(req.Context()); requestid.IsValid(id) {
 			req.Header.Set(requestid.Header, id)
 		}

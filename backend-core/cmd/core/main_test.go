@@ -196,6 +196,7 @@ func TestServe_ListeningLogUsesSharedFields(t *testing.T) {
 				TokenAudience: "ragx", TokenTTL: time.Minute},
 			Ragx: config.RagxConfig{URL: "http://127.0.0.1:1", ConnectTimeout: time.Second, RequestTimeout: time.Second,
 				ResponseHeaderTimeout: time.Second, MaxErrorBodyBytes: 1 << 10, MaxResponseBytes: 1 << 10, ProvisionAttempts: 1},
+			CustomApp:                config.CustomAppConfig{MaxTimeout: time.Second, ConnectTimeout: time.Second},
 			ProviderHTTPTimeout:      time.Second,
 			ProviderMaxResponseBytes: config.DefaultProviderMaxResponseBytes,
 			ProviderBreaker:          config.BreakerConfig{FailureThreshold: 5, OpenTimeout: time.Second, HalfOpenMaxCalls: 1},

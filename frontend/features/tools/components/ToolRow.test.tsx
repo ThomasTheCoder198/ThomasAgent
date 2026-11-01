@@ -31,6 +31,25 @@ function show(patch: Partial<AppTool> = {}, update = vi.fn()) {
   );
 }
 describe("ToolRow", () => {
+  it("uses MCP missing independently of App version membership", () => {
+    show({ source: "mcp", missing: true, inActiveVersion: true });
+    expect(screen.getByText("Missing from the server's latest tools")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: /Policy/ })).toBeDisabled();
+  });
+  it("keeps a current MCP definition editable without an App version", () => {
+    show({ source: "mcp", missing: false, inActiveVersion: false });
+    expect(screen.getByRole("combobox", { name: /Policy/ })).toBeEnabled();
+  });
+  it("reviews a changed MCP tool without changing its policy", async () => {
+    const update = vi.fn().mockResolvedValue({ ...tool, source: "mcp", needsReview: false });
+    show({ source: "mcp", needsReview: true }, update);
+    expect(screen.getByText("Needs review")).toBeInTheDocument();
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Review/ }));
+    expect(update).toHaveBeenCalledWith({ reviewed: true });
+    await screen.findByRole("combobox");
+    expect(screen.queryByText("Needs review")).not.toBeInTheDocument();
+  });
   it("disables public when the manifest does not allow it", () => {
     show();
     expect(screen.getByRole("switch", { name: /Public \(widget\)/ })).toBeDisabled();

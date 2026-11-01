@@ -8,6 +8,8 @@ next to their code.
 
 ## Entry points
 
+- `mcp-servers.spec.ts`: registration, missing credentials, secret, test, refresh, policy, changed-tool review, missing tools, delete, unreachable status and OAuth return feedback. Per-project mock resets; 390/768/1280 light/dark captures; console/network assertions on CRUD.
+
 - `helpers.ts` — `signIn`, the run timeouts, and the helpers that keep specs independent: `apiSession`, `Cleanup`, `createTestAgent`, `pickAgent`, `expectParked`, `storedRunStatus`, `chatIdOf`.
 - `parked-stop.spec.ts` — Stop on a parked approval and the tool chip; the real two-tab Stop race (A allows, B presses Stop on the closed sign: 202 `resumed`, a toast with the response's request id, the final state).
 - `agent-tools.spec.ts` — the Agent Tools tab: enable an App, stored selection after a reload, unsaved-change guard, field errors.

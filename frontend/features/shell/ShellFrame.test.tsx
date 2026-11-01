@@ -6,8 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "@/messages/en.json";
 
 import { ShellFrame } from "./ShellFrame";
+import { PageHeader } from "./PageHeader";
 
-const nav = vi.hoisted(() => ({ pathname: "/tools", belowMd: true }));
+const nav = vi.hoisted(() => ({ pathname: "/without-header", belowMd: true }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 vi.mock("@/hooks/useMediaQuery", () => ({ useIsBelowMd: () => nav.belowMd }));
 
@@ -19,7 +20,7 @@ const labels = {
   drawerTitle: "Main navigation",
 };
 
-function frame() {
+function frame(content = <p>Page</p>) {
   return (
     <NextIntlClientProvider locale="en" messages={messages}>
       <ShellFrame
@@ -31,18 +32,23 @@ function frame() {
           </aside>
         }
       >
-        <p>Page</p>
+        {content}
       </ShellFrame>
     </NextIntlClientProvider>
   );
 }
 
 beforeEach(() => {
-  nav.pathname = "/tools";
+  nav.pathname = "/without-header";
   nav.belowMd = true;
 });
 
 describe("ShellFrame drawer", () => {
+  it.each(["/tools", "/tools/a1", "/tools/mcp/s1"])("renders one mobile menu on %s", (pathname) => {
+    nav.pathname = pathname;
+    render(frame(<PageHeader title="Tools" />));
+    expect(screen.getAllByRole("button", { name: labels.openMenu })).toHaveLength(1);
+  });
   it("opens the sidebar in a named dialog from the top bar and closes it with Escape", async () => {
     render(frame());
     expect(screen.queryByRole("dialog")).toBeNull();

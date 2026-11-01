@@ -4,6 +4,9 @@ const { org, apps } = vi.hoisted(() => ({ org: vi.fn(), apps: vi.fn() }));
 vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/features/orgs/server", () => ({ getCurrentOrg: org }));
 vi.mock("@/features/tools/server", () => ({ listApps: apps }));
+vi.mock("@/features/tools/mcp/server", () => ({ listMcpServers: async () => ({ ok: true, data: [] }) }));
+vi.mock("@/features/tools/mcp/McpServerList", () => ({ McpServerList: () => <p>MCP servers</p> }));
+vi.mock("@/features/tools/mcp/AddMcpServerDialog", () => ({ AddMcpServerDialog: () => null }));
 vi.mock("@/features/tools/components/AppList", () => ({
   AppList: ({ apps }: { apps: { id: string }[] }) =>
     apps.length ? (
@@ -20,6 +23,7 @@ vi.mock("@/features/tools/components/UploadAppDialog", () => ({ UploadAppButton:
 vi.mock("@/features/shell/PageHeader", () => ({ PageHeader: () => null }));
 vi.mock("@/features/orgs/NoOrgState", () => ({ NoOrgState: () => <p>No org</p> }));
 vi.mock("@/features/knowledge-bases/components/LoadFailure", () => ({
+  LoadFailure: ({ requestId }: { requestId?: string }) => <p>Unavailable {requestId}</p>,
   ServiceUnavailable: ({ requestId }: { requestId?: string }) => <p>Unavailable {requestId}</p>,
 }));
 import Page from "./page";

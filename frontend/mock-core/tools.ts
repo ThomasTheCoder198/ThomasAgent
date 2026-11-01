@@ -8,6 +8,7 @@ import type {
   UploadAppRequest,
 } from "../lib/core/types.ts";
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
+import { mcpTool } from "./mcp.ts";
 import { readJson, sendData, sendError, sendFieldError, sendNoContent } from "./http.ts";
 type Stored = { orgId: string; detail: AppDetail; manifests: Map<string, string> };
 const apps = new Map<string, Stored>();
@@ -194,20 +195,30 @@ export function deleteApp(req: IncomingMessage, res: ServerResponse, orgId: stri
   apps.delete(id);
   sendNoContent(res);
 }
+function findTool(orgId: string, id: string) {
+  const tool =
+    mcpTool(orgId, id) ??
+    [...apps.values()]
+      .filter((row) => row.orgId === orgId)
+      .flatMap((row) => row.detail.tools)
+      .find((tool) => tool.id === id);
+  return tool;
+}
 export async function updateTool(req: IncomingMessage, res: ServerResponse, orgId: string, id: string) {
-  const tool = [...apps.values()]
-    .filter((row) => row.orgId === orgId)
-    .flatMap((row) => row.detail.tools)
-    .find((tool) => tool.id === id);
+  const tool = findTool(orgId, id);
   if (!tool) return sendError(req, res, ErrorCode.TOOL_NOT_FOUND);
   const patch = await readJson<UpdateToolRequest>(req);
   if (patch?.public && !tool.manifestPublic)
     return sendFieldError(req, res, ErrorCode.VALIDATION_FAILED, [
       { field: "public", code: "NOT_PUBLIC_IN_MANIFEST" },
     ]);
-  if (patch?.policy) tool.policy = patch.policy;
-  if (patch?.public !== undefined) tool.public = patch.public;
+  applyToolPatch(tool, patch ?? {});
   sendData(res, tool);
+}
+function applyToolPatch(tool: AppTool, patch: UpdateToolRequest) {
+  if (patch.policy) tool.policy = patch.policy;
+  if (patch.public !== undefined) tool.public = patch.public;
+  if (patch.reviewed === true || patch.policy !== undefined) tool.needsReview = false;
 }
 export function signingKeys(_req: IncomingMessage, res: ServerResponse) {
   sendData(res, {

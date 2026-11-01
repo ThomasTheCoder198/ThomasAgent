@@ -6,18 +6,48 @@ import { PageHeader } from "@/features/shell/PageHeader";
 import { listApps } from "@/features/tools/server";
 import { AppList } from "@/features/tools/components/AppList";
 import { UploadAppButton } from "@/features/tools/components/UploadAppDialog";
+import { McpServerList } from "@/features/tools/mcp/McpServerList";
+import { AddMcpServerDialog } from "@/features/tools/mcp/AddMcpServerDialog";
+import { listMcpServers } from "@/features/tools/mcp/server";
+import { LoadFailure } from "@/features/knowledge-bases/components/LoadFailure";
 
 export default async function ToolsPage() {
   const { org, failed, requestId } = await getCurrentOrg();
   if (failed) return <ServiceUnavailable requestId={requestId} />;
   if (!org) return <NoOrgState />;
-  const [t, apps] = await Promise.all([getTranslations("tools"), listApps(org.id)]);
-  if (!apps.ok) return <ServiceUnavailable requestId={apps.requestId} />;
+  const [t, m, apps, servers] = await Promise.all([
+    getTranslations("tools"),
+    getTranslations("mcp"),
+    listApps(org.id),
+    listMcpServers(org.id),
+  ]);
   return (
     <div className="h-full overflow-y-auto">
       <PageHeader title={t("title")} body={t("subtitle")} actions={<UploadAppButton orgId={org.id} />} />
       <div className="mx-auto w-full max-w-5xl px-4 pb-16 md:px-6 lg:px-8">
-        <AppList orgId={org.id} apps={apps.data} />
+        <section className="border-border border-t py-6">
+          <h2 className="mb-4 text-lg font-semibold">{m("apps")}</h2>
+          {apps.ok ? (
+            <AppList orgId={org.id} apps={apps.data} />
+          ) : (
+            <LoadFailure message={apps.message} requestId={apps.requestId} />
+          )}
+        </section>
+        <section className="border-border border-t py-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+            <h2 className="text-lg font-semibold">{m("title")}</h2>
+            <AddMcpServerDialog orgId={org.id} />
+          </div>
+          {servers.ok ? (
+            <McpServerList servers={servers.data} />
+          ) : (
+            <LoadFailure message={servers.message} requestId={servers.requestId} />
+          )}
+        </section>
+        <section className="border-border border-t py-6">
+          <h2 className="text-lg font-semibold">Composio</h2>
+          <p className="text-muted-foreground mt-2 text-sm">{m("composioPending")}</p>
+        </section>
       </div>
     </div>
   );

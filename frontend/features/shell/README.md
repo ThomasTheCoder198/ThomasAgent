@@ -35,6 +35,8 @@ A conversation with an empty title shows the `shell.untitled` label in the Recen
 
 ## Common failures
 
+Tools list, App detail and MCP detail supply their own PageHeader and therefore belong to the `/tools` header prefix. The shell must not add a second mobile menu on those routes; ShellFrame tests cover all three.
+
 - Long recent titles wrap -> each title is `truncate` with a `title` tooltip; keep the grid `1fr auto`.
 - A menu is clipped in the rail -> never add `overflow-hidden` to the sidebar `aside`; labels already turn `sr-only`.
 - The drawer shows the full sidebar even when the rail is folded -> expected: the Sheet portals out of `group/shell`, so the rail variants do not apply there.

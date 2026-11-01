@@ -6,8 +6,15 @@ export const SOURCE_IDS_FIELD = "sourceIds";
 export const TOO_MANY_TOOLS_CODE = "TOO_MANY_TOOLS";
 const org = (id: string) => `/api/v1/orgs/${encodeURIComponent(id)}`;
 const app = (orgId: string, id: string) => `${org(orgId)}/apps/${encodeURIComponent(id)}`;
+const mcpServer = (orgId: string, id: string) => `${org(orgId)}/mcp-servers/${encodeURIComponent(id)}`;
 export type ToolCallQuery = { appId?: string; cursor?: string; limit?: number };
 export const TOOLS_PATHS = {
+  mcpServers: (orgId: string) => `${org(orgId)}/mcp-servers`,
+  mcpServer,
+  mcpTest: (orgId: string, id: string) => `${mcpServer(orgId, id)}/test`,
+  mcpRefresh: (orgId: string, id: string) => `${mcpServer(orgId, id)}/refresh`,
+  mcpSecret: (orgId: string, id: string) => `${mcpServer(orgId, id)}/secret`,
+  mcpOAuth: (orgId: string, id: string) => `${mcpServer(orgId, id)}/oauth/start`,
   apps: (id: string) => `${org(id)}/apps`,
   app,
   activate: (orgId: string, appId: string, versionId: string) =>
@@ -22,3 +29,4 @@ export const TOOLS_PATHS = {
   signingKeys: "/api/v1/apps/signing-keys",
 };
 export const appPage = (id: string) => `/tools/${encodeURIComponent(id)}`;
+export const mcpPage = (id: string) => `/tools/mcp/${encodeURIComponent(id)}`;

@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
 import * as tools from "./tools.ts";
+import { mcpRoute, resetMcp } from "./mcp.ts";
 import { agentToolSources, resetToolSources } from "./agent-tool-sources.ts";
 import { createAgent, deleteAgent, getAgent, listAgents, patchAgent, resetAgents } from "./agents.ts";
 import { guard, login, logout, me } from "./auth.ts";
@@ -55,6 +56,12 @@ const orgOf = (raw: string | undefined) => decodeURIComponent(raw ?? "");
 const idOf = (raw: string | undefined) => decodeURIComponent(raw ?? "");
 
 const routes: Route[] = [
+  ...(["GET", "POST", "PUT", "DELETE"] as const).map((method) => ({
+    method,
+    pattern: new RegExp(`^${ORG}/mcp-servers(?:/([^/]+)(?:/(test|refresh|secret|oauth/start))?)?$`),
+    handler: (q: IncomingMessage, r: ServerResponse, [o, id, action]: string[]) =>
+      mcpRoute(q, r, orgOf(o), id ? idOf(id) : undefined, action),
+  })),
   ...["GET", "PUT"].map((method) => ({
     method,
     pattern: new RegExp(`^${ORG}/agents/([^/]+)/tool-sources$`),
@@ -103,13 +110,15 @@ const routes: Route[] = [
       const agent = params.get("agent") ?? undefined;
       // Scoped resets (one seeded Agent by name; the model catalog) leave everything else alone: other specs
       // run in parallel against the same fake, and the full reset does not touch the catalog for the same reason.
-      if (params.has("catalog")) resetCatalog();
+      if (params.has("mcp")) resetMcp(params.get("orgId") ?? undefined, params.get("prefix") ?? undefined);
+      else if (params.has("catalog")) resetCatalog();
       else if (params.has("budget")) resetBudget();
       else if (params.has("jobs")) resetJobs();
       else if (agent) resetAgents(agent);
       else {
         resetOrgs();
         tools.resetTools();
+        resetMcp();
         resetKnowledgeBases();
         resetAgents();
         resetToolSources();

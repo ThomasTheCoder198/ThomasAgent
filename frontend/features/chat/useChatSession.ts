@@ -47,6 +47,19 @@ function useRunViews(messages: ChatMessage[], lastRunStatus: RunSummary["status"
   }, [messages, lastRunStatus]);
 }
 
+function useSessionViews(messages: ChatMessage[], run: ReturnType<typeof useRunState>, busy: boolean) {
+  const lastRunStatus = settledStatusOf(run);
+  const views = useRunViews(messages, lastRunStatus);
+  const notice = runNoticeOf({ lastRun: run.lastRun, streamError: run.streamError, busy });
+  const lastAssistant = messages.findLast((m) => m.role === "assistant");
+  // Sending a new question cancels a parked approval, so the composer keeps that consequence visible.
+  const approvalPending =
+    !busy &&
+    (notice?.kind === "awaitingApproval" ||
+      (lastAssistant !== undefined && isAwaitingApproval(views.get(lastAssistant.id)?.stations ?? [])));
+  return { lastRunStatus, views, notice, approvalPending };
+}
+
 /** AI SDK `useChat` wired to core's stream, plus the model choice, Stop, Steer, the approval answer and W7's notices. */
 export function useChatSession({
   orgId,
@@ -63,26 +76,28 @@ export function useChatSession({
   const { chat, requestId, busy } = useChatStream({ orgId, chatId, initialMessages, run, onError });
   useRunSync({ orgId, chatId, busy, run, setMessages: chat.setMessages });
   const abort = chat.stop;
-  const controls = useRunControls({ orgId, busy, messages: chat.messages, abort, requestId, run, onError });
   // agentId only matters on the first send of a new conversation; core ignores it for a stored one (R12).
   const send = { modelId, agentId };
   const actions = useChatActions({ chat, run, send, conversationPath, onError });
   const refusal = useBudgetRefusal({ orgId, chatId, run, setMessages: chat.setMessages });
-  const lastRunStatus = settledStatusOf(run);
-  const views = useRunViews(chat.messages, lastRunStatus);
-  const notice = runNoticeOf({ lastRun: run.lastRun, streamError: run.streamError, busy });
-  const lastAssistant = chat.messages.findLast((m) => m.role === "assistant");
-  // The sign is on screen (stored parts or this tab's own run just parked): sending a new message would cancel it.
-  const approvalPending =
-    !busy &&
-    (notice?.kind === "awaitingApproval" ||
-      (lastAssistant !== undefined && isAwaitingApproval(views.get(lastAssistant.id)?.stations ?? [])));
+  const viewState = useSessionViews(chat.messages, run, busy);
+  const controls = useRunControls({
+    orgId,
+    busy,
+    approvalPending: viewState.approvalPending,
+    messages: chat.messages,
+    setMessages: chat.setMessages,
+    abort,
+    requestId,
+    run,
+    onError,
+  });
 
   return {
     messages: chat.messages,
     status: chat.status,
     busy,
-    views,
+    ...viewState,
     modelId,
     setModelId,
     ...actions,
@@ -97,11 +112,6 @@ export function useChatSession({
     ...controls,
     /** D1: set while the last send was refused for today's cap; the composer waits for the raise. */
     budget: refusal.budget,
-    notice,
-    /** The last run's status as this tab knows it; the last assistant message's view is drawn against it. */
-    lastRunStatus,
-    /** A sign waits for the owner: the composer says that sending a new message cancels it. */
-    approvalPending,
   };
 }
 

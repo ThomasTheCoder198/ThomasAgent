@@ -1,0 +1,85 @@
+import { expect, test } from "@playwright/test";
+
+import { RUN_TIMEOUT, signIn } from "./helpers";
+
+const OUT = "../docs/superpowers/reports";
+const HEIGHT = 900;
+const SETTLE_MS = 300;
+
+test("parked Stop closes the approval without navigation and the chip includes App tools", async ({
+  page,
+}, info) => {
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const width = info.project.name === "mobile" ? 390 : 1280;
+  await page.setViewportSize({ width, height: HEIGHT });
+  await signIn(page);
+  const csrf = (await page.context().cookies()).find((cookie) => cookie.name === "thomas_csrf")?.value ?? "";
+  const headers = { "X-CSRF-Token": csrf };
+  const orgId = (await (await page.request.get("/api/v1/orgs")).json()).data[0].id;
+  const agentId = (await (await page.request.get(`/api/v1/orgs/${orgId}/agents`)).json()).data[0].id;
+  const endpoint = `/api/v1/orgs/${orgId}/agents/${agentId}/tool-sources`;
+  const baseline = (await (await page.request.get(endpoint)).json()).data;
+  const slug = `stop${info.project.name}${Date.now().toString(36)}`;
+  const tools = ["first", "second"]
+    .map(
+      (name) =>
+        `  - name: ${name}\n    description: Synthetic tool\n    route: /${name}\n    readOnly: true\n    inputSchema: {type: object, additionalProperties: false}`,
+    )
+    .join("\n");
+  const manifest = `schemaVersion: 1\nid: ${slug}\nname: Stop fixture\nversion: 1.0.0\nservice:\n  baseUrl: https://example.com\ntools:\n${tools}\n`;
+  const uploaded = await page.request.post(`/api/v1/orgs/${orgId}/apps`, { headers, data: { manifest } });
+  expect(uploaded.ok()).toBe(true);
+  const detail = (await uploaded.json()).data;
+  try {
+    const enabled = await page.request.put(endpoint, {
+      headers,
+      data: { sourceIds: [...baseline.sourceIds, detail.sourceId] },
+    });
+    expect(enabled.ok()).toBe(true);
+    const total = (await enabled.json()).data.toolCount;
+    expect(total).toBe(baseline.toolCount + 2);
+    await page.reload();
+    if (width === 1280) await expect(page.getByText(`${total} tool`, { exact: true })).toBeVisible();
+    await page.getByLabel("Tin nhắn").fill("Tạo ghi chú để kiểm tra dừng khi chờ duyệt.");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("region", { name: "Cần bạn duyệt" })).toBeVisible({ timeout: RUN_TIMEOUT });
+    await expect(page.getByRole("button", { name: "Gửi chỉ dẫn", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Dừng", exact: true })).toBeVisible();
+    await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((value) => document.documentElement.setAttribute("data-theme", value), theme);
+      await page.waitForTimeout(SETTLE_MS);
+      await page.screenshot({ path: `${OUT}/m3a-fu-1-pending-${width}-${theme}.png` });
+    }
+    let navigations = 0;
+    page.on("framenavigated", () => {
+      navigations += 1;
+    });
+    const stopResponse = page.waitForResponse(
+      (response) => response.url().endsWith("/stop") && response.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "Dừng", exact: true }).click();
+    expect((await stopResponse).status()).toBe(202);
+    await expect(page.getByRole("region", { name: "Đã dừng", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cho phép", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Dừng", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Gửi", exact: true })).toBeVisible();
+    expect(navigations).toBe(0);
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((value) => document.documentElement.setAttribute("data-theme", value), theme);
+      await page.waitForTimeout(SETTLE_MS);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: `${OUT}/m3a-fu-1-stopped-${width}-${theme}.png` });
+    }
+    const chatId = new URL(page.url()).pathname.split("/").at(-1);
+    const saved = (await (await page.request.get(`/api/v1/orgs/${orgId}/conversations/${chatId}`)).json())
+      .data;
+    expect(saved.lastRun.status).toBe("cancelled");
+    expect(errors).toEqual([]);
+  } finally {
+    await page.request.put(endpoint, { headers, data: { sourceIds: baseline.sourceIds } });
+    await page.request.delete(`/api/v1/orgs/${orgId}/apps/${detail.app.id}`, { headers });
+  }
+});

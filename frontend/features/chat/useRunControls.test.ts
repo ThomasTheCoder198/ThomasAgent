@@ -25,6 +25,7 @@ function controls(busy: boolean, messages: ChatMessage[]) {
       orgId: "org",
       busy,
       messages,
+      setMessages: vi.fn(),
       abort: vi.fn(async () => undefined),
       requestId: () => "req",
       run,

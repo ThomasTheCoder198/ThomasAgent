@@ -6,19 +6,22 @@ import { APPROVAL_REASON, type ChatMessage } from "./contract";
 
 /**
  * A decision core refuses because the approval is no longer open (answered elsewhere, expired, stopped or replaced) or
- * never existed in this org: the sign on screen is stale, so the thread is read again instead of retried.
+ * never existed in this org, or a parked Stop refused as inactive: the sign is stale, so read the thread again.
  */
 export const STALE_APPROVAL_CODES: ReadonlySet<string> = new Set([
   ErrorCode.TOOL_APPROVAL_CLOSED,
   ErrorCode.TOOL_APPROVAL_NOT_FOUND,
+  ErrorCode.RUN_NOT_ACTIVE,
 ]);
 
 /**
- * Mirrors what core does in `BeginRun` (R5) when a new message arrives: every sign still waiting for an answer is
- * closed as superseded. Doing it here too means a sign outside the last assistant message can never be clicked into
- * a no-op. Returns the same array when nothing was pending, so callers can skip the state update.
+ * Mirrors core closing pending signs on Stop or a new message (R4, R5). Closing them locally prevents a stale sign
+ * from accepting another decision while the saved state catches up. Returns the same array when nothing was pending.
  */
-export function supersedePendingApprovals(messages: ChatMessage[]): ChatMessage[] {
+export function closePendingApprovals(
+  messages: ChatMessage[],
+  reason: typeof APPROVAL_REASON.superseded | typeof APPROVAL_REASON.stopped,
+): ChatMessage[] {
   let changed = false;
   const next = messages.map((message) => {
     if (!message.parts.some((part) => isToolUIPart(part) && part.state === "approval-requested"))
@@ -31,11 +34,15 @@ export function supersedePendingApprovals(messages: ChatMessage[]): ChatMessage[
           ? {
               ...part,
               state: "output-denied" as const,
-              approval: { ...part.approval, approved: false as const, reason: APPROVAL_REASON.superseded },
+              approval: { ...part.approval, approved: false as const, reason },
             }
           : part,
       ),
     } as ChatMessage;
   });
   return changed ? next : messages;
+}
+
+export function supersedePendingApprovals(messages: ChatMessage[]): ChatMessage[] {
+  return closePendingApprovals(messages, APPROVAL_REASON.superseded);
 }

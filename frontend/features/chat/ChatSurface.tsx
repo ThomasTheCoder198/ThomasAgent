@@ -23,6 +23,7 @@ import { scopeOfAgent } from "./scope";
 import { contextRatio, useChatSession } from "./useChatSession";
 import { useEvidence } from "./useEvidence";
 import { useStickToBottom } from "./useStickToBottom";
+import { useAgentToolCount } from "./useAgentToolCount";
 
 export type ChatSurfaceProps = {
   orgId: string;
@@ -104,6 +105,7 @@ function viewsOf(session: Session, evidence: Evidence) {
 }
 
 type BodyProps = {
+  orgId: string;
   session: Session;
   evidence: Evidence;
   lastView: RunView | undefined;
@@ -117,7 +119,8 @@ type BodyProps = {
  * Empty: from md the hero, composer and source chips gather in the vertical middle; below md the hero
  * takes the top and the composer stays docked at the bottom so the keyboard never covers it.
  */
-function ChatBody({ session, evidence, lastView, scope, modelChoice }: BodyProps) {
+function ChatBody({ orgId, session, evidence, lastView, scope, modelChoice }: BodyProps) {
+  const toolCount = useAgentToolCount(orgId, scope?.agent.id);
   const threadRef = useStickToBottom<HTMLDivElement>(session.messages);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const empty = session.messages.length === 0;
@@ -163,6 +166,7 @@ function ChatBody({ session, evidence, lastView, scope, modelChoice }: BodyProps
           modelId={session.modelId}
           onModelChange={session.setModelId}
           scope={scope}
+          toolCount={toolCount}
           contextRatio={contextRatio(lastView, modelChoice, session.modelId)}
         />
       </div>
@@ -215,6 +219,7 @@ export function ChatSurface({
           <NoAgent />
         ) : (
           <ChatBody
+            orgId={orgId}
             session={session}
             evidence={evidence}
             lastView={lastView}

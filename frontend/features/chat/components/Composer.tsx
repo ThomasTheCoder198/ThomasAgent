@@ -15,7 +15,6 @@ import { cn } from "@/lib/cn";
 import { formatPercent, PERCENT } from "@/lib/format";
 
 import { MESSAGE_MAX_RUNES, STEER_MAX_RUNES, type ChatScope } from "../contract";
-import { toolCountOf } from "../tool-count";
 
 type Props = {
   busy: boolean;
@@ -29,6 +28,7 @@ type Props = {
   modelId: string | undefined;
   onModelChange: (id: string) => void;
   scope: ChatScope | null;
+  toolCount?: number;
   contextRatio: number;
   /** A tool is waiting for the owner's answer: the field stays open, and says what a new message does to it. */
   approvalPending?: boolean;
@@ -73,7 +73,7 @@ function ModelPicker({
   );
 }
 
-function ScopePills({ scope }: { scope: ChatScope }) {
+function ScopePills({ scope, toolCount }: { scope: ChatScope; toolCount: number | undefined }) {
   const t = useTranslations("chat");
   return (
     <>
@@ -88,21 +88,23 @@ function ScopePills({ scope }: { scope: ChatScope }) {
         />
         <span className="truncate">{scope.kb.missing ? t("kbDeletedShort") : scope.kb.name}</span>
       </Badge>
-      <Badge
-        variant="outline"
-        className={cn(PILL, "hidden md:inline-flex")}
-        title={scope.toolSources.map((s) => s.name).join(", ")}
-      >
-        <span className="flex items-center gap-1" aria-hidden>
-          {scope.toolSources.map((source) => (
-            <span
-              key={`${source.line}-${source.name}`}
-              className={cn("size-2 rounded-full", lineBg[isToolLine(source.line) ? source.line : "model"])}
-            />
-          ))}
-        </span>
-        {t("toolScope", { count: toolCountOf(scope) })}
-      </Badge>
+      {toolCount !== undefined && (
+        <Badge
+          variant="outline"
+          className={cn(PILL, "hidden md:inline-flex")}
+          title={scope.toolSources.map((s) => s.name).join(", ")}
+        >
+          <span className="flex items-center gap-1" aria-hidden>
+            {scope.toolSources.map((source) => (
+              <span
+                key={`${source.line}-${source.name}`}
+                className={cn("size-2 rounded-full", lineBg[isToolLine(source.line) ? source.line : "model"])}
+              />
+            ))}
+          </span>
+          {t("toolScope", { count: toolCount })}
+        </Badge>
+      )}
     </>
   );
 }
@@ -176,6 +178,7 @@ function useDraft({ busy, canSteer, needsModel, blocked, restore, onSend, onStee
 
 type ActionProps = {
   busy: boolean;
+  approvalPending: boolean;
   canSend: boolean;
   canSteerNow: boolean;
   onStop: () => void;
@@ -183,20 +186,34 @@ type ActionProps = {
 };
 
 /** Send while idle; while a run streams, Steer (an instruction for that run) beside Stop. */
-function Actions({ busy, canSend, canSteerNow, onStop, pushRight }: ActionProps) {
+function Actions({ busy, approvalPending, canSend, canSteerNow, onStop, pushRight }: ActionProps) {
   const t = useTranslations("chat");
   if (!busy) {
     return (
-      <Button
-        type="submit"
-        size="icon"
-        aria-label={t("send")}
-        title={t("send")}
-        disabled={!canSend}
-        className={cn("rounded-full", pushRight)}
-      >
-        <ArrowUp aria-hidden />
-      </Button>
+      <div className={cn("flex items-center gap-2", pushRight)}>
+        {approvalPending && (
+          <Button
+            type="button"
+            size="icon"
+            aria-label={t("stop")}
+            title={t("stop")}
+            onClick={onStop}
+            className="rounded-full"
+          >
+            <Square aria-hidden className="size-3.5 fill-current" />
+          </Button>
+        )}
+        <Button
+          type="submit"
+          size="icon"
+          aria-label={t("send")}
+          title={t("send")}
+          disabled={!canSend}
+          className="rounded-full"
+        >
+          <ArrowUp aria-hidden />
+        </Button>
+      </div>
     );
   }
   return (
@@ -246,6 +263,7 @@ export function Composer({
   modelId,
   onModelChange,
   scope,
+  toolCount,
   contextRatio,
   blocked = false,
   approvalPending = false,
@@ -294,10 +312,11 @@ export function Composer({
           <Paperclip aria-hidden />
         </Button>
         <ModelPicker models={models} modelId={modelId} onModelChange={onModelChange} />
-        {scope && <ScopePills scope={scope} />}
+        {scope && <ScopePills scope={scope} toolCount={toolCount} />}
         <ContextMeter ratio={contextRatio} />
         <Actions
           busy={busy}
+          approvalPending={approvalPending}
           canSend={draft.canSend}
           canSteerNow={draft.canSteerNow}
           onStop={onStop}

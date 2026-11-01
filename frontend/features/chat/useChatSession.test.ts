@@ -101,6 +101,80 @@ describe("useChatSession approvals", () => {
     vi.unstubAllGlobals();
   });
 
+  it("stops a parked run with 202, closes its station and returns the composer to idle", async () => {
+    const fetchMock = stubFetch([
+      { url: "/runs/run_1/stop", status: 202, body: { data: { runId: "run_1", status: "cancelled" } } },
+    ]);
+    const { result } = renderHook(() =>
+      useChatSession(
+        sessionProps({
+          initialMessages: [parkedAssistant("appr_1")],
+          initialRun: { id: "run_1", status: "awaiting_approval", errorCode: "", requestId: "req_1" },
+        }),
+      ),
+    );
+    await act(async () => result.current.stop());
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/runs/run_1/stop"),
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(result.current.views.get("asst_parked")?.stations[0]).toMatchObject({ closedReason: "stopped" });
+    expect(result.current.approvalPending).toBe(false);
+    expect(result.current.busy).toBe(false);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("a parked Stop racing another tab (409 RUN_NOT_ACTIVE) reloads without an extra toast", async () => {
+    stubFetch([
+      {
+        url: "/runs/run_1/stop",
+        status: 409,
+        body: { error: { code: "RUN_NOT_ACTIVE", message: "x", requestId: "req_stop" } },
+      },
+      { url: "/conversations/c1", status: 200, body: { data: storedConversationWithClosedApproval } },
+    ]);
+    const { result } = renderHook(() =>
+      useChatSession(sessionProps({ initialMessages: [parkedAssistant("appr_1")] })),
+    );
+    await act(async () => result.current.stop());
+    await waitFor(() =>
+      expect(result.current.messages.at(-1)?.parts[0]).toMatchObject({
+        state: "output-denied",
+        approval: { reason: "expired" },
+      }),
+    );
+    expect(result.current.approvalPending).toBe(false);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("a Stop response arriving after a newer turn cannot replace that turn", async () => {
+    let finishStop!: (response: Response) => void;
+    const stopped = new Promise<Response>((resolve) => {
+      finishStop = resolve;
+    });
+    stubFetch([{ url: "/chat", status: 200, sse: ["start", "text", "text-end", "finish"] }]);
+    const normalFetch = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes("/stop") ? stopped : normalFetch(input, init),
+    );
+    const { result } = renderHook(() =>
+      useChatSession(sessionProps({ initialMessages: [parkedAssistant("appr_1")] })),
+    );
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.stop();
+    });
+    await act(async () => result.current.send("New question"));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const newer = result.current.messages;
+    await act(async () => {
+      finishStop(Response.json({ data: { runId: "run_1", status: "cancelled" } }));
+      await pending;
+    });
+    expect(result.current.messages).toEqual(newer);
+    expect(result.current.notice).toBeUndefined();
+  });
+
   it("a closed approval (409 on the automatic continuation) toasts with the requestId and reloads the stored messages", async () => {
     // addToolApprovalResponse makes no HTTP call; the SDK's automatic continuation POST does, so stub fetch.
     stubFetch([

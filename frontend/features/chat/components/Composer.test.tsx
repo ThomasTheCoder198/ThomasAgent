@@ -66,6 +66,14 @@ describe("Composer", () => {
     expect(onStop).toHaveBeenCalledOnce();
   });
 
+  it("offers Stop beside Send while parked without enabling Steer", async () => {
+    const { onStop } = renderComposer({ approvalPending: true });
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(onStop).toHaveBeenCalledOnce();
+    expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: messages.chat.steer })).toBeNull();
+  });
+
   it("waits for an explicit model when the org has no default", async () => {
     const { onSend } = renderComposer({
       models: [
@@ -128,6 +136,7 @@ describe("Composer", () => {
 
   it("counts the tools the Agent really has", () => {
     renderComposer({
+      toolCount: 4,
       scope: {
         agent: { id: "a", name: "A" },
         kb: { id: "k", name: "KB", missing: false },
@@ -137,8 +146,22 @@ describe("Composer", () => {
     expect(screen.getByText("4 tools")).toBeInTheDocument();
   });
 
+  it("shows the authoritative total including App tools", () => {
+    renderComposer({
+      toolCount: 6,
+      scope: {
+        agent: { id: "a", name: "A" },
+        kb: { id: "k", name: "KB", missing: false },
+        toolSources: [{ line: "kb", name: "KB" }],
+      },
+    });
+    expect(screen.getByText("6 tools")).toBeInTheDocument();
+    expect(screen.queryByText("4 tools")).toBeNull();
+  });
+
   it("shows no tools when the Agent's KB was deleted", () => {
     renderComposer({
+      toolCount: 0,
       scope: {
         agent: { id: "a", name: "A" },
         kb: { id: "k", name: "KB", missing: true },

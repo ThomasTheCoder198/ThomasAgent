@@ -67,8 +67,8 @@ export function useRunSync({ orgId, chatId, busy, run, setMessages }: SyncOption
     if (incomplete) void refetch();
   }, [incomplete, refetch]);
 
-  // A decision core refused as closed or unknown (answered in another tab, expired, replaced): the toast already said
-  // so, and the sign is replaced by what core stored. Nothing is left to retry, so the failure notice goes too, but
+  // A stale decision or parked Stop is replaced by what core stored (decisions toast; inactive Stop stays quiet).
+  // Nothing is left to retry, so the failure notice goes too, but
   // only once the stored state was read: after a failed read the notice and its retry are all the thread has.
   const staleApproval = streamError !== undefined && STALE_APPROVAL_CODES.has(streamError.code);
   useEffect(() => {

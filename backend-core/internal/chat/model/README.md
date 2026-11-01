@@ -23,4 +23,4 @@ Goldens come from `frontend/scripts/capture-ui-stream-goldens.ts`; regenerate th
 
 ## Common failures
 - A JSONEq diff on a golden frame → the encoder emits a field the SDK does not, or misses one → fix the encoder or builder, never the golden.
-- A 5xx code reaches the client as `INTERNAL_ERROR` → it is not in `publicServerError` → add it there only if it is safe to show and says what to do next.
+- A 5xx code reaches the client as `INTERNAL_ERROR` → it is not in `publicServerError` → add it there only if it is safe to show and says what to do next. `RUN_TOOL_ABORTED` is there on purpose: an abort-mode App tool failed (R19) and the owner must see why the run ended.

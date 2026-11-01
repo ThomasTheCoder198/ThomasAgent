@@ -33,6 +33,8 @@ const (
 	attrInputValue   = "input.value"
 	attrOutputValue  = "output.value"
 	attrToolName     = "tool.name"
+	attrToolSource   = "tool.source"
+	attrToolPolicy   = "tool.policy"
 	attrRequestID    = "request_id"
 	attrOrgID        = "org_id"
 	attrRunID        = "run_id"
@@ -114,10 +116,12 @@ func (r *run) traceLLM(call calllog.LLMCall, started time.Time) {
 	span.End(trace.WithTimestamp(started.Add(call.Duration)))
 }
 
-// traceTool records one finished ragx tool call; tool payloads are document content and never go on a span.
-func (r *run) traceTool(tool string, started, finished time.Time, err error) {
+// traceTool records one finished tool call, KB or App, with its source and policy (R21); tool payloads are document or
+// App content and never go on a span.
+func (r *run) traceTool(tool OfferedTool, started, finished time.Time, err error) {
 	_, span := r.svc.tracer.Start(r.ctx, spanToolCall, trace.WithTimestamp(started), trace.WithSpanKind(trace.SpanKindClient),
-		trace.WithAttributes(attribute.String(attrSpanKind, spanKindTool), attribute.String(attrToolName, tool),
+		trace.WithAttributes(attribute.String(attrSpanKind, spanKindTool), attribute.String(attrToolName, tool.ModelName),
+			attribute.String(attrToolSource, string(tool.Kind)), attribute.String(attrToolPolicy, string(tool.Policy)),
 			attribute.String(attrRunID, r.in.Run.ID.String()), attribute.String(attrRequestID, r.requestID())))
 	if err != nil {
 		code := toolErrorText(err)

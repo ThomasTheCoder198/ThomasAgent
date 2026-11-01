@@ -41,5 +41,6 @@ func (o *ObservedRun) RunTools(kbID uuid.UUID, requests ...*ai.ToolRequest) []*a
 	for i, request := range requests {
 		parts[i] = ai.NewToolRequestPart(request)
 	}
-	return o.r.runTools(parts)
+	responses, _ := o.r.runTools(parts)
+	return responses
 }

@@ -11,7 +11,7 @@ Performs one Custom App tool call for the run loop: sign an App token, `POST` th
 
 ## Dependencies
 - Uses: `platform/apptoken` (a fresh token per attempt: `aud` = the App's id, `scp` = `tool:<name>`, `ch`, `aid`, `vid` only for the widget, never `kb`), `platform/outbound`, `platform/retry` (`Backoff` only), `platform/calllog`, `platform/tenant`, `platform/requestid`, `config.CustomAppConfig`.
-- Used by: `cmd/core` (wiring); later the chat run loop (3a.3-2).
+- Used by: `cmd/core` (wiring) and the chat run loop (`chat/service` `AppCaller`, 3a.3-2), which validates the input against the tool schema, audits the call and applies `failureMode` around it.
 
 ## Run & test
 ```bash

@@ -8,10 +8,13 @@ import (
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
+	appclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/client"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/calllog"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 )
 
@@ -59,6 +62,17 @@ type ToolCaller interface {
 // consumer declares it (rule 2); customapp AppService satisfies it.
 type AppToolSource interface {
 	OfferedTools(ctx context.Context, agentID uuid.UUID) ([]appmodel.OfferedAppTool, error)
+}
+
+// AppCaller makes one signed call to a Custom App (the consumer declares it, rule 2); customapp client AppClient
+// satisfies it. It owns the tool's own timeout and the retries of R12.
+type AppCaller interface {
+	Call(ctx context.Context, call appclient.AppCall) (appclient.AppResult, error)
+}
+
+// ToolAuditor writes the audit row of one tool call (R20); platform audit.Writer satisfies it.
+type ToolAuditor interface {
+	Record(ctx context.Context, db postgres.DBTX, e audit.Event) error
 }
 
 type CallLogger interface {

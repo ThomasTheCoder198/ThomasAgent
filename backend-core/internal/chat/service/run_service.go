@@ -19,6 +19,7 @@ import (
 	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	usageservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/service"
 )
 
@@ -51,7 +52,12 @@ type RunDeps struct {
 	Tools    ToolCaller
 	// AppTools supplies the Agent's Custom App tools; nil means the run offers the KB tools alone.
 	AppTools AppToolSource
-	Calls    CallLogger
+	// Apps calls an App tool; AppTools without Apps offers no App tool, so a run never names a tool it cannot call.
+	Apps AppCaller
+	// Audit and AuditDB write the audit row of every tool call (R20); a nil Audit records nothing.
+	Audit   ToolAuditor
+	AuditDB postgres.DBTX
+	Calls   CallLogger
 	// Ledger puts every LLM call of a run on the cost ledger (R2); nil records nothing and the run counts the
 	// provider's own cost.
 	Ledger usageservice.LedgerService

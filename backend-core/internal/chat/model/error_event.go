@@ -16,11 +16,12 @@ func ErrorEvent(err error, lang errors.Lang) Error {
 }
 
 // publicServerError lists the 5xx codes a client may see: they say what to do next (retry, reload) and expose nothing
-// internal. RUN_INTERRUPTED and RUN_STREAM_INCOMPLETE are the worker/relay endings of a run (amendment W4, W5).
+// internal. RUN_INTERRUPTED and RUN_STREAM_INCOMPLETE are the worker/relay endings of a run (amendment W4, W5). RUN_TOOL_ABORTED is an
+// abort-mode App tool's failure (R19): the owner chose that the run must end, and its details name the tool.
 func publicServerError(code errors.Code) bool {
 	switch code {
 	case errors.CodeProviderUnavailable, errors.CodeRagxUnavailable, errors.CodeDependencyTimeout,
-		errors.CodeRunDeadlineExceeded, errors.CodeRunInterrupted, errors.CodeRunStreamIncomplete:
+		errors.CodeRunDeadlineExceeded, errors.CodeRunInterrupted, errors.CodeRunStreamIncomplete, errors.CodeRunToolAborted:
 		return true
 	default:
 		return false

@@ -1,0 +1,148 @@
+package service
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+)
+
+const (
+	// auditActionToolCall, auditTargetTool and auditActorAgent shape the audit row of one tool call (R20).
+	auditActionToolCall = "tool.call"
+	auditTargetTool     = "tool"
+	auditActorAgent     = "agent:"
+
+	// maxAuditNameRunes bounds the model-chosen tool name that becomes the audit target and a log field: a valid name is
+	// at most 64 characters, so anything longer is an unknown name worth recording only in part.
+	maxAuditNameRunes = 128
+
+	auditSourceKB  = "kb"
+	auditSourceApp = "app"
+
+	auditStatusSuccess  = "success"
+	auditStatusError    = "error"
+	auditStatusRejected = "rejected"
+
+	// logToolAuditFailed is a warning: a failed audit write never fails the run (R20).
+	logToolAuditFailed = "tool audit write failed"
+	fieldTool          = "tool"
+
+	metaSource      = "source"
+	metaAppID       = "appId"
+	metaAppVersion  = "appVersion"
+	metaTool        = "tool"
+	metaInputSHA256 = "inputSha256"
+	metaDurationMS  = "durationMs"
+	metaStatus      = "status"
+	metaErrorCode   = "errorCode"
+	metaApprovalID  = "approvalId"
+	metaApproverID  = "approverUserId"
+	metaChannel     = "channel"
+	metaRunID       = "runId"
+	metaToolCallID  = "toolCallId"
+)
+
+// toolAudit is the metadata of one audited tool call (R20). It never holds the input or the output: only the hash of
+// the scrubbed input, so two calls can be told apart without keeping what they carried. Empty fields are left out of
+// the stored row.
+type toolAudit struct {
+	// Source is auditSourceKB or auditSourceApp; empty for a name the toolset never offered.
+	Source     string
+	ModelName  string
+	AppID      string
+	AppVersion string
+	// Tool is the tool's own name: the manifest name for an App, kb_search for the KB.
+	Tool       string
+	CallID     string
+	InputSHA   string
+	Duration   time.Duration
+	Status     string
+	ErrorCode  string
+	ApprovalID string
+	ApproverID string
+}
+
+// setTool fills the fields an offered tool decides.
+func (a *toolAudit) setTool(tool OfferedTool) {
+	if tool.Kind == ToolKindApp {
+		a.Source, a.AppID, a.AppVersion, a.Tool = auditSourceApp, tool.App.AppID.String(), tool.App.AppVersion, tool.App.Tool.Name
+		return
+	}
+	if tool.KB != nil {
+		a.Source, a.Tool = auditSourceKB, string(tool.KB.Name)
+	}
+}
+
+// auditTool writes the call's audit row under the run's tenant, and survives the run's cancellation (a Stop or a
+// deadline still leaves the record) within the finish timeout. It is not lease-fenced; a failed write is one warning.
+func (r *run) auditTool(a toolAudit) {
+	auditor := r.svc.deps.Audit
+	if auditor == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.ctx), r.svc.deps.Config.FinishTimeout)
+	defer cancel()
+	a.ModelName = boundedToolName(a.ModelName)
+	event := audit.Event{
+		Actor: auditActorAgent + r.agent.ID.String(), Action: auditActionToolCall, TargetType: auditTargetTool, TargetID: a.ModelName,
+		Metadata: a.metadata(r),
+	}
+	if err := auditor.Record(ctx, r.svc.deps.AuditDB, event); err != nil {
+		r.svc.deps.Log.WarnContext(ctx, logToolAuditFailed, logging.FieldRunID, r.in.Run.ID, fieldTool, a.ModelName, logging.FieldErrorCode, codeOf(err))
+	}
+}
+
+// boundedToolName makes a model-chosen name safe to store: valid UTF-8, no NUL (Postgres text refuses it), capped.
+func boundedToolName(name string) string {
+	name = strings.ReplaceAll(strings.ToValidUTF8(name, "_"), "\x00", "_")
+	if runes := []rune(name); len(runes) > maxAuditNameRunes {
+		return string(runes[:maxAuditNameRunes])
+	}
+	return name
+}
+
+func (a toolAudit) metadata(r *run) map[string]any {
+	meta := map[string]any{
+		metaStatus: a.Status, metaDurationMS: a.Duration.Milliseconds(), metaChannel: string(r.channel),
+		metaRunID: r.in.Run.ID.String(), metaToolCallID: a.CallID,
+	}
+	for key, value := range map[string]string{
+		metaSource: a.Source, metaAppID: a.AppID, metaAppVersion: a.AppVersion, metaTool: a.Tool, metaInputSHA256: a.InputSHA,
+		metaErrorCode: a.ErrorCode, metaApprovalID: a.ApprovalID, metaApproverID: a.ApproverID,
+	} {
+		if value != "" {
+			meta[key] = value
+		}
+	}
+	return meta
+}
+
+// InputSHA256 is the hex sha256 of the canonical JSON of a tool input: object keys sorted, no insignificant space,
+// numbers kept exactly as sent. It is the only hash of a tool input in core: the audit row records it here, and a run
+// that parks on an approval stores the same value and checks it again on resume (R3), so a changed input never passes
+// for the one the owner approved.
+func InputSHA256(input any) (string, error) {
+	raw, err := json.Marshal(input)
+	if err != nil {
+		return "", err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return "", err
+	}
+	canonical, err := json.Marshal(value) // map keys come out sorted
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(canonical)
+	return hex.EncodeToString(sum[:]), nil
+}

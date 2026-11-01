@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"strings"
 	"sync"
@@ -20,13 +19,16 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/worker"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
+	appclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/client"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/calllog"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx/genkitxtest"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
@@ -407,10 +409,14 @@ type harness struct {
 	store    *memoryStore
 	tools    *fakeTools
 	appTools *fakeAppTools
-	llm      *recordedLLM
-	control  *fakeControl
-	sink     *emitSink
-	deps     service.RunDeps
+	// apps is the run's AppCaller and audit its ToolAuditor; logs captures what deps.Log writes.
+	apps    *fakeApps
+	audit   *fakeAudit
+	logs    *logSink
+	llm     *recordedLLM
+	control *fakeControl
+	sink    *emitSink
+	deps    service.RunDeps
 	// run is the row the worker claimed; tests adjust it (locale, requested model) before executing.
 	run convmodel.Run
 	// ledger and ledgerRepo are set by withLedger; deps.Ledger stays nil (nothing is recorded) otherwise.
@@ -432,7 +438,7 @@ func fixtureModel(server *genkitxtest.OpenAIServer, capabilities ...llmmodel.Cap
 func newHarness(t *testing.T, configure ...func(*harness)) *harness {
 	t.Helper()
 	server := genkitxtest.NewOpenAIServer(t)
-	h := &harness{server: server, store: &memoryStore{}, tools: &fakeTools{}, appTools: &fakeAppTools{}, llm: &recordedLLM{}, control: newFakeControl(), sink: &emitSink{}}
+	h := &harness{server: server, store: &memoryStore{}, tools: &fakeTools{}, appTools: &fakeAppTools{}, apps: &fakeApps{}, audit: &fakeAudit{}, logs: &logSink{}, llm: &recordedLLM{}, control: newFakeControl(), sink: &emitSink{}}
 	h.deps = service.RunDeps{
 		Store: h.store,
 		Agents: fakeAgents{agent: agentmodel.Agent{ID: testAgentID, Name: "Hỗ trợ", KBID: testKBID, KBName: "Chính sách",
@@ -441,10 +447,12 @@ func newHarness(t *testing.T, configure ...func(*harness)) *harness {
 		Registry:    genkitx.NewModelRegistry(genkitx.Config{CacheSize: 4}),
 		Tools:       h.tools,
 		AppTools:    h.appTools,
+		Apps:        h.apps,
+		Audit:       h.audit,
 		Calls:       h.llm,
 		Config:      testChatConfig(),
 		ToolTimeout: 5 * time.Second,
-		Log:         slog.New(slog.NewJSONHandler(io.Discard, nil)),
+		Log:         slog.New(slog.NewJSONHandler(h.logs, nil)),
 	}
 	h.run = convmodel.Run{
 		ID: uuid.New(), ConversationID: testConversationID, AssistantMessageID: testAssistantID,
@@ -686,4 +694,201 @@ func (e *emitSink) forget() {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	e.events = nil
+}
+
+// offeredFixtureSchema is offeredFixture with the input schema a test names.
+func offeredFixtureSchema(slug, tool string, policy appmodel.Policy, schema map[string]any) appmodel.OfferedAppTool {
+	offered := offeredFixture(slug, tool, policy)
+	offered.Tool.InputSchema = schema
+	return offered
+}
+
+// fakeApps is the run's AppCaller. Like AppClient it bounds a call by the tool's own timeout and nothing else.
+type fakeApps struct {
+	mu        sync.Mutex
+	calls     []appclient.AppCall
+	deadlines []bool // whether the context of call n already carried a deadline when it arrived
+	result    appclient.AppResult
+	replied   bool
+	err       error
+	block     bool
+	blocked   time.Duration
+	// onCall, when set, runs inside the call with the context the run handed over; its error is the call's.
+	onCall func(ctx context.Context) error
+}
+
+func (f *fakeApps) Call(ctx context.Context, call appclient.AppCall) (appclient.AppResult, error) {
+	f.mu.Lock()
+	f.calls = append(f.calls, call)
+	_, hasDeadline := ctx.Deadline()
+	f.deadlines = append(f.deadlines, hasDeadline)
+	block, err, result, replied, onCall := f.block, f.err, f.result, f.replied, f.onCall
+	f.mu.Unlock()
+	if onCall != nil {
+		return appclient.AppResult{}, onCall(ctx)
+	}
+	if block {
+		started := time.Now()
+		toolCtx, cancel := context.WithTimeout(ctx, time.Duration(call.App.Tool.TimeoutMS)*time.Millisecond)
+		defer cancel()
+		<-toolCtx.Done()
+		f.mu.Lock()
+		f.blocked = time.Since(started)
+		f.mu.Unlock()
+		return appclient.AppResult{}, errors.ErrDependencyTimeout
+	}
+	if err != nil {
+		return appclient.AppResult{}, err
+	}
+	if !replied {
+		return appclient.AppResult{ModelOutput: json.RawMessage(`{}`), UIOutput: json.RawMessage(`{}`), Attempts: 1}, nil
+	}
+	return result, nil
+}
+
+func (f *fakeApps) reply(result appclient.AppResult) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.result, f.replied = result, true
+}
+
+func (f *fakeApps) fail(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.err = err
+}
+
+func (f *fakeApps) blockUntilCtxDone() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.block = true
+}
+
+func (f *fakeApps) blockedFor() time.Duration {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.blocked
+}
+
+// fakeAudit is the run's ToolAuditor.
+type fakeAudit struct {
+	mu     sync.Mutex
+	events []audit.Event
+	err    error
+	dbs    []postgres.DBTX
+}
+
+func (f *fakeAudit) Record(_ context.Context, db postgres.DBTX, e audit.Event) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.dbs = append(f.dbs, db)
+	if f.err != nil {
+		return f.err
+	}
+	f.events = append(f.events, e)
+	return nil
+}
+
+func (f *fakeAudit) fail(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.err = err
+}
+
+// only is the one audit row the run wrote; two rows for one call are a bug the assertion catches.
+func (f *fakeAudit) only(t *testing.T) audit.Event {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	require.Len(t, f.events, 1)
+	return f.events[0]
+}
+
+// eventLookup reads what the run emitted, by tool call id.
+type eventLookup struct {
+	t    *testing.T
+	sink *emitSink
+}
+
+func (h *harness) eventsFor(t *testing.T) eventLookup { return eventLookup{t: t, sink: h.sink} }
+
+func (e eventLookup) toolInput(callID string) model.ToolInputAvailable {
+	e.t.Helper()
+	for _, event := range eventsOf[model.ToolInputAvailable](e.sink.all()) {
+		if event.CallID == callID {
+			return event
+		}
+	}
+	e.t.Fatalf("no tool input for %s", callID)
+	return model.ToolInputAvailable{}
+}
+
+func (e eventLookup) toolOutput(callID string) model.ToolOutputAvailable {
+	e.t.Helper()
+	for _, event := range eventsOf[model.ToolOutputAvailable](e.sink.all()) {
+		if event.CallID == callID {
+			return event
+		}
+	}
+	e.t.Fatalf("no tool output for %s", callID)
+	return model.ToolOutputAvailable{}
+}
+
+func (e eventLookup) toolError(callID string) model.ToolOutputError {
+	e.t.Helper()
+	for _, event := range eventsOf[model.ToolOutputError](e.sink.all()) {
+		if event.CallID == callID {
+			return event
+		}
+	}
+	e.t.Fatalf("no tool error for %s", callID)
+	return model.ToolOutputError{}
+}
+
+// scriptCall scripts one model step that calls a tool, then one that answers with text.
+func (h *harness) scriptCall(callID, tool, arguments, answer string) {
+	h.server.Push(
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{{ID: callID, Name: tool, Arguments: arguments}}},
+		genkitxtest.Turn{Text: answer},
+	)
+}
+
+// toolResponseText is what the model read as the response to one tool call in its nth provider request.
+func (h *harness) toolResponseText(t *testing.T, request int, callID string) string {
+	t.Helper()
+	for _, m := range h.server.Requests()[request].Body["messages"].([]any) {
+		message := m.(map[string]any)
+		if message["role"] != "tool" || message["tool_call_id"] != callID {
+			continue
+		}
+		raw, _ := message["content"].(string)
+		var text string
+		if json.Unmarshal([]byte(raw), &text) == nil {
+			return text
+		}
+		return raw
+	}
+	t.Fatalf("request %d has no tool response for %s", request, callID)
+	return ""
+}
+
+// message is the Vietnamese catalog message of a code, as the terminal Error event carries it.
+func (h *harness) message(code string) string {
+	return errors.New(errors.Code(code)).LocalizedMessage(errors.LangVI)
+}
+
+// stored is the assistant message FinishRun wrote last.
+func (h *harness) stored(t *testing.T) convmodel.Message {
+	t.Helper()
+	h.store.mu.Lock()
+	defer h.store.mu.Unlock()
+	require.NotEmpty(t, h.store.assistant)
+	return h.store.assistant[len(h.store.assistant)-1]
+}
+
+// kbReturnsOneSource is a kb_search answer with one source, so the run neither rewrites the query nor flags the answer.
+func (h *harness) kbReturnsOneSource() {
+	h.tools.answer = func(int, ragx.ToolName, map[string]any) (json.RawMessage, error) {
+		return searchData(false, chunkSpec{"c-1", 1, "Hoàn tiền trong 7 ngày."}), nil
+	}
 }

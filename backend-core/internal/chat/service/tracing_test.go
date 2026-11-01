@@ -11,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx/genkitxtest"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
@@ -178,5 +179,32 @@ func TestTracing_ContentStaysOffTheLogWithoutTheSwitch(t *testing.T) {
 	for _, call := range h.llm.calls {
 		require.Empty(t, call.Content.Prompt)
 		require.Empty(t, call.Content.Response)
+	}
+}
+
+func TestTrace_ToolSpanCarriesSourceAndPolicy(t *testing.T) {
+	exporter := tracetest.NewInMemoryExporter()
+	h := newHarness(t, withTracing(exporter, false))
+	h.appTools.offer(offeredFixture("sample", "echo_time", appmodel.PolicyAuto))
+	h.server.Push(
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{searchCall("call_1", "hoàn tiền"), {ID: "call_2", Name: "app_sample_echo_time", Arguments: "{}"}}},
+		genkitxtest.Turn{Text: "ok"},
+	)
+	h.kbReturnsOneSource()
+	_, err := h.execute(t, tenant.WithID(context.Background(), "org-a"), tracedQuestion)
+	require.NoError(t, err)
+
+	bySource := map[string]tracetest.SpanStub{}
+	for _, span := range spansNamed(exporter.GetSpans(), "tool.call") {
+		bySource[attrs(span)["tool.source"].AsString()] = span
+	}
+	require.Len(t, bySource, 2)
+	app, kb := attrs(bySource["app"]), attrs(bySource["kb"])
+	require.Equal(t, "app_sample_echo_time", app["tool.name"].AsString())
+	require.Equal(t, "auto", app["tool.policy"].AsString())
+	require.Equal(t, "kb_search", kb["tool.name"].AsString())
+	require.Equal(t, "auto", kb["tool.policy"].AsString(), "KB tools are always auto (R7)")
+	for _, kv := range bySource["app"].Attributes {
+		require.NotContains(t, kv.Value.String(), "{}", "tool payloads never go on a span")
 	}
 }

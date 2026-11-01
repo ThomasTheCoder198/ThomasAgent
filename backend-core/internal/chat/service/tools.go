@@ -11,12 +11,17 @@ import (
 	"unicode/utf8"
 
 	"github.com/firebase/genkit/go/ai"
+	"github.com/google/uuid"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
+	appclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/client"
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
 const (
@@ -29,38 +34,48 @@ const (
 	hintUnavailable    = "The knowledge base cannot be reached now; answer honestly without KB evidence."
 	hintTooMany        = "Too many tool calls in one step; call fewer tools at once."
 	hintDefault        = "The tool failed; continue without its result."
+	// hintAppUnavailable and hintAppFailed tell the model what an App failure means for its answer (R19).
+	hintAppUnavailable = "The app cannot be reached now; answer honestly without its result."
+	hintAppFailed      = "The app rejected the call; explain this to the user without inventing a result."
 
 	toolResponseCode    = "code"
 	toolResponseMessage = "message"
 	toolResponseHint    = "hint"
+
+	// detailCause is the failure that ended a run under failureMode abort (R19); the tool's name is fieldTool.
+	detailCause = "cause"
 )
 
-// toolFetch is one tool request after its ragx call and before presentation. done is set when the request failed
-// before reaching ragx and already has its response.
+// toolFetch is one tool request after its call and before presentation. done is set when the request failed before
+// reaching ragx or the App and already has its response.
 type toolFetch struct {
 	request  *ai.ToolRequest
-	tool     ragx.ToolName
+	tool     OfferedTool
 	callID   string
 	step     int
 	started  time.Time
 	duration int64
+	// data is a KB result; app is an App result. One of them is set when err is nil.
 	data     json.RawMessage
+	app      appclient.AppResult
+	inputSHA string
 	traceID  string
 	err      error
 	done     *ai.Part
 }
 
-// runTools runs one step's tool requests, at most MaxParallelTools ragx calls at a time; every request gets a
-// response, because the model needs one per call (B2-12). Presentation (source numbering, outputs, step rows) runs
-// afterwards in request order, so run-wide source ids never depend on which call returned first (index R10).
-func (r *run) runTools(requests []*ai.Part) []*ai.Part {
+// runTools runs one step's tool requests, at most MaxParallelTools calls at a time; every request gets a response,
+// because the model needs one per call (B2-12). Presentation (source numbering, outputs, step rows) runs afterwards in
+// request order, so run-wide source ids never depend on which call returned first (index R10). The second result is
+// non-nil when a tool with failureMode abort failed: the loop then ends the run without another model step (R19).
+func (r *run) runTools(requests []*ai.Part) ([]*ai.Part, error) {
 	fetched := make([]toolFetch, len(requests))
 	group, groupCtx := errgroup.WithContext(r.ctx)
 	group.SetLimit(r.svc.deps.Config.MaxParallelTools)
 	for i, part := range requests {
 		request := part.ToolRequest
 		if i >= r.svc.deps.Config.MaxToolCallsPerStep {
-			fetched[i].done = toolError(request, errors.ErrValidationFailed, hintTooMany)
+			fetched[i] = r.rejectTool(r.newRejection(request, hintTooMany))
 			continue
 		}
 		group.Go(func() error {
@@ -70,33 +85,41 @@ func (r *run) runTools(requests []*ai.Part) []*ai.Part {
 	}
 	_ = group.Wait()
 	responses := make([]*ai.Part, len(requests))
+	var abort error
 	for i := range fetched {
 		if fetched[i].done != nil {
 			responses[i] = fetched[i].done
 			continue
 		}
-		responses[i] = r.presentTool(fetched[i])
+		var failed error
+		responses[i], failed = r.presentTool(fetched[i])
+		if abort == nil {
+			abort = failed
+		}
 	}
-	return responses
+	return responses, abort
 }
 
-// fetchTool validates one request and calls ragx; it runs concurrently and never numbers sources.
+// fetchTool validates one request and calls ragx or the App; it runs concurrently and never numbers sources. A request
+// that never reaches a caller is audited here as rejected; every other one is audited once, by presentTool, when its
+// final status is known.
 func (r *run) fetchTool(ctx context.Context, request *ai.ToolRequest) toolFetch {
-	step := r.beginStep()
-	callID := safeToolCallID(request.Ref)
-	if callID == "" {
-		callID = r.nextID(request.Name + "-")
-	}
-	tool, known := r.toolset.Lookup(request.Name)
-	started := r.svc.deps.Now()
-	if !known || !r.callable(tool) {
-		r.recordStep(step, stepKindTool, request.Name, outcomeError, errors.ErrValidationFailed, genkitx.Usage{}, started, toolDetail{ToolCallID: callID})
-		return toolFetch{done: toolError(request, errors.ErrValidationFailed, hintUnknownTool)}
+	rej := r.newRejection(request, hintBadInput)
+	tool, callID, step, started := rej.tool, rej.callID, rej.step, rej.started
+	if !rej.known || !r.callable(tool) {
+		rej.hint = hintUnknownTool
+		return r.rejectTool(rej)
 	}
 	input, err := scrubInput(request.Input)
 	if err != nil {
-		r.recordStep(step, stepKindTool, request.Name, outcomeError, errors.ErrValidationFailed, genkitx.Usage{}, started, toolDetail{ToolCallID: callID})
-		return toolFetch{done: toolError(request, errors.ErrValidationFailed, hintBadInput)}
+		return r.rejectTool(rej)
+	}
+	rej.inputSHA, err = InputSHA256(input)
+	if err != nil {
+		return r.rejectTool(rej)
+	}
+	if tool.Kind == ToolKindApp {
+		return r.fetchApp(ctx, rej, input)
 	}
 	r.emit(model.ToolInputAvailable{CallID: callID, Tool: request.Name, Input: input, Line: model.LineKB, Source: model.SourceKB})
 	result, err := r.callRagx(ctx, tool.KB.Name, input)
@@ -104,8 +127,95 @@ func (r *run) fetchTool(ctx context.Context, request *ai.ToolRequest) toolFetch 
 	if err == nil && tool.KB.Name == ragx.ToolKBSearch {
 		data, err = r.rewriteIfEmpty(ctx, input, data, callID, result.TraceID)
 	}
-	return toolFetch{request: request, tool: tool.KB.Name, callID: callID, step: step, started: started,
+	return toolFetch{request: request, tool: tool, callID: callID, step: step, started: started, inputSHA: rej.inputSHA,
 		duration: r.svc.deps.Now().Sub(started).Milliseconds(), data: data, traceID: result.TraceID, err: err}
+}
+
+// fetchApp checks the model's input against the tool's closed schema and calls the App. The schema sees what the model
+// sent, before the scope keys are stripped: R14 forbids a scope key in any manifest, so a model that names kb_id or
+// tenant_id is refused here instead of being quietly corrected.
+func (r *run) fetchApp(ctx context.Context, rej rejection, input json.RawMessage) toolFetch {
+	if err := validateAppInput(rej.tool.Schema, rej.request.Input); err != nil {
+		return r.rejectTool(rej)
+	}
+	r.emit(model.ToolInputAvailable{CallID: rej.callID, Tool: rej.request.Name, Input: input, Line: model.LineApp, Source: rej.tool.App.AppName})
+	result, err := r.callApp(ctx, rej.tool, input, rej.callID)
+	return toolFetch{request: rej.request, tool: rej.tool, callID: rej.callID, step: rej.step, started: rej.started, inputSHA: rej.inputSHA,
+		duration: r.svc.deps.Now().Sub(rej.started).Milliseconds(), app: result, err: err}
+}
+
+// validateAppInput runs the compiled input schema over the input as the model sent it. Numbers stay exact
+// (json.Number), as the manifest compiler reads them.
+func validateAppInput(schema *jsonschema.Schema, input any) error {
+	raw, err := json.Marshal(input)
+	if err != nil {
+		return err
+	}
+	value, err := jsonschema.UnmarshalJSON(bytes.NewReader(raw))
+	if err != nil {
+		return err
+	}
+	return schema.Validate(value)
+}
+
+// callApp hands the call to AppClient, which owns the tool's own timeout and the retries (R12): the run adds no KB
+// timeout of its own. The org is the run's tenant, the Agent is the run's (the model names neither), and the
+// Idempotency-Key comes from the run that first asked, so a call that survives a park keeps its key.
+func (r *run) callApp(ctx context.Context, tool OfferedTool, input json.RawMessage, callID string) (appclient.AppResult, error) {
+	orgID, err := tenant.ID(ctx)
+	if err != nil {
+		return appclient.AppResult{}, err
+	}
+	return r.svc.deps.Apps.Call(ctx, appclient.AppCall{
+		App: *tool.App, Input: input, OrgID: orgID, AgentID: r.agent.ID, Channel: r.channel,
+		IdempotencyKey: appclient.IdempotencyKey(r.originRunID(), callID),
+	})
+}
+
+// originRunID is the run whose tool call this is: the run itself, until a continuation carries the parked run's id.
+func (r *run) originRunID() uuid.UUID { return r.in.Run.ID }
+
+// rejection is a request the run refuses before any call: unknown, off, not callable now, or with a bad input.
+type rejection struct {
+	step    int
+	callID  string
+	request *ai.ToolRequest
+	// tool is the offered tool when known; a name the toolset does not have leaves it empty.
+	tool     OfferedTool
+	known    bool
+	started  time.Time
+	hint     string
+	inputSHA string
+}
+
+func (r *run) newRejection(request *ai.ToolRequest, hint string) rejection {
+	step := r.beginStep()
+	callID := safeToolCallID(request.Ref)
+	if callID == "" {
+		callID = r.nextID(request.Name + "-")
+	}
+	tool, known := r.toolset.Lookup(request.Name)
+	return rejection{step: step, callID: callID, request: request, tool: tool, known: known, started: r.svc.deps.Now(), hint: hint}
+}
+
+// rejectTool answers a refused request with VALIDATION_FAILED, records its step and audits it as rejected.
+func (r *run) rejectTool(rej rejection) toolFetch {
+	// Unknown and over-limit requests still need a hash when their input can be scrubbed; malformed input has none.
+	if rej.inputSHA == "" {
+		if input, err := scrubInput(rej.request.Input); err == nil {
+			rej.inputSHA, _ = InputSHA256(input)
+		}
+	}
+	r.recordStep(rej.step, stepKindTool, rej.request.Name, outcomeError, errors.ErrValidationFailed, genkitx.Usage{}, rej.started, toolDetail{ToolCallID: rej.callID})
+	audited := toolAudit{ModelName: rej.request.Name, CallID: rej.callID, InputSHA: rej.inputSHA, Status: auditStatusRejected,
+		ErrorCode: string(errors.CodeValidationFailed), Duration: r.svc.deps.Now().Sub(rej.started)}
+	if rej.known {
+		audited.setTool(rej.tool)
+	} else if _, _, ok := appmodel.ParseModelToolName(rej.request.Name); ok {
+		audited.Source = auditSourceApp
+	}
+	r.auditTool(audited)
+	return toolFetch{done: toolError(rej.request, errors.ErrValidationFailed, rej.hint)}
 }
 
 func safeToolCallID(value string) string {
@@ -126,29 +236,63 @@ func safeToolCallIDRune(r rune) bool {
 	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-' || r == '_' || r == '.' || r == ':'
 }
 
-// presentTool numbers sources and emits the output for one fetched request; runTools calls it in request order.
-func (r *run) presentTool(f toolFetch) *ai.Part {
+// presentTool numbers sources and emits the output for one fetched request; runTools calls it in request order. It
+// audits the call once and returns the abort error when the tool failed under failureMode abort.
+func (r *run) presentTool(f toolFetch) (*ai.Part, error) {
 	request, callID, started, duration, err := f.request, f.callID, f.started, f.duration, f.err
 	step := f.step
-	finished := started.Add(time.Duration(duration) * time.Millisecond) // the end of the ragx call, not of the batch
-	var modelOutput json.RawMessage
+	finished := started.Add(time.Duration(duration) * time.Millisecond) // the end of the call, not of the batch
+	var modelOutput, uiOutput json.RawMessage
 	if err == nil {
-		modelOutput, err = r.present(f.tool, f.data)
+		modelOutput, uiOutput, err = r.presentResult(f)
 	}
+	audited := toolAudit{ModelName: request.Name, CallID: callID, InputSHA: f.inputSHA, Duration: time.Duration(duration) * time.Millisecond}
+	audited.setTool(f.tool)
 	if err != nil {
-		if stderrors.Is(err, errors.ErrKbNotFound) {
+		if f.tool.Kind == ToolKindKB && stderrors.Is(err, errors.ErrKbNotFound) {
 			r.dropKB()
 		}
 		r.emit(model.ToolOutputError{CallID: callID, ErrorText: toolErrorText(err), DurationMS: duration})
 		r.recordStep(step, stepKindTool, request.Name, outcomeError, err, genkitx.Usage{}, started, toolDetail{ToolCallID: callID, RagxTraceID: f.traceID})
-		r.traceTool(request.Name, started, finished, err)
-		return toolError(request, err, hintFor(err))
+		r.traceTool(f.tool, started, finished, err)
+		audited.Status, audited.ErrorCode = auditStatusError, toolErrorText(err)
+		r.auditTool(audited)
+		return toolError(request, err, hintFor(f.tool.Kind, err)), r.abortFor(f.tool, err)
 	}
-	r.emit(model.ToolOutputAvailable{CallID: callID, Output: modelOutput, DurationMS: duration}) // B2-2
+	r.emit(model.ToolOutputAvailable{CallID: callID, Output: uiOutput, DurationMS: duration}) // B2-2
 	r.recordStep(step, stepKindTool, request.Name, outcomeSuccess, nil, genkitx.Usage{}, started, toolDetail{ToolCallID: callID, RagxTraceID: f.traceID})
-	r.traceTool(request.Name, started, finished, nil)
+	r.traceTool(f.tool, started, finished, nil)
+	audited.Status = auditStatusSuccess
+	r.auditTool(audited)
 	return ai.NewToolResponsePart(&ai.ToolResponse{Name: request.Name, Ref: request.Ref,
-		Output: modelText(r.wrapForModel(request.Name, modelOutput))})
+		Output: modelText(r.wrapForModel(request.Name, modelOutput))}), nil
+}
+
+// presentResult is what the model reads and what the tool part shows. A KB result is both (renumbered); an App result
+// is already split by AppClient (R18).
+func (r *run) presentResult(f toolFetch) (modelOutput, uiOutput json.RawMessage, err error) {
+	if f.tool.Kind == ToolKindApp {
+		return f.app.ModelOutput, f.app.UIOutput, nil
+	}
+	shown, err := r.present(f.tool.KB.Name, f.data)
+	return shown, shown, err
+}
+
+// abortFor is R19: a tool whose failureMode is abort ends the run when it fails on its own account. A call cut short
+// because the run itself ended (Stop, deadline, lost lease) is not the tool's failure.
+func (r *run) abortFor(tool OfferedTool, err error) error {
+	if tool.failureMode() != appmodel.FailureModeAbort || r.ctx.Err() != nil || stderrors.Is(err, context.Canceled) {
+		return nil
+	}
+	return errors.ErrRunToolAborted.WithDetails(map[string]any{fieldTool: tool.ModelName, detailCause: codeOf(err)})
+}
+
+// failureMode is what the run does when the tool fails: KB tools always skip (R7).
+func (t OfferedTool) failureMode() appmodel.FailureMode {
+	if t.Kind == ToolKindApp {
+		return t.App.Tool.FailureMode
+	}
+	return t.KB.FailureMode
 }
 
 // toolErrorText is the errorText of a failed tool part: the catalog code, or CANCELLED when a Stop cut the call short.
@@ -174,7 +318,9 @@ func scrubInput(input any) (json.RawMessage, error) {
 		return nil, err
 	}
 	var object map[string]any
-	if err := json.Unmarshal(raw, &object); err != nil || object == nil {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber() // preserve the numbers the App schema validated and the audit hash identifies
+	if err := decoder.Decode(&object); err != nil || object == nil {
 		return nil, errors.ErrToolInputNotObject
 	}
 	for key := range object {
@@ -215,7 +361,12 @@ func toolError(request *ai.ToolRequest, err error, hint string) *ai.Part {
 	}})
 }
 
-func hintFor(err error) string {
+// hintFor tells the model what a failure means for its answer. The same timeout reads differently for the KB and for an
+// App, so the tool's kind picks the wording.
+func hintFor(kind ToolKind, err error) string {
+	if kind == ToolKindApp {
+		return hintForApp(err)
+	}
 	switch {
 	case stderrors.Is(err, errors.ErrKbNotFound):
 		return hintKBGone
@@ -224,6 +375,17 @@ func hintFor(err error) string {
 	case stderrors.Is(err, errors.ErrValidationFailed):
 		return hintBadInput
 	default:
+		return hintDefault
+	}
+}
+
+func hintForApp(err error) string {
+	switch {
+	case stderrors.Is(err, errors.ErrAppUnavailable), stderrors.Is(err, errors.ErrDependencyTimeout):
+		return hintAppUnavailable
+	case stderrors.Is(err, errors.ErrAppToolFailed):
+		return hintAppFailed
+	default: // APP_DESTINATION_REJECTED and APP_RESPONSE_INVALID: the owner's to fix, nothing the model can act on
 		return hintDefault
 	}
 }

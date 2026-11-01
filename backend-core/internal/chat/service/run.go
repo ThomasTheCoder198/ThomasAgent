@@ -89,6 +89,9 @@ type run struct {
 	history convmodel.History
 	builder *uistream.MessageBuilder
 	sources *sourceRegistry
+	// channel is where the run's caller sits: every M3a run is `app` (R8); the widget arrives with M7. It filters the
+	// toolset and rides in the App token and the audit row.
+	channel model.Channel
 	// toolset is this run's tool block, built once in prepare: the KB tools plus the Agent's App tools (R17).
 	toolset Toolset
 
@@ -135,7 +138,7 @@ func (s *RunServiceImpl) newRun(parent context.Context, in worker.ExecuteInput) 
 		lang = errors.LangEN
 	}
 	return &run{
-		svc: s, in: in, parent: parent, ctx: ctx, cancel: cancel, lang: lang, role: llmmodel.RoleChatDefault,
+		svc: s, in: in, parent: parent, ctx: ctx, cancel: cancel, lang: lang, role: llmmodel.RoleChatDefault, channel: model.ChannelApp,
 		builder: uistream.NewMessageBuilder(), sources: newSourceRegistry(), open: map[string]string{},
 		started: s.deps.Now(), usage: model.RunUsage{RunID: in.Run.ID.String()},
 	}
@@ -267,14 +270,14 @@ func (r *run) prepare() error {
 // continues with the KB tools and says so in the log.
 func (r *run) buildToolset(agentID uuid.UUID) error {
 	var apps []appmodel.OfferedAppTool
-	if source := r.svc.deps.AppTools; source != nil {
+	if source := r.svc.deps.AppTools; source != nil && r.svc.deps.Apps != nil {
 		var err error
 		if apps, err = source.OfferedTools(r.ctx, agentID); err != nil {
 			r.svc.deps.Log.WarnContext(r.ctx, logAppToolsUnavailable, logging.FieldRunID, r.in.Run.ID, logging.FieldErrorCode, codeOf(err))
 			apps = nil
 		}
 	}
-	set, stats, err := BuildToolset(r.svc.kbDefs, withoutAsk(apps), model.ChannelApp, r.svc.deps.Config.MaxTools)
+	set, stats, err := BuildToolset(r.svc.kbDefs, withoutAsk(apps), r.channel, r.svc.deps.Config.MaxTools)
 	if err != nil {
 		return err
 	}
@@ -630,15 +633,25 @@ func (r *run) loop(messages []*ai.Message) error {
 			}
 			continue
 		}
-		if r.stopRequested() {
-			return errors.ErrRunStopped
+		var abort error
+		if messages, abort = r.toolStep(messages, requests, result.reasoned); abort != nil {
+			return abort
 		}
-		if !result.reasoned {
-			key, app := r.toolset.StatusFor(requests[0].ToolRequest.Name)
-			r.emit(model.Status{Label: model.StatusLabelFor(key, r.lang, app)})
-		}
-		messages = append(messages, ai.NewMessage(ai.RoleTool, nil, r.runTools(requests)...))
 	}
+}
+
+// toolStep runs the tool batch of one model step and adds the responses to the model input. It returns the stop or
+// the failureMode abort (R19) that ends the run: the tool parts are stored with their errors and no model step follows.
+func (r *run) toolStep(messages []*ai.Message, requests []*ai.Part, reasoned bool) ([]*ai.Message, error) {
+	if r.stopRequested() {
+		return messages, errors.ErrRunStopped
+	}
+	if !reasoned {
+		key, app := r.toolset.StatusFor(requests[0].ToolRequest.Name)
+		r.emit(model.Status{Label: model.StatusLabelFor(key, r.lang, app)})
+	}
+	responses, abort := r.runTools(requests)
+	return append(messages, ai.NewMessage(ai.RoleTool, nil, responses...)), abort
 }
 
 // stepBlocker is why the next model step must not start: a Stop is pending, or the run reached its cost cap (D2).
@@ -707,8 +720,8 @@ func (r *run) toolRefs() []ai.ToolRef {
 	}
 }
 
-// callable says whether the model may call an offered tool now: not on the fast path, not a KB tool once the KB is
-// gone, and (until 3a.3-2 adds the App call path) not an App tool.
+// callable says whether the model may call an offered tool now: not on the fast path, and not a KB tool once the KB is
+// gone. App tools do not depend on the KB.
 func (r *run) callable(tool OfferedTool) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -718,7 +731,7 @@ func (r *run) callable(tool OfferedTool) bool {
 	case tool.Kind == ToolKindKB:
 		return !r.kbDropped && !r.agent.KBMissing
 	default:
-		return false // App tools run through AppClient from 3a.3-2
+		return true
 	}
 }
 

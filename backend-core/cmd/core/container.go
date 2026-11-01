@@ -80,7 +80,7 @@ type ClientContainer struct {
 	ProbeRegistry *genkitx.Registry
 	// Signer signs App tokens; the signing-key routes publish its public keys.
 	Signer *apptoken.Signer
-	// CustomApp makes one Custom App tool call (3a.3 wires it into the run loop).
+	// CustomApp makes one Custom App tool call; the worker's run loop calls it for the Agent's `auto` App tools.
 	CustomApp *appclient.AppClient
 }
 
@@ -241,9 +241,15 @@ func (rt *coreRuntime) newBudgetService(pool *pgxpool.Pool, repositories Reposit
 
 // newRunService is the one place the run loop is assembled, so the API's pre-run checks and the worker's executor use
 // the same model resolution and ragx caller.
-func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, budget budgetservice.BudgetService, clients ClientContainer, appTools chatservice.AppToolSource) (chatservice.RunService, error) {
+func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, budget budgetservice.BudgetService, clients ClientContainer, appTools chatservice.AppToolSource, auditDB postgres.DBTX) (chatservice.RunService, error) {
+	// Without a database the auditor stays nil (audits nothing) instead of writing through a nil DBTX.
+	var auditor chatservice.ToolAuditor
+	if auditDB != nil {
+		auditor = audit.NewWriter()
+	}
 	return chatservice.NewRunService(chatservice.RunDeps{
-		Store: store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, AppTools: appTools, Calls: clients.CallLog, Ledger: ledger, Budget: budget,
+		Store: store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, AppTools: appTools, Apps: clients.CustomApp,
+		Audit: auditor, AuditDB: auditDB, Calls: clients.CallLog, Ledger: ledger, Budget: budget,
 		Config: rt.cfg.Chat, ToolTimeout: rt.cfg.Ragx.ToolTimeout, DecisionTimeout: rt.cfg.LLM.DecisionTimeout, Log: rt.log,
 		Tracer: rt.tracer(), LogContent: rt.cfg.LLMLog.Content, LogContentMaxBytes: rt.cfg.LLMLog.ContentMaxBytes,
 	})
@@ -287,7 +293,7 @@ func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, cipher *vault.Ci
 	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, rt.cfg.Chat.FinishTimeout)
 	// Only the worker executes runs, so only it reads the Agent's App tools; `core serve` uses the service for pre-run checks.
 	return rt.newRunService(chatStore, agentService, resolveService, newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories), clients,
-		rt.newCustomAppService(pool, repositories))
+		rt.newCustomAppService(pool, repositories), pool)
 }
 
 // initServiceContainer also bootstraps the owner account, so startup fails before serving if it cannot.
@@ -306,7 +312,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, rt.cfg.Chat.FinishTimeout)
 	ledger := newLedgerService(pool, repositories)
 	budgetService := rt.newBudgetService(pool, repositories)
-	runService, err := rt.newRunService(chatStore, agentService, resolveService, ledger, budgetService, clients, nil)
+	runService, err := rt.newRunService(chatStore, agentService, resolveService, ledger, budgetService, clients, nil, nil) // the API only runs the pre-run checks
 	if err != nil {
 		return ServiceContainer{}, err
 	}

@@ -1697,18 +1697,3 @@ func TestRun_AppToolStatusNamesTheApp(t *testing.T) {
 		require.Contains(t, labels, want)
 	}
 }
-
-// Until 3a.3-2 adds the App call path, a request for an offered App tool gets the unknown-tool response: no panic on the
-// missing KB definition and no call to ragx.
-func TestRun_AppToolRequestGetsTheUnknownToolResponseBeforeTheCallPath(t *testing.T) {
-	h := newHarness(t)
-	h.appTools.offer(offeredFixture("sample", "echo_time", appmodel.PolicyAuto))
-	h.server.Push(
-		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{{ID: "call_1", Name: "app_sample_echo_time", Arguments: "{}"}}},
-		genkitxtest.Turn{Text: "ok"},
-	)
-	_, err := h.execute(t, tenantContext(), "chào")
-	require.NoError(t, err)
-	require.Empty(t, h.tools.seen(), "an App tool never reaches ragx")
-	require.Equal(t, "error", stepOutcome(h, "tool"))
-}

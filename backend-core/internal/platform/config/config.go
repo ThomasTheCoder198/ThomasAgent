@@ -725,29 +725,32 @@ func (c PasswordHashConfig) validate() []error {
 }
 
 type Config struct {
-	ProviderMaxRemoteModels  int                `env:"PROVIDER_MAX_REMOTE_MODELS"`
-	ProviderMaxBreakers      int                `env:"PROVIDER_MAX_BREAKERS"`
-	ProviderHTTPTimeout      time.Duration      `env:"PROVIDER_HTTP_TIMEOUT"`
-	ProviderBreaker          BreakerConfig      `envPrefix:"PROVIDER_BREAKER_"`
-	ProviderMaxResponseBytes int64              `env:"PROVIDER_MAX_RESPONSE_BYTES"`
-	ProviderPrivateAllowlist []string           `env:"PROVIDER_PRIVATE_ALLOWLIST" envSeparator:","`
-	Auth                     AuthConfig         `envPrefix:"AUTH_"`
-	Vault                    VaultConfig        `envPrefix:"VAULT_"`
-	App                      AppConfig          `envPrefix:"APP_"`
-	Ragx                     RagxConfig         `envPrefix:"RAGX_"`
-	CustomApp                CustomAppConfig    `envPrefix:"CUSTOM_APP_"`
-	ToolApproval             ApprovalConfig     `envPrefix:"TOOL_APPROVAL_"`
-	Conversation             ConversationConfig `envPrefix:"CONVERSATION_"`
-	HTTP                     HTTPConfig         `envPrefix:"HTTP_"`
-	Metrics                  MetricsConfig      `envPrefix:"METRICS_"`
-	LLMLog                   LLMLogConfig       `envPrefix:"LLM_LOG_"`
-	LLM                      LLMConfig          `envPrefix:"LLM_"`
-	Chat                     ChatConfig         `envPrefix:"CHAT_"`
-	Traces                   TracesConfig       `envPrefix:"TRACES_"`
-	Budget                   BudgetConfig       `envPrefix:"BUDGET_"`
-	Eval                     EvalConfig         `envPrefix:"EVAL_"`
-	Usage                    UsageConfig        `envPrefix:"USAGE_"`
-	Jobs                     JobsConfig         `envPrefix:"JOBS_"`
+	ProviderMaxRemoteModels  int                  `env:"PROVIDER_MAX_REMOTE_MODELS"`
+	ProviderMaxBreakers      int                  `env:"PROVIDER_MAX_BREAKERS"`
+	ProviderHTTPTimeout      time.Duration        `env:"PROVIDER_HTTP_TIMEOUT"`
+	ProviderBreaker          BreakerConfig        `envPrefix:"PROVIDER_BREAKER_"`
+	ProviderMaxResponseBytes int64                `env:"PROVIDER_MAX_RESPONSE_BYTES"`
+	ProviderPrivateAllowlist []string             `env:"PROVIDER_PRIVATE_ALLOWLIST" envSeparator:","`
+	Auth                     AuthConfig           `envPrefix:"AUTH_"`
+	Vault                    VaultConfig          `envPrefix:"VAULT_"`
+	App                      AppConfig            `envPrefix:"APP_"`
+	Ragx                     RagxConfig           `envPrefix:"RAGX_"`
+	CustomApp                CustomAppConfig      `envPrefix:"CUSTOM_APP_"`
+	ToolApproval             ApprovalConfig       `envPrefix:"TOOL_APPROVAL_"`
+	Conversation             ConversationConfig   `envPrefix:"CONVERSATION_"`
+	HTTP                     HTTPConfig           `envPrefix:"HTTP_"`
+	Metrics                  MetricsConfig        `envPrefix:"METRICS_"`
+	LLMLog                   LLMLogConfig         `envPrefix:"LLM_LOG_"`
+	LLM                      LLMConfig            `envPrefix:"LLM_"`
+	Chat                     ChatConfig           `envPrefix:"CHAT_"`
+	Traces                   TracesConfig         `envPrefix:"TRACES_"`
+	Budget                   BudgetConfig         `envPrefix:"BUDGET_"`
+	Eval                     EvalConfig           `envPrefix:"EVAL_"`
+	Usage                    UsageConfig          `envPrefix:"USAGE_"`
+	Jobs                     JobsConfig           `envPrefix:"JOBS_"`
+	MCP                      MCPConfig            `envPrefix:"MCP_"`
+	Composio                 ComposioConfig       `envPrefix:"COMPOSIO_"`
+	Audit                    AuditRetentionConfig `envPrefix:"AUDIT_"`
 	// PhoenixURL is the browser-facing Phoenix base the Run Inspector links traces to (R8); empty means no link.
 	PhoenixURL                        string            `env:"PHOENIX_URL"`
 	Environment                       string            `env:"ENV"`
@@ -884,6 +887,9 @@ func (c Config) validate() error {
 	errs = append(errs, c.Eval.validate(c.Budget.MaxUSD, c.Worker.ChatConcurrency)...)
 	errs = append(errs, c.Usage.validate()...)
 	errs = append(errs, c.Jobs.validate()...)
+	errs = append(errs, c.MCP.validate(c.Chat.RunDeadline)...)
+	errs = append(errs, c.Composio.validate(c.MCP.PrivateAllowlist)...)
+	errs = append(errs, c.Audit.validate()...)
 	errs = append(errs, c.Auth.validate()...)
 	errs = append(errs, c.App.validate()...)
 	errs = append(errs, c.Ragx.validate()...)

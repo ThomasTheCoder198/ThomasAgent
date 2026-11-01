@@ -20,6 +20,9 @@ const (
 	CodeAuthSessionExpired         Code = "AUTH_SESSION_EXPIRED"
 	CodeBudgetDailyExceeded        Code = "BUDGET_DAILY_EXCEEDED"
 	CodeClientNetworkError         Code = "CLIENT_NETWORK_ERROR"
+	CodeComposioNotConfigured      Code = "COMPOSIO_NOT_CONFIGURED"
+	CodeComposioRejected           Code = "COMPOSIO_REJECTED"
+	CodeComposioUnavailable        Code = "COMPOSIO_UNAVAILABLE"
 	CodeConflict                   Code = "CONFLICT"
 	CodeConversationNotFound       Code = "CONVERSATION_NOT_FOUND"
 	CodeDeadLetterNotFound         Code = "DEAD_LETTER_NOT_FOUND"
@@ -43,6 +46,14 @@ const (
 	CodeLLMProviderRejected        Code = "LLM_PROVIDER_REJECTED"
 	CodeLLMProviderSyncUnsupported Code = "LLM_PROVIDER_SYNC_UNSUPPORTED"
 	CodeLLMRoleNotAssigned         Code = "LLM_ROLE_NOT_ASSIGNED"
+	CodeMCPAuthRequired            Code = "MCP_AUTH_REQUIRED"
+	CodeMCPDestinationRejected     Code = "MCP_DESTINATION_REJECTED"
+	CodeMCPOAuthFailed             Code = "MCP_OAUTH_FAILED"
+	CodeMCPResponseInvalid         Code = "MCP_RESPONSE_INVALID"
+	CodeMCPServerNotFound          Code = "MCP_SERVER_NOT_FOUND"
+	CodeMCPServerSlugTaken         Code = "MCP_SERVER_SLUG_TAKEN"
+	CodeMCPToolFailed              Code = "MCP_TOOL_FAILED"
+	CodeMCPUnavailable             Code = "MCP_UNAVAILABLE"
 	CodeMethodNotAllowed           Code = "METHOD_NOT_ALLOWED"
 	CodeNotFound                   Code = "NOT_FOUND"
 	CodeOrgNotProvisioned          Code = "ORG_NOT_PROVISIONED"
@@ -64,6 +75,7 @@ const (
 	CodeToolApprovalDenied         Code = "TOOL_APPROVAL_DENIED"
 	CodeToolApprovalExpired        Code = "TOOL_APPROVAL_EXPIRED"
 	CodeToolApprovalNotFound       Code = "TOOL_APPROVAL_NOT_FOUND"
+	CodeToolNeedsReview            Code = "TOOL_NEEDS_REVIEW"
 	CodeToolNotFound               Code = "TOOL_NOT_FOUND"
 	CodeUnauthenticated            Code = "UNAUTHENTICATED"
 	CodeUnsupportedMediaType       Code = "UNSUPPORTED_MEDIA_TYPE"
@@ -86,6 +98,9 @@ const (
 	ErrAuthSessionExpired         NamedError = NamedError(CodeAuthSessionExpired)
 	ErrBudgetDailyExceeded        NamedError = NamedError(CodeBudgetDailyExceeded)
 	ErrClientNetworkError         NamedError = NamedError(CodeClientNetworkError)
+	ErrComposioNotConfigured      NamedError = NamedError(CodeComposioNotConfigured)
+	ErrComposioRejected           NamedError = NamedError(CodeComposioRejected)
+	ErrComposioUnavailable        NamedError = NamedError(CodeComposioUnavailable)
 	ErrConflict                   NamedError = NamedError(CodeConflict)
 	ErrConversationNotFound       NamedError = NamedError(CodeConversationNotFound)
 	ErrDeadLetterNotFound         NamedError = NamedError(CodeDeadLetterNotFound)
@@ -109,6 +124,14 @@ const (
 	ErrLLMProviderRejected        NamedError = NamedError(CodeLLMProviderRejected)
 	ErrLLMProviderSyncUnsupported NamedError = NamedError(CodeLLMProviderSyncUnsupported)
 	ErrLLMRoleNotAssigned         NamedError = NamedError(CodeLLMRoleNotAssigned)
+	ErrMCPAuthRequired            NamedError = NamedError(CodeMCPAuthRequired)
+	ErrMCPDestinationRejected     NamedError = NamedError(CodeMCPDestinationRejected)
+	ErrMCPOAuthFailed             NamedError = NamedError(CodeMCPOAuthFailed)
+	ErrMCPResponseInvalid         NamedError = NamedError(CodeMCPResponseInvalid)
+	ErrMCPServerNotFound          NamedError = NamedError(CodeMCPServerNotFound)
+	ErrMCPServerSlugTaken         NamedError = NamedError(CodeMCPServerSlugTaken)
+	ErrMCPToolFailed              NamedError = NamedError(CodeMCPToolFailed)
+	ErrMCPUnavailable             NamedError = NamedError(CodeMCPUnavailable)
 	ErrMethodNotAllowed           NamedError = NamedError(CodeMethodNotAllowed)
 	ErrNotFound                   NamedError = NamedError(CodeNotFound)
 	ErrOrgNotProvisioned          NamedError = NamedError(CodeOrgNotProvisioned)
@@ -130,6 +153,7 @@ const (
 	ErrToolApprovalDenied         NamedError = NamedError(CodeToolApprovalDenied)
 	ErrToolApprovalExpired        NamedError = NamedError(CodeToolApprovalExpired)
 	ErrToolApprovalNotFound       NamedError = NamedError(CodeToolApprovalNotFound)
+	ErrToolNeedsReview            NamedError = NamedError(CodeToolNeedsReview)
 	ErrToolNotFound               NamedError = NamedError(CodeToolNotFound)
 	ErrUnauthenticated            NamedError = NamedError(CodeUnauthenticated)
 	ErrUnsupportedMediaType       NamedError = NamedError(CodeUnsupportedMediaType)
@@ -168,6 +192,12 @@ func LookupDefinition(code Code) ErrorDefinition {
 		return ErrorDefinition{HTTPStatus: 402, Retryable: false, MessageVI: "Đã dùng hết ngân sách hôm nay.", MessageEN: "Today's budget is used up."}
 	case CodeClientNetworkError:
 		return ErrorDefinition{HTTPStatus: 503, Retryable: true, MessageVI: "Không kết nối được tới máy chủ.", MessageEN: "Could not reach the server."}
+	case CodeComposioNotConfigured:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Tổ chức chưa kết nối Composio.", MessageEN: "Composio is not connected for this organization."}
+	case CodeComposioRejected:
+		return ErrorDefinition{HTTPStatus: 400, Retryable: false, MessageVI: "Composio từ chối yêu cầu.", MessageEN: "Composio rejected the request."}
+	case CodeComposioUnavailable:
+		return ErrorDefinition{HTTPStatus: 502, Retryable: false, MessageVI: "Không kết nối được Composio.", MessageEN: "Composio cannot be reached."}
 	case CodeConflict:
 		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Dữ liệu bị xung đột với trạng thái hiện tại.", MessageEN: "The request conflicts with the current state."}
 	case CodeConversationNotFound:
@@ -214,6 +244,22 @@ func LookupDefinition(code Code) ErrorDefinition {
 		return ErrorDefinition{HTTPStatus: 400, Retryable: false, MessageVI: "Provider này chưa hỗ trợ đồng bộ model.", MessageEN: "Model sync is not supported for this provider."}
 	case CodeLLMRoleNotAssigned:
 		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Vai trò này chưa được gán model.", MessageEN: "No model is assigned to this role."}
+	case CodeMCPAuthRequired:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Máy chủ MCP yêu cầu xác thực lại.", MessageEN: "The MCP server requires authentication."}
+	case CodeMCPDestinationRejected:
+		return ErrorDefinition{HTTPStatus: 400, Retryable: false, MessageVI: "Địa chỉ máy chủ MCP không được phép gọi.", MessageEN: "The MCP server's address is not allowed."}
+	case CodeMCPOAuthFailed:
+		return ErrorDefinition{HTTPStatus: 400, Retryable: false, MessageVI: "Không hoàn tất được đăng nhập OAuth với máy chủ MCP.", MessageEN: "OAuth sign-in with the MCP server failed."}
+	case CodeMCPResponseInvalid:
+		return ErrorDefinition{HTTPStatus: 502, Retryable: false, MessageVI: "Máy chủ MCP trả về dữ liệu không hợp lệ.", MessageEN: "The MCP server returned an invalid response."}
+	case CodeMCPServerNotFound:
+		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy máy chủ MCP.", MessageEN: "MCP server not found."}
+	case CodeMCPServerSlugTaken:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Mã định danh máy chủ MCP đã được dùng.", MessageEN: "This MCP server slug is already in use."}
+	case CodeMCPToolFailed:
+		return ErrorDefinition{HTTPStatus: 502, Retryable: false, MessageVI: "Công cụ MCP báo lỗi.", MessageEN: "The MCP tool reported an error."}
+	case CodeMCPUnavailable:
+		return ErrorDefinition{HTTPStatus: 502, Retryable: false, MessageVI: "Không kết nối được máy chủ MCP.", MessageEN: "The MCP server cannot be reached."}
 	case CodeMethodNotAllowed:
 		return ErrorDefinition{HTTPStatus: 405, Retryable: false, MessageVI: "Phương thức không được hỗ trợ.", MessageEN: "This method is not allowed."}
 	case CodeNotFound:
@@ -256,6 +302,8 @@ func LookupDefinition(code Code) ErrorDefinition {
 		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Yêu cầu duyệt đã hết hạn.", MessageEN: "The approval request expired."}
 	case CodeToolApprovalNotFound:
 		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy yêu cầu duyệt.", MessageEN: "Approval request not found."}
+	case CodeToolNeedsReview:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Công cụ đã thay đổi và cần được duyệt lại.", MessageEN: "The tool changed and needs review."}
 	case CodeToolNotFound:
 		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy công cụ.", MessageEN: "Tool not found."}
 	case CodeUnauthenticated:

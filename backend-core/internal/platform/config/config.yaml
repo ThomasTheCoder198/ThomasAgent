@@ -179,3 +179,29 @@ CORE_CUSTOM_APP_TOOL_CALLS_PAGE_MAX: "200"
 CORE_TOOL_APPROVAL_TTL: 30m
 CORE_TOOL_APPROVAL_SWEEP_INTERVAL: 1m
 CORE_TOOL_APPROVAL_SWEEP_TIMEOUT: 30s
+
+# MCP client platform (M3b R7, R11): dial and call bounds, response cap, sync cadence and OAuth. The allowlist stays
+# empty here; the dev .env names the sample servers (host:port) so they may use http.
+CORE_MCP_CONNECT_TIMEOUT: 5s
+CORE_MCP_TOOL_TIMEOUT: 30s
+CORE_MCP_MAX_RESPONSE_BYTES: "1048576"
+CORE_MCP_PRIVATE_ALLOWLIST: ""
+CORE_MCP_REFRESH_INTERVAL: 1h
+CORE_MCP_LIST_MAX_PAGES: "20"
+CORE_MCP_OAUTH_STATE_TTL: 10m
+# Public URL of core's OAuth callback (https://<host>/api/v1/mcp/oauth/callback); empty until OAuth servers are used.
+CORE_MCP_OAUTH_REDIRECT_URL: ""
+CORE_MCP_OAUTH_REFRESH_SKEW: 60s
+
+# Composio (M3b R11-R13, spike S3): REST base, the origins its MCP URL may use, the hosts a connect link may point at.
+CORE_COMPOSIO_BASE_URL: https://backend.composio.dev
+CORE_COMPOSIO_MCP_ORIGINS: https://backend.composio.dev,https://app.composio.dev
+CORE_COMPOSIO_CONNECT_HOSTS: connect.composio.dev
+CORE_COMPOSIO_CONNECT_LINK_TTL: 10m
+CORE_COMPOSIO_TIMEOUT: 15s
+CORE_COMPOSIO_MAX_TOOLKITS: "10"
+
+# Retention of tool.call audit rows (M3b OD-5); other audit actions are kept.
+CORE_AUDIT_TOOL_CALL_RETENTION: 2160h
+CORE_AUDIT_RETENTION_INTERVAL: 24h
+CORE_AUDIT_RETENTION_BATCH: "1000"

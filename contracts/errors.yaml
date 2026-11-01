@@ -253,3 +253,51 @@ errors:
     status: 502
     retryable: false
     message: { vi: "Lượt chạy dừng vì một công cụ bắt buộc bị lỗi.", en: "The run stopped because a required tool failed." }
+  - code: MCP_SERVER_NOT_FOUND
+    status: 404
+    retryable: false
+    message: { vi: "Không tìm thấy máy chủ MCP.", en: "MCP server not found." }
+  - code: MCP_SERVER_SLUG_TAKEN
+    status: 409
+    retryable: false
+    message: { vi: "Mã định danh máy chủ MCP đã được dùng.", en: "This MCP server slug is already in use." }
+  - code: MCP_UNAVAILABLE
+    status: 502
+    retryable: false
+    message: { vi: "Không kết nối được máy chủ MCP.", en: "The MCP server cannot be reached." }
+  - code: MCP_AUTH_REQUIRED
+    status: 409
+    retryable: false
+    message: { vi: "Máy chủ MCP yêu cầu xác thực lại.", en: "The MCP server requires authentication." }
+  - code: MCP_DESTINATION_REJECTED
+    status: 400
+    retryable: false
+    message: { vi: "Địa chỉ máy chủ MCP không được phép gọi.", en: "The MCP server's address is not allowed." }
+  - code: MCP_TOOL_FAILED
+    status: 502
+    retryable: false
+    message: { vi: "Công cụ MCP báo lỗi.", en: "The MCP tool reported an error." }
+  - code: MCP_RESPONSE_INVALID
+    status: 502
+    retryable: false
+    message: { vi: "Máy chủ MCP trả về dữ liệu không hợp lệ.", en: "The MCP server returned an invalid response." }
+  - code: MCP_OAUTH_FAILED
+    status: 400
+    retryable: false
+    message: { vi: "Không hoàn tất được đăng nhập OAuth với máy chủ MCP.", en: "OAuth sign-in with the MCP server failed." }
+  - code: COMPOSIO_NOT_CONFIGURED
+    status: 409
+    retryable: false
+    message: { vi: "Tổ chức chưa kết nối Composio.", en: "Composio is not connected for this organization." }
+  - code: COMPOSIO_UNAVAILABLE
+    status: 502
+    retryable: false
+    message: { vi: "Không kết nối được Composio.", en: "Composio cannot be reached." }
+  - code: COMPOSIO_REJECTED
+    status: 400
+    retryable: false
+    message: { vi: "Composio từ chối yêu cầu.", en: "Composio rejected the request." }
+  - code: TOOL_NEEDS_REVIEW
+    status: 409
+    retryable: false
+    message: { vi: "Công cụ đã thay đổi và cần được duyệt lại.", en: "The tool changed and needs review." }

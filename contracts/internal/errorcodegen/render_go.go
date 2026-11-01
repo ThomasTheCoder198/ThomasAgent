@@ -39,11 +39,14 @@ func goNamedError(code string) string {
 	return "Err" + strings.TrimPrefix(goCodeConstant(code), "Code")
 }
 
+// goInitialisms are the code words Go spells in its own casing (ErrMCPOAuthFailed, not ErrMcpOauthFailed).
+var goInitialisms = map[string]string{"llm": "LLM", "mcp": "MCP", "oauth": "OAuth"}
+
 func goCodeConstant(code string) string {
 	parts := strings.Split(strings.ToLower(code), "_")
 	for i, p := range parts {
-		if p == "llm" {
-			parts[i] = "LLM"
+		if spelled, ok := goInitialisms[p]; ok {
+			parts[i] = spelled
 		} else {
 			parts[i] = strings.ToUpper(p[:1]) + p[1:]
 		}

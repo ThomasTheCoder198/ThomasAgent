@@ -5,7 +5,7 @@ Owns catalog validation and deterministic source rendering for the three consume
 
 ## Entry points
 - `Parse`: validates catalog version, codes, statuses, and messages.
-- `RenderGo`: canonical named Go errors and readable definition lookup.
+- `RenderGo`: canonical named Go errors and readable definition lookup; `goInitialisms` keeps `LLM`, `MCP` and `OAuth` in Go casing.
 - `RenderPython`, `RenderTS`: produce generated source for other consumers.
 - `errorcodegen_test.go`: golden output and invalid-catalog cases.
 

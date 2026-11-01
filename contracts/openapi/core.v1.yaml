@@ -25,6 +25,8 @@ tags:
   - name: Jobs
   - name: Apps
   - name: Custom Apps
+  - name: MCP
+  - name: Composio
 security:
   - sessionCookie: []
     csrfHeader: []
@@ -1369,6 +1371,290 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/mcp-servers:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    get:
+      tags: [MCP]
+      operationId: listMCPServers
+      x-status: planned
+      summary: List the org's MCP servers
+      description: Live servers by slug with their status and tool counts. Planned (M3b 3b.2-1); no route is registered before then.
+      responses:
+        "200": { $ref: "#/components/responses/MCPServerList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [MCP]
+      operationId: createMCPServer
+      x-status: planned
+      summary: Add an MCP server to the org
+      description: >-
+        Stores the server (URL, transport, auth kind), then connects once and syncs its tools. The URL must pass the outbound
+        policy (MCP_DESTINATION_REJECTED otherwise); a taken slug is MCP_SERVER_SLUG_TAKEN. Planned (M3b 3b.2-1).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MCPServerCreate" }
+            example: { slug: notes, name: Notes server, url: "https://mcp.example.com/mcp", transport: streamable_http, authKind: none }
+      responses:
+        "201": { $ref: "#/components/responses/MCPServer" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+  /api/v1/orgs/{orgId}/mcp-servers/{serverId}:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: serverId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{serverId}}" }
+    get:
+      tags: [MCP]
+      operationId: getMCPServer
+      x-status: planned
+      summary: One MCP server with its tools
+      description: Planned (M3b 3b.2-1).
+      responses:
+        "200": { $ref: "#/components/responses/MCPServer" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+    patch:
+      tags: [MCP]
+      operationId: updateMCPServer
+      x-status: planned
+      summary: Rename an MCP server or change its URL, transport or auth
+      description: >-
+        Send at least one field. A changed URL or auth kind marks the status unknown until the next test or refresh.
+        The slug is immutable. Planned (M3b 3b.2-1).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MCPServerPatch" }
+            example: { name: Notes server }
+      responses:
+        "200": { $ref: "#/components/responses/MCPServer" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+    delete:
+      tags: [MCP]
+      operationId: deleteMCPServer
+      x-status: planned
+      summary: Delete an MCP server
+      description: Hides the server and removes it from every Agent; its slug becomes free. Planned (M3b 3b.2-1).
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/mcp-servers/{serverId}/test:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: serverId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{serverId}}" }
+    post:
+      tags: [MCP]
+      operationId: testMCPServer
+      x-status: planned
+      summary: Connect and list tools without writing anything
+      description: Answers 200 with ok=false and an errorCode when the server cannot be used, so the UI can show why. Planned (M3b 3b.2-3).
+      responses:
+        "200": { $ref: "#/components/responses/MCPTestResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/mcp-servers/{serverId}/refresh:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: serverId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{serverId}}" }
+    post:
+      tags: [MCP]
+      operationId: refreshMCPServer
+      x-status: planned
+      summary: Sync the server's tools now
+      description: >-
+        Lists every page of tools/list and stores new tools, changed tools (needsReview) and missing tools in one
+        transaction. Planned (M3b 3b.2-4).
+      responses:
+        "200": { $ref: "#/components/responses/MCPServer" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/mcp-servers/{serverId}/secret:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: serverId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{serverId}}" }
+    put:
+      tags: [MCP]
+      operationId: putMCPServerSecret
+      x-status: planned
+      summary: Set the server's header secret (write-only)
+      description: Stores the value in the vault; it is never returned (the server then reports hasSecret). Planned (M3b 3b.2-2).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MCPServerSecret" }
+            example: { value: "<api key>" }
+      responses:
+        "204": { description: Stored. }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+  /api/v1/orgs/{orgId}/mcp-servers/{serverId}/oauth/start:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: serverId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{serverId}}" }
+    post:
+      tags: [MCP]
+      operationId: startMCPServerOAuth
+      x-status: planned
+      summary: Start the OAuth 2.1 + PKCE flow for a server
+      description: Returns the authorization URL to open; the state is bound to the org, server and user. Planned (M3b 3b.4-2).
+      responses:
+        "200":
+          description: The URL to send the operator to.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { $ref: "#/components/schemas/MCPOAuthStart" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+  /api/v1/mcp/oauth/callback:
+    get:
+      tags: [MCP]
+      operationId: mcpOAuthCallback
+      x-status: planned
+      security: []
+      summary: OAuth redirect target for MCP servers
+      description: >-
+        Not org-scoped: the pending authorization is found by the unguessable state, never by a client-sent tenant. Answers
+        with a redirect to the Tools page. Planned (M3b 3b.4-2).
+      parameters:
+        - { name: state, in: query, required: true, schema: { type: string } }
+        - { name: code, in: query, required: false, schema: { type: string } }
+        - { name: error, in: query, required: false, schema: { type: string } }
+      responses:
+        "302": { description: Redirect to the Tools page with the outcome. }
+        "400": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/composio:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    get:
+      tags: [Composio]
+      operationId: getComposio
+      x-status: planned
+      summary: The org's Composio settings
+      description: Toolkits, whether a key is stored and the connection status; never the key. Planned (M3b 3b.5-2).
+      responses:
+        "200": { $ref: "#/components/responses/ComposioSettings" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Composio]
+      operationId: putComposio
+      x-status: planned
+      summary: Set the org's Composio toolkits
+      description: At most CORE_COMPOSIO_MAX_TOOLKITS toolkits. A toolkit change opens a new Tool Router session. Planned (M3b 3b.5-2).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ComposioSettingsUpdate" }
+            example: { toolkits: [github] }
+      responses:
+        "200": { $ref: "#/components/responses/ComposioSettings" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+    delete:
+      tags: [Composio]
+      operationId: deleteComposio
+      x-status: planned
+      summary: Disconnect Composio from the org
+      description: Removes the key, the session and the source from every Agent. Planned (M3b 3b.5-2).
+      responses:
+        "204": { description: Disconnected. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/composio/key:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    put:
+      tags: [Composio]
+      operationId: putComposioKey
+      x-status: planned
+      summary: Set the org's Composio API key (write-only)
+      description: Stored in the vault; never returned. Planned (M3b 3b.5-2).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MCPServerSecret" }
+            example: { value: "<api key>" }
+      responses:
+        "204": { description: Stored. }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+  /api/v1/orgs/{orgId}/composio/refresh:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    post:
+      tags: [Composio]
+      operationId: refreshComposio
+      x-status: planned
+      summary: Sync Composio's meta tools now
+      description: Planned (M3b 3b.5-3).
+      responses:
+        "200": { $ref: "#/components/responses/ComposioSettings" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/composio/accounts:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    get:
+      tags: [Composio]
+      operationId: listComposioAccounts
+      x-status: planned
+      summary: The org's connected Composio accounts (live)
+      description: Listed from Composio at request time, not stored. Planned (M3b 3b.5-4).
+      responses:
+        "200":
+          description: Connected accounts.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ComposioAccount" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
   /api/v1/orgs/{orgId}/apps/ragx/{path}:
     parameters:
       - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
@@ -1489,6 +1775,38 @@ components:
             allOf:
               - { $ref: "#/components/schemas/SuccessResponse" }
               - { type: object, properties: { data: { $ref: "#/components/schemas/Agent" } } }
+    MCPServer:
+      description: One MCP server with its tools.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/SuccessResponse" }
+              - { type: object, properties: { data: { $ref: "#/components/schemas/MCPServer" } } }
+    MCPServerList:
+      description: The org's live MCP servers by slug.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/SuccessResponse" }
+              - { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/MCPServer" } } } }
+    MCPTestResult:
+      description: The outcome of a connect and tools/list probe.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/SuccessResponse" }
+              - { type: object, properties: { data: { $ref: "#/components/schemas/MCPTestResult" } } }
+    ComposioSettings:
+      description: The org's Composio connection.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/SuccessResponse" }
+              - { type: object, properties: { data: { $ref: "#/components/schemas/ComposioSettings" } } }
     Tool:
       description: One tool with its operator settings.
       content:
@@ -2463,6 +2781,8 @@ components:
         timeoutMs: { type: integer, minimum: 0 }
         failureMode: { type: string, enum: ["", skip, abort] }
         inActiveVersion: { type: boolean, description: "False for a tool the active version dropped: its row stays and it is never offered." }
+        source: { type: string, enum: [app, mcp, composio], description: "Which kind of tool source owns the tool; absent is app." }
+        needsReview: { type: boolean, description: "MCP and Composio only: the server changed the tool after it was stored, so it is not offered until the operator sets reviewed. Absent is false." }
     AppDetail:
       type: object
       additionalProperties: false
@@ -2480,6 +2800,97 @@ components:
       properties:
         policy: { type: string, enum: [auto, ask, off] }
         public: { type: boolean, description: "true needs the active manifest to declare the tool public." }
+        reviewed: { type: boolean, description: "true confirms a changed MCP or Composio tool and clears needsReview; false is refused." }
+    MCPServer:
+      type: object
+      additionalProperties: false
+      required: [id, sourceId, slug, name, url, transport, authKind, hasSecret, status, lastErrorCode, lastCheckedAt, toolCount, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        sourceId: { type: string, format: uuid, description: "The tool source an Agent enables." }
+        slug: { type: string, pattern: "^[a-z][a-z0-9]{1,19}$", description: "The model sees tools as mcp_<slug>_<tool>." }
+        name: { type: string }
+        url: { type: string, format: uri, description: "Absolute https URL, or http for an allowlisted host:port." }
+        transport: { type: string, enum: [streamable_http, sse] }
+        authKind: { type: string, enum: [none, header, oauth] }
+        headerName: { type: string, description: "Present only when authKind is header." }
+        hasSecret: { type: boolean, description: "True once a header value or OAuth token is stored; the value is never returned." }
+        status: { type: string, enum: [unknown, ok, unreachable, auth_required, error] }
+        lastErrorCode: { type: string, description: "Catalog code of the last failure; empty when none." }
+        lastCheckedAt: { type: [string, "null"], format: date-time }
+        toolCount: { type: integer, minimum: 0 }
+        tools: { type: array, items: { $ref: "#/components/schemas/Tool" }, description: "Only on the single-server read." }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    MCPServerCreate:
+      type: object
+      additionalProperties: false
+      required: [slug, name, url, transport, authKind]
+      properties:
+        slug: { type: string, pattern: "^[a-z][a-z0-9]{1,19}$" }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        url: { type: string, format: uri }
+        transport: { type: string, enum: [streamable_http, sse] }
+        authKind: { type: string, enum: [none, header, oauth] }
+        headerName: { type: string, pattern: "^[A-Za-z0-9-]{1,64}$", description: "Required iff authKind is header; Host, Cookie, Content-Length, Transfer-Encoding, Connection and Mcp-Session-Id are refused." }
+    MCPServerPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        url: { type: string, format: uri }
+        transport: { type: string, enum: [streamable_http, sse] }
+        authKind: { type: string, enum: [none, header, oauth] }
+        headerName: { type: string, pattern: "^[A-Za-z0-9-]{1,64}$" }
+    MCPServerSecret:
+      type: object
+      additionalProperties: false
+      required: [value]
+      description: A write-only secret (an MCP header value or the Composio API key).
+      properties:
+        value: { type: string, minLength: 1, maxLength: 4096 }
+    MCPTestResult:
+      type: object
+      additionalProperties: false
+      required: [ok, toolCount]
+      properties:
+        ok: { type: boolean }
+        toolCount: { type: integer, minimum: 0 }
+        errorCode: { type: string, description: "Catalog code when ok is false." }
+    MCPOAuthStart:
+      type: object
+      additionalProperties: false
+      required: [authorizationUrl]
+      properties:
+        authorizationUrl: { type: string, format: uri }
+    ComposioSettings:
+      type: object
+      additionalProperties: false
+      required: [configured, hasKey, toolkits, status, lastErrorCode]
+      properties:
+        configured: { type: boolean, description: "False until a key and a source exist for the org." }
+        sourceId: { type: string, format: uuid, description: "The tool source an Agent enables; absent until configured." }
+        hasKey: { type: boolean }
+        toolkits: { type: array, items: { type: string }, description: "At most CORE_COMPOSIO_MAX_TOOLKITS." }
+        status: { type: string, description: "unknown, ok, unreachable or error." }
+        lastErrorCode: { type: string }
+        tools: { type: array, items: { $ref: "#/components/schemas/Tool" } }
+    ComposioSettingsUpdate:
+      type: object
+      additionalProperties: false
+      required: [toolkits]
+      properties:
+        toolkits: { type: array, items: { type: string, minLength: 1, maxLength: 64 } }
+    ComposioAccount:
+      type: object
+      additionalProperties: false
+      required: [id, toolkit, status]
+      properties:
+        id: { type: string }
+        toolkit: { type: string }
+        status: { type: string, description: "As Composio reports it, for example ACTIVE or EXPIRED." }
+        createdAt: { type: string, format: date-time }
     SigningKeys:
       type: object
       additionalProperties: false

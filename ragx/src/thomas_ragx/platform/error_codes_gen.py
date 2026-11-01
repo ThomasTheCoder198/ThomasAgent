@@ -20,6 +20,9 @@ class ErrorCode(StrEnum):
     AUTH_SESSION_EXPIRED = "AUTH_SESSION_EXPIRED"
     BUDGET_DAILY_EXCEEDED = "BUDGET_DAILY_EXCEEDED"
     CLIENT_NETWORK_ERROR = "CLIENT_NETWORK_ERROR"
+    COMPOSIO_NOT_CONFIGURED = "COMPOSIO_NOT_CONFIGURED"
+    COMPOSIO_REJECTED = "COMPOSIO_REJECTED"
+    COMPOSIO_UNAVAILABLE = "COMPOSIO_UNAVAILABLE"
     CONFLICT = "CONFLICT"
     CONVERSATION_NOT_FOUND = "CONVERSATION_NOT_FOUND"
     DEAD_LETTER_NOT_FOUND = "DEAD_LETTER_NOT_FOUND"
@@ -43,6 +46,14 @@ class ErrorCode(StrEnum):
     LLM_PROVIDER_REJECTED = "LLM_PROVIDER_REJECTED"
     LLM_PROVIDER_SYNC_UNSUPPORTED = "LLM_PROVIDER_SYNC_UNSUPPORTED"
     LLM_ROLE_NOT_ASSIGNED = "LLM_ROLE_NOT_ASSIGNED"
+    MCP_AUTH_REQUIRED = "MCP_AUTH_REQUIRED"
+    MCP_DESTINATION_REJECTED = "MCP_DESTINATION_REJECTED"
+    MCP_OAUTH_FAILED = "MCP_OAUTH_FAILED"
+    MCP_RESPONSE_INVALID = "MCP_RESPONSE_INVALID"
+    MCP_SERVER_NOT_FOUND = "MCP_SERVER_NOT_FOUND"
+    MCP_SERVER_SLUG_TAKEN = "MCP_SERVER_SLUG_TAKEN"
+    MCP_TOOL_FAILED = "MCP_TOOL_FAILED"
+    MCP_UNAVAILABLE = "MCP_UNAVAILABLE"
     METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED"
     NOT_FOUND = "NOT_FOUND"
     ORG_NOT_PROVISIONED = "ORG_NOT_PROVISIONED"
@@ -64,6 +75,7 @@ class ErrorCode(StrEnum):
     TOOL_APPROVAL_DENIED = "TOOL_APPROVAL_DENIED"
     TOOL_APPROVAL_EXPIRED = "TOOL_APPROVAL_EXPIRED"
     TOOL_APPROVAL_NOT_FOUND = "TOOL_APPROVAL_NOT_FOUND"
+    TOOL_NEEDS_REVIEW = "TOOL_NEEDS_REVIEW"
     TOOL_NOT_FOUND = "TOOL_NOT_FOUND"
     UNAUTHENTICATED = "UNAUTHENTICATED"
     UNSUPPORTED_MEDIA_TYPE = "UNSUPPORTED_MEDIA_TYPE"
@@ -94,6 +106,9 @@ ERROR_DEFINITIONS: Final[dict[ErrorCode, ErrorDefinition]] = {
     ErrorCode.AUTH_SESSION_EXPIRED: ErrorDefinition(http_status=401, retryable=False, message_vi="Phiên đăng nhập đã hết hạn.", message_en="Your session has expired."),
     ErrorCode.BUDGET_DAILY_EXCEEDED: ErrorDefinition(http_status=402, retryable=False, message_vi="Đã dùng hết ngân sách hôm nay.", message_en="Today's budget is used up."),
     ErrorCode.CLIENT_NETWORK_ERROR: ErrorDefinition(http_status=503, retryable=True, message_vi="Không kết nối được tới máy chủ.", message_en="Could not reach the server."),
+    ErrorCode.COMPOSIO_NOT_CONFIGURED: ErrorDefinition(http_status=409, retryable=False, message_vi="Tổ chức chưa kết nối Composio.", message_en="Composio is not connected for this organization."),
+    ErrorCode.COMPOSIO_REJECTED: ErrorDefinition(http_status=400, retryable=False, message_vi="Composio từ chối yêu cầu.", message_en="Composio rejected the request."),
+    ErrorCode.COMPOSIO_UNAVAILABLE: ErrorDefinition(http_status=502, retryable=False, message_vi="Không kết nối được Composio.", message_en="Composio cannot be reached."),
     ErrorCode.CONFLICT: ErrorDefinition(http_status=409, retryable=False, message_vi="Dữ liệu bị xung đột với trạng thái hiện tại.", message_en="The request conflicts with the current state."),
     ErrorCode.CONVERSATION_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy hội thoại.", message_en="Conversation not found."),
     ErrorCode.DEAD_LETTER_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy job lỗi này.", message_en="Dead letter not found."),
@@ -117,6 +132,14 @@ ERROR_DEFINITIONS: Final[dict[ErrorCode, ErrorDefinition]] = {
     ErrorCode.LLM_PROVIDER_REJECTED: ErrorDefinition(http_status=400, retryable=False, message_vi="Provider từ chối key hoặc cấu hình.", message_en="The provider rejected the key or configuration."),
     ErrorCode.LLM_PROVIDER_SYNC_UNSUPPORTED: ErrorDefinition(http_status=400, retryable=False, message_vi="Provider này chưa hỗ trợ đồng bộ model.", message_en="Model sync is not supported for this provider."),
     ErrorCode.LLM_ROLE_NOT_ASSIGNED: ErrorDefinition(http_status=404, retryable=False, message_vi="Vai trò này chưa được gán model.", message_en="No model is assigned to this role."),
+    ErrorCode.MCP_AUTH_REQUIRED: ErrorDefinition(http_status=409, retryable=False, message_vi="Máy chủ MCP yêu cầu xác thực lại.", message_en="The MCP server requires authentication."),
+    ErrorCode.MCP_DESTINATION_REJECTED: ErrorDefinition(http_status=400, retryable=False, message_vi="Địa chỉ máy chủ MCP không được phép gọi.", message_en="The MCP server's address is not allowed."),
+    ErrorCode.MCP_OAUTH_FAILED: ErrorDefinition(http_status=400, retryable=False, message_vi="Không hoàn tất được đăng nhập OAuth với máy chủ MCP.", message_en="OAuth sign-in with the MCP server failed."),
+    ErrorCode.MCP_RESPONSE_INVALID: ErrorDefinition(http_status=502, retryable=False, message_vi="Máy chủ MCP trả về dữ liệu không hợp lệ.", message_en="The MCP server returned an invalid response."),
+    ErrorCode.MCP_SERVER_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy máy chủ MCP.", message_en="MCP server not found."),
+    ErrorCode.MCP_SERVER_SLUG_TAKEN: ErrorDefinition(http_status=409, retryable=False, message_vi="Mã định danh máy chủ MCP đã được dùng.", message_en="This MCP server slug is already in use."),
+    ErrorCode.MCP_TOOL_FAILED: ErrorDefinition(http_status=502, retryable=False, message_vi="Công cụ MCP báo lỗi.", message_en="The MCP tool reported an error."),
+    ErrorCode.MCP_UNAVAILABLE: ErrorDefinition(http_status=502, retryable=False, message_vi="Không kết nối được máy chủ MCP.", message_en="The MCP server cannot be reached."),
     ErrorCode.METHOD_NOT_ALLOWED: ErrorDefinition(http_status=405, retryable=False, message_vi="Phương thức không được hỗ trợ.", message_en="This method is not allowed."),
     ErrorCode.NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy tài nguyên.", message_en="The resource was not found."),
     ErrorCode.ORG_NOT_PROVISIONED: ErrorDefinition(http_status=409, retryable=False, message_vi="Tổ chức chưa được khởi tạo trong ragx.", message_en="The organization is not provisioned in ragx yet."),
@@ -138,6 +161,7 @@ ERROR_DEFINITIONS: Final[dict[ErrorCode, ErrorDefinition]] = {
     ErrorCode.TOOL_APPROVAL_DENIED: ErrorDefinition(http_status=403, retryable=False, message_vi="Lời gọi công cụ đã bị từ chối.", message_en="The tool call was denied."),
     ErrorCode.TOOL_APPROVAL_EXPIRED: ErrorDefinition(http_status=409, retryable=False, message_vi="Yêu cầu duyệt đã hết hạn.", message_en="The approval request expired."),
     ErrorCode.TOOL_APPROVAL_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy yêu cầu duyệt.", message_en="Approval request not found."),
+    ErrorCode.TOOL_NEEDS_REVIEW: ErrorDefinition(http_status=409, retryable=False, message_vi="Công cụ đã thay đổi và cần được duyệt lại.", message_en="The tool changed and needs review."),
     ErrorCode.TOOL_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy công cụ.", message_en="Tool not found."),
     ErrorCode.UNAUTHENTICATED: ErrorDefinition(http_status=401, retryable=False, message_vi="Bạn cần đăng nhập.", message_en="You need to sign in."),
     ErrorCode.UNSUPPORTED_MEDIA_TYPE: ErrorDefinition(http_status=415, retryable=False, message_vi="Kiểu nội dung yêu cầu không được hỗ trợ.", message_en="The request content type is not supported."),

@@ -69,13 +69,23 @@ func documentedRoutes(t *testing.T) map[string]bool {
 	require.NoError(t, yaml.Unmarshal(raw, &doc))
 	out := map[string]bool{}
 	for path, ops := range doc.Paths {
-		for method := range ops {
-			if method != "parameters" {
-				out[strings.ToUpper(method)+" "+path] = true
+		for method, op := range ops {
+			if method == "parameters" || isPlannedOperation(op) {
+				continue
 			}
+			out[strings.ToUpper(method)+" "+path] = true
 		}
 	}
 	return out
+}
+
+// plannedStatus marks an operation the contract describes before its task registers the route (M3b); the task that
+// adds the route removes the marker, so a planned operation can never hide an implemented but undocumented route.
+const plannedStatus = "planned"
+
+func isPlannedOperation(op any) bool {
+	fields, ok := op.(map[string]any)
+	return ok && fields["x-status"] == plannedStatus
 }
 
 func TestRoutesDocumentedInOpenAPI(t *testing.T) {

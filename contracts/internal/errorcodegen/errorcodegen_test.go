@@ -53,6 +53,12 @@ func TestRenderGo_PreservesLLMInitialism(t *testing.T) {
 	require.Equal(t, "ErrLLMProviderNotFound", goNamedError("LLM_PROVIDER_NOT_FOUND"))
 }
 
+func TestRenderGo_PreservesMCPAndOAuthInitialisms(t *testing.T) {
+	require.Equal(t, "ErrMCPServerNotFound", goNamedError("MCP_SERVER_NOT_FOUND"))
+	require.Equal(t, "ErrMCPOAuthFailed", goNamedError("MCP_OAUTH_FAILED"))
+	require.Equal(t, "CodeMCPAuthRequired", goCodeConstant("MCP_AUTH_REQUIRED"))
+}
+
 func TestRenderPython_MatchesGolden(t *testing.T) {
 	output := RenderPython(loadFixture(t))
 	require.Equal(t, golden(t, "golden.py.txt", output), output)

@@ -1013,6 +1013,286 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/mcp-servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * List the org's MCP servers
+         * @description Live servers by slug with their status and tool counts. Planned (M3b 3b.2-1); no route is registered before then.
+         */
+        get: operations["listMCPServers"];
+        put?: never;
+        /**
+         * Add an MCP server to the org
+         * @description Stores the server (URL, transport, auth kind), then connects once and syncs its tools. The URL must pass the outbound policy (MCP_DESTINATION_REJECTED otherwise); a taken slug is MCP_SERVER_SLUG_TAKEN. Planned (M3b 3b.2-1).
+         */
+        post: operations["createMCPServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/mcp-servers/{serverId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{serverId}} */
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One MCP server with its tools
+         * @description Planned (M3b 3b.2-1).
+         */
+        get: operations["getMCPServer"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete an MCP server
+         * @description Hides the server and removes it from every Agent; its slug becomes free. Planned (M3b 3b.2-1).
+         */
+        delete: operations["deleteMCPServer"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename an MCP server or change its URL, transport or auth
+         * @description Send at least one field. A changed URL or auth kind marks the status unknown until the next test or refresh. The slug is immutable. Planned (M3b 3b.2-1).
+         */
+        patch: operations["updateMCPServer"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/mcp-servers/{serverId}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{serverId}} */
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Connect and list tools without writing anything
+         * @description Answers 200 with ok=false and an errorCode when the server cannot be used, so the UI can show why. Planned (M3b 3b.2-3).
+         */
+        post: operations["testMCPServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/mcp-servers/{serverId}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{serverId}} */
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync the server's tools now
+         * @description Lists every page of tools/list and stores new tools, changed tools (needsReview) and missing tools in one transaction. Planned (M3b 3b.2-4).
+         */
+        post: operations["refreshMCPServer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/mcp-servers/{serverId}/secret": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{serverId}} */
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the server's header secret (write-only)
+         * @description Stores the value in the vault; it is never returned (the server then reports hasSecret). Planned (M3b 3b.2-2).
+         */
+        put: operations["putMCPServerSecret"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/mcp-servers/{serverId}/oauth/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{serverId}} */
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the OAuth 2.1 + PKCE flow for a server
+         * @description Returns the authorization URL to open; the state is bound to the org, server and user. Planned (M3b 3b.4-2).
+         */
+        post: operations["startMCPServerOAuth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp/oauth/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * OAuth redirect target for MCP servers
+         * @description Not org-scoped: the pending authorization is found by the unguessable state, never by a client-sent tenant. Answers with a redirect to the Tools page. Planned (M3b 3b.4-2).
+         */
+        get: operations["mcpOAuthCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/composio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The org's Composio settings
+         * @description Toolkits, whether a key is stored and the connection status; never the key. Planned (M3b 3b.5-2).
+         */
+        get: operations["getComposio"];
+        /**
+         * Set the org's Composio toolkits
+         * @description At most CORE_COMPOSIO_MAX_TOOLKITS toolkits. A toolkit change opens a new Tool Router session. Planned (M3b 3b.5-2).
+         */
+        put: operations["putComposio"];
+        post?: never;
+        /**
+         * Disconnect Composio from the org
+         * @description Removes the key, the session and the source from every Agent. Planned (M3b 3b.5-2).
+         */
+        delete: operations["deleteComposio"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/composio/key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the org's Composio API key (write-only)
+         * @description Stored in the vault; never returned. Planned (M3b 3b.5-2).
+         */
+        put: operations["putComposioKey"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/composio/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync Composio's meta tools now
+         * @description Planned (M3b 3b.5-3).
+         */
+        post: operations["refreshComposio"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/composio/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The org's connected Composio accounts (live)
+         * @description Listed from Composio at request time, not stored. Planned (M3b 3b.5-4).
+         */
+        get: operations["listComposioAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/apps/ragx/{path}": {
         parameters: {
             query?: never;
@@ -1795,6 +2075,13 @@ export interface components {
             failureMode: "" | "skip" | "abort";
             /** @description False for a tool the active version dropped: its row stays and it is never offered. */
             inActiveVersion: boolean;
+            /**
+             * @description Which kind of tool source owns the tool; absent is app.
+             * @enum {string}
+             */
+            source?: "app" | "mcp" | "composio";
+            /** @description MCP and Composio only: the server changed the tool after it was stored, so it is not offered until the operator sets reviewed. Absent is false. */
+            needsReview?: boolean;
         };
         AppDetail: {
             app: components["schemas"]["App"];
@@ -1815,6 +2102,109 @@ export interface components {
             policy?: "auto" | "ask" | "off";
             /** @description true needs the active manifest to declare the tool public. */
             public?: boolean;
+            /** @description true confirms a changed MCP or Composio tool and clears needsReview; false is refused. */
+            reviewed?: boolean;
+        };
+        MCPServer: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The tool source an Agent enables.
+             */
+            sourceId: string;
+            /** @description The model sees tools as mcp_<slug>_<tool>. */
+            slug: string;
+            name: string;
+            /**
+             * Format: uri
+             * @description Absolute https URL, or http for an allowlisted host:port.
+             */
+            url: string;
+            /** @enum {string} */
+            transport: "streamable_http" | "sse";
+            /** @enum {string} */
+            authKind: "none" | "header" | "oauth";
+            /** @description Present only when authKind is header. */
+            headerName?: string;
+            /** @description True once a header value or OAuth token is stored; the value is never returned. */
+            hasSecret: boolean;
+            /** @enum {string} */
+            status: "unknown" | "ok" | "unreachable" | "auth_required" | "error";
+            /** @description Catalog code of the last failure; empty when none. */
+            lastErrorCode: string;
+            /** Format: date-time */
+            lastCheckedAt: string | null;
+            toolCount: number;
+            /** @description Only on the single-server read. */
+            tools?: components["schemas"]["Tool"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        MCPServerCreate: {
+            slug: string;
+            name: string;
+            /** Format: uri */
+            url: string;
+            /** @enum {string} */
+            transport: "streamable_http" | "sse";
+            /** @enum {string} */
+            authKind: "none" | "header" | "oauth";
+            /** @description Required iff authKind is header; Host, Cookie, Content-Length, Transfer-Encoding, Connection and Mcp-Session-Id are refused. */
+            headerName?: string;
+        };
+        MCPServerPatch: {
+            name?: string;
+            /** Format: uri */
+            url?: string;
+            /** @enum {string} */
+            transport?: "streamable_http" | "sse";
+            /** @enum {string} */
+            authKind?: "none" | "header" | "oauth";
+            headerName?: string;
+        };
+        /** @description A write-only secret (an MCP header value or the Composio API key). */
+        MCPServerSecret: {
+            value: string;
+        };
+        MCPTestResult: {
+            ok: boolean;
+            toolCount: number;
+            /** @description Catalog code when ok is false. */
+            errorCode?: string;
+        };
+        MCPOAuthStart: {
+            /** Format: uri */
+            authorizationUrl: string;
+        };
+        ComposioSettings: {
+            /** @description False until a key and a source exist for the org. */
+            configured: boolean;
+            /**
+             * Format: uuid
+             * @description The tool source an Agent enables; absent until configured.
+             */
+            sourceId?: string;
+            hasKey: boolean;
+            /** @description At most CORE_COMPOSIO_MAX_TOOLKITS. */
+            toolkits: string[];
+            /** @description unknown, ok, unreachable or error. */
+            status: string;
+            lastErrorCode: string;
+            tools?: components["schemas"]["Tool"][];
+        };
+        ComposioSettingsUpdate: {
+            toolkits: string[];
+        };
+        ComposioAccount: {
+            id: string;
+            toolkit: string;
+            /** @description As Composio reports it, for example ACTIVE or EXPIRED. */
+            status: string;
+            /** Format: date-time */
+            createdAt?: string;
         };
         SigningKeys: {
             /** @description Path of the public JWKS on core's host. */
@@ -1887,6 +2277,50 @@ export interface components {
             content: {
                 "application/json": components["schemas"]["SuccessResponse"] & {
                     data?: components["schemas"]["Agent"];
+                };
+            };
+        };
+        /** @description One MCP server with its tools. */
+        MCPServer: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessResponse"] & {
+                    data?: components["schemas"]["MCPServer"];
+                };
+            };
+        };
+        /** @description The org's live MCP servers by slug. */
+        MCPServerList: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessResponse"] & {
+                    data?: components["schemas"]["MCPServer"][];
+                };
+            };
+        };
+        /** @description The outcome of a connect and tools/list probe. */
+        MCPTestResult: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessResponse"] & {
+                    data?: components["schemas"]["MCPTestResult"];
+                };
+            };
+        };
+        /** @description The org's Composio connection. */
+        ComposioSettings: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessResponse"] & {
+                    data?: components["schemas"]["ComposioSettings"];
                 };
             };
         };
@@ -3977,6 +4411,425 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listMCPServers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["MCPServerList"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createMCPServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "slug": "notes",
+                 *       "name": "Notes server",
+                 *       "url": "https://mcp.example.com/mcp",
+                 *       "transport": "streamable_http",
+                 *       "authKind": "none"
+                 *     }
+                 */
+                "application/json": components["schemas"]["MCPServerCreate"];
+            };
+        };
+        responses: {
+            201: components["responses"]["MCPServer"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    getMCPServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{serverId}} */
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["MCPServer"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteMCPServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{serverId}} */
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateMCPServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{serverId}} */
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Notes server"
+                 *     }
+                 */
+                "application/json": components["schemas"]["MCPServerPatch"];
+            };
+        };
+        responses: {
+            200: components["responses"]["MCPServer"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    testMCPServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{serverId}} */
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["MCPTestResult"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+        };
+    };
+    refreshMCPServer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{serverId}} */
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["MCPServer"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    putMCPServerSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{serverId}} */
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "value": "<api key>"
+                 *     }
+                 */
+                "application/json": components["schemas"]["MCPServerSecret"];
+            };
+        };
+        responses: {
+            /** @description Stored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    startMCPServerOAuth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{serverId}} */
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The URL to send the operator to. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["MCPOAuthStart"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    mcpOAuthCallback: {
+        parameters: {
+            query: {
+                state: string;
+                code?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to the Tools page with the outcome. */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+        };
+    };
+    getComposio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ComposioSettings"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    putComposio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "toolkits": [
+                 *         "github"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["ComposioSettingsUpdate"];
+            };
+        };
+        responses: {
+            200: components["responses"]["ComposioSettings"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    deleteComposio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+        };
+    };
+    putComposioKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "value": "<api key>"
+                 *     }
+                 */
+                "application/json": components["schemas"]["MCPServerSecret"];
+            };
+        };
+        responses: {
+            /** @description Stored. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    refreshComposio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ComposioSettings"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    listComposioAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Connected accounts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["ComposioAccount"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     proxyRagxGet: {

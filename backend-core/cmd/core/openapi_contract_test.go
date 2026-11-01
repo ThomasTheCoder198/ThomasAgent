@@ -8,6 +8,15 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// publicPaths take no session or CSRF, so they have no 401 or 403 to document: the probes, the JWKS and the MCP OAuth
+// callback (found by its signed state, M3b).
+var publicPaths = map[string]bool{
+	"/healthz":                   true,
+	"/readyz":                    true,
+	"/.well-known/jwks.json":     true,
+	"/api/v1/mcp/oauth/callback": true,
+}
+
 func TestOpenAPIDocumentsAuthenticationAndMutationErrors(t *testing.T) {
 	raw, err := os.ReadFile(openAPIPath)
 	require.NoError(t, err)
@@ -21,8 +30,7 @@ func TestOpenAPIDocumentsAuthenticationAndMutationErrors(t *testing.T) {
 	}
 	require.NoError(t, yaml.Unmarshal(raw, &doc))
 	for path, operations := range doc.Paths {
-		// Probes and the JWKS are public and take no session or CSRF, so they have no 401 or 403 to document.
-		if path == "/healthz" || path == "/readyz" || path == "/.well-known/jwks.json" {
+		if publicPaths[path] {
 			continue
 		}
 		for method, node := range operations {

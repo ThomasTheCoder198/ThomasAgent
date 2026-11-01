@@ -80,3 +80,6 @@ The four M1.3 tool operations are POST `/v1/tools/kb_search`, `/kb_outline`, `/k
 Ragx KnowledgeBaseWrite includes optional `describeImages` (default false), and KnowledgeBase responses require that snapshot. Run `task gen` after changes; this regenerates the core ragx client and frontend API types.
 
 Core Role accepts only chat.default, chat.fast, vision and decision; agent override schemas accept chat.default, chat.fast and vision. eval_judge remains ledger-only. Regenerate core types and Postman with npm run gen:core-types and npm run gen:postman when working alongside ragx contract changes.
+
+## x-status: planned
+An operation in `openapi/core.v1.yaml` marked `x-status: planned` is documented before its route exists (M3b: MCP servers, Composio, OAuth callback). `backend-core/cmd/core/routes_test.go` skips planned operations in its "stale path" check only; the task that registers the route removes the marker. Go spells the `llm`, `mcp` and `oauth` words of an error code in initialism casing (`ErrMCPOAuthFailed`).

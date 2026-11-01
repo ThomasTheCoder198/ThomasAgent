@@ -40,6 +40,8 @@ Metric buckets must be nonempty, finite, positive and strictly ascending. The me
 
 `ApprovalConfig` (`CORE_TOOL_APPROVAL_*`, M3a R4) bounds tool approvals: `TTL` (30m, > 0) is how long a parked `ask` call waits for the owner (the run reads it as `RunDeps.ApprovalTTL`); `SWEEP_INTERVAL` (1m) and `SWEEP_TIMEOUT` (30s), both > 0, belong to the expiry sweep job of 3a.3-5.
 
+`MCPConfig` (`CORE_MCP_*`, M3b R7/R11, `mcp_config.go`) bounds the MCP client platform: `CONNECT_TIMEOUT` (5s), `TOOL_TIMEOUT` (30s; > 0 and never above `CORE_CHAT_RUN_DEADLINE`), `MAX_RESPONSE_BYTES` (1 MiB), `PRIVATE_ALLOWLIST` (exact `host:port`, empty by default; the dev `.env` names `sample-mcp:8200` and `fake-composio:8300`), `REFRESH_INTERVAL` (1h), `LIST_MAX_PAGES` (20), `OAUTH_STATE_TTL` (10m), `OAUTH_REFRESH_SKEW` (60s), all > 0 / >= 1, and `OAUTH_REDIRECT_URL` (empty, or the public callback URL). `ComposioConfig` (`CORE_COMPOSIO_*`) holds `BASE_URL` (`https://backend.composio.dev`), `MCP_ORIGINS`, `CONNECT_HOSTS` (bare host names), `CONNECT_LINK_TTL` (10m), `TIMEOUT` (15s) and `MAX_TOOLKITS` (10). Every URL here must be an absolute `https` URL (origins without a path); plain `http` is accepted only for a host:port on `CORE_MCP_PRIVATE_ALLOWLIST`. `AuditRetentionConfig` (`CORE_AUDIT_*`) sets the purge of `tool.call` audit rows: `TOOL_CALL_RETENTION` (2160h), `RETENTION_INTERVAL` (24h), `RETENTION_BATCH` (1000). Defaults are in `config.yaml`; the consumers land in M3b tasks 3b.1-3 and later.
+
 `ConversationConfig` (`CORE_CONVERSATION_*`) bounds the conversation list page: `PAGE_DEFAULT_LIMIT` (30) must be >= 1 and not above `PAGE_MAX_LIMIT` (100).
 It also sets inactive conversation retention (720h), purge interval (1h), and batch size (500). All three must be positive.
 

@@ -77,7 +77,7 @@ func TestChatPark_WorkerParksAndReleasesLease(t *testing.T) {
 	apps := customappservice.NewAppService(customapprepository.NewAppRepo(), customapprepository.NewToolRepo(),
 		customapprepository.NewAgentSourceRepo(), customapprepository.NewToolCallRepo(),
 		repoAgentReader{pool: f.pool, repo: agentrepository.NewAgentRepo()}, postgres.NewTransactor(f.pool), audit.NewWriter(),
-		cfg, appToolKBTools, appToolMaxTools, time.Now)
+		cfg, func() int { return appToolKBTools }, appToolMaxTools, time.Now)
 	uploaded, err := apps.Upload(f.ctx, appmodel.UploadInput{Manifest: []byte(fmt.Sprintf(askToolManifestFormat, app.host())), Activate: true})
 	require.NoError(t, err)
 	appID = uploaded.App.ID.String()

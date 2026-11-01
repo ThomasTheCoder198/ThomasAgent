@@ -14,8 +14,8 @@ Parses and validates a Custom App manifest (YAML) into `appmodel.Manifest` plus 
 
 ## Dependencies
 
-- Uses: `santhosh-tekuri/jsonschema/v6`, `gopkg.in/yaml.v3`, `customapp/model`, `platform/outbound` (`ValidateStaticURL`), `platform/ragx` (`IsScopeKey`), `internal/errors`.
-- Used by: the App registry service (3a.1-4) and, for ragx's own manifest, the toolset builder (3a.4).
+- Uses: `santhosh-tekuri/jsonschema/v6`, `gopkg.in/yaml.v3`, `customapp/model`, `platform/outbound` (`ValidateStaticURL`), `platform/scopekey` (`Is`; it moved out of `platform/ragx` in 3a.4-2 so `ragx.KBManifest` can import this package), `internal/errors`.
+- Used by: the App registry service (3a.1-4) and, for ragx's own manifest, `ragx.KBManifest` (3a.4-2, `RequireService: false`).
 
 ## Run & test
 

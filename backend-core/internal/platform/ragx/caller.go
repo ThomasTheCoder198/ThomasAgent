@@ -222,3 +222,21 @@ func (c *Caller) GetKnowledgeBase(ctx context.Context, kbID uuid.UUID) (Knowledg
 		return c.api.GetKnowledgeBase(ctx, kbID, &GetKnowledgeBaseParams{}, editors...)
 	})
 }
+
+const opGetManifest = "get_manifest"
+
+// GetManifest reads ragx's App manifest (GET /v1/manifest, scope kb:read) and returns its data member for
+// manifest.Parse: ragx is first-party, but its document passes the same contract as an uploaded one.
+func (c *Caller) GetManifest(ctx context.Context) (json.RawMessage, error) {
+	cl, err := c.begin(ctx, opGetManifest, apptoken.ScopeKBRead, "", c.cfg.RequestTimeout)
+	if err != nil {
+		return nil, err
+	}
+	defer cl.cancel()
+	res, err := c.api.GetManifest(cl.ctx, &GetManifestParams{}, cl.editors...)
+	if err := c.check(cl, res, err); err != nil {
+		return nil, err
+	}
+	// Bound the envelope before decoding: manifest.Parse's size check runs only after the data is buffered.
+	return c.readToolData(res)
+}

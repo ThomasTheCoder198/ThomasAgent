@@ -369,11 +369,20 @@ func toolErrorText(err error) string {
 }
 
 // callRagx forwards the run's context, so the call carries the run's request id as X-Request-Id and the signed token
-// names the run's org and the Agent's KB (the model chooses neither).
+// names the run's org and the Agent's KB (the model chooses neither). The deadline is the tool's own timeoutMs from the
+// ragx manifest when it declares one, else deps.ToolTimeout.
 func (r *run) callRagx(ctx context.Context, tool ragx.ToolName, input json.RawMessage) (ragx.ToolResult, error) {
-	ctx, cancel := context.WithTimeout(ctx, r.svc.deps.ToolTimeout)
+	ctx, cancel := context.WithTimeout(ctx, r.kbTimeout(tool))
 	defer cancel()
 	return r.svc.deps.Tools.CallTool(ctx, r.agent.KBID, tool, input)
+}
+
+// kbTimeout is the deadline of one KB tool call.
+func (r *run) kbTimeout(tool ragx.ToolName) time.Duration {
+	if offered, ok := r.toolset.Lookup(string(tool)); ok && offered.KB != nil && offered.KB.TimeoutMS > 0 {
+		return time.Duration(offered.KB.TimeoutMS) * time.Millisecond
+	}
+	return r.svc.deps.ToolTimeout
 }
 
 // scrubInput re-encodes the model's input as a JSON object without scope keys (B2-14).

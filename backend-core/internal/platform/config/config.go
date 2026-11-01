@@ -487,6 +487,8 @@ type RagxConfig struct {
 	ProvisionAttempts     int           `env:"PROVISION_ATTEMPTS"`
 	// ToolTimeout bounds one agent tool call (Caller.CallTool); ragx's own tool deadline (RAG_TOOL_TIMEOUT_MS) is shorter.
 	ToolTimeout time.Duration `env:"TOOL_TIMEOUT"`
+	// ManifestTTL is how long core keeps ragx's App manifest (the KB tool definitions) before it fetches it again.
+	ManifestTTL time.Duration `env:"MANIFEST_TTL"`
 }
 
 func (c RagxConfig) validate() []error {
@@ -603,6 +605,9 @@ func (c RagxConfig) validateLimits() []error {
 	var errs []error
 	if c.ConnectTimeout <= 0 || c.RequestTimeout <= 0 || c.ResponseHeaderTimeout <= 0 || c.IdleConnTimeout <= 0 || c.ToolTimeout <= 0 {
 		errs = append(errs, errors.New("CORE_RAGX_*_TIMEOUT values (including CORE_RAGX_TOOL_TIMEOUT) must be > 0"))
+	}
+	if c.ManifestTTL <= 0 {
+		errs = append(errs, errors.New("CORE_RAGX_MANIFEST_TTL must be > 0"))
 	}
 	if c.MaxErrorBodyBytes < 1 || c.MaxResponseBytes < 1 || c.ProvisionAttempts < 1 {
 		errs = append(errs, errors.New("CORE_RAGX_MAX_ERROR_BODY_BYTES, CORE_RAGX_MAX_RESPONSE_BYTES and CORE_RAGX_PROVISION_ATTEMPTS must be >= 1"))

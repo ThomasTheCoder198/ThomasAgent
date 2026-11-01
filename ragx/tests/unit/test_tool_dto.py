@@ -47,3 +47,14 @@ def test_list_documents_doc_type_is_normalized_like_search(raw: str) -> None:
 def test_list_documents_rejects_what_search_rejects(raw: str) -> None:
     with pytest.raises(ValidationError):
         KbListDocumentsInput.model_validate({"docType": raw})
+
+
+@pytest.mark.parametrize("limit", [0, -1, 101])
+def test_list_documents_limit_is_bounded_by_the_contract(limit: int) -> None:
+    with pytest.raises(ValidationError):
+        KbListDocumentsInput.model_validate({"limit": limit})
+
+
+@pytest.mark.parametrize("limit", [1, 100])
+def test_list_documents_limit_accepts_the_contract_bounds(limit: int) -> None:
+    assert KbListDocumentsInput.model_validate({"limit": limit}).limit == limit

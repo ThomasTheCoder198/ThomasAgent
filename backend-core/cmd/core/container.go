@@ -35,6 +35,7 @@ import (
 	convservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/service"
 	appclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/client"
 	appcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/controller"
+	appmanifest "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/manifest"
 	apprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/repository"
 	appservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/service"
 	evalcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/controller"
@@ -83,6 +84,9 @@ type ClientContainer struct {
 	Signer *apptoken.Signer
 	// CustomApp makes one Custom App tool call; the worker's run loop calls it for the Agent's `auto` App tools.
 	CustomApp *appclient.AppClient
+	// KBManifest caches ragx's App manifest, the source of the KB tool definitions the run loop offers; its Count backs
+	// the per-Agent tool cap.
+	KBManifest *ragx.KBManifest
 }
 
 // customAppToolLogger marks every tool.call line of a Custom App call so the metrics get bounded labels (R21).
@@ -141,12 +145,26 @@ func (rt *coreRuntime) initClientContainer(signingKey ed25519.PrivateKey) (Clien
 		return ClientContainer{}, err
 	}
 	customApp := appclient.NewAppClient(rt.cfg.CustomApp, appHTTP, signer, rt.log, customAppToolLogger{log: callLog})
-	return ClientContainer{ModelCatalog: modelCatalog, Ragx: ragxCaller, CallLog: callLog, ModelRegistry: modelRegistry, ProbeRegistry: probeRegistry, Signer: signer, CustomApp: customApp}, nil
+	kbManifest := ragx.NewKBManifest(ragxCaller.GetManifest, rt.cfg.Ragx.ManifestTTL, time.Now, rt.log,
+		ragx.WithManifestLimits(appmanifest.Limits{MaxBytes: rt.cfg.CustomApp.ManifestMaxBytes, MaxTimeout: rt.cfg.CustomApp.MaxTimeout}))
+	return ClientContainer{ModelCatalog: modelCatalog, Ragx: ragxCaller, CallLog: callLog, ModelRegistry: modelRegistry, ProbeRegistry: probeRegistry, Signer: signer, CustomApp: customApp,
+		KBManifest: kbManifest}, nil
 }
 
-// kbToolCountStatic is the number of KB tools every Agent offers (the four ragx.ToolKB* tools); it counts toward the
-// per-Agent tool cap. 3a.4-2 replaces it with the count of the ragx manifest's tools.
+// kbToolCountStatic is the number of KB tools every Agent offers (the four ragx.ToolKB* tools) until ragx's manifest has
+// been read; it counts toward the per-Agent tool cap.
 const kbToolCountStatic = 4
+
+// kbToolCount is the manifest's KB tool count, or the static four before the manifest has been read (the process that
+// serves the API never fetches it: only a run does).
+func kbToolCount(manifest *ragx.KBManifest) func() int {
+	return func() int {
+		if n := manifest.Count(); n > 0 {
+			return n
+		}
+		return kbToolCountStatic
+	}
+}
 
 type RepositoryContainer struct {
 	AgentRepo        agentrepository.AgentRepo
@@ -250,8 +268,13 @@ func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentse
 	if auditDB != nil {
 		auditor = audit.NewWriter()
 	}
+	embedded, err := chatservice.KBToolDefs()
+	if err != nil {
+		return nil, err
+	}
 	return chatservice.NewRunService(chatservice.RunDeps{
-		Store: store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, AppTools: appTools, Apps: clients.CustomApp,
+		KBTools: chatservice.NewManifestKBSource(embedded, clients.KBManifest),
+		Store:   store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, AppTools: appTools, Apps: clients.CustomApp,
 		Audit: auditor, AuditDB: auditDB, Calls: clients.CallLog, Ledger: ledger, Budget: budget,
 		Config: rt.cfg.Chat, ToolTimeout: rt.cfg.Ragx.ToolTimeout, ApprovalTTL: rt.cfg.ToolApproval.TTL, DecisionTimeout: rt.cfg.LLM.DecisionTimeout, Log: rt.log,
 		Tracer: rt.tracer(), LogContent: rt.cfg.LLMLog.Content, LogContentMaxBytes: rt.cfg.LLMLog.ContentMaxBytes,
@@ -278,10 +301,10 @@ func (rt *coreRuntime) newChatService(pool *pgxpool.Pool, redisClient *redis.Cli
 }
 
 // newCustomAppService is the Custom App registry the API serves and the worker reads Agent tools from.
-func (rt *coreRuntime) newCustomAppService(pool *pgxpool.Pool, repositories RepositoryContainer) appservice.AppService {
+func (rt *coreRuntime) newCustomAppService(pool *pgxpool.Pool, repositories RepositoryContainer, clients ClientContainer) appservice.AppService {
 	return appservice.NewAppService(repositories.CustomAppRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
 		repositories.ToolCallRepo, agentLookup{pool: pool, repo: repositories.AgentRepo}, postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.CustomApp,
-		kbToolCountStatic, rt.cfg.Chat.MaxTools, time.Now)
+		kbToolCount(clients.KBManifest), rt.cfg.Chat.MaxTools, time.Now)
 }
 
 // initWorkerRunService builds the run loop for `core worker` without the API's owner bootstrap.
@@ -296,7 +319,7 @@ func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, cipher *vault.Ci
 	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, repositories.CustomToolRepo, rt.cfg.Chat.FinishTimeout, rt.log)
 	// Only the worker executes runs, so only it reads the Agent's App tools; `core serve` uses the service for pre-run checks.
 	return rt.newRunService(chatStore, agentService, resolveService, newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories), clients,
-		rt.newCustomAppService(pool, repositories), pool)
+		rt.newCustomAppService(pool, repositories, clients), pool)
 }
 
 // initServiceContainer also bootstraps the owner account, so startup fails before serving if it cannot.
@@ -342,7 +365,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		InspectorService:  inspectorservice.NewInspectorService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.UsageRepo, rt.cfg.PhoenixURL),
 		CandidateService:  evalservice.NewCandidateService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.MessageRepo, repositories.CandidateRepo, rt.cfg.Eval.CandidateMaxRunes, time.Now),
 		DeadLetterService: jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx, rt.cfg.Jobs.DeadLetterPageLimit),
-		CustomAppService:  rt.newCustomAppService(pool, repositories),
+		CustomAppService:  rt.newCustomAppService(pool, repositories, clients),
 
 		OrganizationService: organizationService,
 		AppProxyService:     proxyservice.NewAppProxyService(clients.Ragx),

@@ -52,6 +52,9 @@ type RunDeps struct {
 	Tools    ToolCaller
 	// AppTools supplies the Agent's Custom App tools; nil means the run offers the KB tools alone.
 	AppTools AppToolSource
+	// KBTools supplies the KB tool definitions of each run (ragx's manifest, with the embedded fallback); nil means the
+	// embedded definitions.
+	KBTools KBToolSource
 	// Apps calls an App tool; AppTools without Apps offers no App tool, so a run never names a tool it cannot call.
 	Apps AppCaller
 	// Audit and AuditDB write the audit row of every tool call (R20); a nil Audit records nothing.
@@ -81,24 +84,27 @@ type RunDeps struct {
 
 type RunServiceImpl struct {
 	deps RunDeps
-	// kbDefs is read once at construction: the KB tools every run starts from.
-	kbDefs []KBToolDef
-	tracer trace.Tracer
+	// kbSource gives each run its KB tools.
+	kbSource KBToolSource
+	tracer   trace.Tracer
 }
 
 func NewRunService(deps RunDeps) (RunService, error) {
 	if deps.Now == nil {
 		deps.Now = time.Now
 	}
-	kbDefs, err := KBToolDefs()
-	if err != nil {
-		return nil, err
+	if deps.KBTools == nil {
+		embedded, err := KBToolDefs()
+		if err != nil {
+			return nil, err
+		}
+		deps.KBTools = staticKBSource(embedded)
 	}
 	tracer := deps.Tracer
 	if tracer == nil {
 		tracer = noop.NewTracerProvider().Tracer(tracerName)
 	}
-	return &RunServiceImpl{deps: deps, kbDefs: kbDefs, tracer: tracer}, nil
+	return &RunServiceImpl{deps: deps, kbSource: deps.KBTools, tracer: tracer}, nil
 }
 
 // Validate checks the shape of a chat request. Failures are VALIDATION_FAILED with the offending field.

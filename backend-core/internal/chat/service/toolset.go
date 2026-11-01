@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -24,8 +25,8 @@ const (
 	ToolKindApp ToolKind = "app"
 )
 
-// KBToolDef is one KB tool as the toolset sees it. The shape matches an App manifest tool, so 3a.4-2 can build these
-// from ragx's /v1/manifest without touching the builder. TimeoutMS 0 means the KB keeps deps.ToolTimeout.
+// KBToolDef is one KB tool as the toolset sees it. The shape matches an App manifest tool, so KBDefsFromManifest builds
+// these from ragx's /v1/manifest without touching the builder. TimeoutMS 0 means the KB keeps deps.ToolTimeout.
 type KBToolDef struct {
 	Name        ragx.ToolName
 	Description string
@@ -102,8 +103,8 @@ type kbToolSpec struct {
 	status      model.StatusKey
 }
 
-// kbToolSpecs is the static KB toolset (M2 B2-1); schemas come from the ragx spec embedded in the generated client.
-// 3a.4-2 replaces this source with ragx's manifest.
+// kbToolSpecs is the embedded KB toolset (M2 B2-1), the fallback while ragx's manifest is unavailable: names, statuses and
+// the order come from here always; schemas come from the ragx spec embedded in the generated client.
 var kbToolSpecs = []kbToolSpec{
 	{ragx.ToolKBSearch, "Search the agent's knowledge base. Returns numbered sources whose blocks are labelled [n.k]. " +
 		"Cite a source as [n] or a block as [n.k] right after the claim it supports.", "KbSearchInput", model.StatusSearchingKB},
@@ -114,7 +115,60 @@ var kbToolSpecs = []kbToolSpec{
 		"KbListDocumentsInput", model.StatusReadingKB},
 }
 
-// KBToolDefs builds the KB tool definitions in their declared order.
+// KBToolSource supplies the KB tool definitions one run starts from. The consumer declares it (rule 2).
+type KBToolSource interface {
+	KBToolDefs(ctx context.Context) []KBToolDef
+}
+
+// staticKBSource always offers the embedded definitions (tests, and a core without a ragx manifest).
+type staticKBSource []KBToolDef
+
+func (s staticKBSource) KBToolDefs(context.Context) []KBToolDef { return s }
+
+// ManifestReader is what the manifest-backed source reads; ragx KBManifest satisfies it.
+type ManifestReader interface {
+	Tools(ctx context.Context) (tools []appmodel.ToolDef, fromManifest bool)
+}
+
+type manifestKBSource struct {
+	embedded []KBToolDef
+	manifest ManifestReader
+}
+
+// NewManifestKBSource takes the KB tool definitions from ragx's manifest and falls back to the embedded ones while no
+// valid manifest has been read.
+func NewManifestKBSource(embedded []KBToolDef, manifest ManifestReader) KBToolSource {
+	return manifestKBSource{embedded: embedded, manifest: manifest}
+}
+
+func (s manifestKBSource) KBToolDefs(ctx context.Context) []KBToolDef {
+	tools, ok := s.manifest.Tools(ctx)
+	if !ok {
+		return s.embedded
+	}
+	return KBDefsFromManifest(s.embedded, tools)
+}
+
+// KBDefsFromManifest keeps the embedded order and status keys (core's, not the manifest's) and takes the description,
+// schema, timeout, failure mode and public flag from the manifest tool of the same name. An embedded tool the manifest
+// does not declare keeps its embedded definition.
+func KBDefsFromManifest(embedded []KBToolDef, tools []appmodel.ToolDef) []KBToolDef {
+	byName := make(map[string]appmodel.ToolDef, len(tools))
+	for _, tool := range tools {
+		byName[tool.Name] = tool
+	}
+	defs := make([]KBToolDef, 0, len(embedded))
+	for _, def := range embedded {
+		if tool, ok := byName[string(def.Name)]; ok {
+			def.Description, def.Schema, def.TimeoutMS = tool.Description, tool.InputSchema, tool.TimeoutMS
+			def.FailureMode, def.Public = tool.FailureMode, tool.Public
+		}
+		defs = append(defs, def)
+	}
+	return defs
+}
+
+// KBToolDefs builds the embedded KB tool definitions in their declared order.
 func KBToolDefs() ([]KBToolDef, error) {
 	spec, err := ragx.GetSpec()
 	if err != nil {

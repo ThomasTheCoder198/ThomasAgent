@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "id": "ragx",
+  "name": "ragx",
+  "version": "0.1.0",
+  "tools": [
+    {
+      "name": "kb_search",
+      "description": "Search the agent's knowledge base. Returns numbered sources whose blocks are labelled [n.k]. Cite a source as [n] or a block as [n.k] right after the claim it supports.",
+      "route": "/tools/kb_search",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "filters": {
+            "additionalProperties": false,
+            "properties": {
+              "fileIds": {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              "docTypes": {
+                "items": {
+                  "description": "File extension, with or without its dot, any case (\".PDF\" and \"pdf\" both match pdf files)",
+                  "maxLength": 12,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 12,
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "timeoutMs": 25000,
+      "failureMode": "skip",
+      "readOnly": true,
+      "idempotent": true,
+      "public": true
+    },
+    {
+      "name": "kb_read_section",
+      "description": "Read one whole section by its nodeId (from kb_search or kb_outline) when a passage needs more context.",
+      "route": "/tools/kb_read_section",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "nodeId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nodeId"
+        ],
+        "type": "object"
+      },
+      "timeoutMs": 25000,
+      "failureMode": "skip",
+      "readOnly": true,
+      "idempotent": true,
+      "public": true
+    },
+    {
+      "name": "kb_outline",
+      "description": "List the section outline of one document by its fileId.",
+      "route": "/tools/kb_outline",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "fileId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fileId"
+        ],
+        "type": "object"
+      },
+      "timeoutMs": 25000,
+      "failureMode": "skip",
+      "readOnly": true,
+      "idempotent": true,
+      "public": true
+    },
+    {
+      "name": "kb_list_documents",
+      "description": "List the documents in the knowledge base, optionally filtered by name or type.",
+      "route": "/tools/kb_list_documents",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "nameContains": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "docType": {
+            "description": "File extension, with or without its dot, any case (\".PDF\" and \"pdf\" both match pdf files)",
+            "maxLength": 12,
+            "minLength": 1,
+            "type": "string"
+          },
+          "cursor": {
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "timeoutMs": 25000,
+      "failureMode": "skip",
+      "readOnly": true,
+      "idempotent": true,
+      "public": true
+    }
+  ]
+}

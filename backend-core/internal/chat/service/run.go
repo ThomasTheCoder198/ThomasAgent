@@ -321,7 +321,7 @@ func (r *run) buildToolset(agentID uuid.UUID) error {
 			apps = nil
 		}
 	}
-	set, stats, err := BuildToolset(r.svc.kbDefs, apps, r.channel, r.svc.deps.Config.MaxTools)
+	set, stats, err := BuildToolset(r.svc.kbSource.KBToolDefs(r.ctx), apps, r.channel, r.svc.deps.Config.MaxTools)
 	if err != nil {
 		return err
 	}

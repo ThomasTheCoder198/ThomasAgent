@@ -66,14 +66,22 @@ type harness struct {
 
 type harnessOption func(*harnessSettings)
 
-type harnessSettings struct{ maxTools int }
+type harnessSettings struct {
+	maxTools int
+	kbTools  func() int
+}
 
 // withMaxTools sets the Agent tool cap (CORE_CHAT_MAX_TOOLS) the service enforces.
 func withMaxTools(n int) harnessOption { return func(s *harnessSettings) { s.maxTools = n } }
 
+// withKBToolCount makes the KB tool count a function the test can change between calls.
+func withKBToolCount(count func() int) harnessOption {
+	return func(s *harnessSettings) { s.kbTools = count }
+}
+
 func newHarness(t *testing.T, opts ...harnessOption) *harness {
 	t.Helper()
-	settings := harnessSettings{maxTools: testMaxTools}
+	settings := harnessSettings{maxTools: testMaxTools, kbTools: func() int { return testKBTools }}
 	for _, opt := range opts {
 		opt(&settings)
 	}
@@ -85,7 +93,7 @@ func newHarness(t *testing.T, opts ...harnessOption) *harness {
 		ToolCallsPageLimit: testCallsPageLimit, ToolCallsPageMax: testCallsPageMax,
 	}
 	now := func() time.Time { return time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC) }
-	svc := service.NewAppService(repo, memoryTools{repo}, memorySources{repo}, memoryCalls{repo}, agents, inlineTx{}, recorder, cfg, testKBTools, settings.maxTools, now)
+	svc := service.NewAppService(repo, memoryTools{repo}, memorySources{repo}, memoryCalls{repo}, agents, inlineTx{}, recorder, cfg, settings.kbTools, settings.maxTools, now)
 	return &harness{t: t, repo: repo, audit: recorder, agents: agents, svc: svc}
 }
 

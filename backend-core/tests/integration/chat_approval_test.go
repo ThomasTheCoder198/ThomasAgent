@@ -64,7 +64,7 @@ func newApprovalFixture(t *testing.T) *approvalFixture {
 		apps := customappservice.NewAppService(customapprepository.NewAppRepo(), customapprepository.NewToolRepo(),
 			customapprepository.NewAgentSourceRepo(), customapprepository.NewToolCallRepo(),
 			repoAgentReader{pool: wf.pool, repo: agentrepository.NewAgentRepo()}, postgres.NewTransactor(wf.pool), audit.NewWriter(),
-			cfg, appToolKBTools, appToolMaxTools, time.Now)
+			cfg, func() int { return appToolKBTools }, appToolMaxTools, time.Now)
 		uploaded, err := apps.Upload(wf.ctx, appmodel.UploadInput{Manifest: []byte(fmt.Sprintf(askToolManifestFormat, app.host())), Activate: true})
 		require.NoError(t, err)
 		appID = uploaded.App.ID.String()

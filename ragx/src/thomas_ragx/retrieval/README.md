@@ -10,6 +10,8 @@ Vietnamese segmentation (S6/B11), offline BM25 encoding (B12), and tenant scoped
 `/tools/<name>` route relative to the versioned API base, `failureMode: skip`, and `readOnly`, `idempotent`,
 and `public` set to true. Timeouts must be within the contract's inclusive 100–30000 ms range.
 
+The input schemas are the compact form the model reads (`compact_input_schema`): pydantic's `$defs`/`$ref`, `title`, `default: null` and `anyOf [X, null]` are folded away, so each equals its component in `contracts/openapi/ragx.v1.yaml` (`tests/unit/test_manifest_openapi.py`). The tool descriptions are the text core's embedded fallback also carries; the manifest is their one source, so change both in one commit. `KbListDocumentsInput.limit` is bounded 1–100 by the contract (`LIST_LIMIT_MIN`/`LIST_LIMIT_MAX`), and a docType carries its description; `KbSearchInput` has no docstring because pydantic would publish it to the model.
+
 `Segmenter.segment` applies the same tokenizer to passages and queries. `create_segmenter` accepts `underthesea` or `none`. `SparseEncoder` lazily constructs FastEmbed BM25 from an empty local directory, without stemming or downloads; Qdrant applies IDF. Call synchronous encoding through `asyncio.to_thread`.
 
 `QdrantStore` ensures one dense cosine and BM25 collection per embedding model and dimension, with keyword tenant indexes on `org_id` and `kb_id` and a file index. Replacing a file deletes its old points before batched upserts to avoid orphans.

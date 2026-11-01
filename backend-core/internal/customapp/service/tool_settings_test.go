@@ -196,6 +196,23 @@ func TestSetAgentSources_ReplacesDedupesAuditsAndReports(t *testing.T) {
 	require.Equal(t, agent.String(), last.Metadata["agentId"])
 }
 
+func TestAgentSources_KBToolCountIsReadOnEveryCall(t *testing.T) {
+	kb := testKBTools
+	h := newHarness(t, withKBToolCount(func() int { return kb }))
+	a := upload(h, manifestWithTools("alpha", 2), false)
+	agent := h.agent("org-a")
+	require.NoError(t, h.svc.SetAgentSources(h.ctx(), agent, []uuid.UUID{a.App.SourceID}))
+
+	got, err := h.svc.AgentSources(h.ctx(), agent)
+	require.NoError(t, err)
+	require.Equal(t, testKBTools+2, got.ToolCount)
+
+	kb = testKBTools + 1 // ragx's manifest changed after the service was built
+	got, err = h.svc.AgentSources(h.ctx(), agent)
+	require.NoError(t, err)
+	require.Equal(t, testKBTools+3, got.ToolCount)
+}
+
 func TestSetAgentSources_AnotherOrgsAgentIsNotFound(t *testing.T) {
 	h := newHarness(t)
 	a := upload(h, manifestWithTools("alpha", 1), false)

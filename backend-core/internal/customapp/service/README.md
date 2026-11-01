@@ -27,6 +27,7 @@ The tests use in-memory fakes (`harness_test.go`) and need no database; the SQL 
 - Reads (`List`, `Get`) also run in a transaction so the app, versions and tools of one answer are consistent.
 - The audit actor is `user:<id>` from ctx, or `system` when there is none.
 - `UpdateTool` validates the request, locks the tool's app row, re-reads the tool under the lock, and refuses `public: true` unless the active manifest declares the tool public. It returns a `ToolView` (the tool with its definition and model name). Unchanged values write and audit nothing.
+- `NewAppService` takes `kbToolCount func() int` (3a.4-2), read on every use: the container passes the ragx manifest's cached KB tool count (4 until the manifest has been read).
 - `SetAgentSources` checks in order: the Agent exists in the org (`AGENT_NOT_FOUND`), every id is one of the org's sources (`INVALID` on `sourceIds`; another org's id looks unknown), none belongs to a deleted app (`APP_NOT_FOUND`), and `kbToolCount` + the active non-off tools of the sources fits `maxTools` (`TOO_MANY_TOOLS`). It dedupes the ids, replaces the rows in one transaction and audits `agent.tool_sources.changed`.
 - `AgentSources` returns the ids with the `toolCount` the cap is checked against and `maxTools`. `OfferedTools` is what the chat toolset builder offers an Agent; it sorts by app slug and tool name, the builder applies its own order.
 - `ListToolCalls` reads one row more than the page to know whether another exists, and returns `ToolCallPage{Rows, NextCursor, Limit}`.

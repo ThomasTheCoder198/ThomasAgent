@@ -323,12 +323,13 @@ type toolCall struct {
 type fakeTools struct {
 	mu       sync.Mutex
 	calls    []toolCall
+	timeouts []time.Duration // what was left of each call's deadline when it arrived
 	answer   func(n int, tool ragx.ToolName, input map[string]any) (json.RawMessage, error)
 	trace    string
 	traceFor func(n int) string
 }
 
-func (f *fakeTools) CallTool(_ context.Context, kbID uuid.UUID, tool ragx.ToolName, input json.RawMessage) (ragx.ToolResult, error) {
+func (f *fakeTools) CallTool(ctx context.Context, kbID uuid.UUID, tool ragx.ToolName, input json.RawMessage) (ragx.ToolResult, error) {
 	if kbID != testKBID {
 		return ragx.ToolResult{}, fmt.Errorf("unexpected kb %s", kbID)
 	}
@@ -338,6 +339,9 @@ func (f *fakeTools) CallTool(_ context.Context, kbID uuid.UUID, tool ragx.ToolNa
 	}
 	f.mu.Lock()
 	f.calls = append(f.calls, toolCall{tool: tool, input: decoded})
+	if deadline, ok := ctx.Deadline(); ok {
+		f.timeouts = append(f.timeouts, time.Until(deadline))
+	}
 	n := len(f.calls)
 	f.mu.Unlock()
 	data, err := f.answer(n, tool, decoded)

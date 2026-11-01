@@ -111,17 +111,17 @@ type AppServiceImpl struct {
 	tx          TxRunner
 	audit       AuditWriter
 	limits      manifest.Limits
-	kbToolCount int
+	kbToolCount func() int
 	maxTools    int
 	callsLimit  int
 	callsMax    int
 	now         func() time.Time
 }
 
-// NewAppService wires the registry. kbToolCount is the number of KB tools every Agent offers; the service cannot
-// import the chat package, so the container passes it (3a.4-2 replaces the static count by the ragx manifest's).
+// NewAppService wires the registry. kbToolCount is the number of KB tools every Agent offers, read on every use because
+// ragx's manifest can change it; the service cannot import the chat package, so the container passes it.
 func NewAppService(apps AppRepository, tools ToolRepository, sources AgentSourceRepository, calls ToolCallRepository, agents AgentReader,
-	tx TxRunner, audit AuditWriter, cfg config.CustomAppConfig, kbToolCount, maxTools int, now func() time.Time) AppService {
+	tx TxRunner, audit AuditWriter, cfg config.CustomAppConfig, kbToolCount func() int, maxTools int, now func() time.Time) AppService {
 	return &AppServiceImpl{
 		apps: apps, tools: tools, sources: sources, calls: calls, agents: agents, tx: tx, audit: audit, now: now,
 		kbToolCount: kbToolCount, maxTools: maxTools, callsLimit: cfg.ToolCallsPageLimit, callsMax: cfg.ToolCallsPageMax,

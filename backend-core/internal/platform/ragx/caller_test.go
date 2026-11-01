@@ -226,3 +226,43 @@ func TestCaller_UnreachableRagxIsUnavailable(t *testing.T) {
 	_, err = caller.ProvisionOrg(orgContext(), "Acme", true, 1)
 	require.ErrorIs(t, err, errors.ErrRagxUnavailable)
 }
+
+func TestGetManifest_SignsKBReadAndReturnsTheDataMember(t *testing.T) {
+	caller, requests, _, _ := newCaller(t, func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, `{"data":{"schemaVersion":1,"id":"ragx"},"meta":{"requestId":"x"}}`)
+	})
+	data, err := caller.GetManifest(orgContext())
+	require.NoError(t, err)
+	require.JSONEq(t, `{"schemaVersion":1,"id":"ragx"}`, string(data))
+	got := (*requests)[0]
+	require.Equal(t, http.MethodGet, got.method)
+	require.Equal(t, "/v1/manifest", got.path)
+	require.Equal(t, "kb:read", got.claims["scp"])
+	require.Equal(t, testOrg, got.claims["oid"])
+	require.Equal(t, testRequestID, got.header.Get("X-Request-Id"))
+}
+
+func TestGetManifest_MapsAFailureToTheCatalogError(t *testing.T) {
+	caller, _, _, _ := newCaller(t, func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusServiceUnavailable, `{}`) })
+	_, err := caller.GetManifest(orgContext())
+	require.Equal(t, errors.CodeRagxUnavailable, errors.CodeOf(err))
+}
+
+func TestGetManifest_RejectsOversizedAndMissingData(t *testing.T) {
+	for name, body := range map[string]string{
+		"oversized data":     `{"data":{"padding":"` + strings.Repeat("x", 2048) + `"}}`,
+		"oversized envelope": `{"data":{},"meta":{"padding":"` + strings.Repeat("x", 2048) + `"}}`,
+		"missing data":       `{ "meta": {} }`,
+		"null data":          `{"data":null}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			caller, _, _, _ := newCaller(t, func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.(http.Flusher).Flush() // no Content-Length: enforce the cap while reading
+				_, _ = io.WriteString(w, body)
+			})
+			_, err := caller.GetManifest(orgContext())
+			require.ErrorIs(t, err, errors.ErrRagxUnavailable)
+		})
+	}
+}

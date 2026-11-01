@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/scopekey"
 )
 
 // Subschema-bearing keywords by shape. The walk visits every one, because an open object hidden under any of
@@ -52,7 +52,7 @@ func (c *schemaChecker) walk(path string, node map[string]any, depth int) {
 	for _, keyword := range mapKeywords {
 		children, _ := node[keyword].(map[string]any)
 		for name, child := range children {
-			if keyword == keyProperties && ragx.IsScopeKey(name) {
+			if keyword == keyProperties && scopekey.Is(name) {
 				c.add(join(path, keyword, name), errors.FieldCodeScopeKey)
 			}
 			c.walkChild(join(path, keyword, name), child, depth)

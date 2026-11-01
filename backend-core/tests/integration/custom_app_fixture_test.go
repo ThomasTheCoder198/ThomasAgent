@@ -100,7 +100,7 @@ func newCustomAppFixture(t *testing.T) *customAppFixture {
 	service := customappservice.NewAppService(customapprepository.NewAppRepo(), customapprepository.NewToolRepo(),
 		customapprepository.NewAgentSourceRepo(), customapprepository.NewToolCallRepo(),
 		repoAgentReader{pool: auth.pool, repo: agentrepository.NewAgentRepo()},
-		postgres.NewTransactor(auth.pool), audit.NewWriter(), cfg, customAppKBTools, customAppMaxTools, time.Now)
+		postgres.NewTransactor(auth.pool), audit.NewWriter(), cfg, func() int { return customAppKBTools }, customAppMaxTools, time.Now)
 	router := httpx.NewRouter(nil)
 	api := router.Group("", httpx.LimitRequestDuration(customAppRouteBudget))
 	session := api.Group("", authmiddleware.RequireSession(auth, false))

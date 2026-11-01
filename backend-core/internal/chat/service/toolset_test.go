@@ -1,15 +1,20 @@
 package service_test
 
 import (
+	"encoding/json"
 	"fmt"
+	"os"
 	"testing"
 
+	"github.com/firebase/genkit/go/ai"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	chatmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
+	appmanifest "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/manifest"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 )
 
 func kbDefs(t *testing.T) []service.KBToolDef {
@@ -135,4 +140,63 @@ func TestKBToolDefs_CarryTheKBContract(t *testing.T) {
 		require.NotEmpty(t, def.Schema)
 		require.NotEmpty(t, def.Description)
 	}
+}
+
+// ragxManifestFixture is the document ragx serves at /v1/manifest (3a.4-1), parsed the way core parses it.
+func ragxManifestFixture(t *testing.T) []appmodel.ToolDef {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/ragx-manifest.json")
+	require.NoError(t, err)
+	manifest, _, err := appmanifest.Parse(raw, appmanifest.Limits{MaxBytes: 1 << 20, MaxTimeout: config.MaxCustomAppTimeout})
+	require.NoError(t, err)
+	return manifest.Tools
+}
+
+func toolBlockJSON(t *testing.T, ts service.Toolset) string {
+	t.Helper()
+	var block []json.RawMessage
+	for _, ref := range ts.Refs() {
+		tool, ok := ref.(ai.Tool)
+		require.True(t, ok)
+		raw, err := json.Marshal(tool.Definition())
+		require.NoError(t, err)
+		block = append(block, raw)
+	}
+	out, err := json.Marshal(block)
+	require.NoError(t, err)
+	return string(out)
+}
+
+func TestKBToolDefs_ManifestAndEmbeddedProduceSameToolBlock(t *testing.T) {
+	embedded := kbDefs(t)
+	fromManifest := service.KBDefsFromManifest(embedded, ragxManifestFixture(t)) // the 3a.4-1 document, fixture file
+	a, _, err := service.BuildToolset(embedded, nil, chatmodel.ChannelApp, 40)
+	require.NoError(t, err)
+	b, _, err := service.BuildToolset(fromManifest, nil, chatmodel.ChannelApp, 40)
+	require.NoError(t, err)
+	require.Equal(t, toolBlockJSON(t, a), toolBlockJSON(t, b), "same names, order and schemas: prompt cache unaffected")
+}
+
+func TestKBDefsFromManifest_TakesTheContractFieldsAndKeepsOrderAndStatus(t *testing.T) {
+	embedded := kbDefs(t)
+	tools := []appmodel.ToolDef{
+		{Name: "kb_outline", Description: "new outline", InputSchema: map[string]any{"type": "object"}, TimeoutMS: 7000,
+			FailureMode: appmodel.FailureModeAbort, Public: false},
+		{Name: "kb_search", Description: "new search", InputSchema: map[string]any{"type": "object"}, TimeoutMS: 9000,
+			FailureMode: appmodel.FailureModeSkip, Public: true},
+	}
+	got := service.KBDefsFromManifest(embedded, tools)
+	require.Len(t, got, len(embedded))
+	byName := map[string]service.KBToolDef{}
+	for i, def := range got {
+		require.Equal(t, embedded[i].Name, def.Name, "the embedded order wins")
+		require.Equal(t, embedded[i].Status, def.Status, "status keys stay embedded")
+		byName[string(def.Name)] = def
+	}
+	outline := byName["kb_outline"]
+	require.Equal(t, "new outline", outline.Description)
+	require.Equal(t, 7000, outline.TimeoutMS)
+	require.Equal(t, appmodel.FailureModeAbort, outline.FailureMode)
+	require.False(t, outline.Public)
+	require.Equal(t, kbDefs(t)[1].Description, byName["kb_read_section"].Description, "a tool the manifest lacks keeps its embedded definition")
 }

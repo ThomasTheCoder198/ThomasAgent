@@ -16,7 +16,12 @@ FILE_FILTER_MAX_ITEMS: Final = 20
 DOC_TYPE_FILTER_MAX_ITEMS: Final = 12
 DOC_TYPE_MAX_LENGTH: Final = 12
 NAME_FILTER_MAX_LENGTH: Final = 200
+LIST_LIMIT_MIN: Final = 1
+LIST_LIMIT_MAX: Final = 100
 DOC_TYPE_INVALID_MESSAGE: Final = "docTypes entries must be alphanumeric file extensions"
+DOC_TYPE_DESCRIPTION: Final = (
+    'File extension, with or without its dot, any case (".PDF" and "pdf" both match pdf files)'
+)
 
 Query = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=QUERY_MAX_LENGTH)]
 DocType = Annotated[
@@ -32,7 +37,7 @@ def _stored_doc_type(value: str) -> str:
     return normalized
 
 
-StoredDocType = Annotated[DocType, AfterValidator(_stored_doc_type)]
+StoredDocType = Annotated[DocType, AfterValidator(_stored_doc_type), Field(description=DOC_TYPE_DESCRIPTION)]
 
 
 class KbSearchFilters(CamelModel):
@@ -41,8 +46,8 @@ class KbSearchFilters(CamelModel):
 
 
 class KbSearchInput(CamelModel):
-    """Closed (extra="forbid"): a kbId/orgId/tenantId in the body is VALIDATION_FAILED (spec §3.3 item 5)."""
-
+    # Closed (extra="forbid"): a kbId/orgId/tenantId in the body is VALIDATION_FAILED (spec §3.3 item 5).
+    # Not a docstring: pydantic would put it in the schema the model reads.
     query: Query
     filters: KbSearchFilters | None = None
 
@@ -59,7 +64,7 @@ class KbListDocumentsInput(CamelModel):
     name_contains: Annotated[str, StringConstraints(max_length=NAME_FILTER_MAX_LENGTH)] | None = None
     doc_type: StoredDocType | None = None
     cursor: str | None = None
-    limit: StrictInt | None = None
+    limit: Annotated[StrictInt, Field(ge=LIST_LIMIT_MIN, le=LIST_LIMIT_MAX)] | None = None
 
 
 class LabelledBlockResponse(CamelModel):

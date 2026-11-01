@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,6 +15,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/calllog"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/scopekey"
 )
 
 // ToolName is the name of a ragx tool (POST /v1/tools/{name}); it is also the suffix of the token scope.
@@ -35,11 +34,9 @@ const (
 
 var jsonNull = []byte("null")
 
-// scopeKeys are the input keys that name an org or KB. Core signs both into the token, so a model must never choose them;
-// matching ignores case because a model may spell a key any way, and the chat run's input scrubber uses the same rule.
-var scopeKeys = []string{"kbid", "kb_id", "orgid", "org_id", "tenantid", "tenant_id"}
-
-func IsScopeKey(key string) bool { return slices.Contains(scopeKeys, strings.ToLower(key)) }
+// IsScopeKey is the rule for the input keys that name an org or KB (platform/scopekey): the chat run's input scrubber
+// and the manifest checker share it.
+func IsScopeKey(key string) bool { return scopekey.Is(key) }
 
 type ToolResult struct {
 	Data    json.RawMessage

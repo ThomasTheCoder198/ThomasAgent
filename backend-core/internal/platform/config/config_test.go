@@ -389,6 +389,7 @@ func TestLoad_M2aDefaults(t *testing.T) {
 	cfg, err := Load()
 	require.NoError(t, err)
 	require.Equal(t, 25*time.Second, cfg.Ragx.ToolTimeout)
+	require.Equal(t, 5*time.Minute, cfg.Ragx.ManifestTTL)
 	require.Equal(t, 30, cfg.Conversation.PageDefaultLimit)
 	require.Equal(t, 100, cfg.Conversation.PageMaxLimit)
 }
@@ -406,6 +407,13 @@ func TestLoad_RejectsZeroToolTimeout(t *testing.T) {
 	t.Setenv("CORE_RAGX_TOOL_TIMEOUT", "0s")
 	_, err := Load()
 	require.ErrorContains(t, err, "CORE_RAGX_TOOL_TIMEOUT")
+}
+
+func TestLoad_RejectsNonPositiveManifestTTL(t *testing.T) {
+	setRequired(t)
+	t.Setenv("CORE_RAGX_MANIFEST_TTL", "0s")
+	_, err := Load()
+	require.ErrorContains(t, err, "CORE_RAGX_MANIFEST_TTL")
 }
 
 // loadDefaultsForTest loads config.yaml with only the required env set, for default and validate tests.

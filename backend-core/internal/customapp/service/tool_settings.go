@@ -185,7 +185,7 @@ func (s *AppServiceImpl) checkSources(ctx context.Context, tx pgx.Tx, ids []uuid
 	if err != nil {
 		return err
 	}
-	if s.kbToolCount+len(offered) > s.maxTools {
+	if s.kbToolCount()+len(offered) > s.maxTools {
 		return errors.FieldError(fieldSourceIDs, errors.FieldCodeTooManyTools)
 	}
 	return nil
@@ -210,7 +210,7 @@ func (s *AppServiceImpl) AgentSources(ctx context.Context, agentID uuid.UUID) (a
 			}
 			offered = len(tools)
 		}
-		out = appmodel.AgentSources{SourceIDs: append([]uuid.UUID{}, ids...), ToolCount: s.kbToolCount + offered, MaxTools: s.maxTools}
+		out = appmodel.AgentSources{SourceIDs: append([]uuid.UUID{}, ids...), ToolCount: s.kbToolCount() + offered, MaxTools: s.maxTools}
 		return nil
 	})
 	return out, err

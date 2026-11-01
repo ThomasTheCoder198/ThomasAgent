@@ -21,7 +21,8 @@ func TestOpenAPIDocumentsAuthenticationAndMutationErrors(t *testing.T) {
 	}
 	require.NoError(t, yaml.Unmarshal(raw, &doc))
 	for path, operations := range doc.Paths {
-		if path == "/healthz" || path == "/readyz" {
+		// Probes and the JWKS are public and take no session or CSRF, so they have no 401 or 403 to document.
+		if path == "/healthz" || path == "/readyz" || path == "/.well-known/jwks.json" {
 			continue
 		}
 		for method, node := range operations {

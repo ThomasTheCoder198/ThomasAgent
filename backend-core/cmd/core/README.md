@@ -20,7 +20,7 @@ mixing it with HTTP, migration or worker logic.
 | `connections.go`  | `openPostgres` and `openRedis` open clients; `recordDependencyFailure` sanitizes diagnostics and logs failures once.                                                |
 | `container.go`    | Composition root, one container per layer like gim-core: `ClientContainer` → `RepositoryContainer` → `ServiceContainer` → `ControllerContainer`. `newLedgerService` builds the cost ledger that the run loop (`RunDeps.Ledger`) and the model Test share; `newBudgetService` builds the `BudgetService` that the run loop (`RunDeps.Budget`: the daily check behind `ChatChecks.CheckBudget` in the API, the run cap in `core worker`) and the budget routes share. |
 | `server.go`       | `serveHTTP` opens Postgres and Redis, builds dependencies, starts the HTTP server and its background jobs. |
-| `routes.go`       | Registers every path, method and per-route middleware on the Gin engine; ordinary routes carry request deadlines and future stream routes mount separately. |
+| `routes.go`       | Registers every path, method and per-route middleware on the Gin engine; ordinary routes carry request deadlines and future stream routes mount separately. The public `GET /.well-known/jwks.json` (OD-1: App token keys, no session, `LimitRequestDuration` and the engine's access log) is registered on the engine beside the health routes; `GET /api/v1/apps/signing-keys` is in the session group. |
 | `session_purge.go` | Runs the scheduled cross-tenant expired-session purge with its own job request id. |
 | `conversation_purge.go` | Runs the scheduled cross-tenant inactive-conversation purge with its own job request id, count, duration and outcome metric. |
 | `migrate.go`      | `applyMigrations` applies or rolls back migrations; `reportMigrationStatus` logs each returned status row.                                                          |
@@ -52,6 +52,8 @@ probe launched by Docker against the API process.
 - Used by: the backend Docker image, Compose `core`/`migrate`/`core-worker` services, and local CLI commands.
 
 ## Run & test
+
+`TestAPI_GeneratedPostmanCollection` also checks the public JWKS and the signing-key list with and without a real session; the Postman runner excludes the Custom Apps folder. The authenticated list must publish the same keys as the JWKS, using standard base64.
 
 ```bash
 cd backend-core
@@ -105,7 +107,7 @@ Core startup configures M0.2 platform-scoped modules. Their data belongs to the 
 
 All config-loading commands also require CORE_AUTH_LOGIN_LIMITER_KEY with at least 32 characters; values beginning `change-me` are rejected outside dev. The identity test fixtures supply it explicitly. The serve process periodically purges expired sessions across all tenants through the explicit system-level auth method and refreshes `last_seen_at` during authenticated requests. Expiry decisions use the database clock. Each purge run logs with its own `job_` request id and `duration_ms`.
 
-`serve` validates the vault key and loads the App signing key (`CORE_APP_SIGNING_KEY` or `_FILE`; it refuses to start without one) before dependency access; `ClientContainer.Ragx` is the ragx caller built from it, bootstraps the owner,
+`serve` validates the vault key and loads the App signing key (`CORE_APP_SIGNING_KEY` or `_FILE`; it refuses to start without one) before dependency access; `ClientContainer.Ragx` is the ragx caller built from it (`ClientContainer.Signer` is the same signer; `initControllerContainer` hands it to `SigningKeyController`, and `initClientContainer` first checks `CORE_APP_PREVIOUS_PUBLIC_KEYS`, so a malformed value stops startup), bootstraps the owner,
 then injects the guarded provider catalog into the LLM provider service. The route coverage
 test checks every mounted method/path against the shared OpenAPI contract.
 The generated Postman collection runs against a live HTTP server backed by

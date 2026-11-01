@@ -64,4 +64,20 @@ On Linux the distroless `nonroot` user (uid 65532) must be able to read the dev 
 `chmod 0644 deploy/ragx/dev-app-signing-key.pem` (dev only; never relax a production key).
 `CORE_RAGX_URL` defaults to `http://host.docker.internal:8090`; `CORE_APP_SIGNING_KEY_HOST_FILE` overrides the mounted file.
 
+### Exposing the App token keys (OD-1)
+
+`GET /.well-known/jwks.json` is public (no session) and serves core's App-token public keys as an RFC 7517 JWK Set, with `Cache-Control: public, max-age=CORE_APP_JWKS_MAX_AGE`. A Custom App verifies the tokens core sends by fetching it, so in production the reverse proxy in front of core must forward `/.well-known/jwks.json` to core and be reachable from every App host. It carries public keys only. An App that cannot fetch it can pin a key instead: the Tools page lists the keys (`GET /api/v1/apps/signing-keys`, session).
+
+### Xoay khoá ký App token
+
+Rotate the App-token signing key without invalidating the tokens in flight (tokens live `CORE_APP_TOKEN_TTL`, at most 60 s) and without Apps losing their trust: the JWKS lists the new key first and keeps the old one for one overlap window.
+
+1. Generate the new key and note its public half: `uv run --directory ragx python ../scripts/app_token_dev.py keygen --out <new-key.pem> --kid <new-kid>` (`task ragx:dev-key` is the dev form: fixed path, kid `dev-1`). It prints `RAG_CORE_PUBLIC_KEYS={"<new-kid>":"<base64>"}`. Take the old key's public half from the old `RAG_CORE_PUBLIC_KEYS`, or from `GET /api/v1/apps/signing-keys` (`publicKey`, standard base64) before you change anything.
+2. **Prepublish before switching the signer.** Keep the old signing key and kid active, add `<new kid>=<new public key>` to `CORE_APP_PREVIOUS_PUBLIC_KEYS` (preserving any existing overlap keys), and restart core. Despite its name, this setting can publish a future verification key. Check the public JWKS contains both kids and wait at least the **previously served** `CORE_APP_JWKS_MAX_AGE` after every core replica serves both keys. This lets cached old-only JWKS documents expire before any new-key token is issued. Core refuses to start on malformed entries.
+3. **First** add the new key to ragx: `RAG_CORE_PUBLIC_KEYS` must hold both the old and the new kid, then restart ragx. ragx holds a pinned copy, so core must not sign with a kid ragx does not know yet. Apps that pin a key (rather than fetch the JWKS) must add the new key now too.
+4. Set `CORE_APP_PREVIOUS_PUBLIC_KEYS=<old kid>=<old public key>` (preserving other overlap keys), `CORE_APP_SIGNING_KEY_FILE` (mount the new PEM) and `CORE_APP_SIGNING_KEY_ID=<new kid>`. Restart core and `core-worker`, which signs the tool calls. Tokens now carry the new kid and the JWKS lists the new key first and the old key second. Use a distinct kid for every signing key.
+5. After `CORE_APP_TOKEN_TTL` plus `CORE_APP_JWKS_MAX_AGE`, measured from when the **last old-key signer** stopped, drop the old key from both places: remove its entry from `CORE_APP_PREVIOUS_PUBLIC_KEYS` and from ragx's `RAG_CORE_PUBLIC_KEYS`, then restart core, core-worker and ragx. Retain any unrelated overlap keys. Check `GET /.well-known/jwks.json` no longer lists the retired kid.
+
+Check at any step: `curl -s https://<core host>/.well-known/jwks.json` shows the kids Apps will trust.
+
 `core-worker` owns the outbox relay, periodic cleanup and the `chat.runs` consumer that executes chat runs (several replicas may run; each run executes under a lease, at most once). Its readiness also needs the consumer group to exist. Its internal `CORE_WORKER_ADDR` endpoint serves health, readiness and metrics; Prometheus scrapes it on port 9465. The chat run loop calls ragx tools, so `core-worker` gets the same `CORE_RAGX_URL` and app signing key mount as `core`.

@@ -2,13 +2,16 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,6 +20,7 @@ import (
 	"github.com/stretchr/testify/require"
 	tcredis "github.com/testcontainers/testcontainers-go/modules/redis"
 
+	customappdto "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/apptoken"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
@@ -57,14 +61,59 @@ func TestAPI_GeneratedPostmanCollection(t *testing.T) {
 	require.NoError(t, err)
 	services, err := app.initServiceContainer(t.Context(), pool, redisClient, cipher, clients, app.initRepositoryContainer(pool))
 	require.NoError(t, err)
-	controllers, err := app.initControllerContainer(services, redisClient)
+	controllers, err := app.initControllerContainer(services, clients, redisClient)
 	require.NoError(t, err)
 	gin.SetMode(gin.ReleaseMode)
 	router := httpx.NewRouter(httpx.NewSlogErrorLogger(app.log))
 	registerRoutes(router, controllers, middlewares{authService: services.AuthService, cookieSecure: cfg.Auth.CookieSecure, health: app.readinessChecks(pool, redisClient), requestTimeout: cfg.HTTP.RequestTimeout, organizations: services.OrganizationService})
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
+	checkSigningKeyRoutes(t, server.URL, cfg)
 	runCollection(t, server.URL)
+}
+
+// The generated runner excludes Custom Apps, so these routes need explicit checks with the real session service.
+func checkSigningKeyRoutes(t *testing.T, baseURL string, cfg config.Config) {
+	t.Helper()
+	client := &http.Client{Timeout: time.Second * 5}
+	get := func(path string, status int, body any) {
+		t.Helper()
+		response, err := client.Get(baseURL + path)
+		require.NoError(t, err)
+		defer response.Body.Close()
+		require.Equal(t, status, response.StatusCode)
+		if body != nil {
+			require.NoError(t, json.NewDecoder(response.Body).Decode(body))
+		}
+	}
+	var jwks customappdto.JWKS
+	get("/.well-known/jwks.json", http.StatusOK, &jwks)
+	require.NotEmpty(t, jwks.Keys)
+	require.Equal(t, cfg.App.SigningKeyID, jwks.Keys[0].Kid)
+	get("/api/v1/apps/signing-keys", http.StatusUnauthorized, nil)
+
+	jar, err := cookiejar.New(nil)
+	require.NoError(t, err)
+	client.Jar = jar
+	body, err := json.Marshal(map[string]string{"email": cfg.Auth.OwnerEmail, "password": cfg.Auth.OwnerPassword})
+	require.NoError(t, err)
+	response, err := client.Post(baseURL+"/api/v1/auth/login", "application/json", strings.NewReader(string(body)))
+	require.NoError(t, err)
+	require.NoError(t, response.Body.Close())
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	var listed struct {
+		Data customappdto.SigningKeysResponse `json:"data"`
+	}
+	get("/api/v1/apps/signing-keys", http.StatusOK, &listed)
+	require.Equal(t, "/.well-known/jwks.json", listed.Data.JWKSPath)
+	require.Len(t, listed.Data.Keys, len(jwks.Keys))
+	require.True(t, listed.Data.Keys[0].Current)
+	for index, key := range listed.Data.Keys {
+		require.Equal(t, jwks.Keys[index].Kid, key.Kid)
+		decoded, err := base64.StdEncoding.DecodeString(key.PublicKey)
+		require.NoError(t, err)
+		require.Equal(t, jwks.Keys[index].X, base64.RawURLEncoding.EncodeToString(decoded))
+	}
 }
 
 const (

@@ -106,14 +106,39 @@ func (p payload) GetSubject() (string, error)             { return "", nil }
 func (p payload) GetAudience() (jwt.ClaimStrings, error)  { return jwt.ClaimStrings{p.Aud}, nil }
 
 type Signer struct {
-	key    ed25519.PrivateKey
-	cfg    config.AppConfig
-	now    func() time.Time
-	newJTI func() string
+	key       ed25519.PrivateKey
+	cfg       config.AppConfig
+	now       func() time.Time
+	newJTI    func() string
+	published []PublicKey
 }
 
+// NewAppTokenSigner keeps its signature. The previous public keys in cfg are parsed here only to be published; an
+// invalid value is the caller's startup error (ParsePreviousPublicKeys), so it publishes none instead of a partial list.
 func NewAppTokenSigner(key ed25519.PrivateKey, cfg config.AppConfig, now func() time.Time, newJTI func() string) *Signer {
-	return &Signer{key: key, cfg: cfg, now: now, newJTI: newJTI}
+	previous, _ := ParsePreviousPublicKeys(cfg.PreviousPublicKeys)
+	current, _ := key.Public().(ed25519.PublicKey)
+	published := make([]PublicKey, 0, len(previous)+1)
+	published = append(published, PublicKey{ID: cfg.SigningKeyID, Key: current})
+	seen := map[string]bool{cfg.SigningKeyID: true}
+	for _, candidate := range previous {
+		// The first entry of a kid wins, so the current key is never replaced by a stale entry of the same kid.
+		if !seen[candidate.ID] {
+			seen[candidate.ID] = true
+			published = append(published, candidate)
+		}
+	}
+	return &Signer{key: key, cfg: cfg, now: now, newJTI: newJTI, published: published}
+}
+
+// PublicKeys lists the keys a verifier needs: the current one first, then the previous ones in config order. The
+// result is a copy; the JWKS and the Tools page read it.
+func (s *Signer) PublicKeys() []PublicKey {
+	keys := make([]PublicKey, len(s.published))
+	for i, published := range s.published {
+		keys[i] = PublicKey{ID: published.ID, Key: append(ed25519.PublicKey(nil), published.Key...)}
+	}
+	return keys
 }
 
 // Issued is one signed token and its jti; the jti is logged, the token never is.

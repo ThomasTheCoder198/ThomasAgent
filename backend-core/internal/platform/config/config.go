@@ -432,6 +432,12 @@ type AppConfig struct {
 	TokenIssuer    string        `env:"TOKEN_ISSUER"`
 	TokenAudience  string        `env:"TOKEN_AUDIENCE"`
 	TokenTTL       time.Duration `env:"TOKEN_TTL"`
+	// PreviousPublicKeys ("kid=base64,kid=base64") are the public halves of keys that signed tokens before a rotation;
+	// the JWKS keeps listing them until the last token they signed has expired. Parsed once at startup
+	// (apptoken.ParsePreviousPublicKeys), which cannot be called here: apptoken imports config.
+	PreviousPublicKeys string `env:"PREVIOUS_PUBLIC_KEYS"`
+	// JWKSMaxAge is the Cache-Control max-age of the public JWKS route, written in whole seconds.
+	JWKSMaxAge time.Duration `env:"JWKS_MAX_AGE"`
 }
 
 // MaxAppTokenTTL is the spec's upper bound (§3.1); ragx rejects longer tokens.
@@ -455,7 +461,16 @@ func (c AppConfig) validate() []error {
 		errs = append(errs, fmt.Errorf("CORE_APP_TOKEN_TTL must be a whole number of seconds, >= %ds and <= %ds",
 			int(MinAppTokenTTL/time.Second), int(MaxAppTokenTTL/time.Second)))
 	}
-	return errs
+	return append(errs, c.validateJWKS()...)
+}
+
+// validateJWKS checks the public JWKS route's setting: max-age is an integer number of seconds, and zero would publish
+// "max-age=0" and make every App refetch the keys for each token.
+func (c AppConfig) validateJWKS() []error {
+	if c.JWKSMaxAge < time.Second || c.JWKSMaxAge%time.Second != 0 {
+		return []error{errors.New("CORE_APP_JWKS_MAX_AGE must be a whole number of seconds, >= 1s")}
+	}
+	return nil
 }
 
 // RagxConfig is how core reaches ragx. Typed calls are bounded by RequestTimeout; the app proxy's forward uses the

@@ -56,6 +56,9 @@ CORE_APP_SIGNING_KEY_ID: dev-1
 CORE_APP_TOKEN_ISSUER: thomas-core
 CORE_APP_TOKEN_AUDIENCE: ragx
 CORE_APP_TOKEN_TTL: 60s
+# Public keys of earlier signing keys ("kid=base64,kid=base64"), published in the JWKS during a rotation; empty means none.
+CORE_APP_PREVIOUS_PUBLIC_KEYS: ""
+CORE_APP_JWKS_MAX_AGE: 300s
 CORE_RAGX_URL: http://localhost:8090
 CORE_RAGX_CONNECT_TIMEOUT: 5s
 CORE_RAGX_REQUEST_TIMEOUT: 15s

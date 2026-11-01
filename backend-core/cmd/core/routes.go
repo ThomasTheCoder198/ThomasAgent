@@ -9,6 +9,7 @@ import (
 	proxymodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/model"
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	authservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
+	appcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/controller"
 	evalcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/controller"
 	inspectorcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/controller"
 	jobscontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/controller"
@@ -32,6 +33,9 @@ type middlewares struct {
 
 func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 	httpx.MountHealth(engine, mw.health)
+	// Public by design (OD-1): Apps fetch core's token keys without a session. Like the health routes it sits outside
+	// /api/v1 and the session group, and keeps the request-duration limit and the engine's access log.
+	engine.GET(appcontroller.JWKSPath, httpx.LimitRequestDuration(mw.requestTimeout), c.SigningKeyController.HandleJWKS)
 	api := engine.Group("", httpx.LimitRequestDuration(mw.requestTimeout))
 	api.POST("/api/v1/auth/login", c.AuthController.HandleLogin)
 
@@ -61,6 +65,7 @@ func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 	session.GET("/api/v1/orgs/:orgId", c.OrganizationController.HandleGetOrganization)
 	session.PATCH("/api/v1/orgs/:orgId", c.OrganizationController.HandleUpdateOrganization)
 	session.POST("/api/v1/orgs/:orgId/provision", c.OrganizationController.HandleProvisionOrganization)
+	session.GET(appcontroller.SigningKeysPath, c.SigningKeyController.HandleListSigningKeys)
 
 	// Session (with CSRF) first, then RequireOrg: an unknown or unready org never reaches the proxy.
 	orgScoped := session.Group("", orgmiddleware.RequireOrg(mw.organizations))

@@ -324,6 +324,30 @@ func TestLoad_AppTokenTTLMustBeWholeSecondsWithinBounds(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestLoad_AppJWKSDefaultsAndLimits(t *testing.T) {
+	setRequired(t)
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, 300*time.Second, cfg.App.JWKSMaxAge)
+	require.Empty(t, cfg.App.PreviousPublicKeys)
+
+	for _, maxAge := range []string{"0s", "-1s", "1500ms", "999ms"} {
+		t.Run(maxAge, func(t *testing.T) {
+			setRequired(t)
+			t.Setenv("CORE_APP_JWKS_MAX_AGE", maxAge)
+			_, err := Load()
+			require.ErrorContains(t, err, "CORE_APP_JWKS_MAX_AGE")
+		})
+	}
+	setRequired(t)
+	t.Setenv("CORE_APP_JWKS_MAX_AGE", "1s")
+	t.Setenv("CORE_APP_PREVIOUS_PUBLIC_KEYS", "old-1=T4TuujHhkRerUA3YnFui/pUUtA2yyb7u0TTAiXVh5Xw=")
+	cfg, err = Load()
+	require.NoError(t, err)
+	require.Equal(t, time.Second, cfg.App.JWKSMaxAge)
+	require.Equal(t, "old-1=T4TuujHhkRerUA3YnFui/pUUtA2yyb7u0TTAiXVh5Xw=", cfg.App.PreviousPublicKeys)
+}
+
 func TestLoad_RejectsInvalidRagxSettings(t *testing.T) {
 	for name, value := range map[string]string{
 		"CORE_RAGX_URL": "ragx:8090", "CORE_RAGX_CONNECT_TIMEOUT": "0s", "CORE_RAGX_REQUEST_TIMEOUT": "0s",

@@ -36,6 +36,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/.well-known/jwks.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Core's App-token public keys (RFC 7517 JWK Set)
+         * @description Public, no session. Apps fetch this to verify the EdDSA App tokens core signs for them (header typ thomas-app+jwt, kid names the key). The body is the bare JWK Set, not the {data} envelope: the current key first, then the previous keys kept for a rotation (CORE_APP_PREVIOUS_PUBLIC_KEYS), each an OKP / Ed25519 key with alg EdDSA and use sig. Cache-Control is public, max-age=CORE_APP_JWKS_MAX_AGE. Reverse proxies must expose this route to App hosts (deploy/core/README.md).
+         */
+        get: operations["getJwks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -814,6 +834,26 @@ export interface paths {
         head?: never;
         /** @description Renames the conversation (trimmed, 1 to 200 characters). M2b - runs once the chat request has created a conversation. */
         patch: operations["renameConversation"];
+        trace?: never;
+    };
+    "/api/v1/apps/signing-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The App-token public keys, for the Tools page
+         * @description The same keys as the JWKS, in standard base64 (the RAG_CORE_PUBLIC_KEYS encoding) with the JWKS path, so an App author can pin a key instead of fetching it. The current key comes first. Public keys only.
+         */
+        get: operations["listSigningKeys"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/orgs/{orgId}/apps": {
@@ -1754,6 +1794,33 @@ export interface components {
             /** @description true needs the active manifest to declare the tool public. */
             public?: boolean;
         };
+        SigningKeys: {
+            /** @description Path of the public JWKS on core's host. */
+            jwksPath: string;
+            /** @description The current key first, then the previous keys kept for a rotation. */
+            keys: {
+                kid: string;
+                /** @description Standard base64 of the 32-byte Ed25519 public key. */
+                publicKey: string;
+                /** @description True for the key that signs new tokens. */
+                current: boolean;
+            }[];
+        };
+        JWKS: {
+            keys: {
+                /** @enum {string} */
+                kty: "OKP";
+                /** @enum {string} */
+                crv: "Ed25519";
+                /** @description Base64url (no padding) of the 32-byte public key. */
+                x: string;
+                kid: string;
+                /** @enum {string} */
+                alg: "EdDSA";
+                /** @enum {string} */
+                use: "sig";
+            }[];
+        };
         AgentToolSourcesRequest: {
             /** @description The Agent's whole set of enabled App sources; repeats count once. */
             sourceIds: string[];
@@ -1809,6 +1876,17 @@ export interface components {
             content: {
                 "application/json": components["schemas"]["SuccessResponse"] & {
                     data?: components["schemas"]["Tool"];
+                };
+            };
+        };
+        /** @description The public keys core signs App tokens with. */
+        SigningKeys: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessResponse"] & {
+                    data?: components["schemas"]["SigningKeys"];
                 };
             };
         };
@@ -2096,6 +2174,28 @@ export interface operations {
         responses: {
             200: components["responses"]["HealthStatus"];
             503: components["responses"]["Error"];
+        };
+    };
+    getJwks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The JWK Set. */
+            200: {
+                headers: {
+                    /** @example public, max-age=300 */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/jwk-set+json": components["schemas"]["JWKS"];
+                };
+            };
         };
     };
     login: {
@@ -3574,6 +3674,19 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    listSigningKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["SigningKeys"];
+            401: components["responses"]["Unauthorized"];
         };
     };
     listApps: {

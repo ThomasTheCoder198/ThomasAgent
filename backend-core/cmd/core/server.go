@@ -53,7 +53,7 @@ func (rt *coreRuntime) serveHTTP(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	controllers, err := rt.initControllerContainer(services, redisClient)
+	controllers, err := rt.initControllerContainer(services, clients, redisClient)
 	if err != nil {
 		return err
 	}

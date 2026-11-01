@@ -75,6 +75,8 @@ type ClientContainer struct {
 	CallLog       *calllog.Logger
 	ModelRegistry *genkitx.Registry
 	ProbeRegistry *genkitx.Registry
+	// Signer signs App tokens; the signing-key routes publish its public keys.
+	Signer *apptoken.Signer
 }
 
 func (rt *coreRuntime) initClientContainer(signingKey ed25519.PrivateKey) (ClientContainer, error) {
@@ -100,12 +102,16 @@ func (rt *coreRuntime) initClientContainer(signingKey ed25519.PrivateKey) (Clien
 	// The Settings Test button is one attempt bounded by its timeout, so it never uses the run's retry budget.
 	probeRegistry := genkitx.NewModelRegistry(genkitx.Config{CacheSize: rt.cfg.LLM.GenkitCacheSize, HTTPClient: &llmHTTP})
 	callLog := calllog.New(rt.log, llmRecorder, rt.cfg.LLMLog)
+	// The JWKS lists these keys, so a typo must stop startup (serve, worker and eval alike), not publish a short list.
+	if _, err := apptoken.ParsePreviousPublicKeys(rt.cfg.App.PreviousPublicKeys); err != nil {
+		return ClientContainer{}, err
+	}
 	signer := apptoken.NewAppTokenSigner(signingKey, rt.cfg.App, time.Now, uuid.NewString)
 	ragxCaller, err := ragx.NewRagxCaller(rt.cfg.Ragx, signer, recorder, rt.log, callLog)
 	if err != nil {
 		return ClientContainer{}, fmt.Errorf("ragx client: %w", err)
 	}
-	return ClientContainer{ModelCatalog: modelCatalog, Ragx: ragxCaller, CallLog: callLog, ModelRegistry: modelRegistry, ProbeRegistry: probeRegistry}, nil
+	return ClientContainer{ModelCatalog: modelCatalog, Ragx: ragxCaller, CallLog: callLog, ModelRegistry: modelRegistry, ProbeRegistry: probeRegistry, Signer: signer}, nil
 }
 
 // kbToolCountStatic is the number of KB tools every Agent offers (the four ragx.ToolKB* tools); it counts toward the
@@ -315,12 +321,13 @@ type ControllerContainer struct {
 	CandidateController    *evalcontroller.CandidateController
 	JobsController         *jobscontroller.JobsController
 	CustomAppController    *appcontroller.AppController
+	SigningKeyController   *appcontroller.SigningKeyController
 
 	OrganizationController *orgcontroller.OrganizationController
 	AppProxyController     *proxycontroller.AppProxyController
 }
 
-func (rt *coreRuntime) initControllerContainer(services ServiceContainer, redisClient *redis.Client) (ControllerContainer, error) {
+func (rt *coreRuntime) initControllerContainer(services ServiceContainer, clients ClientContainer, redisClient *redis.Client) (ControllerContainer, error) {
 	proxyNetworks, err := parseTrustedProxyCIDRs(rt.cfg.Auth.TrustedProxyCIDRs)
 	if err != nil {
 		return ControllerContainer{}, err
@@ -350,6 +357,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, redisC
 		CandidateController:  evalcontroller.NewCandidateController(services.CandidateService, rt.cfg.Conversation, maxBodyBytes),
 		JobsController:       jobscontroller.NewJobsController(services.DeadLetterService, maxBodyBytes),
 		CustomAppController:  appcontroller.NewAppController(services.CustomAppService, rt.cfg.CustomApp.ManifestMaxBytes),
+		SigningKeyController: appcontroller.NewSigningKeyController(clients.Signer, rt.cfg.App.JWKSMaxAge),
 
 		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes),
 		AppProxyController:     proxycontroller.NewAppProxyController(services.AppProxyService, maxBodyBytes),

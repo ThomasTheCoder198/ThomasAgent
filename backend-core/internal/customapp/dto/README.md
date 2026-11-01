@@ -6,10 +6,11 @@ JSON request and response types of the App registry routes, and their conversion
 ## Entry points
 - `UploadAppRequest` (`manifest` text, `activate`) and `ToInput`.
 - `AppResponse`, `AppSummaryResponse`, `AppVersionResponse`, `ToolResponse`, `AppDetailResponse` and their `New…` converters (`app_dto.go`). Lists are never `null`.
+- `SigningKeysResponse` / `SigningKeyResponse` (`jwksPath`, `keys[{kid, publicKey, current}]`, standard base64) and `NewSigningKeysResponse`; `JWKS` / `JWK` and `NewJWKS` for the public JWK Set (`signing_key_dto.go`). They carry public keys only.
 - `UpdateToolRequest` (`policy`, `public`, both optional) and `ToUpdate`; `AgentToolSourcesRequest` / `AgentToolSourcesResponse` (`sourceIds`, `toolCount`, `maxTools`); `ToolCallResponse` and `NewToolCallResponses` (metadata only: `id`, `at`, `tool`, `status`, `errorCode`, `source`, `appVersion`, `approvalId`, `channel`, `durationMs`, `runId`).
 
 ## Dependencies
-- Uses: `customapp/model`
+- Uses: `customapp/model`, `platform/apptoken` (the `PublicKey` the signing-key converters take)
 - Used by: `customapp/controller`
 
 ## Run & test

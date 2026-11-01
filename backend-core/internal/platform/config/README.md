@@ -19,6 +19,8 @@ go test ./internal/platform/config/... -count=1
 ```
 
 ## Conventions
+`CORE_READINESS_TIMEOUT` defaults to `1s` and must be positive. It bounds the worker's health probe request, including all readiness dependency checks.
+
 See the [shared naming glossary](../../../../docs/glossary.md) for terms used across services.
 `Load` reads embedded `config.yaml` as the single source of non-secret defaults. It then reads `.env` in the process working directory when present (or `CORE_ENV_FILE` when set), and finally applies process environment variables. Precedence: process environment > dotenv > config.yaml. An explicitly named missing dotenv file is an error. Compose injects `deploy/core/.env` through `env_file`; `task core:serve` names that file for a host process. Core keeps values in a per-load map and does not mutate process environment.
 

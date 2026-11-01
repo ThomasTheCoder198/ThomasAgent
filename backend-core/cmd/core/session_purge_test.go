@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"io"
 	"log/slog"
@@ -76,19 +75,24 @@ func TestSessionPurgeJobHasConfiguredTimeout(t *testing.T) {
 }
 
 func TestSessionPurgeLogsCarryJobRequestID(t *testing.T) {
-	var output bytes.Buffer
-	log, err := logging.NewLogger(&output, "info", "core-test", "test", nil)
+	output := &syncBuffer{}
+	log, err := logging.NewLogger(output, "info", "core-test", "test", nil)
 	require.NoError(t, err)
 	app := coreRuntime{cfg: config.Config{Auth: config.AuthConfig{SessionPurgeInterval: time.Millisecond}, SessionPurgeTimeout: time.Second}}
 	runner := periodic.Runner{Redis: startWorkerTestRedis(t), Log: log}
 	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
 	done := make(chan struct{})
 	go func() { _ = runner.Run(ctx, []periodic.Job{app.sessionPurgeJob(fakeSessionPurger{})}); close(done) }()
-	require.Eventually(t, func() bool { return strings.Contains(output.String(), "periodic job completed") }, time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return len(output.find(t, "periodic job completed")) > 0 }, time.Second, 10*time.Millisecond)
 	cancel()
 	<-done
-	require.Contains(t, output.String(), `"request_id":"`+requestid.JobPrefix)
-	require.Contains(t, output.String(), `"duration_ms":`)
+	records := output.find(t, "periodic job completed")
+	require.NotEmpty(t, records)
+	record := records[0]
+	id, _ := record["request_id"].(string)
+	require.True(t, strings.HasPrefix(id, requestid.JobPrefix), "got request_id %q", id)
+	require.Contains(t, record, logging.FieldDurationMS)
 }
 
 type fakeSessionPurger struct{}

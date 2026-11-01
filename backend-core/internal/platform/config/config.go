@@ -755,6 +755,7 @@ type Config struct {
 	HTTPAddr                          string            `env:"HTTP_ADDR"`
 	ShutdownTimeout                   time.Duration     `env:"SHUTDOWN_TIMEOUT"`
 	ReadHeaderTimeout                 time.Duration     `env:"READ_HEADER_TIMEOUT"`
+	ReadinessTimeout                  time.Duration     `env:"READINESS_TIMEOUT"`
 	DatabaseURL                       string            `env:"DATABASE_URL,required,notEmpty"`
 	RedisURL                          string            `env:"REDIS_URL,required,notEmpty"`
 	LogsOTLPEndpoint                  string            `env:"LOGS_OTLP_ENDPOINT"`
@@ -863,6 +864,9 @@ func (c Config) validate() error {
 	errs = append(errs, c.HTTP.validate()...)
 	errs = append(errs, c.Metrics.validate()...)
 	errs = append(errs, c.Worker.validate()...)
+	if c.ReadinessTimeout <= 0 {
+		errs = append(errs, errors.New("CORE_READINESS_TIMEOUT must be > 0"))
+	}
 	if c.SessionPurgeTimeout <= 0 {
 		errs = append(errs, errors.New("CORE_SESSION_PURGE_TIMEOUT must be > 0"))
 	}

@@ -78,6 +78,8 @@ Host execution still needs reachable `CORE_DATABASE_URL` and `CORE_REDIS_URL`.
 ## Conventions
 
 `serve` starts an internal `/metrics` listener on `CORE_METRICS_ADDR` (default `:9464`, explicitly empty disables). `worker` serves `/healthz`, `/readyz` and `/metrics` on `CORE_WORKER_ADDR` (default `:9465`). Neither listener is published to the host by Compose.
+
+Worker health probes share a request deadline from `CORE_READINESS_TIMEOUT` (default `1s`, must be positive). Readiness checks PostgreSQL, Redis and the chat consumer group within that single budget. A separate deadline-aware Redis probe pool is closed with the worker; job consumers keep their original Redis settings. The session-purge log test uses the shared `syncBuffer` when polling background logs.
 See the [shared naming glossary](../../../docs/glossary.md) for terms used across services.
 
 Missing or unknown commands report CLI usage before configuration or dependencies

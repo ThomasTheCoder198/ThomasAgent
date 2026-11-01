@@ -132,7 +132,9 @@ func (rt *coreRuntime) serveWorker(ctx context.Context, pool *pgxpool.Pool, redi
 	}
 	relay := &platformjobs.OutboxRelay{Pool: pool, Redis: redisClient, BatchSize: rt.cfg.OutboxRelay.BatchSize, PollInterval: rt.cfg.OutboxRelay.PollInterval, StreamMaxLen: rt.cfg.OutboxRelay.StreamMaxLen, Log: rt.log, Metrics: rt.metrics}
 	runner := periodic.Runner{Redis: redisClient, Log: rt.log, Metrics: rt.metrics}
-	server := &http.Server{Addr: rt.cfg.Worker.Addr, Handler: rt.workerHandler(pool, redisClient), ReadHeaderTimeout: rt.cfg.ReadHeaderTimeout}
+	probeClient := newWorkerProbeClient(redisClient)
+	defer func() { _ = probeClient.Close() }()
+	server := &http.Server{Addr: rt.cfg.Worker.Addr, Handler: rt.workerHandler(pool, probeClient), ReadHeaderTimeout: rt.cfg.ReadHeaderTimeout}
 	loopCtx, stopLoops := context.WithCancel(ctx)
 	defer stopLoops()
 	listenResult := make(chan error, 1)
@@ -188,12 +190,26 @@ func (rt *coreRuntime) stopWorker(ctx context.Context, server *http.Server, loop
 	return nil
 }
 
+// newWorkerProbeClient isolates deadline-aware probes from blocking job commands.
+// The caller closes this separate pool when the probe server stops.
+func newWorkerProbeClient(client *redis.Client) *redis.Client {
+	opts := *client.Options()
+	opts.ContextTimeoutEnabled = true
+	// Each pool needs its own push handlers; Options contains the parent's processor.
+	opts.PushNotificationProcessor = nil
+	if opts.MaintNotificationsConfig != nil {
+		maintenance := *opts.MaintNotificationsConfig
+		opts.MaintNotificationsConfig = &maintenance
+	}
+	return redis.NewClient(&opts)
+}
+
 func (rt *coreRuntime) workerHandler(pool *pgxpool.Pool, redisClient *redis.Client) http.Handler {
 	gin.SetMode(gin.ReleaseMode)
 	router := httpx.NewRouter(httpx.NewSlogErrorLogger(rt.log), httpx.LogAccess(rt.log), httpx.RecordMetrics(rt.metrics))
 	checks := rt.readinessChecks(pool, redisClient)
 	checks[chatConsumerDependency] = redisx.GroupProbe{Client: redisClient, Stream: convmodel.StreamChatRuns, Group: chatRunsGroup}
-	httpx.MountHealth(router, checks)
+	httpx.MountHealth(router.Group("", httpx.LimitRequestDuration(rt.cfg.ReadinessTimeout)), checks)
 	router.GET("/metrics", gin.WrapH(rt.metrics.Handler()))
 	return router
 }

@@ -21,6 +21,7 @@ func TestLoad_AppliesDefaults(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, ":8080", cfg.HTTPAddr)
 	require.Equal(t, 15*time.Second, cfg.ShutdownTimeout)
+	require.Equal(t, time.Second, cfg.ReadinessTimeout)
 	require.Equal(t, 4, cfg.Retry.MaxAttempts)
 	require.Equal(t, 4, cfg.Stream.MaxDeliveries)
 	require.Equal(t, 30*time.Second, cfg.Stream.VisibilityTimeout)
@@ -38,7 +39,7 @@ func TestLoad_AppliesDefaults(t *testing.T) {
 }
 
 func TestLoad_RejectsInvalidWorkerTimeouts(t *testing.T) {
-	for _, key := range []string{"CORE_WORKER_DRAIN_TIMEOUT", "CORE_SESSION_PURGE_TIMEOUT", "CORE_CONVERSATION_RETENTION_PURGE_TIMEOUT"} {
+	for _, key := range []string{"CORE_READINESS_TIMEOUT", "CORE_WORKER_DRAIN_TIMEOUT", "CORE_SESSION_PURGE_TIMEOUT", "CORE_CONVERSATION_RETENTION_PURGE_TIMEOUT"} {
 		t.Run(key, func(t *testing.T) {
 			setRequired(t)
 			t.Setenv(key, "0s")

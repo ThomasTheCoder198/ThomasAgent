@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from importlib.metadata import version
 from time import perf_counter
 from typing import Any, Final
 
@@ -49,7 +50,7 @@ from thomas_ragx.registry.factory import create_registry_service
 from thomas_ragx.registry.model_check import LiteLLMModelChecker
 from thomas_ragx.resources import Resources
 from thomas_ragx.retrieval.factory import create_search_service
-from thomas_ragx.retrieval.tool_catalog import manifest_tools
+from thomas_ragx.retrieval.tool_catalog import manifest_document
 from thomas_ragx.retrieval.tool_service import KbToolService
 from thomas_ragx.ui.routes import install_ui
 from thomas_ragx.worker.metrics import (
@@ -63,6 +64,7 @@ ACCESS_LOG_EVENT: Final = "request completed"
 HTTP_METRIC_METHOD: Final = "method"
 HTTP_METRIC_ROUTE: Final = "route"
 HTTP_METRIC_STATUS: Final = "status"
+DISTRIBUTION: Final = "thomas-ragx"
 
 
 def _route_pattern(request: Request) -> str:
@@ -167,7 +169,7 @@ def create_app(config: Config | None = None, resources: Resources | None = None)
         page_default_limit=config.page_default_limit,
         page_max_limit=config.page_max_limit,
     )
-    app.state.manifest_tools = manifest_tools(config.tool_timeout_ms)
+    app.state.manifest = manifest_document(config.tool_timeout_ms, version(DISTRIBUTION))
     app.include_router(tools_router)
 
     install_error_handlers(app)

@@ -298,3 +298,18 @@ def test_ingest_deadline_lease_and_reclaim_are_ordered() -> None:
     assert config.ingest_lease_seconds == reclaim_seconds - margin_seconds / 2 == 1770
     assert config.ingest_job_deadline_seconds < config.ingest_lease_seconds < reclaim_seconds
     assert config.ingest_recovery_grace_seconds == margin_seconds
+
+
+@pytest.mark.parametrize("timeout_ms", [99, 30001])
+def test_tool_timeout_must_fit_the_app_contract(timeout_ms: int) -> None:
+    # The manifest publishes this value; an out-of-range override must fail at config load, not at app start.
+    with pytest.raises(ValidationError):
+        Config(tool_timeout_ms=timeout_ms, minio_access_key="a", minio_secret_key="s")
+
+
+@pytest.mark.parametrize("timeout_ms", [100, 30000])
+def test_tool_timeout_accepts_the_contract_bounds(timeout_ms: int) -> None:
+    assert (
+        Config(tool_timeout_ms=timeout_ms, minio_access_key="a", minio_secret_key="s").tool_timeout_ms
+        == timeout_ms
+    )

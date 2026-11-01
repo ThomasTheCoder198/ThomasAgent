@@ -69,6 +69,14 @@ def test_valid_token_with_matching_scope_reaches_the_handler(capsys: pytest.Capt
     assert isinstance(completed["jti"], str)
 
 
+def test_token_with_channel_and_agent_claims_reaches_the_handler() -> None:
+    token = mint("org-a", "kb:read", ch="app", aid="0b8e4d2c-1a3f-4e5d-8c7b-9a6f5e4d3c2b")
+    assert "vid" not in jwt.decode(token, options={"verify_signature": False})
+    response = _client().get("/v1/probe", headers=_headers(token))
+    assert response.status_code == 200
+    assert response.json()["data"] == {"orgId": "org-a"}
+
+
 def test_wrong_scope_is_forbidden() -> None:
     token = mint("org-alpha", "kb:write")
     response = _client().get("/v1/probe", headers=_headers(token))

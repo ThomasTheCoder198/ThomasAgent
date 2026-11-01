@@ -4,6 +4,12 @@
 Vietnamese segmentation (S6/B11), offline BM25 encoding (B12), and tenant scoped Qdrant persistence (B1?B4).
 
 ## Interfaces
+`manifest_document(timeout_ms, version)` publishes the first-party App contract (`schemaVersion: 1`,
+`id`/`name`: `ragx`, distribution version, no `service` block). Tools stay in core's prompt-cache order:
+`kb_search`, `kb_read_section`, `kb_outline`, `kb_list_documents`. Each advertises a closed input schema,
+`/tools/<name>` route relative to the versioned API base, `failureMode: skip`, and `readOnly`, `idempotent`,
+and `public` set to true. Timeouts must be within the contract's inclusive 100–30000 ms range.
+
 `Segmenter.segment` applies the same tokenizer to passages and queries. `create_segmenter` accepts `underthesea` or `none`. `SparseEncoder` lazily constructs FastEmbed BM25 from an empty local directory, without stemming or downloads; Qdrant applies IDF. Call synchronous encoding through `asyncio.to_thread`.
 
 `QdrantStore` ensures one dense cosine and BM25 collection per embedding model and dimension, with keyword tenant indexes on `org_id` and `kb_id` and a file index. Replacing a file deletes its old points before batched upserts to avoid orphans.

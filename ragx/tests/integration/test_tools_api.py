@@ -1,9 +1,11 @@
+import json
 from collections.abc import AsyncIterator
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 
+import jsonschema
 import pytest
 from minio import Minio
 from opentelemetry.sdk.trace import TracerProvider
@@ -22,6 +24,11 @@ from thomas_ragx.retrieval.tool_service import KbToolService
 
 pytestmark = pytest.mark.integration
 ORG = "org-tools"
+MANIFEST_SCHEMA = json.loads(
+    (Path(__file__).resolve().parents[3] / "contracts" / "app-manifest.schema.json").read_text(
+        encoding="utf-8"
+    )
+)
 
 
 async def _call(client, tool: str, body: dict, kb_id: str | None, org: str = ORG):  # type: ignore[no-untyped-def]
@@ -91,7 +98,10 @@ async def test_tool_routes_need_their_own_scope_and_a_kb_claim(tool_client) -> N
 
 async def test_manifest_route_serves_the_tools(tool_client) -> None:  # type: ignore[no-untyped-def]
     client, _ = tool_client
-    manifest = (await client.get("/v1/manifest", headers=bearer(ORG, "kb:read"))).json()["data"]
+    response = await client.get("/v1/manifest", headers=bearer(ORG, "kb:read"))
+    assert response.status_code == 200
+    manifest = response.json()["data"]
+    jsonschema.validate(manifest, MANIFEST_SCHEMA)
     assert len(manifest["tools"]) == 4
 
 

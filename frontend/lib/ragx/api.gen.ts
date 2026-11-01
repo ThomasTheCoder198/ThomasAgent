@@ -548,6 +548,9 @@ export interface components {
             updatedAt: string;
         };
         Manifest: {
+            /** @constant */
+            schemaVersion: 1;
+            id: string;
             name: string;
             version: string;
             tools: components["schemas"]["ToolDefinition"][];
@@ -618,10 +621,13 @@ export interface components {
         ToolDefinition: {
             name: string;
             description: string;
+            route: string;
             inputSchema: Record<string, never>;
             timeoutMs: number;
             /** @enum {string} */
             failureMode: "skip" | "abort";
+            readOnly: boolean;
+            idempotent: boolean;
             public: boolean;
         };
         KbOutlineInput: {

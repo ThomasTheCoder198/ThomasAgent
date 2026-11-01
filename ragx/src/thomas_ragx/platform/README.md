@@ -96,4 +96,4 @@ Normal constructor > process environment > dotenv > YAML precedence applies.
 Tracing also exports `SPAN_KIND_RETRIEVER`, `SPAN_KIND_RERANKER`, `SPAN_KIND_TOOL` and
 `ATTR_INPUT_VALUE`; retrieval query attributes follow `RAG_TRACE_CONTENT`.
 
-KB tools use typed YAML defaults `tool_timeout_ms: 20000`, `section_max_chars: 8000`, `section_page_rows: 64` (blocks fetched per page by `kb_read_section`), and `outline_max_nodes: 500`, each strictly positive; the corresponding environment overrides use the `RAG_` prefix. `STATE_TOOL` carries the tool name for request logging and root traces.
+KB tools use typed YAML defaults `tool_timeout_ms: 20000`, `section_max_chars: 8000`, `section_page_rows: 64` (blocks fetched per page by `kb_read_section`), and `outline_max_nodes: 500`, each strictly positive (`tool_timeout_ms` must also stay within the App contract's 100–30000 ms, because the manifest publishes it); the corresponding environment overrides use the `RAG_` prefix. `STATE_TOOL` carries the tool name for request logging and root traces.

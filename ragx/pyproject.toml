@@ -46,7 +46,7 @@ dependencies = [
 ragx = "thomas_ragx.cli:app"
 
 [dependency-groups]
-dev = ["pytest==9.1.1", "pytest-asyncio==1.4.0", "ruff==0.16.10", "mypy==2.4.0", "testcontainers[minio,redis,qdrant]==4.15.0"]
+dev = ["jsonschema==4.26.0", "pytest==9.1.1", "pytest-asyncio==1.4.0", "ruff==0.16.10", "mypy==2.4.0", "testcontainers[minio,redis,qdrant]==4.15.0"]
 spike = ["pyvi==0.1.1"]
 
 [build-system]

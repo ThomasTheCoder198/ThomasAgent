@@ -23,6 +23,9 @@ MIN_EXTENSION_LENGTH: Final = 2  # a dot and at least one character
 CONVERTS_PER_FILE: Final = 2  # balanced, then accurate when quality is low (ruling A7)
 # The ingest lease ends this share of the stream visibility margin before Redis may reclaim the entry (m3).
 LEASE_MARGIN_DIVISOR: Final = 2
+# contracts/app-manifest.schema.json bounds `timeoutMs`; the manifest publishes tool_timeout_ms unchanged.
+MIN_TOOL_TIMEOUT_MS: Final = 100
+MAX_TOOL_TIMEOUT_MS: Final = 30000
 
 
 class Config(BaseSettings):
@@ -59,7 +62,7 @@ class Config(BaseSettings):
     bm25_avg_len: float = Field(gt=0)
     qdrant_upsert_batch_size: int = Field(gt=0)
     qdrant_timeout_seconds: int = Field(gt=0)
-    tool_timeout_ms: int = Field(gt=0)
+    tool_timeout_ms: int = Field(ge=MIN_TOOL_TIMEOUT_MS, le=MAX_TOOL_TIMEOUT_MS)
     section_max_chars: int = Field(gt=0)
     section_page_rows: int = Field(gt=0)
     outline_max_nodes: int = Field(gt=0)

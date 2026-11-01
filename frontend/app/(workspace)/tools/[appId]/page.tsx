@@ -1,0 +1,15 @@
+import { getCurrentOrg } from "@/features/orgs/server";
+import { NoOrgState } from "@/features/orgs/NoOrgState";
+import { ServiceUnavailable } from "@/features/knowledge-bases/components/LoadFailure";
+import { getAppPage } from "@/features/tools/server";
+import { AppDetail } from "@/features/tools/components/AppDetail";
+import { env } from "@/lib/env";
+export default async function AppPage({ params }: { params: Promise<{ appId: string }> }) {
+  const { org, failed, requestId } = await getCurrentOrg();
+  if (failed) return <ServiceUnavailable requestId={requestId} />;
+  if (!org) return <NoOrgState />;
+  const { appId } = await params,
+    loaded = await getAppPage(org.id, appId);
+  if (!loaded.ok) return <ServiceUnavailable requestId={loaded.requestId} />;
+  return <AppDetail orgId={org.id} {...loaded.data} publicCoreUrl={env.WEB_CORE_PUBLIC_URL} />;
+}

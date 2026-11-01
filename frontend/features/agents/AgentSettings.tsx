@@ -17,6 +17,7 @@ import type { AgentDraft } from "./draft";
 import { ToolsTab } from "./components/ToolsTab";
 import type { AgentPageData } from "./server";
 import { useAgentEditor } from "./useAgentEditor";
+import { useToolSourceNavigation } from "./useToolSourceNavigation";
 
 const tabKey = {
   overview: "tabOverview",
@@ -59,33 +60,62 @@ function headerFacts(input: HeaderInput) {
   };
 }
 
-type BodyProps = TabProps & Pick<Props, "knowledgeBases" | "models" | "roles"> & { tab: AgentTab };
+type BodyProps = TabProps &
+  Pick<Props, "knowledgeBases" | "models" | "roles" | "apps" | "toolSources"> & {
+    tab: AgentTab;
+    onStateChange: (dirty: boolean, saving: boolean) => void;
+  };
 
-function TabBody({ tab, knowledgeBases, models, roles, ...tabProps }: BodyProps) {
+function TabBody({
+  tab,
+  knowledgeBases,
+  models,
+  roles,
+  apps,
+  toolSources,
+  onStateChange,
+  ...tabProps
+}: BodyProps) {
   if (tab === "instructions") return <InstructionsTab {...tabProps} />;
   if (tab === "knowledge") return <KnowledgeTab {...tabProps} knowledgeBases={knowledgeBases} />;
-  if (tab === "tools") return <ToolsTab {...tabProps} />;
+  if (tab === "tools")
+    return <ToolsTab {...tabProps} apps={apps} toolSources={toolSources} onStateChange={onStateChange} />;
   if (tab === "models") return <ModelsTab {...tabProps} models={models} roles={roles} />;
   return <OverviewTab {...tabProps} />;
 }
 
 /** The Agent's header, its settings tabs, and the save bar; edits stay local until one PATCH saves them. */
-export function AgentSettings({ orgId, agent: initial, knowledgeBases, models, roles, initialTab }: Props) {
+export function AgentSettings({
+  orgId,
+  agent: initial,
+  knowledgeBases,
+  models,
+  roles,
+  apps,
+  toolSources,
+  initialTab,
+}: Props) {
   const t = useTranslations("agents");
   const editor = useAgentEditor(orgId, initial);
   const { agent, draft, update } = editor;
   const [tab, setTab] = useState<AgentTab>(initialTab);
+  const navigation = useToolSourceNavigation();
 
   function selectTab(next: string) {
     if (!isAgentTab(next)) return;
-    setTab(next);
-    // Keep the tab in the URL so a reload or a shared link lands on the same section.
-    window.history.replaceState(null, "", `?${new URLSearchParams({ [TAB_QUERY_KEY]: next })}`);
+    navigation.navigate(() => {
+      setTab(next);
+      navigation.onStateChange(false, false);
+      // Keep the tab in the URL so a reload or a shared link lands on the same section.
+      window.history.replaceState(null, "", `?${new URLSearchParams({ [TAB_QUERY_KEY]: next })}`);
+    });
   }
 
   return (
     <Tabs value={tab} onValueChange={selectTab} className="min-h-full gap-0">
-      <AgentHeader {...headerFacts({ orgId, agent, draft, knowledgeBases, models, roles })} />
+      <AgentHeader
+        {...headerFacts({ orgId, agent, draft, knowledgeBases, models, roles, apps, toolSources })}
+      />
       <div className="bg-background sticky top-0 z-10">
         <div className="mx-auto w-full max-w-5xl px-4 md:px-6 lg:px-8">
           <TabsList aria-label={t("tabsLabel")}>
@@ -114,6 +144,9 @@ export function AgentSettings({ orgId, agent: initial, knowledgeBases, models, r
             knowledgeBases={knowledgeBases}
             models={models}
             roles={roles}
+            apps={apps}
+            toolSources={toolSources}
+            onStateChange={navigation.onStateChange}
           />
         </fieldset>
       </TabsContent>
@@ -125,6 +158,7 @@ export function AgentSettings({ orgId, agent: initial, knowledgeBases, models, r
         onSave={() => void editor.persist()}
         onDiscard={editor.discard}
       />
+      {navigation.dialog}
     </Tabs>
   );
 }

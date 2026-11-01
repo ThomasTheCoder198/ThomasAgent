@@ -53,7 +53,9 @@ npm run e2e -- e2e/agents.spec.ts
 
 - **Tenancy (AGENTS rule 11):** core must validate that the submitted `kbId` and every model id in `modelOverrides` belong to the caller's tenant, taken from context. The client's values are never trusted; the UI only offers what the tenant's lists contain. The fake core mimics this (a KB the org does not have → `AGENT_KB_INVALID`).
 - Exactly one KB per Agent; embedding and rerank roles belong to the KB, so Agents override only `chat.default`, `chat.fast`, `vision`.
-- Tool policies are not editable in M2 (core's `Agent` has none); they return with M3a.
+- The Tools tab preserves automatic KB tools and loads Apps and `AgentToolSources` independently. App/source failures keep KB visible, show request IDs and offer Retry. App policy remains org-wide on `/tools`.
+- `useAgentToolSources.ts` owns a separate source draft and PUT: server tool count plus known App deltas previews the cap; over-cap edits cannot save. Pending freezes controls, failures preserve selection and map field errors, success adopts the returned budget, toasts and refreshes. Unlisted enabled source IDs are retained.
+- `useToolSourceNavigation.tsx` protects source drafts on tab changes and workspace links with the shared AlertDialog; reload/close uses the browser's unload confirmation. Source saves do not change the profile draft or its SaveBar.
 - Creating needs a KB: with none in the org the dialog explains it and Create stays disabled. Core still checks `kbId` (`AGENT_KB_INVALID` 422).
 - An empty or whitespace-only name never reaches the network: Save is disabled and the field shows an inline error.
 

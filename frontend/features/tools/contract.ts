@@ -1,0 +1,24 @@
+export const MANIFEST_MAX_BYTES = 262144;
+export const TOOL_POLICIES = ["auto", "ask", "off"] as const;
+export const APP_CONTRACT_URL = "/app-contract.md";
+/** Field and code core reports when the enabled Apps would push an Agent past its tool cap. */
+export const SOURCE_IDS_FIELD = "sourceIds";
+export const TOO_MANY_TOOLS_CODE = "TOO_MANY_TOOLS";
+const org = (id: string) => `/api/v1/orgs/${encodeURIComponent(id)}`;
+const app = (orgId: string, id: string) => `${org(orgId)}/apps/${encodeURIComponent(id)}`;
+export type ToolCallQuery = { appId?: string; cursor?: string; limit?: number };
+export const TOOLS_PATHS = {
+  apps: (id: string) => `${org(id)}/apps`,
+  app,
+  activate: (orgId: string, appId: string, versionId: string) =>
+    `${app(orgId, appId)}/versions/${encodeURIComponent(versionId)}/activate`,
+  tool: (orgId: string, id: string) => `${org(orgId)}/tools/${encodeURIComponent(id)}`,
+  toolCalls: (orgId: string, query: ToolCallQuery = {}) => {
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(query)) if (value !== undefined) params.set(key, String(value));
+    return `${org(orgId)}/tool-calls${params.size ? `?${params}` : ""}`;
+  },
+  agentSources: (orgId: string, id: string) => `${org(orgId)}/agents/${encodeURIComponent(id)}/tool-sources`,
+  signingKeys: "/api/v1/apps/signing-keys",
+};
+export const appPage = (id: string) => `/tools/${encodeURIComponent(id)}`;

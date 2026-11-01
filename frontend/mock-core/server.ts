@@ -1,6 +1,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
+import * as tools from "./tools.ts";
+import { agentToolSources } from "./agent-tool-sources.ts";
 import { createAgent, deleteAgent, getAgent, listAgents, patchAgent, resetAgents } from "./agents.ts";
 import { guard, login, logout, me } from "./auth.ts";
 import {
@@ -53,6 +55,44 @@ const orgOf = (raw: string | undefined) => decodeURIComponent(raw ?? "");
 const idOf = (raw: string | undefined) => decodeURIComponent(raw ?? "");
 
 const routes: Route[] = [
+  ...["GET", "PUT"].map((method) => ({
+    method,
+    pattern: new RegExp(`^${ORG}/agents/([^/]+)/tool-sources$`),
+    handler: (q: IncomingMessage, r: ServerResponse, [o, id]: string[]) =>
+      agentToolSources(q, r, orgOf(o), idOf(id)),
+  })),
+  { method: "GET", pattern: /^\/api\/v1\/apps\/signing-keys$/, handler: tools.signingKeys },
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/apps$`),
+    handler: (q, r, [o]) => tools.listApps(q, r, orgOf(o)),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^${ORG}/apps$`),
+    handler: (q, r, [o]) => tools.uploadApp(q, r, orgOf(o)),
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/apps/([^/]+)$`),
+    handler: (q, r, [o, id]) => tools.getApp(q, r, orgOf(o), idOf(id)),
+  },
+  {
+    method: "DELETE",
+    pattern: new RegExp(`^${ORG}/apps/([^/]+)$`),
+    handler: (q, r, [o, id]) => tools.deleteApp(q, r, orgOf(o), idOf(id)),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^${ORG}/apps/([^/]+)/versions/([^/]+)/activate$`),
+    handler: (q, r, [o, id, version]) => tools.activateVersion(q, r, orgOf(o), idOf(id), idOf(version)),
+  },
+  {
+    method: "PATCH",
+    pattern: new RegExp(`^${ORG}/tools/([^/]+)$`),
+    handler: (q, r, [o, id]) => tools.updateTool(q, r, orgOf(o), idOf(id)),
+  },
+  { method: "GET", pattern: new RegExp(`^${ORG}/tool-calls$`), handler: tools.toolCalls },
   { method: "POST", pattern: /^\/api\/v1\/auth\/login$/, handler: login, public: true },
   // Fake-core only, outside /api/v1 so the web app can never reach it: e2e restores seeded state per test.
   {
@@ -69,6 +109,7 @@ const routes: Route[] = [
       else if (agent) resetAgents(agent);
       else {
         resetOrgs();
+        tools.resetTools();
         resetKnowledgeBases();
         resetAgents();
         resetConversations();

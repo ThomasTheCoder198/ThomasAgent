@@ -28,6 +28,17 @@ function core(routes: Record<string, Reply>) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("agents server loaders", () => {
+  it("loads apps and source budgets independently for the Agent", async () => {
+    core({
+      "/api/v1/orgs/o1/agents/a1": ok({ id: "a1" }),
+      "/api/v1/orgs/o1/apps": ok([{ sourceId: "s1" }]),
+      "/api/v1/orgs/o1/agents/a1/tool-sources": ok({ sourceIds: ["s1"], toolCount: 6, maxTools: 40 }),
+    });
+    const { getAgentPage } = await import("./server");
+    const page = await getAgentPage("o1", "a1");
+    expect(page?.apps).toEqual({ ok: true, data: [{ sourceId: "s1" }] });
+    expect(page?.toolSources).toEqual({ ok: true, data: { sourceIds: ["s1"], toolCount: 6, maxTools: 40 } });
+  });
   it("reads the org's agents and reports a failure instead of an empty list", async () => {
     core({ "/api/v1/orgs/o1/agents": fail(500, "INTERNAL_ERROR", "Lỗi máy chủ") });
     const { listAgents } = await import("./server");

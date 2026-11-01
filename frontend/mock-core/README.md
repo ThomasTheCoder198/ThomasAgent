@@ -12,6 +12,8 @@ Error responses echo a valid `X-Request-Id` in both the header and `error.reques
 
 ## Entry points
 
+- `tools.ts` — synthetic Custom App list/upload/detail/activation/deletion, tool PATCH, public signing keys and empty call history. Its small YAML fixture reader covers scalar/block manifests used by Tools E2E; production validation remains in core. Full reset clears Apps; parallel browser projects use distinct slugs.
+
 - `server.ts` — `node:http` router; run with `npm run mock-core` (Node 24 strips the TypeScript types).
 - `auth.ts` — login / me / logout, in-memory sessions.
 - `catalog.ts` — providers, models and role assignments (platform and per org) in the documented M0.2 shapes; four models (two chat, one decision-only Jev, one with unknown capabilities) so Settings shows every case. Mutable; `resetCatalog()` restores the seed.
@@ -30,6 +32,8 @@ Error responses echo a valid `X-Request-Id` in both the header and `error.reques
 - `fixtures/` — the synthetic refund-policy documents and citations, and the three synthetic Agent seeds.
 
 ## Dependencies
+
+`agent-tool-sources.ts` serves Agent `GET/PUT .../tool-sources` for the Apps tab. It stores whole source selections per org/Agent, validates source ownership, counts active non-off App tools plus available KB tools, and enforces the named tool cap. Deleted Apps are filtered from selections on read.
 
 - Uses: `ai` (stream helpers), `frontend/features/chat/{contract,scope}.ts`, `frontend/lib/core/types.ts` (core's generated types) and `frontend/lib/errors/codes.gen.ts`.
 - Used by: `npm run dev:mock`, Playwright e2e in mock mode. Excluded from the Docker image.

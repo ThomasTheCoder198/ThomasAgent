@@ -3,6 +3,16 @@ import type { components } from "./api.gen";
 
 type Schemas = components["schemas"];
 
+export type AppSummary = Schemas["AppSummary"];
+export type AppDetail = Schemas["AppDetail"];
+export type AppVersion = Schemas["AppVersion"];
+export type AppTool = Schemas["Tool"];
+export type UpdateToolRequest = Schemas["UpdateToolRequest"];
+export type SigningKeys = Schemas["SigningKeys"];
+export type ToolCall = Schemas["ToolCall"];
+export type AgentToolSources = Schemas["AgentToolSources"];
+export type UploadAppRequest = Schemas["UploadAppRequest"];
+
 export type Agent = Schemas["Agent"];
 export type AgentCreate = Schemas["AgentCreate"];
 export type AgentPatch = Schemas["AgentPatch"];

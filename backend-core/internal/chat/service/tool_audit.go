@@ -1,16 +1,13 @@
 package service
 
 import (
-	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"strings"
 	"time"
 
 	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/canonicaljson"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 )
 
@@ -145,20 +142,5 @@ func (a toolAudit) metadata(r *run) map[string]any {
 // that parks on an approval stores the same value and checks it again on resume (R3), so a changed input never passes
 // for the one the owner approved.
 func InputSHA256(input any) (string, error) {
-	raw, err := json.Marshal(input)
-	if err != nil {
-		return "", err
-	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	var value any
-	if err := decoder.Decode(&value); err != nil {
-		return "", err
-	}
-	canonical, err := json.Marshal(value) // map keys come out sorted
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256(canonical)
-	return hex.EncodeToString(sum[:]), nil
+	return canonicaljson.SHA256(input)
 }

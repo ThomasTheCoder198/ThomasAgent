@@ -58,6 +58,9 @@ type chatFakes struct {
 	parkedFor   string
 	continued   convmodel.BeginContinuationInput
 	continueErr error
+	// cancelParked records the runs CancelParkedRun was asked to end; cancelErr fails it.
+	cancelParked []uuid.UUID
+	cancelErr    error
 
 	events    []model.Event
 	outcome   runstream.Outcome
@@ -132,6 +135,16 @@ func (f *chatFakes) BeginContinuation(_ context.Context, in convmodel.BeginConti
 	}
 	parent := f.parkedRun.ID
 	return convmodel.Run{ID: testRunID, AssistantMessageID: in.AssistantMessageID, DeadlineAt: in.Deadline, ResumedFromRunID: &parent}, "outbox-2", nil
+}
+
+func (f *chatFakes) CancelParkedRun(_ context.Context, runID uuid.UUID) (convmodel.Run, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.cancelParked = append(f.cancelParked, runID)
+	if f.cancelErr != nil {
+		return convmodel.Run{}, f.cancelErr
+	}
+	return convmodel.Run{ID: runID, Status: convmodel.RunStatusCancelled}, nil
 }
 
 func (f *chatFakes) BeginRun(_ context.Context, in convmodel.BeginRunInput) (convmodel.Run, string, error) {
@@ -506,6 +519,42 @@ func TestChatStop_AskForAStopOnARunningRun(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, convmodel.RunStatusRunning, status, "the row's status once the call returns; the worker ends it a moment later")
 	require.Len(t, f.stopped, 1)
+}
+
+// R5: nobody listens to a parked run, so a Stop writes to the database through the store and publishes nothing. The
+// close itself (approvals, parts, audit) is pinned on real SQL in tests/integration TestChatApproval_StopClosesAParkedRun.
+func TestStop_ParkedRunIsCancelledInDB(t *testing.T) {
+	f := &chatFakes{rows: []convmodel.Run{{ID: testRunID, Status: convmodel.RunStatusAwaitingApproval}}}
+
+	status, err := newChatService(f).Stop(context.Background(), testRunID)
+
+	require.NoError(t, err)
+	require.Equal(t, convmodel.RunStatusCancelled, status)
+	require.Equal(t, []uuid.UUID{testRunID}, f.cancelParked)
+	require.Empty(t, f.stopped, "no worker listens to a parked run; nothing is published")
+}
+
+// A consume, a new message or the sweep may close the run between the read and the cancel: the answer is then the row's
+// own status, like Stop on any finished run, not a 409.
+func TestStop_ParkedRunClosedMeanwhileAnswersTheRowStatus(t *testing.T) {
+	f := &chatFakes{rows: []convmodel.Run{
+		{ID: testRunID, Status: convmodel.RunStatusAwaitingApproval},
+		{ID: testRunID, Status: convmodel.RunStatusResumed},
+	}, cancelErr: errors.ErrRunNotActive}
+
+	status, err := newChatService(f).Stop(context.Background(), testRunID)
+
+	require.NoError(t, err)
+	require.Equal(t, convmodel.RunStatusResumed, status)
+	require.Empty(t, f.stopped)
+}
+
+func TestStop_ParkedRunCancelFailureIsReturned(t *testing.T) {
+	f := &chatFakes{rows: []convmodel.Run{{ID: testRunID, Status: convmodel.RunStatusAwaitingApproval}}, cancelErr: errors.ErrInternalError}
+
+	_, err := newChatService(f).Stop(context.Background(), testRunID)
+
+	require.ErrorIs(t, err, errors.ErrInternalError)
 }
 
 func TestChatStop_IsIdempotentOnAFinishedRun(t *testing.T) {

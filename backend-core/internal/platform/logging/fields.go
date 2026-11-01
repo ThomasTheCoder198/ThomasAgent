@@ -11,4 +11,6 @@ const (
 	FieldPath       = "path"
 	FieldState      = "state"
 	FieldRunID      = "run_id"
+	// FieldApprovalID names the tool approval a log line is about (M3a); one definition for the chat run and the store.
+	FieldApprovalID = "approval_id"
 )

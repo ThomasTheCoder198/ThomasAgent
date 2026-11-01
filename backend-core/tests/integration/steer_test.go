@@ -319,3 +319,18 @@ func TestSteer_TheWorkerHoldsOneSubscriptionPerRun(t *testing.T) {
 	done, _ := sseUntil(t, reader, doneFrame)
 	require.Equal(t, doneFrame, done)
 }
+
+// A parked run listens to nobody: a steer on it is 409 RUN_NOT_ACTIVE (R5, the store's ActiveRun is unchanged), and
+// nothing is queued.
+func TestSteer_ParkedRunAnswersRunNotActiveOverHTTP(t *testing.T) {
+	f := newApprovalFixture(t)
+	f.parkTheRun(t)
+	runID := f.parkedRunID(t)
+
+	answer := f.steerAnswer(t, runID.String(), "thêm chi tiết")
+
+	require.Equal(t, http.StatusConflict, answer.status)
+	require.Equal(t, "RUN_NOT_ACTIVE", answer.code)
+	require.Zero(t, f.redis.LLen(context.Background(), steerKeyFor(runID)).Val())
+	require.Equal(t, []string{"awaiting_approval"}, f.runStatuses(t), "a refused steer leaves the parked run parked")
+}

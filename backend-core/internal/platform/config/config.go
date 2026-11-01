@@ -555,7 +555,7 @@ func (c CustomAppConfig) validateCalls() []error {
 }
 
 // ApprovalConfig bounds tool approvals (M3a R4): how long a parked `ask` call waits for the owner, and the sweep that
-// expires the ones nobody decided. The sweep settings are read by the job that registers it (3a.3-5).
+// expires the ones nobody decided (the periodic job tool-approvals.expire in cmd/core reads the sweep settings).
 type ApprovalConfig struct {
 	TTL           time.Duration `env:"TTL"`
 	SweepInterval time.Duration `env:"SWEEP_INTERVAL"`

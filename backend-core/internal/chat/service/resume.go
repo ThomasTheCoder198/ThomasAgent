@@ -22,9 +22,8 @@ const (
 	hintDenied = "The owner denied this call; do not retry it. Tell the user what was not done."
 
 	logHashMismatch = "approved input hash mismatch"
-	fieldApprovalID = "approval_id"
 
-	auditStatusDenied = "denied"
+	auditStatusDenied = approvalmodel.AuditStatusDenied
 )
 
 // resumeState is what a continuation carries from the run it continues: the parked state, and the owner's decisions by
@@ -126,6 +125,7 @@ func (r *run) answerParkedCalls(requests, partial []*ai.Part) ([]*ai.Part, error
 		approved = approved || fetched[i].done == nil
 	}
 	if approved && r.stopRequested() {
+		r.auditStoppedApprovals(fetched)
 		return nil, errors.ErrRunStopped
 	}
 	r.callApproved(fetched)
@@ -153,7 +153,7 @@ func (r *run) decidedCall(request *ai.ToolRequest) toolFetch {
 	decision, known := r.resume.approvals[safeToolCallID(request.Ref)]
 	switch {
 	case !known || (decision.Status != approvalmodel.StatusApproved && decision.Status != approvalmodel.StatusDenied):
-		return r.unansweredCall(request)
+		return r.unansweredCall(request, decision, known)
 	case decision.Status == approvalmodel.StatusDenied:
 		return r.deniedCall(request, decision)
 	default:
@@ -200,10 +200,32 @@ func (r *run) deniedCall(request *ai.ToolRequest, decision approvalmodel.Approva
 	return toolFetch{done: toolError(request, errors.ErrToolApprovalDenied, hintDenied)}
 }
 
-// unansweredCall is a slot whose approval is missing or not decided (a parked state the approvals no longer match): it
-// fails closed with an internal error and the call never runs.
-func (r *run) unansweredCall(request *ai.ToolRequest) toolFetch {
+// auditStoppedApprovals writes the audit row of every approved call a Stop cut off before it could run (R20): its
+// approval is already consumed, so this row is the only trace that the call was approved and never made. Calls that were
+// already answered (a denial, a refusal) wrote their own row.
+func (r *run) auditStoppedApprovals(fetched []toolFetch) {
+	for _, f := range fetched {
+		if f.done != nil || f.request == nil {
+			continue
+		}
+		audited := toolAudit{ModelName: f.request.Name, CallID: f.callID, InputSHA: f.inputSHA, Status: auditStatusCancelled,
+			ApprovalID: f.approvalID, ApproverID: f.approverID}
+		audited.setTool(f.tool)
+		r.auditTool(audited)
+	}
+}
+
+// unansweredCall is a slot whose approval is missing, not decided, or closed without an answer (a parked state the
+// approvals no longer match): it fails closed and the call never runs. The stream closes its part like every other path
+// does: `tool-output-denied` when the approval itself closed (expired, cancelled, superseded: the same state the stored
+// parts of such a run carry), `tool-output-error` otherwise.
+func (r *run) unansweredCall(request *ai.ToolRequest, decision approvalmodel.Approval, known bool) toolFetch {
 	callID := safeToolCallID(request.Ref)
+	if known && closedWithoutAnswer(decision.Status) {
+		r.emit(model.ToolOutputDenied{CallID: callID})
+	} else {
+		r.emit(model.ToolOutputError{CallID: callID, ErrorText: codeOf(errors.ErrInternalError)})
+	}
 	step, started := r.beginStep(), r.svc.deps.Now()
 	r.recordStep(step, stepKindTool, boundedToolName(request.Name), outcomeError, errors.ErrInternalError, genkitx.Usage{}, started, toolDetail{ToolCallID: callID})
 	audited := toolAudit{ModelName: request.Name, CallID: callID, Status: auditStatusError, ErrorCode: string(errors.CodeInternalError)}
@@ -212,6 +234,16 @@ func (r *run) unansweredCall(request *ai.ToolRequest) toolFetch {
 	}
 	r.auditTool(audited)
 	return toolFetch{done: toolError(request, errors.ErrInternalError, hintDefault)}
+}
+
+// closedWithoutAnswer is an approval that ended with no decision from the owner.
+func closedWithoutAnswer(status approvalmodel.Status) bool {
+	switch status {
+	case approvalmodel.StatusExpired, approvalmodel.StatusCancelled, approvalmodel.StatusSuperseded:
+		return true
+	default:
+		return false
+	}
 }
 
 // approvedCall checks an approved call before it runs and returns it ready to execute, or already answered. Its input
@@ -232,7 +264,7 @@ func (r *run) approvedCall(request *ai.ToolRequest, decision approvalmodel.Appro
 	}
 	inputSHA, err := InputSHA256(input)
 	if err != nil || inputSHA != decision.InputSHA256 {
-		r.svc.deps.Log.ErrorContext(r.ctx, logHashMismatch, logging.FieldRunID, r.in.Run.ID, fieldApprovalID, decision.ID)
+		r.svc.deps.Log.ErrorContext(r.ctx, logHashMismatch, logging.FieldRunID, r.in.Run.ID, logging.FieldApprovalID, decision.ID)
 		return r.refuseApproved(rej, decision, errors.ErrInternalError, hintDefault, auditStatusError)
 	}
 	rej.inputSHA = inputSHA

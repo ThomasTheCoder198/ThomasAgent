@@ -284,6 +284,20 @@ func (f *fakeAudit) forCall(t *testing.T, callID string) auditRow {
 
 type auditRow struct{ Metadata map[string]any }
 
+// targetOf is the target_id of the one audit row of a tool call.
+func (f *fakeAudit) targetOf(t *testing.T, callID string) string {
+	t.Helper()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, e := range f.events {
+		if e.Metadata["toolCallId"] == callID {
+			return e.TargetID
+		}
+	}
+	t.Fatalf("no audit row for %s", callID)
+	return ""
+}
+
 func refsIn(messages []*ai.Message) []string {
 	var refs []string
 	for _, message := range messages {
@@ -522,6 +536,62 @@ func TestResume_StopBeforeAnApprovedCallCancelsWithoutRunningIt(t *testing.T) {
 	require.Empty(t, h.apps.calls, "the owner approved, but a Stop came first: the call never ran")
 	require.Zero(t, h.modelCalls())
 	require.JSONEq(t, `"output-error"`, partField(t, h.stored(t).Parts, 1, "state"), "the part is closed, not left approved forever")
+}
+
+// A call the owner approved but a Stop cut off never ran, and its approval is already consumed: the audit row says so,
+// with the approval and the approver, like every other path that closes a call that did not run.
+func TestResume_StopBeforeAnApprovedCallAuditsItAsCancelled(t *testing.T) {
+	h := newHarness(t)
+	h.parkedState(t, parkedWith(toolReq("call_1", "app_sample_create_note", `{"title":"a"}`)))
+	h.decisions(dec("appr_1", "call_1", true, false))
+	h.control.stopAfter = 1
+
+	_, err := h.resume(t, tenantContext())
+
+	require.NoError(t, err)
+	row := h.audit.forCall(t, "call_1")
+	require.Equal(t, "cancelled", row.Metadata["status"])
+	require.Equal(t, "appr_1", row.Metadata["approvalId"])
+	require.Equal(t, testUserID.String(), row.Metadata["approverUserId"])
+	require.Equal(t, "app_sample_create_note", h.audit.targetOf(t, "call_1"))
+}
+
+// A slot with no decided approval fails closed; its part must not stay `approval-responded` with no output, so the
+// stream carries the closing event the UI expects.
+func TestResume_AnUnansweredCallEmitsAnErrorEventAndClosesItsPart(t *testing.T) {
+	h := newHarness(t)
+	h.parkedState(t, parkedWith(toolReq("call_1", "app_sample_create_note", `{"title":"a"}`)))
+	h.publishResume() // no decision: the approval row is still pending
+	h.server.Push(genkitxtest.Turn{Text: "xong"})
+
+	_, err := h.resume(t, tenantContext())
+
+	require.NoError(t, err)
+	require.Empty(t, h.apps.calls)
+	require.Equal(t, []string{"start", "tool-output-error"}, h.emittedTypes()[:2])
+	require.JSONEq(t, `"output-error"`, partField(t, h.stored(t).Parts, 1, "state"))
+	require.Contains(t, h.toolResponseText(t, 0, "call_1"), "INTERNAL_ERROR")
+}
+
+// An approval that closed without an answer (expired, cancelled, superseded) closes the part as denied: the same
+// closing event the stored parts of such a run carry.
+func TestResume_AClosedApprovalEmitsADeniedEventAndClosesItsPart(t *testing.T) {
+	for _, status := range []approvalmodel.Status{approvalmodel.StatusExpired, approvalmodel.StatusCancelled, approvalmodel.StatusSuperseded} {
+		t.Run(string(status), func(t *testing.T) {
+			h := newHarness(t)
+			fix := h.parkedState(t, parkedWith(toolReq("call_1", "app_sample_create_note", `{"title":"a"}`)))
+			fix.approvals["appr_1"].Status = status
+			h.publishResume()
+			h.server.Push(genkitxtest.Turn{Text: "xong"})
+
+			_, err := h.resume(t, tenantContext())
+
+			require.NoError(t, err)
+			require.Empty(t, h.apps.calls)
+			require.Equal(t, []string{"start", "tool-output-denied"}, h.emittedTypes()[:2])
+			require.JSONEq(t, `"output-denied"`, partField(t, h.stored(t).Parts, 1, "state"))
+		})
+	}
 }
 
 func TestResume_ApprovedCallAbortFailureModeEndsRun(t *testing.T) {

@@ -68,6 +68,12 @@ type Run struct {
 	QueuedFor time.Duration
 }
 
+// SupersededRun is a parked run a new message or a regenerate cut off: the message whose parts must be closed with it.
+type SupersededRun struct {
+	ID                 uuid.UUID
+	AssistantMessageID string
+}
+
 // Lease identifies one claim attempt. Token is unique per attempt, so a stale executor's writes are fenced out.
 type Lease struct {
 	RunID, Token uuid.UUID

@@ -147,6 +147,7 @@ func workerRuntime(t *testing.T, env workerEnv, addr string, drain time.Duration
 			OutboxRelay:  config.OutboxRelayConfig{BatchSize: 10, PollInterval: 10 * time.Millisecond},
 			Auth:         config.AuthConfig{SessionPurgeInterval: 20 * time.Millisecond},
 			Conversation: config.ConversationConfig{RetentionPurgeInterval: time.Hour}, SessionPurgeTimeout: time.Minute, ConversationRetentionPurgeTimeout: time.Minute,
+			ToolApproval: config.ApprovalConfig{SweepInterval: time.Hour, SweepTimeout: time.Minute},
 		},
 		log: log, metrics: metrics.New([]float64{1}, []float64{1}),
 		telemetry: telemetry.Telemetry{Shutdown: func(context.Context) error { return nil }},

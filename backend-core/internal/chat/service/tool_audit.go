@@ -9,45 +9,46 @@ import (
 	"strings"
 	"time"
 
+	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 )
 
 const (
 	// auditActionToolCall, auditTargetTool and auditActorAgent shape the audit row of one tool call (R20).
-	auditActionToolCall = "tool.call"
-	auditTargetTool     = "tool"
-	auditActorAgent     = "agent:"
+	auditActionToolCall = approvalmodel.AuditActionToolCall
+	auditTargetTool     = approvalmodel.AuditTargetTool
+	auditActorAgent     = approvalmodel.AuditActorAgentPrefix
 
 	// maxAuditNameRunes bounds the model-chosen tool name that becomes the audit target and a log field: a valid name is
 	// at most 64 characters, so anything longer is an unknown name worth recording only in part.
 	maxAuditNameRunes = 128
 
 	auditSourceKB  = "kb"
-	auditSourceApp = "app"
+	auditSourceApp = approvalmodel.AuditSourceApp
 
-	auditStatusSuccess   = "success"
-	auditStatusError     = "error"
-	auditStatusRejected  = "rejected"
-	auditStatusCancelled = "cancelled"
+	auditStatusSuccess   = approvalmodel.AuditStatusSuccess
+	auditStatusError     = approvalmodel.AuditStatusError
+	auditStatusRejected  = approvalmodel.AuditStatusRejected
+	auditStatusCancelled = string(approvalmodel.StatusCancelled)
 
 	// logToolAuditFailed is a warning: a failed audit write never fails the run (R20).
 	logToolAuditFailed = "tool audit write failed"
 	fieldTool          = "tool"
 
-	metaSource      = "source"
+	metaSource      = approvalmodel.AuditMetaSource
 	metaAppID       = "appId"
 	metaAppVersion  = "appVersion"
-	metaTool        = "tool"
-	metaInputSHA256 = "inputSha256"
+	metaTool        = approvalmodel.AuditMetaTool
+	metaInputSHA256 = approvalmodel.AuditMetaInputSHA256
 	metaDurationMS  = "durationMs"
-	metaStatus      = "status"
-	metaErrorCode   = "errorCode"
-	metaApprovalID  = "approvalId"
+	metaStatus      = approvalmodel.AuditMetaStatus
+	metaErrorCode   = approvalmodel.AuditMetaErrorCode
+	metaApprovalID  = approvalmodel.AuditMetaApprovalID
 	metaApproverID  = "approverUserId"
 	metaChannel     = "channel"
-	metaRunID       = "runId"
-	metaToolCallID  = "toolCallId"
+	metaRunID       = approvalmodel.AuditMetaRunID
+	metaToolCallID  = approvalmodel.AuditMetaToolCallID
 )
 
 // toolAudit is the metadata of one audited tool call (R20). It never holds the input or the output: only the hash of

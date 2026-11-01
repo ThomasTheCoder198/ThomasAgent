@@ -60,8 +60,10 @@ const (
 	metaAlways     = "always"
 
 	logApprovalDecided = "tool approval decided"
-	fieldApprovalID    = "approval_id"
-	fieldDecision      = "decision"
+
+	// auditSourceApp marks the audit row of a parked call that never ran (R20): only App tools park.
+	auditSourceApp = approvalmodel.AuditSourceApp
+	fieldDecision  = "decision"
 )
 
 // ChatStore is the persistence port of the M2 run (amendment W; the index interface, updated). Every method scopes by
@@ -97,6 +99,13 @@ type ChatStore interface {
 	// SetTitleIfUntitled names a conversation that has no title; one the user already named is left alone.
 	SetTitleIfUntitled(ctx context.Context, conversationID uuid.UUID, title string) error
 	ActiveRun(ctx context.Context, runID uuid.UUID) (model.Run, error)
+	// CancelParkedRun is Stop for a run parked on an approval: no worker listens to it, so the store ends it directly (R5).
+	// A run that is no longer awaiting approval is RUN_NOT_ACTIVE. ctx carries the tenant and the conversation owner.
+	CancelParkedRun(ctx context.Context, runID uuid.UUID) (model.Run, error)
+	// ExpireParkedRun is the sweep's close of one run whose approvals are due (R4); it returns how many approvals it
+	// expired, 0 when a consume, a Stop or a new message got there first. ctx carries the run's tenant AND its
+	// conversation owner, because the conversation lock is user-scoped.
+	ExpireParkedRun(ctx context.Context, conversationID, runID uuid.UUID) (int, error)
 }
 
 type ChatStoreImpl struct {
@@ -245,6 +254,11 @@ func (s *ChatStoreImpl) writeBeginRun(ctx context.Context, tx pgx.Tx, in model.B
 	if _, err := s.runs.ExpireStale(ctx, tx, in.ConversationID, s.finishTimeout); err != nil {
 		return "", err
 	}
+	// R5: a parked run is superseded before the message mutation, so its parts are closed while the row exists (a
+	// regenerate then replaces that row) and no write ever targets a deleted message.
+	if err := s.supersedeParked(ctx, tx, conversation); err != nil {
+		return "", err
+	}
 	if err := s.mutateMessages(ctx, tx, in); err != nil {
 		return "", err
 	}
@@ -316,6 +330,132 @@ func (s *ChatStoreImpl) mutateMessages(ctx context.Context, tx pgx.Tx, in model.
 		return s.messages.DeleteMessage(ctx, tx, in.ConversationID, last.ID)
 	}
 	return nil
+}
+
+// supersedeParked cancels the conversation's parked run, if it has one, because a new message or a regenerate arrived
+// (R5): its pending approvals become superseded, its stored parts close, and each closed approval is audited.
+func (s *ChatStoreImpl) supersedeParked(ctx context.Context, tx pgx.Tx, conversation model.Conversation) error {
+	parked, err := s.runs.SupersedeParked(ctx, tx, conversation.ID)
+	if err != nil {
+		return err
+	}
+	for _, run := range parked {
+		closed, err := s.approvals.CloseAll(ctx, tx, run.ID, approvalmodel.StatusSuperseded)
+		if err != nil {
+			return err
+		}
+		if err := s.closeParts(ctx, tx, conversation, run.ID, run.AssistantMessageID, model.CloseReasonSuperseded, closed); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CancelParkedRun locks the conversation, then the run (it must still be awaiting approval), then closes the approvals,
+// the run and the message parts, in that order (R5). The run is read tenant- and user-scoped first, so a run the caller
+// cannot see is NOT_FOUND like on every other run route.
+func (s *ChatStoreImpl) CancelParkedRun(ctx context.Context, runID uuid.UUID) (model.Run, error) {
+	row, err := s.RunStatus(ctx, runID)
+	if err != nil {
+		return model.Run{}, err
+	}
+	var cancelled model.Run
+	err = s.locked(ctx, row.ConversationID, func(tx pgx.Tx, conversation model.Conversation) error {
+		parked, found, err := s.runs.LockParkedRun(ctx, tx, row.ConversationID, runID)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return errors.ErrRunNotActive
+		}
+		closed, err := s.approvals.CloseAll(ctx, tx, runID, approvalmodel.StatusCancelled)
+		if err != nil {
+			return err
+		}
+		if err := s.runs.CancelParked(ctx, tx, runID, ""); err != nil {
+			return err
+		}
+		if err := s.closeParts(ctx, tx, conversation, runID, parked.AssistantMessageID, model.CloseReasonStopped, closed); err != nil {
+			return err
+		}
+		cancelled = parked
+		cancelled.Status, cancelled.ErrorCode = model.RunStatusCancelled, ""
+		return nil
+	})
+	if err != nil {
+		return model.Run{}, errors.Normalize(err)
+	}
+	return cancelled, nil
+}
+
+// ExpireParkedRun is the sweep's close of one run (R4, C1). The run is locked first and the approvals are expired only
+// where their time is up, so a decision committed after the sweep's read is never overwritten: a run that is no longer
+// parked, or whose approvals are no longer due, changes nothing and answers 0. Parts and audit follow the rows that
+// actually changed.
+func (s *ChatStoreImpl) ExpireParkedRun(ctx context.Context, conversationID, runID uuid.UUID) (int, error) {
+	expired := 0
+	err := s.locked(ctx, conversationID, func(tx pgx.Tx, conversation model.Conversation) error {
+		parked, found, err := s.runs.LockParkedRun(ctx, tx, conversationID, runID)
+		if err != nil || !found {
+			return err
+		}
+		closed, err := s.approvals.ExpireForRun(ctx, tx, runID)
+		if err != nil || len(closed) == 0 {
+			return err
+		}
+		if err := s.runs.CancelParked(ctx, tx, runID, string(errors.CodeToolApprovalExpired)); err != nil {
+			return err
+		}
+		if err := s.closeParts(ctx, tx, conversation, runID, parked.AssistantMessageID, model.CloseReasonExpired, closed); err != nil {
+			return err
+		}
+		expired = len(closed)
+		return nil
+	})
+	if err != nil {
+		return 0, errors.Normalize(err)
+	}
+	return expired, nil
+}
+
+// closeParts is the one close shared by Stop, supersede and expiry: it rewrites the parked message's waiting parts and
+// writes one audit row per approval the caller actually closed (R20). The message update must change exactly one row,
+// so a close placed after the message was deleted fails loudly and rolls the whole transaction back.
+func (s *ChatStoreImpl) closeParts(ctx context.Context, tx pgx.Tx, conversation model.Conversation, runID uuid.UUID, assistantMessageID, reason string, closed []approvalmodel.Approval) error {
+	message, err := s.messages.Get(ctx, tx, conversation.ID, assistantMessageID)
+	if err != nil {
+		return errors.ErrInternalError.WithCause(err)
+	}
+	parts, err := model.CloseApprovalParts(message.Parts, reason)
+	if err != nil {
+		return errors.ErrInternalError.WithCause(err)
+	}
+	message.Parts = parts
+	if err := s.messages.UpdateMessage(ctx, tx, conversation.ID, message); err != nil {
+		return err
+	}
+	for _, approval := range closed {
+		if err := s.auditClosed(ctx, tx, conversation, runID, approval); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// auditClosed is the tool.call row of a call that was parked and never ran: its status is the approval's final status
+// (cancelled, expired or superseded). It carries ids and the input hash, never the input.
+func (s *ChatStoreImpl) auditClosed(ctx context.Context, tx pgx.Tx, conversation model.Conversation, runID uuid.UUID, approval approvalmodel.Approval) error {
+	meta := map[string]any{
+		approvalmodel.AuditMetaStatus: string(approval.Status), approvalmodel.AuditMetaSource: auditSourceApp,
+		approvalmodel.AuditMetaTool: approval.ToolName, approvalmodel.AuditMetaApprovalID: approval.ID,
+		approvalmodel.AuditMetaRunID: runID.String(), approvalmodel.AuditMetaToolCallID: approval.ToolCallID,
+		approvalmodel.AuditMetaInputSHA256: approval.InputSHA256,
+	}
+	if approval.Status == approvalmodel.StatusExpired {
+		meta[approvalmodel.AuditMetaErrorCode] = string(errors.CodeToolApprovalExpired)
+	}
+	return audit.Record(ctx, tx, audit.Event{Actor: approvalmodel.AuditActorAgentPrefix + conversation.AgentID.String(),
+		Action: approvalmodel.AuditActionToolCall, TargetType: approvalmodel.AuditTargetTool, TargetID: approval.ToolName, Metadata: meta})
 }
 
 // ClaimRun makes one executor of a run. A refused claim is explained by one read (amendment W5): the caller acks and
@@ -647,7 +787,7 @@ func (s *ChatStoreImpl) auditDecisions(ctx context.Context, tx pgx.Tx, consumed 
 		if approval.DecidedAt != nil {
 			waited = approval.DecidedAt.Sub(approval.CreatedAt)
 		}
-		s.log.InfoContext(ctx, logApprovalDecided, fieldApprovalID, approval.ID, fieldDecision, decision, logging.FieldDurationMS, waited.Milliseconds())
+		s.log.InfoContext(ctx, logApprovalDecided, logging.FieldApprovalID, approval.ID, fieldDecision, decision, logging.FieldDurationMS, waited.Milliseconds())
 	}
 	return nil
 }

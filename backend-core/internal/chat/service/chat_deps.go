@@ -30,6 +30,9 @@ type ChatStarter interface {
 	// BeginContinuation consumes the decisions and begins the continuation run in one transaction.
 	BeginContinuation(ctx context.Context, in convmodel.BeginContinuationInput) (convmodel.Run, string, error)
 	RunStatus(ctx context.Context, runID uuid.UUID) (convmodel.Run, error)
+	// CancelParkedRun ends a run parked on an approval (Stop, R5): no worker listens to it, so the store writes the end.
+	// RUN_NOT_ACTIVE means the run stopped waiting meanwhile (a consume, a new message or the expiry sweep).
+	CancelParkedRun(ctx context.Context, runID uuid.UUID) (convmodel.Run, error)
 }
 
 // JobPublisher moves one outbox row to its Redis Stream at once (jobs.OutboxRelay.PublishOne), so a run starts

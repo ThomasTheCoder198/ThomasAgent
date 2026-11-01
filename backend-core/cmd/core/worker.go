@@ -16,6 +16,7 @@ import (
 
 	agentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/repository"
 	approvalrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/repository"
+	approvalservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/service"
 	authrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/repository"
 	authservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/control"
@@ -58,10 +59,16 @@ func workerOwner() string {
 	return fmt.Sprintf("%s-%d-%s", host, os.Getpid(), uuid.NewString()[:ownerSuffixLength])
 }
 
+// newChatStore is the persistence port of the run, for the chat.runs handler and for the approval sweep that closes
+// parked runs through it.
+func (rt *coreRuntime) newChatStore(pool *pgxpool.Pool) convservice.ChatStore {
+	return convservice.NewChatStore(pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(), convrepository.NewRunRepo(), agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), apprepository.NewToolRepo(), rt.cfg.Chat.FinishTimeout, rt.log)
+}
+
 // chatRunConsumer wires the chat.runs consumer to the run handler; the executor is the run loop (chat/service).
 func (rt *coreRuntime) chatRunConsumer(pool *pgxpool.Pool, redisClient *redis.Client, executor chatworker.Executor) (*platformjobs.Consumer, *chatworker.Handler) {
 	owner := workerOwner()
-	store := convservice.NewChatStore(pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(), convrepository.NewRunRepo(), agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), apprepository.NewToolRepo(), rt.cfg.Chat.FinishTimeout, rt.log)
+	store := rt.newChatStore(pool)
 	handler := &chatworker.Handler{
 		Store: store, Control: control.NewBus(redisClient),
 		Stream:   runstream.NewWriter(redisClient, rt.cfg.Chat.FinishTimeout, rt.cfg.Chat.RunStreamGrace),
@@ -83,7 +90,8 @@ func (rt *coreRuntime) chatRunConsumer(pool *pgxpool.Pool, redisClient *redis.Cl
 func (rt *coreRuntime) workerJobs(pool *pgxpool.Pool) []periodic.Job {
 	auth := authservice.NewAuthService(authrepository.NewUserRepo(pool), authrepository.NewSessionRepo(pool, rt.cfg.Auth.SessionTouchInterval), pool, rt.cfg.Auth, time.Now)
 	retention := convservice.NewRetentionService(pool, convrepository.NewConversationRepo(), rt.cfg.Conversation, time.Now)
-	return []periodic.Job{rt.sessionPurgeJob(auth), rt.conversationPurgeJob(retention)}
+	approvals := approvalservice.NewApprovalService(approvalrepository.NewApprovalRepo(), pool, rt.newChatStore(pool), rt.log)
+	return []periodic.Job{rt.sessionPurgeJob(auth), rt.conversationPurgeJob(retention), rt.approvalSweepJob(approvals)}
 }
 
 func (rt *coreRuntime) runWorker(ctx context.Context) error {

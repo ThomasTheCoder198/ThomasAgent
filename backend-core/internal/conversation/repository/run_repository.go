@@ -56,6 +56,14 @@ type RunRepo interface {
 	// FindParkedRun is the run of the conversation that waits for approval on this assistant message, ok=false when there
 	// is none; forUpdate holds the row for the transaction (lock order: conversation, then run).
 	FindParkedRun(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, assistantMessageID string, forUpdate bool) (model.Run, bool, error)
+	// LockParkedRun holds the run's row FOR UPDATE while it still waits for approval, ok=false when it does not (consumed,
+	// stopped, expired or superseded meanwhile). Lock order: conversation, then run.
+	LockParkedRun(ctx context.Context, db postgres.DBTX, conversationID, runID uuid.UUID) (model.Run, bool, error)
+	// CancelParked ends a parked run `cancelled` with errorCode ("" for a Stop or a new message) and drops its parked state;
+	// a run that is not awaiting approval is RUN_NOT_ACTIVE.
+	CancelParked(ctx context.Context, db postgres.DBTX, runID uuid.UUID, errorCode string) error
+	// SupersedeParked cancels every parked run of the conversation in one statement and returns what it cancelled.
+	SupersedeParked(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID) ([]model.SupersededRun, error)
 	// ParkedState is the run's parked state (runs.pending_approval); nil when the run has none.
 	ParkedState(ctx context.Context, db postgres.DBTX, runID uuid.UUID) (json.RawMessage, error)
 	// MarkResumed turns a parked run into `resumed` once its decisions are consumed (R1); anything else is RUN_NOT_ACTIVE.
@@ -397,6 +405,67 @@ func (runRepo) FindParkedRun(ctx context.Context, db postgres.DBTX, conversation
 		return model.Run{}, false, fmt.Errorf("find parked run: %w", err)
 	}
 	return run, true, nil
+}
+
+func (runRepo) LockParkedRun(ctx context.Context, db postgres.DBTX, conversationID, runID uuid.UUID) (model.Run, bool, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return model.Run{}, false, err
+	}
+	var run model.Run
+	err = scanRun(db.QueryRow(ctx, `SELECT `+runColumns+` FROM runs WHERE id = $1 AND conversation_id = $2 AND tenant_id = $3
+		AND status = 'awaiting_approval' FOR UPDATE`, runID, conversationID, tenantID), &run)
+	if stderrors.Is(err, pgx.ErrNoRows) {
+		return model.Run{}, false, nil
+	}
+	if err != nil {
+		return model.Run{}, false, fmt.Errorf("lock parked run: %w", err)
+	}
+	return run, true, nil
+}
+
+// CancelParked keeps finished_at: the park already stamped the moment the run stopped working, and the wait that
+// followed is not run time.
+func (runRepo) CancelParked(ctx context.Context, db postgres.DBTX, runID uuid.UUID, errorCode string) error {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return err
+	}
+	tag, err := db.Exec(ctx, `UPDATE runs SET status = $3, error_code = $4, pending_approval = NULL
+		WHERE id = $1 AND tenant_id = $2 AND status = 'awaiting_approval'`, runID, tenantID, model.RunStatusCancelled, errorCode)
+	if err != nil {
+		return fmt.Errorf("cancel parked run: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return errors.ErrRunNotActive
+	}
+	return nil
+}
+
+func (runRepo) SupersedeParked(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID) ([]model.SupersededRun, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query(ctx, `UPDATE runs SET status = $3, pending_approval = NULL
+		WHERE conversation_id = $1 AND tenant_id = $2 AND status = 'awaiting_approval' RETURNING id, assistant_message_id`,
+		conversationID, tenantID, model.RunStatusCancelled)
+	if err != nil {
+		return nil, fmt.Errorf("supersede parked runs: %w", err)
+	}
+	defer rows.Close()
+	superseded := make([]model.SupersededRun, 0)
+	for rows.Next() {
+		var run model.SupersededRun
+		if err := rows.Scan(&run.ID, &run.AssistantMessageID); err != nil {
+			return nil, fmt.Errorf("scan superseded run: %w", err)
+		}
+		superseded = append(superseded, run)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate superseded runs: %w", err)
+	}
+	return superseded, nil
 }
 
 func (runRepo) ResumedBy(ctx context.Context, db postgres.DBTX, runID uuid.UUID) (*uuid.UUID, error) {

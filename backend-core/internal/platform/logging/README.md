@@ -4,7 +4,7 @@
 Owns JSON logs, secret redaction and request correlation.
 
 ## Entry points
-- `NewLogger(writer, level, service, environment, otelHandler)`, `ParseLevel`, `RedactValue`, `RedactConnectionURLs`, `FieldDurationMS`
+- `NewLogger(writer, level, service, environment, otelHandler)`, `ParseLevel`, `RedactValue`, `RedactConnectionURLs`, `FieldDurationMS`, `FieldApprovalID` (`approval_id`, the one name of a tool approval in a log line: the chat run and the conversation store both use it)
 - The handler adds `request_id` from `requestid.FromContext`; `platform/requestid` owns the id format and its context helpers.
 
 ## Dependencies

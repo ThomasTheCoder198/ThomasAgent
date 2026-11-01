@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	stderrors "errors"
 	"log/slog"
 	"time"
 
@@ -250,6 +251,9 @@ func (s *ChatServiceImpl) Stop(ctx context.Context, runID uuid.UUID) (status con
 	if err != nil {
 		return "", err
 	}
+	if row.Status == convmodel.RunStatusAwaitingApproval {
+		return s.stopParked(ctx, runID)
+	}
 	if row.Status != convmodel.RunStatusRunning {
 		return row.Status, nil
 	}
@@ -260,6 +264,22 @@ func (s *ChatServiceImpl) Stop(ctx context.Context, runID uuid.UUID) (status con
 		row = after
 	}
 	return row.Status, nil
+}
+
+// stopParked is a Stop on a run that waits for the owner: nothing is running, so nothing is published; the store closes
+// the approvals, the run and the stored parts in one transaction (R5). A run that stopped waiting meanwhile (a consume, a
+// new message or the sweep) is answered with its own status, like a Stop on any finished run.
+func (s *ChatServiceImpl) stopParked(ctx context.Context, runID uuid.UUID) (convmodel.RunStatus, error) {
+	cancelled, err := s.deps.Store.CancelParkedRun(ctx, runID)
+	if err == nil {
+		return cancelled.Status, nil
+	}
+	if stderrors.Is(err, errors.ErrRunNotActive) {
+		if after, statusErr := s.deps.Store.RunStatus(ctx, runID); statusErr == nil {
+			return after.Status, nil
+		}
+	}
+	return "", err
 }
 
 func (s *ChatServiceImpl) logEnd(ctx context.Context, run model.StartedRun, outcome string, started time.Time) {

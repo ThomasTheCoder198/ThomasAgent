@@ -61,12 +61,13 @@ func TestChatStore_ParkRunStoresStateMessageApprovalsAndReleasesTheLease(t *test
 	require.NoError(t, err)
 	require.Len(t, stored, 2)
 
-	// A parked run does not block the conversation: uq_runs_one_active covers only 'running' runs.
+	// A parked run does not block the conversation: uq_runs_one_active covers only 'running' runs. A new message
+	// supersedes it (M3a R5, 3a.3-5): the parked run ends cancelled in the new run's transaction.
 	next := f.begin(t, "2")
 	require.NotEqual(t, run.ID, next.ID)
 	read, err := f.store.RunStatus(f.ctx, run.ID)
 	require.NoError(t, err)
-	require.Equal(t, convmodel.RunStatusAwaitingApproval, read.Status)
+	require.Equal(t, convmodel.RunStatusCancelled, read.Status)
 }
 
 func TestChatStore_ParkRunAfterLeaseLossWritesNothing(t *testing.T) {

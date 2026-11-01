@@ -14,20 +14,27 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	agentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/repository"
+	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
+	approvalrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/repository"
+	approvalservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/service"
 	chatservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
+	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	appclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/client"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	customapprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/repository"
 	customappservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/service"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/apptoken"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx/genkitxtest"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
 const approvalCallID = "call_1"
@@ -249,4 +256,399 @@ func TestChatApproval_ContinuationMissingADecisionIsRejectedBeforeAnyStream(t *t
 	require.Equal(t, "TOOL_APPROVAL_NOT_FOUND", approvalErrorCode(t, res))
 	require.Equal(t, 1, countRows(t, f.pool, `SELECT count(*) FROM approvals WHERE status = 'pending'`))
 	require.True(t, strings.Contains(strings.Join(f.runStatuses(t), ","), "awaiting_approval"))
+}
+
+// parkedRunID is the one parked run of the fixture's conversation.
+func (f *approvalFixture) parkedRunID(t *testing.T) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	require.NoError(t, f.pool.QueryRow(context.Background(), `SELECT id FROM runs WHERE conversation_id = $1 AND status = 'awaiting_approval'`, f.conv).Scan(&id))
+	return id
+}
+
+// messageParts is the stored parts of one message of a conversation (message ids repeat across conversations).
+func messageParts(t *testing.T, pool *pgxpool.Pool, conversationID uuid.UUID, messageID string) string {
+	t.Helper()
+	var parts string
+	require.NoError(t, pool.QueryRow(context.Background(), `SELECT parts::text FROM messages WHERE conversation_id = $1 AND id = $2`, conversationID, messageID).Scan(&parts))
+	return parts
+}
+
+// toolPartOf is the stored tool part of one call, decoded.
+func toolPartOf(t *testing.T, parts, callID string) map[string]any {
+	t.Helper()
+	var list []map[string]any
+	require.NoError(t, json.Unmarshal([]byte(parts), &list))
+	for _, part := range list {
+		if part["toolCallId"] == callID {
+			return part
+		}
+	}
+	t.Fatalf("no tool part for %s in %s", callID, parts)
+	return nil
+}
+
+// approvalAudit is the one audit row of an approval's call: its tenant, status, error code and the run it names.
+func approvalAudit(t *testing.T, pool *pgxpool.Pool, approvalID string) (tenantID, status, errorCode, runID string) {
+	t.Helper()
+	require.NoError(t, pool.QueryRow(context.Background(), `SELECT tenant_id, metadata->>'status', COALESCE(metadata->>'errorCode', ''), metadata->>'runId'
+		FROM audit_events WHERE action = 'tool.call' AND metadata->>'approvalId' = $1`, approvalID).Scan(&tenantID, &status, &errorCode, &runID))
+	return tenantID, status, errorCode, runID
+}
+
+func approvalStatus(t *testing.T, pool *pgxpool.Pool, approvalID string) string {
+	t.Helper()
+	var status string
+	require.NoError(t, pool.QueryRow(context.Background(), `SELECT status FROM approvals WHERE id = $1`, approvalID).Scan(&status))
+	return status
+}
+
+// Stop on a parked run writes to the database directly: nobody listens to it, so nothing is published (R5).
+func TestChatApproval_StopClosesAParkedRun(t *testing.T) {
+	f := newApprovalFixture(t)
+	messageID, approvalID := f.parkTheRun(t)
+	runID := f.parkedRunID(t)
+
+	res := f.stop(t, runID.String())
+	defer func() { _ = res.Body.Close() }()
+	body := readBody(t, res)
+
+	require.Equal(t, http.StatusAccepted, res.StatusCode)
+	require.Contains(t, body, `"status":"cancelled"`)
+	require.Equal(t, []string{"cancelled"}, f.runStatuses(t))
+	require.Equal(t, "cancelled", approvalStatus(t, f.pool, approvalID))
+	var errorCode string
+	var pendingSet bool
+	require.NoError(t, f.pool.QueryRow(context.Background(), `SELECT error_code, pending_approval IS NOT NULL FROM runs WHERE id = $1`, runID).Scan(&errorCode, &pendingSet))
+	require.Empty(t, errorCode, "a Stop is not an error")
+	require.False(t, pendingSet, "the parked output is dropped with the run")
+	part := toolPartOf(t, messageParts(t, f.pool, f.conv, messageID), approvalCallID)
+	require.Equal(t, "output-denied", part["state"])
+	require.Equal(t, map[string]any{"id": approvalID, "approved": false, "reason": "stopped"}, part["approval"])
+	tenantID, status, _, auditedRun := approvalAudit(t, f.pool, approvalID)
+	require.Equal(t, testOrgID, tenantID)
+	require.Equal(t, "cancelled", status)
+	require.Equal(t, runID.String(), auditedRun)
+	require.Empty(t, f.app.seen(), "the call never ran")
+
+	// A second Stop changes nothing, and a late decision is told the approval is closed.
+	again := f.stop(t, runID.String())
+	defer func() { _ = again.Body.Close() }()
+	againBody := readBody(t, again)
+	require.Equal(t, http.StatusAccepted, again.StatusCode)
+	require.Contains(t, againBody, `"status":"cancelled"`)
+	late := f.chat(context.Background(), t, continuationBody(f.conv, messageID, approvalID, true, ""))
+	defer func() { _ = late.Body.Close() }()
+	require.Equal(t, http.StatusConflict, late.StatusCode)
+	require.Equal(t, "TOOL_APPROVAL_CLOSED", approvalErrorCode(t, late))
+	require.Empty(t, f.app.seen())
+}
+
+// Plan 3a.3 Review Focus 2: a reload while parked, then a new message. The parked run is cancelled, its approval
+// superseded, its stored parts denied, and the history the model reads shows a denied call, not a dangling request.
+func TestChatApproval_NewMessageSupersedesAndTheModelSeesADeniedCall(t *testing.T) {
+	f := newApprovalFixture(t)
+	parkedMessage, approvalID := f.parkTheRun(t)
+	parkedRun := f.parkedRunID(t)
+	f.llm.Push(genkitxtest.Turn{Text: "Được, tôi bỏ qua ghi chú.", InputTokens: 60, OutputTokens: 6})
+
+	res := f.chat(context.Background(), t, f.submitBody(f.conv, "Thôi, không cần nữa."))
+	defer func() { _ = res.Body.Close() }()
+	require.Equal(t, http.StatusOK, res.StatusCode)
+	chunks := readStream(t, res)
+	require.Equal(t, "finish", sseType(chunks[len(chunks)-1]))
+
+	f.waitForRunStatuses(t, "cancelled", "completed")
+	require.Equal(t, "superseded", approvalStatus(t, f.pool, approvalID))
+	var cancelledID uuid.UUID
+	require.NoError(t, f.pool.QueryRow(context.Background(), `SELECT id FROM runs WHERE status = 'cancelled' AND conversation_id = $1`, f.conv).Scan(&cancelledID))
+	require.Equal(t, parkedRun, cancelledID)
+	part := toolPartOf(t, messageParts(t, f.pool, f.conv, parkedMessage), approvalCallID)
+	require.Equal(t, "output-denied", part["state"])
+	require.Equal(t, map[string]any{"id": approvalID, "approved": false, "reason": "superseded"}, part["approval"])
+	_, status, _, _ := approvalAudit(t, f.pool, approvalID)
+	require.Equal(t, "superseded", status)
+	require.Empty(t, f.app.seen())
+
+	// The new run's model request: the call is paired with a denied response, and nothing dangles.
+	requests := f.llm.Requests()
+	last := requests[len(requests)-1].Body["messages"].([]any)
+	var calls, denials int
+	for _, m := range last {
+		message := m.(map[string]any)
+		calledTools, _ := message["tool_calls"].([]any)
+		for _, c := range calledTools {
+			if c.(map[string]any)["id"] == approvalCallID {
+				calls++
+			}
+		}
+		if message["role"] == "tool" && message["tool_call_id"] == approvalCallID && strings.Contains(fmt.Sprint(message["content"]), "TOOL_APPROVAL_DENIED") {
+			denials++
+		}
+	}
+	require.Equal(t, 1, calls)
+	require.Equal(t, 1, denials)
+}
+
+// Regenerate of the parked message: the parts are closed while the row exists, then the regenerate replaces it. A
+// close placed after the delete would change 0 rows, which is an error that rolls the whole begin back, so this pins
+// the order against real SQL (M1).
+func TestChatApproval_RegenerateParkedMessageClosesPartsFirst(t *testing.T) {
+	f := parkWith(t, "call_1")
+	var closedAt int
+	require.NoError(t, f.pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_events WHERE action = 'tool.call'`).Scan(&closedAt))
+	require.Zero(t, closedAt)
+
+	run, _, err := f.store.BeginRun(f.ctx, regenerateInput(f.conv, f.agent, f.parked.AssistantMessageID, f.parked.AssistantMessageID))
+
+	require.NoError(t, err)
+	require.Equal(t, f.parked.AssistantMessageID, run.AssistantMessageID, "the regenerate keeps the id for the new answer (R6)")
+	require.Equal(t, map[string]string{"appr_call_1": "superseded"}, f.approvalStatuses(t))
+	_, status, _, auditedRun := approvalAudit(t, f.pool, "appr_call_1")
+	require.Equal(t, "superseded", status)
+	require.Equal(t, f.parked.ID.String(), auditedRun)
+	parkedStatus, pendingSet := f.parentRow(t)
+	require.Equal(t, "cancelled", parkedStatus)
+	require.False(t, pendingSet)
+	require.Zero(t, f.count(t, `SELECT count(*) FROM messages WHERE conversation_id = $1 AND id = $2`, f.conv, f.parked.AssistantMessageID),
+		"the old assistant row is gone: the regenerate replaces it")
+}
+
+func TestChatApproval_NewSubmitSupersedesAndClosesTheStoredParts(t *testing.T) {
+	f := parkWith(t, "call_1", "call_2")
+
+	run, _, err := f.store.BeginRun(f.ctx, submitInput(f.conv, f.agent, "u-2", "Thôi, không cần nữa.", "a-2"))
+
+	require.NoError(t, err)
+	require.NotEqual(t, f.parked.ID, run.ID)
+	require.Equal(t, map[string]string{"appr_call_1": "superseded", "appr_call_2": "superseded"}, f.approvalStatuses(t))
+	parts := f.storedParts(t)
+	require.NotContains(t, parts, "approval-requested")
+	require.JSONEq(t, `{"id":"appr_call_1","approved":false,"reason":"superseded"}`, partAt(t, parts, 1, "approval"))
+	require.JSONEq(t, `{"id":"appr_call_2","approved":false,"reason":"superseded"}`, partAt(t, parts, 2, "approval"))
+	require.Equal(t, 2, f.count(t, `SELECT count(*) FROM audit_events WHERE action = 'tool.call' AND metadata->>'status' = 'superseded'`),
+		"one audit row per closed approval")
+	status, pendingSet := f.parentRow(t)
+	require.Equal(t, "cancelled", status)
+	require.False(t, pendingSet)
+}
+
+// A begin that fails after the supersede (a regenerate of a message that is not the last) rolls the whole transaction
+// back: the parked run, its approval and its parts are exactly as they were.
+func TestChatApproval_ABeginThatFailsLeavesTheParkedRunAlone(t *testing.T) {
+	f := parkWith(t, "call_1")
+	before := f.storedParts(t)
+
+	_, _, err := f.store.BeginRun(f.ctx, regenerateInput(f.conv, f.agent, "not-the-last-message", "a-2"))
+
+	require.ErrorIs(t, err, errors.ErrNotFound)
+	require.Equal(t, map[string]string{"appr_call_1": "pending"}, f.approvalStatuses(t))
+	status, pendingSet := f.parentRow(t)
+	require.Equal(t, "awaiting_approval", status)
+	require.True(t, pendingSet)
+	require.Equal(t, before, f.storedParts(t))
+	require.Zero(t, f.count(t, `SELECT count(*) FROM audit_events WHERE action = 'tool.call'`))
+}
+
+// A tool-less conversation never touches approvals: BeginRun with no parked run is the ordinary path.
+func TestChatApproval_BeginWithNothingParkedChangesNoApproval(t *testing.T) {
+	f := newLeaseFixture(t)
+
+	_, _, err := f.store.BeginRun(f.ctx, submitInput(f.conv, f.agent, "u-1", "xin chào", "a-1"))
+
+	require.NoError(t, err)
+	require.Zero(t, countRows(t, f.pool, `SELECT count(*) FROM audit_events WHERE action = 'tool.call'`))
+}
+
+// Steer targets a running run only: a parked one is not active (409 RUN_NOT_ACTIVE, unchanged ActiveRun).
+func TestSteer_ParkedRunIsNotActive(t *testing.T) {
+	f := parkWith(t, "call_1")
+
+	_, err := f.store.ActiveRun(f.ctx, f.parked.ID)
+
+	require.ErrorIs(t, err, errors.ErrRunNotActive)
+}
+
+// parkedElsewhere parks one run in a new conversation of org, owned by a user of its own, on one approval.
+func parkedElsewhere(t *testing.T, base *leaseFixture, org, email, callID string) parkedConversation {
+	t.Helper()
+	if countRows(t, base.pool, `SELECT count(*) FROM organizations WHERE id = $1`, org) == 0 {
+		seedReadyOrg(t, base.pool, org)
+	}
+	user := seedUser(t, base.pool, email)
+	f := &leaseFixture{pool: base.pool, store: base.store, ctx: conversationContext(org, user), conv: uuid.New(), agent: seedAgent(t, base.pool, org, "agent-"+uuid.NewString()), user: user}
+	_, _, err := f.store.EnsureConversation(f.ctx, f.conv, f.agent, user)
+	require.NoError(t, err)
+	run := f.begin(t, "1")
+	lease := claim(t, f.store, f.ctx, run)
+	parked := run
+	parked.Status = convmodel.RunStatusAwaitingApproval
+	assistant := convmodel.Message{ID: run.AssistantMessageID, Role: convmodel.RoleAssistant, Parts: json.RawMessage(
+		`[{"type":"text","text":"Tôi sẽ tạo ghi chú."},{"type":"dynamic-tool","toolName":"app_sample_create_note","toolCallId":"` + callID +
+			`","state":"approval-requested","approval":{"id":"appr_` + callID + `"}}]`)}
+	require.NoError(t, f.store.ParkRun(f.ctx, lease, parked, assistant, json.RawMessage(parkedState),
+		[]approvalmodel.Approval{parkInput(run.ID, run.ConversationID, "appr_"+callID, callID)}))
+	return parkedConversation{leaseFixture: f, parked: run}
+}
+
+func (f parkedConversation) makeDue(t *testing.T) {
+	t.Helper()
+	_, err := f.pool.Exec(context.Background(), `UPDATE approvals SET expires_at = now() - interval '1 minute' WHERE run_id = $1`, f.parked.ID)
+	require.NoError(t, err)
+}
+
+func newApprovalSweep(base *leaseFixture) approvalservice.ApprovalService {
+	return approvalservice.NewApprovalService(approvalrepository.NewApprovalRepo(), base.pool, base.store, nil)
+}
+
+// R4: the sweep is a platform job (no tenant and no user in its ctx), so each run goes through the ctx ExpireDue builds
+// from its candidate row (tenant and conversation owner) and the real user-scoped lock, and each audit row carries its
+// own tenant.
+func TestApprovalExpiry_SweepClosesAcrossTenants(t *testing.T) {
+	a := parkWith(t, "call_1")
+	b := parkedElsewhere(t, a.leaseFixture, "org-b", "b@test.local", "call_2")
+	notDue := parkedElsewhere(t, a.leaseFixture, "org-b", "c@test.local", "call_3")
+	a.makeDue(t)
+	b.makeDue(t)
+
+	expired, err := newApprovalSweep(a.leaseFixture).ExpireDue(context.Background())
+
+	require.NoError(t, err)
+	require.EqualValues(t, 2, expired)
+	for _, c := range []struct {
+		fixture    parkedConversation
+		approvalID string
+		org        string
+	}{{a, "appr_call_1", "org-a"}, {b, "appr_call_2", "org-b"}} {
+		require.Equal(t, "expired", approvalStatus(t, a.pool, c.approvalID))
+		var status, code string
+		var pendingSet bool
+		require.NoError(t, a.pool.QueryRow(context.Background(), `SELECT status, error_code, pending_approval IS NOT NULL FROM runs WHERE id = $1`, c.fixture.parked.ID).Scan(&status, &code, &pendingSet))
+		require.Equal(t, "cancelled", status)
+		require.Equal(t, "TOOL_APPROVAL_EXPIRED", code)
+		require.False(t, pendingSet)
+		parts := messageParts(t, a.pool, c.fixture.conv, c.fixture.parked.AssistantMessageID)
+		require.JSONEq(t, `"output-denied"`, partAt(t, parts, 1, "state"))
+		require.JSONEq(t, `{"id":"`+c.approvalID+`","approved":false,"reason":"expired"}`, partAt(t, parts, 1, "approval"))
+		tenantID, auditStatus, errorCode, _ := approvalAudit(t, a.pool, c.approvalID)
+		require.Equal(t, c.org, tenantID, "each audit row carries its own tenant")
+		require.Equal(t, "expired", auditStatus)
+		require.Equal(t, "TOOL_APPROVAL_EXPIRED", errorCode)
+	}
+	require.Equal(t, "pending", approvalStatus(t, a.pool, "appr_call_3"), "a not-yet-due approval stays pending")
+	status, pendingSet := notDue.parentRow(t)
+	require.Equal(t, "awaiting_approval", status)
+	require.True(t, pendingSet)
+
+	again, err := newApprovalSweep(a.leaseFixture).ExpireDue(context.Background())
+	require.NoError(t, err)
+	require.Zero(t, again, "a second tick finds nothing")
+}
+
+// C1: a decision committed between the sweep's read and its close is never overwritten. Deterministic: the two steps of
+// the sweep are run by hand.
+func TestApprovalExpiry_ConsumedBetweenSelectAndCloseIsUntouched(t *testing.T) {
+	dueCandidate := func(t *testing.T, f parkedConversation) approvalmodel.ExpiryCandidate {
+		t.Helper()
+		f.makeDue(t)
+		candidates, err := approvalrepository.NewApprovalRepo().ExpiryCandidates(context.Background(), f.pool, 100)
+		require.NoError(t, err)
+		require.Len(t, candidates, 1)
+		require.Equal(t, f.parked.ID, candidates[0].RunID)
+		require.Equal(t, f.user, candidates[0].UserID, "the candidate names the conversation owner")
+		return candidates[0]
+	}
+	noExpiredAudit := func(t *testing.T, f parkedConversation) {
+		t.Helper()
+		require.Zero(t, f.count(t, `SELECT count(*) FROM audit_events WHERE action = 'tool.call' AND metadata->>'status' = 'expired'`))
+	}
+
+	t.Run("consumed", func(t *testing.T) {
+		f := parkWith(t, "call_1")
+		candidate := dueCandidate(t, f)
+		before := f.storedParts(t)
+		// Exactly what a committed consume leaves.
+		_, err := f.pool.Exec(context.Background(), `UPDATE approvals SET status = 'approved', decided_at = now() WHERE run_id = $1`, f.parked.ID)
+		require.NoError(t, err)
+		_, err = f.pool.Exec(context.Background(), `UPDATE runs SET status = 'resumed' WHERE id = $1`, f.parked.ID)
+		require.NoError(t, err)
+
+		expired, err := f.store.ExpireParkedRun(approvalservice.ExpiryContext(context.Background(), candidate), candidate.ConversationID, candidate.RunID)
+
+		require.NoError(t, err)
+		require.Zero(t, expired)
+		require.Equal(t, "approved", approvalStatus(t, f.pool, "appr_call_1"))
+		status, _ := f.parentRow(t)
+		require.Equal(t, "resumed", status)
+		require.Equal(t, before, f.storedParts(t), "the stored parts are byte-identical")
+		noExpiredAudit(t, f)
+	})
+
+	t.Run("stopped meanwhile", func(t *testing.T) {
+		f := parkWith(t, "call_1")
+		candidate := dueCandidate(t, f)
+		_, err := f.store.CancelParkedRun(f.ctx, f.parked.ID)
+		require.NoError(t, err)
+		before := f.storedParts(t)
+
+		expired, err := f.store.ExpireParkedRun(approvalservice.ExpiryContext(context.Background(), candidate), candidate.ConversationID, candidate.RunID)
+
+		require.NoError(t, err)
+		require.Zero(t, expired)
+		require.Equal(t, "cancelled", approvalStatus(t, f.pool, "appr_call_1"))
+		require.Equal(t, before, f.storedParts(t))
+		noExpiredAudit(t, f)
+	})
+
+	// N1: the conversation lock is user-scoped, so a tenant-only ctx finds no conversation and writes nothing; the ctx
+	// ExpireDue builds (tenant and owner) expires it.
+	t.Run("the owner is required in ctx", func(t *testing.T) {
+		f := parkWith(t, "call_1")
+		candidate := dueCandidate(t, f)
+		before := f.storedParts(t)
+
+		_, err := f.store.ExpireParkedRun(tenant.WithID(context.Background(), candidate.TenantID), candidate.ConversationID, candidate.RunID)
+
+		require.ErrorIs(t, err, errors.ErrConversationNotFound)
+		require.Equal(t, "pending", approvalStatus(t, f.pool, "appr_call_1"))
+		require.Equal(t, before, f.storedParts(t))
+		noExpiredAudit(t, f)
+
+		expired, err := f.store.ExpireParkedRun(approvalservice.ExpiryContext(context.Background(), candidate), candidate.ConversationID, candidate.RunID)
+		require.NoError(t, err)
+		require.Equal(t, 1, expired)
+		require.Equal(t, "expired", approvalStatus(t, f.pool, "appr_call_1"))
+	})
+}
+
+// A run that is not due yet is left alone by the close itself, not only by the candidate read.
+func TestApprovalExpiry_ARunThatIsNotDueIsLeftAlone(t *testing.T) {
+	f := parkWith(t, "call_1")
+	before := f.storedParts(t)
+
+	expired, err := f.store.ExpireParkedRun(f.ctx, f.conv, f.parked.ID)
+
+	require.NoError(t, err)
+	require.Zero(t, expired)
+	require.Equal(t, "pending", approvalStatus(t, f.pool, "appr_call_1"))
+	require.Equal(t, before, f.storedParts(t))
+	status, pendingSet := f.parentRow(t)
+	require.Equal(t, "awaiting_approval", status)
+	require.True(t, pendingSet)
+}
+
+// A close that finds the message gone changes 0 rows and is an INTERNAL_ERROR that rolls the transaction back: the
+// approvals are not left closed with their parts open.
+func TestApprovalExpiry_ACloseWithoutItsMessageRollsBack(t *testing.T) {
+	f := parkWith(t, "call_1")
+	f.makeDue(t)
+	_, err := f.pool.Exec(context.Background(), `DELETE FROM messages WHERE conversation_id = $1 AND id = $2`, f.conv, f.parked.AssistantMessageID)
+	require.NoError(t, err)
+
+	_, err = f.store.ExpireParkedRun(f.ctx, f.conv, f.parked.ID)
+
+	require.ErrorIs(t, err, errors.ErrInternalError)
+	require.Equal(t, "pending", approvalStatus(t, f.pool, "appr_call_1"))
+	status, _ := f.parentRow(t)
+	require.Equal(t, "awaiting_approval", status)
 }

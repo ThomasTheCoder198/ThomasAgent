@@ -7,6 +7,8 @@ import type { ChatMessage } from "./contract";
 import { useChatSession } from "./useChatSession";
 
 const onError = vi.hoisted(() => vi.fn());
+const staleStopNotice = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/notify", () => ({ notifyProblem: staleStopNotice }));
 
 vi.mock("next-intl", () => ({
   useLocale: () => "vi",
@@ -173,6 +175,46 @@ describe("useChatSession approvals", () => {
     });
     expect(result.current.messages).toEqual(newer);
     expect(result.current.notice).toBeUndefined();
+  });
+
+  it("a parked Stop answered NOT_FOUND reloads the saved station and explains the stale run", async () => {
+    const fetchMock = stubFetch([
+      {
+        url: "/runs/run_1/stop",
+        status: 404,
+        body: {
+          error: { code: "NOT_FOUND", message: "raw code must not be shown", requestId: "req_missing_stop" },
+        },
+      },
+      { url: "/conversations/c1", status: 200, body: { data: storedConversationWithClosedApproval } },
+    ]);
+    const { result } = renderHook(() =>
+      useChatSession(
+        sessionProps({
+          initialMessages: [parkedAssistant("appr_1")],
+          initialRun: { id: "run_1", status: "awaiting_approval", errorCode: "", requestId: "req_1" },
+        }),
+      ),
+    );
+    await act(async () => result.current.stop());
+    await waitFor(() =>
+      expect(result.current.views.get("asst_parked")?.stations[0]).toMatchObject({ closedReason: "expired" }),
+    );
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/conversations/c1"))).toBe(true);
+    expect(result.current.approvalPending).toBe(false);
+    expect(result.current.notice).not.toMatchObject({ kind: "stream" });
+    expect(staleStopNotice).toHaveBeenCalledWith(
+      "approvalStale",
+      expect.objectContaining({
+        props: expect.objectContaining({
+          children: expect.arrayContaining([
+            expect.objectContaining({
+              props: expect.objectContaining({ children: "req_missing_stop" }),
+            }),
+          ]),
+        }),
+      }),
+    );
   });
 
   it("a closed approval (409 on the automatic continuation) toasts with the requestId and reloads the stored messages", async () => {

@@ -187,6 +187,7 @@
     "alwaysAllow": "Luôn cho phép",
     "alwaysAllowHint": "Áp dụng cho cả tổ chức: công cụ này sẽ không hỏi lại.",
     "approvalPendingHint": "Gửi tin mới sẽ huỷ yêu cầu duyệt.",
+    "approvalStale": "Yêu cầu duyệt đã được xử lý hoặc đã hết hạn.",
     "approvalClosed": {
       "denied": "Đã từ chối",
       "expired": "Đã hết hạn",

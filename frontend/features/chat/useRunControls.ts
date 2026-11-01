@@ -1,19 +1,20 @@
 "use client";
 
-import { useLocale } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { createElement, useEffect, useRef, useState } from "react";
 
 import type { Locale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/client";
 import { ErrorCode } from "@/lib/errors/codes.gen";
+import { notifyProblem } from "@/lib/notify";
 
 import { steerRun, stopRun } from "./api";
-import { closePendingApprovals } from "./approvals";
+import { closePendingApprovals, STALE_APPROVAL_CODES } from "./approvals";
 import { APPROVAL_REASON, type ChatMessage } from "./contract";
 import { stoppedRunOf } from "./run-notice";
 import type { useRunState } from "./useRunRecord";
 
-/** Stop races the run's own ending; these answers mean "already over", which is not worth a toast. */
+/** Streaming Stop races the run's own ending; missing/inactive answers need no toast. */
 const RUN_GONE: ReadonlySet<string> = new Set([ErrorCode.NOT_FOUND, ErrorCode.RUN_NOT_ACTIVE]);
 
 type Options = {
@@ -64,9 +65,23 @@ export function useRunControls(options: Options) {
   return { canSteer, steering, steer, stop };
 }
 
-function stopError(err: unknown, { approvalPending, run, onError }: Options) {
-  if (approvalPending && err instanceof ApiError && err.code === ErrorCode.RUN_NOT_ACTIVE) {
+function stopError(
+  err: unknown,
+  { approvalPending, run, onError }: Options,
+  staleNotice: (error: ApiError) => void,
+) {
+  if (approvalPending && err instanceof ApiError && STALE_APPROVAL_CODES.has(err.code)) {
     run.setStreamError(err);
+    if (err.code !== ErrorCode.RUN_NOT_ACTIVE) staleNotice(err);
+    return;
+  }
+  if (approvalPending && err instanceof ApiError && err.code === ErrorCode.NOT_FOUND) {
+    // Re-coded for this Stop only: a NOT_FOUND from any other call must keep its own notice instead of being
+    // replaced by the stored thread.
+    run.setStreamError(
+      new ApiError(ErrorCode.RUN_NOT_ACTIVE, err.message, err.status, err.details, err.requestId),
+    );
+    staleNotice(err);
     return;
   }
   if (!(err instanceof ApiError && RUN_GONE.has(err.code))) onError(err);
@@ -75,6 +90,8 @@ function stopError(err: unknown, { approvalPending, run, onError }: Options) {
 function useStopControl(options: Options, runId: string | undefined) {
   const { orgId, busy, approvalPending, messages, setMessages, abort, requestId, run } = options;
   const locale = useLocale() as Locale;
+  const t = useTranslations("chat");
+  const common = useTranslations("common");
   const revision = useRef(0);
   useEffect(() => {
     revision.current += 1;
@@ -96,7 +113,19 @@ function useStopControl(options: Options, runId: string | undefined) {
         }
       } catch (err) {
         if (approvalPending && revision.current !== startedAt) return;
-        stopError(err, options);
+        stopError(err, options, (failure) =>
+          notifyProblem(
+            t("approvalStale"),
+            failure.requestId
+              ? createElement(
+                  "span",
+                  null,
+                  `${common("requestIdLabel")}: `,
+                  createElement("span", { className: "tabular" }, failure.requestId),
+                )
+              : undefined,
+          ),
+        );
       }
     }
     if (busy) void abort();

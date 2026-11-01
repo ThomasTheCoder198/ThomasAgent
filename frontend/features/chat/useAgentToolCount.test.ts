@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { useAgentToolCount } from "./useAgentToolCount";
@@ -64,4 +64,45 @@ it("reports count load failures with the request id and never substitutes a gues
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ requestId: "req_count" })),
   );
   expect(result.current).toBeUndefined();
+});
+
+it("refreshes on focus and returning to a visible tab, without polling or listening after unmount", async () => {
+  let count = 6;
+  const fetchMock = vi.fn(async () => Response.json({ data: { toolCount: count } }));
+  vi.stubGlobal("fetch", fetchMock);
+  const { result, unmount } = renderHook(() => useAgentToolCount("o1", "a1"));
+  await waitFor(() => expect(result.current).toBe(6));
+  count = 5;
+  act(() => window.dispatchEvent(new Event("focus")));
+  await waitFor(() => expect(result.current).toBe(5));
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  act(() => document.dispatchEvent(new Event("visibilitychange")));
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  count = 4;
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  act(() => document.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(result.current).toBe(4));
+  unmount();
+  act(() => window.dispatchEvent(new Event("focus")));
+  expect(fetchMock).toHaveBeenCalledTimes(3);
+  vi.restoreAllMocks();
+});
+
+it("ignores an older count arriving after a focus refresh", async () => {
+  let finish!: (response: Response) => void;
+  const fetchMock = vi
+    .fn()
+    .mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValue(Response.json({ data: { toolCount: 5 } }));
+  vi.stubGlobal("fetch", fetchMock);
+  const { result } = renderHook(() => useAgentToolCount("o1", "a1"));
+  act(() => window.dispatchEvent(new Event("focus")));
+  await waitFor(() => expect(result.current).toBe(5));
+  await act(async () => finish(Response.json({ data: { toolCount: 6 } })));
+  expect(result.current).toBe(5);
 });

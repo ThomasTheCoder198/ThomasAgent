@@ -6,7 +6,7 @@ import { APPROVAL_REASON, type ChatMessage } from "./contract";
 
 /**
  * A decision core refuses because the approval is no longer open (answered elsewhere, expired, stopped or replaced) or
- * never existed in this org, or a parked Stop refused as inactive: the sign is stale, so read the thread again.
+ * never existed in this org, or a parked Stop refused as inactive (a missing run is re-coded to it by the Stop): read the thread again.
  */
 export const STALE_APPROVAL_CODES: ReadonlySet<string> = new Set([
   ErrorCode.TOOL_APPROVAL_CLOSED,

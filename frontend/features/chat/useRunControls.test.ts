@@ -1,13 +1,17 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "@/lib/api/client";
+import { ErrorCode } from "@/lib/errors/codes.gen";
+import { notifyProblem } from "@/lib/notify";
 
 import { steerRun, stopRun } from "./api";
 import type { ChatMessage } from "./contract";
 import { useRunControls } from "./useRunControls";
 import type { useRunState } from "./useRunRecord";
 
-vi.mock("next-intl", () => ({ useLocale: () => "vi" }));
+vi.mock("next-intl", () => ({ useLocale: () => "vi", useTranslations: () => (key: string) => key }));
 vi.mock("./api", () => ({ steerRun: vi.fn(), stopRun: vi.fn() }));
+vi.mock("@/lib/notify", () => ({ notifyProblem: vi.fn() }));
 
 const user = (id: string): ChatMessage => ({ id, role: "user", parts: [{ type: "text", text: "hỏi" }] });
 const assistant = (id: string, runId: string): ChatMessage => ({
@@ -66,5 +70,42 @@ describe("useRunControls", () => {
   it("cannot steer when nothing is streaming", () => {
     const { result } = controls(false, [user("u1"), assistant("a1", "run-1")]);
     expect(result.current.canSteer).toBe(false);
+  });
+
+  it("recovers a missing parked Stop and shows a localized notice with the request ID", async () => {
+    const failure = new ApiError(ErrorCode.NOT_FOUND, "raw", 404, undefined, "req_stale_stop");
+    vi.mocked(stopRun).mockRejectedValueOnce(failure);
+    const parkedRun = { ...run, setStreamError: vi.fn() };
+    const onError = vi.fn();
+    const { result } = renderHook(() =>
+      useRunControls({
+        orgId: "org",
+        busy: false,
+        approvalPending: true,
+        messages: [assistant("a1", "run-1")],
+        setMessages: vi.fn(),
+        abort: vi.fn(),
+        requestId: () => undefined,
+        run: parkedRun,
+        onError,
+      }),
+    );
+    await act(() => result.current.stop());
+    expect(parkedRun.setStreamError).toHaveBeenCalledWith(
+      expect.objectContaining({ code: ErrorCode.RUN_NOT_ACTIVE, requestId: "req_stale_stop" }),
+    );
+    expect(notifyProblem).toHaveBeenCalledWith(
+      "approvalStale",
+      expect.objectContaining({
+        props: expect.objectContaining({
+          children: expect.arrayContaining([
+            expect.objectContaining({
+              props: expect.objectContaining({ children: "req_stale_stop" }),
+            }),
+          ]),
+        }),
+      }),
+    );
+    expect(onError).not.toHaveBeenCalled();
   });
 });

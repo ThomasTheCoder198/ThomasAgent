@@ -17,16 +17,28 @@ export function useAgentToolCount(orgId: string, agentId: string | undefined) {
   useEffect(() => {
     if (!agentId) return;
     let current = true;
-    void apiFetch<AgentToolSources>(TOOLS_PATHS.agentSources(orgId, agentId), { locale }).then(
-      (sources) => {
-        if (current) setLoaded({ orgId, agentId, count: sources.toolCount });
-      },
-      (error: unknown) => {
-        if (current) onError(error);
-      },
-    );
+    let revision = 0;
+    const refresh = () => {
+      const startedAt = ++revision;
+      void apiFetch<AgentToolSources>(TOOLS_PATHS.agentSources(orgId, agentId), { locale }).then(
+        (sources) => {
+          if (current && revision === startedAt) setLoaded({ orgId, agentId, count: sources.toolCount });
+        },
+        (error: unknown) => {
+          if (current && revision === startedAt) onError(error);
+        },
+      );
+    };
+    function refreshVisible() {
+      if (document.visibilityState === "visible") refresh();
+    }
+    refresh();
+    window.addEventListener("focus", refreshVisible);
+    document.addEventListener("visibilitychange", refreshVisible);
     return () => {
       current = false;
+      window.removeEventListener("focus", refreshVisible);
+      document.removeEventListener("visibilitychange", refreshVisible);
     };
   }, [orgId, agentId, locale, onError]);
   return loaded?.orgId === orgId && loaded.agentId === agentId ? loaded.count : undefined;

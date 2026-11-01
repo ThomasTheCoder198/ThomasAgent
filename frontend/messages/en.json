@@ -187,6 +187,7 @@
     "alwaysAllow": "Always allow",
     "alwaysAllowHint": "Applies to the whole organisation: this tool will not ask again.",
     "approvalPendingHint": "Sending a new message cancels the pending approval.",
+    "approvalStale": "The approval has already been handled or has expired.",
     "approvalClosed": {
       "denied": "Denied",
       "expired": "Expired",

@@ -1,12 +1,12 @@
 # Custom App repository
 
 ## Purpose
-SQL for `apps`, `tool_sources`, `app_versions`, `tools`, `agent_tool_sources` and the `tool.call` rows of `audit_events`. Every method takes the pool or a service transaction and scopes rows by the tenant in ctx, which is the org under `RequireOrg`. It holds no business rule: the service decides what to write.
+SQL for `apps`, `tool_sources` (rows of every kind: an MCP server's source is inserted here, its `mcp_servers` row by `mcp/repository`), `app_versions`, `tools`, `agent_tool_sources` and the `tool.call` rows of `audit_events`. Every method takes the pool or a service transaction and scopes rows by the tenant in ctx, which is the org under `RequireOrg`. It holds no business rule: the service decides what to write.
 
 ## Entry points
 - `AppRepo` / `NewAppRepo` (`app_repository.go`): live-app reads (`FindLiveBySlug`, `Get`, `GetBySource`, `List`), `GetForUpdate` (locks the apps row), inserts, version reads, `SetActive`, `SoftDelete`.
-- `ToolRepo` / `NewToolRepo` (`tool_repository.go`): `ListBySource`, `Upsert` (keyed by source and name), `Get`, `Update`, `AppOfTool` (the live App id, its active version and the manifest tool name behind a tool row; `found=false` for another org's tool or a deleted App; `ChatStore` uses it so the audit row of a closed approval names the App).
-- `AgentSourceRepo` / `NewAgentSourceRepo` (`agent_source_repository.go`): `List`, `Replace` (delete and insert, in the caller's transaction), `SourceStates` (which ids are this tenant's sources and whether their app is live), `OfferedForSources` and `OfferedForAgent` (the offer join; the tool's definition comes out of the stored manifest with `jsonb_path_query_first`).
+- `ToolRepo` / `NewToolRepo` (`tool_repository.go`): `InsertSource` (a `tool_sources` row of a kind without an app row: `mcp`, `composio`), `ListBySource`, `Upsert` (keyed by source and name), `Get`, `Update`, `AppOfTool` (the live App id, its active version and the manifest tool name behind a tool row; `found=false` for another org's tool or a deleted App; `ChatStore` uses it so the audit row of a closed approval names the App).
+- `AgentSourceRepo` / `NewAgentSourceRepo` (`agent_source_repository.go`): `List`, `Replace` (delete and insert, in the caller's transaction), `DeleteForSource` (takes a source off every Agent; used when an MCP server is deleted), `SourceStates` (which ids are this tenant's sources and whether they are live: an app source while its app is, an MCP source while its server is not deleted), `OfferedForSources` and `OfferedForAgent` (the offer join; the tool's definition comes out of the stored manifest with `jsonb_path_query_first`).
 - `ToolCallRepo` / `NewToolCallRepo` (`tool_call_repository.go`): `List` of `tool.call` audit rows, newest first, strictly older than an optional `(created_at, id)` position, optionally of one app (`metadata->>'appId'`). The action is spliced into the SQL as a constant so the partial index `idx_audit_events_tool_calls` applies.
 
 ## Dependencies
@@ -21,10 +21,10 @@ go test ./tests/integration -run 'TestCustomApp' -count=1 -p 1
 ```
 
 ## Conventions
-- Source replacement locks the tenant's Agent row first, then selected app rows in id order through `SourceStates`. Locks stay held in the service transaction through validation, replacement and audit, preventing merged concurrent PUTs and enable/delete races.
+- Source replacement locks the tenant's Agent row first, then selected app rows in id order through `SourceStates`. Locks stay held in the service transaction through validation, replacement and audit, preventing merged concurrent PUTs and enable/delete races. `SourceStates` also locks the MCP server rows of the sources (after the apps, by id), so a server delete in flight finishes its Agent cleanup before a PUT can read the source as live.
 - A missing, deleted or foreign app is `APP_NOT_FOUND`; a version id of another app is `APP_VERSION_NOT_FOUND` (`GetVersion` filters by app); a missing or soft-deleted tool is `TOOL_NOT_FOUND`.
 - A duplicate live slug in one org is `CONFLICT` with field `id` `TAKEN`; a duplicate `(app, version)` is `APP_VERSION_EXISTS`.
-- `SoftDelete` sets `deleted_at` and removes the app's source from every Agent; versions and tool rows stay. Tool reads and writes exclude tools of a soft-deleted app.
+- `SoftDelete` sets `deleted_at` and removes the app's source from every Agent; versions and tool rows stay. Tool reads, writes and `ListBySource` exclude tools of a soft-deleted app or MCP server (`liveSourceClause`).
 - `ListVersions` leaves manifests out (a manifest can be 256 KB); `FindVersion` and `GetVersion` include them.
 - `app_versions.manifest` is `json.Marshal(appmodel.Manifest)`.
 - The offer join keeps live apps with an active version, tools whose policy is not `off` and tools the active version still declares; another tenant's agent or source id matches nothing. `SourceStates` reports only this tenant's sources, so another org's id is indistinguishable from an unknown one.

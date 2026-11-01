@@ -1377,9 +1377,8 @@ paths:
     get:
       tags: [MCP]
       operationId: listMCPServers
-      x-status: planned
       summary: List the org's MCP servers
-      description: Live servers by slug with their status and tool counts. Planned (M3b 3b.2-1); no route is registered before then.
+      description: Live servers by slug with their status and tool counts.
       responses:
         "200": { $ref: "#/components/responses/MCPServerList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -1387,11 +1386,11 @@ paths:
     post:
       tags: [MCP]
       operationId: createMCPServer
-      x-status: planned
       summary: Add an MCP server to the org
       description: >-
-        Stores the server (URL, transport, auth kind), then connects once and syncs its tools. The URL must pass the outbound
-        policy (MCP_DESTINATION_REJECTED otherwise); a taken slug is MCP_SERVER_SLUG_TAKEN. Planned (M3b 3b.2-1).
+        Stores the server (URL, transport, auth kind) with status unknown; it does not connect. The UI then calls test and
+        refresh. The URL must pass the outbound policy (MCP_DESTINATION_REJECTED otherwise); a taken slug is
+        MCP_SERVER_SLUG_TAKEN.
       requestBody:
         required: true
         content:
@@ -1413,9 +1412,8 @@ paths:
     get:
       tags: [MCP]
       operationId: getMCPServer
-      x-status: planned
       summary: One MCP server with its tools
-      description: Planned (M3b 3b.2-1).
+      description: The server with its tools list (empty until tools are synced).
       responses:
         "200": { $ref: "#/components/responses/MCPServer" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -1423,11 +1421,10 @@ paths:
     patch:
       tags: [MCP]
       operationId: updateMCPServer
-      x-status: planned
       summary: Rename an MCP server or change its URL, transport or auth
       description: >-
         Send at least one field. A changed URL or auth kind marks the status unknown until the next test or refresh.
-        The slug is immutable. Planned (M3b 3b.2-1).
+        The slug is immutable. A changed URL keeps the stored secret unless clearSecret is true.
       requestBody:
         required: true
         content:
@@ -1445,9 +1442,8 @@ paths:
     delete:
       tags: [MCP]
       operationId: deleteMCPServer
-      x-status: planned
       summary: Delete an MCP server
-      description: Hides the server and removes it from every Agent; its slug becomes free. Planned (M3b 3b.2-1).
+      description: Hides the server and removes it from every Agent; its slug becomes free and its stored secret is deleted.
       responses:
         "204": { description: Deleted. }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -2843,6 +2839,7 @@ components:
         transport: { type: string, enum: [streamable_http, sse] }
         authKind: { type: string, enum: [none, header, oauth] }
         headerName: { type: string, pattern: "^[A-Za-z0-9-]{1,64}$" }
+        clearSecret: { type: boolean, description: "Delete the stored secret (the header value) in the same change." }
     MCPServerSecret:
       type: object
       additionalProperties: false

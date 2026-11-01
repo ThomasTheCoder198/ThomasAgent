@@ -1,0 +1,242 @@
+package service
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
+)
+
+// ServerRepository is what the service needs of the mcp_servers table.
+type ServerRepository interface {
+	List(ctx context.Context, db postgres.DBTX) ([]mcpmodel.Server, error)
+	Get(ctx context.Context, db postgres.DBTX, id uuid.UUID) (mcpmodel.Server, error)
+	GetForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (mcpmodel.Server, error)
+	Insert(ctx context.Context, db postgres.DBTX, server mcpmodel.Server) (mcpmodel.Server, error)
+	Update(ctx context.Context, db postgres.DBTX, server mcpmodel.Server) error
+	SoftDelete(ctx context.Context, db postgres.DBTX, id uuid.UUID) error
+}
+
+// ToolSourceRepository creates the shared tool_sources row (owned by customapp/repository, index R1).
+type ToolSourceRepository interface {
+	InsertSource(ctx context.Context, db postgres.DBTX, kind string) (uuid.UUID, error)
+}
+
+// AgentSourceRepository removes a source from every Agent when its server is deleted.
+type AgentSourceRepository interface {
+	DeleteForSource(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) error
+}
+
+// SecretStore deletes a vault secret; vault.Store implements it.
+type SecretStore interface {
+	Delete(ctx context.Context, db postgres.DBTX, id uuid.UUID) error
+}
+
+// TxRunner opens the transaction a step runs in; postgres.Transactor implements it.
+type TxRunner interface {
+	WithTransaction(ctx context.Context, fn func(tx pgx.Tx) error) error
+}
+
+// AuditWriter records an audit row in the caller's transaction; audit.Writer implements it.
+type AuditWriter interface {
+	Record(ctx context.Context, db postgres.DBTX, e audit.Event) error
+}
+
+// MCPServerService is the org's MCP server registry (R1, R2, R19). It never connects: the UI calls test, then refresh.
+type MCPServerService interface {
+	List(ctx context.Context) ([]mcpmodel.Server, error)
+	Get(ctx context.Context, id uuid.UUID) (mcpmodel.Server, error)
+	Create(ctx context.Context, in mcpmodel.ServerInput) (mcpmodel.Server, error)
+	Update(ctx context.Context, id uuid.UUID, patch mcpmodel.ServerPatch) (mcpmodel.Server, error)
+	Delete(ctx context.Context, id uuid.UUID) error
+}
+
+type MCPServerServiceImpl struct {
+	servers   ServerRepository
+	sources   ToolSourceRepository
+	agents    AgentSourceRepository
+	secrets   SecretStore
+	tx        TxRunner
+	audit     AuditWriter
+	allowlist []string
+}
+
+// NewMCPServerService takes the exact host:port allowlist (CORE_MCP_PRIVATE_ALLOWLIST) the static URL check uses.
+func NewMCPServerService(servers ServerRepository, sources ToolSourceRepository, agents AgentSourceRepository, secrets SecretStore,
+	tx TxRunner, auditWriter AuditWriter, privateAllowlist []string) MCPServerService {
+	return &MCPServerServiceImpl{servers: servers, sources: sources, agents: agents, secrets: secrets, tx: tx, audit: auditWriter, allowlist: privateAllowlist}
+}
+
+// checkDestination applies the outbound policy to the URL as written, without DNS (DNS is checked at call time, M3a R13).
+func (s *MCPServerServiceImpl) checkDestination(raw string) error {
+	if err := outbound.ValidateStaticURL(raw, s.allowlist); err != nil {
+		return errors.ErrMCPDestinationRejected.WithCause(err)
+	}
+	return nil
+}
+
+func (s *MCPServerServiceImpl) List(ctx context.Context) ([]mcpmodel.Server, error) {
+	var list []mcpmodel.Server
+	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
+		var err error
+		list, err = s.servers.List(ctx, tx)
+		return err
+	})
+	return list, err
+}
+
+func (s *MCPServerServiceImpl) Get(ctx context.Context, id uuid.UUID) (mcpmodel.Server, error) {
+	var server mcpmodel.Server
+	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
+		var err error
+		server, err = s.servers.Get(ctx, tx, id)
+		return err
+	})
+	return server, err
+}
+
+func (s *MCPServerServiceImpl) Create(ctx context.Context, in mcpmodel.ServerInput) (mcpmodel.Server, error) {
+	if err := mcpmodel.NormalizeInput(&in); err != nil {
+		return mcpmodel.Server{}, err
+	}
+	if err := s.checkDestination(in.URL); err != nil {
+		return mcpmodel.Server{}, err
+	}
+	var created mcpmodel.Server
+	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
+		sourceID, err := s.sources.InsertSource(ctx, tx, sourceKindMCP)
+		if err != nil {
+			return err
+		}
+		// A taken slug is rolled back with the source row just inserted.
+		created, err = s.servers.Insert(ctx, tx, mcpmodel.Server{SourceID: sourceID, Slug: in.Slug, Name: in.Name, URL: in.URL,
+			Transport: in.Transport, AuthKind: in.AuthKind, HeaderName: in.HeaderName})
+		if err != nil {
+			return err
+		}
+		return s.record(ctx, tx, auditActionServerCreated, created, map[string]any{metaAuthKind: string(created.AuthKind), metaTransport: string(created.Transport)})
+	})
+	return created, err
+}
+
+func (s *MCPServerServiceImpl) Update(ctx context.Context, id uuid.UUID, patch mcpmodel.ServerPatch) (mcpmodel.Server, error) {
+	if patch.Empty() {
+		return mcpmodel.Server{}, errors.ErrValidationFailed.WithMessage("at least one field is required")
+	}
+	var updated mcpmodel.Server
+	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
+		current, err := s.servers.GetForUpdate(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		merged, endpointChanged, err := current.Apply(patch)
+		if err != nil {
+			return err
+		}
+		if merged.URL != current.URL {
+			if err := s.checkDestination(merged.URL); err != nil {
+				return err
+			}
+		}
+		clearedSecret, err := s.store(ctx, tx, current, &merged, patch.ClearSecret)
+		if err != nil {
+			return err
+		}
+		updated, err = s.servers.Get(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		return s.record(ctx, tx, auditActionServerUpdated, updated, map[string]any{
+			metaFields: changedFields(patch, current, merged), metaStatusReset: endpointChanged, metaSecretCleared: clearedSecret})
+	})
+	return updated, err
+}
+
+// store writes the merged server and, when asked, drops its secret. The row stops referencing the secret first, so the
+// foreign key lets the vault delete it.
+func (s *MCPServerServiceImpl) store(ctx context.Context, tx pgx.Tx, current mcpmodel.Server, merged *mcpmodel.Server, clearSecret bool) (bool, error) {
+	cleared := clearSecret && current.SecretID != nil
+	if cleared {
+		merged.SecretID, merged.HasSecret = nil, false
+	}
+	if err := s.servers.Update(ctx, tx, *merged); err != nil {
+		return false, err
+	}
+	if cleared {
+		return true, s.secrets.Delete(ctx, tx, *current.SecretID)
+	}
+	return false, nil
+}
+
+// changedFields names what the patch really changed (never values: a URL or header name may identify a customer).
+func changedFields(patch mcpmodel.ServerPatch, before, after mcpmodel.Server) []string {
+	fields := []string{}
+	if patch.Name != nil && before.Name != after.Name {
+		fields = append(fields, mcpmodel.FieldName)
+	}
+	if before.URL != after.URL {
+		fields = append(fields, mcpmodel.FieldURL)
+	}
+	if before.Transport != after.Transport {
+		fields = append(fields, mcpmodel.FieldTransport)
+	}
+	if before.AuthKind != after.AuthKind {
+		fields = append(fields, mcpmodel.FieldAuthKind)
+	}
+	if before.HeaderName != after.HeaderName {
+		fields = append(fields, mcpmodel.FieldHeaderName)
+	}
+	return fields
+}
+
+// Delete hides the server (its slug becomes free), takes its source off every Agent and drops its secret, in one
+// transaction. Its tools stay as rows but every tool query hides them (liveSourceClause).
+func (s *MCPServerServiceImpl) Delete(ctx context.Context, id uuid.UUID) error {
+	return s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
+		server, err := s.servers.GetForUpdate(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if server.SecretID != nil {
+			secretID := *server.SecretID
+			server.SecretID = nil
+			if err := s.servers.Update(ctx, tx, server); err != nil {
+				return err
+			}
+			if err := s.secrets.Delete(ctx, tx, secretID); err != nil {
+				return err
+			}
+		}
+		if err := s.servers.SoftDelete(ctx, tx, id); err != nil {
+			return err
+		}
+		if err := s.agents.DeleteForSource(ctx, tx, server.SourceID); err != nil {
+			return err
+		}
+		return s.record(ctx, tx, auditActionServerDeleted, server, nil)
+	})
+}
+
+// record writes one audit row in the step's transaction; a failed write fails the step.
+func (s *MCPServerServiceImpl) record(ctx context.Context, tx pgx.Tx, action string, server mcpmodel.Server, extra map[string]any) error {
+	metadata := map[string]any{metaServerID: server.ID.String(), metaSlug: server.Slug}
+	for key, value := range extra {
+		metadata[key] = value
+	}
+	return s.audit.Record(ctx, tx, audit.Event{Actor: actorOf(ctx), Action: action, TargetType: auditTargetServer, TargetID: server.ID.String(), Metadata: metadata})
+}
+
+// actorOf names the signed-in user (RequireSession puts it in ctx); work without one is the system's.
+func actorOf(ctx context.Context) string {
+	if user, ok := authmiddleware.UserFromContext(ctx); ok {
+		return auditActorUserPrefix + user.ID.String()
+	}
+	return auditActorSystem
+}

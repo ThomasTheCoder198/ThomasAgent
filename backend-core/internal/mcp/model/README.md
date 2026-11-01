@@ -1,0 +1,25 @@
+# MCP model
+
+## Purpose
+Domain types of an MCP server and the rules that need no I/O: field validation, the merged-state check of a patch, and the model-visible tool name.
+
+## Entry points
+- `Server`, `ServerInput`, `ServerPatch`, `AuthKind` (`none|header|oauth`), `Status` (`unknown|ok|unreachable|auth_required|error`) (`server.go`).
+- `NormalizeInput`, `Server.Apply` (patch merged onto the stored server; reports whether the endpoint or credentials changed, which resets `status` to `unknown`), `ValidateHeaderName`, `ValidateURLShape`.
+- `ModelToolName(slug, toolName, taken)` (`naming.go`): `mcp_<slug>_<tool>`, R3.
+
+## Dependencies
+- Uses: `internal/errors`, `platform/mcpx` (`Transport`)
+- Used by: `mcp/service`, `mcp/repository`, `mcp/dto`
+
+## Run & test
+```bash
+cd backend-core
+go test ./internal/mcp/model -count=1
+```
+
+## Conventions
+- The table allows a header name exactly when `auth_kind='header'`, so a patch is validated as the merged state: moving to another kind drops the name, moving to `header` needs one.
+- Header names are token characters, at most 64, never `Host`, `Cookie`, `Content-Length`, `Transfer-Encoding`, `Connection` or `Mcp-Session-Id` (compared case-insensitively).
+- `ModelToolName` sanitizes (lower-case, `[a-z0-9_]`, runs collapsed, ends trimmed); an empty result, a name over 64 characters or a name already in `taken` is cut and suffixed with `_` plus the first 6 hex of sha256 of the original name. `taken` is read, never written.
+- The SSRF policy is not here: it needs the configured allowlist and lives in the service.

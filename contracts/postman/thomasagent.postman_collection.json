@@ -1088,7 +1088,7 @@
           "request": {
             "name": "List the org's MCP servers",
             "description": {
-              "content": "Live servers by slug with their status and tool counts. Planned (M3b 3b.2-1); no route is registered before then.",
+              "content": "Live servers by slug with their status and tool counts.",
               "type": "text/plain"
             },
             "url": {
@@ -1139,7 +1139,7 @@
           "request": {
             "name": "Add an MCP server to the org",
             "description": {
-              "content": "Stores the server (URL, transport, auth kind), then connects once and syncs its tools. The URL must pass the outbound policy (MCP_DESTINATION_REJECTED otherwise); a taken slug is MCP_SERVER_SLUG_TAKEN. Planned (M3b 3b.2-1).",
+              "content": "Stores the server (URL, transport, auth kind) with status unknown; it does not connect. The UI then calls test and refresh. The URL must pass the outbound policy (MCP_DESTINATION_REJECTED otherwise); a taken slug is MCP_SERVER_SLUG_TAKEN.",
               "type": "text/plain"
             },
             "url": {
@@ -1203,7 +1203,7 @@
           "request": {
             "name": "One MCP server with its tools",
             "description": {
-              "content": "Planned (M3b 3b.2-1).",
+              "content": "The server with its tools list (empty until tools are synced).",
               "type": "text/plain"
             },
             "url": {
@@ -1265,7 +1265,7 @@
           "request": {
             "name": "Rename an MCP server or change its URL, transport or auth",
             "description": {
-              "content": "Send at least one field. A changed URL or auth kind marks the status unknown until the next test or refresh. The slug is immutable. Planned (M3b 3b.2-1).",
+              "content": "Send at least one field. A changed URL or auth kind marks the status unknown until the next test or refresh. The slug is immutable. A changed URL keeps the stored secret unless clearSecret is true.",
               "type": "text/plain"
             },
             "url": {
@@ -1340,7 +1340,7 @@
           "request": {
             "name": "Delete an MCP server",
             "description": {
-              "content": "Hides the server and removes it from every Agent; its slug becomes free. Planned (M3b 3b.2-1).",
+              "content": "Hides the server and removes it from every Agent; its slug becomes free and its stored secret is deleted.",
               "type": "text/plain"
             },
             "url": {

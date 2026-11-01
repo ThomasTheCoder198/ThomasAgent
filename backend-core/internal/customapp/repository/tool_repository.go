@@ -16,13 +16,16 @@ import (
 
 const toolColumns = `t.id, t.source_id, t.name, t.policy, t.public, t.fingerprint`
 
-// liveSourceClause keeps a tool of a soft-deleted app out of reads and writes (index "Soft delete"): tools of other
-// source kinds (M3b) have no app row and pass.
+// liveSourceClause keeps a tool of a soft-deleted app or MCP server out of reads and writes (index "Soft delete"):
+// a Composio source (M3b) has neither row to delete and passes.
 const liveSourceClause = `NOT EXISTS (SELECT 1 FROM tool_sources s JOIN apps a ON a.id = s.app_id AND a.tenant_id = s.tenant_id
-		WHERE s.id = t.source_id AND s.tenant_id = t.tenant_id AND a.deleted_at IS NOT NULL)`
+		WHERE s.id = t.source_id AND s.tenant_id = t.tenant_id AND a.deleted_at IS NOT NULL)
+	AND NOT EXISTS (SELECT 1 FROM mcp_servers m WHERE m.source_id = t.source_id AND m.tenant_id = t.tenant_id AND m.deleted_at IS NOT NULL)`
 
 // ToolRepo stores the operator's per-tool rows; every method scopes by the tenant in ctx.
 type ToolRepo interface {
+	// InsertSource creates a tool_sources row for a source kind that has no app row (mcp, composio) and returns its id.
+	InsertSource(ctx context.Context, db postgres.DBTX, kind string) (uuid.UUID, error)
 	ListBySource(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) ([]appmodel.Tool, error)
 	Upsert(ctx context.Context, db postgres.DBTX, tool appmodel.Tool) (appmodel.Tool, error)
 	Get(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.Tool, error)
@@ -54,13 +57,14 @@ func scanTool(row pgx.Row) (appmodel.Tool, error) {
 	return tool, nil
 }
 
-// ListBySource returns the source's tools by name, including those the active version no longer has.
+// ListBySource returns the source's tools by name, including those the active version no longer has; a deleted app's
+// or MCP server's tools are hidden.
 func (toolRepo) ListBySource(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) ([]appmodel.Tool, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.Query(ctx, `SELECT `+toolColumns+` FROM tools t WHERE t.tenant_id = $1 AND t.source_id = $2 ORDER BY t.name`, tenantID, sourceID)
+	rows, err := db.Query(ctx, `SELECT `+toolColumns+` FROM tools t WHERE t.tenant_id = $1 AND t.source_id = $2 AND `+liveSourceClause+` ORDER BY t.name`, tenantID, sourceID)
 	if err != nil {
 		return nil, fmt.Errorf("list tools: %w", err)
 	}
@@ -77,6 +81,18 @@ func (toolRepo) ListBySource(ctx context.Context, db postgres.DBTX, sourceID uui
 		return nil, fmt.Errorf("list tools: %w", err)
 	}
 	return tools, nil
+}
+
+func (toolRepo) InsertSource(ctx context.Context, db postgres.DBTX, kind string) (uuid.UUID, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	var id uuid.UUID
+	if err := db.QueryRow(ctx, `INSERT INTO tool_sources (tenant_id, kind) VALUES ($1, $2) RETURNING id`, tenantID, kind).Scan(&id); err != nil {
+		return uuid.Nil, fmt.Errorf("insert %s tool source: %w", kind, err)
+	}
+	return id, nil
 }
 
 // Upsert writes the tool row keyed by (source, name) and returns what is stored; the id of an existing row wins.

@@ -38,6 +38,8 @@ type AgentSourceRepo interface {
 	LockAgent(ctx context.Context, db postgres.DBTX, agentID uuid.UUID) error
 	List(ctx context.Context, db postgres.DBTX, agentID uuid.UUID) ([]uuid.UUID, error)
 	Replace(ctx context.Context, db postgres.DBTX, agentID uuid.UUID, sourceIDs []uuid.UUID) error
+	// DeleteForSource removes the source from every Agent of the tenant (a deleted MCP server leaves them).
+	DeleteForSource(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) error
 	SourceStates(ctx context.Context, db postgres.DBTX, ids []uuid.UUID) ([]appmodel.SourceState, error)
 	OfferedForSources(ctx context.Context, db postgres.DBTX, sourceIDs []uuid.UUID) ([]appmodel.OfferedAppTool, error)
 	OfferedForAgent(ctx context.Context, db postgres.DBTX, agentID uuid.UUID) ([]appmodel.OfferedAppTool, error)
@@ -109,8 +111,20 @@ func (agentSourceRepo) Replace(ctx context.Context, db postgres.DBTX, agentID uu
 	return nil
 }
 
-// SourceStates reports the ids that are tool sources of this tenant and whether their app is live; another
-// tenant's id is simply absent. A source without an app (a later source kind) counts as live.
+func (agentSourceRepo) DeleteForSource(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) error {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := db.Exec(ctx, `DELETE FROM agent_tool_sources WHERE tenant_id = $1 AND source_id = $2`, tenantID, sourceID); err != nil {
+		return fmt.Errorf("remove tool source from agents: %w", err)
+	}
+	return nil
+}
+
+// SourceStates reports the ids that are tool sources of this tenant and whether they are live; another tenant's id is
+// simply absent. An app source is live while its app is; an MCP source while its server is not deleted; a source of
+// another kind (Composio) counts as live.
 func (agentSourceRepo) SourceStates(ctx context.Context, db postgres.DBTX, ids []uuid.UUID) ([]appmodel.SourceState, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
@@ -118,13 +132,21 @@ func (agentSourceRepo) SourceStates(ctx context.Context, db postgres.DBTX, ids [
 	}
 	// Lock in app-id order, including deleted apps, so validation observes a deletion that committed while waiting.
 	// The locks also keep activation and policy edits from changing the cap calculation before replacement commits.
+	// MCP servers are locked the same way (after the apps, by id): a server delete holds its row lock until it has
+	// taken the source off every Agent, so a racing PUT cannot enable the source after that cleanup.
 	rows, err := db.Query(ctx, `WITH locked_apps AS (
 		SELECT id, tenant_id, deleted_at FROM apps
 		WHERE tenant_id = $1 AND id IN (SELECT app_id FROM tool_sources WHERE tenant_id = $1 AND id = ANY($2))
 		ORDER BY id FOR UPDATE
+	), locked_mcp AS (
+		SELECT id, source_id, tenant_id, deleted_at FROM mcp_servers
+		WHERE tenant_id = $1 AND source_id = ANY($2)
+		ORDER BY id FOR UPDATE
 	)
-		SELECT s.id, (s.app_id IS NULL OR a.deleted_at IS NULL)
-		FROM tool_sources s LEFT JOIN locked_apps a ON a.id = s.app_id AND a.tenant_id = s.tenant_id
+		SELECT s.id, (s.app_id IS NULL OR a.deleted_at IS NULL) AND (m.id IS NULL OR m.deleted_at IS NULL)
+		FROM tool_sources s
+		LEFT JOIN locked_apps a ON a.id = s.app_id AND a.tenant_id = s.tenant_id
+		LEFT JOIN locked_mcp m ON m.source_id = s.id AND m.tenant_id = s.tenant_id
 		WHERE s.tenant_id = $1 AND s.id = ANY($2)`, tenantID, ids)
 	if err != nil {
 		return nil, fmt.Errorf("read tool source states: %w", err)

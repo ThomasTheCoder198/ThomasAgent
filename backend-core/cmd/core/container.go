@@ -49,6 +49,9 @@ import (
 	llmcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/controller"
 	llmrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/repository"
 	llmservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/service"
+	mcpcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/controller"
+	mcprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/repository"
+	mcpservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/service"
 	orgcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/controller"
 	orgrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/repository"
 	orgservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/service"
@@ -184,6 +187,7 @@ type RepositoryContainer struct {
 	CustomToolRepo   apprepository.ToolRepo
 	AgentSourceRepo  apprepository.AgentSourceRepo
 	ToolCallRepo     apprepository.ToolCallRepo
+	MCPServerRepo    mcprepository.ServerRepo
 
 	OrganizationRepo orgrepository.OrganizationRepo
 }
@@ -208,6 +212,7 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 		CustomToolRepo:   apprepository.NewToolRepo(),
 		AgentSourceRepo:  apprepository.NewAgentSourceRepo(),
 		ToolCallRepo:     apprepository.NewToolCallRepo(),
+		MCPServerRepo:    mcprepository.NewMCPServerRepo(),
 
 		OrganizationRepo: orgrepository.NewOrganizationRepo(),
 	}
@@ -237,6 +242,7 @@ type ServiceContainer struct {
 	CandidateService  evalservice.CandidateService
 	DeadLetterService jobsservice.DeadLetterService
 	CustomAppService  appservice.AppService
+	MCPServerService  mcpservice.MCPServerService
 
 	OrganizationService orgservice.OrganizationService
 	AppProxyService     proxyservice.AppProxyService
@@ -366,6 +372,8 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		CandidateService:  evalservice.NewCandidateService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.MessageRepo, repositories.CandidateRepo, rt.cfg.Eval.CandidateMaxRunes, time.Now),
 		DeadLetterService: jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx, rt.cfg.Jobs.DeadLetterPageLimit),
 		CustomAppService:  rt.newCustomAppService(pool, repositories, clients),
+		MCPServerService: mcpservice.NewMCPServerService(repositories.MCPServerRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
+			vault.NewStore(cipher), postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist),
 
 		OrganizationService: organizationService,
 		AppProxyService:     proxyservice.NewAppProxyService(clients.Ragx),
@@ -390,6 +398,7 @@ type ControllerContainer struct {
 	JobsController         *jobscontroller.JobsController
 	CustomAppController    *appcontroller.AppController
 	SigningKeyController   *appcontroller.SigningKeyController
+	MCPServerController    *mcpcontroller.MCPServerController
 
 	OrganizationController *orgcontroller.OrganizationController
 	AppProxyController     *proxycontroller.AppProxyController
@@ -426,6 +435,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 		JobsController:       jobscontroller.NewJobsController(services.DeadLetterService, maxBodyBytes),
 		CustomAppController:  appcontroller.NewAppController(services.CustomAppService, rt.cfg.CustomApp.ManifestMaxBytes),
 		SigningKeyController: appcontroller.NewSigningKeyController(clients.Signer, rt.cfg.App.JWKSMaxAge),
+		MCPServerController:  mcpcontroller.NewMCPServerController(services.MCPServerService, maxBodyBytes),
 
 		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes),
 		AppProxyController:     proxycontroller.NewAppProxyController(services.AppProxyService, maxBodyBytes),

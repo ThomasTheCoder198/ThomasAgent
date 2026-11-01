@@ -1,0 +1,102 @@
+package dto
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+
+	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
+)
+
+// CreateServerRequest is POST /mcp-servers.
+type CreateServerRequest struct {
+	Slug       string `json:"slug"`
+	Name       string `json:"name"`
+	URL        string `json:"url"`
+	Transport  string `json:"transport"`
+	AuthKind   string `json:"authKind"`
+	HeaderName string `json:"headerName"`
+}
+
+func (r CreateServerRequest) ToInput() mcpmodel.ServerInput {
+	return mcpmodel.ServerInput{Slug: r.Slug, Name: r.Name, URL: r.URL, Transport: mcpx.Transport(r.Transport),
+		AuthKind: mcpmodel.AuthKind(r.AuthKind), HeaderName: r.HeaderName}
+}
+
+// PatchServerRequest is PATCH /mcp-servers/{id}; an absent field is unchanged. ClearSecret deletes the stored secret.
+type PatchServerRequest struct {
+	Name        *string `json:"name"`
+	URL         *string `json:"url"`
+	Transport   *string `json:"transport"`
+	AuthKind    *string `json:"authKind"`
+	HeaderName  *string `json:"headerName"`
+	ClearSecret bool    `json:"clearSecret"`
+}
+
+func (r PatchServerRequest) ToPatch() mcpmodel.ServerPatch {
+	patch := mcpmodel.ServerPatch{Name: r.Name, URL: r.URL, HeaderName: r.HeaderName, ClearSecret: r.ClearSecret}
+	if r.Transport != nil {
+		transport := mcpx.Transport(*r.Transport)
+		patch.Transport = &transport
+	}
+	if r.AuthKind != nil {
+		kind := mcpmodel.AuthKind(*r.AuthKind)
+		patch.AuthKind = &kind
+	}
+	return patch
+}
+
+// ServerResponse never carries the secret: HasSecret says whether one is stored. Tools is set on the single read only.
+type ServerResponse struct {
+	ID            uuid.UUID `json:"id"`
+	SourceID      uuid.UUID `json:"sourceId"`
+	Slug          string    `json:"slug"`
+	Name          string    `json:"name"`
+	URL           string    `json:"url"`
+	Transport     string    `json:"transport"`
+	AuthKind      string    `json:"authKind"`
+	HeaderName    string    `json:"headerName,omitempty"`
+	HasSecret     bool      `json:"hasSecret"`
+	Status        string    `json:"status"`
+	LastErrorCode string    `json:"lastErrorCode"`
+	LastCheckedAt *string   `json:"lastCheckedAt"`
+	ToolCount     int       `json:"toolCount"`
+	// Tools is an empty list until tools are synced from the server (3b.2-3); absent in lists.
+	Tools     *[]struct{} `json:"tools,omitempty"`
+	CreatedAt string      `json:"createdAt"`
+	UpdatedAt string      `json:"updatedAt"`
+}
+
+func formatTime(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
+
+func NewServerResponse(s mcpmodel.Server) ServerResponse {
+	out := ServerResponse{ID: s.ID, SourceID: s.SourceID, Slug: s.Slug, Name: s.Name, URL: s.URL, Transport: string(s.Transport),
+		AuthKind: string(s.AuthKind), HasSecret: s.HasSecret, Status: string(s.Status), LastErrorCode: s.LastErrorCode,
+		ToolCount: s.ToolCount, CreatedAt: formatTime(s.CreatedAt), UpdatedAt: formatTime(s.UpdatedAt)}
+	if s.AuthKind == mcpmodel.AuthHeader {
+		out.HeaderName = s.HeaderName
+	}
+	if s.LastCheckedAt != nil {
+		checked := formatTime(*s.LastCheckedAt)
+		out.LastCheckedAt = &checked
+	}
+	return out
+}
+
+// NewServerDetailResponse is the single read: the server plus its tools list.
+func NewServerDetailResponse(s mcpmodel.Server) ServerResponse {
+	out := NewServerResponse(s)
+	tools := []struct{}{}
+	out.Tools = &tools
+	return out
+}
+
+// NewServerResponses never returns null for an empty list.
+func NewServerResponses(servers []mcpmodel.Server) []ServerResponse {
+	out := make([]ServerResponse, 0, len(servers))
+	for _, s := range servers {
+		out = append(out, NewServerResponse(s))
+	}
+	return out
+}

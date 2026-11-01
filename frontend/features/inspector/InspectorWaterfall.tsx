@@ -43,9 +43,13 @@ type Props = {
   updating?: boolean;
   /** The org the run belongs to; without it the "add to eval dataset" button is not offered. */
   orgId?: string;
+  /** Opens another run of an approval chain; without it the chain is named but not linked. */
+  onOpenRun?: (runId: string) => void;
 };
 
 const COPIED_RESET_MS = 1600;
+/** A run id is a uuid; the first block is enough to tell the runs of one chain apart, and the title keeps the whole. */
+const SHORT_RUN_ID_LENGTH = 8;
 const MIDDLE = 0.5;
 const STATUS_VARIANT = {
   running: "default",
@@ -100,8 +104,60 @@ function Figure({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/**
+ * An approval parks a run and a continuation run carries on (index R1); the two are one piece of work, so each names
+ * the other and opens it.
+ */
+function ChainLink({
+  messageKey,
+  runId,
+  onOpenRun,
+}: {
+  messageKey: "chainFrom" | "chainBy";
+  runId: string;
+  onOpenRun: Props["onOpenRun"];
+}) {
+  const t = useTranslations("inspector");
+  const label = t(messageKey, { id: runId.slice(0, SHORT_RUN_ID_LENGTH) });
+  if (!onOpenRun)
+    return (
+      <p className="tabular text-muted-foreground text-xs" title={runId}>
+        {label}
+      </p>
+    );
+  return (
+    <Button
+      variant="link"
+      size="sm"
+      title={runId}
+      onClick={() => onOpenRun(runId)}
+      className="tabular h-auto self-start p-0 text-xs max-md:min-h-11"
+    >
+      {label}
+    </Button>
+  );
+}
+
+function ChainLinks({ run, onOpenRun }: { run: InspectedRun; onOpenRun: Props["onOpenRun"] }) {
+  return (
+    <>
+      {run.resumedFromRunId && (
+        <ChainLink messageKey="chainFrom" runId={run.resumedFromRunId} onOpenRun={onOpenRun} />
+      )}
+      {run.resumedByRunId && (
+        <ChainLink messageKey="chainBy" runId={run.resumedByRunId} onOpenRun={onOpenRun} />
+      )}
+    </>
+  );
+}
+
 /** The run in one glance: how it ended, how long it took, what it cost and where to quote it from. */
-function RunSummary({ inspection, onReload, orgId }: Pick<Props, "inspection" | "onReload" | "orgId">) {
+function RunSummary({
+  inspection,
+  onReload,
+  orgId,
+  onOpenRun,
+}: Pick<Props, "inspection" | "onReload" | "orgId" | "onOpenRun">) {
   const t = useTranslations("inspector");
   const evidence = useTranslations("evidence");
   const usage = useTranslations("usage");
@@ -148,6 +204,7 @@ function RunSummary({ inspection, onReload, orgId }: Pick<Props, "inspection" | 
           {errorMessageOf(run.errorCode, locale)} <span className="tabular">({run.errorCode})</span>
         </p>
       )}
+      <ChainLinks run={run} onOpenRun={onOpenRun} />
       {run.requestId && <RequestId id={run.requestId} />}
       {orgId && run.status === "completed" && <EvalCandidateButton orgId={orgId} runId={run.id} />}
     </div>
@@ -248,7 +305,14 @@ function StepRow({ step, timeline, station, open, onToggle }: RowProps) {
  * itself carries no information the text lacks. A step opens in place, because the panel is too narrow for a
  * second column.
  */
-export function InspectorWaterfall({ inspection, stations, onReload, updating = false, orgId }: Props) {
+export function InspectorWaterfall({
+  inspection,
+  stations,
+  onReload,
+  updating = false,
+  orgId,
+  onOpenRun,
+}: Props) {
   const t = useTranslations("inspector");
   const [openStep, setOpenStep] = useState<number | undefined>(undefined);
   const timeline = timelineOf(inspection);
@@ -259,7 +323,7 @@ export function InspectorWaterfall({ inspection, stations, onReload, updating = 
           {t("updating")}
         </p>
       )}
-      <RunSummary inspection={inspection} onReload={onReload} orgId={orgId} />
+      <RunSummary inspection={inspection} onReload={onReload} orgId={orgId} onOpenRun={onOpenRun} />
       {inspection.steps.length === 0 ? (
         <p className="text-muted-foreground pt-4 text-sm">{t("empty")}</p>
       ) : (

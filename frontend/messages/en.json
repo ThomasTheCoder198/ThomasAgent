@@ -171,7 +171,6 @@
     "thinking": "Thought",
     "thinkingLive": "Thinking…",
     "writingLive": "Writing the answer…",
-    "toolDenied": "You denied this",
     "summary": "{tools, plural, =0 {Thought it through} one {Thought and used # tool} other {Thought and used # tools}}",
     "summaryShort": "{tools, plural, =0 {Thought} one {Thought · # tool} other {Thought · # tools}}",
     "approvedNote": "You allowed this",
@@ -186,6 +185,15 @@
     "approve": "Allow",
     "deny": "Deny",
     "alwaysAllow": "Always allow",
+    "alwaysAllowHint": "Applies to the whole organisation: this tool will not ask again.",
+    "approvalPendingHint": "Sending a new message cancels the pending approval.",
+    "approvalClosed": {
+      "denied": "Denied",
+      "expired": "Expired",
+      "stopped": "Stopped",
+      "superseded": "Replaced by a new message",
+      "interrupted": "Interrupted"
+    },
     "copy": "Copy",
     "copied": "Copied",
     "regenerate": "Retry",
@@ -677,6 +685,8 @@
     "zeroDuration": "Zero duration",
     "loadFailed": "Could not load the run details",
     "reload": "Reload run details",
+    "chainFrom": "Continues run {id}",
+    "chainBy": "Continued by run {id}",
     "empty": "This run recorded no steps.",
     "status": {
       "running": "Running",

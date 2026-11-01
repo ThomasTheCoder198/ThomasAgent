@@ -50,6 +50,13 @@ describe("describeError", () => {
     expect(describeError(forbidden, "en").requestId).toBeUndefined();
   });
 
+  it("also carries it for a refused approval decision, so the owner can quote it (M3a 3a.5-4)", () => {
+    const closed = new ApiError(ErrorCode.TOOL_APPROVAL_CLOSED, "x", 409, undefined, "req_12345678");
+    const missing = new ApiError(ErrorCode.TOOL_APPROVAL_NOT_FOUND, "x", 404, undefined, "req_87654321");
+    expect(describeError(closed, "en").requestId).toBe("req_12345678");
+    expect(describeError(missing, "vi").requestId).toBe("req_87654321");
+  });
+
   it("maps anything that is not an ApiError to the network message", () => {
     const network = errorDefinitions[ErrorCode.CLIENT_NETWORK_ERROR];
     expect(describeError(new TypeError("Failed to fetch"), "vi")).toEqual({ title: network.message.vi });

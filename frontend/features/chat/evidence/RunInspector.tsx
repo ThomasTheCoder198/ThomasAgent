@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import { useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/InlineAlert";
@@ -118,24 +119,35 @@ function LoadFailed({ error, onRetry }: { error: unknown; onRetry: () => void })
  */
 export function RunInspector({ orgId, live, active, ...table }: Props) {
   const t = useTranslations("inspector");
-  const { state, reload } = useInspection(orgId, table.runId, active && !live);
+  // An approval chain is several runs of one message: a chain link opens another of them. The choice belongs to the
+  // message it was made on, so a different message (a new `runId` prop) starts from its own run again.
+  const [followed, setFollowed] = useState<{ from: string | undefined; runId: string } | undefined>(
+    undefined,
+  );
+  const shown = followed && followed.from === table.runId ? followed.runId : table.runId;
+  const { state, reload } = useInspection(orgId, shown, active && !live);
+  const openRun = (runId: string) => setFollowed({ from: table.runId, runId });
   if (state.status === "loading") return <InspectorSkeleton message={t("loading")} />;
   if (state.status === "ready")
     return (
       <InspectorWaterfall
+        key={state.inspection.run.id}
         inspection={state.inspection}
         stations={table.stations}
         orgId={orgId}
         onReload={reload}
+        onOpenRun={openRun}
       />
     );
   if (state.status === "updating")
     return (
       <InspectorWaterfall
+        key={state.inspection.run.id}
         inspection={state.inspection}
         stations={table.stations}
         orgId={orgId}
         onReload={reload}
+        onOpenRun={openRun}
         updating
       />
     );

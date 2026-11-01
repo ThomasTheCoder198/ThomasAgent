@@ -155,4 +155,19 @@ describe("Composer", () => {
     expect(field).toBeInvalid();
     expect(field).toHaveAccessibleDescription(messages.chat.tooLong);
   });
+
+  it("says a new message cancels the pending approval, and stays open for it", async () => {
+    const { onSend } = renderComposer({ approvalPending: true });
+    const field = screen.getByRole("textbox", { name: "Message" });
+    const hint = screen.getByText("Sending a new message cancels the pending approval.");
+    expect(field).toHaveAccessibleDescription(hint.textContent ?? "");
+    expect(field).toBeEnabled();
+    await userEvent.type(field, "Never mind{Enter}");
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("Never mind");
+  });
+
+  it("has no approval hint when nothing is pending", () => {
+    renderComposer();
+    expect(screen.queryByText(/cancels the pending approval/)).toBeNull();
+  });
 });

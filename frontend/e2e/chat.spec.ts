@@ -84,7 +84,8 @@ test("Stop answers NOT_FOUND for another org's run and an unknown run", async ({
   expect((await unknown.json()).error.code).toBe("NOT_FOUND");
   const own = await page.request.post(`/api/v1/orgs/${orgId}/runs/${runId}/stop`, { headers });
   expect(own.status()).toBe(202);
-  expect((await own.json()).data.status).toBe("completed");
+  // The scripted run parks on its approval sign; Stop cancels a parked run and closes its approvals (R4).
+  expect((await own.json()).data.status).toBe("cancelled");
 });
 
 /** The composer's text field, whose label is the same while a run streams. */
@@ -184,4 +185,88 @@ test("a streamed error shows its catalog message, the request id and a retry", a
   await expect(alert.first()).toBeVisible({ timeout: RUN_TIMEOUT });
   await expect(alert.first().getByText(/^req_/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Thử lại" })).toBeVisible();
+});
+
+/** The question runs until the scripted Linear call waits for the owner; returns the sign. */
+async function askUntilPending(page: Page) {
+  await ask(page, "Chính sách hoàn tiền 2026 thay đổi gì?");
+  const sign = page.getByRole("region", { name: "Cần bạn duyệt" });
+  await expect(sign).toBeVisible({ timeout: RUN_TIMEOUT });
+  return sign;
+}
+
+test.describe("approval states", () => {
+  test("approve continues the answer in the same assistant bubble", async ({ page }) => {
+    const sign = await askUntilPending(page);
+    await expect(page.locator("article")).toHaveCount(1);
+    await sign.getByRole("button", { name: "Cho phép", exact: true }).click();
+    // The sign gives way to the tool's result inside the one assistant message.
+    await expect(page.getByText(/Đã tạo issue/)).toBeVisible({ timeout: RUN_TIMEOUT });
+    await expect(page.getByRole("region", { name: "Cần bạn duyệt" })).toHaveCount(0);
+    await expect(page.locator("article")).toHaveCount(1);
+    await expect(page.locator("article").getByRole("link", { name: /Linear/ })).toBeVisible();
+    // Nothing is parked any more: no hint over the composer, and the thread offers no error notice.
+    await expect(page.getByText("Gửi tin mới sẽ huỷ yêu cầu duyệt.")).toHaveCount(0);
+  });
+
+  test("deny shows the station as denied and the answer acknowledges it", async ({ page }) => {
+    const sign = await askUntilPending(page);
+    await sign.getByRole("button", { name: "Từ chối", exact: true }).click();
+    await expect(page.getByText(/Mình đã bỏ qua bước tạo issue/)).toBeVisible({ timeout: RUN_TIMEOUT });
+    await expect(page.getByRole("region", { name: "Đã từ chối" }).getByText("Đã từ chối")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Cho phép", exact: true })).toHaveCount(0);
+  });
+
+  test("reload while pending keeps the sign, the hint and a working approve", async ({ page }) => {
+    await askUntilPending(page);
+    await page.reload();
+    const sign = page.getByRole("region", { name: "Cần bạn duyệt" });
+    await expect(sign).toBeVisible();
+    await expect(page.getByText("Gửi tin mới sẽ huỷ yêu cầu duyệt.")).toBeVisible();
+    // A parked run is not a failure: no retry, no error notice.
+    await expect(page.getByRole("button", { name: "Thử lại" })).toHaveCount(0);
+    await expect(page.getByLabel("Tin nhắn")).toBeEnabled();
+    await sign.getByRole("button", { name: "Cho phép", exact: true }).click();
+    await expect(page.getByText(/Đã tạo issue/)).toBeVisible({ timeout: RUN_TIMEOUT });
+  });
+
+  test("a new message while pending replaces the old sign", async ({ page }) => {
+    await askUntilPending(page);
+    await field(page).fill("Thôi, không cần nữa.");
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("region", { name: "Đã thay bằng tin nhắn mới" }).getByText("Đã thay bằng tin nhắn mới"),
+    ).toBeVisible({ timeout: RUN_TIMEOUT });
+    // Stored the same way: after a reload the first sign is still closed, never clickable again.
+    await expect(page.getByRole("region", { name: "Cần bạn duyệt" })).toBeVisible({ timeout: RUN_TIMEOUT });
+    await page.reload();
+    await expect(page.getByText("Đã thay bằng tin nhắn mới")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Cần bạn duyệt" })).toHaveCount(1);
+  });
+
+  test("approving in a second tab after the first answered toasts the closed approval and reloads the sign", async ({
+    page,
+    context,
+  }) => {
+    const sign = await askUntilPending(page);
+    const second = await context.newPage();
+    await second.goto(page.url());
+    await expect(second.getByRole("region", { name: "Cần bạn duyệt" })).toBeVisible();
+    await sign.getByRole("button", { name: "Cho phép", exact: true }).click();
+    await expect(page.getByText(/Đã tạo issue/)).toBeVisible({ timeout: RUN_TIMEOUT });
+    await second
+      .getByRole("region", { name: "Cần bạn duyệt" })
+      .getByRole("button", { name: "Cho phép", exact: true })
+      .click();
+    // The toast says why in the catalog's words and carries the request id to quote; the sign is replaced by the
+    // stored answer, and no failure notice with a retry is left behind.
+    const toast = second
+      .locator("[data-sonner-toast]")
+      .filter({ hasText: "Yêu cầu duyệt đã được xử lý hoặc đã hết hạn." });
+    await expect(toast).toBeVisible();
+    await expect(toast.getByText(/^req_/)).toBeVisible();
+    await expect(second.getByRole("button", { name: "Thử lại" })).toHaveCount(0);
+    await expect(second.getByRole("region", { name: "Cần bạn duyệt" })).toHaveCount(0);
+    await expect(second.getByText(/Đã tạo issue/)).toBeVisible();
+  });
 });

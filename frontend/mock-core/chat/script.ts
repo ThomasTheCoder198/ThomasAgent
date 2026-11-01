@@ -66,9 +66,9 @@ async function relaySteers(writer: Writer, runId: string, drain: SteerDrain, sen
   }
 }
 
-function linearCall(runId: string) {
+function linearCall(runId: string, callId = `${runId}-linear`) {
   const { title, input } = refundScript.linear;
-  return { id: `${runId}-linear`, name: "linear_create_issue", title, meta: LINEAR_META, input };
+  return { id: callId, name: "linear_create_issue", title, meta: LINEAR_META, input };
 }
 
 type Step = {
@@ -214,9 +214,35 @@ export async function runCapStop(writer: Writer, clock: RunClock, runId: string,
   return true;
 }
 
-export async function runPhaseTwo(writer: Writer, clock: RunClock, runId: string, approved: boolean) {
-  writer.write({ type: "start", messageMetadata: { runId } });
-  const linear = linearCall(runId);
+/** What the continuation needs from the browser's decision: it resumes the parked call, in the parked message. */
+export type Resume = {
+  /** The assistant message the continuation writes into (core: the same message id as the parked run). */
+  messageId?: string;
+  /** The parked call, whose id the first run chose; the continuation run has an id of its own. */
+  callId?: string;
+  approvalId?: string;
+  reason?: string;
+};
+
+/**
+ * Core's continuation shape (index R1/R3): `start` with the same `messageId`, the decision as
+ * `tool-approval-response`, then the tool's output or `tool-output-denied`, then the rest of the answer.
+ */
+export async function runPhaseTwo(
+  writer: Writer,
+  clock: RunClock,
+  runId: string,
+  approved: boolean,
+  resume: Resume = {},
+) {
+  writer.write({ type: "start", messageId: resume.messageId, messageMetadata: { runId } });
+  const linear = linearCall(runId, resume.callId);
+  writer.write({
+    type: "tool-approval-response",
+    approvalId: resume.approvalId ?? `${runId}-approval`,
+    approved,
+    reason: resume.reason,
+  });
   if (approved) {
     if (!(await clock.wait(pacing.toolCall))) return false;
     finishTool(writer, linear, refundScript.linear.output, pacing.toolCall);

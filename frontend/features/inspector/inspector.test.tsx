@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi as vitest } from "vitest";
 
 import type { ToolStation } from "@/features/chat/run-view";
 import type { InspectedStep, RunInspection } from "@/lib/core/types";
@@ -351,5 +351,81 @@ describe("StepDetail", () => {
     const check = step({ step: 5, kind: "citation_check", detail: { pairs: 2, flagged: 1 } });
     render(withIntl(<StepDetail step={check} station={undefined} />));
     expect(screen.getByText("2 pairs checked, 1 flagged")).toBeInTheDocument();
+  });
+});
+
+describe("approval chain links", () => {
+  const PARENT = "7a1f0c52-0000-4000-8000-00000000aaaa";
+  const CHILD = "7a1f0c52-0000-4000-8000-00000000bbbb";
+
+  it("a continuation links back to the parked run it resumed, and opens it on click", async () => {
+    const onOpenRun = vitest.fn();
+    render(
+      withIntl(
+        <InspectorWaterfall
+          inspection={inspection([], { resumedFromRunId: PARENT })}
+          stations={[]}
+          onOpenRun={onOpenRun}
+        />,
+      ),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Continues run 7a1f0c52/ }));
+    expect(onOpenRun).toHaveBeenCalledExactlyOnceWith(PARENT);
+  });
+
+  it("keeps a 44px touch target below md", () => {
+    render(
+      withIntl(
+        <InspectorWaterfall
+          inspection={inspection([], { resumedFromRunId: PARENT })}
+          stations={[]}
+          onOpenRun={vitest.fn()}
+        />,
+      ),
+    );
+    expect(screen.getByRole("button", { name: /Continues run/ })).toHaveClass("max-md:min-h-11");
+  });
+
+  it("a resumed run links forward to the run that continued it", async () => {
+    const onOpenRun = vitest.fn();
+    render(
+      withIntl(
+        <InspectorWaterfall
+          inspection={inspection([], { status: "resumed", resumedByRunId: CHILD })}
+          stations={[]}
+          onOpenRun={onOpenRun}
+        />,
+      ),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Continued by run 7a1f0c52/ }));
+    expect(onOpenRun).toHaveBeenCalledExactlyOnceWith(CHILD);
+  });
+
+  it("an ordinary run shows no chain links, and without a handler they are plain text", () => {
+    const { unmount } = render(
+      withIntl(<InspectorWaterfall inspection={inspection([])} stations={[]} onOpenRun={vitest.fn()} />),
+    );
+    expect(screen.queryByText(/Continues run|Continued by run/)).toBeNull();
+    unmount();
+    render(
+      withIntl(
+        <InspectorWaterfall inspection={inspection([], { resumedFromRunId: PARENT })} stations={[]} />,
+      ),
+    );
+    expect(screen.getByText(/Continues run 7a1f0c52/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Continues run/ })).toBeNull();
+  });
+
+  it("reads in Vietnamese", () => {
+    render(
+      withVietnamese(
+        <InspectorWaterfall
+          inspection={inspection([], { resumedFromRunId: PARENT })}
+          stations={[]}
+          onOpenRun={vitest.fn()}
+        />,
+      ),
+    );
+    expect(screen.getByRole("button", { name: /Tiếp tục từ lượt chạy 7a1f0c52/ })).toBeInTheDocument();
   });
 });

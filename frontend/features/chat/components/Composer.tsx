@@ -30,6 +30,8 @@ type Props = {
   onModelChange: (id: string) => void;
   scope: ChatScope | null;
   contextRatio: number;
+  /** A tool is waiting for the owner's answer: the field stays open, and says what a new message does to it. */
+  approvalPending?: boolean;
   /** Sending waits (the daily budget refused the last send); the field stays editable. */
   blocked?: boolean;
   /** Text to put back in the field when `key` changes: the draft a refused send took with it. */
@@ -224,6 +226,9 @@ function Actions({ busy, canSend, canSteerNow, onStop, pushRight }: ActionProps)
   );
 }
 
+/** `aria-describedby` from the ids that apply; undefined when none does. */
+const describedBy = (ids: Array<string | false>) => ids.filter(Boolean).join(" ") || undefined;
+
 /** While a run streams the field is a steer box; on a phone the tool hint is dropped, as a wrapped line strands a word. */
 function placeholderKey(busy: boolean, compact: boolean) {
   if (busy) return "steerPlaceholder";
@@ -243,6 +248,7 @@ export function Composer({
   scope,
   contextRatio,
   blocked = false,
+  approvalPending = false,
   restore,
   fieldRef,
 }: Props) {
@@ -251,6 +257,7 @@ export function Composer({
   // Models exist but none is chosen (no `chat.default` for this org): sending waits for an explicit pick.
   const needsModel = models.length > 0 && modelId === undefined;
   const limitId = useId();
+  const pendingId = useId();
   const draft = useDraft({ busy, canSteer, needsModel, blocked, restore, onSend, onSteer });
   // The meter's own auto margin right-aligns the buttons from sm; without a meter the buttons take it over.
   const pushRight = contextRatio === 0 ? "ml-auto" : "ml-auto sm:ml-0";
@@ -268,13 +275,18 @@ export function Composer({
         rows={1}
         aria-label={t("inputLabel")}
         aria-invalid={draft.tooLong}
-        aria-describedby={draft.tooLong ? limitId : undefined}
+        aria-describedby={describedBy([draft.tooLong && limitId, approvalPending && pendingId])}
         placeholder={t(placeholderKey(busy, compact))}
         className="max-h-48 min-h-12 resize-none rounded-none border-0 bg-transparent px-4 pt-4 pb-2 focus-visible:ring-0"
       />
       {draft.tooLong && (
         <p id={limitId} className="text-destructive px-4 pb-2 text-[0.8125rem]">
           {t("tooLong")}
+        </p>
+      )}
+      {approvalPending && (
+        <p id={pendingId} className="text-muted-foreground px-4 pb-2 text-[0.8125rem]">
+          {t("approvalPendingHint")}
         </p>
       )}
       <div className="flex items-center gap-2 px-3 pb-3">

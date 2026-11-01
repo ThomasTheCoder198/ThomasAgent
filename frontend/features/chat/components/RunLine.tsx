@@ -72,6 +72,9 @@ function StationHeading({
   );
 }
 
+/** A pending call, and one that was closed without running, keep their sign: the record of what was asked and why it ended. */
+const hasSign = (station: ToolStation) => station.state === "awaiting" || station.closedReason !== undefined;
+
 type StationBodyProps = {
   station: Station;
   live: boolean;
@@ -85,10 +88,10 @@ function StationBody({ station, live, onDecide, deciding }: StationBodyProps) {
     <>
       <StationHeading station={station} live={live} />
       {station.kind === "reasoning" && station.text && <ReasoningBody station={{ ...station, live }} />}
-      {station.kind === "tool" && station.state === "awaiting" && (
+      {station.kind === "tool" && hasSign(station) && (
         <ApprovalSign station={station} onDecide={onDecide} disabled={deciding} />
       )}
-      {station.kind === "tool" && station.state !== "awaiting" && <ToolBody station={station} />}
+      {station.kind === "tool" && !hasSign(station) && <ToolBody station={station} />}
     </>
   );
 }

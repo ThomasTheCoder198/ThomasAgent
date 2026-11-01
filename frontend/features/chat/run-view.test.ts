@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import type { ChatMessage } from "./contract";
-import { citationNumber, isThinking, runLines, settledSegments, toolCount, toRunView } from "./run-view";
+import type { ChatMessage, ChatPart } from "./contract";
+import {
+  citationNumber,
+  isThinking,
+  runLines,
+  settledSegments,
+  toolCount,
+  toRunView,
+  toToolStation,
+} from "./run-view";
 
 const locator = {
   fileId: "d1",
@@ -328,5 +336,98 @@ describe("isThinking", () => {
     expect(thinking([], false)).toBe(false);
     expect(thinking([tool("output-available")], false)).toBe(false);
     expect(thinking([{ type: "reasoning", id: "r", text: "Plan", state: "done" }], false)).toBe(false);
+  });
+});
+
+type DynamicToolPart = Extract<ChatPart, { type: "dynamic-tool" }>;
+
+/** A stored `dynamic-tool` part as core writes it; the defaults are an App tool waiting on its sign. */
+function dynamicTool(over: Record<string, unknown>): DynamicToolPart {
+  return {
+    type: "dynamic-tool",
+    toolName: "app_sample_create_note",
+    toolCallId: "call_1",
+    state: "approval-requested",
+    input: { title: "Họp" },
+    approval: { id: "appr_1" },
+    toolMetadata: { line: "app", source: "Sample App" },
+    ...over,
+  } as DynamicToolPart;
+}
+
+describe("toToolStation: closed approvals", () => {
+  it("maps output-denied with a reason to a closed station", () => {
+    const station = toToolStation(
+      dynamicTool({ state: "output-denied", approval: { id: "appr_1", approved: false, reason: "expired" } }),
+    );
+    expect(station).toMatchObject({ state: "denied", closedReason: "expired" });
+  });
+
+  it.each(["stopped", "superseded"] as const)("keeps the %s reason core wrote", (reason) => {
+    const part = dynamicTool({ state: "output-denied", approval: { id: "appr_1", approved: false, reason } });
+    expect(toToolStation(part).closedReason).toBe(reason);
+  });
+
+  it("an owner deny without a reason is closedReason denied", () => {
+    const station = toToolStation(
+      dynamicTool({ state: "output-denied", approval: { id: "appr_1", approved: false } }),
+    );
+    expect(station.closedReason).toBe("denied");
+  });
+
+  it("an unknown reason is the owner's deny, never a made-up label", () => {
+    const station = toToolStation(
+      dynamicTool({ state: "output-denied", approval: { id: "appr_1", approved: false, reason: "weird" } }),
+    );
+    expect(station.closedReason).toBe("denied");
+  });
+
+  it("App tools use the app line and the app's name as source", () => {
+    const station = toToolStation(
+      dynamicTool({
+        toolName: "app_sample_echo_time",
+        toolMetadata: { line: "app", source: "Sample App" },
+      }),
+    );
+    expect(station).toMatchObject({ line: "app", source: "Sample App" });
+  });
+
+  it("a pending or answered-and-running tool has no closed reason", () => {
+    expect(toToolStation(dynamicTool({})).closedReason).toBeUndefined();
+    expect(
+      toToolStation(dynamicTool({ state: "output-available", output: {} })).closedReason,
+    ).toBeUndefined();
+  });
+});
+
+describe("toToolStation: an answered approval whose continuation ended", () => {
+  const answered = () =>
+    dynamicTool({ state: "approval-responded", approval: { id: "appr_1", approved: true } });
+
+  it.each(["failed", "cancelled", "completed"] as const)(
+    "is an interrupted station without buttons when the last run is %s",
+    (lastRunStatus) => {
+      expect(toToolStation(answered(), { lastRunStatus })).toMatchObject({
+        state: "error",
+        closedReason: "interrupted",
+        approvalId: undefined,
+      });
+    },
+  );
+
+  it("a reload during a live continuation is not interrupted", () => {
+    const station = toToolStation(answered(), { lastRunStatus: "running" });
+    expect(station.closedReason).toBeUndefined();
+    expect(station.state).toBe("running");
+  });
+
+  it("is not interrupted while this tab has no settled run to judge by", () => {
+    expect(toToolStation(answered()).closedReason).toBeUndefined();
+    expect(toToolStation(answered(), { lastRunStatus: "awaiting_approval" }).closedReason).toBeUndefined();
+  });
+
+  it("toRunView applies the last run's status to its stations", () => {
+    const view = toRunView({ id: "a1", role: "assistant", parts: [answered()] }, { lastRunStatus: "failed" });
+    expect(view.stations[0]).toMatchObject({ kind: "tool", closedReason: "interrupted" });
   });
 });

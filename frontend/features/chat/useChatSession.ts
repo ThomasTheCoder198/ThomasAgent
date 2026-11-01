@@ -8,7 +8,7 @@ import { useNotify } from "@/lib/useNotify";
 
 import type { ChatMessage } from "./contract";
 import { runNoticeOf } from "./run-notice";
-import { toRunView, type RunView } from "./run-view";
+import { isAwaitingApproval, toRunView, type RunView } from "./run-view";
 import { useBudgetRefusal } from "./useBudgetRefusal";
 import { useChatActions } from "./useChatActions";
 import { useChatStream } from "./useChatStream";
@@ -26,8 +26,25 @@ type Options = {
   conversationPath: string;
 };
 
-function useRunViews(messages: ChatMessage[]) {
-  return useMemo(() => new Map<string, RunView>(messages.map((m) => [m.id, toRunView(m)])), [messages]);
+/**
+ * How the thread's latest run ended, as far as this tab knows: core's record, else a failure this tab's own stream saw.
+ * Only the last assistant message belongs to that run; an answered approval in it whose run is over has no
+ * continuation coming, which the view shows as interrupted.
+ */
+function settledStatusOf(run: ReturnType<typeof useRunState>): RunSummary["status"] | undefined {
+  return run.lastRun?.status ?? (run.streamError ? "failed" : undefined);
+}
+
+function useRunViews(messages: ChatMessage[], lastRunStatus: RunSummary["status"] | undefined) {
+  return useMemo(() => {
+    const last = messages.at(-1);
+    return new Map<string, RunView>(
+      messages.map((m) => [
+        m.id,
+        toRunView(m, { lastRunStatus: m === last ? lastRunStatus : undefined, historical: m !== last }),
+      ]),
+    );
+  }, [messages, lastRunStatus]);
 }
 
 /** AI SDK `useChat` wired to core's stream, plus the model choice, Stop, Steer, the approval answer and W7's notices. */
@@ -51,7 +68,15 @@ export function useChatSession({
   const send = { modelId, agentId };
   const actions = useChatActions({ chat, run, send, conversationPath, onError });
   const refusal = useBudgetRefusal({ orgId, chatId, run, setMessages: chat.setMessages });
-  const views = useRunViews(chat.messages);
+  const lastRunStatus = settledStatusOf(run);
+  const views = useRunViews(chat.messages, lastRunStatus);
+  const notice = runNoticeOf({ lastRun: run.lastRun, streamError: run.streamError, busy });
+  const lastAssistant = chat.messages.findLast((m) => m.role === "assistant");
+  // The sign is on screen (stored parts or this tab's own run just parked): sending a new message would cancel it.
+  const approvalPending =
+    !busy &&
+    (notice?.kind === "awaitingApproval" ||
+      (lastAssistant !== undefined && isAwaitingApproval(views.get(lastAssistant.id)?.stations ?? [])));
 
   return {
     messages: chat.messages,
@@ -72,7 +97,11 @@ export function useChatSession({
     ...controls,
     /** D1: set while the last send was refused for today's cap; the composer waits for the raise. */
     budget: refusal.budget,
-    notice: runNoticeOf({ lastRun: run.lastRun, streamError: run.streamError, busy }),
+    notice,
+    /** The last run's status as this tab knows it; the last assistant message's view is drawn against it. */
+    lastRunStatus,
+    /** A sign waits for the owner: the composer says that sending a new message cancels it. */
+    approvalPending,
   };
 }
 

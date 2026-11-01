@@ -1,0 +1,292 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ModelChoice } from "@/features/registry/types";
+
+import type { ChatMessage } from "./contract";
+import { useChatSession } from "./useChatSession";
+
+const onError = vi.hoisted(() => vi.fn());
+
+vi.mock("next-intl", () => ({
+  useLocale: () => "vi",
+  useTranslations: () => (key: string) => key,
+}));
+vi.mock("@/lib/useNotify", () => ({ useNotify: () => ({ error: onError }) }));
+
+type Stub =
+  | { url: string; status: number; body: unknown; sse?: never }
+  | { url: string; status: number; sse: string[]; body?: never };
+
+function chunkOf(type: string) {
+  if (type === "text") return { type: "text-start", id: "t1" };
+  if (type === "text-end") return { type: "text-end", id: "t1" };
+  return { type };
+}
+
+/** Each URL answers with the first stub that names it; the AI SDK's own POST is a plain `fetch`. */
+function stubFetch(stubs: Stub[]) {
+  const mock = vi.fn(async (input: RequestInfo | URL) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const stub = stubs.find((s) => url.includes(s.url));
+    if (!stub) return new Response(null, { status: 599 });
+    if (stub.sse) {
+      const chunks = stub.sse.map((type) => `data: ${JSON.stringify(chunkOf(type))}\n\n`);
+      return new Response([...chunks, "data: [DONE]\n\n"].join(""), {
+        status: stub.status,
+        headers: { "content-type": "text/event-stream", "x-vercel-ai-ui-message-stream": "v1" },
+      });
+    }
+    return Response.json(stub.body, { status: stub.status });
+  });
+  vi.stubGlobal("fetch", mock);
+  return mock;
+}
+
+const modelChoice = { defaultModelId: "m1", models: [] } as unknown as ModelChoice;
+
+function sessionProps(over: Partial<Parameters<typeof useChatSession>[0]> = {}) {
+  return {
+    orgId: "o1",
+    agentId: "ag1",
+    chatId: "c1",
+    initialMessages: [] as ChatMessage[],
+    initialRun: null,
+    modelChoice,
+    conversationPath: "/chat/c1",
+    ...over,
+  };
+}
+
+function toolPart(state: string, approval: Record<string, unknown>) {
+  return {
+    type: "dynamic-tool",
+    toolName: "app_sample_create_note",
+    toolCallId: "call_1",
+    state,
+    input: { title: "Họp" },
+    approval,
+    toolMetadata: { line: "app", source: "Sample App" },
+  } as unknown as ChatMessage["parts"][number];
+}
+
+function parkedAssistant(approvalId: string): ChatMessage {
+  return {
+    id: "asst_parked",
+    role: "assistant",
+    metadata: { runId: "run_1" },
+    parts: [toolPart("approval-requested", { id: approvalId })],
+  };
+}
+
+const storedConversationWithClosedApproval = {
+  id: "c1",
+  title: "Ghi chú",
+  agentId: "ag1",
+  scope: null,
+  lastRun: { id: "run_1", status: "cancelled", errorCode: "", requestId: "req_1" },
+  messages: [
+    {
+      id: "asst_parked",
+      role: "assistant",
+      metadata: { runId: "run_1" },
+      parts: [toolPart("output-denied", { id: "appr_1", approved: false, reason: "expired" })],
+    },
+  ],
+};
+
+describe("useChatSession approvals", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it("a closed approval (409 on the automatic continuation) toasts with the requestId and reloads the stored messages", async () => {
+    // addToolApprovalResponse makes no HTTP call; the SDK's automatic continuation POST does, so stub fetch.
+    stubFetch([
+      {
+        url: "/api/v1/orgs/o1/chat",
+        status: 409,
+        body: { error: { code: "TOOL_APPROVAL_CLOSED", message: "x", requestId: "req_12345678" } },
+      },
+      {
+        url: "/api/v1/orgs/o1/conversations/c1",
+        status: 200,
+        body: { data: storedConversationWithClosedApproval, meta: { requestId: "r" } },
+      },
+    ]);
+    const { result } = renderHook(() =>
+      useChatSession(sessionProps({ initialMessages: [parkedAssistant("appr_1")] })),
+    );
+    await act(async () => result.current.decide({ approvalId: "appr_1", approved: true }));
+    await waitFor(() =>
+      expect(onError).toHaveBeenCalledWith(
+        expect.objectContaining({ code: "TOOL_APPROVAL_CLOSED", requestId: "req_12345678" }),
+      ),
+    );
+    await waitFor(() =>
+      expect(result.current.messages.at(-1)?.parts[0]).toMatchObject({ state: "output-denied" }),
+    );
+    // The reload answers the question a notice would ask: nothing is left to retry.
+    await waitFor(() => expect(result.current.notice).not.toMatchObject({ kind: "stream" }));
+  });
+
+  it("a missing approval (404) reloads the stored messages the same way", async () => {
+    stubFetch([
+      {
+        url: "/api/v1/orgs/o1/chat",
+        status: 404,
+        body: { error: { code: "TOOL_APPROVAL_NOT_FOUND", message: "x", requestId: "req_2" } },
+      },
+      {
+        url: "/api/v1/orgs/o1/conversations/c1",
+        status: 200,
+        body: { data: storedConversationWithClosedApproval, meta: { requestId: "r" } },
+      },
+    ]);
+    const { result } = renderHook(() =>
+      useChatSession(sessionProps({ initialMessages: [parkedAssistant("appr_1")] })),
+    );
+    await act(async () => result.current.decide({ approvalId: "appr_1", approved: true }));
+    await waitFor(() =>
+      expect(result.current.messages.at(-1)?.parts[0]).toMatchObject({ state: "output-denied" }),
+    );
+  });
+
+  it("keeps the failure notice and its retry when the stored conversation could not be read", async () => {
+    const fetchMock = stubFetch([
+      {
+        url: "/api/v1/orgs/o1/chat",
+        status: 409,
+        body: { error: { code: "TOOL_APPROVAL_CLOSED", message: "x", requestId: "req_12345678" } },
+      },
+      {
+        url: "/api/v1/orgs/o1/conversations/c1",
+        status: 500,
+        body: { error: { code: "INTERNAL_ERROR", message: "x", requestId: "req_9" } },
+      },
+    ]);
+    const { result } = renderHook(() =>
+      useChatSession(sessionProps({ initialMessages: [parkedAssistant("appr_1")] })),
+    );
+    await act(async () => result.current.decide({ approvalId: "appr_1", approved: true }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/conversations/c1"))).toBe(true),
+    );
+    await act(async () => undefined);
+    expect(result.current.notice).toMatchObject({ kind: "stream" });
+  });
+
+  it("sending a new message closes earlier pending approval signs locally", async () => {
+    stubFetch([{ url: "/api/v1/orgs/o1/chat", status: 200, sse: ["start", "text", "text-end", "finish"] }]);
+    const { result } = renderHook(() =>
+      useChatSession(sessionProps({ initialMessages: [parkedAssistant("appr_1")] })),
+    );
+    await act(async () => result.current.send("Thôi, không cần nữa."));
+    const old = result.current.messages.find((m) => m.id === "asst_parked");
+    expect(old?.parts[0]).toMatchObject({
+      state: "output-denied",
+      approval: { id: "appr_1", approved: false, reason: "superseded" },
+    });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+  });
+
+  it("a late stale-approval reload cannot replace a newer turn", async () => {
+    let finishRead!: (response: Response) => void;
+    const read = new Promise<Response>((resolve) => {
+      finishRead = resolve;
+    });
+    let posts = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      if (String(input).includes("/conversations/c1")) return read;
+      posts += 1;
+      if (posts === 1)
+        return Promise.resolve(
+          Response.json(
+            {
+              error: { code: "TOOL_APPROVAL_CLOSED", message: "x", requestId: "req_12345678" },
+            },
+            { status: 409 },
+          ),
+        );
+      return Promise.resolve(
+        new Response('data: {"type":"start"}\n\ndata: {"type":"finish"}\n\ndata: [DONE]\n\n', {
+          headers: { "content-type": "text/event-stream", "x-vercel-ai-ui-message-stream": "v1" },
+        }),
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() =>
+      useChatSession(sessionProps({ initialMessages: [parkedAssistant("appr_1")] })),
+    );
+    await act(async () => result.current.decide({ approvalId: "appr_1", approved: true }));
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/conversations/c1"))).toBe(true),
+    );
+    await act(async () => result.current.send("A newer question"));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const newer = result.current.messages;
+    await act(async () =>
+      finishRead(Response.json({ data: storedConversationWithClosedApproval, meta: { requestId: "r" } })),
+    );
+    expect(result.current.messages).toEqual(newer);
+    expect(result.current.notice).toBeUndefined();
+  });
+
+  it("an interrupted approval remains closed after a later turn", () => {
+    stubFetch([]);
+    const answered = parkedAssistant("appr_1");
+    answered.parts = [toolPart("approval-responded", { id: "appr_1", approved: true })];
+    const { result } = renderHook(() =>
+      useChatSession(
+        sessionProps({
+          initialMessages: [
+            answered,
+            { id: "u2", role: "user", parts: [{ type: "text", text: "Next" }] },
+            { id: "a2", role: "assistant", parts: [{ type: "text", text: "Done" }] },
+          ],
+          initialRun: { id: "run_3", status: "completed", errorCode: "", requestId: "req_3" },
+        }),
+      ),
+    );
+    expect(result.current.views.get(answered.id)?.stations[0]).toMatchObject({
+      state: "error",
+      closedReason: "interrupted",
+    });
+  });
+
+  it("a parked last run shows no error notice and says a decision is pending", () => {
+    stubFetch([]);
+    const { result } = renderHook(() =>
+      useChatSession(
+        sessionProps({
+          initialMessages: [parkedAssistant("appr_1")],
+          initialRun: { id: "run_1", status: "awaiting_approval", errorCode: "", requestId: "req_1" },
+        }),
+      ),
+    );
+    expect(result.current.notice).toEqual({ kind: "awaitingApproval" });
+    expect(result.current.approvalPending).toBe(true);
+  });
+
+  it("an answered approval whose run ended reads as interrupted in the view, with no buttons to press", () => {
+    stubFetch([]);
+    const answered: ChatMessage = {
+      id: "asst_parked",
+      role: "assistant",
+      parts: [toolPart("approval-responded", { id: "appr_1", approved: true })],
+    };
+    const { result } = renderHook(() =>
+      useChatSession(
+        sessionProps({
+          initialMessages: [answered],
+          initialRun: { id: "run_2", status: "failed", errorCode: "RUN_INTERRUPTED", requestId: "req_1" },
+        }),
+      ),
+    );
+    expect(result.current.views.get("asst_parked")?.stations[0]).toMatchObject({
+      closedReason: "interrupted",
+    });
+    expect(result.current.approvalPending).toBe(false);
+  });
+});

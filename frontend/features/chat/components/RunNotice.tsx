@@ -70,10 +70,13 @@ function failureTitle(code: ErrorCode | undefined, locale: Locale, fallback: str
 /**
  * What the thread says about a run that did not end in an answer here: stopped partway (W7), failed (2b-5 I2/I3, the
  * catalog message plus the request id), or still running in another tab, which the session polls until it ends.
+ * A run parked on an approval says nothing here.
  */
 export function RunNotice({ notice, onRetry }: Props) {
   const t = useTranslations("chat");
   const locale = useLocale() as Locale;
+  // A parked run is not an error: the approval sign is the thread's say, and the composer explains what a new message does.
+  if (notice.kind === "awaitingApproval") return null;
   if (notice.kind === "elsewhere") {
     return (
       <OrbNote state="solving" size={20} live className="mb-8">

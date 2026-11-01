@@ -25,6 +25,33 @@ describe("toChatBody", () => {
     });
   });
 
+  it("sends the assistant message that carries the decisions, as the continuation core expects (R3)", () => {
+    const decided: ChatMessage = {
+      id: "asst_1",
+      role: "assistant",
+      parts: [
+        {
+          type: "dynamic-tool",
+          toolName: "app_sample_create_note",
+          toolCallId: "call_1",
+          state: "approval-responded",
+          input: { title: "Họp" },
+          approval: { id: "appr_1", approved: true, reason: "always-allow" },
+        },
+      ],
+    };
+    const body = toChatBody({
+      id: "c1",
+      trigger: "submit-message",
+      messageId: "asst_1",
+      messages: [message, decided],
+      options: { modelId: "m-2", agentId: "a-1" },
+    });
+    expect(body.message).toBe(decided);
+    expect(body.messageId).toBe("asst_1");
+    expect(body.trigger).toBe("submit-message");
+  });
+
   it("drops options that are not strings", () => {
     const body = toChatBody({
       id: "c1",

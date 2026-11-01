@@ -16,7 +16,7 @@ view (`features/chat/evidence/RunInspector.tsx`), and it never builds a Phoenix 
   it polls a running core record
   three times with increasing delays; the panel and Inspector tab's active state cancels timers and ignores late reads.
 - `InspectorWaterfall.tsx` — the summary (status, duration, cost, tokens, request id with a copy button, a reload
-  button), a zero/middle/end time axis and one row per step. A row is a button: it shows the step's kind and name,
+  button; for an approval chain, a "Continues run …" / "Continued by run …" link to the other run, M3a), a zero/middle/end time axis and one row per step. A row is a button: it shows the step's kind and name,
   duration and cost over a hairline track with proportional duration width on the run's own time scale; zero-duration
   steps use a tick and screen-reader label. It opens in place into
   `StepDetail`. Bars are thin marks coloured through `components/lines.ts` only (KB tools and the corrective rewrite green, the follow-up rewrite ink like other model work, other

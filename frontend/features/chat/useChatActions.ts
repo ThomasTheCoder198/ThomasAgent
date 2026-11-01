@@ -3,11 +3,10 @@
 import type { UseChatHelpers } from "@ai-sdk/react";
 
 import type { ApprovalDecision } from "./components/ApprovalSign";
-import type { ChatMessage } from "./contract";
+import { supersedePendingApprovals } from "./approvals";
+import { APPROVAL_REASON, type ChatMessage } from "./contract";
 import { regenerateTarget, type ChatSendOptions } from "./transport";
 import type { useRunState } from "./useRunRecord";
-
-const ALWAYS_ALLOW_REASON = "always-allow";
 
 type Options = {
   chat: UseChatHelpers<ChatMessage>;
@@ -32,6 +31,9 @@ export function useChatActions({ chat, run, send: sendOptions, conversationPath,
     begin();
     // The URL follows the conversation without remounting the stream (Next syncs native history calls).
     if (chat.messages.length === 0) window.history.replaceState(null, "", conversationPath);
+    // Core closes every pending approval when a new message begins a run (R5); the signs here follow at once.
+    const open = supersedePendingApprovals(chat.messages);
+    if (open !== chat.messages) chat.setMessages(open);
     void chat.sendMessage({ text }, requestOptions);
   }
 
@@ -41,7 +43,9 @@ export function useChatActions({ chat, run, send: sendOptions, conversationPath,
   }
 
   function decide({ approvalId, approved, always }: ApprovalDecision) {
-    const reason = always ? ALWAYS_ALLOW_REASON : undefined;
+    // The SDK's automatic continuation is this tab's own run: a parked record from before no longer describes the thread.
+    begin();
+    const reason = always ? APPROVAL_REASON.alwaysAllow : undefined;
     Promise.resolve(
       chat.addToolApprovalResponse({ id: approvalId, approved, reason, options: requestOptions }),
     ).catch(onError);

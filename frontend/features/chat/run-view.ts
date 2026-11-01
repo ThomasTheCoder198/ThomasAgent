@@ -3,15 +3,19 @@
  * Metro view model the presentational components draw: stations on a line, answer text, citations, usage.
  */
 import { isToolLine, type ToolLine } from "@/components/lines";
+import type { RunSummary } from "@/lib/core/types";
 
 import {
+  APPROVAL_REASON,
   METADATA_NS,
+  SETTLED_RUN_STATUSES,
   SOURCE_ID_PATTERN,
   type ChatMessage,
   type ChatPart,
   type CitationFlag,
   type CitationLocator,
   type CitationRegenerated,
+  type ClosedReason,
   type RunUsage,
   type ToolMeta,
 } from "./contract";
@@ -40,6 +44,8 @@ export type ToolStation = {
   errorText?: string;
   durationMs?: number;
   approvalId?: string;
+  /** Set once the sign no longer takes an answer: the owner's deny, core closing it, or a continuation that died. */
+  closedReason?: ClosedReason;
   /** True when the owner explicitly allowed this call at its approval sign. */
   ownerApproved: boolean;
 };
@@ -99,8 +105,40 @@ function toolMeta(part: DynamicToolPart): ToolMeta {
   return { line, source: meta?.source ?? part.toolName, durationMs: meta?.durationMs };
 }
 
-function toToolStation(part: DynamicToolPart): ToolStation {
+/** What the view needs from outside the message: how the thread's latest run ended, when this tab knows. */
+export type RunViewContext = {
+  lastRunStatus?: RunSummary["status"];
+  /** Another turn follows this message, so its continuation can no longer be active. */
+  historical?: boolean;
+};
+
+const closedByCore = new Set<string>([
+  APPROVAL_REASON.expired,
+  APPROVAL_REASON.stopped,
+  APPROVAL_REASON.superseded,
+]);
+const isSettled = (status: RunSummary["status"] | undefined) =>
+  status !== undefined && (SETTLED_RUN_STATUSES as readonly string[]).includes(status);
+
+/**
+ * Why a denied part is closed: core writes `expired`, `stopped` or `superseded` when it closes the approval itself;
+ * anything else is the owner's own "no". An answered approval (`approval-responded`) whose run already ended has no
+ * continuation coming (core writes that state at consume time), so a reload would otherwise show it running forever.
+ * It is keyed on the run's status, not on "not streaming": a reload during a live continuation keeps its normal look.
+ */
+function closedReasonOf(part: DynamicToolPart, context: RunViewContext): ClosedReason | undefined {
+  if (part.state === "output-denied") {
+    const reason = part.approval?.reason;
+    return reason !== undefined && closedByCore.has(reason) ? (reason as ClosedReason) : "denied";
+  }
+  if (part.state === "approval-responded" && (context.historical || isSettled(context.lastRunStatus)))
+    return "interrupted";
+  return undefined;
+}
+
+export function toToolStation(part: DynamicToolPart, context: RunViewContext = {}): ToolStation {
   const meta = toolMeta(part);
+  const closedReason = closedReasonOf(part, context);
   return {
     kind: "tool",
     id: part.toolCallId,
@@ -108,7 +146,8 @@ function toToolStation(part: DynamicToolPart): ToolStation {
     title: part.title ?? part.toolName,
     line: meta.line,
     source: meta.source,
-    state: toolStates[part.state],
+    state: closedReason === "interrupted" ? "error" : toolStates[part.state],
+    closedReason,
     input: (part.input ?? {}) as Record<string, unknown>,
     output: part.state === "output-available" ? part.output : undefined,
     errorText: part.state === "output-error" ? part.errorText : undefined,
@@ -118,7 +157,7 @@ function toToolStation(part: DynamicToolPart): ToolStation {
   };
 }
 
-function toStation(part: ChatPart, index: number): Station | undefined {
+function toStation(part: ChatPart, index: number, context: RunViewContext): Station | undefined {
   if (part.type === "reasoning") {
     const duration = thomasMeta<{ durationMs: number }>(part.providerMetadata)?.durationMs;
     return {
@@ -129,7 +168,7 @@ function toStation(part: ChatPart, index: number): Station | undefined {
       durationMs: duration,
     };
   }
-  if (part.type === "dynamic-tool") return toToolStation(part);
+  if (part.type === "dynamic-tool") return toToolStation(part, context);
   if (part.type === "data-status")
     return { kind: "status", id: part.id ?? `s${index}`, label: part.data.label };
   if (part.type === "data-steer") return { kind: "steer", id: part.id ?? `st${index}`, text: part.data.text };
@@ -215,7 +254,7 @@ function addPart(view: RunView, part: ChatPart, index: number): boolean {
   }
 }
 
-export function toRunView(message: ChatMessage): RunView {
+export function toRunView(message: ChatMessage, context: RunViewContext = {}): RunView {
   const view: RunView = {
     segments: [],
     citations: [],
@@ -229,7 +268,7 @@ export function toRunView(message: ChatMessage): RunView {
   };
   message.parts.forEach((part, index) => {
     if (addPart(view, part, index)) return;
-    const station = toStation(part, index);
+    const station = toStation(part, index, context);
     if (!station) return;
     pushStation(view.segments, station);
     view.stations.push(station);
@@ -277,9 +316,14 @@ function hasNothingLive(station: Station): boolean {
   }
 }
 
-/** Stations that actually ran: a tool still waiting for approval (or denied) is not part of the route yet. */
+/**
+ * Stations that actually ran: a tool still waiting for approval, denied, or closed before it ran (interrupted) is not
+ * part of the route yet.
+ */
 export function travelled(stations: readonly Station[]): Station[] {
-  return stations.filter((s) => s.kind !== "tool" || s.state === "done" || s.state === "error");
+  return stations.filter(
+    (s) => s.kind !== "tool" || s.state === "done" || (s.state === "error" && !s.closedReason),
+  );
 }
 
 /** A run is paused, not finished, while any tool waits for the owner's answer. */

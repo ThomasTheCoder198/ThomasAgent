@@ -171,7 +171,6 @@
     "thinking": "Suy nghĩ",
     "thinkingLive": "Đang suy nghĩ…",
     "writingLive": "Đang viết câu trả lời…",
-    "toolDenied": "Bạn đã từ chối",
     "summary": "{tools, plural, =0 {Đã suy nghĩ} other {Đã suy nghĩ và dùng # công cụ}}",
     "summaryShort": "{tools, plural, =0 {Suy nghĩ} other {Suy nghĩ · # công cụ}}",
     "approvedNote": "Bạn đã cho phép",
@@ -186,6 +185,15 @@
     "approve": "Cho phép",
     "deny": "Từ chối",
     "alwaysAllow": "Luôn cho phép",
+    "alwaysAllowHint": "Áp dụng cho cả tổ chức: công cụ này sẽ không hỏi lại.",
+    "approvalPendingHint": "Gửi tin mới sẽ huỷ yêu cầu duyệt.",
+    "approvalClosed": {
+      "denied": "Đã từ chối",
+      "expired": "Đã hết hạn",
+      "stopped": "Đã dừng",
+      "superseded": "Đã thay bằng tin nhắn mới",
+      "interrupted": "Bị gián đoạn"
+    },
     "copy": "Sao chép",
     "copied": "Đã chép",
     "regenerate": "Thử lại",
@@ -677,6 +685,8 @@
     "zeroDuration": "Bước không tốn thời gian",
     "loadFailed": "Không tải được chi tiết lượt chạy",
     "reload": "Tải lại chi tiết lượt chạy",
+    "chainFrom": "Tiếp tục từ lượt chạy {id}",
+    "chainBy": "Được tiếp tục bởi lượt chạy {id}",
     "empty": "Lượt chạy này chưa ghi bước nào.",
     "status": {
       "running": "Đang chạy",

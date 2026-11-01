@@ -94,6 +94,30 @@ describe("run notice for RUN_BUDGET_EXCEEDED, and the daily budget refusal", () 
   });
 });
 
+describe("run notice for parked runs", () => {
+  it("a parked last run is not an error and asks for a decision", () => {
+    expect(
+      runNoticeOf({
+        lastRun: run({ status: "awaiting_approval" }),
+        streamError: undefined,
+        busy: false,
+      }),
+    ).toEqual({ kind: "awaitingApproval" });
+  });
+
+  it("a resumed run is never the notice source (its continuation is)", () => {
+    expect(
+      runNoticeOf({ lastRun: run({ status: "resumed" }), streamError: undefined, busy: false }),
+    ).toBeUndefined();
+  });
+
+  it("says nothing about a parked run while this tab streams", () => {
+    expect(
+      runNoticeOf({ lastRun: run({ status: "awaiting_approval" }), streamError: undefined, busy: true }),
+    ).toBeUndefined();
+  });
+});
+
 describe("stoppedRunOf", () => {
   it("drops the record when the run had already completed", () => {
     expect(stoppedRunOf("completed", "r1", "req_1")).toBeNull();

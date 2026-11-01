@@ -6,6 +6,7 @@ import { Fragment, useId, useMemo, useState } from "react";
 
 import type { Line } from "@/components/lines";
 import { cn } from "@/lib/cn";
+import type { RunSummary } from "@/lib/core/types";
 
 import type { ChatMessage } from "../contract";
 import {
@@ -35,6 +36,9 @@ type Props = {
   onInspect: () => void;
   /** Present only on the newest finished answer. */
   onRegenerate?: () => void;
+  /** How the run behind this message ended, when this tab knows: an answered approval of an ended run reads as interrupted. */
+  lastRunStatus?: RunSummary["status"];
+  historical?: boolean;
 };
 
 /** Before the first part arrives, whether the request is queued or the stream is open but silent. */
@@ -163,8 +167,13 @@ export function AssistantMessage({
   onDecide,
   onInspect,
   onRegenerate,
+  lastRunStatus,
+  historical,
 }: Props) {
-  const view = useMemo(() => toRunView(message), [message]);
+  const view = useMemo(
+    () => toRunView(message, { lastRunStatus, historical }),
+    [message, lastRunStatus, historical],
+  );
   const flagged = useMemo(() => new Set(view.flags.keys()), [view]);
   const citationNumbers = useMemo(() => view.citations.map((c) => c.n), [view]);
   const segments = settledSegments(view.segments, streaming);

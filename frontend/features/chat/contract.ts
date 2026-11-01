@@ -51,6 +51,26 @@ export const RUNNING_POLL_INTERVAL_MS = 3000;
 export const MESSAGE_MAX_RUNES = 8000;
 export const STEER_MAX_RUNES = 2000;
 
+/**
+ * `approval.reason` on a tool part. `alwaysAllow` is what the browser sends with an approval (index R3, OD-3); the rest
+ * are what core writes when it closes a pending approval itself (R4, R5).
+ */
+export const APPROVAL_REASON = {
+  alwaysAllow: "always-allow",
+  expired: "expired",
+  stopped: "stopped",
+  superseded: "superseded",
+} as const;
+
+/**
+ * Why an approval sign no longer takes an answer. `denied` is the owner's own "no"; the others are core closing it
+ * (expiry, Stop, a newer message), and `interrupted` is a decision whose continuation never finished.
+ */
+export type ClosedReason = "denied" | "expired" | "stopped" | "superseded" | "interrupted";
+
+/** Run statuses after which no continuation is coming for an approval that was already answered. */
+export const SETTLED_RUN_STATUSES = ["failed", "cancelled", "completed"] as const;
+
 /** Carried on every tool part (`toolMetadata`, unnamespaced): which line it runs on and how it is signed. */
 export type ToolMeta = {
   line: ToolLine;

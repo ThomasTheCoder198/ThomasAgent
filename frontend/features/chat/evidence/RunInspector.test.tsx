@@ -109,6 +109,45 @@ describe("RunInspector", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
+  it("follows a chain link to the other run of an approval and reads that run from core", async () => {
+    const user = userEvent.setup();
+    const CHILD = "9b2e4d10-1111-4222-8333-444455556666";
+    getInspection.mockResolvedValueOnce({
+      ...inspection,
+      run: { ...inspection.run, status: "resumed", resumedByRunId: CHILD },
+    });
+    render(
+      withIntl(
+        <RunInspector orgId={ORG} active live={false} stations={stations} usage={undefined} runId={RUN} />,
+      ),
+    );
+    getInspection.mockResolvedValueOnce({
+      ...inspection,
+      run: { ...inspection.run, id: CHILD, resumedFromRunId: RUN },
+    });
+    await user.click(await screen.findByRole("button", { name: /Continued by run 9b2e4d10/ }));
+    expect(getInspection).toHaveBeenLastCalledWith(ORG, CHILD, "en");
+    // The continuation names its parent: the chain can be walked back.
+    expect(await screen.findByRole("button", { name: /Continues run 1ecd5ca9/ })).toBeInTheDocument();
+  });
+
+  it("goes back to the message's own run when the thread's run changes", async () => {
+    const user = userEvent.setup();
+    const CHILD = "9b2e4d10-1111-4222-8333-444455556666";
+    getInspection.mockResolvedValue({
+      ...inspection,
+      run: { ...inspection.run, status: "resumed", resumedByRunId: CHILD },
+    });
+    const view = (runId: string) =>
+      withIntl(
+        <RunInspector orgId={ORG} active live={false} stations={stations} usage={undefined} runId={runId} />,
+      );
+    const { rerender } = render(view(RUN));
+    await user.click(await screen.findByRole("button", { name: /Continued by run 9b2e4d10/ }));
+    rerender(view("another-run"));
+    expect(getInspection).toHaveBeenLastCalledWith(ORG, "another-run", "en");
+  });
+
   it("falls back to the station table with the request id and a retry when core fails", async () => {
     const user = userEvent.setup();
     getInspection.mockRejectedValueOnce(

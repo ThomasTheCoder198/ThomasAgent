@@ -50,7 +50,10 @@ async function seededRefundMessages(): Promise<ChatMessage[]> {
         : part,
     ),
   };
-  const done = await collect((w) => runPhaseTwo(w, clock, SEEDED_RUN, true), approved);
+  const done = await collect(
+    (w) => runPhaseTwo(w, clock, SEEDED_RUN, true, { callId: `${SEEDED_RUN}-linear` }),
+    approved,
+  );
   return [userMessage(`${SEEDED_RUN}-u`, refundScript.question), done];
 }
 
@@ -108,6 +111,48 @@ export function getConversation(orgId: string, id: string): ConversationDetail |
   if (!found) return undefined;
   const { id: foundId, title, agentId, scope, messages, lastRun } = found;
   return { id: foundId, title, agentId, scope, messages, lastRun };
+}
+
+/**
+ * Core's closing paths for a parked run (index R4, R5): a new message supersedes the approvals it waits on, Stop
+ * cancels them. The parts become `output-denied` with the reason, and the parked run ends with `status`.
+ */
+export function closePendingApprovals(
+  orgId: string,
+  id: string,
+  reason: "superseded" | "stopped" | "expired",
+  status: RunSummary["status"],
+) {
+  const found = storeOf(orgId).get(id);
+  if (!found) return;
+  found.messages = found.messages.map((message) => ({
+    ...message,
+    parts: message.parts.map((part) =>
+      part.type === "dynamic-tool" && part.state === "approval-requested"
+        ? {
+            ...part,
+            state: "output-denied" as const,
+            approval: { ...part.approval, approved: false as const, reason },
+          }
+        : part,
+    ),
+  }));
+  if (found.lastRun?.status === "awaiting_approval") found.lastRun = { ...found.lastRun, status };
+}
+
+/** Whether a decision names an approval that can still be answered: still open, already settled, or never seen. */
+export function approvalStateOf(
+  orgId: string,
+  id: string,
+  messageId: string,
+  approvalId: string,
+): "open" | "closed" | "missing" {
+  const message = storeOf(orgId)
+    .get(id)
+    ?.messages.find((m) => m.id === messageId);
+  const part = message?.parts.find((p) => p.type === "dynamic-tool" && p.approval?.id === approvalId);
+  if (part?.type !== "dynamic-tool") return "missing";
+  return part.state === "approval-requested" ? "open" : "closed";
 }
 
 const TITLE_LIMIT = 60;

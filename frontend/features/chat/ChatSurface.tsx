@@ -62,9 +62,15 @@ function Thread({ session, evidence }: { session: Session; evidence: Evidence })
             selectedCitation={evidence.messageId === message.id ? evidence.n : undefined}
             onCite={(n) => evidence.cite(message.id, n)}
             onDecide={session.decide}
+            lastRunStatus={index === lastIndex ? session.lastRunStatus : undefined}
+            historical={index < lastIndex}
             onInspect={() => evidence.inspect(message.id)}
             // The notice below already offers the retry after a stopped, failed or dropped run.
-            onRegenerate={index === lastIndex && status === "ready" && !notice ? session.retry : undefined}
+            onRegenerate={
+              index === lastIndex && status === "ready" && !notice && !session.approvalPending
+                ? session.retry
+                : undefined
+            }
           />
         ),
       )}
@@ -147,6 +153,7 @@ function ChatBody({ session, evidence, lastView, scope, modelChoice }: BodyProps
           busy={session.busy}
           fieldRef={fieldRef}
           blocked={session.budget !== undefined}
+          approvalPending={session.approvalPending}
           restore={session.budget?.draft}
           onSend={session.send}
           onStop={() => void session.stop()}

@@ -8,10 +8,15 @@ import { ErrorCode } from "../../lib/errors/codes.gen.ts";
 import { listAgentsOf } from "../agents.ts";
 import { currentUserId } from "../auth.ts";
 import { dailyRefusal, exhaustBudget } from "../budget.ts";
-import { getConversation, saveConversation } from "../conversations.ts";
+import {
+  approvalStateOf,
+  closePendingApprovals,
+  getConversation,
+  saveConversation,
+} from "../conversations.ts";
 import { markUnpriced } from "../inspector.ts";
 import { readJson, sendData, sendError, sendErrorDetails, sendFieldError } from "../http.ts";
-import { runCapStop, runFailure, runPhaseOne, runPhaseTwo } from "./script.ts";
+import { runCapStop, runFailure, runPhaseOne, runPhaseTwo, type Resume } from "./script.ts";
 import { COMPACTED_TURNS, failureCodeOf, RUN_CAP_CODE, scenarioOf } from "./scenarios.ts";
 import { RunClock } from "./writer.ts";
 
@@ -29,7 +34,14 @@ let runCounter = RUN_BASE;
  */
 const runs = new Map<
   string,
-  { clock: RunClock; status: RunSummary["status"]; orgId: string; userId: string; steers: string[] }
+  {
+    clock: RunClock;
+    status: RunSummary["status"];
+    orgId: string;
+    chatId: string;
+    userId: string;
+    steers: string[];
+  }
 >();
 
 /** `POST /__mock/reset`: forget every run. */
@@ -46,10 +58,15 @@ function runOwner(req: IncomingMessage) {
   return currentUserId(req) ?? "";
 }
 
-/** The decision the owner made on the pending approval, if the request carries one. */
-function approvalDecision(message: ChatMessage): boolean | undefined {
+/** The owner's answer to a pending approval, as the continuation request carries it (index R3). */
+type Decision = { approved: boolean } & Resume;
+
+function approvalDecision(message: ChatMessage): Decision | undefined {
   for (const part of message.parts) {
-    if (part.type === "dynamic-tool" && part.state === "approval-responded") return part.approval.approved;
+    if (part.type === "dynamic-tool" && part.state === "approval-responded") {
+      const { id, approved, reason } = part.approval;
+      return { approved, approvalId: id, reason, callId: part.toolCallId, messageId: message.id };
+    }
   }
   return undefined;
 }
@@ -66,21 +83,29 @@ type Play = {
   clock: RunClock;
   runId: string;
   /** The owner's answer to a pending approval, which resumes the run (phase two). */
-  decision: boolean | undefined;
+  decision: Decision | undefined;
   scenario: ReturnType<typeof scenarioOf>;
   run: { steers: string[] };
 };
 
-/** What the scripted run does for this request: resume after an approval, fail, or answer (optionally compacted). */
-async function playRun({ writer, clock, runId, decision, scenario, run }: Play) {
-  if (decision !== undefined) await runPhaseTwo(writer, clock, runId, decision);
-  else if (scenario === "runCap") await runCapStop(writer, clock, runId, RUN_CAP_CODE);
+/**
+ * What the scripted run does for this request: resume after an approval, fail, or answer (optionally compacted).
+ * True when the run ended parked on an approval sign, which is how an ordinary scripted run always ends.
+ */
+async function playRun({ writer, clock, runId, decision, scenario, run }: Play): Promise<boolean> {
+  if (decision !== undefined) {
+    const { approved, ...resume } = decision;
+    await runPhaseTwo(writer, clock, runId, approved, resume);
+    return false;
+  }
+  if (scenario === "runCap") await runCapStop(writer, clock, runId, RUN_CAP_CODE);
   else if (scenario === "failure") await runFailure(writer, clock, runId, failureCodeOf(scenario) ?? "");
   else {
     const summarizedTurns = scenario === "compaction" ? COMPACTED_TURNS : undefined;
     const regenerate = scenario === "regenerate";
-    await runPhaseOne(writer, clock, runId, () => run.steers.splice(0), { summarizedTurns, regenerate });
+    return runPhaseOne(writer, clock, runId, () => run.steers.splice(0), { summarizedTurns, regenerate });
   }
+  return false;
 }
 
 /**
@@ -100,16 +125,50 @@ function refusedForBudget(
   return refusal !== undefined;
 }
 
-/** How a run ends: stopped by the user, failed by its scenario, or completed. */
-function endOf(clock: RunClock, failureCode: string | undefined): Pick<RunSummary, "status" | "errorCode"> {
+/** How a run ends: stopped by the user, failed by its scenario, parked on an approval, or completed. */
+function endOf(
+  clock: RunClock,
+  failureCode: string | undefined,
+  parked: boolean,
+): Pick<RunSummary, "status" | "errorCode"> {
   if (clock.stopped) return { status: "cancelled", errorCode: "" };
-  return failureCode ? { status: "failed", errorCode: failureCode } : { status: "completed", errorCode: "" };
+  if (failureCode) return { status: "failed", errorCode: failureCode };
+  return { status: parked ? "awaiting_approval" : "completed", errorCode: "" };
 }
 
 /** A new conversation takes the Agent the request names (R12); a stored one keeps its own. Undefined when none is valid. */
 function agentFor(orgId: string, body: ChatRequestBody): string | undefined {
   const agentId = getConversation(orgId, body.id)?.agentId ?? body.agentId;
   return agentId && listAgentsOf(orgId).some((a) => a.id === agentId) ? agentId : undefined;
+}
+
+type Begin = {
+  req: IncomingMessage;
+  orgId: string;
+  body: ChatRequestBody;
+  decision: Decision | undefined;
+  clock: RunClock;
+};
+
+/** What starting this request's run does first: close what it replaces, pick its id and record it. */
+function beginRun({ req, orgId, body, decision, clock }: Begin) {
+  // A new message begins a run: core closes every approval still waiting, as superseded (R5).
+  if (body.message.role === "user") closePendingApprovals(orgId, body.id, "superseded", "cancelled");
+  // A continuation is a new run of its own; the parked one it resumes is `resumed`, not completed (R1).
+  const parentRun = decision ? body.message.metadata?.runId : undefined;
+  const runId = decision ? nextRunId() : (body.message.metadata?.runId ?? nextRunId());
+  const parent = parentRun ? runs.get(parentRun) : undefined;
+  if (parent) parent.status = "resumed";
+  const run = {
+    clock,
+    status: "running" as RunSummary["status"],
+    orgId,
+    chatId: body.id,
+    userId: runOwner(req),
+    steers: [] as string[],
+  };
+  runs.set(runId, run);
+  return { runId, run };
 }
 
 export async function chat(req: IncomingMessage, res: ServerResponse, orgId: string) {
@@ -128,27 +187,21 @@ export async function chat(req: IncomingMessage, res: ServerResponse, orgId: str
   const clock = new RunClock();
   res.on("close", () => clock.abort());
   const decision = body.message.role === "assistant" ? approvalDecision(body.message) : undefined;
-  const runId = body.message.metadata?.runId ?? nextRunId();
+  if (decision && !decisionIsOpen(req, res, orgId, body, decision)) return;
+  const { runId, run } = beginRun({ req, orgId, body, decision, clock });
   if (scenario === "unpriced") markUnpriced(runId);
   const requestId = req.headers["x-request-id"];
-  const run = {
-    clock,
-    status: "running" as RunSummary["status"],
-    orgId,
-    userId: runOwner(req),
-    steers: [] as string[],
-  };
-  runs.set(runId, run);
   const originalMessages = history(orgId, body.id, body.message);
   const failureCode = failureCodeOf(scenario);
+  let parked = false;
 
   const stream = createUIMessageStream<ChatMessage>({
     originalMessages,
     execute: async ({ writer }) => {
-      await playRun({ writer, clock, runId, decision, scenario, run });
+      parked = await playRun({ writer, clock, runId, decision, scenario, run });
     },
     onEnd: ({ messages }) => {
-      const end = endOf(clock, failureCode);
+      const end = endOf(clock, failureCode, parked);
       run.status = end.status;
       saveConversation(orgId, body.id, agentId, messages, {
         id: runId,
@@ -160,6 +213,27 @@ export async function chat(req: IncomingMessage, res: ServerResponse, orgId: str
   // `no-transform` stops intermediaries (including Next's gzip on rewrites) from buffering the stream.
   // Real core's SSE handler needs the same header; see the S8 note in the frontend README.
   await pipeUIMessageStreamToResponse({ response: res, stream, headers: SSE_HEADERS });
+}
+
+/**
+ * Core consumes a decision only while its approval is open: one answered in another tab, expired, stopped or
+ * replaced is `TOOL_APPROVAL_CLOSED` (409), and an id it never issued is `TOOL_APPROVAL_NOT_FOUND` (R3, R4).
+ */
+function decisionIsOpen(
+  req: IncomingMessage,
+  res: ServerResponse,
+  orgId: string,
+  body: ChatRequestBody,
+  decision: Decision,
+) {
+  const state = approvalStateOf(orgId, body.id, body.message.id, decision.approvalId ?? "");
+  if (state === "open") return true;
+  sendError(
+    req,
+    res,
+    state === "closed" ? ErrorCode.TOOL_APPROVAL_CLOSED : ErrorCode.TOOL_APPROVAL_NOT_FOUND,
+  );
+  return false;
 }
 
 /** Core answers `NOT_FOUND` for a run it does not know in the caller's org and user scope (ruling W6). */
@@ -177,6 +251,10 @@ export function stopRun(req: IncomingMessage, res: ServerResponse, orgId: string
   }
   if (run.status === "running") {
     run.clock.abort();
+    run.status = "cancelled";
+  } else if (run.status === "awaiting_approval") {
+    // Stop on a parked run cancels it and closes its approvals (R4).
+    closePendingApprovals(orgId, run.chatId, "stopped", "cancelled");
     run.status = "cancelled";
   }
   sendData(res, { runId, status: run.status }, HTTP_ACCEPTED);

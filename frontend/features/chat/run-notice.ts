@@ -9,6 +9,8 @@ export type RunNotice =
   /** D2: the run ended at its per-run cost cap; what it had streamed is saved. */
   | { kind: "runCap"; requestId: string | undefined }
   | { kind: "elsewhere" }
+  /** The run is parked on an approval sign: not an error. The composer says what sending a new message does. */
+  | { kind: "awaitingApproval" }
   | { kind: "stream"; error: ApiError };
 
 type Input = { lastRun: RunSummary | null; streamError: ApiError | undefined; busy: boolean };
@@ -23,10 +25,11 @@ function streamNoticeOf(error: ApiError): RunNotice | undefined {
   return { kind: "stream", error };
 }
 
-/** What core's record of the latest run says. */
+/** What core's record of the latest run says. A `resumed` run has none: the last run of a chain is its continuation. */
 function recordNoticeOf(lastRun: RunSummary): RunNotice | undefined {
   const requestId = present(lastRun.requestId);
   if (lastRun.status === "running") return { kind: "elsewhere" };
+  if (lastRun.status === "awaiting_approval") return { kind: "awaitingApproval" };
   if (lastRun.status === "cancelled") return { kind: "stopped", requestId };
   if (lastRun.status !== "failed") return undefined;
   if (lastRun.errorCode === ErrorCode.RUN_BUDGET_EXCEEDED) return { kind: "runCap", requestId };

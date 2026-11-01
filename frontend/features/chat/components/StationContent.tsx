@@ -131,8 +131,6 @@ export function ToolBody({ station }: { station: ToolStation }) {
         {toolErrorText(station.errorText, locale, t("toolFailed"))}
       </p>
     );
-  if (station.state === "denied")
-    return <p className="text-muted-foreground mt-1 text-sm">{t("toolDenied")}</p>;
   if (station.name === KB_TOOLS.search) return <KbSearchBody station={station} />;
   if (KB_QUIET.has(station.name)) return null;
   return <ToolOutcome station={station} />;

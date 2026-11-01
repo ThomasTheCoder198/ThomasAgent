@@ -220,16 +220,30 @@ func TestWorker_ServesHealthReadyAndMetrics(t *testing.T) {
 
 func TestWorker_ReadyzFailsWhenRedisIsDownButHealthzStaysUp(t *testing.T) {
 	env := startWorkerEnv(t)
+	// A probe must finish inside workerWait: go-redis's default command and dial
+	// retries can otherwise outlive Eventually while reconnecting to a dead port.
+	options, err := redis.ParseURL(env.redisURL)
+	require.NoError(t, err)
+	options.MaxRetries = -1
+	options.DialerRetries = 1
+	options.DialTimeout = 500 * time.Millisecond
+	options.ReadTimeout = 500 * time.Millisecond
+	options.WriteTimeout = 500 * time.Millisecond
+	options.PoolTimeout = time.Second
+	env.redis = redis.NewClient(options)
+	t.Cleanup(func() { _ = env.redis.Close() })
 	addr := freeAddr(t)
 	rt, _ := workerRuntime(t, env, addr, time.Second)
 	run := startServeWorker(t, rt, env, []periodic.Job{idleJob("idle")})
 	waitHealthy(t, addr)
+	status, _ := httpGet(t, "http://"+addr+"/readyz")
+	require.Equal(t, http.StatusOK, status, "the worker is ready before Redis stops")
 	require.NoError(t, env.redisContainer.Terminate(context.Background()))
 	require.Eventually(t, func() bool {
 		status, _ := httpGet(t, "http://"+addr+"/readyz")
 		return status == http.StatusServiceUnavailable
 	}, workerWait, 50*time.Millisecond)
-	status, _ := httpGet(t, "http://"+addr+"/healthz")
+	status, _ = httpGet(t, "http://"+addr+"/healthz")
 	require.Equal(t, http.StatusOK, status, "liveness must not depend on dependencies")
 	require.NoError(t, run.stop(t))
 }

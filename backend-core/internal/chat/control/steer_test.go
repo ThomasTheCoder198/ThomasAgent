@@ -130,16 +130,26 @@ func TestSteer_TheKeyExpiresWithTheRun(t *testing.T) {
 	runID := uuid.New()
 	bus := NewBus(client)
 
-	require.NoError(t, bus.Steer(ctx, runID, "x", steerCap, time.Now().Add(time.Minute)))
-	ttl, err := client.PTTL(ctx, steerKey(runID)).Result()
+	// Redis owns the absolute expiry clock; Docker and the host need not agree.
+	now, err := client.Time(ctx).Result()
 	require.NoError(t, err)
-	require.Greater(t, ttl, 30*time.Second)
-	require.Less(t, ttl, 2*time.Minute, "the key lives until the given time, not longer (the container's clock may differ a little)")
+	until := now.Add(time.Minute)
+	require.NoError(t, bus.Steer(ctx, runID, "x", steerCap, until))
+	expiresAt, err := client.PExpireTime(ctx, steerKey(runID)).Result()
+	require.NoError(t, err)
+	require.Equal(t, until.UnixMilli(), expiresAt.Milliseconds(), "the key expires at the exact run deadline")
+	texts, err := client.LRange(ctx, steerKey(runID), 0, -1).Result()
+	require.NoError(t, err)
+	require.Equal(t, []string{"x"}, texts, "a live run retains the steer text")
 
 	// A run that already ended is steered with a time in the past: the text is gone at once, no error.
 	ended := uuid.New()
-	require.NoError(t, bus.Steer(ctx, ended, "late", steerCap, time.Now().Add(-time.Second)))
-	require.Zero(t, client.Exists(ctx, steerKey(ended)).Val())
+	now, err = client.Time(ctx).Result()
+	require.NoError(t, err)
+	require.NoError(t, bus.Steer(ctx, ended, "late", steerCap, now.Add(-time.Second)))
+	exists, err := client.Exists(ctx, steerKey(ended)).Result()
+	require.NoError(t, err)
+	require.Zero(t, exists)
 }
 
 func TestSteer_OneRunNeverReachesAnother(t *testing.T) {

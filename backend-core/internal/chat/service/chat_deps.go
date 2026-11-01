@@ -22,8 +22,13 @@ type ChatChecks interface {
 // ChatStarter is the API side of conversationservice.ChatStore: the conversation, the run and the user's view of it.
 type ChatStarter interface {
 	EnsureConversation(ctx context.Context, id, agentID uuid.UUID, userID uuid.UUID) (convmodel.Conversation, bool, error)
-	LoadHistory(ctx context.Context, conversationID uuid.UUID, turns int) (convmodel.History, error)
+	LoadHistory(ctx context.Context, conversationID uuid.UUID, turns int, excludeMessageID string) (convmodel.History, error)
 	BeginRun(ctx context.Context, in convmodel.BeginRunInput) (convmodel.Run, string, error)
+	// ParkedRun is the read-only pre-check of a continuation: the run waiting on the assistant message and the
+	// conversation it belongs to (TOOL_APPROVAL_CLOSED when none waits, CONVERSATION_NOT_FOUND when it is not the user's).
+	ParkedRun(ctx context.Context, conversationID uuid.UUID, assistantMessageID string) (convmodel.Run, convmodel.Conversation, error)
+	// BeginContinuation consumes the decisions and begins the continuation run in one transaction.
+	BeginContinuation(ctx context.Context, in convmodel.BeginContinuationInput) (convmodel.Run, string, error)
 	RunStatus(ctx context.Context, runID uuid.UUID) (convmodel.Run, error)
 }
 

@@ -21,6 +21,8 @@ const (
 	stateOutput         = "output-available"
 	stateOutputError    = "output-error"
 	stateApprovalAsked  = "approval-requested"
+	stateApprovalReply  = "approval-responded"
+	stateOutputDenied   = "output-denied"
 	keyType             = "type"
 	keyText             = "text"
 	keyState            = "state"
@@ -31,6 +33,7 @@ const (
 	keyOutput           = "output"
 	keyErrorText        = "errorText"
 	keyApproval         = "approval"
+	keyApproved         = "approved"
 	keyToolMetadata     = "toolMetadata"
 	keyID               = "id"
 	keyData             = "data"
@@ -100,6 +103,23 @@ func (b *MessageBuilder) applyChunk(chunk any) {
 		if i, ok := b.byTool[c.ToolCallID]; ok {
 			b.parts[i][keyState] = stateApprovalAsked
 			b.parts[i][keyApproval] = map[string]string{keyID: c.ApprovalID}
+		}
+	default:
+		b.applyApprovalChunk(chunk)
+	}
+}
+
+// applyApprovalChunk folds the two chunks a continuation adds: the owner's decision and a denied call's closing.
+func (b *MessageBuilder) applyApprovalChunk(chunk any) {
+	switch c := chunk.(type) {
+	case toolApprovalResponseChunk:
+		if i, ok := b.byTool[c.callID]; ok {
+			b.parts[i][keyState] = stateApprovalReply
+			b.parts[i][keyApproval] = map[string]any{keyID: c.ApprovalID, keyApproved: c.Approved}
+		}
+	case toolOutputDeniedChunk:
+		if i, ok := b.byTool[c.ToolCallID]; ok {
+			b.parts[i][keyState] = stateOutputDenied
 		}
 	default:
 		b.applyResultChunk(chunk)

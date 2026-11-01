@@ -104,6 +104,10 @@ type run struct {
 	// ends the run waiting for the owner.
 	pendingApprovals []approvalmodel.Approval
 	parked           model.ParkedRun
+	// resume is the parked run this one continues (M3a R1); nil for an ordinary run. capBase is the cost the chain had
+	// spent before this run, which the run cap counts on top of this run's own cost (R6).
+	resume  *resumeState
+	capBase float64
 
 	mu        sync.Mutex
 	open      map[string]string // tool calls started and not finished: call id → tool
@@ -194,19 +198,36 @@ func (r *run) execute() (model.Event, error) {
 	defer r.cancel(nil)
 	stopWatching := r.watchStop()
 	defer stopWatching()
+	err := r.loadResume() // before Start: a continuation's builder takes the run id from it
 	r.emit(model.Start{MessageID: r.in.Run.AssistantMessageID, RunID: r.in.Run.ID})
-	err := r.prepare()
 	if err == nil {
-		r.compactIfNeeded() // before the router, which may swap the model to chat.fast
-		if err = r.answer(r.initialMessages()); err == nil {
-			// Housekeeping never fails a turn, and it runs before finish so the title is stored before the stream ends.
-			r.checkCitations()
-			r.titleIfNew()
-		} else if stderrors.Is(err, errors.ErrRunParked) {
-			r.titleIfNew() // the first question names the conversation even while its first answer waits; there is no answer to check
-		}
+		err = r.prepare()
+	}
+	if err == nil {
+		err = r.work()
 	}
 	return r.finish(err)
+}
+
+// work is the run's body: a continuation goes on from its parked state; every other run answers from the history.
+func (r *run) work() error {
+	if r.resume != nil {
+		err := r.continueRun()
+		if err == nil {
+			r.checkCitations() // flags only; the conversation was named by the run that parked
+		}
+		return err
+	}
+	r.compactIfNeeded() // before the router, which may swap the model to chat.fast
+	err := r.answer(r.initialMessages())
+	if err == nil {
+		// Housekeeping never fails a turn, and it runs before finish so the title is stored before the stream ends.
+		r.checkCitations()
+		r.titleIfNew()
+	} else if stderrors.Is(err, errors.ErrRunParked) {
+		r.titleIfNew() // the first question names the conversation even while its first answer waits; there is no answer to check
+	}
+	return err
 }
 
 // answerSoFar is every text delta the run has streamed, steer follow-ups included.
@@ -231,12 +252,23 @@ func (r *run) overRunCap() bool {
 	if r.budgetStopped {
 		return true
 	}
-	if r.runCap <= 0 || r.usage.CostUSD == nil || *r.usage.CostUSD < r.runCap {
+	cost := r.chainCostLocked()
+	if r.runCap <= 0 || cost < r.runCap {
 		return false
 	}
 	r.budgetStopped = true
-	r.svc.deps.Log.InfoContext(r.ctx, logRunCapReached, logging.FieldRunID, r.in.Run.ID, fieldCostUSD, *r.usage.CostUSD, fieldCapUSD, r.runCap)
+	r.svc.deps.Log.InfoContext(r.ctx, logRunCapReached, logging.FieldRunID, r.in.Run.ID, fieldCostUSD, cost, fieldCapUSD, r.runCap)
 	return true
+}
+
+// chainCostLocked is the priced cost the run cap compares: what the chain spent before this run plus this run's own (R6).
+// The caller holds mu.
+func (r *run) chainCostLocked() float64 {
+	cost := r.capBase
+	if r.usage.CostUSD != nil {
+		cost += *r.usage.CostUSD
+	}
+	return cost
 }
 
 // loadRunCap reads the run cap once. A failure is one warning and the run goes on with no cap.
@@ -255,7 +287,7 @@ func (r *run) loadRunCap() float64 {
 // prepare loads what the loop needs: the conversation with its history (the user message BeginRun stored is the last
 // one), the Agent, and the chat model (B2-8). A failure here ends the run before it produced anything.
 func (r *run) prepare() error {
-	history, err := r.svc.deps.Store.LoadHistory(r.ctx, r.in.Run.ConversationID, r.svc.deps.Config.HistoryTurns)
+	history, err := r.svc.deps.Store.LoadHistory(r.ctx, r.in.Run.ConversationID, r.svc.deps.Config.HistoryTurns, r.continuedMessageID())
 	if err != nil {
 		return err
 	}
@@ -711,12 +743,19 @@ func (r *run) currentStep() int {
 // bus woke the run) and once more after an answer (B2-10).
 func (r *run) loop(messages []*ai.Message) error {
 	r.inputLen = len(messages)
-	for step := 0; ; step++ {
-		if step >= r.svc.deps.Config.MaxSteps {
-			return errors.ErrRunStepLimit
-		}
+	return r.loopFrom(messages, 0)
+}
+
+// loopFrom is the loop starting at a given step: a continuation starts where the parked run stopped, so MaxSteps bounds
+// the whole chain (R6). The stop and the cost cap are asked before the step limit, so a chain that is out of money says
+// so instead of reporting the limit it would have hit one step later.
+func (r *run) loopFrom(messages []*ai.Message, firstStep int) error {
+	for step := firstStep; ; step++ {
 		if err := r.stepBlocker(); err != nil { // before steer, so a text the run will not use stays queued
 			return err
+		}
+		if step >= r.svc.deps.Config.MaxSteps {
+			return errors.ErrRunStepLimit
 		}
 		messages, _ = r.applySteer(messages, false)
 		result, err := r.modelStep(messages, r.toolRefs())
@@ -780,14 +819,11 @@ func (r *run) parkBatch(messages []*ai.Message, responses []*ai.Part, step int) 
 	return errors.ErrRunParked
 }
 
-// chainCost is the priced cost of the whole chain of runs so far: this run's, until a continuation adds its parents'.
+// chainCost is the priced cost of the whole chain of runs so far: the parents' (capBase) and this run's own.
 func (r *run) chainCost() float64 {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.usage.CostUSD == nil {
-		return 0
-	}
-	return *r.usage.CostUSD
+	return r.chainCostLocked()
 }
 
 // stepBlocker is why the next model step must not start: a Stop is pending, or the run reached its cost cap (D2).

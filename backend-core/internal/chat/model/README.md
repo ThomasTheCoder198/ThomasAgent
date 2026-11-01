@@ -26,3 +26,6 @@ Goldens come from `frontend/scripts/capture-ui-stream-goldens.ts`; regenerate th
 ## Common failures
 - A JSONEq diff on a golden frame → the encoder emits a field the SDK does not, or misses one → fix the encoder or builder, never the golden.
 - A 5xx code reaches the client as `INTERNAL_ERROR` → it is not in `publicServerError` → add it there only if it is safe to show and says what to do next. `RUN_TOOL_ABORTED` is there on purpose: an abort-mode App tool failed (R19) and the owner must see why the run ended.
+
+## Continuation (M3a)
+`ChatRequest.Continuation{AssistantMessageID, Decisions}` is set instead of `Message` when the browser posts the assistant message back with `approval-responded` tool parts. `ToolApprovalResponse` (the owner's decision, replayed at the start of a continuation; `CallID`, `Line` and `Source` never reach the wire) and `ToolOutputDenied` are the two events a continuation adds.

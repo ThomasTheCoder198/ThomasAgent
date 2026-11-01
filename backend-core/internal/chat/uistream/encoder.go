@@ -30,6 +30,8 @@ const (
 	chunkToolOutputAvailable = "tool-output-available"
 	chunkToolOutputError     = "tool-output-error"
 	chunkToolApprovalRequest = "tool-approval-request"
+	chunkToolApprovalReply   = "tool-approval-response"
+	chunkToolOutputDenied    = "tool-output-denied"
 	chunkSourceDocument      = "source-document"
 	chunkDataStatus          = "data-status"
 	chunkDataUsage           = "data-usage"
@@ -119,6 +121,21 @@ type toolApprovalRequestChunk struct {
 	Type       string `json:"type"`
 	ToolCallID string `json:"toolCallId"`
 	ApprovalID string `json:"approvalId"`
+}
+
+// toolApprovalResponseChunk is the owner's decision as a continuation replays it. callID stays off the wire (the chunk
+// names the approval only); the stored message uses it to find the tool part.
+type toolApprovalResponseChunk struct {
+	Type       string `json:"type"`
+	ApprovalID string `json:"approvalId"`
+	Approved   bool   `json:"approved"`
+	Reason     string `json:"reason,omitempty"`
+	callID     string
+}
+
+type toolOutputDeniedChunk struct {
+	Type       string `json:"type"`
+	ToolCallID string `json:"toolCallId"`
 }
 
 type sourceChunk struct {
@@ -293,6 +310,23 @@ func (e *Encoder) finalChunks(event model.Event) ([]any, error) {
 		return []any{errorChunk{Type: chunkError, ErrorText: ev.Code, RequestID: e.requestID}}, nil
 	case model.Finish:
 		return []any{typeChunk{Type: chunkFinish}}, nil
+	default:
+		return e.approvalChunks(event)
+	}
+}
+
+// approvalChunks are the two events a continuation adds to the stream (M3a R1). The response event also registers the
+// call's tool metadata, so the output chunks that follow it find the station the parked run opened.
+func (e *Encoder) approvalChunks(event model.Event) ([]any, error) {
+	switch ev := event.(type) {
+	case model.ToolApprovalResponse:
+		if ev.Line != "" || ev.Source != "" {
+			e.tools[ev.CallID] = toolMetadata{Line: ev.Line, Source: ev.Source}
+		}
+		return []any{toolApprovalResponseChunk{Type: chunkToolApprovalReply, ApprovalID: ev.ApprovalID, Approved: ev.Approved,
+			Reason: ev.Reason, callID: ev.CallID}}, nil
+	case model.ToolOutputDenied:
+		return []any{toolOutputDeniedChunk{Type: chunkToolOutputDenied, ToolCallID: ev.CallID}}, nil
 	default:
 		return nil, fmt.Errorf("%w: %T", errors.ErrUIStreamUnknownEvent, event)
 	}

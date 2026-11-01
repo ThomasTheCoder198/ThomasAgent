@@ -1,6 +1,8 @@
 package model
 
 import (
+	"github.com/google/uuid"
+
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	usagemodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/model"
 )
@@ -17,8 +19,11 @@ const (
 
 // Inspection is one run with its steps and the ledger rows joined to them by step number (R13).
 type Inspection struct {
-	Run   convmodel.Run
-	Steps []InspectedStep
+	Run convmodel.Run
+	// ResumedByRunID is the continuation of this run when it parked on an approval and was resumed (M3a R1): the Inspector
+	// follows the chain through it and Run.ResumedFromRunID, so a run is fully visible although the message shows the last.
+	ResumedByRunID *uuid.UUID
+	Steps          []InspectedStep
 	// UnpricedCalls counts every unpriced ledger row of the run, also a row whose step was never recorded.
 	UnpricedCalls int64
 }

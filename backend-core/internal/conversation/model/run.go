@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
 )
 
 type RunStatus string
@@ -107,6 +109,26 @@ type BeginRunInput struct {
 	// RequestedModelID and Locale ride on the run row for the worker (B2-8, B2-9). An empty Locale means LocaleVI.
 	RequestedModelID *uuid.UUID
 	Locale           string
+}
+
+// BeginContinuationInput resumes a parked run from the owner's decisions in one transaction (M3a R1). Tenant, user and
+// request id come from ctx; the assistant message, model and locale are the parked run's own.
+type BeginContinuationInput struct {
+	ConversationID     uuid.UUID
+	AssistantMessageID string
+	Decisions          []approvalmodel.Decision
+	UserID             uuid.UUID
+	Deadline           time.Time
+	// Locale is a fallback: the continuation keeps the parked run's locale.
+	Locale string
+}
+
+// ResumeState is what a continuation's worker reads about the run it continues: the parent's parked state, the
+// decisions recorded on its approvals, and the assistant message as the continuation left it at the start.
+type ResumeState struct {
+	Parked    json.RawMessage
+	Approvals []approvalmodel.Approval
+	Message   Message
 }
 
 // Locales a run row can store (CHECK constraint of migration 20261019000001).

@@ -34,6 +34,9 @@ type InspectedRun struct {
 	StartedAt          time.Time  `json:"startedAt"`
 	FinishedAt         *time.Time `json:"finishedAt"`
 	RequestID          string     `json:"requestId"`
+	// ResumedFromRunID and ResumedByRunID link the runs of one approval chain (M3a R1); null when the run is not part of one.
+	ResumedFromRunID *uuid.UUID `json:"resumedFromRunId"`
+	ResumedByRunID   *uuid.UUID `json:"resumedByRunId"`
 }
 
 type InspectedStep struct {
@@ -60,13 +63,14 @@ func NewRunInspection(inspection model.Inspection) RunInspection {
 	for _, step := range inspection.Steps {
 		steps = append(steps, newInspectedStep(step))
 	}
-	return RunInspection{Run: newInspectedRun(inspection.Run), Steps: steps, UnpricedCalls: inspection.UnpricedCalls}
+	return RunInspection{Run: newInspectedRun(inspection.Run, inspection.ResumedByRunID), Steps: steps, UnpricedCalls: inspection.UnpricedCalls}
 }
 
-func newInspectedRun(run convmodel.Run) InspectedRun {
+func newInspectedRun(run convmodel.Run, resumedBy *uuid.UUID) InspectedRun {
 	return InspectedRun{ID: run.ID, ConversationID: run.ConversationID, AssistantMessageID: run.AssistantMessageID, Status: string(run.Status),
 		Route: run.Route, ModelRef: run.ModelRef, ErrorCode: run.ErrorCode, InputTokens: run.InputTokens, OutputTokens: run.OutputTokens,
-		CostUSD: run.CostUSD, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt, RequestID: run.RequestID}
+		CostUSD: run.CostUSD, StartedAt: run.StartedAt, FinishedAt: run.FinishedAt, RequestID: run.RequestID,
+		ResumedFromRunID: run.ResumedFromRunID, ResumedByRunID: resumedBy}
 }
 
 func newInspectedStep(step model.InspectedStep) InspectedStep {

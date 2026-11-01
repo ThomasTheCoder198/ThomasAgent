@@ -86,3 +86,73 @@ func TestMessageBuilder_ApprovalRequestedPart(t *testing.T) {
 		{"type":"data-usage","id":"`+goldenRunID+`-usage","data":{"runId":"`+goldenRunID+`","inputTokens":120,"outputTokens":8,
 		 "costUsd":0.0001,"ttftMs":300,"durationMs":900,"contextWindow":128000}}]`, string(parts))
 }
+
+// storedParkedParts is what a parked run stored and BeginContinuation turned into `approval-responded`.
+const storedParkedParts = `[
+  {"type":"text","text":"Tôi sẽ tạo ghi chú.","state":"done"},
+  {"type":"dynamic-tool","toolName":"app_sample_create_note","toolCallId":"call_1","state":"approval-responded",
+   "input":{"title":"Mua sữa","count":12345678901234567890},"approval":{"id":"appr_1","approved":true},
+   "toolMetadata":{"line":"app","source":"Sample"}},
+  {"type":"dynamic-tool","toolName":"app_sample_delete_note","toolCallId":"call_2","state":"approval-responded",
+   "approval":{"id":"appr_2","approved":false},"toolMetadata":{"line":"app","source":"Sample"}},
+  {"type":"data-usage","id":"run-0-usage","data":{"inputTokens":10}}
+]`
+
+func TestResumeMessageBuilder_ContinuesTheStoredMessage(t *testing.T) {
+	builder, err := uistream.ResumeMessageBuilder(json.RawMessage(storedParkedParts))
+	require.NoError(t, err)
+	runID := uuid.New()
+	for _, event := range []model.Event{
+		model.Start{MessageID: "asst_1", RunID: runID},
+		model.ToolApprovalResponse{CallID: "call_1", ApprovalID: "appr_1", Approved: true, Line: model.LineApp, Source: "Sample"},
+		model.ToolOutputAvailable{CallID: "call_1", Output: json.RawMessage(`{"id":"n1"}`), DurationMS: 7},
+		model.ToolApprovalResponse{CallID: "call_2", ApprovalID: "appr_2", Approved: false, Line: model.LineApp, Source: "Sample"},
+		model.ToolOutputDenied{CallID: "call_2"},
+		model.TextStart{ID: "t1"}, model.TextDelta{ID: "t1", Delta: "Xong."}, model.TextEnd{ID: "t1"},
+	} {
+		builder.Apply(event)
+	}
+
+	parts, err := builder.Parts()
+
+	require.NoError(t, err)
+	var list []map[string]any
+	require.NoError(t, json.Unmarshal(parts, &list))
+	require.Len(t, list, 5, "the stored message goes on: nothing is duplicated, the new text is appended")
+	require.Equal(t, "Tôi sẽ tạo ghi chú.", list[0]["text"])
+	require.Equal(t, "output-available", list[1]["state"])
+	require.JSONEq(t, `{"id":"appr_1","approved":true}`, string(mustMarshal(t, list[1]["approval"])), "approval is kept after the output")
+	require.JSONEq(t, `{"id":"n1"}`, string(mustMarshal(t, list[1]["output"])))
+	require.Equal(t, "output-denied", list[2]["state"])
+	require.JSONEq(t, `{"id":"appr_2","approved":false}`, string(mustMarshal(t, list[2]["approval"])))
+	require.Equal(t, "data-usage", list[3]["type"])
+	require.Equal(t, "Xong.", list[4]["text"])
+	require.Contains(t, string(parts), "12345678901234567890", "a big number of the stored input survives the round trip exactly")
+	require.JSONEq(t, `{"runId":"`+runID.String()+`"}`, string(builder.Metadata()), "the message now points at the continuation's run")
+}
+
+func TestResumeMessageBuilder_ApprovalResponseMarksTheStoredPart(t *testing.T) {
+	// A message still waiting (the continuation's own Begin has not rewritten it): the replayed response moves the part on.
+	waiting := `[{"type":"dynamic-tool","toolName":"app_sample_create_note","toolCallId":"call_1","state":"approval-requested","approval":{"id":"appr_1"}}]`
+	builder, err := uistream.ResumeMessageBuilder(json.RawMessage(waiting))
+	require.NoError(t, err)
+	builder.Apply(model.ToolApprovalResponse{CallID: "call_1", ApprovalID: "appr_1", Approved: true})
+
+	parts, err := builder.Parts()
+
+	require.NoError(t, err)
+	require.JSONEq(t, `[{"type":"dynamic-tool","toolName":"app_sample_create_note","toolCallId":"call_1","state":"approval-responded",
+		"approval":{"id":"appr_1","approved":true}}]`, string(parts))
+}
+
+func TestResumeMessageBuilder_RefusesPartsItCannotRead(t *testing.T) {
+	_, err := uistream.ResumeMessageBuilder(json.RawMessage(`{"not":"a list"}`))
+	require.Error(t, err)
+}
+
+func mustMarshal(t *testing.T, value any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	require.NoError(t, err)
+	return raw
+}

@@ -55,6 +55,20 @@ type ToolOutputError struct {
 // browser answers with addToolApprovalResponse (M3a R1).
 type ToolApprovalRequest struct{ CallID, ApprovalID string }
 
+// ToolApprovalResponse opens a continuation's answer for one parked call: the owner's decision, as the continuation
+// run replays it. CallID, Line and Source never reach the wire (the chunk carries the approval id only); they let the
+// encoder and the stored message find the call's tool part and its metadata. Reason is never `always-allow` here: the
+// policy change shows on the Tools page.
+type ToolApprovalResponse struct {
+	CallID, ApprovalID string
+	Approved           bool
+	Reason             string
+	Line, Source       string
+}
+
+// ToolOutputDenied closes the tool part of a call the owner denied; the tool never ran.
+type ToolOutputDenied struct{ CallID string }
+
 type Status struct{ Label string }
 
 type SourceDocument struct {
@@ -95,23 +109,25 @@ type Finish struct {
 	Parked    bool `json:",omitempty"`
 }
 
-func (Start) isEvent()               {}
-func (ReasoningStart) isEvent()      {}
-func (ReasoningDelta) isEvent()      {}
-func (ReasoningEnd) isEvent()        {}
-func (ToolInputAvailable) isEvent()  {}
-func (ToolOutputAvailable) isEvent() {}
-func (ToolOutputError) isEvent()     {}
-func (ToolApprovalRequest) isEvent() {}
-func (Status) isEvent()              {}
-func (SourceDocument) isEvent()      {}
-func (TextStart) isEvent()           {}
-func (TextDelta) isEvent()           {}
-func (TextEnd) isEvent()             {}
-func (CitationFlags) isEvent()       {}
-func (CitationRegenerated) isEvent() {}
-func (Compaction) isEvent()          {}
-func (Steer) isEvent()               {}
-func (Usage) isEvent()               {}
-func (Error) isEvent()               {}
-func (Finish) isEvent()              {}
+func (Start) isEvent()                {}
+func (ReasoningStart) isEvent()       {}
+func (ReasoningDelta) isEvent()       {}
+func (ReasoningEnd) isEvent()         {}
+func (ToolInputAvailable) isEvent()   {}
+func (ToolOutputAvailable) isEvent()  {}
+func (ToolOutputError) isEvent()      {}
+func (ToolApprovalRequest) isEvent()  {}
+func (ToolApprovalResponse) isEvent() {}
+func (ToolOutputDenied) isEvent()     {}
+func (Status) isEvent()               {}
+func (SourceDocument) isEvent()       {}
+func (TextStart) isEvent()            {}
+func (TextDelta) isEvent()            {}
+func (TextEnd) isEvent()              {}
+func (CitationFlags) isEvent()        {}
+func (CitationRegenerated) isEvent()  {}
+func (Compaction) isEvent()           {}
+func (Steer) isEvent()                {}
+func (Usage) isEvent()                {}
+func (Error) isEvent()                {}
+func (Finish) isEvent()               {}

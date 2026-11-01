@@ -23,7 +23,11 @@ import (
 // worker side of the store is fenced by the lease: RecordStep and FinishRun return errors.ErrRunLeaseLost, and write
 // nothing, once another executor owns the run.
 type RunStore interface {
-	LoadHistory(ctx context.Context, conversationID uuid.UUID, turns int) (convmodel.History, error)
+	// LoadHistory excludes one message by id: a continuation rebuilds its own assistant message from the parked state.
+	LoadHistory(ctx context.Context, conversationID uuid.UUID, turns int, excludeMessageID string) (convmodel.History, error)
+	// LoadResume is what a continuation reads about the run it continues: parked state, decided approvals and the
+	// stored assistant message.
+	LoadResume(ctx context.Context, run convmodel.Run) (convmodel.ResumeState, error)
 	RecordStep(ctx context.Context, lease convmodel.Lease, step convmodel.RunStep) error
 	// FinishRun ends the run; closed are the approvals the run itself cut off, stored already cancelled (R6, Stop).
 	FinishRun(ctx context.Context, lease convmodel.Lease, run convmodel.Run, assistant convmodel.Message, closed ...approvalmodel.Approval) error

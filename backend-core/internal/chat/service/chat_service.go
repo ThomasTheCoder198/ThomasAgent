@@ -79,6 +79,9 @@ func (s *ChatServiceImpl) Begin(ctx context.Context, req model.ChatRequest) (mod
 	if err := s.deps.Checks.CheckBudget(ctx); err != nil {
 		return model.StartedRun{}, err
 	}
+	if req.Continuation != nil {
+		return s.beginContinuation(ctx, req)
+	}
 	target, err := s.prepare(ctx, req)
 	if err != nil {
 		return model.StartedRun{}, err
@@ -95,6 +98,29 @@ func (s *ChatServiceImpl) Begin(ctx context.Context, req model.ChatRequest) (mod
 		in.UserMessage = &convmodel.Message{ID: req.Message.ID, Parts: req.Message.Parts}
 	}
 	run, outboxID, err := s.deps.Store.BeginRun(ctx, in)
+	if err != nil {
+		return model.StartedRun{}, err
+	}
+	s.publish(ctx, run, outboxID)
+	return model.StartedRun{RunID: run.ID, AssistantMessageID: run.AssistantMessageID, DeadlineAt: run.DeadlineAt}, nil
+}
+
+// beginContinuation resumes a parked run from the owner's decisions (M3a R1, R3). Every refusal comes before anything is
+// written, so a refused continuation leaves the approvals pending: the daily check (R6), then the parked run and the
+// model it asked for (M4: a model deactivated while the run waited fails here), then the one transaction that consumes
+// the decisions. It opens no transaction itself and calls no other domain's service.
+func (s *ChatServiceImpl) beginContinuation(ctx context.Context, req model.ChatRequest) (model.StartedRun, error) {
+	parked, conversation, err := s.deps.Store.ParkedRun(ctx, req.ConversationID, req.Continuation.AssistantMessageID)
+	if err != nil {
+		return model.StartedRun{}, err
+	}
+	if err := s.deps.Checks.CheckModel(ctx, conversation.AgentID, parked.RequestedModelID); err != nil {
+		return model.StartedRun{}, err
+	}
+	run, outboxID, err := s.deps.Store.BeginContinuation(ctx, convmodel.BeginContinuationInput{
+		ConversationID: req.ConversationID, AssistantMessageID: req.Continuation.AssistantMessageID,
+		Decisions: req.Continuation.Decisions, UserID: req.UserID, Deadline: s.deps.Now().Add(s.deps.Config.RunDeadline), Locale: string(req.Lang),
+	})
 	if err != nil {
 		return model.StartedRun{}, err
 	}
@@ -134,7 +160,7 @@ func (s *ChatServiceImpl) prepare(ctx context.Context, req model.ChatRequest) (r
 // prepareRegenerate keeps the dropped answer's id for the new answer (R6). When the last message is the user's (the
 // run stopped before it saved an answer, W7) nothing is dropped and the answer needs an id of its own.
 func (s *ChatServiceImpl) prepareRegenerate(ctx context.Context, req model.ChatRequest) (runTarget, error) {
-	history, err := s.deps.Store.LoadHistory(ctx, req.ConversationID, historyProbeTurns)
+	history, err := s.deps.Store.LoadHistory(ctx, req.ConversationID, historyProbeTurns, "")
 	if err != nil {
 		return runTarget{}, err
 	}

@@ -63,6 +63,36 @@ func (s *sourceRegistry) snapshot() (json.RawMessage, int, error) {
 	return raw, s.next, err
 }
 
+// restore seeds the registry from a parked run's snapshot, so the continuation goes on numbering where it stopped. An
+// empty snapshot (a run that never searched) leaves the registry as it is; a snapshot it does not understand is an error.
+func (s *sourceRegistry) restore(raw json.RawMessage, next int) error {
+	if len(raw) == 0 {
+		return nil
+	}
+	var snap sourcesSnapshot
+	if err := json.Unmarshal(raw, &snap); err != nil {
+		return fmt.Errorf("decode sources snapshot: %w", err)
+	}
+	if snap.Version != sourcesSnapshotVersion {
+		return fmt.Errorf("sources snapshot version %d", snap.Version)
+	}
+	blocks := make(map[int][]evidenceBlock, len(snap.Blocks))
+	for key, list := range snap.Blocks {
+		n, err := strconv.Atoi(key)
+		if err != nil {
+			return fmt.Errorf("sources snapshot block %q: %w", key, err)
+		}
+		blocks[n] = list
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.byChunk, s.blocks, s.next = snap.ByChunk, blocks, next
+	if s.byChunk == nil {
+		s.byChunk = map[string]int{}
+	}
+	return nil
+}
+
 // number gives chunkID its run-wide number: the first one it was given, or the next one if it is new.
 func (s *sourceRegistry) number(chunkID string) (int, bool) {
 	s.mu.Lock()

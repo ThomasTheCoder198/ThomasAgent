@@ -240,3 +240,7 @@ func TestInspector_AnOutageIsNotHiddenAsNotFound(t *testing.T) {
 		})
 	}
 }
+
+func (f fakeRuns) ResumedBy(context.Context, postgres.DBTX, uuid.UUID) (*uuid.UUID, error) {
+	return nil, nil
+}

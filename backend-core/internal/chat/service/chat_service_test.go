@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/runstream"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
@@ -28,6 +29,8 @@ const (
 	stepHistory  = "load-history"
 	stepBegin    = "begin-run"
 	stepPublish  = "publish"
+	stepParked   = "parked-run"
+	stepContinue = "begin-continuation"
 )
 
 // chatFakes records the order of the calls a ChatService makes, so a test can pin "model check before conversation".
@@ -49,6 +52,12 @@ type chatFakes struct {
 	statusCalls       int
 	statusErr         error
 	stopped           []time.Time
+	// parkedRun is what ParkedRun answers (with conversation); continued is what BeginContinuation received.
+	parkedRun   convmodel.Run
+	parkedErr   error
+	parkedFor   string
+	continued   convmodel.BeginContinuationInput
+	continueErr error
 
 	events    []model.Event
 	outcome   runstream.Outcome
@@ -101,9 +110,28 @@ func (f *chatFakes) EnsureConversation(_ context.Context, id, agentID, _ uuid.UU
 	return conversation, false, nil
 }
 
-func (f *chatFakes) LoadHistory(context.Context, uuid.UUID, int) (convmodel.History, error) {
+func (f *chatFakes) LoadHistory(context.Context, uuid.UUID, int, string) (convmodel.History, error) {
 	f.record(stepHistory)
 	return f.history, f.historyErr
+}
+
+func (f *chatFakes) ParkedRun(_ context.Context, _ uuid.UUID, assistantMessageID string) (convmodel.Run, convmodel.Conversation, error) {
+	f.record(stepParked)
+	f.parkedFor = assistantMessageID
+	if f.parkedErr != nil {
+		return convmodel.Run{}, convmodel.Conversation{}, f.parkedErr
+	}
+	return f.parkedRun, f.conversation, nil
+}
+
+func (f *chatFakes) BeginContinuation(_ context.Context, in convmodel.BeginContinuationInput) (convmodel.Run, string, error) {
+	f.record(stepContinue)
+	f.continued = in
+	if f.continueErr != nil {
+		return convmodel.Run{}, "", f.continueErr
+	}
+	parent := f.parkedRun.ID
+	return convmodel.Run{ID: testRunID, AssistantMessageID: in.AssistantMessageID, DeadlineAt: in.Deadline, ResumedFromRunID: &parent}, "outbox-2", nil
 }
 
 func (f *chatFakes) BeginRun(_ context.Context, in convmodel.BeginRunInput) (convmodel.Run, string, error) {
@@ -536,4 +564,99 @@ func TestChatStop_AFailedStopIsReturned(t *testing.T) {
 	_, err := newChatService(f).Stop(context.Background(), testRunID)
 
 	require.ErrorIs(t, err, errors.ErrInternalError)
+}
+
+func continuationReq(conversationID uuid.UUID, assistantID string, decisions ...approvalmodel.Decision) model.ChatRequest {
+	return model.ChatRequest{
+		ConversationID: conversationID, Trigger: model.TriggerSubmit, UserID: testUserID, Lang: errors.LangVI,
+		Continuation: &model.Continuation{AssistantMessageID: assistantID, Decisions: decisions},
+	}
+}
+
+// parkedFakes is a store whose conversation has a run waiting on asst_1 with a model the composer picked.
+func parkedFakes() (*chatFakes, uuid.UUID) {
+	requested := uuid.New()
+	f := &chatFakes{
+		conversation: convmodel.Conversation{ID: testConversationID, AgentID: testAgentID},
+		parkedRun: convmodel.Run{ID: uuid.New(), ConversationID: testConversationID, AssistantMessageID: "asst_1",
+			Status: convmodel.RunStatusAwaitingApproval, RequestedModelID: &requested},
+	}
+	return f, requested
+}
+
+func TestBegin_ContinuationChecksBeforeItConsumesAnything(t *testing.T) {
+	f, requested := parkedFakes()
+
+	started, err := newChatService(f).Begin(context.Background(),
+		continuationReq(testConversationID, "asst_1", dec("appr_1", "call_1", true, false), dec("appr_2", "call_2", false, false)))
+
+	require.NoError(t, err)
+	require.Equal(t, []string{stepValidate, stepParked, stepCheck, stepContinue, stepPublish}, f.steps(),
+		"parked run, then the model check, then the one transaction, then the job")
+	require.Equal(t, 1, f.budgetCalls, "the daily check runs at every Begin, continuations included (R6)")
+	require.Equal(t, []string{stepValidate}, f.stepsBeforeBudget)
+	require.Equal(t, testAgentID, f.checkedAgent, "CheckModel uses the Agent of the conversation ParkedRun returns")
+	require.Equal(t, &requested, f.checkedModel, "CheckModel uses the parked run's requested model")
+	require.Equal(t, "asst_1", f.parkedFor)
+	require.Equal(t, []approvalmodel.Decision{dec("appr_1", "call_1", true, false), dec("appr_2", "call_2", false, false)}, f.continued.Decisions)
+	require.Equal(t, testUserID, f.continued.UserID)
+	require.Equal(t, testNow.Add(time.Minute), f.continued.Deadline, "a continuation gets a fresh deadline")
+	require.Equal(t, testRunID, started.RunID)
+	require.Equal(t, "asst_1", started.AssistantMessageID, "the continuation writes into the same assistant message")
+	require.Equal(t, []string{"outbox-2"}, f.published)
+}
+
+func TestBegin_ContinuationDailyCapRefusedLeavesApprovalsPending(t *testing.T) {
+	f, _ := parkedFakes()
+	f.budgetErr = errors.ErrBudgetDailyExceeded
+
+	_, err := newChatService(f).Begin(context.Background(), continuationReq(testConversationID, "asst_1", dec("appr_1", "call_1", true, false)))
+
+	require.ErrorIs(t, err, errors.ErrBudgetDailyExceeded)
+	require.Equal(t, []string{stepValidate}, f.steps(), "refused before the store was even read")
+	require.Empty(t, f.published)
+}
+
+func TestBegin_ContinuationModelUnavailableLeavesApprovalsPending(t *testing.T) {
+	f, requested := parkedFakes()
+	f.checkErr = errors.ErrLLMModelCapabilityMismatch // the parked run's model was deactivated while it waited
+
+	_, err := newChatService(f).Begin(context.Background(), continuationReq(testConversationID, "asst_1", dec("appr_1", "call_1", true, false)))
+
+	require.ErrorIs(t, err, errors.ErrLLMModelCapabilityMismatch)
+	require.Equal(t, []string{stepValidate, stepParked, stepCheck}, f.steps(), "R3: checked before consuming")
+	require.Equal(t, &requested, f.checkedModel)
+	require.Equal(t, testAgentID, f.checkedAgent)
+	require.Empty(t, f.published)
+}
+
+func TestBegin_ContinuationOnRunThatIsNotParked(t *testing.T) {
+	f, _ := parkedFakes()
+	f.parkedErr = errors.ErrToolApprovalClosed
+
+	_, err := newChatService(f).Begin(context.Background(), continuationReq(testConversationID, "asst_1", dec("appr_1", "call_1", true, false)))
+
+	require.ErrorIs(t, err, errors.ErrToolApprovalClosed)
+	require.Equal(t, []string{stepValidate, stepParked}, f.steps())
+}
+
+func TestBegin_ContinuationOnAnotherUsersConversation(t *testing.T) {
+	f, _ := parkedFakes()
+	f.parkedErr = errors.ErrConversationNotFound
+
+	_, err := newChatService(f).Begin(context.Background(), continuationReq(testConversationID, "asst_1", dec("appr_1", "call_1", true, false)))
+
+	require.ErrorIs(t, err, errors.ErrConversationNotFound)
+	require.Empty(t, f.published)
+}
+
+func TestBegin_ContinuationTheStoreClosesIsNeverPublished(t *testing.T) {
+	f, _ := parkedFakes()
+	f.continueErr = errors.ErrToolApprovalClosed // a second tab got there first
+
+	_, err := newChatService(f).Begin(context.Background(), continuationReq(testConversationID, "asst_1", dec("appr_1", "call_1", true, false)))
+
+	require.ErrorIs(t, err, errors.ErrToolApprovalClosed)
+	require.Equal(t, []string{stepValidate, stepParked, stepCheck, stepContinue}, f.steps(), "no job for a continuation that was not begun")
+	require.Empty(t, f.published)
 }

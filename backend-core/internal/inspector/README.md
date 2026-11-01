@@ -54,3 +54,6 @@ The integration tests start Postgres with testcontainers; on the Windows host se
 - `traceUrl` is empty on a tool step → `CORE_PHOENIX_URL` is unset, or the ragx response carried no valid
   `X-Ragx-Trace-Id`, so `detail` has no `ragxTraceId`.
 - 404 for a run you know exists → it belongs to another org or user, or the path's org is not the run's org.
+
+## Approval chains (M3a)
+The run in the response carries `resumedFromRunId` (the parked run this one continues) and `resumedByRunId` (the run that continued it), both null outside a chain, so the parked run's router step, first model step and auto tools stay reachable from the continuation that overwrote the message's run metadata. `lastRun.costUsd` stays the latest run's own cost; the chain total is the sum over the links.

@@ -24,3 +24,6 @@ Goldens come from `frontend/scripts/capture-ui-stream-goldens.ts`; regenerate th
 ## Common failures
 - A JSONEq diff on a golden frame → the encoder emits a field the SDK does not, or misses one → fix the encoder or builder, never the golden.
 - `Encode` returns `ErrUIStreamUnknownToolCall` → a tool output arrived for a call that never had an input event → fix the emitter's event order.
+
+## Continuation (M3a)
+`ResumeMessageBuilder(stored)` starts a `MessageBuilder` from the parts a parked run stored, so a continuation writes into the same message: tool and data parts are indexed again, numbers are kept exactly as stored, finished text stays as it is. The encoder adds `tool-approval-response` (`approvalId`, `approved`, `reason` only when set; the call id stays off the wire) and `tool-output-denied` (`toolCallId`); the builder moves the part to `approval-responded` (keeping `approval`) and then to `output-available`, `output-error` or `output-denied`. The response event registers the call's tool metadata, so the output chunks that follow it find the station the parked run opened, although a continuation sends no `tool-input-*` chunk.

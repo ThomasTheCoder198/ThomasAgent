@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
@@ -17,6 +18,14 @@ const (
 	fieldID      = "id"
 	fieldMessage = "message"
 	fieldParts   = "message.parts"
+
+	roleAssistant = "assistant"
+	// A continuation part is a tool part the owner answered: `dynamic-tool`, or `tool-<name>` for a static tool.
+	partTypeDynamicTool    = "dynamic-tool"
+	partTypeToolPrefix     = "tool-"
+	stateApprovalResponded = "approval-responded"
+	// reasonAlwaysAllow is the reason the "Luôn cho phép" button sends with an approval (frontend ALWAYS_ALLOW_REASON).
+	reasonAlwaysAllow = "always-allow"
 )
 
 // ChatRequest is what the custom transport sends: only the newest message, never the history (index).
@@ -36,12 +45,25 @@ type UIMessage struct {
 	Metadata json.RawMessage `json:"metadata,omitempty"`
 }
 
-// UIPart reads only type and text of any part the SDK may send. Its own decoder ignores the other keys, because
-// httpx.DecodeJSON rejects unknown fields on the whole body and a file part has url and mediaType. Only text parts
-// pass ToModel until attachments (M5).
+// UIPart reads only what ToModel uses: type and text of any part, and toolCallId, state and approval of a tool part a
+// continuation carries. Its own decoder ignores the other keys, because httpx.DecodeJSON rejects unknown fields on the
+// whole body and a file part has url and mediaType. It never reads a tool part's `input` or `output`: the browser's copy
+// of a parked call is ignored, the App only ever receives the input the run parked with (R3). Only text parts pass
+// ToModel for a user message until attachments (M5).
 type UIPart struct {
-	Type string
-	Text string
+	Type       string
+	Text       string
+	ToolCallID string
+	State      string
+	Approval   *UIApproval
+}
+
+// UIApproval is the owner's answer on a tool part. Approved is a pointer so a body that leaves it out is told apart
+// from a denial: a missing decision is never a deny (S2).
+type UIApproval struct {
+	ID       string `json:"id"`
+	Approved *bool  `json:"approved"`
+	Reason   string `json:"reason"`
 }
 
 func (p *UIPart) UnmarshalJSON(raw []byte) error {
@@ -52,8 +74,13 @@ func (p *UIPart) UnmarshalJSON(raw []byte) error {
 	if err := json.Unmarshal(fields["type"], &p.Type); err != nil {
 		return err
 	}
-	if text, ok := fields["text"]; ok {
-		return json.Unmarshal(text, &p.Text)
+	targets := map[string]any{"text": &p.Text, "toolCallId": &p.ToolCallID, "state": &p.State, "approval": &p.Approval}
+	for key, target := range targets {
+		if value, ok := fields[key]; ok {
+			if err := json.Unmarshal(value, target); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -76,22 +103,90 @@ func (r ChatRequest) ToModel(userID uuid.UUID, lang errors.Lang) (model.ChatRequ
 	if out.Trigger != model.TriggerSubmit {
 		return out, nil
 	}
+	if r.Message != nil && r.Message.Role == roleAssistant {
+		continuation, err := r.continuation()
+		if err != nil {
+			return model.ChatRequest{}, err
+		}
+		out.Continuation = continuation
+		return out, nil
+	}
+	message, err := r.userMessage()
+	if err != nil {
+		return model.ChatRequest{}, err
+	}
+	out.Message = message
+	return out, nil
+}
+
+// userMessage is the newest user message of a submit: its text parts joined and stored as one plain text part.
+func (r ChatRequest) userMessage() (model.UserMessage, error) {
 	if r.Message == nil || r.Message.Role != roleUser {
-		return model.ChatRequest{}, errors.FieldError(fieldMessage, errors.FieldCodeInvalid)
+		return model.UserMessage{}, errors.FieldError(fieldMessage, errors.FieldCodeInvalid)
 	}
 	var text strings.Builder
 	for _, part := range r.Message.Parts {
 		if part.Type != partTypeText {
-			return model.ChatRequest{}, errors.FieldError(fieldParts, errors.FieldCodeInvalid)
+			return model.UserMessage{}, errors.FieldError(fieldParts, errors.FieldCodeInvalid)
 		}
 		text.WriteString(part.Text)
 	}
 	parts, err := json.Marshal([]storedTextPart{{Type: partTypeText, Text: text.String()}})
 	if err != nil {
-		return model.ChatRequest{}, errors.ErrInternalError.WithCause(err)
+		return model.UserMessage{}, errors.ErrInternalError.WithCause(err)
 	}
-	out.Message = model.UserMessage{ID: r.Message.ID, Text: text.String(), Parts: parts}
-	return out, nil
+	return model.UserMessage{ID: r.Message.ID, Text: text.String(), Parts: parts}, nil
+}
+
+// continuation reads the decisions of an assistant message the browser posts back (R3): the tool parts in state
+// `approval-responded`. Every violation is one VALIDATION_FAILED on message.parts, and a decision is never guessed.
+func (r ChatRequest) continuation() (*model.Continuation, error) {
+	invalid := errors.FieldError(fieldParts, errors.FieldCodeInvalid)
+	if r.Message.ID == "" || r.Message.ID != r.MessageID {
+		return nil, invalid
+	}
+	decisions, ok := r.Message.decisions()
+	if !ok || len(decisions) == 0 {
+		return nil, invalid
+	}
+	return &model.Continuation{AssistantMessageID: r.Message.ID, Decisions: decisions}, nil
+}
+
+// decisions are the answered tool parts of the message; ok=false when one is malformed or an approval id or tool call
+// id appears twice.
+func (m UIMessage) decisions() ([]approvalmodel.Decision, bool) {
+	var decisions []approvalmodel.Decision
+	approvals, calls := map[string]struct{}{}, map[string]struct{}{}
+	for _, part := range m.Parts {
+		if part.State != stateApprovalResponded || (part.Type != partTypeDynamicTool && !strings.HasPrefix(part.Type, partTypeToolPrefix)) {
+			continue
+		}
+		decision, ok := part.decision()
+		if !ok {
+			return nil, false
+		}
+		_, repeatedApproval := approvals[decision.ApprovalID]
+		_, repeatedCall := calls[decision.ToolCallID]
+		if repeatedApproval || repeatedCall {
+			return nil, false
+		}
+		approvals[decision.ApprovalID], calls[decision.ToolCallID] = struct{}{}, struct{}{}
+		decisions = append(decisions, decision)
+	}
+	return decisions, true
+}
+
+// decision is one answered tool part; ok=false when it lacks an approval id, a call id or the verdict, or asks for
+// "always allow" on a denial.
+func (p UIPart) decision() (approvalmodel.Decision, bool) {
+	if p.Approval == nil || p.Approval.ID == "" || p.ToolCallID == "" || p.Approval.Approved == nil {
+		return approvalmodel.Decision{}, false
+	}
+	always := p.Approval.Reason == reasonAlwaysAllow
+	if always && !*p.Approval.Approved {
+		return approvalmodel.Decision{}, false
+	}
+	return approvalmodel.Decision{ApprovalID: p.Approval.ID, ToolCallID: p.ToolCallID, Approved: *p.Approval.Approved, Always: always}, true
 }
 
 // RunStopAccepted is the body of POST /runs/{runId}/stop: the run and the status its row has once the call returns.

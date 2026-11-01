@@ -51,6 +51,17 @@ type RunRepo interface {
 	ParkFencedRun(ctx context.Context, db postgres.DBTX, lease model.Lease, run model.Run, parked json.RawMessage) (bool, error)
 	// FailRun is the interrupted / queued-past-deadline transition; onlyIfExpired also needs a lapsed lease.
 	FailRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID, code string, onlyIfExpired bool) (bool, error)
+	// ResumedBy is the run that continues the given one (M3a R1), nil when none does.
+	ResumedBy(ctx context.Context, db postgres.DBTX, runID uuid.UUID) (*uuid.UUID, error)
+	// FindParkedRun is the run of the conversation that waits for approval on this assistant message, ok=false when there
+	// is none; forUpdate holds the row for the transaction (lock order: conversation, then run).
+	FindParkedRun(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, assistantMessageID string, forUpdate bool) (model.Run, bool, error)
+	// ParkedState is the run's parked state (runs.pending_approval); nil when the run has none.
+	ParkedState(ctx context.Context, db postgres.DBTX, runID uuid.UUID) (json.RawMessage, error)
+	// MarkResumed turns a parked run into `resumed` once its decisions are consumed (R1); anything else is RUN_NOT_ACTIVE.
+	MarkResumed(ctx context.Context, db postgres.DBTX, runID uuid.UUID) error
+	// ClearParkedState drops runs.pending_approval of the run a continuation ended (R1, I6).
+	ClearParkedState(ctx context.Context, db postgres.DBTX, runID uuid.UUID) error
 	// PeakInputTokens is the largest input_tokens of a model step in the conversation's latest finished run, 0 when
 	// there is none.
 	PeakInputTokens(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID) (int64, error)
@@ -67,10 +78,10 @@ func (runRepo) InsertRun(ctx context.Context, db postgres.DBTX, run model.Run) e
 		return err
 	}
 	tag, err := db.Exec(ctx, `INSERT INTO runs (id, tenant_id, conversation_id, assistant_message_id, status, route, model_ref, deadline_at, request_id,
-			requested_model_id, locale)
-		SELECT $1, c.tenant_id, c.id, $4, $5, $6, $7, $8, $9, $10, $11 FROM conversations c WHERE c.id = $3 AND c.tenant_id = $2`,
+			requested_model_id, locale, resumed_from_run_id)
+		SELECT $1, c.tenant_id, c.id, $4, $5, $6, $7, $8, $9, $10, $11, $12 FROM conversations c WHERE c.id = $3 AND c.tenant_id = $2`,
 		run.ID, tenantID, run.ConversationID, run.AssistantMessageID, run.Status, run.Route, run.ModelRef, run.DeadlineAt, run.RequestID,
-		run.RequestedModelID, cmp.Or(run.Locale, model.LocaleVI))
+		run.RequestedModelID, cmp.Or(run.Locale, model.LocaleVI), run.ResumedFromRunID)
 	var pgErr *pgconn.PgError
 	if stderrors.As(err, &pgErr) && pgErr.ConstraintName == constraintOneActiveRun {
 		return errors.ErrRunAlreadyActive
@@ -90,16 +101,23 @@ func (runRepo) ExpireStale(ctx context.Context, db postgres.DBTX, conversationID
 		return 0, err
 	}
 	// A lapsed lease means the executor is gone; a live lease can still save a partial answer until the finish window closes.
-	tag, err := db.Exec(ctx, `UPDATE runs SET status = $3,
-		error_code = CASE WHEN lease_token IS NOT NULL AND lease_until <= now() THEN $4 ELSE $5 END,
-		finished_at = now(), lease_token = NULL, lease_until = NULL
-		WHERE conversation_id = $1 AND tenant_id = $2 AND status = 'running'
-				AND ((lease_token IS NOT NULL AND lease_until <= now()) OR deadline_at + make_interval(secs => $6::float8) < now())`,
-		conversationID, tenantID, model.RunStatusFailed, string(errors.CodeRunInterrupted), string(errors.CodeRunDeadlineExceeded), finishTimeout.Seconds())
+	// A continuation that dies here clears its parent's parked state in the same statement (R1, I6); the count is the
+	// runs this ended, not the parents cleared.
+	var ended int64
+	err = db.QueryRow(ctx, `WITH done AS (UPDATE runs SET status = $3,
+			error_code = CASE WHEN lease_token IS NOT NULL AND lease_until <= now() THEN $4 ELSE $5 END,
+			finished_at = now(), lease_token = NULL, lease_until = NULL
+			WHERE conversation_id = $1 AND tenant_id = $2 AND status = 'running'
+					AND ((lease_token IS NOT NULL AND lease_until <= now()) OR deadline_at + make_interval(secs => $6::float8) < now())
+			RETURNING id, resumed_from_run_id),
+		parent AS (UPDATE runs SET pending_approval = NULL
+			WHERE tenant_id = $2 AND id IN (SELECT resumed_from_run_id FROM done WHERE resumed_from_run_id IS NOT NULL))
+		SELECT count(*) FROM done`,
+		conversationID, tenantID, model.RunStatusFailed, string(errors.CodeRunInterrupted), string(errors.CodeRunDeadlineExceeded), finishTimeout.Seconds()).Scan(&ended)
 	if err != nil {
 		return 0, fmt.Errorf("expire stale runs: %w", err)
 	}
-	return tag.RowsAffected(), nil
+	return ended, nil
 }
 
 // GetRun answers RUN_NOT_ACTIVE for another tenant's run as well as a missing one, so a run id never leaks.
@@ -342,16 +360,102 @@ func (runRepo) FailRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID, c
 	if err != nil {
 		return false, err
 	}
-	query := `UPDATE runs SET status = 'failed', error_code = $3, finished_at = now(), lease_token = NULL, lease_until = NULL
+	// A continuation that fails clears its parent's parked state in the same statement (R1, I6). The result is the count
+	// of runs this ended, so flipped keeps its meaning.
+	done := `UPDATE runs SET status = 'failed', error_code = $3, finished_at = now(), lease_token = NULL, lease_until = NULL
 		WHERE id = $1 AND tenant_id = $2 AND status = 'running'`
 	if onlyIfExpired {
-		query += ` AND lease_token IS NOT NULL AND lease_until <= now()`
+		done += ` AND lease_token IS NOT NULL AND lease_until <= now()`
 	}
-	tag, err := db.Exec(ctx, query, runID, tenantID, code)
-	if err != nil {
+	query := `WITH done AS (` + done + ` RETURNING id, resumed_from_run_id),
+		parent AS (UPDATE runs SET pending_approval = NULL
+			WHERE tenant_id = $2 AND id IN (SELECT resumed_from_run_id FROM done WHERE resumed_from_run_id IS NOT NULL))
+		SELECT count(*) FROM done`
+	var ended int64
+	if err := db.QueryRow(ctx, query, runID, tenantID, code).Scan(&ended); err != nil {
 		return false, fmt.Errorf("fail run: %w", err)
 	}
-	return tag.RowsAffected() == 1, nil
+	return ended == 1, nil
+}
+
+func (runRepo) FindParkedRun(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, assistantMessageID string, forUpdate bool) (model.Run, bool, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return model.Run{}, false, err
+	}
+	query := `SELECT ` + runColumns + ` FROM runs WHERE conversation_id = $1 AND tenant_id = $2 AND assistant_message_id = $3
+		AND status = 'awaiting_approval'`
+	if forUpdate {
+		query += ` FOR UPDATE`
+	}
+	var run model.Run
+	err = scanRun(db.QueryRow(ctx, query, conversationID, tenantID, assistantMessageID), &run)
+	if stderrors.Is(err, pgx.ErrNoRows) {
+		return model.Run{}, false, nil
+	}
+	if err != nil {
+		return model.Run{}, false, fmt.Errorf("find parked run: %w", err)
+	}
+	return run, true, nil
+}
+
+func (runRepo) ResumedBy(ctx context.Context, db postgres.DBTX, runID uuid.UUID) (*uuid.UUID, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var next uuid.UUID
+	err = db.QueryRow(ctx, `SELECT id FROM runs WHERE resumed_from_run_id = $1 AND tenant_id = $2`, runID, tenantID).Scan(&next)
+	if stderrors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read resumed-by run: %w", err)
+	}
+	return &next, nil
+}
+
+func (runRepo) ParkedState(ctx context.Context, db postgres.DBTX, runID uuid.UUID) (json.RawMessage, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var state json.RawMessage
+	err = db.QueryRow(ctx, `SELECT pending_approval FROM runs WHERE id = $1 AND tenant_id = $2`, runID, tenantID).Scan(&state)
+	if stderrors.Is(err, pgx.ErrNoRows) {
+		return nil, errors.ErrRunNotActive
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read parked state: %w", err)
+	}
+	return state, nil
+}
+
+func (runRepo) MarkResumed(ctx context.Context, db postgres.DBTX, runID uuid.UUID) error {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return err
+	}
+	tag, err := db.Exec(ctx, `UPDATE runs SET status = $3 WHERE id = $1 AND tenant_id = $2 AND status = 'awaiting_approval'`,
+		runID, tenantID, model.RunStatusResumed)
+	if err != nil {
+		return fmt.Errorf("mark run resumed: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return errors.ErrRunNotActive
+	}
+	return nil
+}
+
+func (runRepo) ClearParkedState(ctx context.Context, db postgres.DBTX, runID uuid.UUID) error {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := db.Exec(ctx, `UPDATE runs SET pending_approval = NULL WHERE id = $1 AND tenant_id = $2`, runID, tenantID); err != nil {
+		return fmt.Errorf("clear parked state: %w", err)
+	}
+	return nil
 }
 
 func (runRepo) LatestRun(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID) (model.Run, bool, error) {

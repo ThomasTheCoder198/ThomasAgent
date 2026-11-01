@@ -30,3 +30,5 @@ go test ./tests/integration -run 'TestCustomApp' -count=1 -p 1
 - The offer join keeps live apps with an active version, tools whose policy is not `off` and tools the active version still declares; another tenant's agent or source id matches nothing. `SourceStates` reports only this tenant's sources, so another org's id is indistinguishable from an unknown one.
 - Every `ON CONFLICT … DO UPDATE` on a tenant table carries a tenant predicate; `Replace` uses `DO NOTHING` on `(agent_id, source_id)` (a concurrent identical PUT).
 - `Upsert` scopes its conflict update by tenant as well as its insert: a foreign source/name collision returns `TOOL_NOT_FOUND` without changing the row.
+
+`ToolRepo.SetPolicyAlwaysAllow` is the "always allow" of an approval (OD-3): an `ask` tool of a live app in the caller's org becomes `auto`, in the caller's transaction (`ChatStore.BeginContinuation`). It reports `changed=false` when the tool or its app is gone, belongs to another org, or is no longer `ask` (an operator's `off` or `auto` is never overridden).

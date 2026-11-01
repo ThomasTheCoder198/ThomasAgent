@@ -27,6 +27,8 @@ const (
 type RunSource interface {
 	GetRun(ctx context.Context, db postgres.DBTX, id uuid.UUID) (convmodel.Run, error)
 	ListSteps(ctx context.Context, db postgres.DBTX, runID uuid.UUID) ([]convmodel.RunStep, error)
+	// ResumedBy is the run that continues this one (R1), nil when none does.
+	ResumedBy(ctx context.Context, db postgres.DBTX, runID uuid.UUID) (*uuid.UUID, error)
 }
 
 // ConversationSource proves the user may see the run's conversation.
@@ -71,6 +73,10 @@ func (s *InspectorServiceImpl) Inspect(ctx context.Context, runID, userID uuid.U
 	if conversation.UserID != userID {
 		return model.Inspection{}, errors.ErrNotFound
 	}
+	resumedBy, err := s.runs.ResumedBy(ctx, s.db, runID)
+	if err != nil {
+		return model.Inspection{}, errors.Normalize(err)
+	}
 	steps, err := s.runs.ListSteps(ctx, s.db, runID)
 	if err != nil {
 		return model.Inspection{}, errors.Normalize(err)
@@ -88,7 +94,7 @@ func (s *InspectorServiceImpl) Inspect(ctx context.Context, runID, userID uuid.U
 		}
 		inspected = append(inspected, item)
 	}
-	return model.Inspection{Run: run, Steps: inspected, UnpricedCalls: unpriced}, nil
+	return model.Inspection{Run: run, ResumedByRunID: resumedBy, Steps: inspected, UnpricedCalls: unpriced}, nil
 }
 
 // hideUnseen turns what the user cannot see into NOT_FOUND; an outage stays an outage, never a 404.

@@ -17,6 +17,7 @@ import (
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	convrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
 	convservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/service"
+	apprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/repository"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres/pgtest"
@@ -51,7 +52,7 @@ func (r finishingRaceRepo) GetConversationForUpdate(ctx context.Context, db post
 
 func newChatStore(pool *pgxpool.Pool) convservice.ChatStore {
 	return convservice.NewChatStore(pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(),
-		convrepository.NewRunRepo(), agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), testFinishTimeout)
+		convrepository.NewRunRepo(), agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), apprepository.NewToolRepo(), testFinishTimeout, nil)
 }
 
 func seedAgent(t *testing.T, pool *pgxpool.Pool, orgID, name string) uuid.UUID {
@@ -120,7 +121,7 @@ func TestChatStore_SameOrgDifferentUserCannotWrite(t *testing.T) {
 	require.Equal(t, errors.CodeConversationNotFound, errors.CodeOf(err))
 	_, _, err = store.BeginRun(otherCtx, submitInput(id, agent, "u1", "secret", "a1"))
 	require.Equal(t, errors.CodeConversationNotFound, errors.CodeOf(err))
-	_, err = store.LoadHistory(otherCtx, id, 1)
+	_, err = store.LoadHistory(otherCtx, id, 1, "")
 	require.Equal(t, errors.CodeConversationNotFound, errors.CodeOf(err))
 	require.Zero(t, countRows(t, pool, `SELECT count(*) FROM runs`), "the other user's attempt left no run")
 	require.Zero(t, countRows(t, pool, `SELECT count(*) FROM outbox`), "nor an outbox row")
@@ -192,7 +193,7 @@ func TestChatStore_ConversationLifecycle(t *testing.T) {
 		Outcome: convmodel.StepOutcomeSuccess, InputTokens: 1200, DurationMS: 5, StartedAt: time.Now()}))
 	require.NoError(t, store.RecordStep(ctx, lease, convmodel.RunStep{RunID: run.ID, Step: 3, Kind: convmodel.StepKindModel,
 		Outcome: convmodel.StepOutcomeSuccess, InputTokens: 300, DurationMS: 5, StartedAt: time.Now()}))
-	history, err := store.LoadHistory(ctx, conv, 10)
+	history, err := store.LoadHistory(ctx, conv, 10, "")
 	require.NoError(t, err)
 	require.Zero(t, history.PeakInputTokens, "a running run is not finished yet")
 	run.Status = convmodel.RunStatusCompleted
@@ -200,7 +201,7 @@ func TestChatStore_ConversationLifecycle(t *testing.T) {
 	_, err = store.ActiveRun(ctx, run.ID)
 	require.Equal(t, errors.CodeRunNotActive, errors.CodeOf(err))
 
-	history, err = store.LoadHistory(ctx, conv, 10)
+	history, err = store.LoadHistory(ctx, conv, 10, "")
 	require.NoError(t, err)
 	require.Len(t, history.Messages, 2)
 	require.Equal(t, "a1", history.Messages[1].ID)
@@ -218,7 +219,7 @@ func TestChatStore_ConversationLifecycle(t *testing.T) {
 	require.Empty(t, page, "another org never reads these messages")
 
 	require.NoError(t, store.SaveSummary(ctx, conv, "Người dùng hỏi giá.", history.Messages[0].Seq))
-	history, err = store.LoadHistory(ctx, conv, 10)
+	history, err = store.LoadHistory(ctx, conv, 10, "")
 	require.NoError(t, err)
 	require.Len(t, history.Messages, 1, "summarized messages are not loaded again (O1)")
 	require.Equal(t, "Người dùng hỏi giá.", history.Conversation.Summary)
@@ -228,7 +229,7 @@ func TestChatStore_ConversationLifecycle(t *testing.T) {
 	regenerated, _, err := store.BeginRun(ctx, regenerateInput(conv, agent, "a1", "a1"))
 	require.NoError(t, err)
 	require.NotEqual(t, run.ID, regenerated.ID)
-	history, err = store.LoadHistory(ctx, conv, 10)
+	history, err = store.LoadHistory(ctx, conv, 10, "")
 	require.NoError(t, err)
 	require.Empty(t, history.Messages, "u1 is before the summary point; a1 is gone")
 
@@ -309,7 +310,7 @@ func TestChatStore_BeginRunContendsWithFinishRunInsideFinishWindow(t *testing.T)
 	repo := finishingRaceRepo{ConversationRepo: convrepository.NewConversationRepo(), beginHasLock: make(chan struct{}),
 		releaseBegin: make(chan struct{}), finishPID: make(chan int, 1)}
 	contended := convservice.NewChatStore(pool, repo, convrepository.NewMessageRepo(), convrepository.NewRunRepo(),
-		agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), contentionFinishTimeout)
+		agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), apprepository.NewToolRepo(), contentionFinishTimeout, nil)
 	defer func() {
 		select {
 		case <-repo.releaseBegin:

@@ -22,3 +22,6 @@ go build ./internal/conversation/...
 
 ## Conventions
 `Message.Parts` and `Metadata` are raw JSON, stored and returned verbatim. The status, kind and outcome values mirror the CHECK constraints of migration `20261017000001`.
+
+## Continuation (M3a)
+`BeginContinuationInput` resumes a parked run from the owner's decisions; `ResumeState` is what a continuation's worker reads (parked state, decided approvals, the stored message); `RespondApprovalParts` rewrites the `approval-requested` parts of a parked message to `approval-responded` once their approvals are consumed (numbers are kept exactly as stored).

@@ -1307,6 +1307,16 @@ export interface components {
             finishedAt: string | null;
             /** @description The X-Request-Id of the chat request that started the run; empty for runs created before it was stored */
             requestId: string;
+            /**
+             * Format: uuid
+             * @description The parked run this one continues (an approval chain, M3a R1); null for an ordinary run. Optional in the type so older fixtures stay valid; core always sends it.
+             */
+            resumedFromRunId?: string | null;
+            /**
+             * Format: uuid
+             * @description The run that continued this one after its approvals were decided; null when none did
+             */
+            resumedByRunId?: string | null;
         };
         InspectedStep: {
             /** @description The logical step number the ledger rows join on */
@@ -1365,14 +1375,26 @@ export interface components {
              * @description The composer's model for this run; it must have the chat and tools capabilities
              */
             modelId?: string;
-            /** @description submit-message only. Text parts are the only part type accepted until attachments (M5). */
+            /** @description submit-message only. Either a user message (role user; text parts are the only part type accepted until attachments, M5) or, to answer the approvals of a run parked on an `ask` tool (M3a R1), the assistant message the run stored (role assistant). That continuation carries `messageId` equal to message.id and, for every pending approval of the parked run, one tool part (`dynamic-tool` or `tool-<name>`) with `toolCallId`, `state: approval-responded` and `approval {id, approved, reason?}`; `reason: always-allow` with `approved: true` also sets the tool's policy to `auto`. A missing decision is VALIDATION_FAILED (message.parts, APPROVAL_MISSING), never a denial. The browser's `input` or `output` of a tool part is ignored: the App only receives the input the run parked with. */
             message?: {
                 id: string;
                 /** @enum {string} */
-                role: "user";
+                role: "user" | "assistant";
                 parts: ({
                     type: string;
                     text?: string;
+                    /** @description Continuation: the tool call the decision answers */
+                    toolCallId?: string;
+                    /** @description Continuation: approval-responded */
+                    state?: string;
+                    /** @description Continuation: the owner's decision on the approval the parked run asked for */
+                    approval?: {
+                        /** @description The approvalId of the tool-approval-request chunk */
+                        id: string;
+                        approved: boolean;
+                        /** @description always-allow turns an approval into a standing permission for the tool */
+                        reason?: string;
+                    };
                 } & {
                     [key: string]: unknown;
                 })[];
@@ -3191,8 +3213,24 @@ export interface operations {
                 };
             };
             403: components["responses"]["Forbidden"];
-            404: components["responses"]["Error"];
-            409: components["responses"]["Error"];
+            /** @description CONVERSATION_NOT_FOUND (not this user's conversation), NOT_FOUND, or for a continuation TOOL_APPROVAL_NOT_FOUND (an approval id that is not the parked run's, or does not match its toolCallId). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description RUN_ALREADY_ACTIVE, or for a continuation TOOL_APPROVAL_CLOSED: the run is no longer parked (a second tab got there first, it was superseded or stopped) or an approval expired. Nothing was consumed and no stream starts. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };

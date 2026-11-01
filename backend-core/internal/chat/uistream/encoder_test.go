@@ -209,3 +209,32 @@ func TestEncoder_ParkedFinishIsAPlainFinish(t *testing.T) {
 	require.NoError(t, err)
 	require.JSONEq(t, `{"type":"finish"}`, string(frames[0]), "no error part, no extra key: the client reads the approval part")
 }
+
+func continuationEvents() []model.Event {
+	return []model.Event{
+		model.Start{MessageID: goldenMessageID, RunID: uuid.MustParse(goldenRunID)},
+		model.ToolApprovalResponse{CallID: "call_1", ApprovalID: goldenApprovalID, Approved: true, Line: model.LineApp, Source: "Sample"},
+		model.ToolOutputAvailable{CallID: "call_1", Output: json.RawMessage(`{"id":"n1"}`), DurationMS: 40},
+		model.ToolApprovalResponse{CallID: "call_2", ApprovalID: "appr_2", Approved: false, Line: model.LineApp, Source: "Sample"},
+		model.ToolOutputDenied{CallID: "call_2"},
+	}
+}
+
+func TestEncoder_ContinuationChunks(t *testing.T) {
+	frames := encodeAll(t, continuationEvents())
+
+	require.Len(t, frames, 6, "five chunks and the closing [DONE]: a continuation has no tool-input chunk, the parked run already sent it")
+	require.JSONEq(t, `{"type":"start","messageId":"`+goldenMessageID+`","messageMetadata":{"runId":"`+goldenRunID+`"}}`, frames[0])
+	require.JSONEq(t, `{"type":"tool-approval-response","approvalId":"`+goldenApprovalID+`","approved":true}`, frames[1],
+		"the reason is left out unless set, and call id, line and source never reach the wire")
+	require.JSONEq(t, `{"type":"tool-output-available","toolCallId":"call_1","output":{"id":"n1"},"dynamic":true,`+
+		`"toolMetadata":{"line":"app","source":"Sample","durationMs":40}}`, frames[2], "the output finds the station the response registered")
+	require.JSONEq(t, `{"type":"tool-approval-response","approvalId":"appr_2","approved":false}`, frames[3])
+	require.JSONEq(t, `{"type":"tool-output-denied","toolCallId":"call_2"}`, frames[4])
+}
+
+func TestEncoder_ApprovalResponseCarriesAReasonOnlyWhenSet(t *testing.T) {
+	frames, err := uistream.NewEncoder().Encode(model.ToolApprovalResponse{CallID: "c", ApprovalID: "appr_9", Approved: false, Reason: "expired"})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"type":"tool-approval-response","approvalId":"appr_9","approved":false,"reason":"expired"}`, string(frames[0]))
+}

@@ -2,11 +2,13 @@ package dto_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
@@ -80,5 +82,57 @@ func TestChatRequest_TheConversationIDIsRequired(t *testing.T) {
 	} {
 		_, err := decode(t, raw).ToModel(uuid.New(), errors.LangVI)
 		require.ErrorIs(t, err, errors.ErrValidationFailed, raw)
+	}
+}
+
+func continuationDecision(approvalID, callID string, approved bool) string {
+	return fmt.Sprintf(`{"type":"dynamic-tool","toolName":"app_sample_create_note","toolCallId":%q,"state":"approval-responded",`+
+		`"approval":{"id":%q,"approved":%t}}`, callID, approvalID, approved)
+}
+
+func TestToModel_AssistantContinuationReadsDecisions(t *testing.T) {
+	raw := `{"id":"8a6b1c4e-0f2d-4b7a-9c3e-5d1f2a3b4c5d","trigger":"submit-message","messageId":"asst_1",
+	  "message":{"id":"asst_1","role":"assistant","parts":[
+	    {"type":"text","text":"Tôi sẽ tạo ghi chú."},
+	    {"type":"dynamic-tool","toolName":"app_sample_create_note","toolCallId":"call_1","state":"approval-responded",
+	     "input":{"title":"Mua sữa"},"approval":{"id":"appr_1","approved":true,"reason":"always-allow"}},
+	    {"type":"tool-app_sample_delete_note","toolCallId":"call_2","state":"approval-responded",
+	     "approval":{"id":"appr_2","approved":false}}]}}`
+	var req dto.ChatRequest
+	require.NoError(t, json.Unmarshal([]byte(raw), &req))
+	out, err := req.ToModel(uuid.New(), errors.LangVI)
+	require.NoError(t, err)
+	require.Equal(t, &model.Continuation{AssistantMessageID: "asst_1", Decisions: []approvalmodel.Decision{
+		{ApprovalID: "appr_1", ToolCallID: "call_1", Approved: true, Always: true},
+		{ApprovalID: "appr_2", ToolCallID: "call_2", Approved: false},
+	}}, out.Continuation)
+	require.Empty(t, out.Message.Text, "assistant text never becomes a user message")
+	require.Empty(t, out.Message.Parts)
+}
+
+func TestToModel_ContinuationRejections(t *testing.T) {
+	for name, msg := range map[string]string{
+		"no decisions":       `{"id":"asst_1","role":"assistant","parts":[{"type":"text","text":"x"}]}`,
+		"messageId mismatch": `{"id":"asst_9","role":"assistant","parts":[` + continuationDecision("appr_1", "call_1", true) + `]}`,
+		"always with deny": `{"id":"asst_1","role":"assistant","parts":[{"type":"dynamic-tool","toolCallId":"c","state":"approval-responded",` +
+			`"approval":{"id":"a","approved":false,"reason":"always-allow"}}]}`,
+		"duplicate approval": `{"id":"asst_1","role":"assistant","parts":[` + continuationDecision("appr_1", "call_1", true) + `,` +
+			continuationDecision("appr_1", "call_1", false) + `]}`,
+		"duplicate tool call": `{"id":"asst_1","role":"assistant","parts":[` + continuationDecision("appr_1", "call_1", true) + `,` +
+			continuationDecision("appr_2", "call_1", false) + `]}`,
+		"approved missing": `{"id":"asst_1","role":"assistant","parts":[{"type":"dynamic-tool","toolCallId":"c","state":"approval-responded",` +
+			`"approval":{"id":"a"}}]}`,
+		"empty approval id": `{"id":"asst_1","role":"assistant","parts":[{"type":"dynamic-tool","toolCallId":"c","state":"approval-responded",` +
+			`"approval":{"id":"","approved":true}}]}`,
+		"empty tool call id": `{"id":"asst_1","role":"assistant","parts":[{"type":"dynamic-tool","toolCallId":"","state":"approval-responded",` +
+			`"approval":{"id":"a","approved":true}}]}`,
+		"approval absent": `{"id":"asst_1","role":"assistant","parts":[{"type":"dynamic-tool","toolCallId":"c","state":"approval-responded"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := dto.ChatRequest{ID: uuid.New(), Trigger: "submit-message", MessageID: "asst_1"}
+			require.NoError(t, json.Unmarshal([]byte(msg), &req.Message))
+			_, err := req.ToModel(uuid.New(), errors.LangVI)
+			require.ErrorIs(t, err, errors.ErrValidationFailed, name)
+		})
 	}
 }

@@ -293,7 +293,7 @@ func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, cipher *vault.Ci
 	repositories := rt.initRepositoryContainer(pool)
 	_, resolveService := newModelServices(pool, cipher, clients, repositories)
 	agentService := agentservice.NewAgentService(pool, repositories.AgentRepo, clients.Ragx, resolveService, rt.log)
-	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, rt.cfg.Chat.FinishTimeout)
+	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, repositories.CustomToolRepo, rt.cfg.Chat.FinishTimeout, rt.log)
 	// Only the worker executes runs, so only it reads the Agent's App tools; `core serve` uses the service for pre-run checks.
 	return rt.newRunService(chatStore, agentService, resolveService, newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories), clients,
 		rt.newCustomAppService(pool, repositories), pool)
@@ -312,7 +312,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	})
 	organizationService := orgservice.NewOrganizationService(pool, repositories.OrganizationRepo, clients.Ragx, provisionPolicy, uuid.NewString)
 	agentService := agentservice.NewAgentService(pool, repositories.AgentRepo, clients.Ragx, resolveService, rt.log)
-	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, rt.cfg.Chat.FinishTimeout)
+	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, repositories.CustomToolRepo, rt.cfg.Chat.FinishTimeout, rt.log)
 	ledger := newLedgerService(pool, repositories)
 	budgetService := rt.newBudgetService(pool, repositories)
 	runService, err := rt.newRunService(chatStore, agentService, resolveService, ledger, budgetService, clients, nil, nil) // the API only runs the pre-run checks

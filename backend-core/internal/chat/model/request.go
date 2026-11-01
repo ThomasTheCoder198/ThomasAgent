@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
+	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
 
@@ -31,6 +32,13 @@ type UserMessage struct {
 	Parts []byte
 }
 
+// Continuation is the owner's answer to the approvals of a parked run: the assistant message it continues and one
+// decision per approval (M3a R3). It is set instead of Message when the browser posts the assistant message back.
+type Continuation struct {
+	AssistantMessageID string
+	Decisions          []approvalmodel.Decision
+}
+
 // ChatRequest is what the controller hands the run service; tenant comes from the context, never from here.
 type ChatRequest struct {
 	ConversationID uuid.UUID
@@ -38,9 +46,11 @@ type ChatRequest struct {
 	Trigger        Trigger
 	MessageID      string
 	Message        UserMessage
-	ModelID        *uuid.UUID
-	UserID         uuid.UUID
-	Lang           errors.Lang
+	// Continuation is non-nil for a submit that carries approval decisions; Message is empty then.
+	Continuation *Continuation
+	ModelID      *uuid.UUID
+	UserID       uuid.UUID
+	Lang         errors.Lang
 }
 
 // StartedRun is what the chat endpoint learns when a run has begun: enough to relay its stream and to end the relay

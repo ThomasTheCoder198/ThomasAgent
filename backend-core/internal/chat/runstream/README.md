@@ -49,3 +49,5 @@ and `TESTCONTAINERS_RYUK_DISABLED=true`.
   last read, or Redis dropped it → the client refetches and shows the stored answer; look for the run's `request_id`.
 - A stream key that never expires → the first write failed after `XADD` committed outside the `MULTI` → not possible
   with `TxPipelined`; check Redis `EXPIRETIME` support (Redis 7+).
+
+The codec also carries `tool-approval-response` and `tool-output-denied` (M3a continuation events).

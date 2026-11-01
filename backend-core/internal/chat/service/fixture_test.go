@@ -84,6 +84,12 @@ type memoryStore struct {
 	parks           []parkWrite
 	parkErr         error
 	closedApprovals []approvalmodel.Approval
+	// resume is what LoadResume answers for a continuation (parkedState seeds it); resumeErr fails it. historyExcluded
+	// is the message id the last LoadHistory left out, and continuations counts the ends of runs that continued a parked one.
+	resume          convmodel.ResumeState
+	resumeErr       error
+	historyExcluded string
+	continuedEnds   []string
 }
 
 // parkWrite is one ParkRun call: the run row as the executor ended it, the stored assistant message, the parked state
@@ -96,10 +102,17 @@ type parkWrite struct {
 }
 
 // LoadHistory mirrors M2a (A2-15): the latest turns×2 messages, then only those after the summary.
-func (s *memoryStore) LoadHistory(_ context.Context, conversationID uuid.UUID, turns int) (convmodel.History, error) {
+func (s *memoryStore) LoadHistory(_ context.Context, conversationID uuid.UUID, turns int, excludeMessageID string) (convmodel.History, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	latest := s.messages[max(0, len(s.messages)-turns*2):] // a turn is a user message and its answer
+	s.historyExcluded = excludeMessageID
+	var candidates []convmodel.Message
+	for _, m := range s.messages {
+		if excludeMessageID == "" || m.ID != excludeMessageID {
+			candidates = append(candidates, m)
+		}
+	}
+	latest := candidates[max(0, len(candidates)-turns*2):] // a turn is a user message and its answer
 	var kept []convmodel.Message
 	for _, m := range latest {
 		if m.Seq > s.summaryThrough {
@@ -110,6 +123,12 @@ func (s *memoryStore) LoadHistory(_ context.Context, conversationID uuid.UUID, t
 	conv.ID, conv.AgentID, conv.UserID = conversationID, testAgentID, testUserID
 	conv.Summary, conv.SummaryThroughSeq = s.summary, s.summaryThrough
 	return convmodel.History{Conversation: conv, Messages: kept, PeakInputTokens: s.peak}, nil
+}
+
+func (s *memoryStore) LoadResume(context.Context, convmodel.Run) (convmodel.ResumeState, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.resume, s.resumeErr
 }
 
 // ListMessagesRange pages afterSeq < seq <= throughSeq, oldest first, as the repository does.
@@ -169,12 +188,30 @@ func (s *memoryStore) FinishRun(ctx context.Context, _ convmodel.Lease, run conv
 	s.finished = append(s.finished, run)
 	s.closedApprovals = append(s.closedApprovals, closed...)
 	if assistant.ID != "" {
-		assistant.Seq = int64(len(s.messages) + 1)
-		assistant.Role = "assistant"
-		s.messages = append(s.messages, assistant)
 		s.assistant = append(s.assistant, assistant)
+		if s.storeAssistant(run, assistant) {
+			s.continuedEnds = append(s.continuedEnds, assistant.ID)
+		}
 	}
 	return nil
+}
+
+// storeAssistant mirrors ChatStoreImpl: a continuation updates the message it continues, any other run appends one. It
+// reports whether the run was a continuation. The caller holds mu.
+func (s *memoryStore) storeAssistant(run convmodel.Run, assistant convmodel.Message) bool {
+	assistant.Role = "assistant"
+	if run.ResumedFromRunID == nil {
+		assistant.Seq = int64(len(s.messages) + 1)
+		s.messages = append(s.messages, assistant)
+		return false
+	}
+	for i := range s.messages {
+		if s.messages[i].ID == assistant.ID {
+			assistant.Seq = s.messages[i].Seq
+			s.messages[i] = assistant
+		}
+	}
+	return true
 }
 
 // ParkRun mirrors ChatStoreImpl.ParkRun: nothing is stored when it fails, the message and the approvals when it does not.
@@ -188,10 +225,8 @@ func (s *memoryStore) ParkRun(ctx context.Context, _ convmodel.Lease, run convmo
 		return err
 	}
 	s.parks = append(s.parks, parkWrite{Run: run, Assistant: assistant, State: parked, Approvals: approvals})
-	if assistant.ID != "" {
-		assistant.Seq = int64(len(s.messages) + 1)
-		assistant.Role = "assistant"
-		s.messages = append(s.messages, assistant)
+	if assistant.ID != "" && s.storeAssistant(run, assistant) {
+		s.continuedEnds = append(s.continuedEnds, assistant.ID)
 	}
 	return nil
 }
@@ -445,10 +480,21 @@ func (f *fakeAppTools) OfferedTools(context.Context, uuid.UUID) ([]appmodel.Offe
 	return append([]appmodel.OfferedAppTool(nil), f.tools...), nil
 }
 
+// offer adds tools; offering a tool the source already has (same app slug and name) replaces it, like a newly active version.
 func (f *fakeAppTools) offer(tools ...appmodel.OfferedAppTool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.tools = append(f.tools, tools...)
+	for _, tool := range tools {
+		replaced := false
+		for i, have := range f.tools {
+			if have.AppSlug == tool.AppSlug && have.Tool.Name == tool.Tool.Name {
+				f.tools[i], replaced = tool, true
+			}
+		}
+		if !replaced {
+			f.tools = append(f.tools, tool)
+		}
+	}
 }
 
 func (f *fakeAppTools) fail(err error) {
@@ -484,6 +530,8 @@ type harness struct {
 	// ledger and ledgerRepo are set by withLedger; deps.Ledger stays nil (nothing is recorded) otherwise.
 	ledger     *captureLedger
 	ledgerRepo *memoryUsageRepo
+	// parkedFix is the parked run a continuation test resumes (parkedState).
+	parkedFix *parkedFixture
 }
 
 func fixtureModel(server *genkitxtest.OpenAIServer, capabilities ...llmmodel.Capability) llmmodel.ResolvedModel {

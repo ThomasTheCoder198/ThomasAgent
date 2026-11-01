@@ -3,9 +3,11 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	stderrors "errors"
 	"fmt"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
@@ -24,6 +26,14 @@ var emptyMetadata = json.RawMessage(`{}`)
 type MessageRepo interface {
 	InsertMessage(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, m model.Message) error
 	ListLatest(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, limit int) ([]model.Message, error)
+	// ListLatestExcept is ListLatest without one message: the continued assistant message of a resumed run, which the
+	// run rebuilds from its parked state instead (R1). The message is left out in SQL, so the window keeps its size.
+	ListLatestExcept(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, limit int, exceptID string) ([]model.Message, error)
+	// Get is NOT_FOUND for a message the conversation does not have.
+	Get(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, id string) (model.Message, error)
+	// UpdateMessage replaces the parts and metadata of a stored message and must change exactly one row (a continuation
+	// writes into the same assistant message, never a second one).
+	UpdateMessage(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, m model.Message) error
 	ListAll(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID) ([]model.Message, error)
 	ListRange(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, afterSeq, throughSeq int64, limit int) ([]model.Message, error)
 	Last(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID) (model.Message, bool, error)
@@ -65,14 +75,55 @@ func (messageRepo) InsertMessage(ctx context.Context, db postgres.DBTX, conversa
 }
 
 // ListLatest returns the last limit messages, oldest first.
-func (messageRepo) ListLatest(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, limit int) ([]model.Message, error) {
+func (repo messageRepo) ListLatest(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, limit int) ([]model.Message, error) {
+	return repo.ListLatestExcept(ctx, db, conversationID, limit, "")
+}
+
+func (messageRepo) ListLatestExcept(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, limit int, exceptID string) ([]model.Message, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return queryMessages(ctx, db, `SELECT `+messageColumns+` FROM (
-		SELECT `+messageColumns+` FROM messages WHERE conversation_id = $1 AND tenant_id = $2 ORDER BY seq DESC LIMIT $3
-	) latest ORDER BY seq`, conversationID, tenantID, limit)
+		SELECT `+messageColumns+` FROM messages WHERE conversation_id = $1 AND tenant_id = $2 AND id <> $4 ORDER BY seq DESC LIMIT $3
+	) latest ORDER BY seq`, conversationID, tenantID, limit, exceptID)
+}
+
+func (messageRepo) Get(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, id string) (model.Message, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return model.Message{}, err
+	}
+	var m model.Message
+	err = db.QueryRow(ctx, `SELECT `+messageColumns+` FROM messages WHERE conversation_id = $1 AND id = $2 AND tenant_id = $3`,
+		conversationID, id, tenantID).Scan(&m.ID, &m.Role, &m.Seq, &m.Parts, &m.Metadata, &m.CreatedAt)
+	if stderrors.Is(err, pgx.ErrNoRows) {
+		return model.Message{}, errors.ErrNotFound
+	}
+	if err != nil {
+		return model.Message{}, fmt.Errorf("get message: %w", err)
+	}
+	return m, nil
+}
+
+func (messageRepo) UpdateMessage(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, m model.Message) error {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return err
+	}
+	metadata := m.Metadata
+	if len(metadata) == 0 {
+		metadata = emptyMetadata
+	}
+	tag, err := db.Exec(ctx, `UPDATE messages SET parts = $4, metadata = $5 WHERE conversation_id = $1 AND id = $2 AND tenant_id = $3`,
+		conversationID, m.ID, tenantID, m.Parts, metadata)
+	if err != nil {
+		return fmt.Errorf("update message: %w", err)
+	}
+	if tag.RowsAffected() != 1 {
+		return errors.ErrInternalError.WithCause(fmt.Errorf("update message %q changed %d rows", m.ID, tag.RowsAffected()))
+	}
+	return nil
 }
 
 func (messageRepo) ListAll(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID) ([]model.Message, error) {

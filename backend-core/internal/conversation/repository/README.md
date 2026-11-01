@@ -22,3 +22,7 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run "TestChatRepo
 
 ## Conventions
 Every insert selects its parent row under the tenant in ctx, so a child can never attach to another org's parent: `InsertConversation` answers `AGENT_NOT_FOUND` for a foreign agent, `InsertMessage` and `InsertRun` answer `CONVERSATION_NOT_FOUND` for a foreign conversation, and `InsertStep` answers `RUN_NOT_ACTIVE` for a foreign run. The composite foreign keys `(parent_id, tenant_id)` of the migration make the database refuse the same writes. A missing or foreign conversation is `CONVERSATION_NOT_FOUND`; a missing or foreign run is `RUN_NOT_ACTIVE`. A repeated message id in one conversation is `CONFLICT` on `id`. A second `running` run is `RUN_ALREADY_ACTIVE`, recognised by the constraint name `uq_runs_one_active`.
+
+## Approval chain (M3a R1)
+- `RunRepo`: `FindParkedRun` (the run waiting on an assistant message; `forUpdate` holds it), `ParkedState`, `MarkResumed` (`awaiting_approval` to `resumed`), `ClearParkedState`, `ResumedBy` (the run that continues a run, for the Inspector). `InsertRun` writes `resumed_from_run_id`. `FailRun` and `ExpireStale` clear the parent's `pending_approval` in the statement that ends a continuation and still return the count of runs they ended.
+- `MessageRepo`: `Get`, `UpdateMessage` (replaces parts and metadata and must change exactly one row) and `ListLatestExcept` (the latest messages without one id, excluded in SQL so the window keeps its size).

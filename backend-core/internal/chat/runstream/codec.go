@@ -40,6 +40,7 @@ func eventKinds() []eventKind {
 		kind[model.Start]("start"), kind[model.ReasoningStart]("reasoning-start"), kind[model.ReasoningDelta]("reasoning-delta"),
 		kind[model.ReasoningEnd]("reasoning-end"), kind[model.ToolInputAvailable]("tool-input-available"),
 		kind[model.ToolOutputAvailable]("tool-output-available"), kind[model.ToolOutputError]("tool-output-error"), kind[model.ToolApprovalRequest]("tool-approval-request"),
+		kind[model.ToolApprovalResponse]("tool-approval-response"), kind[model.ToolOutputDenied]("tool-output-denied"),
 		kind[model.Status]("status"), kind[model.SourceDocument]("source-document"), kind[model.TextStart]("text-start"),
 		kind[model.TextDelta]("text-delta"), kind[model.TextEnd]("text-end"), kind[model.CitationFlags]("citation-flags"),
 		kind[model.CitationRegenerated]("citation-regenerated"), kind[model.Compaction]("compaction"), kind[model.Steer]("steer"), kind[model.Usage]("usage"),

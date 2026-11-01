@@ -27,6 +27,10 @@ type ToolRepo interface {
 	Upsert(ctx context.Context, db postgres.DBTX, tool appmodel.Tool) (appmodel.Tool, error)
 	Get(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.Tool, error)
 	Update(ctx context.Context, db postgres.DBTX, tool appmodel.Tool) error
+	// SetPolicyAlwaysAllow is the "always allow" of an approval (OD-3): an `ask` tool of a live app in the tenant becomes
+	// `auto`. changed=false (and from empty) means there was nothing to change: the tool or its app is gone, it belongs to
+	// another org, or its policy is no longer `ask` (an operator who set `off` or `auto` meanwhile is not overridden).
+	SetPolicyAlwaysAllow(ctx context.Context, db postgres.DBTX, toolID uuid.UUID) (from appmodel.Policy, changed bool, err error)
 }
 
 type toolRepo struct{}
@@ -109,4 +113,24 @@ func (toolRepo) Update(ctx context.Context, db postgres.DBTX, tool appmodel.Tool
 		return errors.ErrToolNotFound
 	}
 	return nil
+}
+
+func (toolRepo) SetPolicyAlwaysAllow(ctx context.Context, db postgres.DBTX, toolID uuid.UUID) (appmodel.Policy, bool, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	// The row is read and changed in one statement; FOR UPDATE keeps a concurrent operator PATCH from interleaving.
+	var from string
+	err = db.QueryRow(ctx, `WITH old AS (SELECT t.id, t.policy FROM tools t
+			WHERE t.id = $1 AND t.tenant_id = $2 AND t.policy = $3 AND `+liveSourceClause+` FOR UPDATE)
+		UPDATE tools t SET policy = $4, updated_at = now() FROM old WHERE t.id = old.id AND t.tenant_id = $2 RETURNING old.policy`,
+		toolID, tenantID, string(appmodel.PolicyAsk), string(appmodel.PolicyAuto)).Scan(&from)
+	if stderrors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("set tool policy always allow: %w", err)
+	}
+	return appmodel.Policy(from), true, nil
 }

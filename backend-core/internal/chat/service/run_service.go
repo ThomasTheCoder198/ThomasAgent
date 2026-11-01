@@ -103,6 +103,9 @@ func NewRunService(deps RunDeps) (RunService, error) {
 
 // Validate checks the shape of a chat request. Failures are VALIDATION_FAILED with the offending field.
 func (s *RunServiceImpl) Validate(req model.ChatRequest) error {
+	if req.Continuation != nil {
+		return validateContinuation(req)
+	}
 	switch req.Trigger {
 	case model.TriggerSubmit:
 		text := strings.TrimSpace(req.Message.Text)
@@ -119,6 +122,16 @@ func (s *RunServiceImpl) Validate(req model.ChatRequest) error {
 		}
 	default:
 		return errors.FieldError(fieldTrigger, errors.FieldCodeInvalid)
+	}
+	return nil
+}
+
+// validateContinuation checks the shape of an approval continuation: the DTO already read and paired the decisions, and
+// the message is the assistant's, so it has no text to measure.
+func validateContinuation(req model.ChatRequest) error {
+	if req.Trigger != model.TriggerSubmit || len(req.Continuation.Decisions) == 0 ||
+		req.Continuation.AssistantMessageID == "" || len(req.Continuation.AssistantMessageID) > messageIDMaxLen {
+		return errors.FieldError(fieldMessage, errors.FieldCodeInvalid)
 	}
 	return nil
 }

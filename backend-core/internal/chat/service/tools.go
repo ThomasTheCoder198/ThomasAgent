@@ -69,6 +69,10 @@ type toolFetch struct {
 	done     *ai.Part
 	// parked marks an `ask` call that waits for the owner: it has no response yet.
 	parked bool
+	// approvalID, approverID and resumeInput belong to a call the owner approved in a continuation: the audit row names
+	// the approval and its approver, and the call runs with the input the run parked with (R3), never the browser's.
+	approvalID, approverID string
+	resumeInput            json.RawMessage
 }
 
 // runTools runs one step's tool requests, at most MaxParallelTools calls at a time; every request gets a response,
@@ -135,6 +139,10 @@ func (r *run) askForApproval(request *ai.ToolRequest) (approvalmodel.Approval, b
 		return approvalmodel.Approval{}, false
 	}
 	callID := r.callIDFor(request)
+	if request.Ref == "" {
+		// The parked message keeps the id the approval and the parts carry, so the continuation can match the call.
+		request.Ref = callID
+	}
 	approval := approvalmodel.Approval{ID: approvalmodel.NewApprovalID(), RunID: r.in.Run.ID, ConversationID: r.in.Run.ConversationID,
 		ToolCallID: callID, ToolName: request.Name, ToolID: &tool.App.ToolID, InputSHA256: inputSHA, Status: approvalmodel.StatusPending,
 		ExpiresAt: r.svc.deps.Now().Add(r.svc.deps.ApprovalTTL)}
@@ -215,8 +223,14 @@ func (r *run) callApp(ctx context.Context, tool OfferedTool, input json.RawMessa
 	})
 }
 
-// originRunID is the run whose tool call this is: the run itself, until a continuation carries the parked run's id.
-func (r *run) originRunID() uuid.UUID { return r.in.Run.ID }
+// originRunID is the run whose tool call this is: the run itself, or for a continuation the run that first asked, so the
+// Idempotency-Key of an approved call survives the park (R12).
+func (r *run) originRunID() uuid.UUID {
+	if r.resume != nil {
+		return r.resume.parked.OriginRunID
+	}
+	return r.in.Run.ID
+}
 
 // rejection is a request the run refuses before any call: unknown, off, not callable now, or with a bad input.
 type rejection struct {
@@ -296,7 +310,8 @@ func (r *run) presentTool(f toolFetch) (*ai.Part, error) {
 	if err == nil {
 		modelOutput, uiOutput, err = r.presentResult(f)
 	}
-	audited := toolAudit{ModelName: request.Name, CallID: callID, InputSHA: f.inputSHA, Duration: time.Duration(duration) * time.Millisecond}
+	audited := toolAudit{ModelName: request.Name, CallID: callID, InputSHA: f.inputSHA, Duration: time.Duration(duration) * time.Millisecond,
+		ApprovalID: f.approvalID, ApproverID: f.approverID}
 	audited.setTool(f.tool)
 	if err != nil {
 		if f.tool.Kind == ToolKindKB && stderrors.Is(err, errors.ErrKbNotFound) {

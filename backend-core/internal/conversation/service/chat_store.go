@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	stderrors "errors"
+	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,8 +19,12 @@ import (
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
+	apprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/repository"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
 )
@@ -31,6 +37,31 @@ const (
 	fieldAssistant  = "assistantMessageId"
 	fieldLocale     = "locale"
 	fieldStatus     = "status"
+	// fieldMessageParts is where a continuation that is missing a decision is reported (R3).
+	fieldMessageParts = "message.parts"
+
+	// Audit rows a continuation writes (R3, OD-3): the owner's decision and the policy it may change.
+	auditActorUser        = "user:"
+	auditActionDecided    = "tool.approval.decided"
+	auditActionPolicy     = "tool.policy.changed"
+	auditTargetApproval   = "approval"
+	auditTargetTool       = "tool"
+	auditReasonAlways     = "always_allow"
+	auditDecisionApproved = "approved"
+	auditDecisionDenied   = "denied"
+
+	// Keys of the audit metadata a continuation writes.
+	metaApprovalID = "approvalId"
+	metaToolID     = "toolId"
+	metaFrom       = "from"
+	metaTo         = "to"
+	metaReason     = "reason"
+	metaDecision   = "decision"
+	metaAlways     = "always"
+
+	logApprovalDecided = "tool approval decided"
+	fieldApprovalID    = "approval_id"
+	fieldDecision      = "decision"
 )
 
 // ChatStore is the persistence port of the M2 run (amendment W; the index interface, updated). Every method scopes by
@@ -38,9 +69,18 @@ const (
 // serialized by its row lock. BeginRun is the API side; ClaimRun to FailRun are the worker side, fenced by the lease.
 type ChatStore interface {
 	EnsureConversation(ctx context.Context, id, agentID uuid.UUID, userID uuid.UUID) (model.Conversation, bool, error)
-	LoadHistory(ctx context.Context, conversationID uuid.UUID, turns int) (model.History, error)
+	// LoadHistory reads the latest turns of the conversation; excludeMessageID leaves one message out (a continuation
+	// rebuilds its own assistant message from the parked state).
+	LoadHistory(ctx context.Context, conversationID uuid.UUID, turns int, excludeMessageID string) (model.History, error)
 	// BeginRun optionally creates the conversation, applies the message mutation, inserts the run and enqueues its chat.runs job in one transaction.
 	BeginRun(ctx context.Context, in model.BeginRunInput) (model.Run, string, error)
+	// ParkedRun is the read-only pre-check of a continuation: the run that waits for approval on the assistant message and
+	// the conversation it belongs to, both tenant and user scoped. A run that is not parked is TOOL_APPROVAL_CLOSED.
+	ParkedRun(ctx context.Context, conversationID uuid.UUID, assistantMessageID string) (model.Run, model.Conversation, error)
+	// BeginContinuation consumes the owner's decisions and begins the continuation run with its job, in one transaction.
+	BeginContinuation(ctx context.Context, in model.BeginContinuationInput) (model.Run, string, error)
+	// LoadResume is what the worker of a continuation reads about the run it continues.
+	LoadResume(ctx context.Context, run model.Run) (model.ResumeState, error)
 	ClaimRun(ctx context.Context, runID uuid.UUID, owner string, lease time.Duration) (model.Run, model.Lease, model.ClaimResult, error)
 	RenewLease(ctx context.Context, lease model.Lease, d time.Duration) error
 	RecordStep(ctx context.Context, lease model.Lease, step model.RunStep) error
@@ -66,13 +106,20 @@ type ChatStoreImpl struct {
 	runs          repository.RunRepo
 	agents        agentrepository.AgentRepo
 	approvals     approvalrepository.ApprovalRepo
+	tools         apprepository.ToolRepo
 	finishTimeout time.Duration
+	log           *slog.Logger
 }
 
+// NewChatStore wires the store. log may be nil: the store then logs nothing.
 func NewChatStore(pool *pgxpool.Pool, conversations repository.ConversationRepo, messages repository.MessageRepo,
-	runs repository.RunRepo, agents agentrepository.AgentRepo, approvals approvalrepository.ApprovalRepo, finishTimeout time.Duration) ChatStore {
+	runs repository.RunRepo, agents agentrepository.AgentRepo, approvals approvalrepository.ApprovalRepo, tools apprepository.ToolRepo,
+	finishTimeout time.Duration, log *slog.Logger) ChatStore {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
 	return &ChatStoreImpl{pool: pool, conversations: conversations, messages: messages, runs: runs, agents: agents, approvals: approvals,
-		finishTimeout: finishTimeout}
+		tools: tools, finishTimeout: finishTimeout, log: log}
 }
 
 // EnsureConversation follows ruling A2-14.
@@ -136,12 +183,12 @@ func checkConversationAgent(existing model.Conversation, agentID uuid.UUID) erro
 	return nil
 }
 
-func (s *ChatStoreImpl) LoadHistory(ctx context.Context, conversationID uuid.UUID, turns int) (model.History, error) {
+func (s *ChatStoreImpl) LoadHistory(ctx context.Context, conversationID uuid.UUID, turns int, excludeMessageID string) (model.History, error) {
 	conversation, err := s.conversations.GetConversation(ctx, s.pool, conversationID)
 	if err != nil {
 		return model.History{}, errors.Normalize(err)
 	}
-	latest, err := s.messages.ListLatest(ctx, s.pool, conversationID, turns*messagesPerTurn)
+	latest, err := s.messages.ListLatestExcept(ctx, s.pool, conversationID, turns*messagesPerTurn, excludeMessageID)
 	if err != nil {
 		return model.History{}, errors.Normalize(err)
 	}
@@ -327,7 +374,8 @@ func (s *ChatStoreImpl) RecordStep(ctx context.Context, lease model.Lease, step 
 }
 
 // FinishRun locks the conversation first (for seq), then the fenced run update is the first run statement: a lost
-// lease rolls the whole transaction back and nothing is stored.
+// lease rolls the whole transaction back and nothing is stored. A continuation writes into the message it continues and
+// clears its parent's parked state in the same transaction (R1, I6).
 func (s *ChatStoreImpl) FinishRun(ctx context.Context, lease model.Lease, run model.Run, assistant model.Message, closed ...approvalmodel.Approval) error {
 	if run.Status == model.RunStatusRunning || run.Status == model.RunStatusAwaitingApproval {
 		return errors.FieldError(fieldStatus, errors.FieldCodeInvalid)
@@ -340,7 +388,7 @@ func (s *ChatStoreImpl) FinishRun(ctx context.Context, lease model.Lease, run mo
 		if !finished {
 			return errors.ErrRunLeaseLost
 		}
-		if err := s.storeAssistant(ctx, tx, run.ConversationID, assistant); err != nil {
+		if err := s.endContinuation(ctx, tx, run, assistant); err != nil {
 			return err
 		}
 		if err := s.approvals.InsertAll(ctx, tx, closed); err != nil {
@@ -364,7 +412,7 @@ func (s *ChatStoreImpl) ParkRun(ctx context.Context, lease model.Lease, run mode
 		if !ok {
 			return errors.ErrRunLeaseLost
 		}
-		if err := s.storeAssistant(ctx, tx, run.ConversationID, assistant); err != nil {
+		if err := s.endContinuation(ctx, tx, run, assistant); err != nil {
 			return err
 		}
 		if err := s.approvals.InsertAll(ctx, tx, approvals); err != nil {
@@ -374,12 +422,258 @@ func (s *ChatStoreImpl) ParkRun(ctx context.Context, lease model.Lease, run mode
 	})
 }
 
+// endContinuation stores a run's message after its fenced end. An ordinary run inserts it; a continuation updates the
+// message it continues (an update must change exactly one row) and clears its parent's parked state, even when it has
+// no message to write (the close-only path), so the parent never keeps parked output once its chain ended.
+func (s *ChatStoreImpl) endContinuation(ctx context.Context, tx pgx.Tx, run model.Run, assistant model.Message) error {
+	if run.ResumedFromRunID == nil {
+		return s.storeAssistant(ctx, tx, run.ConversationID, assistant)
+	}
+	if err := s.runs.ClearParkedState(ctx, tx, *run.ResumedFromRunID); err != nil {
+		return err
+	}
+	if len(assistant.Parts) == 0 {
+		return nil
+	}
+	assistant.Role = model.RoleAssistant
+	return s.messages.UpdateMessage(ctx, tx, run.ConversationID, assistant)
+}
+
 func (s *ChatStoreImpl) storeAssistant(ctx context.Context, tx pgx.Tx, conversationID uuid.UUID, assistant model.Message) error {
 	if len(assistant.Parts) == 0 {
 		return nil
 	}
 	assistant.Role = model.RoleAssistant
 	return s.messages.InsertMessage(ctx, tx, conversationID, assistant)
+}
+
+// ParkedRun is the read-only half of a continuation's pre-checks (the daily and model checks run between it and
+// BeginContinuation). The conversation read is tenant and user scoped: a conversation that is not the caller's is
+// CONVERSATION_NOT_FOUND, one without a run waiting on that message is TOOL_APPROVAL_CLOSED.
+func (s *ChatStoreImpl) ParkedRun(ctx context.Context, conversationID uuid.UUID, assistantMessageID string) (model.Run, model.Conversation, error) {
+	conversation, err := s.conversations.GetConversation(ctx, s.pool, conversationID)
+	if err != nil {
+		return model.Run{}, model.Conversation{}, errors.Normalize(err)
+	}
+	run, found, err := s.runs.FindParkedRun(ctx, s.pool, conversationID, assistantMessageID, false)
+	if err != nil {
+		return model.Run{}, model.Conversation{}, errors.Normalize(err)
+	}
+	if !found {
+		return model.Run{}, model.Conversation{}, errors.ErrToolApprovalClosed
+	}
+	return run, conversation, nil
+}
+
+// BeginContinuation consumes the owner's decisions and begins the continuation run in one transaction, in the lock
+// order conversation, run, approvals, tools (R3). It calls repositories only; the chat service has already run the daily
+// and model checks, so a refusal there left every approval pending.
+func (s *ChatStoreImpl) BeginContinuation(ctx context.Context, in model.BeginContinuationInput) (model.Run, string, error) {
+	if in.AssistantMessageID == "" {
+		return model.Run{}, "", errors.FieldError(fieldAssistant, errors.FieldCodeRequired)
+	}
+	if len(in.Decisions) == 0 {
+		return model.Run{}, "", errors.FieldError(fieldMessageParts, errors.FieldCodeRequired)
+	}
+	user, ok := authmiddleware.UserFromContext(ctx)
+	if !ok || user.ID == uuid.Nil || (in.UserID != uuid.Nil && in.UserID != user.ID) {
+		return model.Run{}, "", errors.ErrConversationNotFound
+	}
+	if !requestid.IsValid(requestid.FromContext(ctx)) {
+		ctx = requestid.NewContext(ctx, requestid.NewJob())
+	}
+	var run model.Run
+	var outboxID string
+	err := s.locked(ctx, in.ConversationID, func(tx pgx.Tx, _ model.Conversation) error {
+		var err error
+		run, outboxID, err = s.writeContinuation(ctx, tx, in, user.ID)
+		return err
+	})
+	if err != nil {
+		return model.Run{}, "", err
+	}
+	return run, outboxID, nil
+}
+
+func (s *ChatStoreImpl) writeContinuation(ctx context.Context, tx pgx.Tx, in model.BeginContinuationInput, userID uuid.UUID) (model.Run, string, error) {
+	parked, found, err := s.runs.FindParkedRun(ctx, tx, in.ConversationID, in.AssistantMessageID, true)
+	if err != nil {
+		return model.Run{}, "", err
+	}
+	if !found { // the conversation is the caller's (locked proved it): the run is simply not waiting any more
+		return model.Run{}, "", errors.ErrToolApprovalClosed
+	}
+	consumed, err := s.consumeDecisions(ctx, tx, parked, in, userID)
+	if err != nil {
+		return model.Run{}, "", err
+	}
+	run := model.Run{ID: uuid.New(), ConversationID: in.ConversationID, AssistantMessageID: parked.AssistantMessageID,
+		Status: model.RunStatusRunning, DeadlineAt: in.Deadline, RequestID: requestid.FromContext(ctx),
+		RequestedModelID: parked.RequestedModelID, Locale: cmp.Or(parked.Locale, in.Locale, model.LocaleVI), ResumedFromRunID: &parked.ID}
+	if err := s.runs.InsertRun(ctx, tx, run); err != nil {
+		return model.Run{}, "", err
+	}
+	outboxID, err := jobs.EnqueueOutbox(ctx, tx, model.StreamChatRuns, model.ChatRunJob{RunID: run.ID, ConversationID: in.ConversationID, UserID: userID})
+	if err != nil {
+		return model.Run{}, "", err
+	}
+	if err := s.auditDecisions(ctx, tx, consumed, userID); err != nil {
+		return model.Run{}, "", err
+	}
+	return run, outboxID, nil
+}
+
+// consumeDecisions is steps 2 to 5 of a continuation (R3): check the decisions against the run's approvals, consume
+// them, apply "always allow", rewrite the stored parts and mark the parked run resumed. It returns the consumed rows.
+func (s *ChatStoreImpl) consumeDecisions(ctx context.Context, tx pgx.Tx, parked model.Run, in model.BeginContinuationInput, userID uuid.UUID) ([]approvalmodel.Approval, error) {
+	rows, err := s.approvals.ForRun(ctx, tx, parked.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkDecisions(rows, in.Decisions); err != nil {
+		return nil, err
+	}
+	consumed, err := s.approvals.ConsumeAll(ctx, tx, parked.ID, in.Decisions, userID)
+	if err != nil {
+		return nil, err
+	}
+	if len(consumed) != len(in.Decisions) { // a second tab, an expired or a closed approval: nothing is decided (R3)
+		return nil, errors.ErrToolApprovalClosed
+	}
+	if err := s.applyAlwaysAllow(ctx, tx, consumed, userID); err != nil {
+		return nil, err
+	}
+	if err := s.respondStoredParts(ctx, tx, parked, in.Decisions); err != nil {
+		return nil, err
+	}
+	if err := s.runs.MarkResumed(ctx, tx, parked.ID); err != nil {
+		return nil, err
+	}
+	return consumed, nil
+}
+
+// checkDecisions pins the request to the run's own approvals (R3): every decision names an approval of the run with the
+// tool call it was issued for (else TOOL_APPROVAL_NOT_FOUND, never a hint of another run's ids), appears once, and every
+// pending approval has its decision (else APPROVAL_MISSING: a missing decision is never a deny).
+func checkDecisions(rows []approvalmodel.Approval, decisions []approvalmodel.Decision) error {
+	byID := make(map[string]approvalmodel.Approval, len(rows))
+	for _, row := range rows {
+		byID[row.ID] = row
+	}
+	decided := make(map[string]struct{}, len(decisions))
+	for _, d := range decisions {
+		row, known := byID[d.ApprovalID]
+		if !known || row.ToolCallID != d.ToolCallID {
+			return errors.ErrToolApprovalNotFound
+		}
+		if _, repeated := decided[d.ApprovalID]; repeated {
+			return errors.FieldError(fieldMessageParts, errors.FieldCodeInvalid)
+		}
+		decided[d.ApprovalID] = struct{}{}
+	}
+	pending := 0
+	for _, row := range rows {
+		if row.Status != approvalmodel.StatusPending {
+			continue
+		}
+		pending++
+		if _, ok := decided[row.ID]; !ok {
+			return errors.FieldError(fieldMessageParts, errors.FieldCodeApprovalMissing)
+		}
+	}
+	if pending == 0 {
+		return errors.ErrToolApprovalClosed
+	}
+	return nil
+}
+
+// applyAlwaysAllow is OD-3: an approval with "always allow" makes its tool `auto`. It is a repository write inside this
+// transaction, audited once per tool actually changed; a tool or app that is gone, or no longer `ask`, is skipped.
+func (s *ChatStoreImpl) applyAlwaysAllow(ctx context.Context, tx pgx.Tx, consumed []approvalmodel.Approval, userID uuid.UUID) error {
+	for _, approval := range consumed {
+		if !approval.Always || approval.ToolID == nil {
+			continue
+		}
+		from, changed, err := s.tools.SetPolicyAlwaysAllow(ctx, tx, *approval.ToolID)
+		if err != nil {
+			return err
+		}
+		if !changed {
+			continue
+		}
+		err = audit.Record(ctx, tx, audit.Event{Actor: auditActorUser + userID.String(), Action: auditActionPolicy,
+			TargetType: auditTargetTool, TargetID: approval.ToolID.String(), Metadata: map[string]any{
+				metaToolID: approval.ToolID.String(), metaFrom: string(from), metaTo: string(appmodel.PolicyAuto), metaReason: auditReasonAlways,
+				metaApprovalID: approval.ID,
+			}})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// respondStoredParts turns the parked message's `approval-requested` parts into `approval-responded` (step 4b), so a
+// continuation that later dies leaves no live approve button on reload. The update must change exactly one row.
+func (s *ChatStoreImpl) respondStoredParts(ctx context.Context, tx pgx.Tx, parked model.Run, decisions []approvalmodel.Decision) error {
+	message, err := s.messages.Get(ctx, tx, parked.ConversationID, parked.AssistantMessageID)
+	if err != nil {
+		return errors.ErrInternalError.WithCause(err)
+	}
+	parts, err := model.RespondApprovalParts(message.Parts, decisions)
+	if err != nil {
+		return errors.ErrInternalError.WithCause(err)
+	}
+	message.Parts = parts
+	return s.messages.UpdateMessage(ctx, tx, parked.ConversationID, message)
+}
+
+// auditDecisions writes one `tool.approval.decided` row per decision (actor: the approving user) and the log line of
+// the decision. The log carries ids and the decision only, never the input.
+func (s *ChatStoreImpl) auditDecisions(ctx context.Context, tx pgx.Tx, consumed []approvalmodel.Approval, userID uuid.UUID) error {
+	for _, approval := range consumed {
+		decision := auditDecisionDenied
+		if approval.Status == approvalmodel.StatusApproved {
+			decision = auditDecisionApproved
+		}
+		err := audit.Record(ctx, tx, audit.Event{Actor: auditActorUser + userID.String(), Action: auditActionDecided,
+			TargetType: auditTargetApproval, TargetID: approval.ID, Metadata: map[string]any{
+				metaApprovalID: approval.ID, metaDecision: decision, metaAlways: approval.Always,
+			}})
+		if err != nil {
+			return err
+		}
+		var waited time.Duration
+		if approval.DecidedAt != nil {
+			waited = approval.DecidedAt.Sub(approval.CreatedAt)
+		}
+		s.log.InfoContext(ctx, logApprovalDecided, fieldApprovalID, approval.ID, fieldDecision, decision, logging.FieldDurationMS, waited.Milliseconds())
+	}
+	return nil
+}
+
+// LoadResume reads what a continuation needs from the run it continues: the parked state, the approvals with the
+// owner's decisions, and the stored assistant message. A parent whose parked state is gone cannot be continued.
+func (s *ChatStoreImpl) LoadResume(ctx context.Context, run model.Run) (model.ResumeState, error) {
+	if run.ResumedFromRunID == nil {
+		return model.ResumeState{}, errors.ErrInternalError.WithCause(fmt.Errorf("run %s is not a continuation", run.ID))
+	}
+	state, err := s.runs.ParkedState(ctx, s.pool, *run.ResumedFromRunID)
+	if err != nil {
+		return model.ResumeState{}, errors.Normalize(err)
+	}
+	if len(state) == 0 {
+		return model.ResumeState{}, errors.ErrInternalError.WithCause(fmt.Errorf("run %s has no parked state", *run.ResumedFromRunID))
+	}
+	approvals, err := s.approvals.ForRun(ctx, s.pool, *run.ResumedFromRunID)
+	if err != nil {
+		return model.ResumeState{}, errors.Normalize(err)
+	}
+	message, err := s.messages.Get(ctx, s.pool, run.ConversationID, run.AssistantMessageID)
+	if err != nil {
+		return model.ResumeState{}, errors.Normalize(err)
+	}
+	return model.ResumeState{Parked: state, Approvals: approvals, Message: message}, nil
 }
 
 // FailRun is the interrupted and queued-past-deadline transition; false means the row was not the caller's to change.

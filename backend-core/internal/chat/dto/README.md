@@ -30,3 +30,6 @@ go test ./internal/chat/dto -count=1
 
 ## Common failures
 - `VALIDATION_FAILED` on `message.parts` for a normal send → the client sent a non-text part (for example a file) → send text only.
+
+## Continuation (M3a R3)
+`UIPart` also reads `toolCallId`, `state` and `approval{id, approved, reason}` (never a part's `input` or `output`: the browser's copy of a parked call is ignored). `ToModel` turns an assistant message with `trigger: submit-message` into `ChatRequest.Continuation`: the tool parts in `approval-responded` become decisions; each needs an approval id, a tool call id and a verdict (`approved` is a pointer, a missing one is invalid, never a denial); `reason: always-allow` needs `approved: true`; an approval id or tool call id may appear once; `message.id` must equal `messageId`; there must be at least one decision. Any violation is `VALIDATION_FAILED` on `message.parts`.

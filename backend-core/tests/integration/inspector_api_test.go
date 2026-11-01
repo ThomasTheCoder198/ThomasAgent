@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	convrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
 	inspectorcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/controller"
@@ -251,4 +252,48 @@ func TestInspector_OtherUsersRunIsNotFound(t *testing.T) {
 	require.NotContains(t, res.Body.String(), requestID)
 	require.Equal(t, http.StatusNotFound, f.inspect("org-a", uuid.NewString(), f.user).Code, "an unknown run")
 	require.Equal(t, http.StatusNotFound, f.inspect("org-a", "not-a-uuid", f.user).Code, "a malformed id")
+}
+
+// A continuation overwrites the run metadata of the message it continues, so the Inspector follows the chain: the parked
+// run names the run that continued it and the continuation names its parent, and neither is visible to another org.
+func TestInspector_ChainLinks(t *testing.T) {
+	f := newInspectorFixture(t)
+	ctx, _ := withRequestID(conversationContext("org-a", f.user))
+	parked, _ := f.seedRun(t, "org-a", f.user)
+	lease := claim(t, f.store, ctx, parked)
+	parkedRow := parked
+	parkedRow.Status = convmodel.RunStatusAwaitingApproval
+	require.NoError(t, f.store.ParkRun(ctx, lease, parkedRow, assistantParts(parked.AssistantMessageID, "approval-requested"),
+		json.RawMessage(`{"version":1}`), []approvalmodel.Approval{parkInput(parked.ID, parked.ConversationID, "appr_1", "call_1")}))
+	continued, _, err := f.store.BeginContinuation(ctx, convmodel.BeginContinuationInput{ConversationID: parked.ConversationID,
+		AssistantMessageID: parked.AssistantMessageID, UserID: f.user, Deadline: time.Now().Add(testRunDeadline),
+		Decisions: []approvalmodel.Decision{{ApprovalID: "appr_1", ToolCallID: "call_1", Approved: true}}})
+	require.NoError(t, err)
+
+	read := func(org string, id uuid.UUID) (int, map[string]any) {
+		res := f.inspect(org, id.String(), f.user)
+		var body struct {
+			Data struct {
+				Run map[string]any `json:"run"`
+			} `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(res.Body.Bytes(), &body), res.Body.String())
+		return res.Code, body.Data.Run
+	}
+
+	code, parkedView := read("org-a", parked.ID)
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, "resumed", parkedView["status"])
+	require.Equal(t, continued.ID.String(), parkedView["resumedByRunId"], "the parked run names its continuation")
+	require.Nil(t, parkedView["resumedFromRunId"])
+
+	code, continuedView := read("org-a", continued.ID)
+	require.Equal(t, http.StatusOK, code)
+	require.Equal(t, parked.ID.String(), continuedView["resumedFromRunId"], "the continuation names its parent")
+	require.Nil(t, continuedView["resumedByRunId"])
+
+	for _, id := range []uuid.UUID{parked.ID, continued.ID} {
+		res := f.inspect("org-b", id.String(), f.user)
+		require.Equal(t, http.StatusNotFound, res.Code, "org B cannot read either link")
+	}
 }

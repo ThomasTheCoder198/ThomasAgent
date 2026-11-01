@@ -29,3 +29,5 @@ go test ./tests/integration -run 'TestApprovalRepo|TestApprovalMigration|TestCha
 ## Common failures
 - `approvals` insert fails with an FK error → the run or the conversation belongs to another tenant than the ctx (`fk_approvals_run`, `fk_approvals_conversation` pin tenancy).
 - `ConsumeAll` returns fewer rows than decisions → an id is unknown, belongs to another tool call, was already decided, or is past its `expires_at`; the caller maps that to `TOOL_APPROVAL_CLOSED`.
+
+`ForRun` is a lookup, never an ordering: its rows share one `created_at`, so it orders by call id, not by request order. The continuation (`ChatStore.BeginContinuation`, `run.loadResume`) matches approvals to the parked batch by tool call id.

@@ -101,7 +101,7 @@ func TestTenantIsolation_AgentsConversationsRuns(t *testing.T) {
 	require.Equal(t, errors.CodeRunNotActive, errors.CodeOf(err))
 	_, _, err = f.store.EnsureConversation(ctxB, conv, seedAgent(t, f.llm.pool, "org-b", "B"), f.user)
 	require.Equal(t, errors.CodeConversationNotFound, errors.CodeOf(err), "B cannot claim A's conversation id")
-	history, err := f.store.LoadHistory(ctxB, conv, 10)
+	history, err := f.store.LoadHistory(ctxB, conv, 10, "")
 	require.Equal(t, errors.CodeConversationNotFound, errors.CodeOf(err))
 	require.Empty(t, history.Messages)
 
@@ -143,7 +143,7 @@ func TestTenantIsolation_ChatStoreWritesNeverCrossOrgs(t *testing.T) {
 	require.Equal(t, errors.CodeConversationNotFound, errors.CodeOf(f.store.SaveSummary(ctxB, conv, "tóm tắt giả", 1)))
 	require.Equal(t, errors.CodeConversationNotFound, errors.CodeOf(f.store.SetTitleIfUntitled(ctxB, conv, "stolen")))
 
-	history, err := f.store.LoadHistory(ctxA, conv, 10)
+	history, err := f.store.LoadHistory(ctxA, conv, 10, "")
 	require.NoError(t, err)
 	require.Len(t, history.Messages, 1, "B added no message")
 	require.Equal(t, "u1", history.Messages[0].ID)

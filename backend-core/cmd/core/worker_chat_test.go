@@ -21,6 +21,7 @@ import (
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	convrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
 	convservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/service"
+	apprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/repository"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/periodic"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
@@ -75,7 +76,7 @@ func (e completingExecutor) Execute(ctx context.Context, in chatworker.ExecuteIn
 
 func newTestChatStore(pool *pgxpool.Pool, rt *coreRuntime) convservice.ChatStore {
 	return convservice.NewChatStore(pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(), convrepository.NewRunRepo(),
-		agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), rt.cfg.Chat.FinishTimeout)
+		agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), apprepository.NewToolRepo(), rt.cfg.Chat.FinishTimeout, rt.log)
 }
 
 // TestWorker_ARunBegunByTheAPIEndsThroughTheWorker: BeginRun's outbox row is relayed, the chat.runs consumer claims the
@@ -93,7 +94,7 @@ func TestWorker_ARunBegunByTheAPIEndsThroughTheWorker(t *testing.T) {
 	apiCtx := authmiddleware.WithUser(tenant.WithID(ctx, chatTestOrg), authmodel.User{ID: userID})
 	agent, err := agentrepository.NewAgentRepo().InsertAgent(apiCtx, env.pool, agentmodel.Agent{ID: uuid.New(), Name: "A", KBID: uuid.New()})
 	require.NoError(t, err)
-	store := convservice.NewChatStore(env.pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(), convrepository.NewRunRepo(), agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), rt.cfg.Chat.FinishTimeout)
+	store := convservice.NewChatStore(env.pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(), convrepository.NewRunRepo(), agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), apprepository.NewToolRepo(), rt.cfg.Chat.FinishTimeout, rt.log)
 	conversation := uuid.New()
 	_, _, err = store.EnsureConversation(apiCtx, conversation, agent.ID, userID)
 	require.NoError(t, err)

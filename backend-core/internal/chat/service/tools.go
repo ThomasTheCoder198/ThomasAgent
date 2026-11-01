@@ -35,63 +35,6 @@ const (
 	toolResponseHint    = "hint"
 )
 
-type kbTool struct {
-	name        ragx.ToolName
-	description string
-	schemaName  string
-	status      model.StatusKey
-}
-
-// kbTools is the static M2 toolset (B2-1); schemas come from the ragx spec embedded in the generated client.
-var kbTools = []kbTool{
-	{ragx.ToolKBSearch, "Search the agent's knowledge base. Returns numbered sources whose blocks are labelled [n.k]. " +
-		"Cite a source as [n] or a block as [n.k] right after the claim it supports.", "KbSearchInput", model.StatusSearchingKB},
-	{ragx.ToolKBReadSection, "Read one whole section by its nodeId (from kb_search or kb_outline) when a passage needs " +
-		"more context.", "KbReadSectionInput", model.StatusReadingKB},
-	{ragx.ToolKBOutline, "List the section outline of one document by its fileId.", "KbOutlineInput", model.StatusReadingKB},
-	{ragx.ToolKBListDocuments, "List the documents in the knowledge base, optionally filtered by name or type.",
-		"KbListDocumentsInput", model.StatusReadingKB},
-}
-
-type toolCatalog struct {
-	refs   []ai.ToolRef
-	byName map[string]kbTool
-}
-
-func newToolCatalog() (*toolCatalog, error) {
-	spec, err := ragx.GetSpec()
-	if err != nil {
-		return nil, err
-	}
-	catalog := &toolCatalog{byName: map[string]kbTool{}}
-	for _, tool := range kbTools {
-		ref, ok := spec.Components.Schemas[tool.schemaName]
-		if !ok || ref == nil || ref.Value == nil {
-			return nil, fmt.Errorf("%w: %s", errors.ErrToolSchemaMissing, tool.schemaName)
-		}
-		raw, err := json.Marshal(ref.Value)
-		if err != nil {
-			return nil, err
-		}
-		var schema map[string]any
-		if err := json.Unmarshal(raw, &schema); err != nil {
-			return nil, err
-		}
-		catalog.refs = append(catalog.refs, ai.NewTool[any, any](string(tool.name), tool.description,
-			func(*ai.ToolContext, any) (any, error) { return nil, errors.ErrToolRunsInCore },
-			ai.WithInputSchema(schema)))
-		catalog.byName[string(tool.name)] = tool
-	}
-	return catalog, nil
-}
-
-func (c *toolCatalog) statusFor(name string) model.StatusKey {
-	if tool, ok := c.byName[name]; ok {
-		return tool.status
-	}
-	return model.StatusReadingKB
-}
-
 // toolFetch is one tool request after its ragx call and before presentation. done is set when the request failed
 // before reaching ragx and already has its response.
 type toolFetch struct {
@@ -144,9 +87,9 @@ func (r *run) fetchTool(ctx context.Context, request *ai.ToolRequest) toolFetch 
 	if callID == "" {
 		callID = r.nextID(request.Name + "-")
 	}
-	tool, known := r.svc.tools.byName[request.Name]
+	tool, known := r.toolset.Lookup(request.Name)
 	started := r.svc.deps.Now()
-	if !known || r.toolRefs() == nil {
+	if !known || !r.callable(tool) {
 		r.recordStep(step, stepKindTool, request.Name, outcomeError, errors.ErrValidationFailed, genkitx.Usage{}, started, toolDetail{ToolCallID: callID})
 		return toolFetch{done: toolError(request, errors.ErrValidationFailed, hintUnknownTool)}
 	}
@@ -156,12 +99,12 @@ func (r *run) fetchTool(ctx context.Context, request *ai.ToolRequest) toolFetch 
 		return toolFetch{done: toolError(request, errors.ErrValidationFailed, hintBadInput)}
 	}
 	r.emit(model.ToolInputAvailable{CallID: callID, Tool: request.Name, Input: input, Line: model.LineKB, Source: model.SourceKB})
-	result, err := r.callRagx(ctx, tool.name, input)
+	result, err := r.callRagx(ctx, tool.KB.Name, input)
 	data := result.Data
-	if err == nil && tool.name == ragx.ToolKBSearch {
+	if err == nil && tool.KB.Name == ragx.ToolKBSearch {
 		data, err = r.rewriteIfEmpty(ctx, input, data, callID, result.TraceID)
 	}
-	return toolFetch{request: request, tool: tool.name, callID: callID, step: step, started: started,
+	return toolFetch{request: request, tool: tool.KB.Name, callID: callID, step: step, started: started,
 		duration: r.svc.deps.Now().Sub(started).Milliseconds(), data: data, traceID: result.TraceID, err: err}
 }
 

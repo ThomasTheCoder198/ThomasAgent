@@ -8,9 +8,11 @@ import (
 	"github.com/google/uuid"
 )
 
-// LineKB and SourceKB label KB tool stations (frontend components/lines.ts and run-view.ts).
+// LineKB and SourceKB label KB tool stations (frontend components/lines.ts and run-view.ts). LineApp labels the
+// stations of Custom App tools; the source of such a station is the App's own name.
 const (
 	LineKB   = "kb"
+	LineApp  = "app"
 	SourceKB = "Knowledge Base"
 )
 

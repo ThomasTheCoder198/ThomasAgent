@@ -1,0 +1,239 @@
+package service
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/firebase/genkit/go/ai"
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
+	appmanifest "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/manifest"
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
+)
+
+// ToolKind says which caller runs an offered tool: ragx for the KB tools, the App client for Custom App tools.
+type ToolKind string
+
+const (
+	ToolKindKB  ToolKind = "kb"
+	ToolKindApp ToolKind = "app"
+)
+
+// KBToolDef is one KB tool as the toolset sees it. The shape matches an App manifest tool, so 3a.4-2 can build these
+// from ragx's /v1/manifest without touching the builder. TimeoutMS 0 means the KB keeps deps.ToolTimeout.
+type KBToolDef struct {
+	Name        ragx.ToolName
+	Description string
+	Schema      map[string]any
+	Status      model.StatusKey
+	Public      bool
+	TimeoutMS   int
+	FailureMode appmodel.FailureMode
+}
+
+// OfferedTool is one tool the model may call in this run, after the policy and channel filters.
+type OfferedTool struct {
+	ModelName string
+	Kind      ToolKind
+	Policy    appmodel.Policy
+	KB        *KBToolDef
+	App       *appmodel.OfferedAppTool
+	// Schema is the compiled input schema of an App tool (nil for KB tools, whose input ragx validates).
+	Schema *jsonschema.Schema
+}
+
+// ToolsetStats says how many tools the run offers and how many the builder left out (invalid schema or over the cap).
+type ToolsetStats struct{ Offered, Dropped int }
+
+// Toolset is the per-run tool block: KB tools first in manifest order, then App tools sorted by (slug, tool). The
+// order is part of the prompt-cache prefix, so it never depends on map iteration.
+type Toolset struct {
+	Tools  []OfferedTool
+	refs   []ai.ToolRef
+	byName map[string]int
+}
+
+// Refs is every tool the model is offered.
+func (t Toolset) Refs() []ai.ToolRef { return t.refs }
+
+// RefsWithoutKB is the App tools alone, for a run whose KB is gone (R8); nil when there are none.
+func (t Toolset) RefsWithoutKB() []ai.ToolRef {
+	var refs []ai.ToolRef
+	for i, tool := range t.Tools {
+		if tool.Kind != ToolKindKB {
+			refs = append(refs, t.refs[i])
+		}
+	}
+	return refs
+}
+
+// Lookup finds an offered tool by the name the model used.
+func (t Toolset) Lookup(modelName string) (OfferedTool, bool) {
+	i, ok := t.byName[modelName]
+	if !ok {
+		return OfferedTool{}, false
+	}
+	return t.Tools[i], true
+}
+
+// StatusFor is the status key of a tool request and, for an App tool, the App's display name. A name the toolset does
+// not know reads as a KB read, as before.
+func (t Toolset) StatusFor(modelName string) (model.StatusKey, string) {
+	tool, ok := t.Lookup(modelName)
+	switch {
+	case !ok:
+		return model.StatusReadingKB, ""
+	case tool.Kind == ToolKindApp:
+		return model.StatusCallingApp, tool.App.AppName
+	default:
+		return tool.KB.Status, ""
+	}
+}
+
+type kbToolSpec struct {
+	name        ragx.ToolName
+	description string
+	schemaName  string
+	status      model.StatusKey
+}
+
+// kbToolSpecs is the static KB toolset (M2 B2-1); schemas come from the ragx spec embedded in the generated client.
+// 3a.4-2 replaces this source with ragx's manifest.
+var kbToolSpecs = []kbToolSpec{
+	{ragx.ToolKBSearch, "Search the agent's knowledge base. Returns numbered sources whose blocks are labelled [n.k]. " +
+		"Cite a source as [n] or a block as [n.k] right after the claim it supports.", "KbSearchInput", model.StatusSearchingKB},
+	{ragx.ToolKBReadSection, "Read one whole section by its nodeId (from kb_search or kb_outline) when a passage needs " +
+		"more context.", "KbReadSectionInput", model.StatusReadingKB},
+	{ragx.ToolKBOutline, "List the section outline of one document by its fileId.", "KbOutlineInput", model.StatusReadingKB},
+	{ragx.ToolKBListDocuments, "List the documents in the knowledge base, optionally filtered by name or type.",
+		"KbListDocumentsInput", model.StatusReadingKB},
+}
+
+// KBToolDefs builds the KB tool definitions in their declared order.
+func KBToolDefs() ([]KBToolDef, error) {
+	spec, err := ragx.GetSpec()
+	if err != nil {
+		return nil, err
+	}
+	defs := make([]KBToolDef, 0, len(kbToolSpecs))
+	for _, tool := range kbToolSpecs {
+		ref, ok := spec.Components.Schemas[tool.schemaName]
+		if !ok || ref == nil || ref.Value == nil {
+			return nil, fmt.Errorf("%w: %s", errors.ErrToolSchemaMissing, tool.schemaName)
+		}
+		raw, err := json.Marshal(ref.Value)
+		if err != nil {
+			return nil, err
+		}
+		var schema map[string]any
+		if err := json.Unmarshal(raw, &schema); err != nil {
+			return nil, err
+		}
+		defs = append(defs, KBToolDef{Name: tool.name, Description: tool.description, Schema: schema, Status: tool.status,
+			Public: true, FailureMode: appmodel.FailureModeSkip})
+	}
+	return defs, nil
+}
+
+// BuildToolset filters, sorts, caps and wraps the tools one run offers (R7, R8, R17). Filters: policy off is never
+// offered; on the widget channel only a tool that is public in its manifest, public by the operator's switch and
+// policy auto is. An App tool whose schema does not compile is left out and counted as dropped, never fatal: one bad
+// manifest must not take the Agent's KB tools away. The cap truncates after sorting so the same tools survive on every run.
+func BuildToolset(kb []KBToolDef, apps []appmodel.OfferedAppTool, channel model.Channel, maxTools int) (Toolset, ToolsetStats, error) {
+	appTools, dropped := offeredAppTools(apps, channel)
+	tools := append(offeredKBTools(kb, channel), appTools...)
+	stats := ToolsetStats{Dropped: dropped}
+	if maxTools > 0 && len(tools) > maxTools {
+		stats.Dropped += len(tools) - maxTools
+		tools = tools[:maxTools]
+	}
+	stats.Offered = len(tools)
+	set, err := newToolset(tools)
+	if err != nil {
+		return Toolset{}, ToolsetStats{}, err
+	}
+	return set, stats, nil
+}
+
+// offeredKBTools keeps the KB tools in their given order; on the widget only the public ones.
+func offeredKBTools(kb []KBToolDef, channel model.Channel) []OfferedTool {
+	tools := make([]OfferedTool, 0, len(kb))
+	for i := range kb {
+		def := kb[i]
+		if channel == model.ChannelWidget && !def.Public {
+			continue
+		}
+		tools = append(tools, OfferedTool{ModelName: string(def.Name), Kind: ToolKindKB, Policy: appmodel.PolicyAuto, KB: &def})
+	}
+	return tools
+}
+
+// offeredAppTools filters, sorts and compiles the App tools; dropped counts the ones whose schema does not compile.
+func offeredAppTools(apps []appmodel.OfferedAppTool, channel model.Channel) (tools []OfferedTool, dropped int) {
+	for _, app := range sortedApps(apps) {
+		if !offeredOn(app, channel) {
+			continue
+		}
+		schema, err := appmanifest.CompileInputSchema(app.Tool.InputSchema)
+		if err != nil {
+			dropped++
+			continue
+		}
+		tools = append(tools, OfferedTool{ModelName: appmodel.ModelToolName(app.AppSlug, app.Tool.Name), Kind: ToolKindApp,
+			Policy: app.Policy, App: &app, Schema: schema})
+	}
+	return tools, dropped
+}
+
+func newToolset(tools []OfferedTool) (Toolset, error) {
+	set := Toolset{Tools: tools, refs: make([]ai.ToolRef, 0, len(tools)), byName: make(map[string]int, len(tools))}
+	for i, tool := range tools {
+		if _, dup := set.byName[tool.ModelName]; dup {
+			return Toolset{}, fmt.Errorf("%w: %s", errors.ErrToolNameDuplicate, tool.ModelName)
+		}
+		set.byName[tool.ModelName] = i
+		set.refs = append(set.refs, newToolRef(tool))
+	}
+	return set, nil
+}
+
+// offeredOn is the policy and channel filter of one App tool (R7).
+func offeredOn(app appmodel.OfferedAppTool, channel model.Channel) bool {
+	if app.Policy == appmodel.PolicyOff {
+		return false
+	}
+	if channel == model.ChannelWidget {
+		return app.Tool.Public && app.OperatorPublic && app.Policy == appmodel.PolicyAuto
+	}
+	return true
+}
+
+func sortedApps(apps []appmodel.OfferedAppTool) []appmodel.OfferedAppTool {
+	sorted := slices.Clone(apps)
+	slices.SortStableFunc(sorted, func(a, b appmodel.OfferedAppTool) int {
+		if c := strings.Compare(a.AppSlug, b.AppSlug); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Tool.Name, b.Tool.Name)
+	})
+	return sorted
+}
+
+// newToolRef is the Genkit tool the model sees. Core runs every tool itself (WithReturnToolRequests), so the function
+// body never executes; it fails loudly if a Genkit upgrade ever starts calling it.
+func newToolRef(tool OfferedTool) ai.ToolRef {
+	description, schema := "", map[string]any(nil)
+	if tool.Kind == ToolKindKB {
+		description, schema = tool.KB.Description, tool.KB.Schema
+	} else {
+		description, schema = tool.App.Tool.Description, tool.App.Tool.InputSchema
+	}
+	return ai.NewTool[any, any](tool.ModelName, description,
+		func(*ai.ToolContext, any) (any, error) { return nil, errors.ErrToolRunsInCore },
+		ai.WithInputSchema(schema))
+}

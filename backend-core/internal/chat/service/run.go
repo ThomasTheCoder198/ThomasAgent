@@ -5,18 +5,21 @@ import (
 	"encoding/json"
 	stderrors "errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/firebase/genkit/go/ai"
+	"github.com/google/uuid"
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/uistream"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/worker"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
@@ -39,6 +42,12 @@ const (
 	logRunCloseError = "chat run close after save failure failed"
 	logStepError     = "chat run step record failed"
 	logStopCheck     = "chat run stop check failed"
+	// logAppToolsUnavailable is a warning: the run goes on with the KB tools alone, so a DB hiccup in the App source
+	// never costs the user their answer.
+	logAppToolsUnavailable = "chat app tools unavailable"
+	logToolsetTruncated    = "chat toolset truncated"
+	fieldOffered           = "offered"
+	fieldDropped           = "dropped"
 	// logRunCapUnavailable is a warning: a cap that cannot be read is no cap, so the run is never stopped by guesswork.
 	logRunCapUnavailable = "chat run cap unavailable; the run has no cap"
 	logRunCapReached     = "chat run stopped at its cost cap"
@@ -80,6 +89,8 @@ type run struct {
 	history convmodel.History
 	builder *uistream.MessageBuilder
 	sources *sourceRegistry
+	// toolset is this run's tool block, built once in prepare: the KB tools plus the Agent's App tools (R17).
+	toolset Toolset
 
 	mu        sync.Mutex
 	open      map[string]string // tool calls started and not finished: call id → tool
@@ -243,10 +254,42 @@ func (r *run) prepare() error {
 	}
 	r.history, r.conv, r.agent, r.resolved, r.chat = history, history.Conversation, agent, resolved, chat
 	r.runCap = r.loadRunCap()
+	if err := r.buildToolset(agent.ID); err != nil {
+		return err
+	}
 	if agent.KBMissing { // R8: an Agent whose KB is gone already runs without kb_* tools; the run says so once
 		r.dropKB()
 	}
 	return nil
+}
+
+// buildToolset offers the KB tools plus the Agent's enabled App tools. A source failure is not a run failure: the run
+// continues with the KB tools and says so in the log.
+func (r *run) buildToolset(agentID uuid.UUID) error {
+	var apps []appmodel.OfferedAppTool
+	if source := r.svc.deps.AppTools; source != nil {
+		var err error
+		if apps, err = source.OfferedTools(r.ctx, agentID); err != nil {
+			r.svc.deps.Log.WarnContext(r.ctx, logAppToolsUnavailable, logging.FieldRunID, r.in.Run.ID, logging.FieldErrorCode, codeOf(err))
+			apps = nil
+		}
+	}
+	set, stats, err := BuildToolset(r.svc.kbDefs, withoutAsk(apps), model.ChannelApp, r.svc.deps.Config.MaxTools)
+	if err != nil {
+		return err
+	}
+	r.toolset = set
+	if stats.Dropped > 0 {
+		r.svc.deps.Log.WarnContext(r.ctx, logToolsetTruncated, logging.FieldRunID, r.in.Run.ID, fieldOffered, stats.Offered, fieldDropped, stats.Dropped)
+	}
+	return nil
+}
+
+// withoutAsk keeps back every tool that needs the owner's approval: parking a run on one arrives in 3a.3-3, and a
+// tool the loop cannot yet wait on must not be offered.
+// removed by 3a.3-3 (approval)
+func withoutAsk(apps []appmodel.OfferedAppTool) []appmodel.OfferedAppTool {
+	return slices.DeleteFunc(slices.Clone(apps), func(app appmodel.OfferedAppTool) bool { return app.Policy == appmodel.PolicyAsk })
 }
 
 // watchStop turns a published Stop into a cancellation of the run's own context, so a model stream or a tool call that
@@ -591,7 +634,8 @@ func (r *run) loop(messages []*ai.Message) error {
 			return errors.ErrRunStopped
 		}
 		if !result.reasoned {
-			r.status(r.svc.tools.statusFor(requests[0].ToolRequest.Name))
+			key, app := r.toolset.StatusFor(requests[0].ToolRequest.Name)
+			r.emit(model.Status{Label: model.StatusLabelFor(key, r.lang, app)})
 		}
 		messages = append(messages, ai.NewMessage(ai.RoleTool, nil, r.runTools(requests)...))
 	}
@@ -653,10 +697,29 @@ func (r *run) applySteer(messages []*ai.Message, final bool) ([]*ai.Message, boo
 func (r *run) toolRefs() []ai.ToolRef {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.kbDropped || r.agent.KBMissing || r.noTools {
+	switch {
+	case r.noTools:
 		return nil
+	case r.kbDropped || r.agent.KBMissing:
+		return r.toolset.RefsWithoutKB()
+	default:
+		return r.toolset.Refs()
 	}
-	return r.svc.tools.refs
+}
+
+// callable says whether the model may call an offered tool now: not on the fast path, not a KB tool once the KB is
+// gone, and (until 3a.3-2 adds the App call path) not an App tool.
+func (r *run) callable(tool OfferedTool) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	switch {
+	case r.noTools:
+		return false
+	case tool.Kind == ToolKindKB:
+		return !r.kbDropped && !r.agent.KBMissing
+	default:
+		return false // App tools run through AppClient from 3a.3-2
+	}
 }
 
 func (r *run) dropKB() {

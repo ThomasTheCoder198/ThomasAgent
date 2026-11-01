@@ -1,6 +1,10 @@
 package model
 
-import "github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+import (
+	"strings"
+
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+)
 
 // StatusKey names a data-status label; labels are localized here because run-view renders them verbatim (B2-9).
 type StatusKey string
@@ -13,6 +17,10 @@ const (
 	StatusCheckingCitations StatusKey = "checking_citations"
 	StatusCompacting        StatusKey = "compacting"
 	StatusSteered           StatusKey = "steered"
+	// StatusCallingApp is a template: StatusLabelFor fills statusAppPlaceholder with the App's display name.
+	StatusCallingApp StatusKey = "calling_app"
+
+	statusAppPlaceholder = "{app}"
 )
 
 var statusLabels = map[StatusKey][2]string{ // [vi, en]
@@ -23,6 +31,7 @@ var statusLabels = map[StatusKey][2]string{ // [vi, en]
 	StatusCheckingCitations: {"Đang kiểm tra trích dẫn…", "Checking citations…"},
 	StatusCompacting:        {"Đang tóm tắt hội thoại cũ…", "Summarizing earlier messages…"},
 	StatusSteered:           {"Đã nhận chỉ dẫn mới", "New instruction received"},
+	StatusCallingApp:        {"Đang gọi {app}…", "Calling {app}…"},
 }
 
 func StatusLabel(key StatusKey, lang errors.Lang) string {
@@ -31,4 +40,9 @@ func StatusLabel(key StatusKey, lang errors.Lang) string {
 		return labels[1]
 	}
 	return labels[0]
+}
+
+// StatusLabelFor is StatusLabel with the App name filled in, for the keys that name one.
+func StatusLabelFor(key StatusKey, lang errors.Lang, app string) string {
+	return strings.ReplaceAll(StatusLabel(key, lang), statusAppPlaceholder, app)
 }

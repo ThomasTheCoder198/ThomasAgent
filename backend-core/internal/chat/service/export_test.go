@@ -29,9 +29,14 @@ func (o *ObservedRun) CallsStarted() int {
 
 // RunTools hands the loop's tool runner requests as a provider could not: genkit gives every request without an id a
 // generated one before the loop sees it, so only this seam reaches the branch for a request with an empty Ref. The run
-// reads the KB the test names, as prepare would set it.
+// reads the KB the test names and the KB-only toolset, as prepare would set them.
 func (o *ObservedRun) RunTools(kbID uuid.UUID, requests ...*ai.ToolRequest) []*ai.Part {
 	o.r.agent.KBID = kbID
+	set, _, err := BuildToolset(o.r.svc.kbDefs, nil, model.ChannelApp, o.r.svc.deps.Config.MaxTools)
+	if err != nil {
+		panic(err) // the static KB defs always build
+	}
+	o.r.toolset = set // prepare builds it; this seam skips prepare
 	parts := make([]*ai.Part, len(requests))
 	for i, request := range requests {
 		parts[i] = ai.NewToolRequestPart(request)

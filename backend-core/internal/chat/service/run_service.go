@@ -49,6 +49,8 @@ type RunDeps struct {
 	Models   ModelResolver
 	Registry ModelRegistry
 	Tools    ToolCaller
+	// AppTools supplies the Agent's Custom App tools; nil means the run offers the KB tools alone.
+	AppTools AppToolSource
 	Calls    CallLogger
 	// Ledger puts every LLM call of a run on the cost ledger (R2); nil records nothing and the run counts the
 	// provider's own cost.
@@ -70,8 +72,9 @@ type RunDeps struct {
 }
 
 type RunServiceImpl struct {
-	deps   RunDeps
-	tools  *toolCatalog
+	deps RunDeps
+	// kbDefs is read once at construction: the KB tools every run starts from.
+	kbDefs []KBToolDef
 	tracer trace.Tracer
 }
 
@@ -79,7 +82,7 @@ func NewRunService(deps RunDeps) (RunService, error) {
 	if deps.Now == nil {
 		deps.Now = time.Now
 	}
-	catalog, err := newToolCatalog()
+	kbDefs, err := KBToolDefs()
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +90,7 @@ func NewRunService(deps RunDeps) (RunService, error) {
 	if tracer == nil {
 		tracer = noop.NewTracerProvider().Tracer(tracerName)
 	}
-	return &RunServiceImpl{deps: deps, tools: catalog, tracer: tracer}, nil
+	return &RunServiceImpl{deps: deps, kbDefs: kbDefs, tracer: tracer}, nil
 }
 
 // Validate checks the shape of a chat request. Failures are VALIDATION_FAILED with the offending field.

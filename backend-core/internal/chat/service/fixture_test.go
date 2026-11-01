@@ -20,6 +20,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/worker"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/calllog"
@@ -362,14 +363,54 @@ func (e *emitSink) all() []model.Event {
 	return append([]model.Event(nil), e.events...)
 }
 
+// fakeAppTools is the run's AppToolSource: the enabled, active, non-off tools of the Agent's Apps.
+type fakeAppTools struct {
+	mu    sync.Mutex
+	tools []appmodel.OfferedAppTool
+	err   error
+	calls int
+}
+
+func (f *fakeAppTools) OfferedTools(context.Context, uuid.UUID) ([]appmodel.OfferedAppTool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	if f.err != nil {
+		return nil, f.err
+	}
+	return append([]appmodel.OfferedAppTool(nil), f.tools...), nil
+}
+
+func (f *fakeAppTools) offer(tools ...appmodel.OfferedAppTool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.tools = append(f.tools, tools...)
+}
+
+func (f *fakeAppTools) fail(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.err = err
+}
+
+// offeredFixture is one App tool whose schema is closed and empty, as the source returns it.
+func offeredFixture(slug, tool string, policy appmodel.Policy) appmodel.OfferedAppTool {
+	return appmodel.OfferedAppTool{AppID: uuid.New(), AppSlug: slug, AppName: strings.ToUpper(slug[:1]) + slug[1:], AppVersion: "1.0.0",
+		BaseURL: "https://app.example",
+		Tool: appmodel.ToolDef{Name: tool, Description: tool, Route: "/" + tool, TimeoutMS: 1000, FailureMode: appmodel.FailureModeSkip,
+			InputSchema: map[string]any{"type": "object", "additionalProperties": false}},
+		ToolID: uuid.New(), Policy: policy}
+}
+
 type harness struct {
-	server  *genkitxtest.OpenAIServer
-	store   *memoryStore
-	tools   *fakeTools
-	llm     *recordedLLM
-	control *fakeControl
-	sink    *emitSink
-	deps    service.RunDeps
+	server   *genkitxtest.OpenAIServer
+	store    *memoryStore
+	tools    *fakeTools
+	appTools *fakeAppTools
+	llm      *recordedLLM
+	control  *fakeControl
+	sink     *emitSink
+	deps     service.RunDeps
 	// run is the row the worker claimed; tests adjust it (locale, requested model) before executing.
 	run convmodel.Run
 	// ledger and ledgerRepo are set by withLedger; deps.Ledger stays nil (nothing is recorded) otherwise.
@@ -391,7 +432,7 @@ func fixtureModel(server *genkitxtest.OpenAIServer, capabilities ...llmmodel.Cap
 func newHarness(t *testing.T, configure ...func(*harness)) *harness {
 	t.Helper()
 	server := genkitxtest.NewOpenAIServer(t)
-	h := &harness{server: server, store: &memoryStore{}, tools: &fakeTools{}, llm: &recordedLLM{}, control: newFakeControl(), sink: &emitSink{}}
+	h := &harness{server: server, store: &memoryStore{}, tools: &fakeTools{}, appTools: &fakeAppTools{}, llm: &recordedLLM{}, control: newFakeControl(), sink: &emitSink{}}
 	h.deps = service.RunDeps{
 		Store: h.store,
 		Agents: fakeAgents{agent: agentmodel.Agent{ID: testAgentID, Name: "Hỗ trợ", KBID: testKBID, KBName: "Chính sách",
@@ -399,6 +440,7 @@ func newHarness(t *testing.T, configure ...func(*harness)) *harness {
 		Models:      fakeModels{chat: fixtureModel(server)},
 		Registry:    genkitx.NewModelRegistry(genkitx.Config{CacheSize: 4}),
 		Tools:       h.tools,
+		AppTools:    h.appTools,
 		Calls:       h.llm,
 		Config:      testChatConfig(),
 		ToolTimeout: 5 * time.Second,
@@ -413,6 +455,16 @@ func newHarness(t *testing.T, configure ...func(*harness)) *harness {
 		c(h)
 	}
 	return h
+}
+
+// offeredToolNames is the tool names the provider received for its nth request, in the order the model reads them.
+func (h *harness) offeredToolNames(request int) []string {
+	var names []string
+	for _, entry := range h.server.Requests()[request].Body["tools"].([]any) {
+		function := entry.(map[string]any)["function"].(map[string]any)
+		names = append(names, function["name"].(string))
+	}
+	return names
 }
 
 func (h *harness) service(t *testing.T) service.RunService {

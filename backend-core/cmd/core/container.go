@@ -241,9 +241,9 @@ func (rt *coreRuntime) newBudgetService(pool *pgxpool.Pool, repositories Reposit
 
 // newRunService is the one place the run loop is assembled, so the API's pre-run checks and the worker's executor use
 // the same model resolution and ragx caller.
-func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, budget budgetservice.BudgetService, clients ClientContainer) (chatservice.RunService, error) {
+func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, budget budgetservice.BudgetService, clients ClientContainer, appTools chatservice.AppToolSource) (chatservice.RunService, error) {
 	return chatservice.NewRunService(chatservice.RunDeps{
-		Store: store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, Calls: clients.CallLog, Ledger: ledger, Budget: budget,
+		Store: store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, AppTools: appTools, Calls: clients.CallLog, Ledger: ledger, Budget: budget,
 		Config: rt.cfg.Chat, ToolTimeout: rt.cfg.Ragx.ToolTimeout, DecisionTimeout: rt.cfg.LLM.DecisionTimeout, Log: rt.log,
 		Tracer: rt.tracer(), LogContent: rt.cfg.LLMLog.Content, LogContentMaxBytes: rt.cfg.LLMLog.ContentMaxBytes,
 	})
@@ -268,6 +268,13 @@ func (rt *coreRuntime) newChatService(pool *pgxpool.Pool, redisClient *redis.Cli
 	})
 }
 
+// newCustomAppService is the Custom App registry the API serves and the worker reads Agent tools from.
+func (rt *coreRuntime) newCustomAppService(pool *pgxpool.Pool, repositories RepositoryContainer) appservice.AppService {
+	return appservice.NewAppService(repositories.CustomAppRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
+		repositories.ToolCallRepo, agentLookup{pool: pool, repo: repositories.AgentRepo}, postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.CustomApp,
+		kbToolCountStatic, rt.cfg.Chat.MaxTools, time.Now)
+}
+
 // initWorkerRunService builds the run loop for `core worker` without the API's owner bootstrap.
 func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, cipher *vault.Cipher, signingKey ed25519.PrivateKey) (chatservice.RunService, error) {
 	clients, err := rt.initClientContainer(signingKey)
@@ -278,7 +285,9 @@ func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, cipher *vault.Ci
 	_, resolveService := newModelServices(pool, cipher, clients, repositories)
 	agentService := agentservice.NewAgentService(pool, repositories.AgentRepo, clients.Ragx, resolveService, rt.log)
 	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, rt.cfg.Chat.FinishTimeout)
-	return rt.newRunService(chatStore, agentService, resolveService, newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories), clients)
+	// Only the worker executes runs, so only it reads the Agent's App tools; `core serve` uses the service for pre-run checks.
+	return rt.newRunService(chatStore, agentService, resolveService, newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories), clients,
+		rt.newCustomAppService(pool, repositories))
 }
 
 // initServiceContainer also bootstraps the owner account, so startup fails before serving if it cannot.
@@ -297,7 +306,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, rt.cfg.Chat.FinishTimeout)
 	ledger := newLedgerService(pool, repositories)
 	budgetService := rt.newBudgetService(pool, repositories)
-	runService, err := rt.newRunService(chatStore, agentService, resolveService, ledger, budgetService, clients)
+	runService, err := rt.newRunService(chatStore, agentService, resolveService, ledger, budgetService, clients, nil)
 	if err != nil {
 		return ServiceContainer{}, err
 	}
@@ -324,9 +333,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		InspectorService:  inspectorservice.NewInspectorService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.UsageRepo, rt.cfg.PhoenixURL),
 		CandidateService:  evalservice.NewCandidateService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.MessageRepo, repositories.CandidateRepo, rt.cfg.Eval.CandidateMaxRunes, time.Now),
 		DeadLetterService: jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx, rt.cfg.Jobs.DeadLetterPageLimit),
-		CustomAppService: appservice.NewAppService(repositories.CustomAppRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
-			repositories.ToolCallRepo, agentLookup{pool: pool, repo: repositories.AgentRepo}, postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.CustomApp,
-			kbToolCountStatic, rt.cfg.Chat.MaxTools, time.Now),
+		CustomAppService:  rt.newCustomAppService(pool, repositories),
 
 		OrganizationService: organizationService,
 		AppProxyService:     proxyservice.NewAppProxyService(clients.Ragx),

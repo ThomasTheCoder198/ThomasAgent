@@ -1,7 +1,7 @@
 # Chat service
 
 ## Purpose
-The agent run, and the API side that starts it: the loop that answers one user message with the Agent's Knowledge Base tools (R4, R7–R10,
+The agent run, and the API side that starts it: the loop that answers one user message with the Agent's Knowledge Base tools and its enabled Custom App tools (R4, R7–R10,
 B2-1…B2-14), and the housekeeping around an answer: the citation check (O4: unsupported claims are flagged in
 `data-citations`, the answer is never edited), context compaction (O1, R18, B2-5: older turns are folded into a stored
 summary, `data-compaction`) and conversation titles (R13). `RunService.Execute` is the `worker.Executor` of `core worker`, so it runs inside a claimed run, never in
@@ -15,7 +15,7 @@ an HTTP handler. It does not claim runs, heartbeat, write the terminal event or 
 - `RunService.Validate(req)`, `RunService.CheckBudget(ctx)` and `RunService.CheckModel(ctx, agentID, requestedModelID)`:
   the pre-run checks the chat endpoint (2b-5) makes before `BeginRun`, so a bad request, a spent daily budget or an
   unusable model is a plain JSON error (R5).
-- Files: `step.go` (one streamed model call), `tools.go` (the four ragx KB tools: parallel calls, scope scrubbing,
+- Files: `step.go` (one streamed model call), `toolset.go` (the per-run toolset: `KBToolDefs`, `BuildToolset` with the policy and channel filters, sorting and the `CORE_CHAT_MAX_TOOLS` cap), `tools.go` (the four ragx KB tools: parallel calls, scope scrubbing,
   `<tool_output>` wrapping), `sources.go` (run-wide source numbering and `source-document` events), `rewrite.go`
   (the one corrective rewrite), `followup.go` (the follow-up question rewrite), `regenerate.go` (the regenerated answer), `history.go` and `prompt.go` (model input), `decider.go` (the two deciders) and `router.go`
   (the pre-router and its fast path), `citations.go` (claim splitting and the check), `compaction.go` (summary pages)
@@ -29,7 +29,7 @@ an HTTP handler. It does not claim runs, heartbeat, write the terminal event or 
 
 ## Dependencies
 - Uses (declared in `deps.go`, `steer_service.go`): `ActiveRunReader` and `SteerPusher` (the steer endpoint), `RunStore` (`LoadHistory`, `RecordStep`, `FinishRun`, `ListMessagesRange`, `SaveSummary`, `SetTitleIfUntitled` of `ChatStore`), `AgentReader`,
-  `BudgetGuard` (`budget` `BudgetService.CheckDaily` / `RunCapUSD`), `ModelResolver`, `ModelRegistry` (`genkitx`: `Chat` and `Decision`), `ToolCaller` (`ragx.Caller.CallTool`), `CallLogger` (`calllog`), OpenTelemetry `trace.Tracer` (`tracing.go`).
+  `BudgetGuard` (`budget` `BudgetService.CheckDaily` / `RunCapUSD`), `ModelResolver`, `ModelRegistry` (`genkitx`: `Chat` and `Decision`), `ToolCaller` (`ragx.Caller.CallTool`), `AppToolSource` (customapp `AppService.OfferedTools`; nil means KB tools only), `CallLogger` (`calllog`), OpenTelemetry `trace.Tracer` (`tracing.go`).
   `chat/worker` (`Executor`, `ExecuteInput`, `CauseCode`), `chat/uistream` (`MessageBuilder`), `chat/model`.
 - Used by: `cmd/core` (`core worker` registers it as the `chat.runs` executor; `ServiceContainer.RunService`).
 
@@ -42,8 +42,8 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
 
 ## Conventions
 - **The prompt prefix is cache-ordered (M6 measure 8).** The system message is `baseSystemPrompt()` followed by
-  `summaryBlock()`, the only part that changes between turns, so it comes last; the tool block (`kbTools`, a slice, never
-  a map) is the same on every step. No date, run id, request id or conversation id may enter either. Providers cache
+  `summaryBlock()`, the only part that changes between turns, so it comes last; the tool block (the `Toolset`, built from slices, never
+  a map: KB tools in manifest order, then App tools sorted by app slug and tool name) is the same on every step. No date, run id, request id or conversation id may enter either. Providers cache
   the longest identical prefix on their own (see `docs/superpowers/reports/m6-prompt-cache-report.md`: no
   `cache_control` is sent or needed for the chat models in use). Pinned by `prompt_cache_test.go` and
   `prompt_cache_internal_test.go`.
@@ -146,6 +146,8 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
 - A run that streamed nothing and did not complete stores no assistant message, only its row.
 - Every `errors.CodeOf` call sits behind an `err != nil` check or goes through `codeOf`.
 
+**Toolset (M3a R7, R8, R17).** `prepare` builds one `Toolset` per run: the KB tools plus the Agent's enabled App tools (`AppToolSource.OfferedTools`), for `ChannelApp`. `off` tools are never offered; on `ChannelWidget` (no route before M7; tested directly) only a tool that is public in its manifest and by the operator's switch, with policy `auto`, is. An App tool whose input schema does not compile is dropped, never fatal; the list is truncated to `CORE_CHAT_MAX_TOOLS` after sorting and logged as `chat toolset truncated` (`offered`, `dropped`). A source failure logs `chat app tools unavailable` (`error_code`) and the run continues with KB tools. Model-visible App names are `app_<slug>_<tool>` (≤ 64 chars). Until 3a.3-2 an App tool the model names gets the unknown-tool response, and until 3a.3-3 tools with policy `ask` are filtered out in `prepare` (`withoutAsk`). `statusFor` is `Toolset.StatusFor`: an App call shows "Đang gọi {app}…" / "Calling {app}…".
+
 R8 at start: an Agent whose KB is gone (`KBMissing`) emits the `data-status` "KB đã bị xoá" once at the start of the run and runs without kb_* tools. `llm.call` carries the SDK's attempt count and the time to first token of the streamed answer.
 
 ### Chat endpoint rules (ChatService)
@@ -164,6 +166,7 @@ The chat route's trace is `POST /api/v1/orgs/{orgId}/chat` (API process, `httpx.
 
 ## Common failures
 - No `chat.run` under the request's server span in Phoenix → the worker has no `CORE_TRACES_OTLP_ENDPOINT`, or the request was untraced (no server span, so the job has no `traceparent` and `chat.run` is a new root with the same `request_id`) → configure both containers.
+- An App tool is missing from the model's tool block → it is `off`, not enabled for the Agent, not in the active version, its schema does not compile (`chat toolset truncated` counts it), the run is over `CORE_CHAT_MAX_TOOLS`, or (until 3a.3-3) its policy is `ask`.
 - `ErrToolSchemaMissing` at startup → `task gen:ragx-client` lost `embedded-spec: true` → restore it in
   `internal/platform/ragx/oapi-codegen.yaml` and regenerate.
 - No `rewrite` step with `kind:"followup"` on a follow-up turn → `CORE_CHAT_FOLLOWUP_REWRITE_ENABLED` is off (default), the turn is the conversation's first, the run took the fast path, or `chat.fast` is unassigned.

@@ -18,3 +18,9 @@ func TestStatusLabel_FollowsTheLanguageAndKnowsEveryKey(t *testing.T) {
 		require.NotEmpty(t, StatusLabel(key, errors.LangEN), key)
 	}
 }
+
+func TestStatusLabelFor_NamesTheApp(t *testing.T) {
+	require.Equal(t, "Đang gọi Sample…", StatusLabelFor(StatusCallingApp, errors.LangVI, "Sample"))
+	require.Equal(t, "Calling Sample…", StatusLabelFor(StatusCallingApp, errors.LangEN, "Sample"))
+	require.Equal(t, "Searching the KB…", StatusLabelFor(StatusSearchingKB, errors.LangEN, "Sample"), "keys without a template are unchanged")
+}

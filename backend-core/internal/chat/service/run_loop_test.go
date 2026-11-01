@@ -22,6 +22,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/calllog"
@@ -1634,4 +1635,80 @@ func TestRun_CompletedRunAtTheCapSkipsHousekeeping(t *testing.T) {
 	require.Len(t, h.server.Requests(), 2, "no title call past the cap")
 	require.Empty(t, decisions.Requests(), "no citation check past the cap")
 	require.NotEqual(t, "Tiêu đề", h.store.title)
+}
+
+func TestRun_OffersEnabledAppToolsNextToKB(t *testing.T) {
+	h := newHarness(t)
+	h.appTools.offer(offeredFixture("sample", "echo_time", appmodel.PolicyAuto))
+	h.server.Push(genkitxtest.Turn{Text: "Xin chào."})
+	_, err := h.execute(t, tenantContext(), "chào")
+	require.NoError(t, err)
+	require.Contains(t, h.offeredToolNames(0), "app_sample_echo_time")
+	require.Contains(t, h.offeredToolNames(0), "kb_search")
+}
+
+func TestRun_AppToolSourceFailureKeepsKBTools(t *testing.T) {
+	logs := &logSink{}
+	h := newHarness(t, withLogSink(logs))
+	h.appTools.fail(errors.ErrInternalError)
+	h.server.Push(genkitxtest.Turn{Text: "ok"})
+	_, err := h.execute(t, tenantContext(), "chào")
+	require.NoError(t, err)
+	require.Equal(t, []string{"kb_search", "kb_read_section", "kb_outline", "kb_list_documents"}, h.offeredToolNames(0))
+	require.Equal(t, 1, logs.count("chat app tools unavailable"))
+}
+
+// The ask path (parking) arrives in 3a.3-3; until then a tool that needs approval is not offered at all.
+func TestRun_AskAppToolsAreNotOfferedYet(t *testing.T) {
+	h := newHarness(t)
+	h.appTools.offer(offeredFixture("sample", "create_note", appmodel.PolicyAsk), offeredFixture("sample", "echo_time", appmodel.PolicyAuto))
+	h.server.Push(genkitxtest.Turn{Text: "ok"})
+	_, err := h.execute(t, tenantContext(), "chào")
+	require.NoError(t, err)
+	require.Contains(t, h.offeredToolNames(0), "app_sample_echo_time")
+	require.NotContains(t, h.offeredToolNames(0), "app_sample_create_note")
+}
+
+func TestRun_ToolsetAboveTheCapIsTruncatedAndLogged(t *testing.T) {
+	logs := &logSink{}
+	h := newHarness(t, withLogSink(logs), func(h *harness) { h.deps.Config.MaxTools = 5 })
+	h.appTools.offer(offeredFixture("sample", "a", appmodel.PolicyAuto), offeredFixture("sample", "b", appmodel.PolicyAuto))
+	h.server.Push(genkitxtest.Turn{Text: "ok"})
+	_, err := h.execute(t, tenantContext(), "chào")
+	require.NoError(t, err)
+	require.Equal(t, []string{"kb_search", "kb_read_section", "kb_outline", "kb_list_documents", "app_sample_a"}, h.offeredToolNames(0))
+	require.Equal(t, 1, logs.count("chat toolset truncated"))
+}
+
+func TestRun_AppToolStatusNamesTheApp(t *testing.T) {
+	for lang, want := range map[string]string{convmodel.LocaleVI: "Đang gọi Sample…", convmodel.LocaleEN: "Calling Sample…"} {
+		h := newHarness(t)
+		h.run.Locale = lang
+		h.appTools.offer(offeredFixture("sample", "echo_time", appmodel.PolicyAuto))
+		h.server.Push(
+			genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{{ID: "call_1", Name: "app_sample_echo_time", Arguments: "{}"}}},
+			genkitxtest.Turn{Text: "ok"},
+		)
+		events := h.runAll(t, "chào")
+		var labels []string
+		for _, status := range eventsOf[model.Status](events) {
+			labels = append(labels, status.Label)
+		}
+		require.Contains(t, labels, want)
+	}
+}
+
+// Until 3a.3-2 adds the App call path, a request for an offered App tool gets the unknown-tool response: no panic on the
+// missing KB definition and no call to ragx.
+func TestRun_AppToolRequestGetsTheUnknownToolResponseBeforeTheCallPath(t *testing.T) {
+	h := newHarness(t)
+	h.appTools.offer(offeredFixture("sample", "echo_time", appmodel.PolicyAuto))
+	h.server.Push(
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{{ID: "call_1", Name: "app_sample_echo_time", Arguments: "{}"}}},
+		genkitxtest.Turn{Text: "ok"},
+	)
+	_, err := h.execute(t, tenantContext(), "chào")
+	require.NoError(t, err)
+	require.Empty(t, h.tools.seen(), "an App tool never reaches ragx")
+	require.Equal(t, "error", stepOutcome(h, "tool"))
 }

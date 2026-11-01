@@ -8,6 +8,7 @@ import (
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/calllog"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
@@ -52,6 +53,12 @@ type ModelRegistry interface {
 
 type ToolCaller interface {
 	CallTool(ctx context.Context, kbID uuid.UUID, tool ragx.ToolName, input json.RawMessage) (ragx.ToolResult, error)
+}
+
+// AppToolSource lists the Custom App tools one Agent offers: enabled for it, in an active version, policy not off. The
+// consumer declares it (rule 2); customapp AppService satisfies it.
+type AppToolSource interface {
+	OfferedTools(ctx context.Context, agentID uuid.UUID) ([]appmodel.OfferedAppTool, error)
 }
 
 type CallLogger interface {

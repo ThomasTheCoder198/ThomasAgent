@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/worker"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 )
@@ -68,18 +69,18 @@ func TestPrompt_VolatileSummaryIsLastInTheSystemMessage(t *testing.T) {
 	})
 }
 
-// Go randomises map iteration. toolCatalog is built from a slice, so the tool block must come out in kbTools order,
+// Go randomises map iteration. The toolset is built from slices, so the tool block must come out in the declared KB order,
 // with identical schemas, on every build; a map ever reaching the block would reorder it and miss the cache.
 func TestTools_OrderIsDeterministicAcrossRuns(t *testing.T) {
-	const freshCatalogs = 100
-	want := make([]string, len(kbTools))
-	for i, tool := range kbTools {
+	const freshToolsets = 100
+	want := make([]string, len(kbToolSpecs))
+	for i, tool := range kbToolSpecs {
 		want[i] = string(tool.name)
 	}
-	first := toolBlock(t, newCatalogForTest(t))
+	first := toolBlock(t, newToolsetForTest(t))
 	require.Equal(t, want, first.names, "the block follows the declared order")
-	for range freshCatalogs {
-		got := toolBlock(t, newCatalogForTest(t))
+	for range freshToolsets {
+		got := toolBlock(t, newToolsetForTest(t))
 		require.Equal(t, first.names, got.names)
 		require.Equal(t, first.definitions, got.definitions, "descriptions and schemas are byte-identical")
 	}
@@ -114,17 +115,20 @@ type toolBlockView struct {
 	definitions []string
 }
 
-func newCatalogForTest(t *testing.T) *toolCatalog {
+// newToolsetForTest is the KB-only toolset a run without App tools offers.
+func newToolsetForTest(t *testing.T) Toolset {
 	t.Helper()
-	catalog, err := newToolCatalog()
+	defs, err := KBToolDefs()
 	require.NoError(t, err)
-	return catalog
+	set, _, err := BuildToolset(defs, nil, model.ChannelApp, 40)
+	require.NoError(t, err)
+	return set
 }
 
-// toolBlock reads the catalog through a run, the way modelStep gets its tools (r.toolRefs()).
-func toolBlock(t *testing.T, catalog *toolCatalog) toolBlockView {
+// toolBlock reads the toolset through a run, the way modelStep gets its tools (r.toolRefs()).
+func toolBlock(t *testing.T, set Toolset) toolBlockView {
 	t.Helper()
-	r := &run{svc: &RunServiceImpl{tools: catalog}}
+	r := &run{toolset: set}
 	var view toolBlockView
 	for _, ref := range r.toolRefs() {
 		tool, ok := ref.(ai.Tool)

@@ -27,6 +27,7 @@ import (
 	convservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/service"
 	apprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/repository"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/apptoken"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	platformjobs "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
@@ -91,7 +92,10 @@ func (rt *coreRuntime) workerJobs(pool *pgxpool.Pool) []periodic.Job {
 	auth := authservice.NewAuthService(authrepository.NewUserRepo(pool), authrepository.NewSessionRepo(pool, rt.cfg.Auth.SessionTouchInterval), pool, rt.cfg.Auth, time.Now)
 	retention := convservice.NewRetentionService(pool, convrepository.NewConversationRepo(), rt.cfg.Conversation, time.Now)
 	approvals := approvalservice.NewApprovalService(approvalrepository.NewApprovalRepo(), pool, rt.newChatStore(pool), rt.log)
-	return []periodic.Job{rt.sessionPurgeJob(auth), rt.conversationPurgeJob(retention), rt.approvalSweepJob(approvals)}
+	auditRetention := audit.NewRetention(pool, rt.cfg.Audit, time.Now, rt.log)
+	return []periodic.Job{rt.sessionPurgeJob(auth), rt.conversationPurgeJob(retention), rt.approvalSweepJob(approvals), {
+		Name: audit.ToolCallPurgeJob, Interval: rt.cfg.Audit.RetentionInterval, Timeout: rt.cfg.Audit.RetentionTimeout, Run: auditRetention.PurgeToolCalls,
+	}}
 }
 
 func (rt *coreRuntime) runWorker(ctx context.Context) error {

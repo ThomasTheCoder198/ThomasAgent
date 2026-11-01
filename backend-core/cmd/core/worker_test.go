@@ -34,9 +34,13 @@ import (
 )
 
 const (
-	workerWait       = 10 * time.Second
-	workerTestStream = "thomas.worker.test"
-	expiredToken     = "expired-token"
+	workerWait               = 10 * time.Second
+	workerTestStream         = "thomas.worker.test"
+	expiredToken             = "expired-token"
+	workerTestAuditRetention = 90 * 24 * time.Hour
+	workerTestAuditInterval  = time.Hour
+	workerTestAuditTimeout   = time.Minute
+	workerTestAuditBatch     = 2
 )
 
 func startWorkerTestRedis(t *testing.T) *redis.Client {
@@ -149,6 +153,7 @@ func workerRuntime(t *testing.T, env workerEnv, addr string, drain time.Duration
 			Auth:         config.AuthConfig{SessionPurgeInterval: 20 * time.Millisecond},
 			Conversation: config.ConversationConfig{RetentionPurgeInterval: time.Hour}, SessionPurgeTimeout: time.Minute, ConversationRetentionPurgeTimeout: time.Minute,
 			ToolApproval: config.ApprovalConfig{SweepInterval: time.Hour, SweepTimeout: time.Minute},
+			Audit:        config.AuditRetentionConfig{ToolCallRetention: workerTestAuditRetention, RetentionInterval: workerTestAuditInterval, RetentionTimeout: workerTestAuditTimeout, RetentionBatch: workerTestAuditBatch},
 		},
 		log: log, metrics: metrics.New([]float64{1}, []float64{1}),
 		telemetry: telemetry.Telemetry{Shutdown: func(context.Context) error { return nil }},

@@ -16,7 +16,7 @@ Owns the approval of tool calls (M3a, spec §7.1–7.3): a run that wants to cal
 
 **The owner must be in ctx.** The conversation lock is user-scoped (`GetConversationForUpdate` filters `user_id`), so a ctx with only a tenant answers `CONVERSATION_NOT_FOUND` and would expire nothing; `ExpiryContext` adds the owner the way the chat worker does for a job's user.
 
-**Follow-up for M3b (R20, R21):** M3a adds no retention for `tool.call` audit rows (one per `kb_search` is the largest volume) and none for closed `approvals` rows (`approved`, `denied`, `expired`, `cancelled`, `superseded` rows stay until their conversation is purged and cascades). A retention job, or reusing the conversation purge for the `tool.call` rows of purged runs, is open.
+`tool.call` audit rows are retained for 90 days by the platform's `audit.tool-calls.purge` job; see [audit retention](../platform/audit/README.md). Closed `approvals` rows (`approved`, `denied`, `expired`, `cancelled`, `superseded`) stay until their conversation is purged and cascades.
 
 ## Dependencies
 - Uses: `platform/postgres` (`DBTX`), `platform/tenant`.
@@ -34,7 +34,7 @@ go test ./tests/integration -run 'TestApprovalRepo|TestApprovalMigration|TestCha
 ## Conventions
 - Every query filters `tenant_id` from ctx, except `ExpiryCandidates`: a plain cross-tenant read with no row lock (one row per run with a due approval, joined to the conversation for its owner). The close that follows is guarded by the run lock (R4).
 - `ConsumeAll`, `CloseAll` and `ExpireForRun` all carry `status = 'pending'` in their `WHERE` and return only the rows they changed, so a row another path closed is never rewritten and callers close parts and audit exactly for those rows. `ConsumeAll` also needs `expires_at > now()` and an approval id that belongs to the decision's tool call; `always` is kept only on an approval.
-- **Audit (R20) is written when an approval closes, not when it is created.** A pending row writes no audit row. The row of a closed approval (Stop, supersede, expiry) carries the same keys as the rows the run writes: `appId`, `appVersion` (the version active at close time, since the approval stores none), `channel`, the manifest `tool` name, `source`, `status`, `approvalId`, `runId`, `toolCallId`, `inputSha256`; a tool whose App was deleted since keeps the model-visible name and no `appId`. **Follow-up for M3b:** M3a adds no purge for `tool.call` audit rows (one per `kb_search` is the largest volume); a retention job, or reusing the conversation purge for the `tool.call` rows of purged runs, is open.
+- **Audit (R20) is written when an approval closes, not when it is created.** A pending row writes no audit row. The row of a closed approval (Stop, supersede, expiry) carries the same keys as the rows the run writes: `appId`, `appVersion` (the version active at close time, since the approval stores none), `channel`, the manifest `tool` name, `source`, `status`, `approvalId`, `runId`, `toolCallId`, `inputSha256`; a tool whose App was deleted since keeps the model-visible name and no `appId`.
 - Approvals cascade with their run and their conversation; deleting a tool only clears `approvals.tool_id`.
 
 ## Common failures

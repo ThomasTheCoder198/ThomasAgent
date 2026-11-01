@@ -9,6 +9,8 @@ Explicit platform boundaries set the [Platform tenant](../../../../docs/glossary
 
 - `Record(ctx, db, Event)` is called by domain services; `Event` carries actor, action, target and metadata.
 - `Writer` / `NewWriter()` is `Record` as a value, for services that declare a one-method `AuditWriter` port (rule 2).
+- `NewRetention(...).PurgeToolCalls(ctx)` is platform maintenance: it deletes expired `tool.call` rows across tenants in bounded batches, with no tenant context required. Other audit actions remain.
+- The worker registers `audit.tool-calls.purge` with the periodic runner (Redis lock, job request ID, RED metrics). Successful runs log `tool call audit purged` with `deleted` and `duration_ms`; failures propagate to the runner for one boundary log.
 
 ## Dependencies
 
@@ -19,7 +21,8 @@ Explicit platform boundaries set the [Platform tenant](../../../../docs/glossary
 
 ```bash
 cd backend-core
-TESTCONTAINERS_RYUK_DISABLED=true go test ./internal/platform/audit/... -count=1 -p 2
+TESTCONTAINERS_RYUK_DISABLED=true go test -p 1 ./internal/platform/audit/... -count=1
+TESTCONTAINERS_RYUK_DISABLED=true go test -p 1 ./tests/integration -run TestAuditRetention -count=1
 ```
 
 Tests use `pgtest.Start` and migrated Docker Postgres with Ryuk disabled on this host.
@@ -27,6 +30,8 @@ Tests use `pgtest.Start` and migrated Docker Postgres with Ryuk disabled on this
 ## Conventions
 
 Passwords, raw session tokens and secrets must never enter logs, errors or audit metadata. Errors propagate to the boundary for one log and shared HTTP formatting.
+
+Retention uses the typed `AuditRetentionConfig`: `CORE_AUDIT_TOOL_CALL_RETENTION` (2160h / 90 days), `CORE_AUDIT_RETENTION_INTERVAL` (24h), `CORE_AUDIT_RETENTION_TIMEOUT` (10m), and `CORE_AUDIT_RETENTION_BATCH` (1000). The cutoff is fixed once per run and uses strict `<`; batches use the partial `idx_audit_events_tool_calls` index. Each batch commits independently so cancellation or a database error preserves completed progress. The audit timeout bounds the maintenance run and its lock. Runtime configuration instructions live in the [core README](../../../README.md).
 
 ## Common failures
 

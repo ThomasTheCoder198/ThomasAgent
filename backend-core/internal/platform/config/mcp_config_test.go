@@ -35,6 +35,7 @@ func TestLoad_ComposioAndAuditDefaults(t *testing.T) {
 	require.Equal(t, 10, cfg.Composio.MaxToolkits)
 	require.Equal(t, 2160*time.Hour, cfg.Audit.ToolCallRetention)
 	require.Equal(t, 24*time.Hour, cfg.Audit.RetentionInterval)
+	require.Equal(t, 10*time.Minute, cfg.Audit.RetentionTimeout)
 	require.Equal(t, 1000, cfg.Audit.RetentionBatch)
 }
 
@@ -77,6 +78,7 @@ func TestLoad_RejectsInvalidMCPSettings(t *testing.T) {
 		"CORE_COMPOSIO_MAX_TOOLKITS":     "0",
 		"CORE_AUDIT_TOOL_CALL_RETENTION": "0s",
 		"CORE_AUDIT_RETENTION_INTERVAL":  "0s",
+		"CORE_AUDIT_RETENTION_TIMEOUT":   "0s",
 		"CORE_AUDIT_RETENTION_BATCH":     "0",
 	}
 	for name, value := range cases {
@@ -87,6 +89,14 @@ func TestLoad_RejectsInvalidMCPSettings(t *testing.T) {
 			require.ErrorContains(t, err, name)
 		})
 	}
+}
+
+func TestLoad_AuditRetentionTimeoutOverride(t *testing.T) {
+	setRequired(t)
+	t.Setenv("CORE_AUDIT_RETENTION_TIMEOUT", "30s")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, 30*time.Second, cfg.Audit.RetentionTimeout)
 }
 
 func TestLoad_RejectsMCPToolTimeoutAboveRunDeadline(t *testing.T) {

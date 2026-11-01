@@ -113,6 +113,7 @@ func (c ComposioConfig) validate(allowlist []string) []error {
 type AuditRetentionConfig struct {
 	ToolCallRetention time.Duration `env:"TOOL_CALL_RETENTION"`
 	RetentionInterval time.Duration `env:"RETENTION_INTERVAL"`
+	RetentionTimeout  time.Duration `env:"RETENTION_TIMEOUT"`
 	RetentionBatch    int           `env:"RETENTION_BATCH"`
 }
 
@@ -123,6 +124,9 @@ func (c AuditRetentionConfig) validate() []error {
 	}
 	if c.RetentionInterval <= 0 {
 		errs = append(errs, errors.New("CORE_AUDIT_RETENTION_INTERVAL must be > 0"))
+	}
+	if c.RetentionTimeout <= 0 {
+		errs = append(errs, errors.New("CORE_AUDIT_RETENTION_TIMEOUT must be > 0"))
 	}
 	if c.RetentionBatch < 1 {
 		errs = append(errs, errors.New("CORE_AUDIT_RETENTION_BATCH must be >= 1"))

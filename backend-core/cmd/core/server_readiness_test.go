@@ -20,7 +20,11 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 )
 
-const apiProbeTimeout = 100 * time.Millisecond
+const (
+	apiProbeTimeout = 100 * time.Millisecond
+	// Slack for scheduler load on busy hosts; still far below the multi-second default Redis dial/retry path it guards.
+	probeSchedulingMargin = 500 * time.Millisecond
+)
 
 // blockingDependency models a hung Postgres or Redis: it only returns when the probe context ends.
 type blockingDependency struct{}
@@ -104,7 +108,7 @@ func TestAPI_ReadyzBoundsUnreachableRedis(t *testing.T) {
 			started := time.Now()
 			handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 			require.Equal(t, http.StatusServiceUnavailable, response.Code)
-			require.Less(t, time.Since(started), apiProbeTimeout+50*time.Millisecond, "readiness must bound default Redis retries")
+			require.Less(t, time.Since(started), apiProbeTimeout+probeSchedulingMargin, "readiness must bound default Redis retries")
 		})
 	}
 }

@@ -4,7 +4,7 @@
 JSON request and response types of the MCP server routes and their conversion from the domain model. Field names follow `contracts/openapi/core.v1.yaml`.
 
 ## Entry points
-- `CreateServerRequest` / `ToInput`, `PatchServerRequest` / `ToPatch` (`clearSecret`) (`server_dto.go`).
+- `CreateServerRequest` / `ToInput`, `PatchServerRequest` / `ToPatch` (`clearSecret`), `SecretRequest` (write-only `value`) (`server_dto.go`).
 - `ServerResponse`, `NewServerResponse`, `NewServerDetailResponse` (single read, adds `tools: []`), `NewServerResponses` (never `null`).
 
 ## Dependencies

@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	stderrors "errors"
+	"net/http"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -34,8 +36,10 @@ type AgentSourceRepository interface {
 	DeleteForSource(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) error
 }
 
-// SecretStore deletes a vault secret; vault.Store implements it.
+// SecretStore is the vault as the registry uses it, always under the tenant in ctx; vault.Store implements it.
 type SecretStore interface {
+	Put(ctx context.Context, db postgres.DBTX, plaintext string) (uuid.UUID, error)
+	Get(ctx context.Context, db postgres.DBTX, id uuid.UUID) (string, error)
 	Delete(ctx context.Context, db postgres.DBTX, id uuid.UUID) error
 }
 
@@ -56,6 +60,11 @@ type MCPServerService interface {
 	Create(ctx context.Context, in mcpmodel.ServerInput) (mcpmodel.Server, error)
 	Update(ctx context.Context, id uuid.UUID, patch mcpmodel.ServerPatch) (mcpmodel.Server, error)
 	Delete(ctx context.Context, id uuid.UUID) error
+	// SetSecret stores the header value for a header-auth server, replacing the previous one (write-only, R10).
+	SetSecret(ctx context.Context, id uuid.UUID, value string) error
+	// HeadersFor decrypts the server's header on every call and never caches it, so a rotated or deleted secret takes
+	// effect on the next session. A header server without a secret is MCP_AUTH_REQUIRED.
+	HeadersFor(ctx context.Context, server mcpmodel.Server) (http.Header, error)
 }
 
 type MCPServerServiceImpl struct {
@@ -173,6 +182,62 @@ func (s *MCPServerServiceImpl) store(ctx context.Context, tx pgx.Tx, current mcp
 		return true, s.secrets.Delete(ctx, tx, *current.SecretID)
 	}
 	return false, nil
+}
+
+// SetSecret writes the new secret row, points the server at it, then deletes the old row (the foreign key needs the
+// pointer moved first), all in one transaction. New credentials reset the status like any credential change.
+func (s *MCPServerServiceImpl) SetSecret(ctx context.Context, id uuid.UUID, value string) error {
+	if err := mcpmodel.ValidateSecretValue(value); err != nil {
+		return err
+	}
+	return s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
+		server, err := s.servers.GetForUpdate(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if server.AuthKind != mcpmodel.AuthHeader {
+			return errors.FieldError(mcpmodel.FieldAuthKind, errors.FieldCodeInvalid)
+		}
+		previous := server.SecretID
+		secretID, err := s.secrets.Put(ctx, tx, value)
+		if err != nil {
+			return err
+		}
+		server.SecretID, server.HasSecret = &secretID, true
+		server.Status, server.LastErrorCode = mcpmodel.StatusUnknown, ""
+		if err := s.servers.Update(ctx, tx, server); err != nil {
+			return err
+		}
+		if previous != nil {
+			if err := s.secrets.Delete(ctx, tx, *previous); err != nil {
+				return err
+			}
+		}
+		return s.record(ctx, tx, auditActionSecretSet, server, nil)
+	})
+}
+
+func (s *MCPServerServiceImpl) HeadersFor(ctx context.Context, server mcpmodel.Server) (http.Header, error) {
+	if server.AuthKind != mcpmodel.AuthHeader {
+		return http.Header{}, nil
+	}
+	if server.SecretID == nil {
+		return nil, errors.ErrMCPAuthRequired
+	}
+	var value string
+	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
+		var err error
+		value, err = s.secrets.Get(ctx, tx, *server.SecretID)
+		return err
+	})
+	if stderrors.Is(err, errors.ErrVaultSecretNotFound) {
+		return nil, errors.ErrMCPAuthRequired
+	}
+	if err != nil {
+		return nil, err
+	}
+	// A literal map keeps the operator's header name as written; Header.Set would canonicalise it.
+	return http.Header{server.HeaderName: {value}}, nil
 }
 
 // changedFields names what the patch really changed (never values: a URL or header name may identify a customer).

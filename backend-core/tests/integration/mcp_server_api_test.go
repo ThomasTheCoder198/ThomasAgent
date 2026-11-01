@@ -48,6 +48,7 @@ const (
 type mcpFixture struct {
 	*customAppFixture
 	store *vault.Store
+	mcp   mcpservice.MCPServerService
 }
 
 func newMCPFixture(t *testing.T) *mcpFixture {
@@ -83,7 +84,7 @@ func newMCPFixture(t *testing.T) *mcpFixture {
 	user, issued, err := auth.Login(platformContext(t.Context()), ownerEmail, ownerPassword)
 	require.NoError(t, err)
 	base := &customAppFixture{router: router, service: appService, pool: auth.pool, ownerID: user.ID, headers: sessionHeaders(issued.Token, issued.CSRFToken), orgs: orgs}
-	return &mcpFixture{customAppFixture: base, store: store}
+	return &mcpFixture{customAppFixture: base, store: store, mcp: mcpService}
 }
 
 // mountMCPServersForTest registers the MCP routes exactly as cmd/core/routes.go does (inside RequireOrg there).
@@ -92,12 +93,14 @@ func mountMCPServersForTest(routes interface {
 	POST(string, ...gin.HandlerFunc) gin.IRoutes
 	PATCH(string, ...gin.HandlerFunc) gin.IRoutes
 	DELETE(string, ...gin.HandlerFunc) gin.IRoutes
+	PUT(string, ...gin.HandlerFunc) gin.IRoutes
 }, c *mcpcontroller.MCPServerController) {
 	routes.GET("/api/v1/orgs/:orgId/mcp-servers", c.HandleListServers)
 	routes.POST("/api/v1/orgs/:orgId/mcp-servers", c.HandleCreateServer)
 	routes.GET("/api/v1/orgs/:orgId/mcp-servers/:serverId", c.HandleGetServer)
 	routes.PATCH("/api/v1/orgs/:orgId/mcp-servers/:serverId", c.HandleUpdateServer)
 	routes.DELETE("/api/v1/orgs/:orgId/mcp-servers/:serverId", c.HandleDeleteServer)
+	routes.PUT("/api/v1/orgs/:orgId/mcp-servers/:serverId/secret", c.HandlePutSecret)
 }
 
 type mcpServerView struct {

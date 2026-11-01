@@ -97,3 +97,22 @@ func (c *MCPServerController) HandleDeleteServer(ctx *gin.Context) {
 	}
 	ctx.Status(http.StatusNoContent)
 }
+
+// HandlePutSecret stores the header value; the response has no body so the value cannot be echoed back.
+func (c *MCPServerController) HandlePutSecret(ctx *gin.Context) {
+	id, err := serverID(ctx)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	var request mcpdto.SecretRequest
+	if err := httpx.DecodeJSON(ctx.Writer, ctx.Request, &request, c.maxBytes); err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	if err := c.service.SetSecret(ctx.Request.Context(), id, request.Value); err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	ctx.Status(http.StatusNoContent)
+}

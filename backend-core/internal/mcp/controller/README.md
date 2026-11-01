@@ -4,7 +4,7 @@
 HTTP handlers of `/api/v1/orgs/{orgId}/mcp-servers`: read the request, call the service, write a DTO. `RequireOrg` has already scoped the request to the org.
 
 ## Entry points
-- `MCPServerController` / `NewMCPServerController(service, maxBodyBytes)` (`server_controller.go`): `HandleListServers`, `HandleCreateServer` (201), `HandleGetServer`, `HandleUpdateServer`, `HandleDeleteServer` (204).
+- `MCPServerController` / `NewMCPServerController(service, maxBodyBytes)` (`server_controller.go`): `HandleListServers`, `HandleCreateServer` (201), `HandleGetServer`, `HandleUpdateServer`, `HandleDeleteServer` (204), `HandlePutSecret` (204, no body).
 
 ## Dependencies
 - Uses: `mcp/service`, `mcp/dto`, `platform/httpx`, `internal/errors`

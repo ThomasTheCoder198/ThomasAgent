@@ -10,6 +10,7 @@ const (
 	auditActionServerCreated = "mcp.server.created"
 	auditActionServerUpdated = "mcp.server.updated"
 	auditActionServerDeleted = "mcp.server.deleted"
+	auditActionSecretSet     = "mcp.server.secret.set"
 
 	metaServerID      = "serverId"
 	metaSlug          = "slug"

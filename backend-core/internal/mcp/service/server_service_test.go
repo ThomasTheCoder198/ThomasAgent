@@ -27,6 +27,7 @@ type fakes struct {
 	sources       []string
 	removedSource []uuid.UUID
 	deletedSecret []uuid.UUID
+	vault         map[uuid.UUID]string
 	audits        []audit.Event
 	failAudit     bool
 }
@@ -102,14 +103,30 @@ func (f *fakes) WithTransaction(_ context.Context, fn func(pgx.Tx) error) error 
 
 func newService(t *testing.T) (mcpservice.MCPServerService, *fakes) {
 	t.Helper()
-	f := &fakes{servers: map[uuid.UUID]mcpmodel.Server{}}
-	return mcpservice.NewMCPServerService(f, f, f, secretDeleter{f}, f, f, []string{privateHost}), f
+	f := &fakes{servers: map[uuid.UUID]mcpmodel.Server{}, vault: map[uuid.UUID]string{}}
+	return mcpservice.NewMCPServerService(f, f, f, fakeVault{f}, f, f, []string{privateHost}), f
 }
 
-type secretDeleter struct{ f *fakes }
+// fakeVault is the in-memory SecretStore: Put and Get hold plaintext, Delete records the id.
+type fakeVault struct{ f *fakes }
 
-func (s secretDeleter) Delete(ctx context.Context, db postgres.DBTX, id uuid.UUID) error {
-	return s.f.DeleteSecret(ctx, db, id)
+func (v fakeVault) Put(_ context.Context, _ postgres.DBTX, plaintext string) (uuid.UUID, error) {
+	id := uuid.New()
+	v.f.vault[id] = plaintext
+	return id, nil
+}
+
+func (v fakeVault) Get(_ context.Context, _ postgres.DBTX, id uuid.UUID) (string, error) {
+	plain, ok := v.f.vault[id]
+	if !ok {
+		return "", errors.ErrVaultSecretNotFound
+	}
+	return plain, nil
+}
+
+func (v fakeVault) Delete(ctx context.Context, db postgres.DBTX, id uuid.UUID) error {
+	delete(v.f.vault, id)
+	return v.f.DeleteSecret(ctx, db, id)
 }
 
 func orgContext() context.Context { return tenant.WithID(context.Background(), "org-a") }

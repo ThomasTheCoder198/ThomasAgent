@@ -126,6 +126,7 @@ func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.GET("/api/v1/orgs/:orgId/mcp-servers/:serverId", c.MCPServerController.HandleGetServer)
 	orgScoped.PATCH("/api/v1/orgs/:orgId/mcp-servers/:serverId", c.MCPServerController.HandleUpdateServer)
 	orgScoped.DELETE("/api/v1/orgs/:orgId/mcp-servers/:serverId", c.MCPServerController.HandleDeleteServer)
+	orgScoped.PUT("/api/v1/orgs/:orgId/mcp-servers/:serverId/secret", c.MCPServerController.HandlePutSecret)
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations", c.ConversationController.HandleListConversations)
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleGetConversation)
 	orgScoped.PATCH("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleRenameConversation)

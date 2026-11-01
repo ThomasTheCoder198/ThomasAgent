@@ -47,6 +47,11 @@ func (r PatchServerRequest) ToPatch() mcpmodel.ServerPatch {
 	return patch
 }
 
+// SecretRequest is PUT /mcp-servers/{id}/secret; the value is write-only and never echoed.
+type SecretRequest struct {
+	Value string `json:"value"`
+}
+
 // ServerResponse never carries the secret: HasSecret says whether one is stored. Tools is set on the single read only.
 type ServerResponse struct {
 	ID            uuid.UUID `json:"id"`

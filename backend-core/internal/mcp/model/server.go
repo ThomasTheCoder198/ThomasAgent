@@ -37,6 +37,10 @@ const (
 const (
 	NameMaxRunes       = 80
 	HeaderNameMaxBytes = 64
+	// SecretMaxBytes bounds a header secret value (contract MCPServerSecret.value maxLength).
+	SecretMaxBytes = 4096
+
+	FieldValue = "value"
 
 	FieldSlug       = "slug"
 	FieldName       = "name"
@@ -228,4 +232,21 @@ func (s Server) validatePatched(urlSent bool) error {
 		return errors.FieldError(FieldTransport, errors.FieldCodeInvalid)
 	}
 	return validateAuth(s.AuthKind, s.HeaderName)
+}
+
+// ValidateSecretValue accepts a non-empty header value of at most SecretMaxBytes. Control bytes other than tab are
+// refused because the value becomes an HTTP header and a line break would let it inject further headers.
+func ValidateSecretValue(value string) error {
+	if value == "" {
+		return errors.FieldError(FieldValue, errors.FieldCodeRequired)
+	}
+	if len(value) > SecretMaxBytes {
+		return errors.FieldError(FieldValue, errors.FieldCodeInvalid)
+	}
+	for i := 0; i < len(value); i++ {
+		if c := value[i]; (c < ' ' && c != '	') || c == 0x7f {
+			return errors.FieldError(FieldValue, errors.FieldCodeInvalid)
+		}
+	}
+	return nil
 }

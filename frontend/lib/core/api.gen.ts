@@ -1138,7 +1138,7 @@ export interface paths {
         get?: never;
         /**
          * Set the server's header secret (write-only)
-         * @description Stores the value in the vault; it is never returned (the server then reports hasSecret). Planned (M3b 3b.2-2).
+         * @description Stores the value in the vault; it is never returned (the server then reports hasSecret). Only for authKind header; replaces the previous secret.
          */
         put: operations["putMCPServerSecret"];
         post?: never;

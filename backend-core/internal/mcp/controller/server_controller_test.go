@@ -25,12 +25,14 @@ var testNow = time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC)
 
 // stubService answers every call from its fields and records what the controller passed.
 type stubService struct {
-	server  mcpmodel.Server
-	list    []mcpmodel.Server
-	err     error
-	created mcpmodel.ServerInput
-	patched mcpmodel.ServerPatch
-	deleted uuid.UUID
+	server      mcpmodel.Server
+	list        []mcpmodel.Server
+	err         error
+	created     mcpmodel.ServerInput
+	patched     mcpmodel.ServerPatch
+	deleted     uuid.UUID
+	secretFor   uuid.UUID
+	secretValue string
 }
 
 func (s *stubService) List(context.Context) ([]mcpmodel.Server, error) { return s.list, s.err }
@@ -50,6 +52,14 @@ func (s *stubService) Delete(_ context.Context, id uuid.UUID) error {
 	return s.err
 }
 
+func (s *stubService) SetSecret(_ context.Context, id uuid.UUID, value string) error {
+	s.secretFor, s.secretValue = id, value
+	return s.err
+}
+func (s *stubService) HeadersFor(context.Context, mcpmodel.Server) (http.Header, error) {
+	return nil, s.err
+}
+
 func sampleServer() mcpmodel.Server {
 	secret := uuid.New()
 	return mcpmodel.Server{ID: uuid.New(), SourceID: uuid.New(), Slug: "notes", Name: "Notes", URL: "https://mcp.example.com/mcp",
@@ -65,6 +75,7 @@ func newRouter(svc *stubService) http.Handler {
 	r.GET("/mcp-servers/:serverId", c.HandleGetServer)
 	r.PATCH("/mcp-servers/:serverId", c.HandleUpdateServer)
 	r.DELETE("/mcp-servers/:serverId", c.HandleDeleteServer)
+	r.PUT("/mcp-servers/:serverId/secret", c.HandlePutSecret)
 	return r
 }
 
@@ -177,4 +188,29 @@ func TestMalformedAndMissingIDsAreTheSameNotFound(t *testing.T) {
 		require.Equal(t, http.StatusNotFound, rec.Code, tc.method+" "+tc.path)
 		require.Contains(t, rec.Body.String(), `"MCP_SERVER_NOT_FOUND"`)
 	}
+}
+
+func TestPutSecret_Is204AndEchoesNothing(t *testing.T) {
+	svc := &stubService{}
+	id := uuid.New()
+	rec := do(newRouter(svc), http.MethodPut, "/mcp-servers/"+id.String()+"/secret", `{"value":"sk-abc"}`)
+	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	require.Empty(t, rec.Body.String())
+	require.Equal(t, id, svc.secretFor)
+	require.Equal(t, "sk-abc", svc.secretValue)
+}
+
+func TestPutSecret_RejectsBadBodiesAndMapsErrors(t *testing.T) {
+	id := uuid.New().String()
+	router := newRouter(&stubService{})
+	for _, body := range []string{`{"value":"x","extra":1}`, `not json`} {
+		rec := do(router, http.MethodPut, "/mcp-servers/"+id+"/secret", body)
+		require.Equal(t, http.StatusBadRequest, rec.Code, body)
+	}
+	rec := do(newRouter(&stubService{err: errors.ErrMCPServerNotFound}), http.MethodPut, "/mcp-servers/"+id+"/secret", `{"value":"x"}`)
+	require.Equal(t, http.StatusNotFound, rec.Code)
+	rec = do(router, http.MethodPut, "/mcp-servers/not-a-uuid/secret", `{"value":"x"}`)
+	require.Equal(t, http.StatusNotFound, rec.Code)
+	rec = do(newRouter(&stubService{err: errors.ErrMCPAuthRequired}), http.MethodPut, "/mcp-servers/"+id+"/secret", `{"value":"x"}`)
+	require.NotContains(t, rec.Body.String(), `"x"`)
 }

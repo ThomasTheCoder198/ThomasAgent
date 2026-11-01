@@ -25,6 +25,14 @@ type OfferedAppTool struct {
 	OperatorPublic                        bool
 }
 
+// ToolAppRef names the live App behind a tool row and the version it runs now: what an audit row of a call that never
+// ran still has to say (R20). AppVersion is the active version at the time of the read.
+type ToolAppRef struct {
+	AppID      uuid.UUID
+	AppVersion string
+	ToolName   string
+}
+
 // SourceState says whether a tool source of the tenant still has a live app behind it.
 type SourceState struct {
 	SourceID uuid.UUID

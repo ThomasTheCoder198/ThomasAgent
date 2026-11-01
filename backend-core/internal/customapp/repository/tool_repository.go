@@ -31,6 +31,9 @@ type ToolRepo interface {
 	// `auto`. changed=false (and from empty) means there was nothing to change: the tool or its app is gone, it belongs to
 	// another org, or its policy is no longer `ask` (an operator who set `off` or `auto` meanwhile is not overridden).
 	SetPolicyAlwaysAllow(ctx context.Context, db postgres.DBTX, toolID uuid.UUID) (from appmodel.Policy, changed bool, err error)
+	// AppOfTool names the live App and the manifest tool name of a tool row; found=false when the tool or its App is gone
+	// or belongs to another org.
+	AppOfTool(ctx context.Context, db postgres.DBTX, toolID uuid.UUID) (ref appmodel.ToolAppRef, found bool, err error)
 }
 
 type toolRepo struct{}
@@ -113,6 +116,26 @@ func (toolRepo) Update(ctx context.Context, db postgres.DBTX, tool appmodel.Tool
 		return errors.ErrToolNotFound
 	}
 	return nil
+}
+
+func (toolRepo) AppOfTool(ctx context.Context, db postgres.DBTX, toolID uuid.UUID) (appmodel.ToolAppRef, bool, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return appmodel.ToolAppRef{}, false, err
+	}
+	var ref appmodel.ToolAppRef
+	err = db.QueryRow(ctx, `SELECT a.id, COALESCE(v.version, ''), t.name FROM tools t
+		JOIN tool_sources s ON s.id = t.source_id AND s.tenant_id = t.tenant_id
+		JOIN apps a ON a.id = s.app_id AND a.tenant_id = s.tenant_id AND a.deleted_at IS NULL
+		LEFT JOIN app_versions v ON v.id = a.active_version_id AND v.app_id = a.id AND v.tenant_id = a.tenant_id
+		WHERE t.id = $1 AND t.tenant_id = $2`, toolID, tenantID).Scan(&ref.AppID, &ref.AppVersion, &ref.ToolName)
+	if stderrors.Is(err, pgx.ErrNoRows) {
+		return appmodel.ToolAppRef{}, false, nil
+	}
+	if err != nil {
+		return appmodel.ToolAppRef{}, false, fmt.Errorf("app of tool: %w", err)
+	}
+	return ref, true, nil
 }
 
 func (toolRepo) SetPolicyAlwaysAllow(ctx context.Context, db postgres.DBTX, toolID uuid.UUID) (appmodel.Policy, bool, error) {

@@ -19,6 +19,9 @@ const (
 
 	// Keys of the audit metadata of a tool call.
 	AuditMetaSource      = "source"
+	AuditMetaAppID       = "appId"
+	AuditMetaAppVersion  = "appVersion"
+	AuditMetaChannel     = "channel"
 	AuditMetaTool        = "tool"
 	AuditMetaInputSHA256 = "inputSha256"
 	AuditMetaStatus      = "status"

@@ -153,8 +153,8 @@ async def test_manifest_lists_the_four_kb_tools(pool: Pool) -> None:
         response = await client.get("/v1/manifest", headers=bearer("org-alpha", "kb:read"))
     assert [tool["name"] for tool in response.json()["data"]["tools"]] == [
         "kb_search",
-        "kb_outline",
         "kb_read_section",
+        "kb_outline",
         "kb_list_documents",
     ]
     assert response.json()["data"]["name"] == "ragx"

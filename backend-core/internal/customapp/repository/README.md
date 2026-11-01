@@ -5,7 +5,7 @@ SQL for `apps`, `tool_sources`, `app_versions`, `tools`, `agent_tool_sources` an
 
 ## Entry points
 - `AppRepo` / `NewAppRepo` (`app_repository.go`): live-app reads (`FindLiveBySlug`, `Get`, `GetBySource`, `List`), `GetForUpdate` (locks the apps row), inserts, version reads, `SetActive`, `SoftDelete`.
-- `ToolRepo` / `NewToolRepo` (`tool_repository.go`): `ListBySource`, `Upsert` (keyed by source and name), `Get`, `Update`.
+- `ToolRepo` / `NewToolRepo` (`tool_repository.go`): `ListBySource`, `Upsert` (keyed by source and name), `Get`, `Update`, `AppOfTool` (the live App id, its active version and the manifest tool name behind a tool row; `found=false` for another org's tool or a deleted App; `ChatStore` uses it so the audit row of a closed approval names the App).
 - `AgentSourceRepo` / `NewAgentSourceRepo` (`agent_source_repository.go`): `List`, `Replace` (delete and insert, in the caller's transaction), `SourceStates` (which ids are this tenant's sources and whether their app is live), `OfferedForSources` and `OfferedForAgent` (the offer join; the tool's definition comes out of the stored manifest with `jsonb_path_query_first`).
 - `ToolCallRepo` / `NewToolCallRepo` (`tool_call_repository.go`): `List` of `tool.call` audit rows, newest first, strictly older than an optional `(created_at, id)` position, optionally of one app (`metadata->>'appId'`). The action is spliced into the SQL as a constant so the partial index `idx_audit_events_tool_calls` applies.
 

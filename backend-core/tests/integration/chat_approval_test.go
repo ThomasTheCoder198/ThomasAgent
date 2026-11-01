@@ -296,6 +296,22 @@ func approvalAudit(t *testing.T, pool *pgxpool.Pool, approvalID string) (tenantI
 	return tenantID, status, errorCode, runID
 }
 
+// requireClosedApprovalAuditNamesTheApp checks the row of a call whose approval closed without the call running (Stop,
+// supersede, expiry) carries what the run's own rows carry (R20): the App, its version, the channel and the manifest
+// tool name. Without the App id the Tools page's "Recent calls" (filtered by appId) never shows the row.
+func requireClosedApprovalAuditNamesTheApp(t *testing.T, pool *pgxpool.Pool, approvalID string) {
+	t.Helper()
+	var appID, wantAppID, version, channel, tool string
+	require.NoError(t, pool.QueryRow(context.Background(), `SELECT COALESCE(metadata->>'appId', ''), COALESCE(metadata->>'appVersion', ''),
+		COALESCE(metadata->>'channel', ''), metadata->>'tool' FROM audit_events WHERE action = 'tool.call' AND metadata->>'approvalId' = $1`,
+		approvalID).Scan(&appID, &version, &channel, &tool))
+	require.NoError(t, pool.QueryRow(context.Background(), `SELECT id::text FROM apps WHERE slug = 'sample'`).Scan(&wantAppID))
+	require.Equal(t, wantAppID, appID)
+	require.Equal(t, "1.0.0", version)
+	require.Equal(t, "app", channel)
+	require.Equal(t, "create_note", tool, "the manifest name, like the success rows, not the model-visible app_sample_create_note")
+}
+
 func approvalStatus(t *testing.T, pool *pgxpool.Pool, approvalID string) string {
 	t.Helper()
 	var status string
@@ -330,6 +346,7 @@ func TestChatApproval_StopClosesAParkedRun(t *testing.T) {
 	require.Equal(t, "cancelled", status)
 	require.Equal(t, runID.String(), auditedRun)
 	require.Empty(t, f.app.seen(), "the call never ran")
+	requireClosedApprovalAuditNamesTheApp(t, f.pool, approvalID)
 
 	// A second Stop changes nothing, and a late decision is told the approval is closed.
 	again := f.stop(t, runID.String())
@@ -368,6 +385,7 @@ func TestChatApproval_NewMessageSupersedesAndTheModelSeesADeniedCall(t *testing.
 	require.Equal(t, map[string]any{"id": approvalID, "approved": false, "reason": "superseded"}, part["approval"])
 	_, status, _, _ := approvalAudit(t, f.pool, approvalID)
 	require.Equal(t, "superseded", status)
+	requireClosedApprovalAuditNamesTheApp(t, f.pool, approvalID)
 	require.Empty(t, f.app.seen())
 
 	// The new run's model request: the call is paired with a denied response, and nothing dangles.
@@ -519,7 +537,14 @@ func TestApprovalExpiry_SweepClosesAcrossTenants(t *testing.T) {
 		fixture    parkedConversation
 		approvalID string
 		org        string
-	}{{a, "appr_call_1", "org-a"}, {b, "appr_call_2", "org-b"}} {
+		hasApp     bool
+		tool       string
+	}{
+		// a is backed by a live App row (parkWith seeds one): the row names it and the manifest tool. b has no tool row
+		// behind its approval: the row keeps the model-visible name and no App id.
+		{a, "appr_call_1", "org-a", true, "create_note"},
+		{b, "appr_call_2", "org-b", false, "app_sample_create_note"},
+	} {
 		require.Equal(t, "expired", approvalStatus(t, a.pool, c.approvalID))
 		var status, code string
 		var pendingSet bool
@@ -534,6 +559,13 @@ func TestApprovalExpiry_SweepClosesAcrossTenants(t *testing.T) {
 		require.Equal(t, c.org, tenantID, "each audit row carries its own tenant")
 		require.Equal(t, "expired", auditStatus)
 		require.Equal(t, "TOOL_APPROVAL_EXPIRED", errorCode)
+		var hasAppID bool
+		var channel, tool string
+		require.NoError(t, a.pool.QueryRow(context.Background(), `SELECT metadata ? 'appId', metadata->>'channel', metadata->>'tool'
+			FROM audit_events WHERE action = 'tool.call' AND metadata->>'approvalId' = $1`, c.approvalID).Scan(&hasAppID, &channel, &tool))
+		require.Equal(t, c.hasApp, hasAppID)
+		require.Equal(t, "app", channel)
+		require.Equal(t, c.tool, tool)
 	}
 	require.Equal(t, "pending", approvalStatus(t, a.pool, "appr_call_3"), "a not-yet-due approval stays pending")
 	status, pendingSet := notDue.parentRow(t)

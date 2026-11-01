@@ -22,6 +22,7 @@ import (
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	apprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/repository"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/apptoken"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
@@ -443,19 +444,42 @@ func (s *ChatStoreImpl) closeParts(ctx context.Context, tx pgx.Tx, conversation 
 }
 
 // auditClosed is the tool.call row of a call that was parked and never ran: its status is the approval's final status
-// (cancelled, expired or superseded). It carries ids and the input hash, never the input.
+// (cancelled, expired or superseded). It carries ids and the input hash, never the input. Like the rows the run
+// writes, it names the App, its version, the channel and the manifest tool name, so the Tools page's history (filtered
+// by App) shows it; a tool whose App is gone since keeps the model-visible name and no App id.
 func (s *ChatStoreImpl) auditClosed(ctx context.Context, tx pgx.Tx, conversation model.Conversation, runID uuid.UUID, approval approvalmodel.Approval) error {
 	meta := map[string]any{
 		approvalmodel.AuditMetaStatus: string(approval.Status), approvalmodel.AuditMetaSource: auditSourceApp,
 		approvalmodel.AuditMetaTool: approval.ToolName, approvalmodel.AuditMetaApprovalID: approval.ID,
 		approvalmodel.AuditMetaRunID: runID.String(), approvalmodel.AuditMetaToolCallID: approval.ToolCallID,
-		approvalmodel.AuditMetaInputSHA256: approval.InputSHA256,
+		approvalmodel.AuditMetaInputSHA256: approval.InputSHA256, approvalmodel.AuditMetaChannel: apptoken.ChannelApp,
+	}
+	if err := s.addAppMeta(ctx, tx, approval, meta); err != nil {
+		return err
 	}
 	if approval.Status == approvalmodel.StatusExpired {
 		meta[approvalmodel.AuditMetaErrorCode] = string(errors.CodeToolApprovalExpired)
 	}
 	return audit.Record(ctx, tx, audit.Event{Actor: approvalmodel.AuditActorAgentPrefix + conversation.AgentID.String(),
 		Action: approvalmodel.AuditActionToolCall, TargetType: approvalmodel.AuditTargetTool, TargetID: approval.ToolName, Metadata: meta})
+}
+
+// addAppMeta adds the live App's id, version and manifest tool name to an audit row; without a tool row or a live App
+// it leaves meta as it is.
+func (s *ChatStoreImpl) addAppMeta(ctx context.Context, tx pgx.Tx, approval approvalmodel.Approval, meta map[string]any) error {
+	if approval.ToolID == nil {
+		return nil
+	}
+	ref, found, err := s.tools.AppOfTool(ctx, tx, *approval.ToolID)
+	if err != nil || !found {
+		return err
+	}
+	meta[approvalmodel.AuditMetaAppID] = ref.AppID.String()
+	meta[approvalmodel.AuditMetaTool] = ref.ToolName
+	if ref.AppVersion != "" {
+		meta[approvalmodel.AuditMetaAppVersion] = ref.AppVersion
+	}
+	return nil
 }
 
 // ClaimRun makes one executor of a run. A refused claim is explained by one read (amendment W5): the caller acks and

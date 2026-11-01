@@ -37,8 +37,8 @@ const (
 	fieldTool          = "tool"
 
 	metaSource      = approvalmodel.AuditMetaSource
-	metaAppID       = "appId"
-	metaAppVersion  = "appVersion"
+	metaAppID       = approvalmodel.AuditMetaAppID
+	metaAppVersion  = approvalmodel.AuditMetaAppVersion
 	metaTool        = approvalmodel.AuditMetaTool
 	metaInputSHA256 = approvalmodel.AuditMetaInputSHA256
 	metaDurationMS  = "durationMs"
@@ -46,7 +46,7 @@ const (
 	metaErrorCode   = approvalmodel.AuditMetaErrorCode
 	metaApprovalID  = approvalmodel.AuditMetaApprovalID
 	metaApproverID  = "approverUserId"
-	metaChannel     = "channel"
+	metaChannel     = approvalmodel.AuditMetaChannel
 	metaRunID       = approvalmodel.AuditMetaRunID
 	metaToolCallID  = approvalmodel.AuditMetaToolCallID
 )

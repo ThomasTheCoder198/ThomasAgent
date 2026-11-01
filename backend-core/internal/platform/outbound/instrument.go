@@ -13,7 +13,9 @@ import (
 const (
 	TargetRagx = "ragx"
 	// TargetLLM labels calls to model providers; Instrument strips X-Request-Id from them.
-	TargetLLM         = "llm"
+	TargetLLM = "llm"
+	// TargetApp labels Custom App tool calls (a bounded label: never an app id or URL).
+	TargetApp         = "app"
 	HeaderRagxTraceID = "X-Ragx-Trace-Id"
 )
 

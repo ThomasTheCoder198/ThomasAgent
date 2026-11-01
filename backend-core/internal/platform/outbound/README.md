@@ -2,11 +2,12 @@
 
 ## Purpose
 
-Creates the provider HTTP client with destination validation and DNS pinning. LLM provider service owns catalog response byte limits and its outbound logging boundary.
+Creates the provider and Custom App HTTP clients with destination validation and DNS pinning. Callers own response byte limits and outbound logging boundaries.
 
 ## Entry points
 
-- `NewClient(timeout, privateAllowlist)` returns a guarded `*http.Client`.
+- `NewGuardedClient(GuardConfig)` returns a guarded `*http.Client`. `GuardConfig{Timeout, PrivateAllowlist, Rejected, Unavailable, TimedOut}` carries the transport timeout, the exact `host:port` private allowlist and the per-target catalog mapping; all three codes are required.
+- `NewClient(timeout, privateAllowlist)` is the LLM provider client: `NewGuardedClient` with `LLM_PROVIDER_REJECTED` / `PROVIDER_UNAVAILABLE` / `DEPENDENCY_TIMEOUT`. App calls (`internal/customapp/client`) use `APP_DESTINATION_REJECTED` / `APP_UNAVAILABLE` / `DEPENDENCY_TIMEOUT` and the metric label `TargetApp`.
 - `Instrument(next, target, recorder, propagateRequestID)` wraps a transport to record `outbound_*` metrics; the ragx transport (`TargetRagx`) enables request-id propagation. `internal/platform/ragx` builds core's ragx client with it (not with `NewClient`: deadlines come from the caller's context).
 
 `Instrument` clones requests, removes every case spelling of supplied `X-Request-Id` headers, and adds a validated context ID only when propagation is enabled for the `ragx` target. HTTP 4xx/5xx responses and transport failures are recorded as errors.
@@ -30,9 +31,11 @@ go test ./internal/platform/outbound ./internal/platform/config -count=1
 
 ## Conventions
 
-Public destinations require HTTPS. Requests with credentials, fragments or unsupported schemes are rejected before transport. Every DNS answer must be permitted before any dial; connections use checked IP literals while HTTP keeps the hostname for TLS verification. Hostnames whose last label is all digits (`2130706433`, `0177.0.0.1`) are rejected at validation and at dial time: some resolvers read them as IPv4. Real IP literals are unaffected. Reserved and special-use ranges, IPv4-mapped IPv6, unspecified addresses and multicast are rejected. Exact private allowlist entries permit HTTP plus private/loopback addresses; link-local metadata addresses remain blocked.
+Public destinations require HTTPS. Requests with credentials, fragments or unsupported schemes are rejected before transport. Every DNS answer must be permitted before any dial; connections use checked IP literals while HTTP keeps the hostname for TLS verification. Hostnames whose last label is all digits (`2130706433`, `0177.0.0.1`) are rejected at validation and at dial time: some resolvers read them as IPv4. Real IP literals are unaffected. Reserved and special-use ranges, IPv4-mapped IPv6, unspecified addresses and multicast are rejected. Exact private allowlist entries permit HTTP plus private/loopback addresses; `169.254.0.0/16` and `fe80::/10` (cloud metadata, link-local) are a `neverAllowed` list checked before the allowlist exception, so no allowlist entry can reach them.
 
-Redirects are rejected and ambient HTTP proxies are disabled. No package state is mutable globally. Dial/DNS/TLS/body errors discard raw causes; operational policy errors use nonretryable `LLM_PROVIDER_REJECTED` and network failures use retryable catalog errors. This layer does not log: LLM provider service logs once, with the request id.
+Per-target mapping: every policy error, the redirect refusal and the safe network/body errors go through the `GuardConfig` codes (`Rejected` for refused destinations and redirects, `Unavailable` for other DNS/dial/TLS/body failures, `TimedOut` for context deadlines and network timeouts during connection/headers). Cancellation maps to `Unavailable` with the safe context cause; body read/close failures map to `Unavailable`. Socket and DNS timeout errors need not wrap `context.DeadlineExceeded`. `ValidateStaticURL` (App manifests) uses the App codes as its cause. The response body cap is not applied here: `AppClient` wraps the body with `io.LimitReader`. Tests inject a resolver and dialer through `newGuardedClientWith` (exported to tests only as `NewGuardedClientForTest`).
+
+Redirects are rejected and ambient HTTP proxies are disabled. No package state is mutable globally. Dial/DNS/TLS/body errors discard raw causes; policy rejections use the target's nonretryable code and network failures use retryable catalog errors. This layer does not log: the caller logs once, with the request id.
 
 Go `http.Client.Do` adds the request URL to its `url.Error` even when the transport cause is safe. Catalog callers must map errors to safe catalog codes without retaining that raw wrapper, and must never log request URLs, headers or bodies.
 

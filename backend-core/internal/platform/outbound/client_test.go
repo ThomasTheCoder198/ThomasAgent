@@ -157,12 +157,14 @@ type secretBody struct{}
 func (secretBody) Read([]byte) (int, error) { return 0, stderrors.New("raw-secret") }
 func (secretBody) Close() error             { return stderrors.New("raw-secret") }
 func TestSafeBody_DiscardsRawReadAndCloseErrors(t *testing.T) {
-	body := safeBody{ReadCloser: secretBody{}}
+	body := safeBody{ReadCloser: secretBody{}, unavailable: errors.ErrProviderUnavailable}
 	_, err := io.ReadAll(body)
 	require.Error(t, err)
+	require.ErrorIs(t, err, errors.ErrProviderUnavailable)
 	require.NotContains(t, err.Error(), "raw-secret")
 	err = body.Close()
 	require.Error(t, err)
+	require.ErrorIs(t, err, errors.ErrProviderUnavailable)
 	require.NotContains(t, err.Error(), "raw-secret")
 	body = safeBody{ReadCloser: io.NopCloser(strings.NewReader("ok"))}
 	data, err := io.ReadAll(body)

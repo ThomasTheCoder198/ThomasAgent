@@ -25,14 +25,32 @@ func IsSupportedScheme(scheme string) bool { return scheme == schemeHTTPS || sch
 type policy struct {
 	privateDestinations map[string]bool
 	blocked             []netip.Prefix
-	ipv6Public          netip.Prefix
+	// neverAllowed stays blocked even for an allowlisted host:port: cloud metadata and link-local services.
+	neverAllowed                    []netip.Prefix
+	ipv6Public                      netip.Prefix
+	rejected, unavailable, timedOut errors.NamedError
 }
 
+// newPolicy builds the LLM-provider mapping; App callers use newPolicyFor with their own codes.
 func newPolicy(allowlist []string) (*policy, error) {
+	return newPolicyFor(llmGuard(0, allowlist))
+}
+
+func newPolicyFor(cfg GuardConfig) (*policy, error) {
+	if cfg.Rejected == "" || cfg.Unavailable == "" || cfg.TimedOut == "" {
+		return nil, errors.ErrValidationFailed.WithMessage("outbound guard requires per-target error codes")
+	}
+	allowlist := cfg.PrivateAllowlist
 	if err := ValidatePrivateAllowlist(allowlist); err != nil {
 		return nil, err
 	}
-	p := &policy{privateDestinations: make(map[string]bool), ipv6Public: netip.MustParsePrefix("2000::/3")}
+	p := &policy{
+		privateDestinations: make(map[string]bool), ipv6Public: netip.MustParsePrefix("2000::/3"),
+		rejected: cfg.Rejected, unavailable: cfg.Unavailable, timedOut: cfg.TimedOut,
+	}
+	for _, prefix := range []string{"fe80::/10", "169.254.0.0/16"} {
+		p.neverAllowed = append(p.neverAllowed, netip.MustParsePrefix(prefix))
+	}
 	for _, destination := range allowlist {
 		p.privateDestinations[strings.ToLower(destination)] = true
 	}
@@ -106,17 +124,17 @@ func validDNSCharacter(character rune) bool {
 
 func (p *policy) validateURL(destination *url.URL) error {
 	if !validURLAuthority(destination) {
-		return errors.ErrLLMProviderRejected.WithMessage("outbound URL is invalid")
+		return p.rejected.WithMessage("outbound URL is invalid")
 	}
 	if destination.Scheme != schemeHTTPS && destination.Scheme != schemeHTTP {
-		return errors.ErrLLMProviderRejected.WithMessage("outbound scheme is not permitted")
+		return p.rejected.WithMessage("outbound scheme is not permitted")
 	}
 	port := effectivePort(destination)
 	if !validPort(port) {
-		return errors.ErrLLMProviderRejected.WithMessage("outbound port is invalid")
+		return p.rejected.WithMessage("outbound port is invalid")
 	}
 	if destination.Scheme == schemeHTTP && !p.privateDestinations[net.JoinHostPort(strings.ToLower(destination.Hostname()), port)] {
-		return errors.ErrLLMProviderRejected.WithMessage("outbound HTTP destination is not allowlisted")
+		return p.rejected.WithMessage("outbound HTTP destination is not allowlisted")
 	}
 	return nil
 }
@@ -134,7 +152,10 @@ func effectivePort(destination *url.URL) string {
 // ValidateStaticURL checks a URL as written (an App manifest's baseUrl) without any DNS call: DNS is only
 // meaningful at call time, where the guarded dialer pins the address (R13).
 func ValidateStaticURL(raw string, privateAllowlist []string) error {
-	p, err := newPolicy(privateAllowlist)
+	p, err := newPolicyFor(GuardConfig{
+		PrivateAllowlist: privateAllowlist,
+		Rejected:         errors.ErrAppDestinationRejected, Unavailable: errors.ErrAppUnavailable, TimedOut: errors.ErrDependencyTimeout,
+	})
 	if err != nil {
 		return err
 	}
@@ -170,10 +191,22 @@ func (p *policy) permitsAddress(address netip.Addr, privateAllowed bool) bool {
 	if invalidAddress(address) {
 		return false
 	}
+	if p.inNeverAllowed(address) {
+		return false
+	}
 	if privateAllowed && (address.IsPrivate() || address.IsLoopback()) {
 		return true
 	}
 	return p.permitsPublicAddress(address)
+}
+
+func (p *policy) inNeverAllowed(address netip.Addr) bool {
+	for _, prefix := range p.neverAllowed {
+		if prefix.Contains(address) {
+			return true
+		}
+	}
+	return false
 }
 
 func invalidAddress(address netip.Addr) bool {

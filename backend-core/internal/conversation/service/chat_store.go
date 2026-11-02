@@ -7,6 +7,7 @@ import (
 	stderrors "errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -62,9 +63,12 @@ const (
 
 	logApprovalDecided = "tool approval decided"
 
-	// auditSourceApp marks the audit row of a parked call that never ran (R20): only App tools park.
+	// auditSourceApp and auditSourceMCP mark the audit row of a parked call that never ran (R20): App and MCP tools park.
 	auditSourceApp = approvalmodel.AuditSourceApp
+	auditSourceMCP = approvalmodel.AuditSourceMCP
 	fieldDecision  = "decision"
+	// mcpToolNamePrefix starts the model-visible name of an MCP tool (mcpmodel.ModelToolName).
+	mcpToolNamePrefix = "mcp_"
 )
 
 // ChatStore is the persistence port of the M2 run (amendment W; the index interface, updated). Every method scopes by
@@ -446,15 +450,16 @@ func (s *ChatStoreImpl) closeParts(ctx context.Context, tx pgx.Tx, conversation 
 // auditClosed is the tool.call row of a call that was parked and never ran: its status is the approval's final status
 // (cancelled, expired or superseded). It carries ids and the input hash, never the input. Like the rows the run
 // writes, it names the App, its version, the channel and the manifest tool name, so the Tools page's history (filtered
-// by App) shows it; a tool whose App is gone since keeps the model-visible name and no App id.
+// by App) shows it; an MCP tool names its server instead. A tool whose App or server is gone since keeps the
+// model-visible name and no id.
 func (s *ChatStoreImpl) auditClosed(ctx context.Context, tx pgx.Tx, conversation model.Conversation, runID uuid.UUID, approval approvalmodel.Approval) error {
 	meta := map[string]any{
-		approvalmodel.AuditMetaStatus: string(approval.Status), approvalmodel.AuditMetaSource: auditSourceApp,
+		approvalmodel.AuditMetaStatus: string(approval.Status), approvalmodel.AuditMetaSource: auditSourceFor(approval.ToolName),
 		approvalmodel.AuditMetaTool: approval.ToolName, approvalmodel.AuditMetaApprovalID: approval.ID,
 		approvalmodel.AuditMetaRunID: runID.String(), approvalmodel.AuditMetaToolCallID: approval.ToolCallID,
 		approvalmodel.AuditMetaInputSHA256: approval.InputSHA256, approvalmodel.AuditMetaChannel: apptoken.ChannelApp,
 	}
-	if err := s.addAppMeta(ctx, tx, approval, meta); err != nil {
+	if err := s.addToolSourceMeta(ctx, tx, approval, meta); err != nil {
 		return err
 	}
 	if approval.Status == approvalmodel.StatusExpired {
@@ -464,18 +469,33 @@ func (s *ChatStoreImpl) auditClosed(ctx context.Context, tx pgx.Tx, conversation
 		Action: approvalmodel.AuditActionToolCall, TargetType: approvalmodel.AuditTargetTool, TargetID: approval.ToolName, Metadata: meta})
 }
 
-// addAppMeta adds the live App's id, version and manifest tool name to an audit row; without a tool row or a live App
-// it leaves meta as it is.
-func (s *ChatStoreImpl) addAppMeta(ctx context.Context, tx pgx.Tx, approval approvalmodel.Approval, meta map[string]any) error {
+// auditSourceFor is the source of a call whose tool row may be gone: the model-visible name tells an MCP tool from an
+// App tool.
+func auditSourceFor(modelName string) string {
+	if strings.HasPrefix(modelName, mcpToolNamePrefix) {
+		return auditSourceMCP
+	}
+	return auditSourceApp
+}
+
+// addToolSourceMeta adds the live source of a tool to an audit row: an App's id and version, or an MCP server's id and
+// slug, and the tool's own name; without a tool row or a live source it leaves meta as it is.
+func (s *ChatStoreImpl) addToolSourceMeta(ctx context.Context, tx pgx.Tx, approval approvalmodel.Approval, meta map[string]any) error {
 	if approval.ToolID == nil {
 		return nil
 	}
-	ref, found, err := s.tools.AppOfTool(ctx, tx, *approval.ToolID)
+	ref, found, err := s.tools.SourceOfTool(ctx, tx, *approval.ToolID)
 	if err != nil || !found {
 		return err
 	}
-	meta[approvalmodel.AuditMetaAppID] = ref.AppID.String()
 	meta[approvalmodel.AuditMetaTool] = ref.ToolName
+	if ref.Kind == appmodel.SourceKindMCP {
+		meta[approvalmodel.AuditMetaSource] = auditSourceMCP
+		meta[approvalmodel.AuditMetaServerID] = ref.ServerID.String()
+		meta[approvalmodel.AuditMetaServerSlug] = ref.ServerSlug
+		return nil
+	}
+	meta[approvalmodel.AuditMetaAppID] = ref.AppID.String()
 	if ref.AppVersion != "" {
 		meta[approvalmodel.AuditMetaAppVersion] = ref.AppVersion
 	}

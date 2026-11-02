@@ -237,27 +237,27 @@ func TestCustomAppRepo_UpsertCannotChangeAnotherTenantTool(t *testing.T) {
 	require.Equal(t, appmodel.PolicyOff, updated.Policy)
 }
 
-// AppOfTool is what a closed approval's audit row uses to name the App behind a tool (R20): the live App, its active
+// SourceOfTool is what a closed approval's audit row uses to name the App behind a tool (R20): the live App, its active
 // version and the manifest tool name; nothing for another org's tool or after the App is deleted.
-func TestCustomAppRepo_AppOfToolNamesTheLiveAppOnlyInItsOwnOrg(t *testing.T) {
+func TestCustomAppRepo_SourceOfToolNamesTheLiveAppOnlyInItsOwnOrg(t *testing.T) {
 	f := newCustomAppFixture(t)
 	app := f.upload(t, "org-a", sampleManifest("1.0.0"))
 	repo := customapprepository.NewToolRepo()
 	tool := uuid.MustParse(app.toolID("create_note"))
 
-	ref, found, err := repo.AppOfTool(orgContext(f.orgs["org-a"]), f.pool, tool)
+	ref, found, err := repo.SourceOfTool(orgContext(f.orgs["org-a"]), f.pool, tool)
 	require.NoError(t, err)
 	require.True(t, found)
 	require.Equal(t, app.App.ID, ref.AppID.String())
 	require.Equal(t, "1.0.0", ref.AppVersion)
 	require.Equal(t, "create_note", ref.ToolName)
 
-	_, found, err = repo.AppOfTool(orgContext(f.orgs["org-b"]), f.pool, tool)
+	_, found, err = repo.SourceOfTool(orgContext(f.orgs["org-b"]), f.pool, tool)
 	require.NoError(t, err)
 	require.False(t, found, "another org's tool id names nothing")
 
 	require.Equal(t, http.StatusNoContent, f.delete(t, "org-a", appPath(app)).Code)
-	_, found, err = repo.AppOfTool(orgContext(f.orgs["org-a"]), f.pool, tool)
+	_, found, err = repo.SourceOfTool(orgContext(f.orgs["org-a"]), f.pool, tool)
 	require.NoError(t, err)
 	require.False(t, found, "a deleted App is not named")
 }

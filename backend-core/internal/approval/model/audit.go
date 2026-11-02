@@ -9,6 +9,7 @@ const (
 	AuditActorAgentPrefix = "agent:"
 
 	AuditSourceApp = "app"
+	AuditSourceMCP = "mcp"
 
 	// The statuses of a closed approval double as the audit status of the call it held: "cancelled", "expired" and
 	// "superseded" are the Status values themselves. The rest are the run's own outcomes.
@@ -21,6 +22,8 @@ const (
 	AuditMetaSource      = "source"
 	AuditMetaAppID       = "appId"
 	AuditMetaAppVersion  = "appVersion"
+	AuditMetaServerID    = "serverId"
+	AuditMetaServerSlug  = "serverSlug"
 	AuditMetaChannel     = "channel"
 	AuditMetaTool        = "tool"
 	AuditMetaInputSHA256 = "inputSha256"

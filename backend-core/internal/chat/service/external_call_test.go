@@ -175,19 +175,6 @@ func TestRun_InvalidMCPInputIsRejectedBeforeTheCall(t *testing.T) {
 	require.Equal(t, "get_time", a.Metadata["tool"])
 }
 
-// Until 3b.3-4 parks `ask` calls for approval, an `ask` MCP tool must never run unapproved.
-func TestRun_AskMCPToolIsRefusedNotCalled(t *testing.T) {
-	tool := offeredExternalFixture()
-	tool.Policy = appmodel.PolicyAsk
-	ext := &fakeExternal{}
-	h := externalHarness(t, tool, ext)
-	h.scriptCall("call_1", "mcp_sample_get_time", `{}`, "ok")
-	_, err := h.execute(t, tenantContext(), "x")
-	require.NoError(t, err)
-	require.Zero(t, ext.callCount())
-	require.Equal(t, "rejected", h.audit.only(t).Metadata["status"])
-}
-
 func TestRun_MCPToolWithoutACallerFactoryStaysRefused(t *testing.T) {
 	h := newHarness(t, func(h *harness) {
 		h.deps.ExternalTools = &fakeExternalTools{tools: []appmodel.OfferedExternalTool{offeredExternalFixture()}}

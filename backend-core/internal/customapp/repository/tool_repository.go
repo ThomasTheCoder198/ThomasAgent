@@ -41,9 +41,9 @@ type ToolRepo interface {
 	// `auto`. changed=false (and from empty) means there was nothing to change: the tool or its app is gone, it belongs to
 	// another org, or its policy is no longer `ask` (an operator who set `off` or `auto` meanwhile is not overridden).
 	SetPolicyAlwaysAllow(ctx context.Context, db postgres.DBTX, toolID uuid.UUID) (from appmodel.Policy, changed bool, err error)
-	// AppOfTool names the live App and the manifest tool name of a tool row; found=false when the tool or its App is gone
-	// or belongs to another org.
-	AppOfTool(ctx context.Context, db postgres.DBTX, toolID uuid.UUID) (ref appmodel.ToolAppRef, found bool, err error)
+	// SourceOfTool names the live App or MCP server and the tool's own name behind a tool row; found=false when the tool
+	// or its App or server is gone or belongs to another org.
+	SourceOfTool(ctx context.Context, db postgres.DBTX, toolID uuid.UUID) (ref appmodel.ToolSourceRef, found bool, err error)
 	// ListBySourceWithDetails is ListBySource with the stored definition of an MCP or Composio tool, by name.
 	ListBySourceWithDetails(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) ([]appmodel.ExternalToolRow, error)
 	// GetExternalForUpdate locks and returns one live MCP or Composio tool, so a PATCH and a sync of it run one at a time.
@@ -180,22 +180,40 @@ func (toolRepo) Update(ctx context.Context, db postgres.DBTX, tool appmodel.Tool
 	return nil
 }
 
-func (toolRepo) AppOfTool(ctx context.Context, db postgres.DBTX, toolID uuid.UUID) (appmodel.ToolAppRef, bool, error) {
+func (toolRepo) SourceOfTool(ctx context.Context, db postgres.DBTX, toolID uuid.UUID) (appmodel.ToolSourceRef, bool, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
-		return appmodel.ToolAppRef{}, false, err
+		return appmodel.ToolSourceRef{}, false, err
 	}
-	var ref appmodel.ToolAppRef
-	err = db.QueryRow(ctx, `SELECT a.id, COALESCE(v.version, ''), t.name FROM tools t
+	var (
+		ref      appmodel.ToolSourceRef
+		kind     string
+		appID    *uuid.UUID
+		serverID *uuid.UUID
+		slug     *string
+	)
+	err = db.QueryRow(ctx, `SELECT s.kind, a.id, COALESCE(v.version, ''), m.id, m.slug, t.name FROM tools t
 		JOIN tool_sources s ON s.id = t.source_id AND s.tenant_id = t.tenant_id
-		JOIN apps a ON a.id = s.app_id AND a.tenant_id = s.tenant_id AND a.deleted_at IS NULL
+		LEFT JOIN apps a ON a.id = s.app_id AND a.tenant_id = s.tenant_id AND a.deleted_at IS NULL
 		LEFT JOIN app_versions v ON v.id = a.active_version_id AND v.app_id = a.id AND v.tenant_id = a.tenant_id
-		WHERE t.id = $1 AND t.tenant_id = $2`, toolID, tenantID).Scan(&ref.AppID, &ref.AppVersion, &ref.ToolName)
+		LEFT JOIN mcp_servers m ON m.source_id = s.id AND m.tenant_id = s.tenant_id AND m.deleted_at IS NULL
+		WHERE t.id = $1 AND t.tenant_id = $2 AND (a.id IS NOT NULL OR m.id IS NOT NULL)`, toolID, tenantID).
+		Scan(&kind, &appID, &ref.AppVersion, &serverID, &slug, &ref.ToolName)
 	if stderrors.Is(err, pgx.ErrNoRows) {
-		return appmodel.ToolAppRef{}, false, nil
+		return appmodel.ToolSourceRef{}, false, nil
 	}
 	if err != nil {
-		return appmodel.ToolAppRef{}, false, fmt.Errorf("app of tool: %w", err)
+		return appmodel.ToolSourceRef{}, false, fmt.Errorf("source of tool: %w", err)
+	}
+	ref.Kind = appmodel.SourceKind(kind)
+	if appID != nil {
+		ref.AppID = *appID
+	}
+	if serverID != nil {
+		ref.ServerID = *serverID
+	}
+	if slug != nil {
+		ref.ServerSlug = *slug
 	}
 	return ref, true, nil
 }

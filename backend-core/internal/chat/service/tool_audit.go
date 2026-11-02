@@ -23,7 +23,7 @@ const (
 
 	auditSourceKB  = "kb"
 	auditSourceApp = approvalmodel.AuditSourceApp
-	auditSourceMCP = "mcp"
+	auditSourceMCP = approvalmodel.AuditSourceMCP
 
 	auditStatusSuccess   = approvalmodel.AuditStatusSuccess
 	auditStatusError     = approvalmodel.AuditStatusError
@@ -48,8 +48,8 @@ const (
 	metaChannel     = approvalmodel.AuditMetaChannel
 	metaRunID       = approvalmodel.AuditMetaRunID
 	metaToolCallID  = approvalmodel.AuditMetaToolCallID
-	metaServerID    = "serverId"
-	metaServerSlug  = "serverSlug"
+	metaServerID    = approvalmodel.AuditMetaServerID
+	metaServerSlug  = approvalmodel.AuditMetaServerSlug
 )
 
 // toolAudit is the metadata of one audited tool call (R20). It never holds the input or the output: only the hash of

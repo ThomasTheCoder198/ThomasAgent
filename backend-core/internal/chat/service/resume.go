@@ -181,8 +181,8 @@ func (r *run) callApproved(fetched []toolFetch) {
 func (r *run) approvalResponse(request *ai.ToolRequest, decision approvalmodel.Approval, tool OfferedTool, known bool) string {
 	callID := safeToolCallID(request.Ref)
 	event := model.ToolApprovalResponse{CallID: callID, ApprovalID: decision.ID, Approved: decision.Status == approvalmodel.StatusApproved, Line: model.LineApp}
-	if known && tool.App != nil {
-		event.Source = tool.App.AppName
+	if _, askable := tool.approvalToolID(); known && askable {
+		event.Line, event.Source = tool.station()
 	}
 	r.emit(event)
 	return callID
@@ -255,7 +255,7 @@ func (r *run) approvedCall(request *ai.ToolRequest, decision approvalmodel.Appro
 	r.markOpen(callID, request.Name)
 	rej := r.newRejection(request, hintBadInput)
 	rej.callID = callID
-	if !known || tool.Kind != ToolKindApp || !r.callable(tool) {
+	if _, askable := tool.approvalToolID(); !known || !askable || !r.callable(tool) {
 		return r.refuseApproved(rej, decision, errors.ErrToolApprovalClosed, hintUnknownTool, auditStatusRejected)
 	}
 	input, err := scrubInput(request.Input)
@@ -304,12 +304,16 @@ func (r *run) decidedAudit(request *ai.ToolRequest, callID string, decision appr
 	return audited
 }
 
-// executeApproved calls the App with the parked input. The Idempotency-Key comes from the run that first asked, so a
-// retry after the park can never repeat the side effect (R12).
+// executeApproved calls the App or the MCP server with the parked input. An App call keeps the Idempotency-Key of the run
+// that first asked, so a retry after the park can never repeat the side effect (R12); an MCP call goes through the
+// continuation's own run caller (its own session per server).
 func (r *run) executeApproved(ctx context.Context, f *toolFetch) {
-	result, err := r.callApp(ctx, f.tool, f.resumeInput, f.callID)
+	if f.tool.Kind == ToolKindMCP {
+		f.external, f.err = r.callExternal(ctx, *f.tool.External, f.resumeInput)
+	} else {
+		f.app, f.err = r.callApp(ctx, f.tool, f.resumeInput, f.callID)
+	}
 	f.duration = r.svc.deps.Now().Sub(f.started).Milliseconds()
-	f.app, f.err = result, err
 }
 
 // markOpen records a call whose tool part waits for its output, so a Stop or a failure that ends the run still closes it.

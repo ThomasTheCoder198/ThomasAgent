@@ -957,12 +957,23 @@ func (r *run) callable(tool OfferedTool) bool {
 	case tool.Kind == ToolKindKB:
 		return !r.kbDropped && !r.agent.KBMissing
 	case tool.Kind == ToolKindMCP:
-		// Without a caller the call is refused as an unknown tool. An `ask` tool is refused too until 3b.3-4 parks it
-		// for approval: askForApproval only knows App tools, so letting it through would run it unapproved.
-		return r.external != nil && tool.Policy == appmodel.PolicyAuto
+		// Without a caller the call is refused as an unknown tool. An `ask` tool is parked by askForApproval before it
+		// gets here, so a call that reaches the caller is `auto` or was approved.
+		return r.external != nil
 	default:
 		return true
 	}
+}
+
+// serverDown says the tool's MCP server was dropped from this run (R8): its calls are answered at once, never parked.
+func (r *run) serverDown(tool OfferedTool) bool {
+	if tool.Kind != ToolKindMCP {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, down := r.downServers[tool.External.ServerID]
+	return down
 }
 
 func (r *run) dropKB() {

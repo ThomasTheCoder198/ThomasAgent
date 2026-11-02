@@ -66,11 +66,15 @@ type OfferedExternalTool struct {
 	SiblingNames                                         []string
 }
 
-// ToolAppRef names the live App behind a tool row and the version it runs now: what an audit row of a call that never
-// ran still has to say (R20). AppVersion is the active version at the time of the read.
-type ToolAppRef struct {
+// ToolSourceRef names the live App or MCP server behind a tool row: what an audit row of a call that never ran still
+// has to say (R20). Kind is app or mcp; AppVersion is the active version at the time of the read, ToolName the tool's own
+// name (the manifest name, or the name the server declares).
+type ToolSourceRef struct {
+	Kind       SourceKind
 	AppID      uuid.UUID
 	AppVersion string
+	ServerID   uuid.UUID
+	ServerSlug string
 	ToolName   string
 }
 

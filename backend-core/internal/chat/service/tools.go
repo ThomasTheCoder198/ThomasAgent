@@ -127,14 +127,15 @@ func (r *run) runTools(requests []*ai.Part) ([]*ai.Part, error) {
 	return responses, abort
 }
 
-// askForApproval is the first pass over a request (R1, R2): an App tool whose policy is `ask` is not called. The run
+// askForApproval is the first pass over a request (R1, R2): an App or MCP tool whose policy is `ask` is not called. The run
 // shows the call and asks the owner (tool-input-available, then tool-approval-request) and remembers the approval to
 // store when the run parks. The input is only scrubbed and hashed here: it is validated against the tool's schema when
 // the owner approved, with the schema that is current then (R3). A request that cannot be asked about (unknown, not
 // callable, not an object) is not claimed, so the ordinary path refuses it.
 func (r *run) askForApproval(request *ai.ToolRequest) (approvalmodel.Approval, bool) {
 	tool, known := r.toolset.Lookup(request.Name)
-	if !known || tool.Kind != ToolKindApp || tool.Policy != appmodel.PolicyAsk || !r.callable(tool) {
+	toolID, askable := tool.approvalToolID()
+	if !known || !askable || tool.Policy != appmodel.PolicyAsk || !r.callable(tool) || r.serverDown(tool) {
 		return approvalmodel.Approval{}, false
 	}
 	input, err := scrubInput(request.Input)
@@ -151,9 +152,10 @@ func (r *run) askForApproval(request *ai.ToolRequest) (approvalmodel.Approval, b
 		request.Ref = callID
 	}
 	approval := approvalmodel.Approval{ID: approvalmodel.NewApprovalID(), RunID: r.in.Run.ID, ConversationID: r.in.Run.ConversationID,
-		ToolCallID: callID, ToolName: request.Name, ToolID: &tool.App.ToolID, InputSHA256: inputSHA, Status: approvalmodel.StatusPending,
+		ToolCallID: callID, ToolName: request.Name, ToolID: &toolID, InputSHA256: inputSHA, Status: approvalmodel.StatusPending,
 		ExpiresAt: r.svc.deps.Now().Add(r.svc.deps.ApprovalTTL)}
-	r.emit(model.ToolInputAvailable{CallID: callID, Tool: request.Name, Input: input, Line: model.LineApp, Source: tool.App.AppName})
+	line, source := tool.station()
+	r.emit(model.ToolInputAvailable{CallID: callID, Tool: request.Name, Input: input, Line: line, Source: source})
 	r.emit(model.ToolApprovalRequest{CallID: callID, ApprovalID: approval.ID})
 	return approval, true
 }
@@ -212,13 +214,20 @@ func (r *run) fetchExternal(ctx context.Context, rej rejection, input json.RawMe
 		return r.rejectTool(rej)
 	}
 	r.emit(model.ToolInputAvailable{CallID: rej.callID, Tool: rej.request.Name, Input: input, Line: model.LineMCP, Source: rej.tool.External.ServerName})
-	result, err := r.external.Call(ctx, *rej.tool.External, input)
-	if err != nil && serverIsDown(err) && r.dropServer(rej.tool.External.ServerID) {
-		r.emit(model.Status{Label: model.StatusLabelFor(model.StatusMCPUnavailable, r.lang, rej.tool.External.ServerName), Key: model.StatusMCPUnavailable})
-		r.svc.deps.Log.WarnContext(ctx, logMCPServerDropped, logging.FieldRunID, r.in.Run.ID, fieldServer, rej.tool.External.ServerSlug, logging.FieldErrorCode, codeOf(err))
-	}
+	result, err := r.callExternal(ctx, *rej.tool.External, input)
 	return toolFetch{request: rej.request, tool: rej.tool, callID: rej.callID, step: rej.step, started: rej.started, inputSHA: rej.inputSHA,
 		duration: r.svc.deps.Now().Sub(rej.started).Milliseconds(), external: result, err: err}
+}
+
+// callExternal is the one MCP call of a fresh run and of an approved continuation. A server that is down is dropped for
+// the rest of the run and the owner is told once (R8).
+func (r *run) callExternal(ctx context.Context, tool appmodel.OfferedExternalTool, input json.RawMessage) (mcpx.CallResult, error) {
+	result, err := r.external.Call(ctx, tool, input)
+	if err != nil && serverIsDown(err) && r.dropServer(tool.ServerID) {
+		r.emit(model.Status{Label: model.StatusLabelFor(model.StatusMCPUnavailable, r.lang, tool.ServerName), Key: model.StatusMCPUnavailable})
+		r.svc.deps.Log.WarnContext(ctx, logMCPServerDropped, logging.FieldRunID, r.in.Run.ID, fieldServer, tool.ServerSlug, logging.FieldErrorCode, codeOf(err))
+	}
+	return result, err
 }
 
 // serverIsDown is R8: the server cannot be reached or refused the credentials. A tool's own isError or a bad response
@@ -392,6 +401,30 @@ func (r *run) abortFor(tool OfferedTool, err error) error {
 		return nil
 	}
 	return errors.ErrRunToolAborted.WithDetails(map[string]any{fieldTool: tool.ModelName, detailCause: codeOf(err)})
+}
+
+// approvalToolID is the tool row an approval of this tool names (for always-allow); a KB tool has none and never asks.
+func (t OfferedTool) approvalToolID() (uuid.UUID, bool) {
+	switch t.Kind {
+	case ToolKindApp:
+		return t.App.ToolID, true
+	case ToolKindMCP:
+		return t.External.ToolID, true
+	default:
+		return uuid.Nil, false
+	}
+}
+
+// station is the line and source label the UI shows for the tool: the App's name or the MCP server's name.
+func (t OfferedTool) station() (line, source string) {
+	switch t.Kind {
+	case ToolKindApp:
+		return model.LineApp, t.App.AppName
+	case ToolKindMCP:
+		return model.LineMCP, t.External.ServerName
+	default:
+		return model.LineKB, model.SourceKB
+	}
 }
 
 // failureMode is what the run does when the tool fails: KB and MCP tools always skip (R7, R9).

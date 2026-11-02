@@ -145,6 +145,9 @@ func (m memorySources) SourceStates(_ context.Context, _ postgres.DBTX, ids []uu
 		if app, ok := m.appOfSource(id); ok {
 			out = append(out, appmodel.SourceState{SourceID: id, Live: !m.deleted[app.ID]})
 		}
+		if server, ok := m.servers[id]; ok {
+			out = append(out, appmodel.SourceState{SourceID: id, Live: !server.deleted})
+		}
 	}
 	return out, nil
 }

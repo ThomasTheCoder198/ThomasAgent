@@ -23,6 +23,7 @@ const (
 
 	auditSourceKB  = "kb"
 	auditSourceApp = approvalmodel.AuditSourceApp
+	auditSourceMCP = "mcp"
 
 	auditStatusSuccess   = approvalmodel.AuditStatusSuccess
 	auditStatusError     = approvalmodel.AuditStatusError
@@ -46,6 +47,8 @@ const (
 	metaChannel     = approvalmodel.AuditMetaChannel
 	metaRunID       = approvalmodel.AuditMetaRunID
 	metaToolCallID  = approvalmodel.AuditMetaToolCallID
+	metaServerID    = "serverId"
+	metaServerSlug  = "serverSlug"
 )
 
 // toolAudit is the metadata of one audited tool call (R20). It never holds the input or the output: only the hash of
@@ -57,6 +60,9 @@ type toolAudit struct {
 	ModelName  string
 	AppID      string
 	AppVersion string
+	// ServerID and ServerSlug name the MCP server of an MCP tool (R17).
+	ServerID   string
+	ServerSlug string
 	// Tool is the tool's own name: the manifest name for an App, kb_search for the KB.
 	Tool       string
 	CallID     string
@@ -72,6 +78,10 @@ type toolAudit struct {
 func (a *toolAudit) setTool(tool OfferedTool) {
 	if tool.Kind == ToolKindApp {
 		a.Source, a.AppID, a.AppVersion, a.Tool = auditSourceApp, tool.App.AppID.String(), tool.App.AppVersion, tool.App.Tool.Name
+		return
+	}
+	if tool.Kind == ToolKindMCP {
+		a.Source, a.ServerID, a.ServerSlug, a.Tool = auditSourceMCP, tool.External.ServerID.String(), tool.External.ServerSlug, tool.External.Name
 		return
 	}
 	if tool.KB != nil {
@@ -129,6 +139,7 @@ func (a toolAudit) metadata(r *run) map[string]any {
 	for key, value := range map[string]string{
 		metaSource: a.Source, metaAppID: a.AppID, metaAppVersion: a.AppVersion, metaTool: a.Tool, metaInputSHA256: a.InputSHA,
 		metaErrorCode: a.ErrorCode, metaApprovalID: a.ApprovalID, metaApproverID: a.ApproverID,
+		metaServerID: a.ServerID, metaServerSlug: a.ServerSlug,
 	} {
 		if value != "" {
 			meta[key] = value

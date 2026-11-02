@@ -44,7 +44,7 @@ func TestBuildToolset_SortedKBFirstThenApps(t *testing.T) {
 		offered("zeta", "b", appmodel.PolicyAuto, false, false),
 		offered("alpha", "z", appmodel.PolicyAsk, false, false),
 		offered("alpha", "a", appmodel.PolicyAuto, false, false),
-	}, chatmodel.ChannelApp, 40)
+	}, nil, chatmodel.ChannelApp, 40)
 	require.NoError(t, err)
 	require.Equal(t, []string{"kb_search", "kb_read_section", "kb_outline", "kb_list_documents",
 		"app_alpha_a", "app_alpha_z", "app_zeta_b"}, names(ts))
@@ -60,12 +60,12 @@ func TestBuildToolset_ChannelAndPolicyFilters(t *testing.T) {
 		offered("s", "manifest_off", appmodel.PolicyAuto, false, true), // widget: no (manifest ceiling)
 		offered("s", "off", appmodel.PolicyOff, true, true),            // never
 	}
-	app, _, err := service.BuildToolset(kbDefs(t), apps, chatmodel.ChannelApp, 40)
+	app, _, err := service.BuildToolset(kbDefs(t), apps, nil, chatmodel.ChannelApp, 40)
 	require.NoError(t, err)
 	require.NotContains(t, names(app), "app_s_off", "off is never offered (R7)")
 	require.Len(t, names(app), 4+5)
 
-	widget, _, err := service.BuildToolset(kbDefs(t), apps, chatmodel.ChannelWidget, 40)
+	widget, _, err := service.BuildToolset(kbDefs(t), apps, nil, chatmodel.ChannelWidget, 40)
 	require.NoError(t, err)
 	require.Equal(t, []string{"kb_search", "kb_read_section", "kb_outline", "kb_list_documents", "app_s_pub_auto"}, names(widget))
 }
@@ -75,7 +75,7 @@ func TestBuildToolset_CapTruncatesAfterSorting(t *testing.T) {
 	for i := range 10 {
 		apps = append(apps, offered("app", fmt.Sprintf("t%02d", i), appmodel.PolicyAuto, false, false))
 	}
-	ts, stats, err := service.BuildToolset(kbDefs(t), apps, chatmodel.ChannelApp, 8)
+	ts, stats, err := service.BuildToolset(kbDefs(t), apps, nil, chatmodel.ChannelApp, 8)
 	require.NoError(t, err)
 	require.Len(t, ts.Tools, 8)
 	require.Equal(t, "app_app_t03", ts.Tools[7].ModelName)
@@ -85,7 +85,7 @@ func TestBuildToolset_CapTruncatesAfterSorting(t *testing.T) {
 func TestBuildToolset_EveryNameFitsProviders(t *testing.T) {
 	ts, _, err := service.BuildToolset(kbDefs(t), []appmodel.OfferedAppTool{
 		offered("abcdefghijklmnopqrst", "a2345678901234567890123456789012", appmodel.PolicyAuto, false, false),
-	}, chatmodel.ChannelApp, 40)
+	}, nil, chatmodel.ChannelApp, 40)
 	require.NoError(t, err)
 	for _, tool := range ts.Tools {
 		require.Regexp(t, `^[a-zA-Z0-9_-]{1,64}$`, tool.ModelName)
@@ -93,7 +93,7 @@ func TestBuildToolset_EveryNameFitsProviders(t *testing.T) {
 }
 
 func TestBuildToolset_RefsWithoutKBKeepsAppTools(t *testing.T) {
-	ts, _, err := service.BuildToolset(kbDefs(t), []appmodel.OfferedAppTool{offered("s", "a", appmodel.PolicyAuto, false, false)}, chatmodel.ChannelApp, 40)
+	ts, _, err := service.BuildToolset(kbDefs(t), []appmodel.OfferedAppTool{offered("s", "a", appmodel.PolicyAuto, false, false)}, nil, chatmodel.ChannelApp, 40)
 	require.NoError(t, err)
 	require.Len(t, ts.Refs(), 5)
 	require.Len(t, ts.RefsWithoutKB(), 1)
@@ -102,14 +102,14 @@ func TestBuildToolset_RefsWithoutKBKeepsAppTools(t *testing.T) {
 func TestBuildToolset_InvalidAppSchemaIsDroppedNotFatal(t *testing.T) {
 	bad := offered("s", "bad", appmodel.PolicyAuto, false, false)
 	bad.Tool.InputSchema = map[string]any{"type": 5}
-	ts, stats, err := service.BuildToolset(kbDefs(t), []appmodel.OfferedAppTool{bad}, chatmodel.ChannelApp, 40)
+	ts, stats, err := service.BuildToolset(kbDefs(t), []appmodel.OfferedAppTool{bad}, nil, chatmodel.ChannelApp, 40)
 	require.NoError(t, err)
 	require.NotContains(t, names(ts), "app_s_bad")
 	require.Equal(t, 1, stats.Dropped)
 }
 
 func TestToolset_LookupFindsKBAndAppTools(t *testing.T) {
-	ts, _, err := service.BuildToolset(kbDefs(t), []appmodel.OfferedAppTool{offered("s", "a", appmodel.PolicyAsk, false, false)}, chatmodel.ChannelApp, 40)
+	ts, _, err := service.BuildToolset(kbDefs(t), []appmodel.OfferedAppTool{offered("s", "a", appmodel.PolicyAsk, false, false)}, nil, chatmodel.ChannelApp, 40)
 	require.NoError(t, err)
 
 	kb, ok := ts.Lookup("kb_search")
@@ -170,9 +170,9 @@ func toolBlockJSON(t *testing.T, ts service.Toolset) string {
 func TestKBToolDefs_ManifestAndEmbeddedProduceSameToolBlock(t *testing.T) {
 	embedded := kbDefs(t)
 	fromManifest := service.KBDefsFromManifest(embedded, ragxManifestFixture(t)) // the 3a.4-1 document, fixture file
-	a, _, err := service.BuildToolset(embedded, nil, chatmodel.ChannelApp, 40)
+	a, _, err := service.BuildToolset(embedded, nil, nil, chatmodel.ChannelApp, 40)
 	require.NoError(t, err)
-	b, _, err := service.BuildToolset(fromManifest, nil, chatmodel.ChannelApp, 40)
+	b, _, err := service.BuildToolset(fromManifest, nil, nil, chatmodel.ChannelApp, 40)
 	require.NoError(t, err)
 	require.Equal(t, toolBlockJSON(t, a), toolBlockJSON(t, b), "same names, order and schemas: prompt cache unaffected")
 }
@@ -199,4 +199,89 @@ func TestKBDefsFromManifest_TakesTheContractFieldsAndKeepsOrderAndStatus(t *test
 	require.Equal(t, appmodel.FailureModeAbort, outline.FailureMode)
 	require.False(t, outline.Public)
 	require.Equal(t, kbDefs(t)[1].Description, byName["kb_read_section"].Description, "a tool the manifest lacks keeps its embedded definition")
+}
+
+func externalTool(slug, name string, policy appmodel.Policy) appmodel.OfferedExternalTool {
+	return appmodel.OfferedExternalTool{ToolID: uuid.New(), SourceID: uuid.New(), ServerID: uuid.New(), Kind: appmodel.SourceKindMCP,
+		ServerSlug: slug, ServerName: slug + " server", Name: name, ModelName: "mcp_" + slug + "_" + name, Description: "does " + name,
+		InputSchema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"q":{"type":"string"}}}`), Policy: policy}
+}
+
+func TestBuildToolset_KBThenAppsThenMCPSorted(t *testing.T) {
+	ts, stats, err := service.BuildToolset(kbDefs(t),
+		[]appmodel.OfferedAppTool{offered("zeta", "b", appmodel.PolicyAuto, false, false), offered("alpha", "a", appmodel.PolicyAuto, false, false)},
+		[]appmodel.OfferedExternalTool{
+			externalTool("notes", "zeta", appmodel.PolicyAsk),
+			externalTool("calc", "add", appmodel.PolicyAuto),
+			externalTool("notes", "alpha", appmodel.PolicyAuto),
+		}, chatmodel.ChannelApp, 40)
+	require.NoError(t, err)
+	require.Equal(t, []string{"kb_search", "kb_read_section", "kb_outline", "kb_list_documents", "app_alpha_a", "app_zeta_b",
+		"mcp_calc_add", "mcp_notes_alpha", "mcp_notes_zeta"}, names(ts))
+	require.Equal(t, service.ToolsetStats{Offered: 9}, stats)
+
+	tool, ok := ts.Lookup("mcp_notes_zeta")
+	require.True(t, ok)
+	require.Equal(t, service.ToolKindMCP, tool.Kind)
+	require.Equal(t, appmodel.PolicyAsk, tool.Policy)
+	require.NotNil(t, tool.External)
+	require.Equal(t, "zeta", tool.External.Name, "the server's own name is kept for tools/call")
+	require.NotNil(t, tool.Schema, "the stored schema is compiled with the App compiler")
+	require.Nil(t, tool.App)
+	require.Nil(t, tool.KB)
+}
+
+func TestBuildToolset_MCPToolsNeverReachTheWidget(t *testing.T) {
+	ts, stats, err := service.BuildToolset(kbDefs(t), nil,
+		[]appmodel.OfferedExternalTool{externalTool("notes", "read", appmodel.PolicyAuto)}, chatmodel.ChannelWidget, 40)
+	require.NoError(t, err)
+	require.NotContains(t, names(ts), "mcp_notes_read", "R14: auto does not matter, the widget gets no MCP tool")
+	require.Zero(t, stats.Dropped, "a channel filter is not a drop")
+}
+
+func TestBuildToolset_MCPOffPolicyAndBadSchemaAreLeftOut(t *testing.T) {
+	bad := externalTool("notes", "bad", appmodel.PolicyAuto)
+	bad.InputSchema = json.RawMessage(`{"type":5}`)
+	off := externalTool("notes", "off", appmodel.PolicyOff)
+	empty := externalTool("notes", "empty", appmodel.PolicyAuto)
+	empty.InputSchema = nil
+	ts, stats, err := service.BuildToolset(kbDefs(t), nil,
+		[]appmodel.OfferedExternalTool{bad, off, empty, externalTool("notes", "good", appmodel.PolicyAuto)}, chatmodel.ChannelApp, 40)
+	require.NoError(t, err)
+	require.Equal(t, []string{"kb_search", "kb_read_section", "kb_outline", "kb_list_documents", "mcp_notes_good"}, names(ts))
+	require.Equal(t, 2, stats.Dropped, "a schema that does not compile or does not parse is counted, never fatal; off is not counted")
+}
+
+func TestBuildToolset_CapKeepsTheSortedPrefixAcrossKinds(t *testing.T) {
+	var external []appmodel.OfferedExternalTool
+	for i := range 5 {
+		external = append(external, externalTool("notes", fmt.Sprintf("t%d", i), appmodel.PolicyAuto))
+	}
+	ts, stats, err := service.BuildToolset(kbDefs(t), []appmodel.OfferedAppTool{offered("a", "x", appmodel.PolicyAuto, false, false)}, external,
+		chatmodel.ChannelApp, 8)
+	require.NoError(t, err)
+	require.Equal(t, []string{"kb_search", "kb_read_section", "kb_outline", "kb_list_documents", "app_a_x", "mcp_notes_t0", "mcp_notes_t1", "mcp_notes_t2"}, names(ts))
+	require.Equal(t, service.ToolsetStats{Offered: 8, Dropped: 2}, stats)
+}
+
+func TestBuildToolset_RefsWithoutKBKeepsMCPTools(t *testing.T) {
+	ts, _, err := service.BuildToolset(kbDefs(t), nil, []appmodel.OfferedExternalTool{externalTool("notes", "a", appmodel.PolicyAuto)}, chatmodel.ChannelApp, 40)
+	require.NoError(t, err)
+	require.Len(t, ts.RefsWithoutKB(), 1)
+}
+
+func TestBuildToolset_MCPRefCarriesDescriptionAndSchema(t *testing.T) {
+	ts, _, err := service.BuildToolset(kbDefs(t), nil, []appmodel.OfferedExternalTool{externalTool("notes", "a", appmodel.PolicyAuto)}, chatmodel.ChannelApp, 40)
+	require.NoError(t, err)
+	block := toolBlockJSON(t, ts)
+	require.Contains(t, block, "does a")
+	require.Contains(t, block, `"q"`)
+}
+
+func TestToolset_StatusForMCPNamesTheServer(t *testing.T) {
+	ts, _, err := service.BuildToolset(kbDefs(t), nil, []appmodel.OfferedExternalTool{externalTool("notes", "a", appmodel.PolicyAuto)}, chatmodel.ChannelApp, 40)
+	require.NoError(t, err)
+	key, source := ts.StatusFor("mcp_notes_a")
+	require.Equal(t, chatmodel.StatusCallingApp, key)
+	require.Equal(t, "notes server", source)
 }

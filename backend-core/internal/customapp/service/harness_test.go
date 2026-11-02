@@ -129,13 +129,14 @@ type memoryStore struct {
 	tools    map[uuid.UUID]appmodel.Tool
 	external map[uuid.UUID]appmodel.ExternalToolRow // MCP tools: their Tool part lives in tools, like the table
 	enabled  map[uuid.UUID][]uuid.UUID              // agent id -> enabled source ids
+	servers  map[uuid.UUID]*fakeServer              // MCP source id -> its server
 	calls    []appmodel.ToolCallRow                 // newest first, like the repository returns them
 }
 
 func newMemoryStore() *memoryStore {
 	return &memoryStore{
 		apps: map[uuid.UUID]*appmodel.App{}, deleted: map[uuid.UUID]bool{}, tools: map[uuid.UUID]appmodel.Tool{},
-		external: map[uuid.UUID]appmodel.ExternalToolRow{}, enabled: map[uuid.UUID][]uuid.UUID{},
+		external: map[uuid.UUID]appmodel.ExternalToolRow{}, enabled: map[uuid.UUID][]uuid.UUID{}, servers: map[uuid.UUID]*fakeServer{},
 	}
 }
 

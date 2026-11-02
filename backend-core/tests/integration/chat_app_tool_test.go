@@ -271,7 +271,7 @@ func TestToolsetForWidgetChannel(t *testing.T) {
 		t.Helper()
 		offered, err := f.service.OfferedTools(ctx, agent)
 		require.NoError(t, err)
-		set, _, err := chatservice.BuildToolset(kb, offered, channel, appToolMaxTools)
+		set, _, err := chatservice.BuildToolset(kb, offered, nil, channel, appToolMaxTools)
 		require.NoError(t, err)
 		names := make([]string, 0, len(set.Tools))
 		for _, tool := range set.Tools {

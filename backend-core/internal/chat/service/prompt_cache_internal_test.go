@@ -120,7 +120,7 @@ func newToolsetForTest(t *testing.T) Toolset {
 	t.Helper()
 	defs, err := KBToolDefs()
 	require.NoError(t, err)
-	set, _, err := BuildToolset(defs, nil, model.ChannelApp, 40)
+	set, _, err := BuildToolset(defs, nil, nil, model.ChannelApp, 40)
 	require.NoError(t, err)
 	return set
 }

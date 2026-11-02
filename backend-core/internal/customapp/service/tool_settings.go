@@ -281,7 +281,11 @@ func (s *AppServiceImpl) checkSources(ctx context.Context, tx pgx.Tx, ids []uuid
 	if err != nil {
 		return err
 	}
-	if s.kbToolCount()+len(offered) > s.maxTools {
+	external, err := s.sources.OfferedExternalForSources(ctx, tx, ids)
+	if err != nil {
+		return err
+	}
+	if s.kbToolCount()+len(offered)+len(external) > s.maxTools {
 		return errors.FieldError(fieldSourceIDs, errors.FieldCodeTooManyTools)
 	}
 	return nil
@@ -304,7 +308,11 @@ func (s *AppServiceImpl) AgentSources(ctx context.Context, agentID uuid.UUID) (a
 			if err != nil {
 				return err
 			}
-			offered = len(tools)
+			external, err := s.sources.OfferedExternalForSources(ctx, tx, ids)
+			if err != nil {
+				return err
+			}
+			offered = len(tools) + len(external)
 		}
 		out = appmodel.AgentSources{SourceIDs: append([]uuid.UUID{}, ids...), ToolCount: s.kbToolCount() + offered, MaxTools: s.maxTools}
 		return nil
@@ -321,6 +329,31 @@ func (s *AppServiceImpl) OfferedTools(ctx context.Context, agentID uuid.UUID) ([
 		return err
 	})
 	return out, err
+}
+
+// OfferedExternalTools lists the MCP tools the Agent's enabled servers offer the model right now. Names are settled over
+// every tool of the server, as the operator's tool list does, so a tool keeps its name when a sibling is filtered out.
+func (s *AppServiceImpl) OfferedExternalTools(ctx context.Context, agentID uuid.UUID) ([]appmodel.OfferedExternalTool, error) {
+	var out []appmodel.OfferedExternalTool
+	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
+		var err error
+		out, err = s.sources.OfferedExternalForAgent(ctx, tx, agentID)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]map[string]string{}
+	for i := range out {
+		tool := &out[i]
+		bySlug, ok := names[tool.ServerSlug]
+		if !ok {
+			bySlug = mcpmodel.ModelToolNames(tool.ServerSlug, tool.SiblingNames)
+			names[tool.ServerSlug] = bySlug
+		}
+		tool.ModelName, tool.SiblingNames = bySlug[tool.Name], nil
+	}
+	return out, nil
 }
 
 // ListToolCalls returns one page of the org's audited tool calls. It reads one row more than the page holds to know

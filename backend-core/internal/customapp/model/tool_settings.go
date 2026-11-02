@@ -52,6 +52,20 @@ type OfferedAppTool struct {
 	OperatorPublic                        bool
 }
 
+// OfferedExternalTool is one MCP (or Composio) tool an Agent may offer the model: enabled for the Agent, its server
+// live, its policy not off, not waiting for review and still in the server's last listing (R6, R18). Name is the
+// server's own name (what tools/call sends); ModelName is what the model sees (R3). InputSchema is the stored schema.
+// SiblingNames is every tool name of the same server, listed or not, so the service can name a collision exactly as the
+// operator's tool list does; it is cleared once ModelName is set.
+type OfferedExternalTool struct {
+	ToolID, SourceID, ServerID                           uuid.UUID
+	Kind                                                 SourceKind
+	ServerSlug, ServerName, Name, ModelName, Description string
+	InputSchema                                          json.RawMessage
+	Policy                                               Policy
+	SiblingNames                                         []string
+}
+
 // ToolAppRef names the live App behind a tool row and the version it runs now: what an audit row of a call that never
 // ran still has to say (R20). AppVersion is the active version at the time of the read.
 type ToolAppRef struct {

@@ -32,6 +32,21 @@ const (
 	offeredForAgent   = offeredSelect + ` AND s.id IN (SELECT source_id FROM agent_tool_sources WHERE tenant_id = $1 AND agent_id = $2) ORDER BY a.slug, t.name`
 )
 
+// offeredExternalSelect is the MCP counterpart of offeredSelect: a tool of an enabled MCP source whose server is not
+// deleted, whose policy is not off, that is not waiting for review (R6) and was still listed by the last sync. Siblings
+// carries every tool name of the server (filtered or not) because the model-visible name depends on the whole set.
+const offeredExternalSelect = `SELECT t.id, s.id, m.id, m.slug, m.name, t.name, t.description, COALESCE(t.input_schema, '{}'::jsonb), t.policy,
+		(SELECT array_agg(n.name ORDER BY n.name) FROM tools n WHERE n.source_id = t.source_id AND n.tenant_id = t.tenant_id)
+	FROM tool_sources s
+	JOIN mcp_servers m ON m.source_id = s.id AND m.tenant_id = s.tenant_id AND m.deleted_at IS NULL
+	JOIN tools t ON t.source_id = s.id AND t.tenant_id = s.tenant_id AND t.policy <> 'off' AND NOT t.needs_review AND NOT t.missing
+	WHERE s.tenant_id = $1 AND s.kind = 'mcp'`
+
+const (
+	offeredExternalForSources = offeredExternalSelect + ` AND s.id = ANY($2) ORDER BY m.slug, t.name`
+	offeredExternalForAgent   = offeredExternalSelect + ` AND s.id IN (SELECT source_id FROM agent_tool_sources WHERE tenant_id = $1 AND agent_id = $2) ORDER BY m.slug, t.name`
+)
+
 // AgentSourceRepo stores which tool sources an Agent has enabled (agent_tool_sources) and reads the tools they
 // offer; every method scopes by the tenant in ctx.
 type AgentSourceRepo interface {
@@ -43,6 +58,9 @@ type AgentSourceRepo interface {
 	SourceStates(ctx context.Context, db postgres.DBTX, ids []uuid.UUID) ([]appmodel.SourceState, error)
 	OfferedForSources(ctx context.Context, db postgres.DBTX, sourceIDs []uuid.UUID) ([]appmodel.OfferedAppTool, error)
 	OfferedForAgent(ctx context.Context, db postgres.DBTX, agentID uuid.UUID) ([]appmodel.OfferedAppTool, error)
+	// OfferedExternalForSources and OfferedExternalForAgent are the same for MCP sources; ModelName is left for the service.
+	OfferedExternalForSources(ctx context.Context, db postgres.DBTX, sourceIDs []uuid.UUID) ([]appmodel.OfferedExternalTool, error)
+	OfferedExternalForAgent(ctx context.Context, db postgres.DBTX, agentID uuid.UUID) ([]appmodel.OfferedExternalTool, error)
 }
 
 type agentSourceRepo struct{}
@@ -201,6 +219,41 @@ func queryOffered(ctx context.Context, db postgres.DBTX, query string, scope any
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list offered tools: %w", err)
+	}
+	return offered, nil
+}
+
+func (agentSourceRepo) OfferedExternalForSources(ctx context.Context, db postgres.DBTX, sourceIDs []uuid.UUID) ([]appmodel.OfferedExternalTool, error) {
+	return queryOfferedExternal(ctx, db, offeredExternalForSources, sourceIDs)
+}
+
+func (agentSourceRepo) OfferedExternalForAgent(ctx context.Context, db postgres.DBTX, agentID uuid.UUID) ([]appmodel.OfferedExternalTool, error) {
+	return queryOfferedExternal(ctx, db, offeredExternalForAgent, agentID)
+}
+
+func queryOfferedExternal(ctx context.Context, db postgres.DBTX, query string, scope any) ([]appmodel.OfferedExternalTool, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query(ctx, query, tenantID, scope)
+	if err != nil {
+		return nil, fmt.Errorf("list offered external tools: %w", err)
+	}
+	defer rows.Close()
+	offered := []appmodel.OfferedExternalTool{}
+	for rows.Next() {
+		tool := appmodel.OfferedExternalTool{Kind: appmodel.SourceKindMCP}
+		var policy string
+		if err := rows.Scan(&tool.ToolID, &tool.SourceID, &tool.ServerID, &tool.ServerSlug, &tool.ServerName, &tool.Name,
+			&tool.Description, &tool.InputSchema, &policy, &tool.SiblingNames); err != nil {
+			return nil, fmt.Errorf("scan offered external tool: %w", err)
+		}
+		tool.Policy = appmodel.Policy(policy)
+		offered = append(offered, tool)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list offered external tools: %w", err)
 	}
 	return offered, nil
 }

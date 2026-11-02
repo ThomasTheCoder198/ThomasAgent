@@ -49,9 +49,11 @@ const (
 	// logAppToolsUnavailable is a warning: the run goes on with the KB tools alone, so a DB hiccup in the App source
 	// never costs the user their answer.
 	logAppToolsUnavailable = "chat app tools unavailable"
-	logToolsetTruncated    = "chat toolset truncated"
-	fieldOffered           = "offered"
-	fieldDropped           = "dropped"
+	// logExternalToolsUnavailable is the same warning for the MCP source: the run goes on with the tools it has.
+	logExternalToolsUnavailable = "chat external tools unavailable"
+	logToolsetTruncated         = "chat toolset truncated"
+	fieldOffered                = "offered"
+	fieldDropped                = "dropped"
 	// logRunCapUnavailable is a warning: a cap that cannot be read is no cap, so the run is never stopped by guesswork.
 	logRunCapUnavailable = "chat run cap unavailable; the run has no cap"
 	logRunCapReached     = "chat run stopped at its cost cap"
@@ -310,8 +312,8 @@ func (r *run) prepare() error {
 	return nil
 }
 
-// buildToolset offers the KB tools plus the Agent's enabled App tools. A source failure is not a run failure: the run
-// continues with the KB tools and says so in the log.
+// buildToolset offers the KB tools plus the Agent's enabled App and MCP tools. A source failure is not a run failure: the
+// run continues with the tools it has and says so in the log.
 func (r *run) buildToolset(agentID uuid.UUID) error {
 	var apps []appmodel.OfferedAppTool
 	if source := r.svc.deps.AppTools; source != nil && r.svc.deps.Apps != nil {
@@ -321,7 +323,15 @@ func (r *run) buildToolset(agentID uuid.UUID) error {
 			apps = nil
 		}
 	}
-	set, stats, err := BuildToolset(r.svc.kbSource.KBToolDefs(r.ctx), apps, r.channel, r.svc.deps.Config.MaxTools)
+	var external []appmodel.OfferedExternalTool
+	if source := r.svc.deps.ExternalTools; source != nil {
+		var err error
+		if external, err = source.OfferedExternalTools(r.ctx, agentID); err != nil {
+			r.svc.deps.Log.WarnContext(r.ctx, logExternalToolsUnavailable, logging.FieldRunID, r.in.Run.ID, logging.FieldErrorCode, codeOf(err))
+			external = nil
+		}
+	}
+	set, stats, err := BuildToolset(r.svc.kbSource.KBToolDefs(r.ctx), apps, external, r.channel, r.svc.deps.Config.MaxTools)
 	if err != nil {
 		return err
 	}
@@ -902,6 +912,8 @@ func (r *run) callable(tool OfferedTool) bool {
 		return false
 	case tool.Kind == ToolKindKB:
 		return !r.kbDropped && !r.agent.KBMissing
+	case tool.Kind == ToolKindMCP:
+		return false // offered only: no run caller exists before 3b.3-2, so a call is refused as an unknown tool
 	default:
 		return true
 	}

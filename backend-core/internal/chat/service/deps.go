@@ -72,6 +72,12 @@ type AppToolSource interface {
 	OfferedTools(ctx context.Context, agentID uuid.UUID) ([]appmodel.OfferedAppTool, error)
 }
 
+// ExternalToolSource lists the MCP tools one Agent offers: enabled for it, server live, policy not off, not waiting for
+// review and still listed by the server (R6, R18). customapp AppService satisfies it.
+type ExternalToolSource interface {
+	OfferedExternalTools(ctx context.Context, agentID uuid.UUID) ([]appmodel.OfferedExternalTool, error)
+}
+
 // AppCaller makes one signed call to a Custom App (the consumer declares it, rule 2); customapp client AppClient
 // satisfies it. It owns the tool's own timeout and the retries of R12.
 type AppCaller interface {

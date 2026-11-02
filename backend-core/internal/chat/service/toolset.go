@@ -17,12 +17,14 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 )
 
-// ToolKind says which caller runs an offered tool: ragx for the KB tools, the App client for Custom App tools.
+// ToolKind says which caller runs an offered tool: ragx for the KB tools, the App client for Custom App tools, the MCP
+// client for the tools of an MCP server.
 type ToolKind string
 
 const (
 	ToolKindKB  ToolKind = "kb"
 	ToolKindApp ToolKind = "app"
+	ToolKindMCP ToolKind = "mcp"
 )
 
 // KBToolDef is one KB tool as the toolset sees it. The shape matches an App manifest tool, so KBDefsFromManifest builds
@@ -44,15 +46,16 @@ type OfferedTool struct {
 	Policy    appmodel.Policy
 	KB        *KBToolDef
 	App       *appmodel.OfferedAppTool
-	// Schema is the compiled input schema of an App tool (nil for KB tools, whose input ragx validates).
+	External  *appmodel.OfferedExternalTool
+	// Schema is the compiled input schema of an App or MCP tool (nil for KB tools, whose input ragx validates).
 	Schema *jsonschema.Schema
 }
 
 // ToolsetStats says how many tools the run offers and how many the builder left out (invalid schema or over the cap).
 type ToolsetStats struct{ Offered, Dropped int }
 
-// Toolset is the per-run tool block: KB tools first in manifest order, then App tools sorted by (slug, tool). The
-// order is part of the prompt-cache prefix, so it never depends on map iteration.
+// Toolset is the per-run tool block: KB tools first in manifest order, then App tools sorted by (slug, tool), then MCP
+// tools sorted by (server slug, tool). The order is part of the prompt-cache prefix, so it never depends on map iteration.
 type Toolset struct {
 	Tools  []OfferedTool
 	refs   []ai.ToolRef
@@ -82,8 +85,8 @@ func (t Toolset) Lookup(modelName string) (OfferedTool, bool) {
 	return t.Tools[i], true
 }
 
-// StatusFor is the status key of a tool request and, for an App tool, the App's display name. A name the toolset does
-// not know reads as a KB read, as before.
+// StatusFor is the status key of a tool request and, for an App or MCP tool, the App's or server's display name. A name
+// the toolset does not know reads as a KB read, as before.
 func (t Toolset) StatusFor(modelName string) (model.StatusKey, string) {
 	tool, ok := t.Lookup(modelName)
 	switch {
@@ -91,6 +94,8 @@ func (t Toolset) StatusFor(modelName string) (model.StatusKey, string) {
 		return model.StatusReadingKB, ""
 	case tool.Kind == ToolKindApp:
 		return model.StatusCallingApp, tool.App.AppName
+	case tool.Kind == ToolKindMCP:
+		return model.StatusCallingApp, tool.External.ServerName
 	default:
 		return tool.KB.Status, ""
 	}
@@ -198,10 +203,11 @@ func KBToolDefs() ([]KBToolDef, error) {
 // offered; on the widget channel only a tool that is public in its manifest, public by the operator's switch and
 // policy auto is. An App tool whose schema does not compile is left out and counted as dropped, never fatal: one bad
 // manifest must not take the Agent's KB tools away. The cap truncates after sorting so the same tools survive on every run.
-func BuildToolset(kb []KBToolDef, apps []appmodel.OfferedAppTool, channel model.Channel, maxTools int) (Toolset, ToolsetStats, error) {
+func BuildToolset(kb []KBToolDef, apps []appmodel.OfferedAppTool, external []appmodel.OfferedExternalTool, channel model.Channel, maxTools int) (Toolset, ToolsetStats, error) {
 	appTools, dropped := offeredAppTools(apps, channel)
-	tools := append(offeredKBTools(kb, channel), appTools...)
-	stats := ToolsetStats{Dropped: dropped}
+	externalTools, externalDropped := offeredExternalTools(external, channel)
+	tools := append(append(offeredKBTools(kb, channel), appTools...), externalTools...)
+	stats := ToolsetStats{Dropped: dropped + externalDropped}
 	if maxTools > 0 && len(tools) > maxTools {
 		stats.Dropped += len(tools) - maxTools
 		tools = tools[:maxTools]
@@ -244,6 +250,52 @@ func offeredAppTools(apps []appmodel.OfferedAppTool, channel model.Channel) (too
 	return tools, dropped
 }
 
+// offeredExternalTools filters, sorts and compiles the MCP tools. The widget gets none (R14). A tool whose stored schema
+// does not parse or compile is dropped and counted, like a bad App manifest: one broken server tool must not end the run.
+func offeredExternalTools(external []appmodel.OfferedExternalTool, channel model.Channel) (tools []OfferedTool, dropped int) {
+	if channel == model.ChannelWidget {
+		return nil, 0
+	}
+	sorted := slices.Clone(external)
+	slices.SortStableFunc(sorted, func(a, b appmodel.OfferedExternalTool) int {
+		if c := strings.Compare(a.ServerSlug, b.ServerSlug); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	for i := range sorted {
+		tool := sorted[i]
+		if tool.Policy == appmodel.PolicyOff {
+			continue
+		}
+		schema, ok := compileExternalSchema(tool.InputSchema)
+		if !ok {
+			dropped++
+			continue
+		}
+		tools = append(tools, OfferedTool{ModelName: tool.ModelName, Kind: ToolKindMCP, Policy: tool.Policy, External: &tool, Schema: schema})
+	}
+	return tools, dropped
+}
+
+// decodeExternalSchema reads a stored MCP input schema as the object the provider tool definition wants.
+func decodeExternalSchema(raw json.RawMessage) (map[string]any, error) {
+	var schema map[string]any
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		return nil, err
+	}
+	return schema, nil
+}
+
+func compileExternalSchema(raw json.RawMessage) (*jsonschema.Schema, bool) {
+	decoded, err := decodeExternalSchema(raw)
+	if err != nil {
+		return nil, false
+	}
+	schema, err := appmanifest.CompileInputSchema(decoded)
+	return schema, err == nil
+}
+
 func newToolset(tools []OfferedTool) (Toolset, error) {
 	set := Toolset{Tools: tools, refs: make([]ai.ToolRef, 0, len(tools)), byName: make(map[string]int, len(tools))}
 	for i, tool := range tools {
@@ -282,9 +334,13 @@ func sortedApps(apps []appmodel.OfferedAppTool) []appmodel.OfferedAppTool {
 // body never executes; it fails loudly if a Genkit upgrade ever starts calling it.
 func newToolRef(tool OfferedTool) ai.ToolRef {
 	description, schema := "", map[string]any(nil)
-	if tool.Kind == ToolKindKB {
+	switch tool.Kind {
+	case ToolKindKB:
 		description, schema = tool.KB.Description, tool.KB.Schema
-	} else {
+	case ToolKindMCP:
+		description = tool.External.Description
+		schema, _ = decodeExternalSchema(tool.External.InputSchema) // compiled once already when the tool was offered
+	default:
 		description, schema = tool.App.Tool.Description, tool.App.Tool.InputSchema
 	}
 	return ai.NewTool[any, any](tool.ModelName, description,

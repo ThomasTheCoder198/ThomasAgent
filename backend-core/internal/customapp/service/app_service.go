@@ -65,6 +65,10 @@ type AgentSourceRepository interface {
 	// OfferedForSources and OfferedForAgent list the tools of live apps' active versions whose policy is not off.
 	OfferedForSources(ctx context.Context, db postgres.DBTX, sourceIDs []uuid.UUID) ([]appmodel.OfferedAppTool, error)
 	OfferedForAgent(ctx context.Context, db postgres.DBTX, agentID uuid.UUID) ([]appmodel.OfferedAppTool, error)
+	// OfferedExternalForSources and OfferedExternalForAgent list the MCP tools offered under the same rules; they also
+	// leave out a tool waiting for review or missing from the last sync (R6, R18).
+	OfferedExternalForSources(ctx context.Context, db postgres.DBTX, sourceIDs []uuid.UUID) ([]appmodel.OfferedExternalTool, error)
+	OfferedExternalForAgent(ctx context.Context, db postgres.DBTX, agentID uuid.UUID) ([]appmodel.OfferedExternalTool, error)
 }
 
 // ToolCallRepository reads the tool-call audit rows of the tenant, newest first.
@@ -102,6 +106,8 @@ type AppService interface {
 	AgentSources(ctx context.Context, agentID uuid.UUID) (appmodel.AgentSources, error)
 	// OfferedTools is what the chat toolset builder offers an Agent: enabled, live, active, policy not off.
 	OfferedTools(ctx context.Context, agentID uuid.UUID) ([]appmodel.OfferedAppTool, error)
+	// OfferedExternalTools is the same for the Agent's enabled MCP servers, with the model-visible names set (R3).
+	OfferedExternalTools(ctx context.Context, agentID uuid.UUID) ([]appmodel.OfferedExternalTool, error)
 	// ListToolCalls pages the audited tool calls of the org, newest first.
 	ListToolCalls(ctx context.Context, q appmodel.ToolCallQuery) (appmodel.ToolCallPage, error)
 }

@@ -52,6 +52,9 @@ type RunDeps struct {
 	Tools    ToolCaller
 	// AppTools supplies the Agent's Custom App tools; nil means the run offers the KB tools alone.
 	AppTools AppToolSource
+	// ExternalTools supplies the Agent's MCP tools; nil means the run offers none. An MCP tool is only offered, not yet
+	// callable, until the run has an external caller (3b.3-2).
+	ExternalTools ExternalToolSource
 	// KBTools supplies the KB tool definitions of each run (ragx's manifest, with the embedded fallback); nil means the
 	// embedded definitions.
 	KBTools KBToolSource

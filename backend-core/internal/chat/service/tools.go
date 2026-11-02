@@ -352,12 +352,16 @@ func (r *run) abortFor(tool OfferedTool, err error) error {
 	return errors.ErrRunToolAborted.WithDetails(map[string]any{fieldTool: tool.ModelName, detailCause: codeOf(err)})
 }
 
-// failureMode is what the run does when the tool fails: KB tools always skip (R7).
+// failureMode is what the run does when the tool fails: KB and MCP tools always skip (R7, R9).
 func (t OfferedTool) failureMode() appmodel.FailureMode {
-	if t.Kind == ToolKindApp {
+	switch t.Kind {
+	case ToolKindApp:
 		return t.App.Tool.FailureMode
+	case ToolKindMCP:
+		return appmodel.FailureModeSkip // R9: a server's tool never ends the run
+	default:
+		return t.KB.FailureMode
 	}
-	return t.KB.FailureMode
 }
 
 // toolErrorText is the errorText of a failed tool part: the catalog code, or CANCELLED when a Stop cut the call short.

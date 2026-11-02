@@ -32,7 +32,7 @@ func (o *ObservedRun) CallsStarted() int {
 // reads the KB the test names and the KB-only toolset, as prepare would set them.
 func (o *ObservedRun) RunTools(kbID uuid.UUID, requests ...*ai.ToolRequest) []*ai.Part {
 	o.r.agent.KBID = kbID
-	set, _, err := BuildToolset(o.r.svc.kbSource.KBToolDefs(o.r.ctx), nil, model.ChannelApp, o.r.svc.deps.Config.MaxTools)
+	set, _, err := BuildToolset(o.r.svc.kbSource.KBToolDefs(o.r.ctx), nil, nil, model.ChannelApp, o.r.svc.deps.Config.MaxTools)
 	if err != nil {
 		panic(err) // the static KB defs always build
 	}

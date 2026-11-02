@@ -2135,6 +2135,8 @@ export interface components {
             headerName?: string;
             /** @description True once a header value or OAuth token is stored; the value is never returned. */
             hasSecret: boolean;
+            /** @description Present for an oauth server that has a client id (registered by core or entered by the operator); the client secret is never returned. */
+            oauthClientId?: string;
             /** @enum {string} */
             status: "unknown" | "ok" | "unreachable" | "auth_required" | "error";
             /** @description Catalog code of the last failure; empty when none. */
@@ -2172,6 +2174,10 @@ export interface components {
             headerName?: string;
             /** @description Delete the stored secret (the header value) in the same change. */
             clearSecret?: boolean;
+            /** @description Client id for an oauth server whose authorization server has no dynamic registration. The server must have been tested first so its metadata is discovered (409 otherwise). Send it without the other fields: a request that mixes them is refused (400). */
+            oauthClientId?: string;
+            /** @description Optional secret of oauthClientId; stored in the vault and never returned. */
+            oauthClientSecret?: string;
         };
         /** @description A write-only secret (an MCP header value or the Composio API key). */
         MCPServerSecret: {

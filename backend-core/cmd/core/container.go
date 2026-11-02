@@ -99,6 +99,8 @@ type ClientContainer struct {
 	KBManifest *ragx.KBManifest
 	// MCPDialer opens sessions to org-registered MCP servers through the SSRF guard (R11).
 	MCPDialer mcpx.Dialer
+	// MCPHTTP is the same guarded, instrumented transport for OAuth discovery and registration (target "mcp").
+	MCPHTTP *http.Client
 	// Composio is the REST client of the org's Tool Router session, behind its own SSRF guard (R11).
 	Composio *composioclient.RESTClient
 }
@@ -125,12 +127,20 @@ func newAppHTTPClient(cfg config.CustomAppConfig, recorder outbound.Recorder) (*
 // newMCPDialer is the transport chain of MCP calls: the SSRF guard inside the outbound metrics (`target="mcp"`). Unlike
 // Apps, MCP servers are third parties: X-Request-Id is not forwarded (R17). Timeouts belong to the dialer and each call.
 func newMCPDialer(cfg config.MCPConfig, recorder outbound.Recorder, log *slog.Logger) (mcpx.Dialer, error) {
+	client, err := newMCPHTTPClient(cfg, recorder)
+	if err != nil {
+		return nil, err
+	}
+	return mcpx.NewDialer(client, cfg, log), nil
+}
+
+// newMCPHTTPClient is the guarded, instrumented client shared by the dialer and OAuth discovery.
+func newMCPHTTPClient(cfg config.MCPConfig, recorder outbound.Recorder) (*http.Client, error) {
 	guarded, err := outbound.NewGuardedClientWith(mcpx.GuardConfig(cfg), &net.Resolver{}, &net.Dialer{Timeout: cfg.ConnectTimeout})
 	if err != nil {
 		return nil, fmt.Errorf("mcp HTTP configuration: %w", err)
 	}
-	client := &http.Client{Transport: outbound.Instrument(guarded.Transport, outbound.TargetMCP, recorder, false), CheckRedirect: guarded.CheckRedirect}
-	return mcpx.NewDialer(client, cfg, log), nil
+	return &http.Client{Transport: outbound.Instrument(guarded.Transport, outbound.TargetMCP, recorder, false), CheckRedirect: guarded.CheckRedirect}, nil
 }
 
 // newComposioClient is the transport chain of Composio REST calls: the SSRF guard inside the outbound metrics
@@ -183,16 +193,17 @@ func (rt *coreRuntime) initClientContainer(signingKey ed25519.PrivateKey) (Clien
 	customApp := appclient.NewAppClient(rt.cfg.CustomApp, appHTTP, signer, rt.log, customAppToolLogger{log: callLog})
 	kbManifest := ragx.NewKBManifest(ragxCaller.GetManifest, rt.cfg.Ragx.ManifestTTL, time.Now, rt.log,
 		ragx.WithManifestLimits(appmanifest.Limits{MaxBytes: rt.cfg.CustomApp.ManifestMaxBytes, MaxTimeout: rt.cfg.CustomApp.MaxTimeout}))
-	mcpDialer, err := newMCPDialer(rt.cfg.MCP, recorder, rt.log)
+	mcpHTTP, err := newMCPHTTPClient(rt.cfg.MCP, recorder)
 	if err != nil {
 		return ClientContainer{}, err
 	}
+	mcpDialer := mcpx.NewDialer(mcpHTTP, rt.cfg.MCP, rt.log)
 	composio, err := newComposioClient(rt.cfg.Composio, rt.cfg.MCP.PrivateAllowlist, recorder, rt.log)
 	if err != nil {
 		return ClientContainer{}, err
 	}
 	return ClientContainer{ModelCatalog: modelCatalog, Ragx: ragxCaller, CallLog: callLog, ModelRegistry: modelRegistry, ProbeRegistry: probeRegistry, Signer: signer, CustomApp: customApp,
-		KBManifest: kbManifest, MCPDialer: mcpDialer, Composio: composio}, nil
+		KBManifest: kbManifest, MCPDialer: mcpDialer, MCPHTTP: mcpHTTP, Composio: composio}, nil
 }
 
 // kbToolCountStatic is the number of KB tools every Agent offers (the four ragx.ToolKB* tools) until ragx's manifest has
@@ -229,6 +240,7 @@ type RepositoryContainer struct {
 	AgentSourceRepo  apprepository.AgentSourceRepo
 	ToolCallRepo     apprepository.ToolCallRepo
 	MCPServerRepo    mcprepository.ServerRepo
+	MCPOAuthRepo     mcprepository.OAuthClientRepo
 	ComposioRepo     composiorepository.ConnectionRepo
 
 	OrganizationRepo orgrepository.OrganizationRepo
@@ -255,6 +267,7 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 		AgentSourceRepo:  apprepository.NewAgentSourceRepo(),
 		ToolCallRepo:     apprepository.NewToolCallRepo(),
 		MCPServerRepo:    mcprepository.NewMCPServerRepo(),
+		MCPOAuthRepo:     mcprepository.NewOAuthClientRepo(),
 		ComposioRepo:     composiorepository.NewComposioRepo(),
 
 		OrganizationRepo: orgrepository.NewOrganizationRepo(),
@@ -287,6 +300,7 @@ type ServiceContainer struct {
 	CustomAppService  appservice.AppService
 	MCPServerService  mcpservice.MCPServerService
 	MCPSyncService    mcpservice.MCPSyncService
+	MCPOAuthService   mcpservice.OAuthService
 	ComposioService   composioservice.ComposioService
 
 	OrganizationService orgservice.OrganizationService
@@ -391,12 +405,15 @@ func (rt *coreRuntime) newExternalCallerFactory(pool *pgxpool.Pool, cipher *vaul
 
 // newMCPServices builds the MCP registry and its sync. The tool client reads the auth header through the registry on
 // every request, so a rotated secret applies at once.
-func (rt *coreRuntime) newMCPServices(pool *pgxpool.Pool, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) (mcpservice.MCPServerService, mcpservice.MCPSyncService) {
+func (rt *coreRuntime) newMCPServices(pool *pgxpool.Pool, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) (mcpservice.MCPServerService, mcpservice.MCPSyncService, mcpservice.OAuthService) {
 	transactor := postgres.NewTransactor(pool)
 	registry := mcpservice.NewMCPServerService(repositories.MCPServerRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
 		vault.NewStore(cipher), transactor, audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist)
 	toolClient := mcpclient.NewMCPToolClient(clients.MCPDialer, registry, rt.cfg.MCP.ToolTimeout, rt.log)
-	return registry, mcpservice.NewMCPSyncService(repositories.MCPServerRepo, repositories.CustomToolRepo, toolClient, transactor, audit.NewWriter(), time.Now)
+	oauth := rt.newMCPOAuthService(pool, cipher, clients.MCPHTTP, repositories.MCPServerRepo, repositories.MCPOAuthRepo)
+	sync := mcpservice.NewMCPSyncService(repositories.MCPServerRepo, repositories.CustomToolRepo, toolClient, transactor, audit.NewWriter(), time.Now,
+		mcpservice.WithOAuthDiscovery(oauth))
+	return registry, sync, oauth
 }
 
 // initServiceContainer also bootstraps the owner account, so startup fails before serving if it cannot.
@@ -419,7 +436,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	if err != nil {
 		return ServiceContainer{}, err
 	}
-	mcpServerService, mcpSyncService := rt.newMCPServices(pool, cipher, clients, repositories)
+	mcpServerService, mcpSyncService, mcpOAuthService := rt.newMCPServices(pool, cipher, clients, repositories)
 	chatService := rt.newChatService(pool, redisClient, chatStore, runService)
 	return ServiceContainer{
 		AgentService: agentService,
@@ -446,6 +463,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		CustomAppService:  rt.newCustomAppService(pool, repositories, clients),
 		MCPServerService:  mcpServerService,
 		MCPSyncService:    mcpSyncService,
+		MCPOAuthService:   mcpOAuthService,
 		ComposioService:   composioservice.NewComposioService(repositories.ComposioRepo, repositories.CustomToolRepo, vault.NewStore(cipher), clients.Composio, postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.Composio.MaxToolkits, rt.log),
 
 		OrganizationService: organizationService,
@@ -509,7 +527,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 		JobsController:       jobscontroller.NewJobsController(services.DeadLetterService, maxBodyBytes),
 		CustomAppController:  appcontroller.NewAppController(services.CustomAppService, rt.cfg.CustomApp.ManifestMaxBytes),
 		SigningKeyController: appcontroller.NewSigningKeyController(clients.Signer, rt.cfg.App.JWKSMaxAge),
-		MCPServerController:  mcpcontroller.NewMCPServerController(services.MCPServerService, services.MCPSyncService, maxBodyBytes),
+		MCPServerController:  mcpcontroller.NewMCPServerController(services.MCPServerService, services.MCPSyncService, maxBodyBytes, mcpcontroller.WithOAuth(services.MCPOAuthService)),
 		ComposioController:   composiocontroller.NewComposioController(services.ComposioService, maxBodyBytes),
 
 		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes),

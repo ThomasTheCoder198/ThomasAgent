@@ -9,6 +9,7 @@ It exercises discovery, approval policies, tool errors, schema review and declar
 
 - `src/sample_mcp/server.py:create_app` — Uvicorn app factory; Streamable HTTP `/mcp` and health `/healthz`.
 - `src/sample_mcp/notes.py:Notes` — one memory store per app instance.
+- `src/sample_mcp/oauth.py:OAuthServer` - the in-process authorization server of `SAMPLE_MCP_AUTH=oauth` (metadata, dynamic registration, auto-approving authorize, token with PKCE and rotating refresh) and `OAuthBearer`, the middleware that answers 401 with the RFC 9728 challenge. State is in memory: a restart revokes every client and token.
 - Optional legacy SSE `/sse` and its POST endpoint `/messages/` share the same tools and store.
 
 ## Dependencies
@@ -44,7 +45,9 @@ For containers, pass these variables using a scratch Compose override's `sample-
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `SAMPLE_MCP_AUTH` | `none` | `none` or `header`; header mode requires `X-Api-Key` on every transport request |
+| `SAMPLE_MCP_AUTH` | `none` | `none`, `header` (requires `X-Api-Key` on every transport request) or `oauth` (Bearer token from the built-in authorization server) |
+| `SAMPLE_MCP_PUBLIC_URL` | `http://sample-mcp:8200` | OAuth mode: the issuer and resource origin the metadata names; core must reach exactly this URL, so use the service name inside Compose and the host URL for a host run |
+| `SAMPLE_MCP_TOKEN_TTL` | `60` | OAuth mode: access token lifetime in seconds (short on purpose, to test refresh) |
 | `SAMPLE_MCP_API_KEY` | empty | Required nonempty key for header mode; health remains public |
 | `SAMPLE_MCP_SSE` | `0` | Set `1` to expose legacy SSE alongside Streamable HTTP |
 | `SAMPLE_MCP_TOOLSET` | `v1` | `v2` changes `search_notes`' description and adds `export_notes` |

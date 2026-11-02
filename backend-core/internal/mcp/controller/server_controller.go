@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	mcpdto "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/dto"
+	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
 	mcpservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 )
@@ -20,11 +22,24 @@ const PathParamServerID = "serverId"
 type MCPServerController struct {
 	service  mcpservice.MCPServerService
 	sync     mcpservice.MCPSyncService
+	oauth    mcpservice.OAuthService
 	maxBytes int64
 }
 
-func NewMCPServerController(service mcpservice.MCPServerService, sync mcpservice.MCPSyncService, maxBodyBytes int64) *MCPServerController {
-	return &MCPServerController{service: service, sync: sync, maxBytes: maxBodyBytes}
+// ControllerOption adds an optional service to the controller.
+type ControllerOption func(*MCPServerController)
+
+// WithOAuth lets PATCH carry oauthClientId and oauthClientSecret.
+func WithOAuth(oauth mcpservice.OAuthService) ControllerOption {
+	return func(c *MCPServerController) { c.oauth = oauth }
+}
+
+func NewMCPServerController(service mcpservice.MCPServerService, sync mcpservice.MCPSyncService, maxBodyBytes int64, opts ...ControllerOption) *MCPServerController {
+	c := &MCPServerController{service: service, sync: sync, maxBytes: maxBodyBytes}
+	for _, opt := range opts {
+		opt(c)
+	}
+	return c
 }
 
 func serverID(ctx *gin.Context) (uuid.UUID, error) {
@@ -111,12 +126,29 @@ func (c *MCPServerController) HandleUpdateServer(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	server, err := c.service.Update(ctx.Request.Context(), id, request.ToPatch())
+	server, err := c.update(ctx.Request.Context(), id, request)
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
 	}
 	httpx.Success(ctx, http.StatusOK, mcpdto.NewServerResponse(server))
+}
+
+// update sends the request to one service by its shape: the OAuth client fields (their own PATCH) go to the OAuth
+// service, everything else to the registry. Mixing them is refused so no request is half-applied across two
+// transactions; a patch with neither goes to the registry, which names the missing field.
+func (c *MCPServerController) update(ctx context.Context, id uuid.UUID, request mcpdto.PatchServerRequest) (mcpmodel.Server, error) {
+	oauthPatch := request.ToOAuthPatch()
+	if oauthPatch.Empty() || c.oauth == nil {
+		return c.service.Update(ctx, id, request.ToPatch())
+	}
+	if request.HasServerFields() {
+		return mcpmodel.Server{}, errors.ErrValidationFailed.WithMessage("oauthClientId and oauthClientSecret are sent in a request of their own")
+	}
+	if err := c.oauth.SetClient(ctx, id, oauthPatch); err != nil {
+		return mcpmodel.Server{}, err
+	}
+	return c.service.Get(ctx, id)
 }
 
 func (c *MCPServerController) HandleDeleteServer(ctx *gin.Context) {

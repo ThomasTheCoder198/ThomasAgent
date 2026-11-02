@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	stderrors "errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,6 +40,12 @@ type MCPSyncService interface {
 	Refresh(ctx context.Context, id uuid.UUID) (mcpmodel.ServerDetail, error)
 }
 
+// OAuthDiscoverer learns a server's authorization server after it answered "authorization required" (OD-1);
+// OAuthService implements it.
+type OAuthDiscoverer interface {
+	Discover(ctx context.Context, server mcpmodel.Server) error
+}
+
 type MCPSyncServiceImpl struct {
 	servers ServerRepository
 	tools   ToolStore
@@ -46,10 +53,38 @@ type MCPSyncServiceImpl struct {
 	tx      TxRunner
 	audit   AuditWriter
 	now     func() time.Time
+	oauth   OAuthDiscoverer
 }
 
-func NewMCPSyncService(servers ServerRepository, tools ToolStore, lister ToolLister, tx TxRunner, auditWriter AuditWriter, now func() time.Time) MCPSyncService {
-	return &MCPSyncServiceImpl{servers: servers, tools: tools, lister: lister, tx: tx, audit: auditWriter, now: now}
+// SyncOption adds an optional collaborator to the sync.
+type SyncOption func(*MCPSyncServiceImpl)
+
+// WithOAuthDiscovery makes a probe of an OAuth server that answers "authorization required" discover (and store) its
+// authorization server before the failure is recorded.
+func WithOAuthDiscovery(discoverer OAuthDiscoverer) SyncOption {
+	return func(s *MCPSyncServiceImpl) { s.oauth = discoverer }
+}
+
+func NewMCPSyncService(servers ServerRepository, tools ToolStore, lister ToolLister, tx TxRunner, auditWriter AuditWriter, now func() time.Time, opts ...SyncOption) MCPSyncService {
+	s := &MCPSyncServiceImpl{servers: servers, tools: tools, lister: lister, tx: tx, audit: auditWriter, now: now}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
+}
+
+// listTools lists the server's tools. An OAuth server that refuses with MCP_AUTH_REQUIRED is then discovered: the
+// stored metadata is what lets the operator connect it. The probe still fails with the original error, so the status
+// becomes auth_required; a discovery failure replaces it, because that is the more useful answer.
+func (s *MCPSyncServiceImpl) listTools(ctx context.Context, server mcpmodel.Server) ([]mcpx.Tool, error) {
+	tools, err := s.lister.ListTools(ctx, server)
+	if err == nil || s.oauth == nil || server.AuthKind != mcpmodel.AuthOAuth || !stderrors.Is(err, errors.ErrMCPAuthRequired) {
+		return tools, err
+	}
+	if discoverErr := s.oauth.Discover(ctx, server); discoverErr != nil {
+		return nil, discoverErr
+	}
+	return nil, err
 }
 
 func (s *MCPSyncServiceImpl) Detail(ctx context.Context, id uuid.UUID) (mcpmodel.ServerDetail, error) {
@@ -88,7 +123,7 @@ func (s *MCPSyncServiceImpl) Test(ctx context.Context, id uuid.UUID) (mcpmodel.T
 	if err != nil {
 		return mcpmodel.TestResult{}, err
 	}
-	tools, err := s.lister.ListTools(ctx, server)
+	tools, err := s.listTools(ctx, server)
 	if err != nil {
 		code, recordErr := s.recordFailure(ctx, server.ID, err)
 		if recordErr != nil {
@@ -107,7 +142,7 @@ func (s *MCPSyncServiceImpl) Refresh(ctx context.Context, id uuid.UUID) (mcpmode
 	if err != nil {
 		return mcpmodel.ServerDetail{}, err
 	}
-	listed, err := s.lister.ListTools(ctx, server)
+	listed, err := s.listTools(ctx, server)
 	if err != nil {
 		if _, recordErr := s.recordFailure(ctx, server.ID, err); recordErr != nil {
 			return mcpmodel.ServerDetail{}, recordErr

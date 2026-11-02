@@ -77,6 +77,9 @@ type Server struct {
 	LastErrorCode string
 	LastCheckedAt *time.Time
 	ToolCount     int
+	// OAuthClientID is the public client id core uses with an OAuth server's authorization server; empty until
+	// registration or the operator provides one. Its secret, if any, stays in the vault.
+	OAuthClientID string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }

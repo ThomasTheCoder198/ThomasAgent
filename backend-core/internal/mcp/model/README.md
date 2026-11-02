@@ -4,6 +4,7 @@
 Domain types of an MCP server and the rules that need no I/O: field validation, the merged-state check of a patch, and the model-visible tool name.
 
 ## Entry points
+- `OAuthMetadata`, `OAuthClient`, `OAuthClientPatch` (`oauth.go`, 3b.4-1): what discovery learned, the stored client (`NeedsClient`) and the write-only PATCH fields.
 - `RefreshCandidate` (`refresh_candidate.go`): trusted database tenant and server ID for the worker's cross-tenant candidate read.
 - `Server`, `ServerInput`, `ServerPatch`, `AuthKind` (`none|header|oauth`), `Status` (`unknown|ok|unreachable|auth_required|error`) (`server.go`).
 - `NormalizeInput`, `Server.Apply` (patch merged onto the stored server; reports whether the endpoint or credentials changed, which resets `status` to `unknown`), `ValidateHeaderName`, `ValidateURLShape`.

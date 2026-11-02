@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -30,6 +31,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/vault"
@@ -48,6 +50,8 @@ const (
 	mcpListTimeout    = 5 * time.Second
 	mcpMaxResponse    = 1 << 20
 	mcpListPages      = 5
+
+	mcpOAuthRedirect = "https://core.example/api/v1/mcp/oauth/callback"
 )
 
 // mcpFixture serves the MCP routes and the Agent tool-source routes behind the real session, CSRF and RequireOrg
@@ -88,15 +92,19 @@ func newMCPFixture(t *testing.T, extraAllow ...string) *mcpFixture {
 	mcpCfg := config.MCPConfig{ConnectTimeout: mcpConnectTimeout, ToolTimeout: mcpListTimeout, MaxResponseBytes: mcpMaxResponse,
 		ListMaxPages: mcpListPages, PrivateAllowlist: allowlist}
 	toolClient := mcpclient.NewMCPToolClient(mcpx.NewDialer(nil, mcpCfg, nil), mcpService, mcpCfg.ToolTimeout, nil)
+	oauthHTTP, err := outbound.NewGuardedClientWith(mcpx.GuardConfig(mcpCfg), &net.Resolver{}, &net.Dialer{Timeout: mcpConnectTimeout})
+	require.NoError(t, err)
+	oauthService := mcpservice.NewOAuthService(mcprepository.NewMCPServerRepo(), mcprepository.NewOAuthClientRepo(),
+		mcpclient.NewOAuthDiscovery(oauthHTTP, mcpMaxResponse, mcpListTimeout, nil), store, postgres.NewTransactor(auth.pool), audit.NewWriter(), mcpOAuthRedirect)
 	syncService := mcpservice.NewMCPSyncService(mcprepository.NewMCPServerRepo(), customapprepository.NewToolRepo(), toolClient,
-		postgres.NewTransactor(auth.pool), audit.NewWriter(), time.Now)
+		postgres.NewTransactor(auth.pool), audit.NewWriter(), time.Now, mcpservice.WithOAuthDiscovery(oauthService))
 
 	router := httpx.NewRouter(nil)
 	api := router.Group("", httpx.LimitRequestDuration(customAppRouteBudget))
 	session := api.Group("", authmiddleware.RequireSession(auth, false))
 	scoped := session.Group("", orgmiddleware.RequireOrg(organizations))
 	mountCustomAppsForTest(scoped, customappcontroller.NewAppController(appService, cfg.ManifestMaxBytes))
-	mountMCPServersForTest(scoped, mcpcontroller.NewMCPServerController(mcpService, syncService, mcpBodyLimit))
+	mountMCPServersForTest(scoped, mcpcontroller.NewMCPServerController(mcpService, syncService, mcpBodyLimit, mcpcontroller.WithOAuth(oauthService)))
 
 	user, issued, err := auth.Login(platformContext(t.Context()), ownerEmail, ownerPassword)
 	require.NoError(t, err)

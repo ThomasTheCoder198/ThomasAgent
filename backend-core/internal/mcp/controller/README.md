@@ -4,7 +4,7 @@
 HTTP handlers of `/api/v1/orgs/{orgId}/mcp-servers`: read the request, call the service, write a DTO. `RequireOrg` has already scoped the request to the org.
 
 ## Entry points
-- `MCPServerController` / `NewMCPServerController(service, sync, maxBodyBytes)` (`server_controller.go`): `HandleListServers`, `HandleCreateServer` (201), `HandleGetServer` (the server with its tools), `HandleTestServer` (200, `ok=false` + `errorCode` on failure), `HandleRefreshServer` (the server with its tools; 502 `MCP_UNAVAILABLE` keeps its code), `HandleUpdateServer`, `HandleDeleteServer` (204), `HandlePutSecret` (204, no body).
+- `MCPServerController` / `NewMCPServerController(service, sync, maxBodyBytes, opts...)` (`WithOAuth(oauthService)` lets `PATCH` carry `oauthClientId` and `oauthClientSecret`: a request of OAuth fields goes to the OAuth service alone and mixing them with server fields is a 400, so no request is half-applied across two transactions; the secret is never part of a response) (`server_controller.go`): `HandleListServers`, `HandleCreateServer` (201), `HandleGetServer` (the server with its tools), `HandleTestServer` (200, `ok=false` + `errorCode` on failure), `HandleRefreshServer` (the server with its tools; 502 `MCP_UNAVAILABLE` keeps its code), `HandleUpdateServer`, `HandleDeleteServer` (204), `HandlePutSecret` (204, no body).
 
 ## Dependencies
 - Uses: `mcp/service`, `mcp/dto`, `platform/httpx`, `internal/errors`

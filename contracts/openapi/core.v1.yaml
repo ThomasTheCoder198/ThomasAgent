@@ -2828,6 +2828,7 @@ components:
         authKind: { type: string, enum: [none, header, oauth] }
         headerName: { type: string, description: "Present only when authKind is header." }
         hasSecret: { type: boolean, description: "True once a header value or OAuth token is stored; the value is never returned." }
+        oauthClientId: { type: string, description: "Present for an oauth server that has a client id (registered by core or entered by the operator); the client secret is never returned." }
         status: { type: string, enum: [unknown, ok, unreachable, auth_required, error] }
         lastErrorCode: { type: string, description: "Catalog code of the last failure; empty when none." }
         lastCheckedAt: { type: [string, "null"], format: date-time }
@@ -2857,6 +2858,8 @@ components:
         authKind: { type: string, enum: [none, header, oauth] }
         headerName: { type: string, pattern: "^[A-Za-z0-9-]{1,64}$" }
         clearSecret: { type: boolean, description: "Delete the stored secret (the header value) in the same change." }
+        oauthClientId: { type: string, minLength: 1, maxLength: 512, description: "Client id for an oauth server whose authorization server has no dynamic registration. The server must have been tested first so its metadata is discovered (409 otherwise). Send it without the other fields: a request that mixes them is refused (400)." }
+        oauthClientSecret: { type: string, minLength: 1, maxLength: 4096, writeOnly: true, description: "Optional secret of oauthClientId; stored in the vault and never returned." }
     MCPServerSecret:
       type: object
       additionalProperties: false

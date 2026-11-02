@@ -132,7 +132,8 @@ def test_sse_sdk_round_trip() -> None:
             assert not worker.is_alive()
 
 
-@pytest.mark.parametrize("values", [{"auth": "oauth"}, {"auth": "header"}, {"toolset": "v3"}])
+# `oauth` became a valid mode with M3b.4-1; its own invalid settings are covered in test_oauth.py.
+@pytest.mark.parametrize("values", [{"auth": "basic"}, {"auth": "header"}, {"toolset": "v3"}])
 def test_invalid_configuration(values: dict[str, str]) -> None:
     with pytest.raises(ValueError):
         Settings(**values)

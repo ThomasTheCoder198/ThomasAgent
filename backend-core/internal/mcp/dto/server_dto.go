@@ -33,7 +33,19 @@ type PatchServerRequest struct {
 	AuthKind    *string `json:"authKind"`
 	HeaderName  *string `json:"headerName"`
 	ClearSecret bool    `json:"clearSecret"`
+	// OAuthClientID and OAuthClientSecret set the client of an OAuth server without dynamic registration; the secret is
+	// write-only and never echoed.
+	OAuthClientID     *string `json:"oauthClientId"`
+	OAuthClientSecret *string `json:"oauthClientSecret"`
 }
+
+// ToOAuthPatch is the OAuth part of the PATCH, handled by the OAuth service.
+func (r PatchServerRequest) ToOAuthPatch() mcpmodel.OAuthClientPatch {
+	return mcpmodel.OAuthClientPatch{ClientID: r.OAuthClientID, ClientSecret: r.OAuthClientSecret}
+}
+
+// HasServerFields reports whether the PATCH changes anything but the OAuth client.
+func (r PatchServerRequest) HasServerFields() bool { return !r.ToPatch().Empty() }
 
 func (r PatchServerRequest) ToPatch() mcpmodel.ServerPatch {
 	patch := mcpmodel.ServerPatch{Name: r.Name, URL: r.URL, HeaderName: r.HeaderName, ClearSecret: r.ClearSecret}
@@ -55,19 +67,21 @@ type SecretRequest struct {
 
 // ServerResponse never carries the secret: HasSecret says whether one is stored. Tools is set on the single read only.
 type ServerResponse struct {
-	ID            uuid.UUID `json:"id"`
-	SourceID      uuid.UUID `json:"sourceId"`
-	Slug          string    `json:"slug"`
-	Name          string    `json:"name"`
-	URL           string    `json:"url"`
-	Transport     string    `json:"transport"`
-	AuthKind      string    `json:"authKind"`
-	HeaderName    string    `json:"headerName,omitempty"`
-	HasSecret     bool      `json:"hasSecret"`
-	Status        string    `json:"status"`
-	LastErrorCode string    `json:"lastErrorCode"`
-	LastCheckedAt *string   `json:"lastCheckedAt"`
-	ToolCount     int       `json:"toolCount"`
+	ID         uuid.UUID `json:"id"`
+	SourceID   uuid.UUID `json:"sourceId"`
+	Slug       string    `json:"slug"`
+	Name       string    `json:"name"`
+	URL        string    `json:"url"`
+	Transport  string    `json:"transport"`
+	AuthKind   string    `json:"authKind"`
+	HeaderName string    `json:"headerName,omitempty"`
+	HasSecret  bool      `json:"hasSecret"`
+	// OAuthClientID is present for an OAuth server that has a client id; it is public, unlike the secret.
+	OAuthClientID string  `json:"oauthClientId,omitempty"`
+	Status        string  `json:"status"`
+	LastErrorCode string  `json:"lastErrorCode"`
+	LastCheckedAt *string `json:"lastCheckedAt"`
+	ToolCount     int     `json:"toolCount"`
 	// Tools is the stored tool list, empty until the first refresh; absent in lists.
 	Tools     *[]appdto.ToolResponse `json:"tools,omitempty"`
 	CreatedAt string                 `json:"createdAt"`
@@ -82,6 +96,9 @@ func NewServerResponse(s mcpmodel.Server) ServerResponse {
 		ToolCount: s.ToolCount, CreatedAt: formatTime(s.CreatedAt), UpdatedAt: formatTime(s.UpdatedAt)}
 	if s.AuthKind == mcpmodel.AuthHeader {
 		out.HeaderName = s.HeaderName
+	}
+	if s.AuthKind == mcpmodel.AuthOAuth {
+		out.OAuthClientID = s.OAuthClientID
 	}
 	if s.LastCheckedAt != nil {
 		checked := formatTime(*s.LastCheckedAt)

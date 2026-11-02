@@ -1,11 +1,13 @@
 # MCP repository
 
 ## Purpose
-SQL for `mcp_servers`. It holds no business rule and scopes every method by the tenant in ctx.
+SQL for `mcp_servers` and `mcp_oauth_clients`. It holds no business rule and scopes every method by the tenant in ctx.
 
 ## Entry points
 - `NewMCPRefreshRepo().RefreshCandidates(ctx, db)`: system-level plain read of live `(tenant_id, id)` pairs ordered by tenant and server ID. It holds no transaction or row lock across network work; the refresh re-reads each candidate using its tenant context.
 - `ServerRepo` / `NewMCPServerRepo` (`server_repository.go`): `List` (by slug), `Get`, `GetForUpdate` (locks the live row), `Insert`, `Update`, `UpdateStatus` (a probe's status, error code and check time, nothing else), `SoftDelete`.
+
+- `OAuthClientRepo` / `NewOAuthClientRepo` (`oauth_repository.go`): `Get`, `UpsertMetadata` (keeps the client id and secret reference only while the issuer is unchanged), `SetClientID` (only while none is stored), `SetCredentials`. `server_repository.go` also reads the public `client_id` into `Server.OAuthClientID`.
 
 ## Dependencies
 - Uses: `mcp/model`, `platform/postgres`, `platform/tenant`, `platform/mcpx`, `internal/errors`

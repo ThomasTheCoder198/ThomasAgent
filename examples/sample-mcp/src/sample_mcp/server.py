@@ -1,5 +1,6 @@
 import json
-from collections.abc import AsyncIterator
+import time
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from secrets import compare_digest
@@ -16,10 +17,13 @@ from starlette.routing import Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from sample_mcp.notes import Notes
+from sample_mcp.oauth import PUBLIC_PREFIXES, OAuthBearer, OAuthServer
 
 SERVER_NAME = "sample-mcp"
 SERVER_VERSION = "0.1.0"
 BIND_HOST = "0.0.0.0"  # noqa: S104 -- the container must accept core-network traffic.
+DEFAULT_PUBLIC_URL = "http://sample-mcp:8200"
+DEFAULT_TOKEN_TTL_SECONDS = 60
 HEALTH_PATH = "/healthz"
 API_KEY_HEADER = "x-api-key"
 SEARCH_V1 = "Search in-memory notes by case-insensitive title substring."
@@ -31,8 +35,12 @@ MISSING_NOTE_MESSAGE = "The synthetic note does not exist."
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SAMPLE_MCP_", env_file=None)
 
-    auth: Literal["none", "header"] = "none"
+    auth: Literal["none", "header", "oauth"] = "none"
     api_key: str = ""
+    # OAuth mode: the issuer and resource origin the metadata names. Core must reach exactly this URL, so the
+    # compose default is the service name; a host run overrides it.
+    public_url: str = DEFAULT_PUBLIC_URL
+    token_ttl: int = DEFAULT_TOKEN_TTL_SECONDS
     toolset: Literal["v1", "v2"] = "v1"
     sse: bool = False
 
@@ -40,6 +48,10 @@ class Settings(BaseSettings):
     def require_api_key(self) -> Self:
         if self.auth == "header" and not self.api_key:
             raise ValueError("SAMPLE_MCP_API_KEY is required for header authentication")
+        if self.auth == "oauth" and (
+            self.token_ttl < 1 or not self.public_url.startswith(("http://", "https://"))
+        ):
+            raise ValueError("SAMPLE_MCP_TOKEN_TTL must be >= 1 and SAMPLE_MCP_PUBLIC_URL an http(s) URL")
         return self
 
 
@@ -68,7 +80,7 @@ def tool_error(message: str) -> CallToolResult:
     return CallToolResult(content=[TextContent(type="text", text=message)], is_error=True)
 
 
-def create_app(settings: Settings | None = None) -> Starlette:
+def create_app(settings: Settings | None = None, clock: Callable[[], float] = time.monotonic) -> Starlette:
     config = settings if settings is not None else Settings()
     notes = Notes()
     mcp = MCPServer(SERVER_NAME, version=SERVER_VERSION)
@@ -134,9 +146,18 @@ def create_app(settings: Settings | None = None) -> Starlette:
 
     # Both transports share tools and state; the HTTP session manager must run even when SSE is enabled.
     routes = [Route(HEALTH_PATH, healthz), *http_app.routes]
+    oauth = (
+        OAuthServer(config.public_url.rstrip("/"), config.token_ttl, clock)
+        if config.auth == "oauth"
+        else None
+    )
+    if oauth is not None:
+        routes.extend(oauth.routes())
     if config.sse:
         routes.extend(mcp.sse_app(host=BIND_HOST).routes)
     app = Starlette(routes=routes, lifespan=lifespan)
     if config.auth == "header":
         app.add_middleware(HeaderAuth, api_key=config.api_key)
+    if oauth is not None:
+        app.add_middleware(OAuthBearer, server=oauth, exempt=(HEALTH_PATH, *PUBLIC_PREFIXES))
     return app

@@ -18,7 +18,8 @@ import (
 const (
 	serverColumns = `m.id, m.source_id, m.slug, m.name, m.url, m.transport, m.auth_kind, COALESCE(m.header_name, ''), m.secret_id,
 		m.status, COALESCE(m.last_error_code, ''), m.last_checked_at, m.created_at, m.updated_at,
-		(SELECT count(*) FROM tools t WHERE t.source_id = m.source_id AND t.tenant_id = m.tenant_id AND NOT t.missing)`
+		(SELECT count(*) FROM tools t WHERE t.source_id = m.source_id AND t.tenant_id = m.tenant_id AND NOT t.missing),
+		COALESCE((SELECT c.client_id FROM mcp_oauth_clients c WHERE c.server_id = m.id AND c.tenant_id = m.tenant_id), '')`
 )
 
 // ServerRepo stores the org's MCP servers; every method scopes by the tenant in ctx. A deleted server is invisible to
@@ -45,7 +46,7 @@ func scanServer(row pgx.Row) (mcpmodel.Server, error) {
 	var s mcpmodel.Server
 	var transport, authKind, status string
 	err := row.Scan(&s.ID, &s.SourceID, &s.Slug, &s.Name, &s.URL, &transport, &authKind, &s.HeaderName, &s.SecretID,
-		&status, &s.LastErrorCode, &s.LastCheckedAt, &s.CreatedAt, &s.UpdatedAt, &s.ToolCount)
+		&status, &s.LastErrorCode, &s.LastCheckedAt, &s.CreatedAt, &s.UpdatedAt, &s.ToolCount, &s.OAuthClientID)
 	switch {
 	case stderrors.Is(err, pgx.ErrNoRows):
 		return mcpmodel.Server{}, errors.ErrMCPServerNotFound

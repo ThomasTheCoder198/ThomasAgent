@@ -13,6 +13,10 @@ const (
 	auditActionServerDeleted = "mcp.server.deleted"
 	auditActionSecretSet     = "mcp.server.secret.set"
 
+	// OAuth client lifecycle (M3b.4): registered by core through DCR, or entered by the operator. Never a secret value.
+	auditActionOAuthRegistered = "mcp.server.oauth.registered"
+	auditActionOAuthClientSet  = "mcp.server.oauth.client.set"
+
 	// One row per tool a sync finds new, changed or gone (R6).
 	auditActionToolDiscovered = "tool.discovered"
 	auditActionToolChanged    = "tool.changed"
@@ -25,6 +29,7 @@ const (
 	metaFields        = "fields"
 	metaStatusReset   = "statusReset"
 	metaSecretCleared = "secretCleared"
+	metaSecretSet     = "secretSet"
 	metaTool          = "tool"
 	metaFingerprint   = "fingerprint"
 

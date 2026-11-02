@@ -120,7 +120,13 @@ func (rt *coreRuntime) newMCPRefreshJob(pool *pgxpool.Pool, cipher *vault.Cipher
 	registry := mcpservice.NewMCPServerService(servers, tools, apprepository.NewAgentSourceRepo(), vault.NewStore(cipher), transactor, audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist)
 	// The job owns the per-server failure log; HTTP metrics still come from the instrumented transport.
 	client := mcpclient.NewMCPToolClient(dialer, registry, rt.cfg.MCP.ToolTimeout, nil)
-	sync := mcpservice.NewMCPSyncService(servers, tools, client, transactor, audit.NewWriter(), time.Now)
+	// The job probes OAuth servers too, so a server that starts asking for authorization is discovered without a click.
+	mcpHTTP, err := newMCPHTTPClient(rt.cfg.MCP, recorder)
+	if err != nil {
+		return nil, err
+	}
+	oauth := rt.newMCPOAuthService(pool, cipher, mcpHTTP, servers, mcprepository.NewOAuthClientRepo())
+	sync := mcpservice.NewMCPSyncService(servers, tools, client, transactor, audit.NewWriter(), time.Now, mcpservice.WithOAuthDiscovery(oauth))
 	return mcpservice.NewMCPRefreshJob(mcprepository.NewMCPRefreshRepo(), pool, sync, rt.log, time.Now), nil
 }
 

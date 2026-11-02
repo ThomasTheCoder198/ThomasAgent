@@ -4,6 +4,7 @@
 SQL for `mcp_servers`. It holds no business rule and scopes every method by the tenant in ctx.
 
 ## Entry points
+- `NewMCPRefreshRepo().RefreshCandidates(ctx, db)`: system-level plain read of live `(tenant_id, id)` pairs ordered by tenant and server ID. It holds no transaction or row lock across network work; the refresh re-reads each candidate using its tenant context.
 - `ServerRepo` / `NewMCPServerRepo` (`server_repository.go`): `List` (by slug), `Get`, `GetForUpdate` (locks the live row), `Insert`, `Update`, `UpdateStatus` (a probe's status, error code and check time, nothing else), `SoftDelete`.
 
 ## Dependencies

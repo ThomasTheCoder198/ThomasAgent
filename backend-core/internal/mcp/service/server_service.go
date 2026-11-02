@@ -228,6 +228,10 @@ func (s *MCPServerServiceImpl) HeadersFor(ctx context.Context, server mcpmodel.S
 		if err != nil {
 			return err
 		}
+		if current.AuthKind == mcpmodel.AuthOAuth {
+			// Until OAuth token storage/refresh is wired (3b.4), never probe an OAuth server anonymously.
+			return errors.ErrMCPAuthRequired
+		}
 		if current.AuthKind != mcpmodel.AuthHeader {
 			return nil
 		}

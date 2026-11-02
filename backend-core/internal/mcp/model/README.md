@@ -4,6 +4,7 @@
 Domain types of an MCP server and the rules that need no I/O: field validation, the merged-state check of a patch, and the model-visible tool name.
 
 ## Entry points
+- `RefreshCandidate` (`refresh_candidate.go`): trusted database tenant and server ID for the worker's cross-tenant candidate read.
 - `Server`, `ServerInput`, `ServerPatch`, `AuthKind` (`none|header|oauth`), `Status` (`unknown|ok|unreachable|auth_required|error`) (`server.go`).
 - `NormalizeInput`, `Server.Apply` (patch merged onto the stored server; reports whether the endpoint or credentials changed, which resets `status` to `unknown`), `ValidateHeaderName`, `ValidateURLShape`.
 - `ModelToolName(slug, toolName, taken)` (`naming.go`): `mcp_<slug>_<tool>`, R3. `ModelToolNames(slug, names)` (`tool.go`) names every tool of one server in byte order, so a list and a PATCH settle a collision the same way.

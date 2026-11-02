@@ -154,6 +154,7 @@ func workerRuntime(t *testing.T, env workerEnv, addr string, drain time.Duration
 			Conversation: config.ConversationConfig{RetentionPurgeInterval: time.Hour}, SessionPurgeTimeout: time.Minute, ConversationRetentionPurgeTimeout: time.Minute,
 			ToolApproval: config.ApprovalConfig{SweepInterval: time.Hour, SweepTimeout: time.Minute},
 			Audit:        config.AuditRetentionConfig{ToolCallRetention: workerTestAuditRetention, RetentionInterval: workerTestAuditInterval, RetentionTimeout: workerTestAuditTimeout, RetentionBatch: workerTestAuditBatch},
+			MCP:          config.MCPConfig{RefreshInterval: time.Hour},
 		},
 		log: log, metrics: metrics.New([]float64{1}, []float64{1}),
 		telemetry: telemetry.Telemetry{Shutdown: func(context.Context) error { return nil }},
@@ -264,7 +265,7 @@ func withClientConfig(t *testing.T, rt *coreRuntime) {
 	rt.cfg.App = config.AppConfig{SigningKey: testSigningKeyPEM(t), SigningKeyID: "test-1", TokenIssuer: "thomas-core", TokenAudience: "ragx", TokenTTL: time.Minute}
 	rt.cfg.Ragx = config.RagxConfig{URL: "http://127.0.0.1:1", ConnectTimeout: time.Second, RequestTimeout: time.Second, ResponseHeaderTimeout: time.Second, MaxErrorBodyBytes: 1 << 10, MaxResponseBytes: 1 << 10, ProvisionAttempts: 1, ToolTimeout: time.Second}
 	rt.cfg.CustomApp = config.CustomAppConfig{MaxTimeout: time.Second, ConnectTimeout: time.Second}
-	rt.cfg.MCP = config.MCPConfig{ConnectTimeout: time.Second, ToolTimeout: time.Second, MaxResponseBytes: 1 << 10}
+	rt.cfg.MCP = config.MCPConfig{ConnectTimeout: time.Second, ToolTimeout: time.Second, MaxResponseBytes: 1 << 10, RefreshInterval: time.Hour}
 	rt.cfg.ProviderHTTPTimeout = time.Second
 	rt.cfg.ProviderMaxResponseBytes = config.DefaultProviderMaxResponseBytes
 	rt.cfg.ProviderBreaker = config.BreakerConfig{FailureThreshold: 5, OpenTimeout: time.Second, HalfOpenMaxCalls: 1}

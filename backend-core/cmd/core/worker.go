@@ -26,12 +26,17 @@ import (
 	convrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
 	convservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/service"
 	apprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/repository"
+	mcpclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/client"
+	mcprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/repository"
+	mcpservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/apptoken"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	platformjobs "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/periodic"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/redisx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/vault"
@@ -88,14 +93,35 @@ func (rt *coreRuntime) chatRunConsumer(pool *pgxpool.Pool, redisClient *redis.Cl
 	return consumer, handler
 }
 
-func (rt *coreRuntime) workerJobs(pool *pgxpool.Pool) []periodic.Job {
+func (rt *coreRuntime) workerJobs(pool *pgxpool.Pool, refresh *mcpservice.MCPRefreshJob) []periodic.Job {
 	auth := authservice.NewAuthService(authrepository.NewUserRepo(pool), authrepository.NewSessionRepo(pool, rt.cfg.Auth.SessionTouchInterval), pool, rt.cfg.Auth, time.Now)
 	retention := convservice.NewRetentionService(pool, convrepository.NewConversationRepo(), rt.cfg.Conversation, time.Now)
 	approvals := approvalservice.NewApprovalService(approvalrepository.NewApprovalRepo(), pool, rt.newChatStore(pool), rt.log)
 	auditRetention := audit.NewRetention(pool, rt.cfg.Audit, time.Now, rt.log)
 	return []periodic.Job{rt.sessionPurgeJob(auth), rt.conversationPurgeJob(retention), rt.approvalSweepJob(approvals), {
 		Name: audit.ToolCallPurgeJob, Interval: rt.cfg.Audit.RetentionInterval, Timeout: rt.cfg.Audit.RetentionTimeout, Run: auditRetention.PurgeToolCalls,
+	}, {
+		Name: mcpservice.MCPRefreshJobName, Interval: rt.cfg.MCP.RefreshInterval, Timeout: rt.cfg.MCP.RefreshInterval, Run: refresh.Run,
 	}}
+}
+
+func (rt *coreRuntime) newMCPRefreshJob(pool *pgxpool.Pool, cipher *vault.Cipher) (*mcpservice.MCPRefreshJob, error) {
+	var recorder outbound.Recorder
+	if rt.metrics != nil {
+		recorder = rt.metrics
+	}
+	dialer, err := newMCPDialer(rt.cfg.MCP, recorder, rt.log)
+	if err != nil {
+		return nil, err
+	}
+	servers := mcprepository.NewMCPServerRepo()
+	tools := apprepository.NewToolRepo()
+	transactor := postgres.NewTransactor(pool)
+	registry := mcpservice.NewMCPServerService(servers, tools, apprepository.NewAgentSourceRepo(), vault.NewStore(cipher), transactor, audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist)
+	// The job owns the per-server failure log; HTTP metrics still come from the instrumented transport.
+	client := mcpclient.NewMCPToolClient(dialer, registry, rt.cfg.MCP.ToolTimeout, nil)
+	sync := mcpservice.NewMCPSyncService(servers, tools, client, transactor, audit.NewWriter(), time.Now)
+	return mcpservice.NewMCPRefreshJob(mcprepository.NewMCPRefreshRepo(), pool, sync, rt.log, time.Now), nil
 }
 
 func (rt *coreRuntime) runWorker(ctx context.Context) error {
@@ -122,7 +148,11 @@ func (rt *coreRuntime) runWorker(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return rt.serveWorker(ctx, pool, redisClient, rt.workerJobs(pool), runService)
+	refresh, err := rt.newMCPRefreshJob(pool, cipher)
+	if err != nil {
+		return err
+	}
+	return rt.serveWorker(ctx, pool, redisClient, rt.workerJobs(pool, refresh), runService)
 }
 
 // serveWorker runs the HTTP probe server, the outbox relay, the chat.runs consumer and the periodic jobs until ctx

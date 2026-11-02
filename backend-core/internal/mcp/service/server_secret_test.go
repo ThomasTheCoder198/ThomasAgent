@@ -104,6 +104,17 @@ func TestHeadersFor_NoAuthHasNoHeaders(t *testing.T) {
 	require.Equal(t, mcpx.TransportStreamableHTTP, created.Transport)
 }
 
+func TestHeadersFor_OAuthWithoutTokenRequiresAuth(t *testing.T) {
+	svc, _ := newService(t)
+	in := input()
+	in.AuthKind = mcpmodel.AuthOAuth
+	created, err := svc.Create(orgContext(), in)
+	require.NoError(t, err)
+	_, err = svc.HeadersFor(orgContext(), created)
+	require.Error(t, err)
+	requireCode(t, err, errors.CodeMCPAuthRequired)
+}
+
 func TestSecretNeverAppearsInServerOrErrors(t *testing.T) {
 	svc, f := newService(t)
 	created, err := svc.Create(orgContext(), headerInput())

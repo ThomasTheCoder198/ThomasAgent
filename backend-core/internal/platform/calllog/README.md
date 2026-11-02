@@ -7,7 +7,7 @@ metrics. It does not call models or tools; M1 (ragx tools), M2 (agent loop) and 
 ## Entry points
 - `New(log, recorder, cfg)` — built once at startup with the shared logger, the metrics registry and `config.LLMLogConfig`.
 - `LLM(ctx, LLMCall)` — after every model call, including failed attempts (`WillRetry` marks a retry).
-- `Tool(ctx, ToolCall)` — after every tool call; pass the `X-Ragx-Trace-Id` response header as `RagxTraceID`. `CustomApp: true` (set for Custom App calls) keeps the real `app` and `tool` in the log but records `tool_calls_total` under `custom`/`custom` (`CustomMetricLabel`), because org-chosen names would make the label set unbounded (R21).
+- `Tool(ctx, ToolCall)` — after every tool call; pass the `X-Ragx-Trace-Id` response header as `RagxTraceID`. `CustomApp: true` (set for Custom App calls) keeps the real `app` and `tool` in the log but records `tool_calls_total` under `custom`/`custom` (`CustomMetricLabel`), because org-chosen names would make the label set unbounded (R21). `MetricLabel` (set for MCP calls to `mcp`) does the same with its own label for both.
 
 ## Dependencies
 - Uses: slog (through `logging.NewLogger`), `internal/platform/metrics`, `internal/platform/config`, `internal/platform/outbound` (`IsRagxTraceID`).

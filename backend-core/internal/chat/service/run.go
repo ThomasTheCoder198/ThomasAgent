@@ -51,6 +51,7 @@ const (
 	logAppToolsUnavailable = "chat app tools unavailable"
 	// logExternalToolsUnavailable is the same warning for the MCP source: the run goes on with the tools it has.
 	logExternalToolsUnavailable = "chat external tools unavailable"
+	logExternalCloseFailed      = "chat mcp sessions close failed"
 	logToolsetTruncated         = "chat toolset truncated"
 	fieldOffered                = "offered"
 	fieldDropped                = "dropped"
@@ -100,6 +101,8 @@ type run struct {
 	channel model.Channel
 	// toolset is this run's tool block, built once in prepare: the KB tools plus the Agent's App tools (R17).
 	toolset Toolset
+	// external is the run's MCP caller, made in prepare when the service has a factory and closed in finish (R7).
+	external ExternalCaller
 	// inputLen is how many messages the loop started with (the prompt and the history): what a park stores starts after it.
 	inputLen int
 	// pendingApprovals are the `ask` calls of the current tool batch. parked is the state loop hands to finish when it
@@ -303,6 +306,9 @@ func (r *run) prepare() error {
 	}
 	r.history, r.conv, r.agent, r.resolved, r.chat = history, history.Conversation, agent, resolved, chat
 	r.runCap = r.loadRunCap()
+	if factory := r.svc.deps.ExternalCalls; factory != nil {
+		r.external = factory.NewRunCaller(r.ctx)
+	}
 	if err := r.buildToolset(agent.ID); err != nil {
 		return err
 	}
@@ -395,6 +401,7 @@ func (r *run) noteLeaseLost(err error) {
 func (r *run) finish(loopErr error) (model.Event, error) {
 	status, failure := convmodel.RunStatusFailed, loopErr
 	defer func() { r.endRunSpan(status, failure) }() // every return path, with the final status
+	defer r.closeExternal()                          // every return path: a lease lost or a failed save still ends the sessions
 	if r.leaseLost() {
 		failure = errors.ErrRunLeaseLost
 		return nil, errors.ErrRunLeaseLost
@@ -902,6 +909,19 @@ func (r *run) toolRefs() []ai.ToolRef {
 	}
 }
 
+// closeExternal ends the run's MCP sessions on a context the run's Stop or deadline cannot cancel, within the finish
+// timeout, so a cancelled run never leaves a connection open.
+func (r *run) closeExternal() {
+	if r.external == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.ctx), r.svc.deps.Config.FinishTimeout)
+	defer cancel()
+	if err := r.external.Close(ctx); err != nil {
+		r.svc.deps.Log.WarnContext(ctx, logExternalCloseFailed, logging.FieldRunID, r.in.Run.ID, logging.FieldErrorCode, codeOf(err))
+	}
+}
+
 // callable says whether the model may call an offered tool now: not on the fast path, and not a KB tool once the KB is
 // gone. App tools do not depend on the KB.
 func (r *run) callable(tool OfferedTool) bool {
@@ -913,7 +933,9 @@ func (r *run) callable(tool OfferedTool) bool {
 	case tool.Kind == ToolKindKB:
 		return !r.kbDropped && !r.agent.KBMissing
 	case tool.Kind == ToolKindMCP:
-		return false // offered only: no run caller exists before 3b.3-2, so a call is refused as an unknown tool
+		// Without a caller the call is refused as an unknown tool. An `ask` tool is refused too until 3b.3-4 parks it
+		// for approval: askForApproval only knows App tools, so letting it through would run it unapproved.
+		return r.external != nil && tool.Policy == appmodel.PolicyAuto
 	default:
 		return true
 	}

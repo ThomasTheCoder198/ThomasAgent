@@ -234,3 +234,13 @@ func TestTool_CustomAppCallsUseBoundedMetricLabels(t *testing.T) {
 	require.Contains(t, string(lines[0]), `"app":"weather"`)
 	require.Contains(t, string(lines[0]), `"tool":"get_forecast"`)
 }
+
+// An MCP call keeps the real server slug and tool name in the log line while the metrics see one bounded label.
+func TestTool_MetricLabelOverridesBothLabels(t *testing.T) {
+	logger, output, recorder := newTestLogger(t, config.LLMLogConfig{})
+	logger.Tool(t.Context(), ToolCall{App: "sample", Tool: "get_time", Duration: time.Second, ErrorCode: "MCP_TOOL_FAILED", MetricLabel: "mcp"})
+
+	require.Equal(t, []toolObservation{{"mcp", "mcp", metrics.OutcomeError, time.Second}}, recorder.tools)
+	require.Contains(t, output.String(), `"app":"sample"`)
+	require.Contains(t, output.String(), `"tool":"get_time"`)
+}

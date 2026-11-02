@@ -11,8 +11,8 @@ import (
 
 const (
 	toolMessageMaxRunes = 500
-	outputOpen          = "<tool_output>\n"
-	outputClose         = "\n</tool_output>"
+	OutputOpen          = "<tool_output>\n"
+	OutputClose         = "\n</tool_output>"
 )
 
 func ConvertResult(result *mcp.CallToolResult, maxChars int) CallResult {
@@ -48,7 +48,7 @@ func ConvertResult(result *mcp.CallToolResult, maxChars int) CallResult {
 	// Keep untrusted text from closing the data delimiter, including mixed-case tags.
 	tag := regexp.MustCompile(`(?i)</?tool_output`)
 	body = tag.ReplaceAllStringFunc(body, func(value string) string { return "&lt;" + value[1:] })
-	return CallResult{ModelText: outputOpen + body + outputClose, UIOutput: ui, IsError: result.IsError, ToolMessage: message}
+	return CallResult{ModelText: OutputOpen + body + OutputClose, UIOutput: ui, IsError: result.IsError, ToolMessage: message}
 }
 
 func sanitizeMessage(body string) string {

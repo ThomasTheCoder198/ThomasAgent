@@ -22,6 +22,7 @@ import (
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
@@ -63,6 +64,7 @@ type toolFetch struct {
 	// data is a KB result; app is an App result. One of them is set when err is nil.
 	data     json.RawMessage
 	app      appclient.AppResult
+	external mcpx.CallResult
 	inputSHA string
 	traceID  string
 	err      error
@@ -169,8 +171,11 @@ func (r *run) fetchTool(ctx context.Context, request *ai.ToolRequest) toolFetch 
 	if err != nil {
 		return r.rejectTool(rej)
 	}
-	if tool.Kind == ToolKindApp {
+	switch tool.Kind {
+	case ToolKindApp:
 		return r.fetchApp(ctx, rej, input)
+	case ToolKindMCP:
+		return r.fetchExternal(ctx, rej, input)
 	}
 	r.emit(model.ToolInputAvailable{CallID: callID, Tool: request.Name, Input: input, Line: model.LineKB, Source: model.SourceKB})
 	result, err := r.callRagx(ctx, tool.KB.Name, input)
@@ -193,6 +198,18 @@ func (r *run) fetchApp(ctx context.Context, rej rejection, input json.RawMessage
 	result, err := r.callApp(ctx, rej.tool, input, rej.callID)
 	return toolFetch{request: rej.request, tool: rej.tool, callID: rej.callID, step: rej.step, started: rej.started, inputSHA: rej.inputSHA,
 		duration: r.svc.deps.Now().Sub(rej.started).Milliseconds(), app: result, err: err}
+}
+
+// fetchExternal checks the model's input against the server's stored schema and calls the MCP tool through the run's
+// caller. The server's deadline is mcpx's (CORE_MCP_TOOL_TIMEOUT); the run adds none of its own.
+func (r *run) fetchExternal(ctx context.Context, rej rejection, input json.RawMessage) toolFetch {
+	if err := validateAppInput(rej.tool.Schema, rej.request.Input); err != nil {
+		return r.rejectTool(rej)
+	}
+	r.emit(model.ToolInputAvailable{CallID: rej.callID, Tool: rej.request.Name, Input: input, Line: model.LineMCP, Source: rej.tool.External.ServerName})
+	result, err := r.external.Call(ctx, *rej.tool.External, input)
+	return toolFetch{request: rej.request, tool: rej.tool, callID: rej.callID, step: rej.step, started: rej.started, inputSHA: rej.inputSHA,
+		duration: r.svc.deps.Now().Sub(rej.started).Milliseconds(), external: result, err: err}
 }
 
 // validateAppInput runs the compiled input schema over the input as the model sent it. Numbers stay exact
@@ -336,11 +353,21 @@ func (r *run) presentTool(f toolFetch) (*ai.Part, error) {
 // presentResult is what the model reads and what the tool part shows. A KB result is both (renumbered); an App result
 // is already split by AppClient (R18).
 func (r *run) presentResult(f toolFetch) (modelOutput, uiOutput json.RawMessage, err error) {
-	if f.tool.Kind == ToolKindApp {
+	switch f.tool.Kind {
+	case ToolKindApp:
 		return f.app.ModelOutput, f.app.UIOutput, nil
+	case ToolKindMCP:
+		return externalModelOutput(f.external.ModelText), f.external.UIOutput, nil
 	}
 	shown, err := r.present(f.tool.KB.Name, f.data)
 	return shown, shown, err
+}
+
+// externalModelOutput is the server's text without mcpx's own <tool_output> wrapper: wrapForModel adds the run's wrapper
+// (with the tool's name) and the cap, so the model reads exactly one. mcpx already escaped any tag the server sent.
+func externalModelOutput(text string) json.RawMessage {
+	text = strings.TrimSuffix(strings.TrimPrefix(text, mcpx.OutputOpen), mcpx.OutputClose)
+	return json.RawMessage(text)
 }
 
 // abortFor is R19: a tool whose failureMode is abort ends the run when it fails on its own account. A call cut short

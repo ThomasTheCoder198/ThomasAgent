@@ -289,7 +289,7 @@ func (rt *coreRuntime) newBudgetService(pool *pgxpool.Pool, repositories Reposit
 
 // newRunService is the one place the run loop is assembled, so the API's pre-run checks and the worker's executor use
 // the same model resolution and ragx caller.
-func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, budget budgetservice.BudgetService, clients ClientContainer, appTools chatservice.AppToolSource, externalTools chatservice.ExternalToolSource, auditDB postgres.DBTX) (chatservice.RunService, error) {
+func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, budget budgetservice.BudgetService, clients ClientContainer, appTools chatservice.AppToolSource, externalTools chatservice.ExternalToolSource, externalCalls chatservice.ExternalCallerFactory, auditDB postgres.DBTX) (chatservice.RunService, error) {
 	// Without a database the auditor stays nil (audits nothing) instead of writing through a nil DBTX.
 	var auditor chatservice.ToolAuditor
 	if auditDB != nil {
@@ -301,7 +301,7 @@ func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentse
 	}
 	return chatservice.NewRunService(chatservice.RunDeps{
 		KBTools: chatservice.NewManifestKBSource(embedded, clients.KBManifest),
-		Store:   store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, AppTools: appTools, ExternalTools: externalTools, Apps: clients.CustomApp,
+		Store:   store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, AppTools: appTools, ExternalTools: externalTools, ExternalCalls: externalCalls, Apps: clients.CustomApp,
 		Audit: auditor, AuditDB: auditDB, Calls: clients.CallLog, Ledger: ledger, Budget: budget,
 		Config: rt.cfg.Chat, ToolTimeout: rt.cfg.Ragx.ToolTimeout, ApprovalTTL: rt.cfg.ToolApproval.TTL, DecisionTimeout: rt.cfg.LLM.DecisionTimeout, Log: rt.log,
 		Tracer: rt.tracer(), LogContent: rt.cfg.LLMLog.Content, LogContentMaxBytes: rt.cfg.LLMLog.ContentMaxBytes,
@@ -347,7 +347,22 @@ func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, cipher *vault.Ci
 	// Only the worker executes runs, so only it reads the Agent's App and MCP tools; `core serve` uses the service for pre-run checks.
 	appService := rt.newCustomAppService(pool, repositories, clients)
 	return rt.newRunService(chatStore, agentService, resolveService, newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories), clients,
-		appService, appService, pool)
+		appService, appService, rt.newExternalCallerFactory(pool, cipher, clients, repositories), pool)
+}
+
+// runCallerFactory adapts the MCP run caller to the chat's consumer-declared factory interface.
+type runCallerFactory struct{ factory *mcpclient.RunCallerFactory }
+
+func (f runCallerFactory) NewRunCaller(ctx context.Context) chatservice.ExternalCaller {
+	return f.factory.NewRunCaller(ctx)
+}
+
+// newExternalCallerFactory is the MCP side of a run: it reads the server row and its auth header through the registry
+// on every dial, and logs each call through the shared call logger (`tool.call`, bounded metric labels).
+func (rt *coreRuntime) newExternalCallerFactory(pool *pgxpool.Pool, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) chatservice.ExternalCallerFactory {
+	registry := mcpservice.NewMCPServerService(repositories.MCPServerRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
+		vault.NewStore(cipher), postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist)
+	return runCallerFactory{factory: mcpclient.NewRunCallerFactory(clients.MCPDialer, registry, registry, rt.cfg.Chat.ToolOutputMaxChars, clients.CallLog, rt.log)}
 }
 
 // newMCPServices builds the MCP registry and its sync. The tool client reads the auth header through the registry on
@@ -376,7 +391,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, repositories.CustomToolRepo, rt.cfg.Chat.FinishTimeout, rt.log)
 	ledger := newLedgerService(pool, repositories)
 	budgetService := rt.newBudgetService(pool, repositories)
-	runService, err := rt.newRunService(chatStore, agentService, resolveService, ledger, budgetService, clients, nil, nil, nil) // the API only runs the pre-run checks
+	runService, err := rt.newRunService(chatStore, agentService, resolveService, ledger, budgetService, clients, nil, nil, nil, nil) // the API only runs the pre-run checks
 	if err != nil {
 		return ServiceContainer{}, err
 	}

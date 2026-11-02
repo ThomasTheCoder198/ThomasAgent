@@ -63,6 +63,6 @@ The caller refreshes tool lists explicitly. A handshake timer remains separate f
 Tool calls inherit the caller deadline and add `ToolTimeout`. The caller owns `ListTools` and close deadlines.
 
 `CallTool(ctx, name, input, WithMaxOutputChars(n))` requires the cap: the run passes `ChatConfig.ToolOutputMaxChars`, and a
-call without it fails with `VALIDATION_FAILED` (mcpx keeps no copy of the chat default). `ConvertResult` takes the same cap. Payloads are wrapped once in `<tool_output>`.
+call without it fails with `VALIDATION_FAILED` (mcpx keeps no copy of the chat default). `ConvertResult` takes the same cap. Payloads are wrapped once in `<tool_output>` (`OutputOpen`/`OutputClose` are exported: the chat run strips this wrapper and applies its own, with the tool name, so the model never reads a nested one).
 
 Fingerprint hashes the whole tool definition with `platform/canonicaljson`, the same helper behind M3a `InputSHA256`.

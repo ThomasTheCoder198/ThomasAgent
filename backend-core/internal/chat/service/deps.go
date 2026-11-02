@@ -15,6 +15,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/calllog"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 )
@@ -76,6 +77,19 @@ type AppToolSource interface {
 // review and still listed by the server (R6, R18). customapp AppService satisfies it.
 type ExternalToolSource interface {
 	OfferedExternalTools(ctx context.Context, agentID uuid.UUID) ([]appmodel.OfferedExternalTool, error)
+}
+
+// ExternalCaller is one run's way to call MCP tools: it opens at most one session per server, on the first call that
+// needs it, and Close ends them all. The consumer declares it (rule 2); mcp client RunCaller satisfies it (R7).
+type ExternalCaller interface {
+	Call(ctx context.Context, tool appmodel.OfferedExternalTool, input json.RawMessage) (mcpx.CallResult, error)
+	Close(ctx context.Context) error
+}
+
+// ExternalCallerFactory makes the caller of one run. ctx is the run's own context: sessions live as long as the run,
+// not as long as the tool batch that happened to open them.
+type ExternalCallerFactory interface {
+	NewRunCaller(ctx context.Context) ExternalCaller
 }
 
 // AppCaller makes one signed call to a Custom App (the consumer declares it, rule 2); customapp client AppClient

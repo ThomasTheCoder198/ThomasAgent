@@ -191,14 +191,17 @@ func (toolRepo) SourceOfTool(ctx context.Context, db postgres.DBTX, toolID uuid.
 		appID    *uuid.UUID
 		serverID *uuid.UUID
 		slug     *string
+		toolkits []string
 	)
-	err = db.QueryRow(ctx, `SELECT s.kind, a.id, COALESCE(v.version, ''), m.id, m.slug, t.name FROM tools t
+	// A Composio source has no app or server row: its connection row is what says it is live (R17).
+	err = db.QueryRow(ctx, `SELECT s.kind, a.id, COALESCE(v.version, ''), m.id, m.slug, t.name, c.toolkits FROM tools t
 		JOIN tool_sources s ON s.id = t.source_id AND s.tenant_id = t.tenant_id
 		LEFT JOIN apps a ON a.id = s.app_id AND a.tenant_id = s.tenant_id AND a.deleted_at IS NULL
 		LEFT JOIN app_versions v ON v.id = a.active_version_id AND v.app_id = a.id AND v.tenant_id = a.tenant_id
 		LEFT JOIN mcp_servers m ON m.source_id = s.id AND m.tenant_id = s.tenant_id AND m.deleted_at IS NULL
-		WHERE t.id = $1 AND t.tenant_id = $2 AND (a.id IS NOT NULL OR m.id IS NOT NULL)`, toolID, tenantID).
-		Scan(&kind, &appID, &ref.AppVersion, &serverID, &slug, &ref.ToolName)
+		LEFT JOIN composio_connections c ON c.source_id = s.id AND c.tenant_id = s.tenant_id
+		WHERE t.id = $1 AND t.tenant_id = $2 AND (a.id IS NOT NULL OR m.id IS NOT NULL OR c.source_id IS NOT NULL)`, toolID, tenantID).
+		Scan(&kind, &appID, &ref.AppVersion, &serverID, &slug, &ref.ToolName, &toolkits)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return appmodel.ToolSourceRef{}, false, nil
 	}
@@ -215,6 +218,7 @@ func (toolRepo) SourceOfTool(ctx context.Context, db postgres.DBTX, toolID uuid.
 	if slug != nil {
 		ref.ServerSlug = *slug
 	}
+	ref.Toolkits = toolkits
 	return ref, true, nil
 }
 

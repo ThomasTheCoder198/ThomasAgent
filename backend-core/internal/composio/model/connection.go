@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
 
@@ -72,6 +73,9 @@ type Settings struct {
 	Status        Status
 	LastErrorCode string
 	SourceID      *uuid.UUID
+	// Tools are the meta tools the last refresh stored, by name, as the operator's tool list shows them; empty before the
+	// first refresh. Their model names are Composio's own (R3).
+	Tools []appmodel.ToolView
 }
 
 // Account is one connected account of the org's Composio user, as Composio lists it.

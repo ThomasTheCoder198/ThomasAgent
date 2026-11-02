@@ -18,14 +18,18 @@ import (
 )
 
 // ToolKind says which caller runs an offered tool: ragx for the KB tools, the App client for Custom App tools, the MCP
-// client for the tools of an MCP server.
+// client for the tools of an MCP server and for the Composio meta tools (the same run caller, a different endpoint).
 type ToolKind string
 
 const (
-	ToolKindKB  ToolKind = "kb"
-	ToolKindApp ToolKind = "app"
-	ToolKindMCP ToolKind = "mcp"
+	ToolKindKB       ToolKind = "kb"
+	ToolKindApp      ToolKind = "app"
+	ToolKindMCP      ToolKind = "mcp"
+	ToolKindComposio ToolKind = "composio"
 )
+
+// isExternal says the tool is served by the external run caller: an MCP server's tool or a Composio meta tool.
+func (t OfferedTool) isExternal() bool { return t.Kind == ToolKindMCP || t.Kind == ToolKindComposio }
 
 // KBToolDef is one KB tool as the toolset sees it. The shape matches an App manifest tool, so KBDefsFromManifest builds
 // these from ragx's /v1/manifest without touching the builder. TimeoutMS 0 means the KB keeps deps.ToolTimeout.
@@ -55,7 +59,7 @@ type OfferedTool struct {
 type ToolsetStats struct{ Offered, Dropped int }
 
 // Toolset is the per-run tool block: KB tools first in manifest order, then App tools sorted by (slug, tool), then MCP
-// tools sorted by (server slug, tool). The order is part of the prompt-cache prefix, so it never depends on map iteration.
+// tools sorted by (server slug, tool), then Composio tools by name. The order is part of the prompt-cache prefix, so it never depends on map iteration.
 type Toolset struct {
 	Tools  []OfferedTool
 	refs   []ai.ToolRef
@@ -105,7 +109,7 @@ func (t Toolset) StatusFor(modelName string) (model.StatusKey, string) {
 		return model.StatusReadingKB, ""
 	case tool.Kind == ToolKindApp:
 		return model.StatusCallingApp, tool.App.AppName
-	case tool.Kind == ToolKindMCP:
+	case tool.isExternal():
 		return model.StatusCallingApp, tool.External.ServerName
 	default:
 		return tool.KB.Status, ""
@@ -261,14 +265,18 @@ func offeredAppTools(apps []appmodel.OfferedAppTool, channel model.Channel) (too
 	return tools, dropped
 }
 
-// offeredExternalTools filters, sorts and compiles the MCP tools. The widget gets none (R14). A tool whose stored schema
-// does not parse or compile is dropped and counted, like a bad App manifest: one broken server tool must not end the run.
+// offeredExternalTools filters, sorts and compiles the MCP and Composio tools: MCP by (server slug, tool), then Composio
+// by name (R18). The widget gets none (R14). A tool whose stored schema does not parse or compile is dropped and counted,
+// like a bad App manifest: one broken server tool must not end the run.
 func offeredExternalTools(external []appmodel.OfferedExternalTool, channel model.Channel) (tools []OfferedTool, dropped int) {
 	if channel == model.ChannelWidget {
 		return nil, 0
 	}
 	sorted := slices.Clone(external)
 	slices.SortStableFunc(sorted, func(a, b appmodel.OfferedExternalTool) int {
+		if c := externalKindRank(a.Kind) - externalKindRank(b.Kind); c != 0 {
+			return c
+		}
 		if c := strings.Compare(a.ServerSlug, b.ServerSlug); c != 0 {
 			return c
 		}
@@ -284,9 +292,21 @@ func offeredExternalTools(external []appmodel.OfferedExternalTool, channel model
 			dropped++
 			continue
 		}
-		tools = append(tools, OfferedTool{ModelName: tool.ModelName, Kind: ToolKindMCP, Policy: tool.Policy, External: &tool, Schema: schema})
+		kind := ToolKindMCP
+		if tool.Kind == appmodel.SourceKindComposio {
+			kind = ToolKindComposio
+		}
+		tools = append(tools, OfferedTool{ModelName: tool.ModelName, Kind: kind, Policy: tool.Policy, External: &tool, Schema: schema})
 	}
 	return tools, dropped
+}
+
+// externalKindRank puts MCP tools before Composio tools, whatever their slugs.
+func externalKindRank(kind appmodel.SourceKind) int {
+	if kind == appmodel.SourceKindComposio {
+		return 1
+	}
+	return 0
 }
 
 // decodeExternalSchema reads a stored MCP input schema as the object the provider tool definition wants.
@@ -348,7 +368,7 @@ func newToolRef(tool OfferedTool) ai.ToolRef {
 	switch tool.Kind {
 	case ToolKindKB:
 		description, schema = tool.KB.Description, tool.KB.Schema
-	case ToolKindMCP:
+	case ToolKindMCP, ToolKindComposio:
 		description = tool.External.Description
 		schema, _ = decodeExternalSchema(tool.External.InputSchema) // compiled once already when the tool was offered
 	default:

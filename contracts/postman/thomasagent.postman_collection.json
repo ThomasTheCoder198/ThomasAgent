@@ -1973,7 +1973,7 @@
           "request": {
             "name": "Sync Composio's meta tools now",
             "description": {
-              "content": "Planned (M3b 3b.5-3).",
+              "content": "Opens (or reuses) the org's Tool Router session, lists its meta tools over MCP and stores them with the same rules as\nan MCP sync: new tools take the OD-2 policy (discovery and the connect link auto, real app actions ask, remote bash\nand workbench off), a changed definition waits for review, a tool no longer listed is marked missing. Returns the\nsettings, whose status is the outcome. No key or no toolkits: COMPOSIO_NOT_CONFIGURED (409). Composio refusing the\nkey: COMPOSIO_REJECTED (400); unreachable: COMPOSIO_UNAVAILABLE (502).\n",
               "type": "text/plain"
             },
             "url": {
@@ -2025,7 +2025,7 @@
           "request": {
             "name": "The org's connected Composio accounts (live)",
             "description": {
-              "content": "Listed from Composio at request time, not stored. While toolkits are set it first opens (or reuses) the Tool Router session, which records the connection status; this is interim until POST /composio/refresh (M3b 3b.5-3). No key: COMPOSIO_NOT_CONFIGURED (409). Composio refusing the key: COMPOSIO_REJECTED (400); unreachable: COMPOSIO_UNAVAILABLE (502).",
+              "content": "Listed from Composio at request time, not stored. While toolkits are set it first opens (or reuses) the Tool Router session, which records the connection status; this is interim until the Tools page uses POST /composio/refresh. No key: COMPOSIO_NOT_CONFIGURED (409). Composio refusing the key: COMPOSIO_REJECTED (400); unreachable: COMPOSIO_UNAVAILABLE (502).",
               "type": "text/plain"
             },
             "url": {

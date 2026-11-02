@@ -48,6 +48,9 @@ const (
 	hintMCPUnavailable  = "The MCP server cannot be reached now; answer honestly without its result."
 	hintMCPAuthRequired = "The MCP server refused the credentials; tell the user it needs to be signed in again."
 	hintMCPFailed       = "The MCP tool reported an error; explain this without inventing a result."
+	// The Composio hints (3b.5-3) say the same for the org Composio source.
+	hintComposioUnavailable = "Composio cannot be reached now; answer honestly without its result."
+	hintComposioRejected    = "Composio refused the API key; tell the user the Composio key needs to be checked."
 
 	toolResponseCode    = "code"
 	toolResponseMessage = "message"
@@ -181,7 +184,7 @@ func (r *run) fetchTool(ctx context.Context, request *ai.ToolRequest) toolFetch 
 	switch tool.Kind {
 	case ToolKindApp:
 		return r.fetchApp(ctx, rej, input)
-	case ToolKindMCP:
+	case ToolKindMCP, ToolKindComposio:
 		return r.fetchExternal(ctx, rej, input)
 	}
 	r.emit(model.ToolInputAvailable{CallID: callID, Tool: request.Name, Input: input, Line: model.LineKB, Source: model.SourceKB})
@@ -213,7 +216,8 @@ func (r *run) fetchExternal(ctx context.Context, rej rejection, input json.RawMe
 	if err := validateAppInput(rej.tool.Schema, rej.request.Input); err != nil {
 		return r.rejectTool(rej)
 	}
-	r.emit(model.ToolInputAvailable{CallID: rej.callID, Tool: rej.request.Name, Input: input, Line: model.LineMCP, Source: rej.tool.External.ServerName})
+	line, source := rej.tool.station()
+	r.emit(model.ToolInputAvailable{CallID: rej.callID, Tool: rej.request.Name, Input: input, Line: line, Source: source})
 	result, err := r.callExternal(ctx, *rej.tool.External, input)
 	return toolFetch{request: rej.request, tool: rej.tool, callID: rej.callID, step: rej.step, started: rej.started, inputSHA: rej.inputSHA,
 		duration: r.svc.deps.Now().Sub(rej.started).Milliseconds(), external: result, err: err}
@@ -224,7 +228,11 @@ func (r *run) fetchExternal(ctx context.Context, rej rejection, input json.RawMe
 func (r *run) callExternal(ctx context.Context, tool appmodel.OfferedExternalTool, input json.RawMessage) (mcpx.CallResult, error) {
 	result, err := r.external.Call(ctx, tool, input)
 	if err != nil && serverIsDown(err) && r.dropServer(tool.ServerID) {
-		r.emit(model.Status{Label: model.StatusLabelFor(model.StatusMCPUnavailable, r.lang, tool.ServerName), Key: model.StatusMCPUnavailable})
+		key := model.StatusMCPUnavailable
+		if tool.Kind == appmodel.SourceKindComposio {
+			key = model.StatusComposioUnavailable
+		}
+		r.emit(model.Status{Label: model.StatusLabelFor(key, r.lang, tool.ServerName), Key: key})
 		r.svc.deps.Log.WarnContext(ctx, logMCPServerDropped, logging.FieldRunID, r.in.Run.ID, fieldServer, tool.ServerSlug, logging.FieldErrorCode, codeOf(err))
 	}
 	return result, err
@@ -233,7 +241,8 @@ func (r *run) callExternal(ctx context.Context, tool appmodel.OfferedExternalToo
 // serverIsDown is R8: the server cannot be reached or refused the credentials. A tool's own isError or a bad response
 // leaves the server in the run, and so does a Stop.
 func serverIsDown(err error) bool {
-	return stderrors.Is(err, errors.ErrMCPUnavailable) || stderrors.Is(err, errors.ErrMCPAuthRequired)
+	return stderrors.Is(err, errors.ErrMCPUnavailable) || stderrors.Is(err, errors.ErrMCPAuthRequired) ||
+		stderrors.Is(err, errors.ErrComposioUnavailable) || stderrors.Is(err, errors.ErrComposioRejected)
 }
 
 // validateAppInput runs the compiled input schema over the input as the model sent it. Numbers stay exact
@@ -380,7 +389,7 @@ func (r *run) presentResult(f toolFetch) (modelOutput, uiOutput json.RawMessage,
 	switch f.tool.Kind {
 	case ToolKindApp:
 		return f.app.ModelOutput, f.app.UIOutput, nil
-	case ToolKindMCP:
+	case ToolKindMCP, ToolKindComposio:
 		return externalModelOutput(f.external.ModelText), f.external.UIOutput, nil
 	}
 	shown, err := r.present(f.tool.KB.Name, f.data)
@@ -408,7 +417,7 @@ func (t OfferedTool) approvalToolID() (uuid.UUID, bool) {
 	switch t.Kind {
 	case ToolKindApp:
 		return t.App.ToolID, true
-	case ToolKindMCP:
+	case ToolKindMCP, ToolKindComposio:
 		return t.External.ToolID, true
 	default:
 		return uuid.Nil, false
@@ -422,6 +431,8 @@ func (t OfferedTool) station() (line, source string) {
 		return model.LineApp, t.App.AppName
 	case ToolKindMCP:
 		return model.LineMCP, t.External.ServerName
+	case ToolKindComposio:
+		return model.LineComposio, t.External.ServerName
 	default:
 		return model.LineKB, model.SourceKB
 	}
@@ -432,7 +443,7 @@ func (t OfferedTool) failureMode() appmodel.FailureMode {
 	switch t.Kind {
 	case ToolKindApp:
 		return t.App.Tool.FailureMode
-	case ToolKindMCP:
+	case ToolKindMCP, ToolKindComposio:
 		return appmodel.FailureModeSkip // R9: a server's tool never ends the run
 	default:
 		return t.KB.FailureMode
@@ -532,6 +543,8 @@ func hintFor(kind ToolKind, err error) string {
 		return hintForApp(err)
 	case ToolKindMCP:
 		return hintForExternal(err)
+	case ToolKindComposio:
+		return hintForComposio(err)
 	}
 	switch {
 	case stderrors.Is(err, errors.ErrKbNotFound):
@@ -542,6 +555,17 @@ func hintFor(kind ToolKind, err error) string {
 		return hintBadInput
 	default:
 		return hintDefault
+	}
+}
+
+func hintForComposio(err error) string {
+	switch {
+	case stderrors.Is(err, errors.ErrComposioUnavailable), stderrors.Is(err, errors.ErrDependencyTimeout):
+		return hintComposioUnavailable
+	case stderrors.Is(err, errors.ErrComposioRejected):
+		return hintComposioRejected
+	default:
+		return hintForExternal(err)
 	}
 }
 

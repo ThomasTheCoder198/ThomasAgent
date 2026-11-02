@@ -308,7 +308,7 @@ func (r *run) decidedAudit(request *ai.ToolRequest, callID string, decision appr
 // that first asked, so a retry after the park can never repeat the side effect (R12); an MCP call goes through the
 // continuation's own run caller (its own session per server).
 func (r *run) executeApproved(ctx context.Context, f *toolFetch) {
-	if f.tool.Kind == ToolKindMCP {
+	if f.tool.isExternal() {
 		f.external, f.err = r.callExternal(ctx, *f.tool.External, f.resumeInput)
 	} else {
 		f.app, f.err = r.callApp(ctx, f.tool, f.resumeInput, f.callID)

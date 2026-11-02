@@ -25,6 +25,8 @@ const (
 	auditSourceApp = approvalmodel.AuditSourceApp
 	auditSourceMCP = approvalmodel.AuditSourceMCP
 
+	auditSourceComposio = approvalmodel.AuditSourceComposio
+
 	auditStatusSuccess   = approvalmodel.AuditStatusSuccess
 	auditStatusError     = approvalmodel.AuditStatusError
 	auditStatusRejected  = approvalmodel.AuditStatusRejected
@@ -50,6 +52,7 @@ const (
 	metaToolCallID  = approvalmodel.AuditMetaToolCallID
 	metaServerID    = approvalmodel.AuditMetaServerID
 	metaServerSlug  = approvalmodel.AuditMetaServerSlug
+	metaToolkits    = approvalmodel.AuditMetaToolkits
 )
 
 // toolAudit is the metadata of one audited tool call (R20). It never holds the input or the output: only the hash of
@@ -64,6 +67,8 @@ type toolAudit struct {
 	// ServerID and ServerSlug name the MCP server of an MCP tool (R17).
 	ServerID   string
 	ServerSlug string
+	// Toolkits are the org's enabled Composio toolkits (R17); a Composio call has no server.
+	Toolkits []string
 	// Tool is the tool's own name: the manifest name for an App, kb_search for the KB.
 	Tool       string
 	CallID     string
@@ -83,6 +88,10 @@ func (a *toolAudit) setTool(tool OfferedTool) {
 	}
 	if tool.Kind == ToolKindMCP {
 		a.Source, a.ServerID, a.ServerSlug, a.Tool = auditSourceMCP, tool.External.ServerID.String(), tool.External.ServerSlug, tool.External.Name
+		return
+	}
+	if tool.Kind == ToolKindComposio {
+		a.Source, a.Tool, a.Toolkits = auditSourceComposio, tool.External.Name, tool.External.Toolkits
 		return
 	}
 	if tool.KB != nil {
@@ -145,6 +154,9 @@ func (a toolAudit) metadata(r *run) map[string]any {
 		if value != "" {
 			meta[key] = value
 		}
+	}
+	if len(a.Toolkits) > 0 {
+		meta[metaToolkits] = a.Toolkits
 	}
 	return meta
 }

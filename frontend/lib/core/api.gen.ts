@@ -1261,7 +1261,11 @@ export interface paths {
         put?: never;
         /**
          * Sync Composio's meta tools now
-         * @description Planned (M3b 3b.5-3).
+         * @description Opens (or reuses) the org's Tool Router session, lists its meta tools over MCP and stores them with the same rules as
+         *     an MCP sync: new tools take the OD-2 policy (discovery and the connect link auto, real app actions ask, remote bash
+         *     and workbench off), a changed definition waits for review, a tool no longer listed is marked missing. Returns the
+         *     settings, whose status is the outcome. No key or no toolkits: COMPOSIO_NOT_CONFIGURED (409). Composio refusing the
+         *     key: COMPOSIO_REJECTED (400); unreachable: COMPOSIO_UNAVAILABLE (502).
          */
         post: operations["refreshComposio"];
         delete?: never;
@@ -1282,7 +1286,7 @@ export interface paths {
         };
         /**
          * The org's connected Composio accounts (live)
-         * @description Listed from Composio at request time, not stored. While toolkits are set it first opens (or reuses) the Tool Router session, which records the connection status; this is interim until POST /composio/refresh (M3b 3b.5-3). No key: COMPOSIO_NOT_CONFIGURED (409). Composio refusing the key: COMPOSIO_REJECTED (400); unreachable: COMPOSIO_UNAVAILABLE (502).
+         * @description Listed from Composio at request time, not stored. While toolkits are set it first opens (or reuses) the Tool Router session, which records the connection status; this is interim until the Tools page uses POST /composio/refresh. No key: COMPOSIO_NOT_CONFIGURED (409). Composio refusing the key: COMPOSIO_REJECTED (400); unreachable: COMPOSIO_UNAVAILABLE (502).
          */
         get: operations["listComposioAccounts"];
         put?: never;
@@ -2210,6 +2214,7 @@ export interface components {
              */
             status: "unknown" | "ok" | "rejected" | "unavailable";
             lastErrorCode: string;
+            /** @description The meta tools the last refresh stored, by name, under Composio's own names (modelName equals name); empty before the first refresh. Same Tool shape as an MCP server's tools. */
             tools?: components["schemas"]["Tool"][];
         };
         ComposioSettingsUpdate: {
@@ -4814,6 +4819,7 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["ComposioSettings"];
+            400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Error"];

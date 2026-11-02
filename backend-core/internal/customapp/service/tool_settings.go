@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	composiomodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/model"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
@@ -147,6 +148,9 @@ func (s *AppServiceImpl) confirmExternal(ctx context.Context, tx pgx.Tx, toolID 
 // externalView names the tool the way the toolset will: names are computed over every tool of the server, so a
 // collision is settled the same way in a list and here.
 func (s *AppServiceImpl) externalView(ctx context.Context, tx pgx.Tx, row appmodel.ExternalToolRow) (appmodel.ToolView, error) {
+	if row.Kind == appmodel.SourceKindComposio {
+		return appmodel.ToolView{Tool: row.Tool, ModelName: row.Name, External: &row}, nil // R3: verbatim
+	}
 	siblings, err := s.tools.ListBySourceWithDetails(ctx, tx, row.SourceID)
 	if err != nil {
 		return appmodel.ToolView{}, err
@@ -344,16 +348,28 @@ func (s *AppServiceImpl) OfferedExternalTools(ctx context.Context, agentID uuid.
 		return nil, err
 	}
 	names := map[string]map[string]string{}
+	offered := out[:0]
 	for i := range out {
 		tool := &out[i]
+		if tool.Kind == appmodel.SourceKindComposio {
+			// R3: a Composio meta tool keeps its own name, whose descriptions refer to each other by it. A name the
+			// provider would refuse is not offered (the sync already leaves such names out; this guards stored rows).
+			if !composiomodel.ValidToolName(tool.Name) {
+				continue
+			}
+			tool.ModelName, tool.SiblingNames = tool.Name, nil
+			offered = append(offered, *tool)
+			continue
+		}
 		bySlug, ok := names[tool.ServerSlug]
 		if !ok {
 			bySlug = mcpmodel.ModelToolNames(tool.ServerSlug, tool.SiblingNames)
 			names[tool.ServerSlug] = bySlug
 		}
 		tool.ModelName, tool.SiblingNames = bySlug[tool.Name], nil
+		offered = append(offered, *tool)
 	}
-	return out, nil
+	return offered, nil
 }
 
 // ListToolCalls returns one page of the org's audited tool calls. It reads one row more than the page holds to know

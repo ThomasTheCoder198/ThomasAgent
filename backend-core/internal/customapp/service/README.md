@@ -6,7 +6,7 @@ The App registry's business rules: parse and store immutable versions, activate 
 Source changes lock the Agent and then selected apps in id order before checking liveness and the cap. The locks last through replacement and audit so competing PUTs store a whole requested set and a concurrent deletion cannot re-enable its source.
 
 ## Entry points
-- `AppService` / `NewAppService` (`app_service.go`): `List`, `Get`, `Upload`, `Activate`, `Delete`; and in `tool_settings.go` `UpdateTool`, `SetAgentSources`, `AgentSources`, `OfferedTools`, `OfferedExternalTools` (MCP tools with their model names set, R3), `ListToolCalls`.
+- `AppService` / `NewAppService` (`app_service.go`): `List`, `Get`, `Upload`, `Activate`, `Delete`; and in `tool_settings.go` `UpdateTool`, `SetAgentSources`, `AgentSources`, `OfferedTools`, `OfferedExternalTools` (MCP and Composio tools with their model names set, R3: MCP `mcp_<slug>_<tool>`, a Composio meta tool verbatim; a stored Composio name the provider would refuse is not offered), `ListToolCalls`.
 - `AppRepository`, `ToolRepository`, `AgentSourceRepository`, `ToolCallRepository`, `AgentReader`, `TxRunner`, `AuditWriter`: the ports the service declares (rule 2). In `cmd/core` they are `customapp/repository`, `cmd/core`'s `agentLookup` over the agent repository (existence check, tenant-scoped), `postgres.NewTransactor(pool)` and `audit.NewWriter()`. `NewAppService` also takes `kbToolCount` and `maxTools` for the per-Agent cap.
 - `audit_events.go`: the audit action, target and metadata names.
 

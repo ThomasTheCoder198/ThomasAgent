@@ -67,6 +67,16 @@ func (c *ComposioController) HandleDelete(ctx *gin.Context) {
 	ctx.Status(http.StatusNoContent)
 }
 
+// HandleRefresh is POST /composio/refresh: sync the meta tools now, then answer with the settings, whose status is the
+// outcome. Why Composio cannot be used is the point of this call, so its upstream codes keep their code.
+func (c *ComposioController) HandleRefresh(ctx *gin.Context) {
+	if _, err := c.service.Refresh(ctx.Request.Context()); err != nil {
+		httpx.FailExposing(ctx, err, errors.CodeComposioUnavailable, errors.CodeComposioRejected)
+		return
+	}
+	c.HandleGetSettings(ctx)
+}
+
 // HandleListAccounts is GET /composio/accounts. Why Composio cannot be used is the point of this call, so its
 // upstream codes keep their code instead of collapsing into INTERNAL_ERROR.
 func (c *ComposioController) HandleListAccounts(ctx *gin.Context) {

@@ -348,11 +348,11 @@ func TestComposioAPI_ResponseNeverCarriesTheKey(t *testing.T) {
 	require.NotContains(t, string(raw), composioTestKey)
 	var decoded map[string]any
 	require.NoError(t, json.Unmarshal(rawDataOf(t, f.get(t, "org-a", composioPath)), &decoded))
-	require.ElementsMatch(t, []string{"configured", "hasKey", "toolkits", "status", "lastErrorCode", "sourceId"}, keysOf(decoded))
+	require.ElementsMatch(t, []string{"configured", "hasKey", "toolkits", "status", "lastErrorCode", "sourceId", "tools"}, keysOf(decoded))
 
 	var unconfigured map[string]any
 	require.NoError(t, json.Unmarshal(rawDataOf(t, f.get(t, "org-b", composioPath)), &unconfigured))
-	require.ElementsMatch(t, []string{"configured", "hasKey", "toolkits", "status", "lastErrorCode"}, keysOf(unconfigured), "no sourceId before a key")
+	require.ElementsMatch(t, []string{"configured", "hasKey", "toolkits", "status", "lastErrorCode", "tools"}, keysOf(unconfigured), "no sourceId before a key")
 }
 
 func keysOf(m map[string]any) []string {

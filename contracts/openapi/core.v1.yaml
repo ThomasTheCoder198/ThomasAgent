@@ -1637,11 +1637,16 @@ paths:
     post:
       tags: [Composio]
       operationId: refreshComposio
-      x-status: planned
       summary: Sync Composio's meta tools now
-      description: Planned (M3b 3b.5-3).
+      description: |
+        Opens (or reuses) the org's Tool Router session, lists its meta tools over MCP and stores them with the same rules as
+        an MCP sync: new tools take the OD-2 policy (discovery and the connect link auto, real app actions ask, remote bash
+        and workbench off), a changed definition waits for review, a tool no longer listed is marked missing. Returns the
+        settings, whose status is the outcome. No key or no toolkits: COMPOSIO_NOT_CONFIGURED (409). Composio refusing the
+        key: COMPOSIO_REJECTED (400); unreachable: COMPOSIO_UNAVAILABLE (502).
       responses:
         "200": { $ref: "#/components/responses/ComposioSettings" }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Error" }
@@ -1656,7 +1661,7 @@ paths:
       summary: The org's connected Composio accounts (live)
       description: >-
         Listed from Composio at request time, not stored. While toolkits are set it first opens (or reuses) the Tool Router
-        session, which records the connection status; this is interim until POST /composio/refresh (M3b 3b.5-3). No key:
+        session, which records the connection status; this is interim until the Tools page uses POST /composio/refresh. No key:
         COMPOSIO_NOT_CONFIGURED (409). Composio refusing the key: COMPOSIO_REJECTED (400); unreachable: COMPOSIO_UNAVAILABLE (502).
       responses:
         "200":
@@ -2897,7 +2902,7 @@ components:
         toolkits: { type: array, items: { type: string }, description: "At most CORE_COMPOSIO_MAX_TOOLKITS." }
         status: { type: string, enum: [unknown, ok, rejected, unavailable], description: "Outcome of the last session attempt: rejected (key or request refused) or unavailable (Composio unreachable)." }
         lastErrorCode: { type: string }
-        tools: { type: array, items: { $ref: "#/components/schemas/Tool" } }
+        tools: { type: array, description: "The meta tools the last refresh stored, by name, under Composio's own names (modelName equals name); empty before the first refresh. Same Tool shape as an MCP server's tools.", items: { $ref: "#/components/schemas/Tool" } }
     ComposioSettingsUpdate:
       type: object
       additionalProperties: false

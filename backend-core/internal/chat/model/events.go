@@ -10,12 +10,13 @@ import (
 
 // LineKB and SourceKB label KB tool stations (frontend components/lines.ts and run-view.ts). LineApp labels the
 // stations of Custom App tools; the source of such a station is the App's own name. LineMCP labels MCP tool stations;
-// their source is the server's name.
+// their source is the server's name. LineComposio labels the Composio meta tools; their source is "Composio".
 const (
-	LineKB   = "kb"
-	LineApp  = "app"
-	LineMCP  = "mcp"
-	SourceKB = "Knowledge Base"
+	LineKB       = "kb"
+	LineApp      = "app"
+	LineMCP      = "mcp"
+	LineComposio = "composio"
+	SourceKB     = "Knowledge Base"
 )
 
 type Event interface{ isEvent() }

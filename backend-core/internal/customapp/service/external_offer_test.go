@@ -20,6 +20,15 @@ type fakeServer struct {
 	id         uuid.UUID
 	slug, name string
 	deleted    bool
+	// composio marks the org's Composio connection, which is offered through the same query as an MCP server.
+	composio bool
+}
+
+func (s *fakeServer) kind() appmodel.SourceKind {
+	if s.composio {
+		return appmodel.SourceKindComposio
+	}
+	return appmodel.SourceKindMCP
 }
 
 type externalSeed struct {
@@ -30,10 +39,19 @@ type externalSeed struct {
 
 // seedServer stores an MCP server with these tools and returns its source id.
 func (h *harness) seedServer(slug string, tools ...externalSeed) uuid.UUID {
-	sourceID := uuid.New()
-	h.repo.servers[sourceID] = &fakeServer{id: uuid.New(), slug: slug, name: slug + " server"}
+	return h.seedExternalSource(&fakeServer{id: uuid.New(), slug: slug, name: slug + " server"}, tools...)
+}
+
+// seedComposio stores the org's Composio connection with these tools and returns its source id.
+func (h *harness) seedComposio(tools ...externalSeed) uuid.UUID {
+	return h.seedExternalSource(&fakeServer{id: uuid.New(), slug: "composio", name: "Composio", composio: true}, tools...)
+}
+
+func (h *harness) seedExternalSource(server *fakeServer, tools ...externalSeed) uuid.UUID {
+	sourceID, slug := uuid.New(), server.slug
+	h.repo.servers[sourceID] = server
 	for _, seed := range tools {
-		tool := appmodel.Tool{ID: uuid.New(), SourceID: sourceID, Name: seed.name, Policy: seed.policy, Kind: appmodel.SourceKindMCP,
+		tool := appmodel.Tool{ID: uuid.New(), SourceID: sourceID, Name: seed.name, Policy: seed.policy, Kind: server.kind(),
 			NeedsReview: seed.needsReview, Missing: seed.missing}
 		h.repo.tools[tool.ID] = tool
 		h.repo.external[tool.ID] = appmodel.ExternalToolRow{Tool: tool, Description: "does " + seed.name, ServerID: h.repo.servers[sourceID].id,
@@ -63,7 +81,7 @@ func (m memorySources) OfferedExternalForSources(_ context.Context, _ postgres.D
 		slices.Sort(siblings)
 		for _, row := range m.external {
 			if row.SourceID == id && offerable(row) {
-				out = append(out, appmodel.OfferedExternalTool{ToolID: row.ID, SourceID: id, ServerID: server.id, Kind: appmodel.SourceKindMCP,
+				out = append(out, appmodel.OfferedExternalTool{ToolID: row.ID, SourceID: id, ServerID: server.id, Kind: server.kind(),
 					ServerSlug: server.slug, ServerName: server.name, Name: row.Name, Description: row.Description, InputSchema: row.InputSchema,
 					Policy: row.Policy, SiblingNames: siblings})
 			}
@@ -145,4 +163,39 @@ func TestSetAgentSources_ADeletedServersSourceCannotBeEnabled(t *testing.T) {
 
 	err := h.svc.SetAgentSources(h.ctx(), agent, []uuid.UUID{source})
 	require.ErrorIs(t, err, errors.ErrAppNotFound)
+}
+
+func TestOfferedExternalTools_ComposioNamesAreVerbatimAndBadOnesAreDropped(t *testing.T) {
+	h := newHarness(t)
+	agent := h.agent("org-a")
+	source := h.seedComposio(
+		externalSeed{name: "COMPOSIO_SEARCH_TOOLS", policy: appmodel.PolicyAuto},
+		externalSeed{name: "COMPOSIO_MULTI_EXECUTE_TOOL", policy: appmodel.PolicyAsk},
+		externalSeed{name: "has space", policy: appmodel.PolicyAuto},
+		externalSeed{name: strings.Repeat("a", 65), policy: appmodel.PolicyAuto},
+		externalSeed{name: "COMPOSIO_REMOTE_BASH_TOOL", policy: appmodel.PolicyOff})
+	require.NoError(t, h.svc.SetAgentSources(h.ctx(), agent, []uuid.UUID{source}))
+
+	got, err := h.svc.OfferedExternalTools(h.ctx(), agent)
+	require.NoError(t, err)
+
+	var names []string
+	for _, tool := range got {
+		require.Equal(t, appmodel.SourceKindComposio, tool.Kind)
+		require.Equal(t, tool.Name, tool.ModelName, "Composio meta tools keep Composio's names (R3)")
+		names = append(names, tool.ModelName)
+	}
+	require.ElementsMatch(t, []string{"COMPOSIO_SEARCH_TOOLS", "COMPOSIO_MULTI_EXECUTE_TOOL"}, names)
+}
+
+func TestSetAgentSources_ComposioToolsCountTowardTheCap(t *testing.T) {
+	h := newHarness(t, withMaxTools(3), withKBToolCount(func() int { return 1 }))
+	agent := h.agent("org-a")
+	composio := h.seedComposio(externalSeed{name: "COMPOSIO_SEARCH_TOOLS", policy: appmodel.PolicyAuto},
+		externalSeed{name: "COMPOSIO_MULTI_EXECUTE_TOOL", policy: appmodel.PolicyAsk}, externalSeed{name: "COMPOSIO_REMOTE_BASH_TOOL", policy: appmodel.PolicyOff})
+	notes := h.seedServer("notes", externalSeed{name: "a", policy: appmodel.PolicyAuto})
+
+	require.NoError(t, h.svc.SetAgentSources(h.ctx(), agent, []uuid.UUID{composio}), "1 KB + 2 offered Composio tools fit a cap of 3")
+	err := h.svc.SetAgentSources(h.ctx(), agent, []uuid.UUID{composio, notes})
+	require.Equal(t, errors.FieldCodeTooManyTools, fieldCode(t, err, "sourceIds"))
 }

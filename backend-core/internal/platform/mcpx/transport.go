@@ -2,6 +2,7 @@ package mcpx
 
 import (
 	"context"
+	stderrors "errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -12,9 +13,11 @@ import (
 )
 
 const (
-	reasonKey       = "reason"
-	reasonTooLarge  = "too_large"
-	requestIDHeader = "X-Request-Id"
+	reasonKey      = "reason"
+	reasonTooLarge = "too_large"
+	// reasonSessionGone marks the MCP_UNAVAILABLE of a 404 or 410: the server no longer knows the endpoint's session.
+	reasonSessionGone = "session_gone"
+	requestIDHeader   = "X-Request-Id"
 )
 
 type endpointTransport struct {
@@ -86,11 +89,20 @@ func responseError(status int) error {
 		return errors.ErrMCPAuthRequired
 	case status >= http.StatusMultipleChoices && status < http.StatusBadRequest:
 		return errors.ErrMCPDestinationRejected
+	case status == http.StatusNotFound || status == http.StatusGone:
+		return errors.ErrMCPUnavailable.WithDetails(map[string]any{reasonKey: reasonSessionGone})
 	case status >= http.StatusInternalServerError:
 		return errors.ErrMCPUnavailable
 	default:
 		return nil
 	}
+}
+
+// IsSessionGone says the endpoint answered 404 or 410, so a session stored for it (Composio, R12) is stale and a new one
+// may be created. Everything else, 5xx included, is the server being unreachable.
+func IsSessionGone(err error) bool {
+	var app *errors.AppError
+	return stderrors.As(err, &app) && app.Details[reasonKey] == reasonSessionGone
 }
 
 func sameOrigin(a, b *url.URL) bool {

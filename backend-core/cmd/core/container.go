@@ -401,7 +401,8 @@ func (rt *coreRuntime) newExternalCallerFactory(pool *pgxpool.Pool, cipher *vaul
 	oauth := rt.newMCPOAuthService(pool, cipher, clients.MCPHTTP, repositories.MCPServerRepo, repositories.MCPOAuthRepo)
 	registry := mcpservice.NewMCPServerService(repositories.MCPServerRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
 		vault.NewStore(cipher), postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist, mcpservice.WithOAuthTokens(oauth))
-	return runCallerFactory{factory: mcpclient.NewRunCallerFactory(clients.MCPDialer, registry, registry, registry, rt.cfg.Chat.ToolOutputMaxChars, clients.CallLog, rt.log)}
+	return runCallerFactory{factory: mcpclient.NewRunCallerFactory(clients.MCPDialer, registry, registry, registry, rt.cfg.Chat.ToolOutputMaxChars, clients.CallLog, rt.log,
+		mcpclient.WithComposio(rt.newComposioService(pool, cipher, clients, repositories)))}
 }
 
 // newMCPServices builds the MCP registry and its sync. The tool client reads the auth header (or the OAuth bearer)
@@ -465,7 +466,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		MCPServerService:  mcpServerService,
 		MCPSyncService:    mcpSyncService,
 		MCPOAuthService:   mcpOAuthService,
-		ComposioService:   composioservice.NewComposioService(repositories.ComposioRepo, repositories.CustomToolRepo, vault.NewStore(cipher), clients.Composio, postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.Composio.MaxToolkits, rt.log),
+		ComposioService:   rt.newComposioService(pool, cipher, clients, repositories),
 
 		OrganizationService: organizationService,
 		AppProxyService:     proxyservice.NewAppProxyService(clients.Ragx),

@@ -139,6 +139,7 @@ func registerComposioRoutes(orgScoped *gin.RouterGroup, composio *composiocontro
 	orgScoped.PUT("/api/v1/orgs/:orgId/composio", composio.HandlePutToolkits)
 	orgScoped.DELETE("/api/v1/orgs/:orgId/composio", composio.HandleDelete)
 	orgScoped.PUT("/api/v1/orgs/:orgId/composio/key", composio.HandlePutKey)
+	orgScoped.POST("/api/v1/orgs/:orgId/composio/refresh", composio.HandleRefresh)
 	orgScoped.GET("/api/v1/orgs/:orgId/composio/accounts", composio.HandleListAccounts)
 }
 

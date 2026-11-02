@@ -1,10 +1,10 @@
 # Composio client
 
 ## Purpose
-Composio's REST API: `CreateSession` and `ListConnectedAccounts` with the org's key (taken per call, never stored). `GuardConfig` is the SSRF policy of the HTTP client wired in `cmd/core`. Origin check of the returned MCP URL, no redirects, status mapping to `COMPOSIO_REJECTED`/`COMPOSIO_UNAVAILABLE`, one `composio call` log line per call without secrets. No database access, no business rule.
+Composio's REST API (`RESTClient`): `CreateSession` and `ListConnectedAccounts` with the org's key (taken per call, never stored). `GuardConfig` is the SSRF policy of the HTTP client wired in `cmd/core`. Origin check of the returned MCP URL, no redirects, status mapping to `COMPOSIO_REJECTED`/`COMPOSIO_UNAVAILABLE`, one `composio call` log line per call without secrets. No database access, no business rule.
 
 ## Entry points
-- `rest_client.go`
+- `rest_client.go`, `tool_lister.go` (`ToolLister`: connect to an MCP endpoint through the shared `mcpx.Dialer`, list every page, close; the endpoint carries the key)
 
 ## Dependencies
 - Uses: `platform/outbound`, `platform/config`, `platform/logging`, `composio/model`

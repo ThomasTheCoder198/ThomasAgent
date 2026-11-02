@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	stderrors "errors"
 	"time"
 
@@ -10,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/toolsync"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
@@ -25,8 +25,7 @@ type ToolLister interface {
 
 // ToolStore is the shared tools table as the sync uses it (owned by customapp/repository, index R1).
 type ToolStore interface {
-	ListBySourceWithDetails(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) ([]appmodel.ExternalToolRow, error)
-	UpsertExternal(ctx context.Context, db postgres.DBTX, row appmodel.ExternalToolRow) (appmodel.ExternalToolRow, error)
+	toolsync.Store
 }
 
 // MCPSyncService probes an MCP server and keeps its stored tools in step with what it lists (R6).
@@ -211,94 +210,20 @@ func (s *MCPSyncServiceImpl) recordStatus(ctx context.Context, id uuid.UUID, sta
 	})
 }
 
-// reconcile applies the listed tools to the stored ones (R6). A tool whose fingerprint did not change and that is
-// not missing is not written at all, so a repeated sync leaves no trace.
+// reconcile applies the listed tools to the stored ones (R6) with the sync Composio shares: new tools take the annotation
+// rule (R5), a changed fingerprint waits for review, a tool the list no longer has is marked missing.
 func (s *MCPSyncServiceImpl) reconcile(ctx context.Context, tx pgx.Tx, server mcpmodel.Server, listed []mcpx.Tool) error {
-	stored, err := s.tools.ListBySourceWithDetails(ctx, tx, server.SourceID)
-	if err != nil {
-		return err
-	}
-	byName := make(map[string]appmodel.ExternalToolRow, len(stored))
-	for _, row := range stored {
-		byName[row.Name] = row
-	}
-	seen := make(map[string]bool, len(listed))
-	for _, tool := range listed {
-		if tool.Name == "" || seen[tool.Name] {
-			continue // a nameless tool cannot be called, and a repeated name is one tool
-		}
-		seen[tool.Name] = true
-		if err := s.syncTool(ctx, tx, server, byName, tool); err != nil {
-			return err
-		}
-	}
-	return s.markMissing(ctx, tx, server, stored, seen)
-}
-
-// markMissing flags the stored tools the list no longer has. A tool that is already missing is left alone, so an
-// outage-free run of identical syncs reports it once.
-func (s *MCPSyncServiceImpl) markMissing(ctx context.Context, tx pgx.Tx, server mcpmodel.Server, stored []appmodel.ExternalToolRow, seen map[string]bool) error {
-	for _, row := range stored {
-		if seen[row.Name] || row.Missing {
-			continue
-		}
-		row.Missing = true
-		if _, err := s.tools.UpsertExternal(ctx, tx, row); err != nil {
-			return err
-		}
-		if err := s.recordTool(ctx, tx, auditActionToolMissing, server, row.ID, row.Name, row.Fingerprint); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func (s *MCPSyncServiceImpl) syncTool(ctx context.Context, tx pgx.Tx, server mcpmodel.Server, byName map[string]appmodel.ExternalToolRow, tool mcpx.Tool) error {
-	fingerprint, err := mcpx.Fingerprint(tool)
-	if err != nil {
-		return err
-	}
-	annotations, err := marshalAnnotations(tool.Annotations)
-	if err != nil {
-		return err
-	}
-	existing, found := byName[tool.Name]
-	if found && existing.Fingerprint == fingerprint && !existing.Missing {
-		return nil
-	}
-	row := appmodel.ExternalToolRow{Description: tool.Description, InputSchema: tool.InputSchema, Annotations: annotations}
-	row.Tool = appmodel.Tool{ID: uuid.New(), SourceID: server.SourceID, Name: tool.Name, Policy: mcpmodel.DefaultPolicy(tool.Annotations),
-		Fingerprint: fingerprint, Kind: appmodel.SourceKindMCP}
-	action := auditActionToolDiscovered
-	if found {
-		row.ID, row.Policy, row.Public = existing.ID, existing.Policy, existing.Public
-		// A changed definition stays flagged until the operator confirms it, even if a later sync lists it unchanged.
-		row.NeedsReview = existing.NeedsReview || existing.Fingerprint != fingerprint
-		if existing.Fingerprint != fingerprint {
-			action = auditActionToolChanged
-		}
-	}
-	stored, err := s.tools.UpsertExternal(ctx, tx, row)
-	if err != nil {
-		return err
-	}
-	return s.recordTool(ctx, tx, action, server, stored.ID, tool.Name, fingerprint)
-}
-
-func marshalAnnotations(a *mcpx.ToolAnnotations) (json.RawMessage, error) {
-	if a == nil {
-		return nil, nil
-	}
-	raw, err := json.Marshal(a)
-	if err != nil {
-		return nil, errors.ErrMCPResponseInvalid
-	}
-	return raw, nil
+	_, err := toolsync.Reconcile(ctx, tx, toolsync.Params{Store: s.tools, SourceID: server.SourceID, Kind: appmodel.SourceKindMCP,
+		DefaultPolicy: func(tool mcpx.Tool) appmodel.Policy { return mcpmodel.DefaultPolicy(tool.Annotations) },
+		Record: func(ctx context.Context, db postgres.DBTX, action string, toolID uuid.UUID, name, fingerprint string) error {
+			return s.recordTool(ctx, db, action, server, toolID, name, fingerprint)
+		}}, listed)
+	return err
 }
 
 // recordTool writes one audit row of a sync. The metadata names the server, the tool and its fingerprint, never the
 // description or schema: those are the server's words and can be large.
-func (s *MCPSyncServiceImpl) recordTool(ctx context.Context, tx pgx.Tx, action string, server mcpmodel.Server, toolID uuid.UUID, name, fingerprint string) error {
+func (s *MCPSyncServiceImpl) recordTool(ctx context.Context, tx postgres.DBTX, action string, server mcpmodel.Server, toolID uuid.UUID, name, fingerprint string) error {
 	metadata := map[string]any{metaServerID: server.ID.String(), metaTool: name, metaFingerprint: fingerprint}
 	return s.audit.Record(ctx, tx, audit.Event{Actor: actorOf(ctx), Action: action, TargetType: auditTargetTool, TargetID: toolID.String(), Metadata: metadata})
 }

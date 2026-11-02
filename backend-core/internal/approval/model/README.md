@@ -15,3 +15,4 @@ Types of the approval domain: `Approval` (one parked `ask` call and its decision
 ```bash
 cd backend-core && go test ./internal/approval/model -count=1
 ```
+- `AuditSourceComposio` and `AuditMetaToolkits` (3b.5-3): the `source` and the org's toolkits of a Composio call's audit row.

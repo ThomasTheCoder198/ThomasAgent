@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	composiomodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/model"
+	appdto "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/dto"
 )
 
 // KeyRequest is PUT /composio/key; the value is write-only and never echoed.
@@ -27,6 +28,8 @@ type SettingsResponse struct {
 	Status        string     `json:"status"`
 	LastErrorCode string     `json:"lastErrorCode"`
 	SourceID      *uuid.UUID `json:"sourceId,omitempty"`
+	// Tools is the stored meta-tool list in the shape the MCP server detail uses; an empty array before the first refresh.
+	Tools []appdto.ToolResponse `json:"tools"`
 }
 
 func NewSettingsResponse(s composiomodel.Settings) SettingsResponse {
@@ -34,8 +37,12 @@ func NewSettingsResponse(s composiomodel.Settings) SettingsResponse {
 	if toolkits == nil {
 		toolkits = []string{}
 	}
+	tools := make([]appdto.ToolResponse, 0, len(s.Tools))
+	for _, tool := range s.Tools {
+		tools = append(tools, appdto.NewToolResponse(tool))
+	}
 	return SettingsResponse{Configured: s.Configured, HasKey: s.HasKey, Toolkits: toolkits, Status: string(s.Status),
-		LastErrorCode: s.LastErrorCode, SourceID: s.SourceID}
+		LastErrorCode: s.LastErrorCode, SourceID: s.SourceID, Tools: tools}
 }
 
 // AccountResponse is one connected account: the toolkit, its status and when it was created, nothing Composio-internal.

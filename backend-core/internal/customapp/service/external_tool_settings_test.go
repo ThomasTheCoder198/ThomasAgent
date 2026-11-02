@@ -99,3 +99,18 @@ func TestUpdateTool_ReviewedAloneIsABody(t *testing.T) {
 	_, err := h.svc.UpdateTool(h.ctx(), uuid.New(), appmodel.ToolUpdate{})
 	require.Equal(t, errors.FieldCodeRequired, fieldCode(t, err, "body"))
 }
+
+// A Composio meta tool is named verbatim (R3): the operator's view must show the name the model sees, not an mcp_ one.
+func TestUpdateTool_ComposioToolViewKeepsComposiosName(t *testing.T) {
+	h := newHarness(t)
+	tool := appmodel.Tool{ID: uuid.New(), SourceID: uuid.New(), Name: "COMPOSIO_SEARCH_TOOLS", Policy: appmodel.PolicyAuto,
+		Fingerprint: "fp1", Kind: appmodel.SourceKindComposio, NeedsReview: true}
+	h.repo.tools[tool.ID] = tool
+	h.repo.external[tool.ID] = appmodel.ExternalToolRow{Tool: tool, Description: "Discovery"}
+	reviewed := true
+
+	got, err := h.svc.UpdateTool(h.ctx(), tool.ID, appmodel.ToolUpdate{Reviewed: &reviewed})
+
+	require.NoError(t, err)
+	require.Equal(t, "COMPOSIO_SEARCH_TOOLS", got.ModelName)
+}

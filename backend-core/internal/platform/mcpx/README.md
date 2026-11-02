@@ -66,3 +66,5 @@ Tool calls inherit the caller deadline and add `ToolTimeout`. The caller owns `L
 call without it fails with `VALIDATION_FAILED` (mcpx keeps no copy of the chat default). `ConvertResult` takes the same cap. Payloads are wrapped once in `<tool_output>` (`OutputOpen`/`OutputClose` are exported: the chat run strips this wrapper and applies its own, with the tool name, so the model never reads a nested one).
 
 Fingerprint hashes the whole tool definition with `platform/canonicaljson`, the same helper behind M3a `InputSHA256`.
+
+- A 404 or 410 from the endpoint is still `MCP_UNAVAILABLE`, now with `details.reason = "session_gone"`; `IsSessionGone(err)` lets a consumer that stores a session in the URL (Composio, R12) replace it once. Any other 4xx and 5xx stay plain unavailability.

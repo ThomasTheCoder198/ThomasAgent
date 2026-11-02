@@ -31,3 +31,4 @@ Goldens come from `frontend/scripts/capture-ui-stream-goldens.ts`; regenerate th
 
 ## Continuation (M3a)
 `ChatRequest.Continuation{AssistantMessageID, Decisions}` is set instead of `Message` when the browser posts the assistant message back with `approval-responded` tool parts. `ToolApprovalResponse` (the owner's decision, replayed at the start of a continuation; `CallID`, `Line` and `Source` never reach the wire) and `ToolOutputDenied` are the two events a continuation adds.
+- `LineComposio` (3b.5-3) labels the stations of Composio meta tools (source "Composio"); `StatusComposioUnavailable` is emitted once when Composio is dropped for a run.

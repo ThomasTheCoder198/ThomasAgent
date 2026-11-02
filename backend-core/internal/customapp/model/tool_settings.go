@@ -64,10 +64,13 @@ type OfferedExternalTool struct {
 	InputSchema                                          json.RawMessage
 	Policy                                               Policy
 	SiblingNames                                         []string
+	// Toolkits are the toolkits the org enabled on its Composio connection (empty for MCP): audit rows of a Composio call
+	// name them (R17). A Composio tool has no server row: ServerID is its source id, ServerSlug "composio".
+	Toolkits []string
 }
 
-// ToolSourceRef names the live App or MCP server behind a tool row: what an audit row of a call that never ran still
-// has to say (R20). Kind is app or mcp; AppVersion is the active version at the time of the read, ToolName the tool's own
+// ToolSourceRef names the live App, MCP server or Composio connection behind a tool row: what an audit row of a call that
+// never ran still has to say (R20). Kind is app, mcp or composio; AppVersion is the active version at the time of the read, ToolName the tool's own
 // name (the manifest name, or the name the server declares).
 type ToolSourceRef struct {
 	Kind       SourceKind
@@ -76,6 +79,8 @@ type ToolSourceRef struct {
 	ServerID   uuid.UUID
 	ServerSlug string
 	ToolName   string
+	// Toolkits are the org's enabled Composio toolkits (Kind composio only).
+	Toolkits []string
 }
 
 // SourceState says whether a tool source of the tenant still has a live app behind it.

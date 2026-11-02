@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	composiomodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/model"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
@@ -24,6 +25,8 @@ const (
 	// metricLabel is the one label pair every MCP tool call gets in the metrics: server slugs and tool names are
 	// chosen by orgs, so they stay in the log line only (R21).
 	metricLabel = "mcp"
+	// metricLabelComposio is the same for the Composio meta tools (R17).
+	metricLabelComposio = "composio"
 	// logStatusFailed is the line when a run could not store a server's health: the tool's own failure still reaches the model.
 	logStatusFailed = "mcp status write failed"
 )
@@ -43,6 +46,25 @@ type ToolLogger interface {
 	Tool(ctx context.Context, call calllog.ToolCall)
 }
 
+// ComposioSessions resolves the org's Composio MCP endpoint for a run (R12). Composio has no server row: the endpoint is
+// the session the Composio service keeps for the org, and a dead one is replaced there. The composio service satisfies it.
+type ComposioSessions interface {
+	// OpenEndpoint returns the endpoint and a reference to the session behind it.
+	OpenEndpoint(ctx context.Context) (mcpx.Endpoint, string, error)
+	// RenewEndpoint replaces the session named by staleRef (unless a concurrent run already did) and returns the new one.
+	RenewEndpoint(ctx context.Context, staleRef string) (mcpx.Endpoint, string, error)
+	// RecordFailure stores why the run could not use Composio, for the Tools page (R8).
+	RecordFailure(ctx context.Context, cause error)
+}
+
+// FactoryOption adds an optional collaborator to the factory.
+type FactoryOption func(*RunCallerFactory)
+
+// WithComposio lets the run caller serve the org's Composio tools. Without it a Composio tool answers COMPOSIO_UNAVAILABLE.
+func WithComposio(sessions ComposioSessions) FactoryOption {
+	return func(f *RunCallerFactory) { f.composio = sessions }
+}
+
 // RunCallerFactory makes the MCP caller of one chat run (R7). maxOutputChars is ChatConfig.ToolOutputMaxChars: the
 // run passes it so MCP output is capped like every other tool's.
 type RunCallerFactory struct {
@@ -53,10 +75,15 @@ type RunCallerFactory struct {
 	maxOutputChars int
 	toolLog        ToolLogger
 	log            *slog.Logger
+	composio       ComposioSessions
 }
 
-func NewRunCallerFactory(dialer mcpx.Dialer, servers ServerReader, headers HeaderSource, marker StatusMarker, maxOutputChars int, toolLog ToolLogger, log *slog.Logger) *RunCallerFactory {
-	return &RunCallerFactory{dialer: dialer, servers: servers, headers: headers, marker: marker, maxOutputChars: maxOutputChars, toolLog: toolLog, log: log}
+func NewRunCallerFactory(dialer mcpx.Dialer, servers ServerReader, headers HeaderSource, marker StatusMarker, maxOutputChars int, toolLog ToolLogger, log *slog.Logger, opts ...FactoryOption) *RunCallerFactory {
+	f := &RunCallerFactory{dialer: dialer, servers: servers, headers: headers, marker: marker, maxOutputChars: maxOutputChars, toolLog: toolLog, log: log}
+	for _, opt := range opts {
+		opt(f)
+	}
+	return f
 }
 
 // NewRunCaller returns the caller of one run. runCtx is the run's own context: a session is dialled with it, not with
@@ -66,11 +93,14 @@ func (f *RunCallerFactory) NewRunCaller(runCtx context.Context) *RunCaller {
 	return &RunCaller{f: f, runCtx: runCtx, entries: map[uuid.UUID]*sessionEntry{}, dropped: map[uuid.UUID]error{}, marked: map[uuid.UUID]bool{}}
 }
 
-// sessionEntry is one server's session. ready closes when the single dial is over; session or err is set by then.
+// sessionEntry is one server's session. ready closes when the single dial is over; session or err is set by then. ref
+// names the Composio session behind the connection and renewRef the dead one this dial replaces (both empty for MCP).
 type sessionEntry struct {
-	ready   chan struct{}
-	session mcpx.Session
-	err     error
+	ready    chan struct{}
+	session  mcpx.Session
+	err      error
+	ref      string
+	renewRef string
 }
 
 // RunCaller opens one session per server, lazily, and shares it between the run's concurrent calls.
@@ -94,17 +124,53 @@ func (c *RunCaller) Call(ctx context.Context, tool appmodel.OfferedExternalTool,
 	start := time.Now()
 	result, err := c.call(ctx, tool, input)
 	err = settle(ctx, err)
+	if tool.Kind == appmodel.SourceKindComposio {
+		err = composioError(err)
+	}
 	c.dropIfDown(ctx, tool, err)
 	c.record(ctx, tool, time.Since(start), err)
 	return result, err
 }
 
 func (c *RunCaller) call(ctx context.Context, tool appmodel.OfferedExternalTool, input json.RawMessage) (mcpx.CallResult, error) {
-	session, err := c.session(ctx, tool.ServerID)
+	entry, err := c.session(ctx, tool, "")
 	if err != nil {
 		return mcpx.CallResult{}, err
 	}
-	return session.CallTool(ctx, tool.Name, input, mcpx.WithMaxOutputChars(c.f.maxOutputChars))
+	result, err := entry.session.CallTool(ctx, tool.Name, input, mcpx.WithMaxOutputChars(c.f.maxOutputChars))
+	if tool.Kind != appmodel.SourceKindComposio || !mcpx.IsSessionGone(err) {
+		return result, err
+	}
+	// R12: the stored Composio session died under the run. Replace it once and send the call again; a second dead
+	// answer is the source being unavailable.
+	if entry, err = c.replace(ctx, tool, entry); err != nil {
+		return mcpx.CallResult{}, err
+	}
+	return entry.session.CallTool(ctx, tool.Name, input, mcpx.WithMaxOutputChars(c.f.maxOutputChars))
+}
+
+// replace drops the dead connection of a Composio tool and dials the replacement session. Only the caller whose entry
+// is still the current one closes it and renews; a concurrent caller that lost the race joins the replacement.
+func (c *RunCaller) replace(ctx context.Context, tool appmodel.OfferedExternalTool, dead *sessionEntry) (*sessionEntry, error) {
+	c.mu.Lock()
+	stale := c.entries[tool.ServerID] == dead
+	if stale {
+		delete(c.entries, tool.ServerID)
+	}
+	c.mu.Unlock()
+	if stale {
+		_ = dead.session.Close()
+	}
+	return c.session(ctx, tool, dead.ref)
+}
+
+// composioError names a failure of a Composio tool in Composio's codes (R8): the MCP endpoint refusing the key is
+// COMPOSIO_REJECTED, an unreachable one COMPOSIO_UNAVAILABLE, and an org that lost its key mid-run is unavailable to the run.
+func composioError(err error) error {
+	if stderrors.Is(err, errors.ErrComposioNotConfigured) {
+		return errors.ErrComposioUnavailable
+	}
+	return composiomodel.FromMCP(err)
 }
 
 // settle keeps a Stop recognisable and turns a deadline into the server's unavailability: a bare deadline error would
@@ -129,8 +195,10 @@ func settle(ctx context.Context, err error) error {
 	}
 }
 
-// session returns the server's session, dialling it once: concurrent first calls wait for the one dial.
-func (c *RunCaller) session(ctx context.Context, serverID uuid.UUID) (mcpx.Session, error) {
+// session returns the server's connection, dialling it once: concurrent first calls wait for the one dial. renewRef is
+// the dead Composio session a replacement dial supersedes; only the call that creates the entry uses it.
+func (c *RunCaller) session(ctx context.Context, tool appmodel.OfferedExternalTool, renewRef string) (*sessionEntry, error) {
+	serverID := tool.ServerID
 	c.mu.Lock()
 	if c.closed {
 		c.mu.Unlock()
@@ -142,19 +210,19 @@ func (c *RunCaller) session(ctx context.Context, serverID uuid.UUID) (mcpx.Sessi
 	}
 	entry, dialing := c.entries[serverID]
 	if !dialing {
-		entry = &sessionEntry{ready: make(chan struct{})}
+		entry = &sessionEntry{ready: make(chan struct{}), renewRef: renewRef}
 		c.entries[serverID] = entry
 	}
 	c.mu.Unlock()
 	if dialing {
 		select {
 		case <-entry.ready:
-			return entry.session, entry.err
+			return entry, entry.err
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
 	}
-	entry.session, entry.err = c.dial(serverID)
+	entry.session, entry.err = c.dial(tool, entry)
 	c.mu.Lock()
 	switch {
 	case entry.err != nil:
@@ -168,7 +236,7 @@ func (c *RunCaller) session(ctx context.Context, serverID uuid.UUID) (mcpx.Sessi
 	}
 	c.mu.Unlock()
 	close(entry.ready)
-	return entry.session, entry.err
+	return entry, entry.err
 }
 
 // dropIfDown remembers a server the run cannot use any more and writes its health, once. Only the codes R8 names drop a
@@ -185,7 +253,21 @@ func (c *RunCaller) dropIfDown(ctx context.Context, tool appmodel.OfferedExterna
 	}
 	c.marked[tool.ServerID] = true
 	c.mu.Unlock()
-	if already || c.f.marker == nil {
+	if already {
+		return
+	}
+	c.markHealth(ctx, tool, err)
+}
+
+// markHealth writes why the source is down: the Composio connection's status, or the MCP server row's.
+func (c *RunCaller) markHealth(ctx context.Context, tool appmodel.OfferedExternalTool, err error) {
+	if tool.Kind == appmodel.SourceKindComposio {
+		if c.f.composio != nil {
+			c.f.composio.RecordFailure(ctx, err)
+		}
+		return
+	}
+	if c.f.marker == nil {
 		return
 	}
 	if markErr := c.f.marker.MarkUnreachable(ctx, tool.ServerID, toolErrorCode(err)); markErr != nil && c.f.log != nil {
@@ -196,12 +278,46 @@ func (c *RunCaller) dropIfDown(ctx context.Context, tool appmodel.OfferedExterna
 // dropsServer is R8: a server that cannot be reached (connect or initialize failure, 5xx, timeout) or refuses the
 // credentials (401, 403).
 func dropsServer(err error) bool {
-	return stderrors.Is(err, errors.ErrMCPUnavailable) || stderrors.Is(err, errors.ErrMCPAuthRequired)
+	return stderrors.Is(err, errors.ErrMCPUnavailable) || stderrors.Is(err, errors.ErrMCPAuthRequired) ||
+		stderrors.Is(err, errors.ErrComposioUnavailable) || stderrors.Is(err, errors.ErrComposioRejected)
 }
 
-// dial reads the server row again, so a session always uses what is stored now (a renamed header, a rotated secret, a
-// delete), and connects with the run's context.
-func (c *RunCaller) dial(serverID uuid.UUID) (mcpx.Session, error) {
+// dial connects a tool's source with the run's context: the org's Composio session, or an MCP server whose row is read
+// again, so a session always uses what is stored now (a renamed header, a rotated secret, a delete).
+func (c *RunCaller) dial(tool appmodel.OfferedExternalTool, entry *sessionEntry) (mcpx.Session, error) {
+	if tool.Kind == appmodel.SourceKindComposio {
+		return c.dialComposio(entry)
+	}
+	return c.dialServer(tool.ServerID)
+}
+
+// dialComposio opens the org's Composio session (or, for a replacement dial, renews the dead one) and connects. A 404 or
+// 410 at connect means the stored session is dead: it is renewed once and the connect retried (R12).
+func (c *RunCaller) dialComposio(entry *sessionEntry) (mcpx.Session, error) {
+	if c.f.composio == nil {
+		return nil, errors.ErrComposioUnavailable
+	}
+	var endpoint mcpx.Endpoint
+	var err error
+	if entry.renewRef != "" {
+		endpoint, entry.ref, err = c.f.composio.RenewEndpoint(c.runCtx, entry.renewRef)
+	} else {
+		endpoint, entry.ref, err = c.f.composio.OpenEndpoint(c.runCtx)
+	}
+	if err != nil {
+		return nil, err
+	}
+	session, err := c.f.dialer.Connect(c.runCtx, endpoint)
+	if err == nil || !mcpx.IsSessionGone(err) || entry.renewRef != "" {
+		return session, err
+	}
+	if endpoint, entry.ref, err = c.f.composio.RenewEndpoint(c.runCtx, entry.ref); err != nil {
+		return nil, err
+	}
+	return c.f.dialer.Connect(c.runCtx, endpoint)
+}
+
+func (c *RunCaller) dialServer(serverID uuid.UUID) (mcpx.Session, error) {
 	server, err := c.f.servers.Get(c.runCtx, serverID)
 	if err != nil {
 		return nil, err
@@ -255,7 +371,11 @@ func (c *RunCaller) record(ctx context.Context, tool appmodel.OfferedExternalToo
 		}
 	}
 	if c.f.toolLog != nil {
-		c.f.toolLog.Tool(ctx, calllog.ToolCall{App: tool.ServerSlug, Tool: tool.Name, Duration: elapsed, ErrorCode: code, MetricLabel: metricLabel})
+		label := metricLabel
+		if tool.Kind == appmodel.SourceKindComposio {
+			label = metricLabelComposio
+		}
+		c.f.toolLog.Tool(ctx, calllog.ToolCall{App: tool.ServerSlug, Tool: tool.Name, Duration: elapsed, ErrorCode: code, MetricLabel: label})
 	}
 }
 

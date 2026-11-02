@@ -66,7 +66,13 @@ const (
 	// auditSourceApp and auditSourceMCP mark the audit row of a parked call that never ran (R20): App and MCP tools park.
 	auditSourceApp = approvalmodel.AuditSourceApp
 	auditSourceMCP = approvalmodel.AuditSourceMCP
-	fieldDecision  = "decision"
+
+	// auditSourceComposio marks the row of a Composio call; composioToolNamePrefix starts every Composio meta tool name
+	// (R3: they keep Composio's own names).
+	auditSourceComposio    = approvalmodel.AuditSourceComposio
+	composioToolNamePrefix = "COMPOSIO_"
+
+	fieldDecision = "decision"
 	// mcpToolNamePrefix starts the model-visible name of an MCP tool (mcpmodel.ModelToolName).
 	mcpToolNamePrefix = "mcp_"
 )
@@ -472,8 +478,11 @@ func (s *ChatStoreImpl) auditClosed(ctx context.Context, tx pgx.Tx, conversation
 // auditSourceFor is the source of a call whose tool row may be gone: the model-visible name tells an MCP tool from an
 // App tool.
 func auditSourceFor(modelName string) string {
-	if strings.HasPrefix(modelName, mcpToolNamePrefix) {
+	switch {
+	case strings.HasPrefix(modelName, mcpToolNamePrefix):
 		return auditSourceMCP
+	case strings.HasPrefix(modelName, composioToolNamePrefix):
+		return auditSourceComposio
 	}
 	return auditSourceApp
 }
@@ -489,6 +498,13 @@ func (s *ChatStoreImpl) addToolSourceMeta(ctx context.Context, tx pgx.Tx, approv
 		return err
 	}
 	meta[approvalmodel.AuditMetaTool] = ref.ToolName
+	if ref.Kind == appmodel.SourceKindComposio {
+		meta[approvalmodel.AuditMetaSource] = auditSourceComposio
+		if len(ref.Toolkits) > 0 {
+			meta[approvalmodel.AuditMetaToolkits] = ref.Toolkits
+		}
+		return nil
+	}
 	if ref.Kind == appmodel.SourceKindMCP {
 		meta[approvalmodel.AuditMetaSource] = auditSourceMCP
 		meta[approvalmodel.AuditMetaServerID] = ref.ServerID.String()

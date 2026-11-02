@@ -36,7 +36,8 @@ const (
 // deleted, whose policy is not off, that is not waiting for review (R6) and was still listed by the last sync. Siblings
 // carries every tool name of the server (filtered or not) because the model-visible name depends on the whole set.
 const offeredExternalSelect = `SELECT t.id, s.id, m.id, m.slug, m.name, t.name, t.description, COALESCE(t.input_schema, '{}'::jsonb), t.policy,
-		(SELECT array_agg(n.name ORDER BY n.name) FROM tools n WHERE n.source_id = t.source_id AND n.tenant_id = t.tenant_id)
+		(SELECT array_agg(n.name ORDER BY n.name) FROM tools n WHERE n.source_id = t.source_id AND n.tenant_id = t.tenant_id),
+		NULL::text[]
 	FROM tool_sources s
 	JOIN mcp_servers m ON m.source_id = s.id AND m.tenant_id = s.tenant_id AND m.deleted_at IS NULL
 	JOIN tools t ON t.source_id = s.id AND t.tenant_id = s.tenant_id AND t.policy <> 'off' AND NOT t.needs_review AND NOT t.missing
@@ -45,6 +46,21 @@ const offeredExternalSelect = `SELECT t.id, s.id, m.id, m.slug, m.name, t.name, 
 const (
 	offeredExternalForSources = offeredExternalSelect + ` AND s.id = ANY($2) ORDER BY m.slug, t.name`
 	offeredExternalForAgent   = offeredExternalSelect + ` AND s.id IN (SELECT source_id FROM agent_tool_sources WHERE tenant_id = $1 AND agent_id = $2) ORDER BY m.slug, t.name`
+)
+
+// offeredComposioSelect is the Composio counterpart: the org's one connection offers its meta tools under their own
+// names (R3), with the same review, missing and policy filters. There is no server row, so the source id stands in for
+// the server id (a run keys its connection and its dropped state by it) and the toolkits ride along for the audit row.
+const offeredComposioSelect = `SELECT t.id, s.id, s.id, 'composio', 'Composio', t.name, t.description, COALESCE(t.input_schema, '{}'::jsonb), t.policy,
+		NULL::text[], c.toolkits
+	FROM tool_sources s
+	JOIN composio_connections c ON c.source_id = s.id AND c.tenant_id = s.tenant_id
+	JOIN tools t ON t.source_id = s.id AND t.tenant_id = s.tenant_id AND t.policy <> 'off' AND NOT t.needs_review AND NOT t.missing
+	WHERE s.tenant_id = $1 AND s.kind = 'composio'`
+
+const (
+	offeredComposioForSources = offeredComposioSelect + ` AND s.id = ANY($2) ORDER BY t.name`
+	offeredComposioForAgent   = offeredComposioSelect + ` AND s.id IN (SELECT source_id FROM agent_tool_sources WHERE tenant_id = $1 AND agent_id = $2) ORDER BY t.name`
 )
 
 // AgentSourceRepo stores which tool sources an Agent has enabled (agent_tool_sources) and reads the tools they
@@ -224,14 +240,28 @@ func queryOffered(ctx context.Context, db postgres.DBTX, query string, scope any
 }
 
 func (agentSourceRepo) OfferedExternalForSources(ctx context.Context, db postgres.DBTX, sourceIDs []uuid.UUID) ([]appmodel.OfferedExternalTool, error) {
-	return queryOfferedExternal(ctx, db, offeredExternalForSources, sourceIDs)
+	return queryOfferedExternalAll(ctx, db, offeredExternalForSources, offeredComposioForSources, sourceIDs)
 }
 
 func (agentSourceRepo) OfferedExternalForAgent(ctx context.Context, db postgres.DBTX, agentID uuid.UUID) ([]appmodel.OfferedExternalTool, error) {
-	return queryOfferedExternal(ctx, db, offeredExternalForAgent, agentID)
+	return queryOfferedExternalAll(ctx, db, offeredExternalForAgent, offeredComposioForAgent, agentID)
 }
 
-func queryOfferedExternal(ctx context.Context, db postgres.DBTX, query string, scope any) ([]appmodel.OfferedExternalTool, error) {
+// queryOfferedExternalAll lists the MCP tools, then the Composio ones: the toolset sorts again, but the cap and the audit
+// see one stable order.
+func queryOfferedExternalAll(ctx context.Context, db postgres.DBTX, mcpQuery, composioQuery string, scope any) ([]appmodel.OfferedExternalTool, error) {
+	offered, err := queryOfferedExternal(ctx, db, mcpQuery, scope, appmodel.SourceKindMCP)
+	if err != nil {
+		return nil, err
+	}
+	composio, err := queryOfferedExternal(ctx, db, composioQuery, scope, appmodel.SourceKindComposio)
+	if err != nil {
+		return nil, err
+	}
+	return append(offered, composio...), nil
+}
+
+func queryOfferedExternal(ctx context.Context, db postgres.DBTX, query string, scope any, kind appmodel.SourceKind) ([]appmodel.OfferedExternalTool, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
 		return nil, err
@@ -243,13 +273,14 @@ func queryOfferedExternal(ctx context.Context, db postgres.DBTX, query string, s
 	defer rows.Close()
 	offered := []appmodel.OfferedExternalTool{}
 	for rows.Next() {
-		tool := appmodel.OfferedExternalTool{Kind: appmodel.SourceKindMCP}
+		tool := appmodel.OfferedExternalTool{Kind: kind}
 		var policy string
+		var toolkits []string
 		if err := rows.Scan(&tool.ToolID, &tool.SourceID, &tool.ServerID, &tool.ServerSlug, &tool.ServerName, &tool.Name,
-			&tool.Description, &tool.InputSchema, &policy, &tool.SiblingNames); err != nil {
+			&tool.Description, &tool.InputSchema, &policy, &tool.SiblingNames, &toolkits); err != nil {
 			return nil, fmt.Errorf("scan offered external tool: %w", err)
 		}
-		tool.Policy = appmodel.Policy(policy)
+		tool.Policy, tool.Toolkits = appmodel.Policy(policy), toolkits
 		offered = append(offered, tool)
 	}
 	if err := rows.Err(); err != nil {

@@ -19,10 +19,7 @@ const (
 	// The operator finished the authorization; the row never names a token.
 	auditActionOAuthConnected = "mcp.server.oauth.connected"
 
-	// One row per tool a sync finds new, changed or gone (R6).
-	auditActionToolDiscovered = "tool.discovered"
-	auditActionToolChanged    = "tool.changed"
-	auditActionToolMissing    = "tool.missing"
+	// The rows of a sync (one per tool found new, changed or gone, R6) are toolsync's actions.
 
 	metaServerID      = "serverId"
 	metaSlug          = "slug"

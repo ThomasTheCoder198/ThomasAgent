@@ -910,7 +910,7 @@ func (r *run) toolRefs() []ai.ToolRef {
 		return r.toolset.Refs()
 	}
 	return r.toolset.RefsWithout(func(tool OfferedTool) bool {
-		if tool.Kind == ToolKindMCP {
+		if tool.isExternal() {
 			_, down := r.downServers[tool.External.ServerID]
 			return down
 		}
@@ -956,7 +956,7 @@ func (r *run) callable(tool OfferedTool) bool {
 		return false
 	case tool.Kind == ToolKindKB:
 		return !r.kbDropped && !r.agent.KBMissing
-	case tool.Kind == ToolKindMCP:
+	case tool.isExternal():
 		// Without a caller the call is refused as an unknown tool. An `ask` tool is parked by askForApproval before it
 		// gets here, so a call that reaches the caller is `auto` or was approved.
 		return r.external != nil
@@ -967,7 +967,7 @@ func (r *run) callable(tool OfferedTool) bool {
 
 // serverDown says the tool's MCP server was dropped from this run (R8): its calls are answered at once, never parked.
 func (r *run) serverDown(tool OfferedTool) bool {
-	if tool.Kind != ToolKindMCP {
+	if !tool.isExternal() {
 		return false
 	}
 	r.mu.Lock()

@@ -5,6 +5,7 @@ import (
 	stderrors "errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,10 +14,12 @@ import (
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	composioclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/client"
 	composiomodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/model"
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
@@ -95,6 +98,18 @@ type ComposioService interface {
 	EnsureSession(ctx context.Context) (composiomodel.Session, error)
 	// Accounts lists the accounts connected under the org's Composio user, live from Composio.
 	Accounts(ctx context.Context) ([]composiomodel.Account, error)
+	// Refresh opens the session, lists the meta tools and keeps the stored ones in step (R6): new tools get the OD-2
+	// policy, a changed definition waits for review, a tool no longer listed is marked missing. A failure is stored on
+	// the connection and returned as a Composio code.
+	Refresh(ctx context.Context) (composiomodel.SyncResult, error)
+	// OpenEndpoint is the MCP endpoint of the org session for one run, creating the session when needed. The second
+	// value names the session, so RenewEndpoint can tell a stale one from one a concurrent run already replaced. The
+	// key is read once and closed over: it lives as long as the run connection.
+	OpenEndpoint(ctx context.Context) (mcpx.Endpoint, string, error)
+	// RenewEndpoint replaces the session the caller found dead (MCP 404/410, R12) unless another caller did already.
+	RenewEndpoint(ctx context.Context, staleRef string) (mcpx.Endpoint, string, error)
+	// RecordFailure stores why a run could not use the session, so the Tools page can say it (R8).
+	RecordFailure(ctx context.Context, cause error)
 }
 
 type ComposioServiceImpl struct {
@@ -106,19 +121,30 @@ type ComposioServiceImpl struct {
 	audit       AuditWriter
 	maxToolkits int
 	log         *slog.Logger
+	// tools, lister and now serve Refresh only; WithSync sets them.
+	tools  ToolStore
+	lister ToolLister
+	now    func() time.Time
 }
 
 func NewComposioService(connections ConnectionRepository, sources ToolSourceRepository, secrets SecretStore, client SessionClient,
-	tx TxRunner, auditWriter AuditWriter, maxToolkits int, log *slog.Logger) ComposioService {
-	return &ComposioServiceImpl{connections: connections, sources: sources, secrets: secrets, client: client, tx: tx, audit: auditWriter,
-		maxToolkits: maxToolkits, log: log}
+	tx TxRunner, auditWriter AuditWriter, maxToolkits int, log *slog.Logger, opts ...Option) ComposioService {
+	s := &ComposioServiceImpl{connections: connections, sources: sources, secrets: secrets, client: client, tx: tx, audit: auditWriter,
+		maxToolkits: maxToolkits, log: log, now: time.Now}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 func (s *ComposioServiceImpl) Settings(ctx context.Context) (composiomodel.Settings, error) {
-	var connection composiomodel.Connection
+	var settings composiomodel.Settings
 	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
-		var err error
-		connection, err = s.connections.Get(ctx, tx)
+		connection, err := s.connections.Get(ctx, tx)
+		if err != nil {
+			return err
+		}
+		settings, err = s.settingsOf(ctx, tx, connection)
 		return err
 	})
 	if stderrors.Is(err, errors.ErrComposioNotConfigured) {
@@ -127,7 +153,26 @@ func (s *ComposioServiceImpl) Settings(ctx context.Context) (composiomodel.Setti
 	if err != nil {
 		return composiomodel.Settings{}, err
 	}
-	return composiomodel.NewSettings(connection), nil
+	return settings, nil
+}
+
+// settingsOf is the connection as the Tools page shows it, with the meta tools the last refresh stored.
+func (s *ComposioServiceImpl) settingsOf(ctx context.Context, db postgres.DBTX, connection composiomodel.Connection) (composiomodel.Settings, error) {
+	settings := composiomodel.NewSettings(connection)
+	if s.tools == nil {
+		return settings, nil
+	}
+	rows, err := s.tools.ListBySourceWithDetails(ctx, db, connection.SourceID)
+	if err != nil {
+		return composiomodel.Settings{}, err
+	}
+	slices.SortFunc(rows, func(a, b appmodel.ExternalToolRow) int { return strings.Compare(a.Name, b.Name) })
+	settings.Tools = make([]appmodel.ToolView, 0, len(rows))
+	for i := range rows {
+		row := rows[i]
+		settings.Tools = append(settings.Tools, appmodel.ToolView{Tool: row.Tool, ModelName: row.Name, External: &row}) // R3: verbatim
+	}
+	return settings, nil
 }
 
 func (s *ComposioServiceImpl) SetKey(ctx context.Context, value string) error {
@@ -185,7 +230,7 @@ func (s *ComposioServiceImpl) SetToolkits(ctx context.Context, toolkits []string
 	if err != nil {
 		return composiomodel.Settings{}, err
 	}
-	var updated composiomodel.Connection
+	var updated composiomodel.Settings
 	err = s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
 		connection, err := s.connections.GetForUpdate(ctx, tx)
 		if err != nil {
@@ -197,13 +242,15 @@ func (s *ComposioServiceImpl) SetToolkits(ctx context.Context, toolkits []string
 		if err := s.connections.UpdateSettings(ctx, tx, connection); err != nil {
 			return err
 		}
-		updated = connection
+		if updated, err = s.settingsOf(ctx, tx, connection); err != nil {
+			return err
+		}
 		return s.record(ctx, tx, auditActionToolkitsUpdated, connection, map[string]any{metaToolkits: normalized})
 	})
 	if err != nil {
 		return composiomodel.Settings{}, err
 	}
-	return composiomodel.NewSettings(updated), nil
+	return updated, nil
 }
 
 func (s *ComposioServiceImpl) Delete(ctx context.Context) error {
@@ -247,21 +294,27 @@ func (s *ComposioServiceImpl) readKey(ctx context.Context) (composiomodel.Connec
 }
 
 func (s *ComposioServiceImpl) EnsureSession(ctx context.Context) (composiomodel.Session, error) {
+	session, _, err := s.ensure(ctx)
+	return session, err
+}
+
+// ensure is EnsureSession that also hands back the decrypted key, for a caller that goes on to use the session.
+func (s *ComposioServiceImpl) ensure(ctx context.Context) (composiomodel.Session, string, error) {
 	connection, key, err := s.readKey(ctx)
 	if err != nil {
-		return composiomodel.Session{}, err
+		return composiomodel.Session{}, "", err
 	}
 	if connection.HasSession() {
-		return sessionOf(connection), nil
+		return sessionOf(connection), key, nil
 	}
 	if len(connection.Toolkits) == 0 {
-		return composiomodel.Session{}, errors.ErrComposioNotConfigured
+		return composiomodel.Session{}, "", errors.ErrComposioNotConfigured
 	}
 	// The REST call runs outside any transaction: it can take seconds and must not hold a row lock.
 	created, err := s.client.CreateSession(ctx, key, connection.UserID, connection.Toolkits)
 	if err != nil {
 		s.recordFailure(ctx, err)
-		return composiomodel.Session{}, err
+		return composiomodel.Session{}, "", err
 	}
 	var stored composiomodel.Connection
 	err = s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
@@ -281,9 +334,9 @@ func (s *ComposioServiceImpl) EnsureSession(ctx context.Context) (composiomodel.
 		return s.connections.UpdateSettings(ctx, tx, current)
 	})
 	if err != nil {
-		return composiomodel.Session{}, err
+		return composiomodel.Session{}, "", err
 	}
-	return sessionOf(stored), nil
+	return sessionOf(stored), key, nil
 }
 
 func sessionOf(c composiomodel.Connection) composiomodel.Session {

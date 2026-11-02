@@ -198,6 +198,7 @@ func TestServe_ListeningLogUsesSharedFields(t *testing.T) {
 				ResponseHeaderTimeout: time.Second, MaxErrorBodyBytes: 1 << 10, MaxResponseBytes: 1 << 10, ProvisionAttempts: 1},
 			CustomApp:                config.CustomAppConfig{MaxTimeout: time.Second, ConnectTimeout: time.Second},
 			MCP:                      config.MCPConfig{ConnectTimeout: time.Second, ToolTimeout: time.Second, MaxResponseBytes: 1 << 10},
+			Composio:                 config.ComposioConfig{Timeout: time.Second},
 			ProviderHTTPTimeout:      time.Second,
 			ProviderMaxResponseBytes: config.DefaultProviderMaxResponseBytes,
 			ProviderBreaker:          config.BreakerConfig{FailureThreshold: 5, OpenTimeout: time.Second, HalfOpenMaxCalls: 1},

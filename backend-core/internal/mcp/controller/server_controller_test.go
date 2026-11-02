@@ -60,6 +60,8 @@ func (s *stubService) HeadersFor(context.Context, mcpmodel.Server) (http.Header,
 	return nil, s.err
 }
 
+func (s *stubService) MarkUnreachable(context.Context, uuid.UUID, string) error { return nil }
+
 // stubSync answers the sync calls from its fields.
 type stubSync struct {
 	detail mcpmodel.ServerDetail

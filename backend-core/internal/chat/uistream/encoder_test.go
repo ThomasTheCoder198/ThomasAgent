@@ -238,3 +238,15 @@ func TestEncoder_ApprovalResponseCarriesAReasonOnlyWhenSet(t *testing.T) {
 	require.NoError(t, err)
 	require.JSONEq(t, `{"type":"tool-approval-response","approvalId":"appr_9","approved":false,"reason":"expired"}`, string(frames[0]))
 }
+
+func TestEncoder_StatusCarriesItsKeyOnlyWhenItHasOne(t *testing.T) {
+	encoder := uistream.NewEncoder()
+	_, err := encoder.Encode(model.Start{MessageID: "m", RunID: uuid.MustParse(goldenRunID)})
+	require.NoError(t, err)
+	keyed, err := encoder.Encode(model.Status{Label: "Could not reach Notes", Key: model.StatusMCPUnavailable})
+	require.NoError(t, err)
+	plain, err := encoder.Encode(model.Status{Label: "Searching the KB…"})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"type":"data-status","id":"`+goldenRunID+`-s1","data":{"label":"Could not reach Notes","key":"mcp_unavailable"}}`, string(keyed[0]))
+	require.NotContains(t, string(plain[0]), `"key"`)
+}

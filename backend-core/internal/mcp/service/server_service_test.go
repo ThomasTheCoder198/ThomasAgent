@@ -286,3 +286,36 @@ func TestDelete_RemovesFromAgentsAndAudits(t *testing.T) {
 	requireCode(t, err, errors.CodeMCPServerNotFound)
 	requireCode(t, svc.Delete(orgContext(), created.ID), errors.CodeMCPServerNotFound)
 }
+
+func TestMarkUnreachable_WritesTheHealthTheCodeImplies(t *testing.T) {
+	for code, want := range map[string]mcpmodel.Status{
+		"MCP_UNAVAILABLE":   mcpmodel.StatusUnreachable,
+		"MCP_AUTH_REQUIRED": mcpmodel.StatusAuthRequired,
+	} {
+		svc, f := newService(t)
+		created, err := svc.Create(orgContext(), input())
+		require.NoError(t, err)
+
+		require.NoError(t, svc.MarkUnreachable(orgContext(), created.ID, code))
+		got := f.servers[created.ID]
+		require.Equal(t, want, got.Status, code)
+		require.Equal(t, code, got.LastErrorCode)
+		require.NotNil(t, got.LastCheckedAt)
+	}
+}
+
+func TestMarkUnreachable_SurvivesACancelledRunContext(t *testing.T) {
+	svc, f := newService(t)
+	created, err := svc.Create(orgContext(), input())
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(orgContext())
+	cancel() // a Stop must not keep the status from being recorded
+
+	require.NoError(t, svc.MarkUnreachable(ctx, created.ID, "MCP_UNAVAILABLE"))
+	require.Equal(t, mcpmodel.StatusUnreachable, f.servers[created.ID].Status)
+}
+
+func TestMarkUnreachable_AGoneServerIsNotFound(t *testing.T) {
+	svc, _ := newService(t)
+	requireCode(t, svc.MarkUnreachable(orgContext(), uuid.New(), "MCP_UNAVAILABLE"), errors.CodeMCPServerNotFound)
+}

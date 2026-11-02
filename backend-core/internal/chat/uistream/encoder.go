@@ -161,8 +161,11 @@ type errorChunk struct {
 	RequestID string `json:"requestId,omitempty"`
 }
 
+// labelData is a data-status payload: the localized label the UI renders, and the machine key it can recognise (empty
+// for the older statuses that have none).
 type labelData struct {
 	Label string `json:"label"`
+	Key   string `json:"key,omitempty"`
 }
 
 type flagsData struct {
@@ -275,7 +278,7 @@ func (e *Encoder) remainingChunks(event model.Event) ([]any, error) {
 		return []any{toolApprovalRequestChunk{Type: chunkToolApprovalRequest, ToolCallID: ev.CallID, ApprovalID: ev.ApprovalID}}, nil
 	case model.Status:
 		e.statuses++
-		return []any{dataChunk{Type: chunkDataStatus, ID: e.runID + idStatusInfix + strconv.Itoa(e.statuses), Data: labelData{Label: ev.Label}}}, nil
+		return []any{dataChunk{Type: chunkDataStatus, ID: e.runID + idStatusInfix + strconv.Itoa(e.statuses), Data: labelData{Label: ev.Label, Key: string(ev.Key)}}}, nil
 	case model.SourceDocument:
 		return []any{sourceChunk{Type: chunkSourceDocument, SourceID: ev.SourceID, MediaType: mediaTypeOf(ev.FileName),
 			Title: ev.Title, Filename: ev.FileName,

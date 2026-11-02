@@ -24,11 +24,18 @@ const (
 	// metricLabel is the one label pair every MCP tool call gets in the metrics: server slugs and tool names are
 	// chosen by orgs, so they stay in the log line only (R21).
 	metricLabel = "mcp"
+	// logStatusFailed is the line when a run could not store a server's health: the tool's own failure still reaches the model.
+	logStatusFailed = "mcp status write failed"
 )
 
 // ServerReader reads one server row of the run's org; the registry service satisfies it.
 type ServerReader interface {
 	Get(ctx context.Context, id uuid.UUID) (mcpmodel.Server, error)
+}
+
+// StatusMarker stores the health a run found a server in (R8); the registry service satisfies it.
+type StatusMarker interface {
+	MarkUnreachable(ctx context.Context, serverID uuid.UUID, code string) error
 }
 
 // ToolLogger writes the tool.call line and counts the call in the metrics; calllog.Logger satisfies it.
@@ -42,20 +49,21 @@ type RunCallerFactory struct {
 	dialer         mcpx.Dialer
 	servers        ServerReader
 	headers        HeaderSource
+	marker         StatusMarker
 	maxOutputChars int
 	toolLog        ToolLogger
 	log            *slog.Logger
 }
 
-func NewRunCallerFactory(dialer mcpx.Dialer, servers ServerReader, headers HeaderSource, maxOutputChars int, toolLog ToolLogger, log *slog.Logger) *RunCallerFactory {
-	return &RunCallerFactory{dialer: dialer, servers: servers, headers: headers, maxOutputChars: maxOutputChars, toolLog: toolLog, log: log}
+func NewRunCallerFactory(dialer mcpx.Dialer, servers ServerReader, headers HeaderSource, marker StatusMarker, maxOutputChars int, toolLog ToolLogger, log *slog.Logger) *RunCallerFactory {
+	return &RunCallerFactory{dialer: dialer, servers: servers, headers: headers, marker: marker, maxOutputChars: maxOutputChars, toolLog: toolLog, log: log}
 }
 
 // NewRunCaller returns the caller of one run. runCtx is the run's own context: a session is dialled with it, not with
 // the context of the call that happened to open it, because the transport keeps the dial context for the session's
 // whole life and a tool batch's context ends when the batch does.
 func (f *RunCallerFactory) NewRunCaller(runCtx context.Context) *RunCaller {
-	return &RunCaller{f: f, runCtx: runCtx, entries: map[uuid.UUID]*sessionEntry{}}
+	return &RunCaller{f: f, runCtx: runCtx, entries: map[uuid.UUID]*sessionEntry{}, dropped: map[uuid.UUID]error{}, marked: map[uuid.UUID]bool{}}
 }
 
 // sessionEntry is one server's session. ready closes when the single dial is over; session or err is set by then.
@@ -72,14 +80,21 @@ type RunCaller struct {
 
 	mu      sync.Mutex
 	entries map[uuid.UUID]*sessionEntry
-	closed  bool
+	// dropped is the failure that took a server out of this run (R8): every later call to it gets the same error at once.
+	dropped map[uuid.UUID]error
+	// marked is the servers whose health this run already wrote.
+	marked map[uuid.UUID]bool
+	closed bool
 }
 
-// Call runs one tool on the tool's server. A failed dial is not remembered here: the next call dials again.
+// Call runs one tool on the tool's server. A server that cannot be reached or refuses the credentials is remembered for
+// the rest of the run (R8): its next calls answer with the same error without dialling, and its health is written once.
+// A tool that only reports isError, a bad response or a Stop leaves the server in the run.
 func (c *RunCaller) Call(ctx context.Context, tool appmodel.OfferedExternalTool, input json.RawMessage) (mcpx.CallResult, error) {
 	start := time.Now()
 	result, err := c.call(ctx, tool, input)
 	err = settle(ctx, err)
+	c.dropIfDown(ctx, tool, err)
 	c.record(ctx, tool, time.Since(start), err)
 	return result, err
 }
@@ -93,12 +108,19 @@ func (c *RunCaller) call(ctx context.Context, tool appmodel.OfferedExternalTool,
 }
 
 // settle keeps a Stop recognisable and turns a deadline into the server's unavailability: a bare deadline error would
-// surface as INTERNAL_ERROR.
+// surface as INTERNAL_ERROR. A named MCP failure wins over a cancelled cause it carries: the guard reports a connect that
+// timed out as MCP_UNAVAILABLE caused by the cancelled connect context, and that is the server's failure, not a Stop.
 func settle(ctx context.Context, err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case stderrors.Is(err, context.Canceled) || ctx.Err() != nil && stderrors.Is(ctx.Err(), context.Canceled):
+	case ctx.Err() != nil && stderrors.Is(ctx.Err(), context.Canceled):
+		return context.Canceled
+	case stderrors.Is(err, errors.ErrMCPAuthRequired):
+		return errors.ErrMCPAuthRequired // bare: the cause may be a cancelled context that the chat would read as a Stop
+	case stderrors.Is(err, errors.ErrMCPUnavailable):
+		return errors.ErrMCPUnavailable
+	case stderrors.Is(err, context.Canceled):
 		return context.Canceled
 	case stderrors.Is(err, context.DeadlineExceeded):
 		return errors.ErrMCPUnavailable
@@ -113,6 +135,10 @@ func (c *RunCaller) session(ctx context.Context, serverID uuid.UUID) (mcpx.Sessi
 	if c.closed {
 		c.mu.Unlock()
 		return nil, errors.ErrMCPUnavailable
+	}
+	if err, down := c.dropped[serverID]; down {
+		c.mu.Unlock()
+		return nil, err
 	}
 	entry, dialing := c.entries[serverID]
 	if !dialing {
@@ -132,7 +158,10 @@ func (c *RunCaller) session(ctx context.Context, serverID uuid.UUID) (mcpx.Sessi
 	c.mu.Lock()
 	switch {
 	case entry.err != nil:
-		delete(c.entries, serverID) // not cached: remembering a failed server is the next task's job
+		delete(c.entries, serverID)
+		if dropsServer(entry.err) {
+			c.dropped[serverID] = entry.err // set under the same lock, so a call arriving next never dials again
+		}
 	case c.closed:
 		_ = entry.session.Close() // Close ran while this dial was in flight: nobody will close it later
 		entry.session, entry.err = nil, errors.ErrMCPUnavailable
@@ -140,6 +169,34 @@ func (c *RunCaller) session(ctx context.Context, serverID uuid.UUID) (mcpx.Sessi
 	c.mu.Unlock()
 	close(entry.ready)
 	return entry.session, entry.err
+}
+
+// dropIfDown remembers a server the run cannot use any more and writes its health, once. Only the codes R8 names drop a
+// server; a Stop is the run's own end, and the status write must not turn a tool's failure into another one.
+func (c *RunCaller) dropIfDown(ctx context.Context, tool appmodel.OfferedExternalTool, err error) {
+	if err == nil || !dropsServer(err) {
+		return
+	}
+	c.mu.Lock()
+	// A closed caller refuses with MCP_UNAVAILABLE on its own account: that says nothing about the server.
+	already := c.closed || c.marked[tool.ServerID]
+	if _, kept := c.dropped[tool.ServerID]; !kept && !c.closed {
+		c.dropped[tool.ServerID] = err
+	}
+	c.marked[tool.ServerID] = true
+	c.mu.Unlock()
+	if already || c.f.marker == nil {
+		return
+	}
+	if markErr := c.f.marker.MarkUnreachable(ctx, tool.ServerID, toolErrorCode(err)); markErr != nil && c.f.log != nil {
+		c.f.log.WarnContext(ctx, logStatusFailed, logServer, tool.ServerSlug, logging.FieldErrorCode, toolErrorCode(markErr))
+	}
+}
+
+// dropsServer is R8: a server that cannot be reached (connect or initialize failure, 5xx, timeout) or refuses the
+// credentials (401, 403).
+func dropsServer(err error) bool {
+	return stderrors.Is(err, errors.ErrMCPUnavailable) || stderrors.Is(err, errors.ErrMCPAuthRequired)
 }
 
 // dial reads the server row again, so a session always uses what is stored now (a renamed header, a rotated secret, a

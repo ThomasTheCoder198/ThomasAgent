@@ -71,7 +71,12 @@ type ToolApprovalResponse struct {
 // ToolOutputDenied closes the tool part of a call the owner denied; the tool never ran.
 type ToolOutputDenied struct{ CallID string }
 
-type Status struct{ Label string }
+// Status is a data-status line. Label is localized text shown verbatim; Key is the machine name of the few statuses the
+// UI recognises (a dropped MCP server), empty otherwise.
+type Status struct {
+	Label string
+	Key   StatusKey
+}
 
 type SourceDocument struct {
 	SourceID, Title, FileName string

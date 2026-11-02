@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -50,6 +51,10 @@ type chatMCPServer struct {
 	mu        sync.Mutex
 	calls     []string
 	requestID []string
+	// failWith, when set, makes every request answer with that HTTP status (503 = down, 401 = credentials refused).
+	failWith atomic.Int32
+	// afterSync runs once the test's tool sync is over, before the run starts.
+	afterSync func()
 }
 
 func newChatMCPServer(t *testing.T) *chatMCPServer {
@@ -71,6 +76,10 @@ func newChatMCPServer(t *testing.T) *chatMCPServer {
 		s.mu.Lock()
 		s.requestID = append(s.requestID, r.Header.Get("X-Request-Id"))
 		s.mu.Unlock()
+		if status := int(s.failWith.Load()); status != 0 {
+			w.WriteHeader(status)
+			return
+		}
 		handler.ServeHTTP(w, r)
 	}))
 	t.Cleanup(s.Close)
@@ -109,6 +118,9 @@ func runChatMCPTurn(t *testing.T, f *workerFixture, server *chatMCPServer, turns
 	require.NoError(t, err)
 	_, err = syncer.Refresh(f.ctx, created.ID)
 	require.NoError(t, err)
+	if server.afterSync != nil {
+		server.afterSync()
+	}
 	appCfg := config.CustomAppConfig{ManifestMaxBytes: customAppManifestMax, MaxTimeout: config.MaxCustomAppTimeout, ToolCallsPageLimit: appToolCallsPage, ToolCallsPageMax: appToolCallsPage}
 	apps := customappservice.NewAppService(customapprepository.NewAppRepo(), tools, sources, customapprepository.NewToolCallRepo(),
 		repoAgentReader{pool: f.pool, repo: agentrepository.NewAgentRepo()}, transactor, audit.NewWriter(), appCfg,
@@ -125,7 +137,7 @@ func runChatMCPTurn(t *testing.T, f *workerFixture, server *chatMCPServer, turns
 	model := llmmodel.ResolvedModel{ProviderID: uuid.New(), ProviderKind: llmmodel.KindOpenRouter, BaseURL: provider.URL + "/api/v1", APIKey: "sk-test",
 		KeyVersion: "v1", ModelRef: "test/chat", Capabilities: []llmmodel.Capability{llmmodel.CapabilityChat, llmmodel.CapabilityTools}, ProviderTenantID: tenant.PlatformID}
 	callLog := calllog.New(logger(t, f.logs), nil, config.LLMLogConfig{})
-	factory := mcpclient.NewRunCallerFactory(dialer, registry, registry, chatMCPOutputCap, callLog, logger(t, f.logs))
+	factory := mcpclient.NewRunCallerFactory(dialer, registry, registry, registry, chatMCPOutputCap, callLog, logger(t, f.logs))
 	run := newRunServiceUnderTest(t, f, repoAgents{pool: f.pool}, chatOnlyModels{model: model}, newFakeRagx(t).caller(t, f.logs), callLog, func(deps *chatservice.RunDeps) {
 		deps.ExternalTools, deps.ExternalCalls, deps.Audit, deps.AuditDB = apps, mcpRunCallerFactory{factory}, audit.NewWriter(), f.pool
 	})
@@ -231,5 +243,56 @@ func TestChatMCPTool_IsErrorIsAnErrorStationNotAFailedRun(t *testing.T) {
 		}
 	}
 	require.Contains(t, read, "MCP_TOOL_FAILED")
-	require.Contains(t, read, "The tool failed; continue without its result.")
+	require.Contains(t, read, "The MCP tool reported an error; explain this without inventing a result.")
+}
+
+// R8 end to end: the server goes away (503) or refuses the credentials (401) after the sync. The run still completes
+// with an honest answer, the station is an error, the status line is stored once, and the server's health is written.
+func TestChatMCPTool_UnreachableOrUnauthorizedServerIsDroppedForTheRun(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		httpStatus int32
+		code       string
+		health     string
+	}{
+		{"unreachable", http.StatusServiceUnavailable, "MCP_UNAVAILABLE", "unreachable"},
+		{"unauthorized", http.StatusUnauthorized, "MCP_AUTH_REQUIRED", "auth_required"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newWorkerFixture(t, nil)
+			server := newChatMCPServer(t)
+			server.afterSync = func() { server.failWith.Store(tc.httpStatus) }
+
+			status, provider, _ := runChatMCPTurn(t, f, server,
+				genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{
+					{ID: "call_1", Name: "mcp_notes_get_time", Arguments: `{}`},
+					{ID: "call_2", Name: "mcp_notes_explode", Arguments: `{}`},
+				}},
+				genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{{ID: "call_3", Name: "mcp_notes_get_time", Arguments: `{}`}}},
+				genkitxtest.Turn{Text: "Máy chủ không dùng được."},
+			)
+
+			require.Equal(t, "completed", status, "an unavailable server never ends the run")
+			require.Empty(t, server.called(), "no tool call reached the server")
+			var health, lastCode string
+			require.NoError(t, f.pool.QueryRow(context.Background(), `SELECT status, COALESCE(last_error_code, '') FROM mcp_servers WHERE slug = $1`, chatMCPSlug).Scan(&health, &lastCode))
+			require.Equal(t, tc.health, health)
+			require.Equal(t, tc.code, lastCode)
+
+			var parts string
+			require.NoError(t, f.pool.QueryRow(context.Background(), `SELECT parts::text FROM messages WHERE id = 'a-1' AND role = 'assistant'`).Scan(&parts))
+			require.Equal(t, 1, strings.Count(parts, `"key": "mcp_unavailable"`), "one status line, however many calls failed; the stored part keeps the key")
+			require.Contains(t, parts, "Notes", "the label names the server")
+			require.Contains(t, parts, tc.code)
+
+			var failed int
+			require.NoError(t, f.pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_events WHERE action = 'tool.call' AND metadata->>'errorCode' = $1`, tc.code).Scan(&failed))
+			require.Equal(t, 3, failed, "every call is audited, none reached the server")
+			require.GreaterOrEqual(t, len(provider.Requests()), 3)
+			offered, _ := provider.Requests()[1].Body["tools"].([]any)
+			for _, entry := range offered {
+				require.NotContains(t, entry.(map[string]any)["function"].(map[string]any)["name"], "mcp_notes_", "the dropped server's tools leave the tool block")
+			}
+		})
+	}
 }

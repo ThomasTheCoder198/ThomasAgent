@@ -386,7 +386,7 @@ func (f runCallerFactory) NewRunCaller(ctx context.Context) chatservice.External
 func (rt *coreRuntime) newExternalCallerFactory(pool *pgxpool.Pool, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) chatservice.ExternalCallerFactory {
 	registry := mcpservice.NewMCPServerService(repositories.MCPServerRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
 		vault.NewStore(cipher), postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist)
-	return runCallerFactory{factory: mcpclient.NewRunCallerFactory(clients.MCPDialer, registry, registry, rt.cfg.Chat.ToolOutputMaxChars, clients.CallLog, rt.log)}
+	return runCallerFactory{factory: mcpclient.NewRunCallerFactory(clients.MCPDialer, registry, registry, registry, rt.cfg.Chat.ToolOutputMaxChars, clients.CallLog, rt.log)}
 }
 
 // newMCPServices builds the MCP registry and its sync. The tool client reads the auth header through the registry on

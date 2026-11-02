@@ -22,6 +22,7 @@ import (
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
@@ -43,6 +44,10 @@ const (
 	// hintAppUnavailable and hintAppFailed tell the model what an App failure means for its answer (R19).
 	hintAppUnavailable = "The app cannot be reached now; answer honestly without its result."
 	hintAppFailed      = "The app rejected the call; explain this to the user without inventing a result."
+	// The MCP hints (3b.3-3) tell the model what each failure means for its answer; the server is gone for the rest of the run.
+	hintMCPUnavailable  = "The MCP server cannot be reached now; answer honestly without its result."
+	hintMCPAuthRequired = "The MCP server refused the credentials; tell the user it needs to be signed in again."
+	hintMCPFailed       = "The MCP tool reported an error; explain this without inventing a result."
 
 	toolResponseCode    = "code"
 	toolResponseMessage = "message"
@@ -208,8 +213,18 @@ func (r *run) fetchExternal(ctx context.Context, rej rejection, input json.RawMe
 	}
 	r.emit(model.ToolInputAvailable{CallID: rej.callID, Tool: rej.request.Name, Input: input, Line: model.LineMCP, Source: rej.tool.External.ServerName})
 	result, err := r.external.Call(ctx, *rej.tool.External, input)
+	if err != nil && serverIsDown(err) && r.dropServer(rej.tool.External.ServerID) {
+		r.emit(model.Status{Label: model.StatusLabelFor(model.StatusMCPUnavailable, r.lang, rej.tool.External.ServerName), Key: model.StatusMCPUnavailable})
+		r.svc.deps.Log.WarnContext(ctx, logMCPServerDropped, logging.FieldRunID, r.in.Run.ID, fieldServer, rej.tool.External.ServerSlug, logging.FieldErrorCode, codeOf(err))
+	}
 	return toolFetch{request: rej.request, tool: rej.tool, callID: rej.callID, step: rej.step, started: rej.started, inputSHA: rej.inputSHA,
 		duration: r.svc.deps.Now().Sub(rej.started).Milliseconds(), external: result, err: err}
+}
+
+// serverIsDown is R8: the server cannot be reached or refused the credentials. A tool's own isError or a bad response
+// leaves the server in the run, and so does a Stop.
+func serverIsDown(err error) bool {
+	return stderrors.Is(err, errors.ErrMCPUnavailable) || stderrors.Is(err, errors.ErrMCPAuthRequired)
 }
 
 // validateAppInput runs the compiled input schema over the input as the model sent it. Numbers stay exact
@@ -479,14 +494,32 @@ func toolError(request *ai.ToolRequest, err error, hint string) *ai.Part {
 // hintFor tells the model what a failure means for its answer. The same timeout reads differently for the KB and for an
 // App, so the tool's kind picks the wording.
 func hintFor(kind ToolKind, err error) string {
-	if kind == ToolKindApp {
+	switch kind {
+	case ToolKindApp:
 		return hintForApp(err)
+	case ToolKindMCP:
+		return hintForExternal(err)
 	}
 	switch {
 	case stderrors.Is(err, errors.ErrKbNotFound):
 		return hintKBGone
 	case stderrors.Is(err, errors.ErrRagxUnavailable), stderrors.Is(err, errors.ErrDependencyTimeout):
 		return hintUnavailable
+	case stderrors.Is(err, errors.ErrValidationFailed):
+		return hintBadInput
+	default:
+		return hintDefault
+	}
+}
+
+func hintForExternal(err error) string {
+	switch {
+	case stderrors.Is(err, errors.ErrMCPUnavailable), stderrors.Is(err, errors.ErrDependencyTimeout):
+		return hintMCPUnavailable
+	case stderrors.Is(err, errors.ErrMCPAuthRequired):
+		return hintMCPAuthRequired
+	case stderrors.Is(err, errors.ErrMCPToolFailed):
+		return hintMCPFailed
 	case stderrors.Is(err, errors.ErrValidationFailed):
 		return hintBadInput
 	default:

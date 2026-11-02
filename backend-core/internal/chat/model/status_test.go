@@ -24,3 +24,8 @@ func TestStatusLabelFor_NamesTheApp(t *testing.T) {
 	require.Equal(t, "Calling Sample…", StatusLabelFor(StatusCallingApp, errors.LangEN, "Sample"))
 	require.Equal(t, "Searching the KB…", StatusLabelFor(StatusSearchingKB, errors.LangEN, "Sample"), "keys without a template are unchanged")
 }
+
+func TestStatusLabelFor_NamesTheServerOfADroppedSource(t *testing.T) {
+	require.Equal(t, "Could not reach Notes", StatusLabelFor(StatusMCPUnavailable, errors.LangEN, "Notes"))
+	require.Equal(t, "Không kết nối được Notes", StatusLabelFor(StatusComposioUnavailable, errors.LangVI, "Notes"))
+}

@@ -1,7 +1,6 @@
 package model
 
 import (
-	stderrors "errors"
 	"slices"
 	"time"
 
@@ -43,13 +42,18 @@ func ModelToolNames(slug string, names []string) map[string]string {
 // cannot be reached or refuses the credentials say so, anything else is a plain error.
 func StatusForError(err error) (Status, string) {
 	code := string(errors.CodeOf(err))
-	switch {
-	case stderrors.Is(err, errors.ErrMCPAuthRequired):
-		return StatusAuthRequired, code
-	case stderrors.Is(err, errors.ErrMCPUnavailable):
-		return StatusUnreachable, code
+	return StatusForCode(code), code
+}
+
+// StatusForCode is StatusForError for a caller that only kept the catalog code (a run remembers a dropped server by it).
+func StatusForCode(code string) Status {
+	switch errors.Code(code) {
+	case errors.CodeMCPAuthRequired:
+		return StatusAuthRequired
+	case errors.CodeMCPUnavailable:
+		return StatusUnreachable
 	default:
-		return StatusError, code
+		return StatusError
 	}
 }
 

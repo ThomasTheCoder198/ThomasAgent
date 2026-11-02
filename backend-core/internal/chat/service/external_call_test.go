@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
@@ -28,6 +29,8 @@ type fakeExternal struct {
 	closes  int
 	result  mcpx.CallResult
 	err     error
+	// errByServer overrides err for the calls to one server.
+	errByServer map[uuid.UUID]error
 	// onCall, when set, runs inside the call with the context the run handed over; its error is the call's.
 	onCall func(ctx context.Context) error
 	// closeCtxLive records whether the context Close received was still usable (the run's own may be cancelled).
@@ -46,6 +49,9 @@ func (f *fakeExternal) Call(ctx context.Context, tool appmodel.OfferedExternalTo
 	f.calls = append(f.calls, tool)
 	f.inputs = append(f.inputs, input)
 	onCall, result, err := f.onCall, f.result, f.err
+	if serverErr, ok := f.errByServer[tool.ServerID]; ok {
+		err = serverErr
+	}
 	f.mu.Unlock()
 	if onCall != nil {
 		return mcpx.CallResult{}, onCall(ctx)
@@ -132,7 +138,7 @@ func TestRun_MCPToolIsErrorGoesToTheModelAsToolFailedAndSkips(t *testing.T) {
 	require.Equal(t, convmodel.RunStatusCompleted, h.store.finished[0].Status)
 	text := h.toolResponseText(t, 1, "call_1")
 	require.Contains(t, text, "MCP_TOOL_FAILED")
-	require.Contains(t, text, "The tool failed; continue without its result.")
+	require.Contains(t, text, "The MCP tool reported an error; explain this without inventing a result.")
 	require.Equal(t, "MCP_TOOL_FAILED", h.eventsFor(t).toolError("call_1").ErrorText)
 	a := h.audit.only(t)
 	require.Equal(t, "error", a.Metadata["status"])
@@ -224,4 +230,121 @@ func TestRun_TwoMCPCallsInOneStepShareTheRunsCaller(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, ext.callCount())
 	require.Equal(t, 1, ext.callers, fmt.Sprintf("one caller (hence one session per server) for the whole run, got %d", ext.callers))
+}
+
+// secondServerTool is another server's tool, so a run can lose one server and keep the other.
+func secondServerTool() appmodel.OfferedExternalTool {
+	tool := offeredExternalFixture()
+	tool.ServerID, tool.ServerSlug, tool.ServerName, tool.Name, tool.ModelName = uuid.New(), "other", "Other", "ping", "mcp_other_ping"
+	return tool
+}
+
+func twoServerHarness(t *testing.T, a, b appmodel.OfferedExternalTool, ext *fakeExternal) *harness {
+	t.Helper()
+	return newHarness(t, func(h *harness) {
+		h.deps.ExternalTools = &fakeExternalTools{tools: []appmodel.OfferedExternalTool{a, b}}
+		h.deps.ExternalCalls = ext
+	})
+}
+
+// statusLabels is the keys of the statuses that have one (the dropped-server notices).
+func statusLabels(events []model.Event) []string {
+	var labels []string
+	for _, status := range eventsOf[model.Status](events) {
+		if status.Key != "" {
+			labels = append(labels, string(status.Key))
+		}
+	}
+	return labels
+}
+
+func countLabel(labels []string, want string) int {
+	n := 0
+	for _, label := range labels {
+		if label == want {
+			n++
+		}
+	}
+	return n
+}
+
+// R8: a server that cannot be reached or refuses the credentials is dropped for the rest of the run, the user is told
+// once, the model gets a clear failure and another server keeps working.
+func TestRun_UnavailableServerIsDroppedAndAnnouncedOnce(t *testing.T) {
+	for _, cause := range []error{errors.ErrMCPUnavailable, errors.ErrMCPAuthRequired} {
+		t.Run(string(errors.CodeOf(cause)), func(t *testing.T) {
+			a, b := offeredExternalFixture(), secondServerTool()
+			ext := &fakeExternal{errByServer: map[uuid.UUID]error{a.ServerID: cause},
+				result: mcpx.CallResult{ModelText: "<tool_output>\npong\n</tool_output>", UIOutput: json.RawMessage(`{}`)}}
+			h := twoServerHarness(t, a, b, ext)
+			h.server.Push(
+				toolCalls(
+					genkitxtest.ToolCall{ID: "c1", Name: "mcp_sample_get_time", Arguments: `{}`},
+					genkitxtest.ToolCall{ID: "c2", Name: "mcp_sample_get_time", Arguments: `{}`},
+					genkitxtest.ToolCall{ID: "c3", Name: "mcp_other_ping", Arguments: `{}`},
+				),
+				toolCalls(genkitxtest.ToolCall{ID: "c4", Name: "mcp_sample_get_time", Arguments: `{}`}),
+				genkitxtest.Turn{Text: "Máy chủ không dùng được."},
+			)
+
+			events := h.runAll(t, "x")
+
+			require.Equal(t, 1, countLabel(statusLabels(events), "mcp_unavailable"), "one status line for the server, however many calls fail")
+			for _, status := range eventsOf[model.Status](events) {
+				if status.Key == model.StatusMCPUnavailable {
+					require.Contains(t, status.Label, "Sample", "the label names the server")
+				}
+			}
+			require.Equal(t, string(errors.CodeOf(cause)), h.eventsFor(t).toolError("c1").ErrorText)
+			require.Equal(t, string(errors.CodeOf(cause)), h.eventsFor(t).toolError("c4").ErrorText)
+			require.Contains(t, h.offeredToolNames(0), "mcp_sample_get_time")
+			require.NotContains(t, h.offeredToolNames(1), "mcp_sample_get_time", "the dropped server's tools leave the tool block")
+			require.Contains(t, h.offeredToolNames(1), "mcp_other_ping", "another server is untouched")
+			require.Contains(t, h.toolResponseText(t, 1, "c3"), "pong")
+		})
+	}
+}
+
+func TestRun_AnIsErrorResultDoesNotDropTheServer(t *testing.T) {
+	ext := &fakeExternal{result: mcpx.CallResult{IsError: true}, err: errors.ErrMCPToolFailed}
+	h := externalHarness(t, offeredExternalFixture(), ext)
+	h.server.Push(
+		toolCalls(genkitxtest.ToolCall{ID: "c1", Name: "mcp_sample_get_time", Arguments: `{}`}),
+		toolCalls(genkitxtest.ToolCall{ID: "c2", Name: "mcp_sample_get_time", Arguments: `{}`}),
+		genkitxtest.Turn{Text: "xong"},
+	)
+	events := h.runAll(t, "x")
+	require.Zero(t, countLabel(statusLabels(events), "mcp_unavailable"))
+	require.Contains(t, h.offeredToolNames(2), "mcp_sample_get_time")
+	require.Equal(t, 2, ext.callCount())
+}
+
+func TestRun_AStopIsNotAnUnavailableServer(t *testing.T) {
+	ext := &fakeExternal{}
+	h := externalHarness(t, offeredExternalFixture(), ext)
+	h.scriptCall("call_1", "mcp_sample_get_time", `{}`, "never")
+	ext.onCall = func(ctx context.Context) error {
+		h.control.fire()
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	_, err := h.execute(t, tenantContext(), "x")
+	require.NoError(t, err)
+	require.Zero(t, countLabel(statusLabels(h.sink.all()), "mcp_unavailable"))
+}
+
+// Review 3b.3-2 Minor 1: the model is told what an MCP failure means for its answer, not the generic hint.
+func TestRun_MCPFailuresCarryTheirOwnHint(t *testing.T) {
+	for cause, want := range map[error]string{
+		errors.ErrMCPUnavailable:  "The MCP server cannot be reached now; answer honestly without its result.",
+		errors.ErrMCPAuthRequired: "The MCP server refused the credentials; tell the user it needs to be signed in again.",
+		errors.ErrMCPToolFailed:   "The MCP tool reported an error; explain this without inventing a result.",
+	} {
+		ext := &fakeExternal{err: cause}
+		h := externalHarness(t, offeredExternalFixture(), ext)
+		h.scriptCall("call_1", "mcp_sample_get_time", `{}`, "ok")
+		_, err := h.execute(t, tenantContext(), "x")
+		require.NoError(t, err)
+		require.Contains(t, h.toolResponseText(t, 1, "call_1"), want, errors.CodeOf(cause))
+	}
 }

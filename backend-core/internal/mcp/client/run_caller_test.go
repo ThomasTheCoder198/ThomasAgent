@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	stderrors "errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -105,7 +107,33 @@ func (d *countingDialer) dialCount() int {
 	return d.dials
 }
 
+// recordedMarker records the health writes of the caller (MarkUnreachable).
+type recordedMarker struct {
+	mu    sync.Mutex
+	marks []mark
+	err   error
+}
+
+type mark struct {
+	serverID uuid.UUID
+	code     string
+}
+
+func (r *recordedMarker) MarkUnreachable(_ context.Context, serverID uuid.UUID, code string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.marks = append(r.marks, mark{serverID, code})
+	return r.err
+}
+
+func (r *recordedMarker) recorded() []mark {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]mark(nil), r.marks...)
+}
+
 type fixture struct {
+	marker  *recordedMarker
 	factory *mcpclient.RunCallerFactory
 	dialer  *countingDialer
 	toolLog *recordedToolLog
@@ -117,8 +145,9 @@ func newFixture(d *countingDialer) fixture {
 	server := mcpmodel.Server{ID: uuid.New(), Slug: "sample", Name: "Sample", URL: "https://mcp.example.com/secret/path?token=urlsecret", Transport: mcpx.TransportStreamableHTTP}
 	var logs bytes.Buffer
 	toolLog := &recordedToolLog{}
-	factory := mcpclient.NewRunCallerFactory(d, &fakeServers{servers: map[uuid.UUID]mcpmodel.Server{server.ID: server}}, &fakeHeaders{}, outputCap, toolLog, slog.New(slog.NewJSONHandler(&logs, nil)))
-	return fixture{factory: factory, dialer: d, toolLog: toolLog, logs: &logs,
+	marker := &recordedMarker{}
+	factory := mcpclient.NewRunCallerFactory(d, &fakeServers{servers: map[uuid.UUID]mcpmodel.Server{server.ID: server}}, &fakeHeaders{}, marker, outputCap, toolLog, slog.New(slog.NewJSONHandler(&logs, nil)))
+	return fixture{marker: marker, factory: factory, dialer: d, toolLog: toolLog, logs: &logs,
 		tool: appmodel.OfferedExternalTool{ServerID: server.ID, ServerSlug: "sample", Name: "get_time", ModelName: "mcp_sample_get_time"}}
 }
 
@@ -164,18 +193,119 @@ func TestRunCaller_ConcurrentFirstCallsDialOnce(t *testing.T) {
 	require.EqualValues(t, 8, d.sessions[0].calls.Load())
 }
 
-func TestRunCaller_AFailedDialIsNotCached(t *testing.T) {
+func TestRunCaller_AFailedDialIsRememberedForTheRunAndMarkedOnce(t *testing.T) {
 	d := &countingDialer{err: errors.ErrMCPUnavailable}
 	f := newFixture(d)
 	caller := f.factory.NewRunCaller(t.Context())
 	_, err := caller.Call(t.Context(), f.tool, json.RawMessage(`{}`))
 	require.ErrorIs(t, err, errors.ErrMCPUnavailable)
 	d.mu.Lock()
-	d.err = nil
+	d.err = nil // the server comes back, but the run does not reconnect (R8)
 	d.mu.Unlock()
-	_, err = caller.Call(t.Context(), f.tool, json.RawMessage(`{}`))
-	require.NoError(t, err, "remembering a failed server belongs to 3b.3-3; here the next call dials again")
-	require.Equal(t, 2, d.dialCount())
+	for range 2 {
+		_, err = caller.Call(t.Context(), f.tool, json.RawMessage(`{}`))
+		require.ErrorIs(t, err, errors.ErrMCPUnavailable)
+	}
+	require.Equal(t, 1, d.dialCount(), "later calls answer at once without dialing")
+	require.Equal(t, []mark{{f.tool.ServerID, "MCP_UNAVAILABLE"}}, f.marker.recorded(), "the status is written once")
+	require.Len(t, f.toolLog.calls, 3, "every call is still logged")
+}
+
+func TestRunCaller_AnUnauthorizedDialIsRememberedAsAuthRequired(t *testing.T) {
+	d := &countingDialer{err: errors.ErrMCPAuthRequired}
+	f := newFixture(d)
+	caller := f.factory.NewRunCaller(t.Context())
+	for range 2 {
+		_, err := caller.Call(t.Context(), f.tool, json.RawMessage(`{}`))
+		require.ErrorIs(t, err, errors.ErrMCPAuthRequired)
+	}
+	require.Equal(t, 1, d.dialCount())
+	require.Equal(t, []mark{{f.tool.ServerID, "MCP_AUTH_REQUIRED"}}, f.marker.recorded())
+}
+
+func TestRunCaller_A5xxOnTheCallDropsTheServerForTheRest(t *testing.T) {
+	d := &countingDialer{callErr: errors.ErrMCPUnavailable}
+	f := newFixture(d)
+	caller := f.factory.NewRunCaller(t.Context())
+	for range 2 {
+		_, err := caller.Call(t.Context(), f.tool, json.RawMessage(`{}`))
+		require.ErrorIs(t, err, errors.ErrMCPUnavailable)
+	}
+	require.EqualValues(t, 1, d.sessions[0].calls.Load(), "the second call never reaches the server")
+	require.Len(t, f.marker.recorded(), 1)
+}
+
+func TestRunCaller_AnotherServerStillWorksAfterOneFails(t *testing.T) {
+	d := &countingDialer{result: mcpx.CallResult{ModelText: "ok", UIOutput: json.RawMessage(`{}`)}}
+	f := newFixture(d)
+	other := f.tool
+	other.ServerID = uuid.New()
+	bad := &countingDialer{err: errors.ErrMCPUnavailable}
+	failing := newFixture(bad)
+	// One factory serves both servers: the dialer fails only for the first server's URL.
+	servers := &fakeServers{servers: map[uuid.UUID]mcpmodel.Server{
+		failing.tool.ServerID: {ID: failing.tool.ServerID, Slug: "down", URL: "https://down.example.com/", Transport: mcpx.TransportStreamableHTTP},
+		other.ServerID:        {ID: other.ServerID, Slug: "up", URL: "https://up.example.com/", Transport: mcpx.TransportStreamableHTTP},
+	}}
+	marker := &recordedMarker{}
+	factory := mcpclient.NewRunCallerFactory(urlDialer{fail: "down.example.com", ok: d, err: errors.ErrMCPUnavailable}, servers, &fakeHeaders{}, marker, outputCap, &recordedToolLog{}, nil)
+	caller := factory.NewRunCaller(t.Context())
+
+	_, err := caller.Call(t.Context(), failing.tool, json.RawMessage(`{}`))
+	require.ErrorIs(t, err, errors.ErrMCPUnavailable)
+	_, err = caller.Call(t.Context(), other, json.RawMessage(`{}`))
+	require.NoError(t, err)
+	require.Len(t, marker.recorded(), 1)
+	require.Equal(t, failing.tool.ServerID, marker.recorded()[0].serverID)
+}
+
+// urlDialer fails the dial for one host and delegates the rest.
+type urlDialer struct {
+	fail string
+	ok   mcpx.Dialer
+	err  error
+}
+
+func (u urlDialer) Connect(ctx context.Context, ep mcpx.Endpoint) (mcpx.Session, error) {
+	if strings.Contains(ep.URL, u.fail) {
+		return nil, u.err
+	}
+	return u.ok.Connect(ctx, ep)
+}
+
+// Found on the real stack: a stopped server made the guard fail the dial with MCP_UNAVAILABLE caused by the connect
+// deadline's cancellation. That is the server's failure, not a Stop: the code must survive and the server be dropped.
+func TestRunCaller_AnUnavailableDialCausedByTheConnectDeadlineIsNotAStop(t *testing.T) {
+	d := &countingDialer{err: errors.ErrMCPUnavailable.WithCause(context.Canceled)}
+	f := newFixture(d)
+	caller := f.factory.NewRunCaller(t.Context())
+	for range 2 {
+		_, err := caller.Call(t.Context(), f.tool, json.RawMessage(`{}`))
+		require.ErrorIs(t, err, errors.ErrMCPUnavailable)
+		require.NotErrorIs(t, err, context.Canceled)
+	}
+	require.Equal(t, 1, d.dialCount())
+	require.Equal(t, []mark{{f.tool.ServerID, "MCP_UNAVAILABLE"}}, f.marker.recorded())
+}
+
+func TestRunCaller_ToolFailedValidationAndAStopDoNotDropTheServer(t *testing.T) {
+	for _, callErr := range []error{errors.ErrMCPToolFailed, errors.ErrMCPResponseInvalid, context.Canceled} {
+		d := &countingDialer{callErr: callErr, result: mcpx.CallResult{IsError: true}}
+		f := newFixture(d)
+		caller := f.factory.NewRunCaller(t.Context())
+		_, _ = caller.Call(t.Context(), f.tool, json.RawMessage(`{}`))
+		_, _ = caller.Call(t.Context(), f.tool, json.RawMessage(`{}`))
+		require.EqualValues(t, 2, d.sessions[0].calls.Load(), "%v: the server is not dropped", callErr)
+		require.Empty(t, f.marker.recorded(), "%v: no status written", callErr)
+	}
+}
+
+func TestRunCaller_AStatusWriteFailureStillAnswersWithTheServersError(t *testing.T) {
+	d := &countingDialer{err: errors.ErrMCPUnavailable}
+	f := newFixture(d)
+	f.marker.err = stderrors.New("db down")
+	_, err := f.factory.NewRunCaller(t.Context()).Call(t.Context(), f.tool, json.RawMessage(`{}`))
+	require.ErrorIs(t, err, errors.ErrMCPUnavailable, "a failed health write never hides the tool's own failure")
 }
 
 func TestRunCaller_IsErrorKeepsTheResultAndReturnsToolFailed(t *testing.T) {
@@ -255,7 +385,7 @@ func TestRunCaller_NoRequestIDHeaderReachesTheServer(t *testing.T) {
 	client := &http.Client{Transport: outbound.Instrument(http.DefaultTransport, outbound.TargetMCP, nil, false)}
 	dialer := mcpx.NewDialer(client, cfg, nil)
 	row := mcpmodel.Server{ID: uuid.New(), Slug: "sample", Name: "Sample", URL: ts.URL, Transport: mcpx.TransportStreamableHTTP}
-	factory := mcpclient.NewRunCallerFactory(dialer, &fakeServers{servers: map[uuid.UUID]mcpmodel.Server{row.ID: row}}, &fakeHeaders{}, outputCap, &recordedToolLog{}, nil)
+	factory := mcpclient.NewRunCallerFactory(dialer, &fakeServers{servers: map[uuid.UUID]mcpmodel.Server{row.ID: row}}, &fakeHeaders{}, &recordedMarker{}, outputCap, &recordedToolLog{}, nil)
 	ctx := requestid.NewContext(t.Context(), requestid.NewRequest())
 	caller := factory.NewRunCaller(ctx)
 	defer func() { _ = caller.Close(ctx) }()

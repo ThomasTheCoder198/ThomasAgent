@@ -76,6 +76,17 @@ func (t Toolset) RefsWithoutKB() []ai.ToolRef {
 	return refs
 }
 
+// RefsWithout is the tool block minus the tools skip names; nil when nothing is left.
+func (t Toolset) RefsWithout(skip func(OfferedTool) bool) []ai.ToolRef {
+	var refs []ai.ToolRef
+	for i, tool := range t.Tools {
+		if !skip(tool) {
+			refs = append(refs, t.refs[i])
+		}
+	}
+	return refs
+}
+
 // Lookup finds an offered tool by the name the model used.
 func (t Toolset) Lookup(modelName string) (OfferedTool, bool) {
 	i, ok := t.byName[modelName]

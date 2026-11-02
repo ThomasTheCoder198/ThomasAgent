@@ -6,7 +6,8 @@ Defines chat requests, run events, citation metadata (flags and the regenerated 
 ## Entry points
 - `Event` — contract emitted by the run service and consumed by the stream encoder.
 - `ChatRequest` — input assembled by the chat controller.
-- `StatusLabelFor` — a status label with the App name filled in (`StatusCallingApp`: "Đang gọi {app}…" / "Calling {app}…").
+- `StatusLabelFor` — a status label with the App or server name filled in (`StatusCallingApp`: "Đang gọi {app}…" / "Calling {app}…"; `StatusMCPUnavailable` and `StatusComposioUnavailable`: "Không kết nối được {server}" / "Could not reach {server}").
+- `Status{Label, Key}` — `Label` is the localized text shown verbatim; `Key` is the machine name of the statuses the UI recognises (`mcp_unavailable`, `composio_unavailable`), empty for the rest. The stream encoder sends `{"label", "key"}` (key omitted when empty) and the stored part keeps both.
 - `LineKB`, `LineApp`, `LineMCP` — the station line of a tool (`LineMCP`: tools of an MCP server; the source is the server's name).
 - `Channel` (`ChannelApp`, `ChannelWidget`) — where a run started; it becomes the `ch` claim of the App token and drives the widget toolset filter.
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	stderrors "errors"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -66,6 +67,10 @@ type MCPServerService interface {
 	// HeadersFor decrypts the server's header on every call and never caches it, so a rotated or deleted secret takes
 	// effect on the next session. A header server without a secret is MCP_AUTH_REQUIRED.
 	HeadersFor(ctx context.Context, server mcpmodel.Server) (http.Header, error)
+	// MarkUnreachable records that a chat run found the server unreachable or unauthorized (R8): code is the catalog
+	// code that dropped it, and the stored status follows from it. It runs detached from ctx's cancellation, so a Stop
+	// cannot keep the health from being written.
+	MarkUnreachable(ctx context.Context, id uuid.UUID, code string) error
 }
 
 type MCPServerServiceImpl struct {
@@ -253,6 +258,13 @@ func (s *MCPServerServiceImpl) HeadersFor(ctx context.Context, server mcpmodel.S
 	}
 	// A literal map keeps the operator's header name as written; Header.Set would canonicalise it.
 	return http.Header{header: {value}}, nil
+}
+
+func (s *MCPServerServiceImpl) MarkUnreachable(ctx context.Context, id uuid.UUID, code string) error {
+	detached := context.WithoutCancel(ctx)
+	return s.tx.WithTransaction(detached, func(tx pgx.Tx) error {
+		return s.servers.UpdateStatus(detached, tx, id, mcpmodel.StatusUpdate{Status: mcpmodel.StatusForCode(code), LastErrorCode: code, CheckedAt: time.Now().UTC()})
+	})
 }
 
 // changedFields names what the patch really changed (never values: a URL or header name may identify a customer).

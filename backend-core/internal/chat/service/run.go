@@ -52,6 +52,7 @@ const (
 	// logExternalToolsUnavailable is the same warning for the MCP source: the run goes on with the tools it has.
 	logExternalToolsUnavailable = "chat external tools unavailable"
 	logExternalCloseFailed      = "chat mcp sessions close failed"
+	logMCPServerDropped         = "chat mcp server dropped"
 	logToolsetTruncated         = "chat toolset truncated"
 	fieldOffered                = "offered"
 	fieldDropped                = "dropped"
@@ -117,8 +118,10 @@ type run struct {
 	mu        sync.Mutex
 	open      map[string]string // tool calls started and not finished: call id → tool
 	kbDropped bool
-	ids       int
-	step      int
+	// downServers are the MCP servers this run lost (R8): their tools leave the tool block and the user is told once.
+	downServers map[uuid.UUID]struct{}
+	ids         int
+	step        int
 	// calls counts the run's LLM calls for their ledger keys, so parallel rewrites and compaction pages each get one.
 	calls int
 	usage model.RunUsage
@@ -899,14 +902,35 @@ func (r *run) applySteer(messages []*ai.Message, final bool) ([]*ai.Message, boo
 func (r *run) toolRefs() []ai.ToolRef {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	skipKB := r.kbDropped || r.agent.KBMissing
 	switch {
 	case r.noTools:
 		return nil
-	case r.kbDropped || r.agent.KBMissing:
-		return r.toolset.RefsWithoutKB()
-	default:
+	case !skipKB && len(r.downServers) == 0:
 		return r.toolset.Refs()
 	}
+	return r.toolset.RefsWithout(func(tool OfferedTool) bool {
+		if tool.Kind == ToolKindMCP {
+			_, down := r.downServers[tool.External.ServerID]
+			return down
+		}
+		return skipKB && tool.Kind == ToolKindKB
+	})
+}
+
+// dropServer is R8: the run lost an MCP server (it cannot be reached or refused the credentials). It reports whether
+// this is the first time, so the user is told once however many calls hit the server.
+func (r *run) dropServer(serverID uuid.UUID) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, already := r.downServers[serverID]; already {
+		return false
+	}
+	if r.downServers == nil {
+		r.downServers = map[uuid.UUID]struct{}{}
+	}
+	r.downServers[serverID] = struct{}{}
+	return true
 }
 
 // closeExternal ends the run's MCP sessions on a context the run's Stop or deadline cannot cancel, within the finish

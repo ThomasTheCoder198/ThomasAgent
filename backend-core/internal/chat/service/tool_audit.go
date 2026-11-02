@@ -33,6 +33,7 @@ const (
 	// logToolAuditFailed is a warning: a failed audit write never fails the run (R20).
 	logToolAuditFailed = "tool audit write failed"
 	fieldTool          = "tool"
+	fieldServer        = "server"
 
 	metaSource      = approvalmodel.AuditMetaSource
 	metaAppID       = approvalmodel.AuditMetaAppID

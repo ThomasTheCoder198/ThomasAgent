@@ -26,3 +26,4 @@ go test ./internal/mcp/model -count=1
 - Header names are token characters, at most 64, never `Host`, `Cookie`, `Content-Length`, `Transfer-Encoding`, `Connection` or `Mcp-Session-Id` (compared case-insensitively).
 - `ModelToolName` sanitizes (lower-case, `[a-z0-9_]`, runs collapsed, ends trimmed); an empty result, a name over 64 characters or a name already in `taken` is cut and suffixed with `_` plus the first 6 hex of sha256 of the original name. `taken` is read, never written.
 - The SSRF policy is not here: it needs the configured allowlist and lives in the service.
+- `OAuthState`, `OAuthToken`, `OAuthTokenSet`, `AuthorizationRequest`, `TokenExchange`, `OAuthCallback` (`oauth.go`, 3b.4-2): the pending authorization, the stored token references, what a token endpoint answered and the inputs of the authorization URL, the code exchange and the callback.

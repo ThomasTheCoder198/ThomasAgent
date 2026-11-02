@@ -398,19 +398,20 @@ func (f runCallerFactory) NewRunCaller(ctx context.Context) chatservice.External
 // newExternalCallerFactory is the MCP side of a run: it reads the server row and its auth header through the registry
 // on every dial, and logs each call through the shared call logger (`tool.call`, bounded metric labels).
 func (rt *coreRuntime) newExternalCallerFactory(pool *pgxpool.Pool, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) chatservice.ExternalCallerFactory {
+	oauth := rt.newMCPOAuthService(pool, cipher, clients.MCPHTTP, repositories.MCPServerRepo, repositories.MCPOAuthRepo)
 	registry := mcpservice.NewMCPServerService(repositories.MCPServerRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
-		vault.NewStore(cipher), postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist)
+		vault.NewStore(cipher), postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist, mcpservice.WithOAuthTokens(oauth))
 	return runCallerFactory{factory: mcpclient.NewRunCallerFactory(clients.MCPDialer, registry, registry, registry, rt.cfg.Chat.ToolOutputMaxChars, clients.CallLog, rt.log)}
 }
 
-// newMCPServices builds the MCP registry and its sync. The tool client reads the auth header through the registry on
-// every request, so a rotated secret applies at once.
+// newMCPServices builds the MCP registry and its sync. The tool client reads the auth header (or the OAuth bearer)
+// through the registry on every request, so a rotated secret or a new token applies at once.
 func (rt *coreRuntime) newMCPServices(pool *pgxpool.Pool, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) (mcpservice.MCPServerService, mcpservice.MCPSyncService, mcpservice.OAuthService) {
 	transactor := postgres.NewTransactor(pool)
-	registry := mcpservice.NewMCPServerService(repositories.MCPServerRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
-		vault.NewStore(cipher), transactor, audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist)
-	toolClient := mcpclient.NewMCPToolClient(clients.MCPDialer, registry, rt.cfg.MCP.ToolTimeout, rt.log)
 	oauth := rt.newMCPOAuthService(pool, cipher, clients.MCPHTTP, repositories.MCPServerRepo, repositories.MCPOAuthRepo)
+	registry := mcpservice.NewMCPServerService(repositories.MCPServerRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
+		vault.NewStore(cipher), transactor, audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist, mcpservice.WithOAuthTokens(oauth))
+	toolClient := mcpclient.NewMCPToolClient(clients.MCPDialer, registry, rt.cfg.MCP.ToolTimeout, rt.log)
 	sync := mcpservice.NewMCPSyncService(repositories.MCPServerRepo, repositories.CustomToolRepo, toolClient, transactor, audit.NewWriter(), time.Now,
 		mcpservice.WithOAuthDiscovery(oauth))
 	return registry, sync, oauth
@@ -490,6 +491,7 @@ type ControllerContainer struct {
 	CustomAppController    *appcontroller.AppController
 	SigningKeyController   *appcontroller.SigningKeyController
 	MCPServerController    *mcpcontroller.MCPServerController
+	MCPOAuthController     *mcpcontroller.OAuthController
 	ComposioController     *composiocontroller.ComposioController
 
 	OrganizationController *orgcontroller.OrganizationController
@@ -528,6 +530,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 		CustomAppController:  appcontroller.NewAppController(services.CustomAppService, rt.cfg.CustomApp.ManifestMaxBytes),
 		SigningKeyController: appcontroller.NewSigningKeyController(clients.Signer, rt.cfg.App.JWKSMaxAge),
 		MCPServerController:  mcpcontroller.NewMCPServerController(services.MCPServerService, services.MCPSyncService, maxBodyBytes, mcpcontroller.WithOAuth(services.MCPOAuthService)),
+		MCPOAuthController:   mcpcontroller.NewOAuthController(services.MCPOAuthService),
 		ComposioController:   composiocontroller.NewComposioController(services.ComposioService, maxBodyBytes),
 
 		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes),

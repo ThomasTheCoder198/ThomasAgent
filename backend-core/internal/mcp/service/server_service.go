@@ -81,12 +81,33 @@ type MCPServerServiceImpl struct {
 	tx        TxRunner
 	audit     AuditWriter
 	allowlist []string
+	oauth     OAuthTokens
+}
+
+// OAuthTokens is the OAuth side the registry leans on: the bearer token of an OAuth server and the removal of its OAuth
+// rows with the server. OAuthService implements it.
+type OAuthTokens interface {
+	AccessToken(ctx context.Context, server mcpmodel.Server) (string, error)
+	Purge(ctx context.Context, tx pgx.Tx, serverID uuid.UUID) error
+}
+
+// ServerOption adds an optional collaborator to the registry.
+type ServerOption func(*MCPServerServiceImpl)
+
+// WithOAuthTokens lets OAuth servers send their bearer token and drops their OAuth rows on delete. Without it an OAuth
+// server is MCP_AUTH_REQUIRED, never probed anonymously.
+func WithOAuthTokens(tokens OAuthTokens) ServerOption {
+	return func(s *MCPServerServiceImpl) { s.oauth = tokens }
 }
 
 // NewMCPServerService takes the exact host:port allowlist (CORE_MCP_PRIVATE_ALLOWLIST) the static URL check uses.
 func NewMCPServerService(servers ServerRepository, sources ToolSourceRepository, agents AgentSourceRepository, secrets SecretStore,
-	tx TxRunner, auditWriter AuditWriter, privateAllowlist []string) MCPServerService {
-	return &MCPServerServiceImpl{servers: servers, sources: sources, agents: agents, secrets: secrets, tx: tx, audit: auditWriter, allowlist: privateAllowlist}
+	tx TxRunner, auditWriter AuditWriter, privateAllowlist []string, opts ...ServerOption) MCPServerService {
+	s := &MCPServerServiceImpl{servers: servers, sources: sources, agents: agents, secrets: secrets, tx: tx, audit: auditWriter, allowlist: privateAllowlist}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 // checkDestination applies the outbound policy to the URL as written, without DNS (DNS is checked at call time, M3a R13).
@@ -160,6 +181,9 @@ func (s *MCPServerServiceImpl) Update(ctx context.Context, id uuid.UUID, patch m
 				return err
 			}
 		}
+		if err := s.dropStaleOAuth(ctx, tx, current, merged); err != nil {
+			return err
+		}
 		clearedSecret, err := s.store(ctx, tx, current, &merged, patch.ClearSecret)
 		if err != nil {
 			return err
@@ -172,6 +196,15 @@ func (s *MCPServerServiceImpl) Update(ctx context.Context, id uuid.UUID, patch m
 			metaFields: changedFields(patch, current, merged), metaStatusReset: endpointChanged, metaSecretCleared: clearedSecret})
 	})
 	return updated, err
+}
+
+// dropStaleOAuth purges the OAuth rows of a server whose URL or auth kind changed: its tokens and client belong to the
+// old resource and authorization server, and HeadersFor would otherwise send the old bearer token to the new URL.
+func (s *MCPServerServiceImpl) dropStaleOAuth(ctx context.Context, tx pgx.Tx, current, merged mcpmodel.Server) error {
+	if s.oauth == nil || current.AuthKind != mcpmodel.AuthOAuth || (current.URL == merged.URL && merged.AuthKind == mcpmodel.AuthOAuth) {
+		return nil
+	}
+	return s.oauth.Purge(ctx, tx, current.ID)
 }
 
 // store writes the merged server and, when asked, drops its secret. The row stops referencing the secret first, so the
@@ -226,6 +259,7 @@ func (s *MCPServerServiceImpl) SetSecret(ctx context.Context, id uuid.UUID, valu
 func (s *MCPServerServiceImpl) HeadersFor(ctx context.Context, server mcpmodel.Server) (http.Header, error) {
 	var value string
 	var header string
+	var viaOAuth bool
 	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
 		// The row is read again: the caller's copy may be older than a secret rotation, a header rename or a delete,
 		// and a session must use what is stored now (coordinator ruling for 3b.2-3).
@@ -234,8 +268,8 @@ func (s *MCPServerServiceImpl) HeadersFor(ctx context.Context, server mcpmodel.S
 			return err
 		}
 		if current.AuthKind == mcpmodel.AuthOAuth {
-			// Until OAuth token storage/refresh is wired (3b.4), never probe an OAuth server anonymously.
-			return errors.ErrMCPAuthRequired
+			viaOAuth = true
+			return nil
 		}
 		if current.AuthKind != mcpmodel.AuthHeader {
 			return nil
@@ -253,11 +287,27 @@ func (s *MCPServerServiceImpl) HeadersFor(ctx context.Context, server mcpmodel.S
 	if err != nil {
 		return nil, err
 	}
+	if viaOAuth {
+		return s.bearerHeader(ctx, server)
+	}
 	if header == "" {
 		return http.Header{}, nil
 	}
 	// A literal map keeps the operator's header name as written; Header.Set would canonicalise it.
 	return http.Header{header: {value}}, nil
+}
+
+// bearerHeader is the OAuth server's Authorization header. It never probes an OAuth server anonymously: without a token
+// store or a stored token the answer is MCP_AUTH_REQUIRED.
+func (s *MCPServerServiceImpl) bearerHeader(ctx context.Context, server mcpmodel.Server) (http.Header, error) {
+	if s.oauth == nil {
+		return nil, errors.ErrMCPAuthRequired
+	}
+	token, err := s.oauth.AccessToken(ctx, server)
+	if err != nil {
+		return nil, err
+	}
+	return http.Header{headerAuthorization: {bearerPrefix + token}}, nil
 }
 
 func (s *MCPServerServiceImpl) MarkUnreachable(ctx context.Context, id uuid.UUID, code string) error {
@@ -288,7 +338,8 @@ func changedFields(patch mcpmodel.ServerPatch, before, after mcpmodel.Server) []
 	return fields
 }
 
-// Delete hides the server (its slug becomes free), takes its source off every Agent and drops its secret, in one
+// Delete hides the server (its slug becomes free), takes its source off every Agent and drops its secrets (header
+// value, OAuth tokens and client secret), in one
 // transaction. Its tools stay as rows but every tool query hides them (liveSourceClause).
 func (s *MCPServerServiceImpl) Delete(ctx context.Context, id uuid.UUID) error {
 	return s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
@@ -303,6 +354,12 @@ func (s *MCPServerServiceImpl) Delete(ctx context.Context, id uuid.UUID) error {
 				return err
 			}
 			if err := s.secrets.Delete(ctx, tx, secretID); err != nil {
+				return err
+			}
+		}
+		if s.oauth != nil {
+			// Soft delete keeps the row, so the OAuth tokens and client secret are purged here, not by the cascade.
+			if err := s.oauth.Purge(ctx, tx, id); err != nil {
 				return err
 			}
 		}

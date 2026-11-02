@@ -16,6 +16,8 @@ const (
 	// OAuth client lifecycle (M3b.4): registered by core through DCR, or entered by the operator. Never a secret value.
 	auditActionOAuthRegistered = "mcp.server.oauth.registered"
 	auditActionOAuthClientSet  = "mcp.server.oauth.client.set"
+	// The operator finished the authorization; the row never names a token.
+	auditActionOAuthConnected = "mcp.server.oauth.connected"
 
 	// One row per tool a sync finds new, changed or gone (R6).
 	auditActionToolDiscovered = "tool.discovered"
@@ -35,4 +37,8 @@ const (
 
 	// sourceKindMCP is the tool_sources.kind of an MCP server.
 	sourceKindMCP = "mcp"
+
+	// The bearer scheme of the Authorization header an OAuth server receives.
+	headerAuthorization = "Authorization"
+	bearerPrefix        = "Bearer "
 )

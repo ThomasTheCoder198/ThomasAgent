@@ -69,6 +69,12 @@ func (o *oauthFakes) SetCredentials(_ context.Context, _ postgres.DBTX, serverID
 	return nil
 }
 
+func (o *oauthFakes) Delete(_ context.Context, _ postgres.DBTX, serverID uuid.UUID) (mcpmodel.OAuthClient, bool, error) {
+	client, ok := o.clients[serverID]
+	delete(o.clients, serverID)
+	return client, ok, nil
+}
+
 func (o *oauthFakes) Discover(context.Context, mcpmodel.Server) (mcpmodel.OAuthMetadata, error) {
 	o.discovered++
 	return o.meta, o.discoverErr

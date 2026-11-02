@@ -49,3 +49,64 @@ const (
 	// OAuthClientIDMaxBytes bounds an operator-entered client id.
 	OAuthClientIDMaxBytes = 512
 )
+
+// OAuthState is one pending authorization (R19). The callback finds the tenant, server and user here and never takes
+// them from the request; the PKCE verifier waits in the vault under VerifierSecretID.
+type OAuthState struct {
+	State            string
+	TenantID         string
+	ServerID         uuid.UUID
+	UserID           uuid.UUID
+	VerifierSecretID uuid.UUID
+	ExpiresAt        time.Time
+}
+
+// OAuthToken is the stored token reference of a connected server: both tokens stay in the vault.
+type OAuthToken struct {
+	ServerID        uuid.UUID
+	AccessSecretID  uuid.UUID
+	RefreshSecretID *uuid.UUID
+	// ExpiresAt is nil when the authorization server named no lifetime.
+	ExpiresAt *time.Time
+	Scope     string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// OAuthTokenSet is what a token endpoint answered, before the tokens are vaulted.
+type OAuthTokenSet struct {
+	AccessToken  string
+	RefreshToken string
+	ExpiresAt    *time.Time
+	Scope        string
+}
+
+// AuthorizationRequest is what the authorization URL carries: PKCE S256 from Verifier, the RFC 8707 Resource and the
+// scopes the server supports.
+type AuthorizationRequest struct {
+	AuthorizationEndpoint string
+	ClientID              string
+	RedirectURL           string
+	State                 string
+	Verifier              string
+	Scopes                []string
+	Resource              string
+}
+
+// TokenExchange trades an authorization code for tokens. ClientSecret is empty for a public client.
+type TokenExchange struct {
+	TokenEndpoint string
+	ClientID      string
+	ClientSecret  string
+	RedirectURL   string
+	Code          string
+	Verifier      string
+	Resource      string
+}
+
+// OAuthCallback is what the authorization server sent back: a code, or the error it refused with.
+type OAuthCallback struct {
+	State         string
+	Code          string
+	ProviderError string
+}

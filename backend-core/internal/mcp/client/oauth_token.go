@@ -1,0 +1,115 @@
+package client
+
+import (
+	"context"
+	stderrors "errors"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"golang.org/x/oauth2"
+
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+)
+
+const (
+	opExchange = "exchange"
+	// paramResource is the RFC 8707 resource indicator, sent on the authorization request and the token request.
+	paramResource = "resource"
+	// tokenTypeBearer is the only token type core sends; scopeField is the token response member that names the scope.
+	tokenTypeBearer = "bearer"
+	scopeField      = "scope"
+)
+
+// OAuthTokenClient builds authorization URLs and trades codes for tokens (OAuth 2.1 authorization code + PKCE S256).
+// Every request goes through the guarded client of target "mcp", so the token endpoint obeys the SSRF policy.
+type OAuthTokenClient struct {
+	http    *http.Client
+	timeout time.Duration
+	log     *slog.Logger
+}
+
+// NewOAuthTokenClient takes the guarded client and the budget of one exchange (CORE_MCP_TOOL_TIMEOUT), for the same
+// reason NewOAuthDiscovery bounds its calls. The oauth2 library caps the token response itself.
+func NewOAuthTokenClient(httpClient *http.Client, timeout time.Duration, log *slog.Logger) *OAuthTokenClient {
+	return &OAuthTokenClient{http: httpClient, timeout: timeout, log: log}
+}
+
+// config is the oauth2 view of one authorization server and client. A public client names itself in the form body;
+// with a secret the library picks the style the server accepts.
+func config(endpointAuth, tokenEndpoint, clientID, clientSecret, redirectURL string, scopes []string) *oauth2.Config {
+	style := oauth2.AuthStyleInParams
+	if clientSecret != "" {
+		style = oauth2.AuthStyleAutoDetect
+	}
+	return &oauth2.Config{ClientID: clientID, ClientSecret: clientSecret, RedirectURL: redirectURL, Scopes: scopes,
+		Endpoint: oauth2.Endpoint{AuthURL: endpointAuth, TokenURL: tokenEndpoint, AuthStyle: style}}
+}
+
+// AuthorizationURL is the URL the operator's browser opens. It carries the S256 challenge of the verifier, never the
+// verifier itself.
+func (c *OAuthTokenClient) AuthorizationURL(req mcpmodel.AuthorizationRequest) string {
+	cfg := config(req.AuthorizationEndpoint, "", req.ClientID, "", req.RedirectURL, req.Scopes)
+	return cfg.AuthCodeURL(req.State, oauth2.S256ChallengeOption(req.Verifier), oauth2.SetAuthURLParam(paramResource, req.Resource))
+}
+
+// Exchange trades the code (with its PKCE verifier) for tokens.
+func (c *OAuthTokenClient) Exchange(ctx context.Context, req mcpmodel.TokenExchange) (mcpmodel.OAuthTokenSet, error) {
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	set, err := c.exchange(ctx, req)
+	c.logCall(ctx, time.Since(start), err)
+	return set, err
+}
+
+func (c *OAuthTokenClient) exchange(ctx context.Context, req mcpmodel.TokenExchange) (mcpmodel.OAuthTokenSet, error) {
+	cfg := config("", req.TokenEndpoint, req.ClientID, req.ClientSecret, req.RedirectURL, nil)
+	ctx = context.WithValue(ctx, oauth2.HTTPClient, c.http)
+	opts := []oauth2.AuthCodeOption{oauth2.VerifierOption(req.Verifier)}
+	if req.Resource != "" {
+		opts = append(opts, oauth2.SetAuthURLParam(paramResource, req.Resource))
+	}
+	token, err := cfg.Exchange(ctx, req.Code, opts...)
+	if err != nil {
+		return mcpmodel.OAuthTokenSet{}, classifyExchange(err)
+	}
+	if token.AccessToken == "" || !strings.EqualFold(token.Type(), tokenTypeBearer) {
+		return mcpmodel.OAuthTokenSet{}, errors.ErrMCPOAuthFailed
+	}
+	set := mcpmodel.OAuthTokenSet{AccessToken: token.AccessToken, RefreshToken: token.RefreshToken}
+	if !token.Expiry.IsZero() {
+		expires := token.Expiry.UTC()
+		set.ExpiresAt = &expires
+	}
+	if scope, ok := token.Extra(scopeField).(string); ok {
+		set.Scope = scope
+	}
+	return set, nil
+}
+
+// classifyExchange keeps the guard's verdicts and turns every other failure, including the authorization server's own
+// error body, into the OAuth failure without its text: that text is the server's, not ours to relay.
+func classifyExchange(err error) error {
+	var retrieve *oauth2.RetrieveError
+	if stderrors.As(err, &retrieve) {
+		return errors.ErrMCPOAuthFailed
+	}
+	return classify(err)
+}
+
+// logCall writes the boundary line: the operation, duration and catalog code, never a code, token or verifier.
+func (c *OAuthTokenClient) logCall(ctx context.Context, elapsed time.Duration, err error) {
+	if c.log == nil {
+		return
+	}
+	attrs := []any{logOp, opExchange, logging.FieldDurationMS, elapsed.Milliseconds()}
+	if err != nil {
+		c.log.WarnContext(ctx, oauthLogMessage, append(attrs, logStatus, statusFailure, logging.FieldErrorCode, string(errors.CodeOf(err)))...)
+		return
+	}
+	c.log.InfoContext(ctx, oauthLogMessage, append(attrs, logStatus, statusOK)...)
+}

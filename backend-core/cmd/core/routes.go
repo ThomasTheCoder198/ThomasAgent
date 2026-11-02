@@ -75,6 +75,8 @@ func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 	session.PATCH("/api/v1/orgs/:orgId", c.OrganizationController.HandleUpdateOrganization)
 	session.POST("/api/v1/orgs/:orgId/provision", c.OrganizationController.HandleProvisionOrganization)
 	session.GET(appcontroller.SigningKeysPath, c.SigningKeyController.HandleListSigningKeys)
+	// The OAuth callback has no org in its path: the tenant comes from the stored state, not from RequireOrg (R19).
+	session.GET(mcpcontroller.CallbackPath, c.MCPOAuthController.HandleCallback)
 
 	// Session (with CSRF) first, then RequireOrg: an unknown or unready org never reaches the proxy.
 	orgScoped := session.Group("", orgmiddleware.RequireOrg(mw.organizations))
@@ -123,7 +125,7 @@ func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.CustomAppController.HandleGetAgentToolSources)
 	orgScoped.PUT("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.CustomAppController.HandlePutAgentToolSources)
 	orgScoped.GET("/api/v1/orgs/:orgId/tool-calls", c.CustomAppController.HandleListToolCalls)
-	registerMCPRoutes(orgScoped, c.MCPServerController)
+	registerMCPRoutes(orgScoped, c.MCPServerController, c.MCPOAuthController)
 	registerComposioRoutes(orgScoped, c.ComposioController)
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations", c.ConversationController.HandleListConversations)
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleGetConversation)
@@ -142,7 +144,7 @@ func registerComposioRoutes(orgScoped *gin.RouterGroup, composio *composiocontro
 
 // registerMCPRoutes mounts the MCP server registry (M3b) on the org-scoped group; kept apart so registerOrgRoutes stays
 // within the statement limit.
-func registerMCPRoutes(orgScoped *gin.RouterGroup, mcp *mcpcontroller.MCPServerController) {
+func registerMCPRoutes(orgScoped *gin.RouterGroup, mcp *mcpcontroller.MCPServerController, oauth *mcpcontroller.OAuthController) {
 	orgScoped.GET("/api/v1/orgs/:orgId/mcp-servers", mcp.HandleListServers)
 	orgScoped.POST("/api/v1/orgs/:orgId/mcp-servers", mcp.HandleCreateServer)
 	orgScoped.GET("/api/v1/orgs/:orgId/mcp-servers/:serverId", mcp.HandleGetServer)
@@ -151,4 +153,5 @@ func registerMCPRoutes(orgScoped *gin.RouterGroup, mcp *mcpcontroller.MCPServerC
 	orgScoped.PUT("/api/v1/orgs/:orgId/mcp-servers/:serverId/secret", mcp.HandlePutSecret)
 	orgScoped.POST("/api/v1/orgs/:orgId/mcp-servers/:serverId/test", mcp.HandleTestServer)
 	orgScoped.POST("/api/v1/orgs/:orgId/mcp-servers/:serverId/refresh", mcp.HandleRefreshServer)
+	orgScoped.POST(mcpcontroller.StartPath, oauth.HandleStart)
 }

@@ -23,6 +23,8 @@ type OAuthClientRepository interface {
 	SetClientID(ctx context.Context, db postgres.DBTX, serverID uuid.UUID, clientID string) (bool, error)
 	// SetCredentials replaces the operator's client id and the reference to its secret.
 	SetCredentials(ctx context.Context, db postgres.DBTX, serverID uuid.UUID, clientID string, secretID *uuid.UUID) error
+	// Delete removes the row and returns it, so a server's purge can delete the client secret it referenced.
+	Delete(ctx context.Context, db postgres.DBTX, serverID uuid.UUID) (mcpmodel.OAuthClient, bool, error)
 }
 
 // OAuthDiscoveryClient reaches the server and its authorization server; client.OAuthDiscovery implements it.
@@ -31,8 +33,8 @@ type OAuthDiscoveryClient interface {
 	Register(ctx context.Context, meta mcpmodel.OAuthMetadata, redirectURL string) (string, error)
 }
 
-// OAuthService owns the OAuth 2.1 side of MCP servers (OD-1). This part discovers the authorization server, registers
-// core as a client and takes an operator-entered client; the authorization flow and token refresh come after it.
+// OAuthService owns the OAuth 2.1 side of MCP servers (OD-1): discovery, client registration, the authorization code
+// flow with PKCE and the bearer token the registry sends. Token refresh comes after it (3b.4-3).
 type OAuthService interface {
 	// Discover stores the authorization server metadata of server and, when no client id is stored and the server offers
 	// dynamic registration, registers core. It runs outside any transaction while it talks to the network.
@@ -40,6 +42,16 @@ type OAuthService interface {
 	// SetClient stores the client id (and write-only secret) an operator entered for a server without dynamic
 	// registration. The server must have been discovered first.
 	SetClient(ctx context.Context, serverID uuid.UUID, patch mcpmodel.OAuthClientPatch) error
+	// Start opens an authorization for the signed-in user and returns the URL their browser visits: PKCE S256, the RFC
+	// 8707 resource, a single-use state bound to tenant, server and user.
+	Start(ctx context.Context, serverID uuid.UUID) (string, error)
+	// Callback completes an authorization from the browser's return. It takes the tenant from the stored state, never
+	// from the request, and returns the server's id once the state proved valid (uuid.Nil before that).
+	Callback(ctx context.Context, cb mcpmodel.OAuthCallback) (uuid.UUID, error)
+	// AccessToken is the server's current bearer token, decrypted on every call.
+	AccessToken(ctx context.Context, server mcpmodel.Server) (string, error)
+	// Purge deletes every OAuth row and vault secret of a server inside the caller's transaction.
+	Purge(ctx context.Context, tx pgx.Tx, serverID uuid.UUID) error
 }
 
 type OAuthServiceImpl struct {
@@ -50,12 +62,18 @@ type OAuthServiceImpl struct {
 	tx          TxRunner
 	audit       AuditWriter
 	redirectURL string
+	flow        OAuthFlow
+	flowReady   bool
 }
 
 // NewOAuthService takes CORE_MCP_OAUTH_REDIRECT_URL, the redirect URI dynamic registration announces.
 func NewOAuthService(servers ServerRepository, clients OAuthClientRepository, discovery OAuthDiscoveryClient, secrets SecretStore,
-	tx TxRunner, auditWriter AuditWriter, redirectURL string) OAuthService {
-	return &OAuthServiceImpl{servers: servers, clients: clients, discovery: discovery, secrets: secrets, tx: tx, audit: auditWriter, redirectURL: redirectURL}
+	tx TxRunner, auditWriter AuditWriter, redirectURL string, opts ...OAuthOption) OAuthService {
+	s := &OAuthServiceImpl{servers: servers, clients: clients, discovery: discovery, secrets: secrets, tx: tx, audit: auditWriter, redirectURL: redirectURL}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
 }
 
 func (s *OAuthServiceImpl) Discover(ctx context.Context, server mcpmodel.Server) error {

@@ -52,6 +52,7 @@ const (
 	mcpListPages      = 5
 
 	mcpOAuthRedirect = "https://core.example/api/v1/mcp/oauth/callback"
+	mcpOAuthStateTTL = 10 * time.Minute
 )
 
 // mcpFixture serves the MCP routes and the Agent tool-source routes behind the real session, CSRF and RequireOrg
@@ -86,16 +87,19 @@ func newMCPFixture(t *testing.T, extraAllow ...string) *mcpFixture {
 		repoAgentReader{pool: auth.pool, repo: agentrepository.NewAgentRepo()},
 		postgres.NewTransactor(auth.pool), audit.NewWriter(), cfg, func() int { return customAppKBTools }, customAppMaxTools, time.Now)
 	allowlist := append([]string{mcpSampleHost}, extraAllow...)
-	mcpService := mcpservice.NewMCPServerService(mcprepository.NewMCPServerRepo(), customapprepository.NewToolRepo(),
-		customapprepository.NewAgentSourceRepo(), store, postgres.NewTransactor(auth.pool), audit.NewWriter(), allowlist)
 	// The real dialer and guard, so a refresh crosses the same SSRF policy a deployed core applies.
 	mcpCfg := config.MCPConfig{ConnectTimeout: mcpConnectTimeout, ToolTimeout: mcpListTimeout, MaxResponseBytes: mcpMaxResponse,
 		ListMaxPages: mcpListPages, PrivateAllowlist: allowlist}
-	toolClient := mcpclient.NewMCPToolClient(mcpx.NewDialer(nil, mcpCfg, nil), mcpService, mcpCfg.ToolTimeout, nil)
 	oauthHTTP, err := outbound.NewGuardedClientWith(mcpx.GuardConfig(mcpCfg), &net.Resolver{}, &net.Dialer{Timeout: mcpConnectTimeout})
 	require.NoError(t, err)
+	flow := mcpservice.OAuthFlow{States: mcprepository.NewOAuthStateRepo(), Tokens: mcprepository.NewOAuthTokenRepo(),
+		Exchanger: mcpclient.NewOAuthTokenClient(oauthHTTP, mcpListTimeout, nil), StateTTL: mcpOAuthStateTTL, Now: time.Now}
 	oauthService := mcpservice.NewOAuthService(mcprepository.NewMCPServerRepo(), mcprepository.NewOAuthClientRepo(),
-		mcpclient.NewOAuthDiscovery(oauthHTTP, mcpMaxResponse, mcpListTimeout, nil), store, postgres.NewTransactor(auth.pool), audit.NewWriter(), mcpOAuthRedirect)
+		mcpclient.NewOAuthDiscovery(oauthHTTP, mcpMaxResponse, mcpListTimeout, nil), store, postgres.NewTransactor(auth.pool), audit.NewWriter(), mcpOAuthRedirect,
+		mcpservice.WithAuthorizationFlow(flow))
+	mcpService := mcpservice.NewMCPServerService(mcprepository.NewMCPServerRepo(), customapprepository.NewToolRepo(),
+		customapprepository.NewAgentSourceRepo(), store, postgres.NewTransactor(auth.pool), audit.NewWriter(), allowlist, mcpservice.WithOAuthTokens(oauthService))
+	toolClient := mcpclient.NewMCPToolClient(mcpx.NewDialer(nil, mcpCfg, nil), mcpService, mcpCfg.ToolTimeout, nil)
 	syncService := mcpservice.NewMCPSyncService(mcprepository.NewMCPServerRepo(), customapprepository.NewToolRepo(), toolClient,
 		postgres.NewTransactor(auth.pool), audit.NewWriter(), time.Now, mcpservice.WithOAuthDiscovery(oauthService))
 
@@ -105,6 +109,10 @@ func newMCPFixture(t *testing.T, extraAllow ...string) *mcpFixture {
 	scoped := session.Group("", orgmiddleware.RequireOrg(organizations))
 	mountCustomAppsForTest(scoped, customappcontroller.NewAppController(appService, cfg.ManifestMaxBytes))
 	mountMCPServersForTest(scoped, mcpcontroller.NewMCPServerController(mcpService, syncService, mcpBodyLimit, mcpcontroller.WithOAuth(oauthService)))
+	oauthController := mcpcontroller.NewOAuthController(oauthService)
+	scoped.POST(mcpcontroller.StartPath, oauthController.HandleStart)
+	// Like routes.go: the callback sits in the session group with no org, so the tenant comes from the stored state.
+	session.GET(mcpcontroller.CallbackPath, oauthController.HandleCallback)
 
 	user, issued, err := auth.Login(platformContext(t.Context()), ownerEmail, ownerPassword)
 	require.NoError(t, err)

@@ -22,6 +22,8 @@ type OAuthClientRepo interface {
 	UpsertMetadata(ctx context.Context, db postgres.DBTX, serverID uuid.UUID, meta mcpmodel.OAuthMetadata) (mcpmodel.OAuthClient, error)
 	SetClientID(ctx context.Context, db postgres.DBTX, serverID uuid.UUID, clientID string) (bool, error)
 	SetCredentials(ctx context.Context, db postgres.DBTX, serverID uuid.UUID, clientID string, secretID *uuid.UUID) error
+	// Delete removes the row and returns it, so the caller can delete the client secret it referenced.
+	Delete(ctx context.Context, db postgres.DBTX, serverID uuid.UUID) (mcpmodel.OAuthClient, bool, error)
 }
 
 type oauthClientRepo struct{}
@@ -105,4 +107,19 @@ func (oauthClientRepo) SetCredentials(ctx context.Context, db postgres.DBTX, ser
 		return fmt.Errorf("set mcp oauth credentials: %w", err)
 	}
 	return nil
+}
+
+func (oauthClientRepo) Delete(ctx context.Context, db postgres.DBTX, serverID uuid.UUID) (mcpmodel.OAuthClient, bool, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return mcpmodel.OAuthClient{}, false, err
+	}
+	client, err := scanOAuthClient(db.QueryRow(ctx, `DELETE FROM mcp_oauth_clients WHERE tenant_id = $1 AND server_id = $2 RETURNING `+oauthClientColumns, tenantID, serverID))
+	switch {
+	case stderrors.Is(err, pgx.ErrNoRows):
+		return mcpmodel.OAuthClient{}, false, nil
+	case err != nil:
+		return mcpmodel.OAuthClient{}, false, fmt.Errorf("delete mcp oauth client: %w", err)
+	}
+	return client, true, nil
 }

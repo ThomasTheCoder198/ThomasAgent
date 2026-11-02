@@ -1,10 +1,14 @@
 package integration
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -16,6 +20,8 @@ const (
 	oauthDCRClientID   = "dcr-client-1"
 	oauthOperatorID    = "operator-client"
 	oauthOperatorValue = "operator-secret-marker-5521"
+	oauthAccessValue   = "access-token-marker-7001"
+	oauthRefreshValue  = "refresh-token-marker-7002"
 )
 
 // oauthMCPServer is one origin that plays the MCP server and its authorization server: it answers 401 with a
@@ -23,12 +29,19 @@ const (
 type oauthMCPServer struct {
 	*httptest.Server
 	registrations atomic.Int32
+	// The authorization side (3b.4-2): the codes it issued and what its token endpoint last received.
+	mu         sync.Mutex
+	codes      map[string]string // code -> PKCE challenge
+	lastToken  url.Values
+	failTokens atomic.Bool
 }
 
 func newOAuthMCPServer(t *testing.T, withDCR bool) *oauthMCPServer {
 	t.Helper()
-	s := &oauthMCPServer{}
+	s := &oauthMCPServer{codes: map[string]string{}}
 	mux := http.NewServeMux()
+	mux.HandleFunc("/authorize", s.authorize)
+	mux.HandleFunc("/token", s.token)
 	mux.HandleFunc("/mcp", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+s.URL+`/.well-known/oauth-protected-resource/mcp"`)
 		w.WriteHeader(http.StatusUnauthorized)
@@ -52,6 +65,39 @@ func newOAuthMCPServer(t *testing.T, withDCR bool) *oauthMCPServer {
 	s.Server = httptest.NewServer(mux)
 	t.Cleanup(s.Close)
 	return s
+}
+
+// authorize auto-approves like the sample server: it checks the request the way a real server must (PKCE S256, the
+// RFC 8707 resource, the redirect URI) and answers with a redirect carrying the code and the state.
+func (s *oauthMCPServer) authorize(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	if q.Get("response_type") != "code" || q.Get("client_id") != oauthDCRClientID && q.Get("client_id") != oauthOperatorID ||
+		q.Get("code_challenge_method") != "S256" || q.Get("code_challenge") == "" || q.Get("resource") != s.URL+"/mcp" || q.Get("redirect_uri") == "" {
+		http.Error(w, "invalid_request", http.StatusBadRequest)
+		return
+	}
+	code := "code-" + uuid.NewString()
+	s.mu.Lock()
+	s.codes[code] = q.Get("code_challenge")
+	s.mu.Unlock()
+	http.Redirect(w, r, q.Get("redirect_uri")+"?"+url.Values{"code": {code}, "state": {q.Get("state")}}.Encode(), http.StatusFound)
+}
+
+func (s *oauthMCPServer) token(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	s.mu.Lock()
+	s.lastToken = r.PostForm
+	challenge := s.codes[r.PostForm.Get("code")]
+	delete(s.codes, r.PostForm.Get("code"))
+	s.mu.Unlock()
+	digest := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
+	w.Header().Set("Content-Type", "application/json")
+	if s.failTokens.Load() || challenge == "" || base64.RawURLEncoding.EncodeToString(digest[:]) != challenge || r.PostForm.Get("resource") != s.URL+"/mcp" {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"invalid_grant","error_description":"leaky-marker"}`))
+		return
+	}
+	_, _ = w.Write([]byte(`{"access_token":"` + oauthAccessValue + `","token_type":"Bearer","expires_in":3600,"refresh_token":"` + oauthRefreshValue + `","scope":"notes"}`))
 }
 
 func (f *mcpFixture) oauthServer(t *testing.T, org string, server *oauthMCPServer) mcpServerView {

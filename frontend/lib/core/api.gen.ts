@@ -1164,7 +1164,7 @@ export interface paths {
         put?: never;
         /**
          * Start the OAuth 2.1 + PKCE flow for a server
-         * @description Returns the authorization URL to open; the state is bound to the org, server and user. Planned (M3b 3b.4-2).
+         * @description Returns the authorization URL to open (response_type=code, client_id, redirect_uri, an S256 code_challenge, state, the discovered scopes and the RFC 8707 resource). The state is single use, expires after CORE_MCP_OAUTH_STATE_TTL and is bound to the org, server and signed-in user; the PKCE verifier waits in the vault. The server must be an oauth server that was tested (discovered) and has a client id, else 409.
          */
         post: operations["startMCPServerOAuth"];
         delete?: never;
@@ -1182,7 +1182,7 @@ export interface paths {
         };
         /**
          * OAuth redirect target for MCP servers
-         * @description Not org-scoped: the pending authorization is found by the unguessable state, never by a client-sent tenant. Answers with a redirect to the Tools page. Planned (M3b 3b.4-2).
+         * @description Needs the operator's session cookie but is not org-scoped: the pending authorization is found by the unguessable state, which must exist, be unexpired and belong to the signed-in user (single use), and its tenant is the one that started it, never a client-sent value. Once the state is valid the browser is redirected to /tools/mcp/{serverId}?oauth=ok, or ?oauth=error&code=<catalog code> when the authorization server refused or the token exchange failed. An unknown, expired or foreign state answers 400 MCP_OAUTH_FAILED without a redirect.
          */
         get: operations["mcpOAuthCallback"];
         put?: never;
@@ -4666,6 +4666,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             502: components["responses"]["Error"];
         };
     };

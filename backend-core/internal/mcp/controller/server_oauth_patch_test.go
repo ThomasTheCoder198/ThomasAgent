@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
@@ -21,7 +22,20 @@ type stubOAuth struct {
 	patch  mcpmodel.OAuthClientPatch
 	called bool
 	err    error
+	// The authorization flow: what Start answers and what Callback received and answers.
+	startURL       string
+	callback       mcpmodel.OAuthCallback
+	callbackServer uuid.UUID
+	callbackErr    error
 }
+
+func (s *stubOAuth) Start(context.Context, uuid.UUID) (string, error) { return s.startURL, s.err }
+func (s *stubOAuth) Callback(_ context.Context, cb mcpmodel.OAuthCallback) (uuid.UUID, error) {
+	s.callback = cb
+	return s.callbackServer, s.callbackErr
+}
+func (s *stubOAuth) AccessToken(context.Context, mcpmodel.Server) (string, error) { return "", nil }
+func (s *stubOAuth) Purge(context.Context, pgx.Tx, uuid.UUID) error               { return nil }
 
 func (s *stubOAuth) Discover(context.Context, mcpmodel.Server) error { return nil }
 func (s *stubOAuth) SetClient(_ context.Context, _ uuid.UUID, p mcpmodel.OAuthClientPatch) error {

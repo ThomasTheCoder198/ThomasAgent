@@ -238,6 +238,31 @@ describe("citations, flags, compaction and steer", () => {
 });
 
 describe("settledSegments", () => {
+  it.each([false, true])("retains warnings by key after settle (stored reload: %s)", (reload) => {
+    const parts: ChatPart[] = [
+      { type: "text", text: "Answer" },
+      { type: "data-status", data: { key: "mcp_unavailable", label: "Máy chủ Notes MCP không khả dụng." } },
+      { type: "data-status", data: { key: "checking_citations", label: "Checking citations…" } },
+      { type: "data-status", data: { key: "composio_unavailable", label: "Composio Notes is unavailable." } },
+      // A label that happens to match a key is still only display text.
+      { type: "data-status", data: { key: "thinking", label: "mcp_unavailable" } },
+    ];
+    const message: ChatMessage = { id: "warning", role: "assistant", parts };
+    const view = toRunView(reload ? JSON.parse(JSON.stringify(message)) : message, {
+      lastRunStatus: "completed",
+    });
+    expect(settledSegments(view.segments, true)).toBe(view.segments);
+    const settled = settledSegments(view.segments, false);
+    expect(settled).toHaveLength(2);
+    expect(settled[1]).toMatchObject({
+      kind: "steps",
+      stations: [
+        { key: "mcp_unavailable", label: "Máy chủ Notes MCP không khả dụng." },
+        { key: "composio_unavailable", label: "Composio Notes is unavailable." },
+      ],
+    });
+  });
+
   const view = toRunView({
     id: "a2",
     role: "assistant",

@@ -22,6 +22,16 @@ export function mcpTool(orgId: string, id: string) {
     .flatMap((row) => row.server.tools ?? [])
     .find((tool) => tool.id === id);
 }
+export function mcpSourcesOf(orgId: string) {
+  return [...servers.values()]
+    .filter((row) => row.orgId === orgId)
+    .map(({ server }) => ({
+      sourceId: server.sourceId,
+      toolCount: (server.tools ?? []).filter(
+        (tool) => tool.policy !== "off" && !tool.needsReview && !tool.missing,
+      ).length,
+    }));
+}
 function find(orgId: string, id: string) {
   const row = servers.get(id);
   return row?.orgId === orgId ? row : undefined;

@@ -91,8 +91,8 @@ export type CitationRegenerated = CitationRegeneratedWire;
 export type CitationFlag = { sourceId: string; claim: string; probability: number };
 
 export type ChatDataTypes = {
-  /** Runtime progress label when the model streams no reasoning (spec §7.2). */
-  status: { label: string };
+  /** Core-localized display text and machine identity; older stored parts can lack the key. */
+  status: { label: string; key?: string };
   usage: RunUsage;
   /** O1: older turns were summarized before this run. */
   compaction: { summarizedTurns: number };

@@ -25,7 +25,7 @@ const TINT_FALLBACK: Record<OrbTint, string> = {
   primary: "#5558e6",
   model: "#5558e6",
   kb: "#1a7f3c",
-  mcp: "#2563c9",
+  mcp: "#0072ce",
   cmp: "#d96f00",
   app: "#c5352b",
 };

@@ -9,7 +9,7 @@ import { apiFetch } from "@/lib/api/client";
 import type { AgentToolSources } from "@/lib/core/types";
 import { useNotify } from "@/lib/useNotify";
 
-/** Share the Agent Tools tab's app-channel count; source plates do not describe how many tools an App offers. */
+/** Share the Agent Tools tab's authoritative app-channel total across KB, Apps, MCP and future sources. */
 export function useAgentToolCount(orgId: string, agentId: string | undefined) {
   const locale = useLocale() as Locale;
   const { error: onError } = useNotify();

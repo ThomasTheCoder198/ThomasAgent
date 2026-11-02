@@ -6,12 +6,15 @@ import { useRef, useState } from "react";
 import { setAgentSources } from "@/features/tools/api";
 import { fieldErrors } from "@/features/tools/format";
 import type { Locale } from "@/i18n/config";
-import type { AgentToolSources, AppSummary } from "@/lib/core/types";
+import type { AgentToolSources } from "@/lib/core/types";
+import type { AgentSource } from "./tool-source";
 import { useNotify } from "@/lib/useNotify";
 
 export type SaveToolSources = (sourceIds: string[]) => Promise<AgentToolSources>;
 
-function previewCount(apps: AppSummary[], baseline: AgentToolSources, sourceIds: string[]) {
+type SourceCount = Pick<AgentSource, "sourceId" | "toolCount" | "disabled">;
+
+function previewCount(apps: SourceCount[], baseline: AgentToolSources, sourceIds: string[]) {
   return (
     baseline.toolCount +
     apps.reduce(
@@ -24,8 +27,8 @@ function previewCount(apps: AppSummary[], baseline: AgentToolSources, sourceIds:
   );
 }
 
-/** The server baseline includes KB and unlisted sources; only known App deltas change the preview. */
-function useSourceDraft(apps: AppSummary[], initial: AgentToolSources) {
+/** The server baseline includes KB and unlisted sources; only known source deltas change the preview. */
+function useSourceDraft(apps: SourceCount[], initial: AgentToolSources) {
   const [received, setReceived] = useState(initial);
   const [baseline, setBaseline] = useState(initial);
   const [sourceIds, setSourceIds] = useState(initial.sourceIds);
@@ -44,7 +47,7 @@ function useSourceDraft(apps: AppSummary[], initial: AgentToolSources) {
   }
 
   function toggle(id: string) {
-    if (savingRef.current || !apps.some((app) => app.sourceId === id)) return;
+    if (savingRef.current || !apps.some((app) => app.sourceId === id && !app.disabled)) return;
     setFields([]);
     setSourceIds((current) =>
       current.includes(id) ? current.filter((source) => source !== id) : [...current, id],
@@ -79,7 +82,7 @@ function useSourceDraft(apps: AppSummary[], initial: AgentToolSources) {
 export function useAgentToolSources(
   orgId: string,
   agentId: string,
-  apps: AppSummary[],
+  apps: SourceCount[],
   initial: AgentToolSources,
   save?: SaveToolSources,
 ) {

@@ -4,6 +4,7 @@
  */
 import { isToolLine, type ToolLine } from "@/components/lines";
 import type { RunSummary } from "@/lib/core/types";
+import { isSourceUnavailable } from "./status";
 
 import {
   APPROVAL_REASON,
@@ -29,7 +30,7 @@ export type ReasoningStation = {
   live: boolean;
   durationMs?: number;
 };
-export type StatusStation = { kind: "status"; id: string; label: string };
+export type StatusStation = { kind: "status"; id: string; label: string; key?: string };
 export type ToolStation = {
   kind: "tool";
   id: string;
@@ -170,7 +171,7 @@ function toStation(part: ChatPart, index: number, context: RunViewContext): Stat
   }
   if (part.type === "dynamic-tool") return toToolStation(part, context);
   if (part.type === "data-status")
-    return { kind: "status", id: part.id ?? `s${index}`, label: part.data.label };
+    return { kind: "status", id: part.id ?? `s${index}`, label: part.data.label, key: part.data.key };
   if (part.type === "data-steer") return { kind: "steer", id: part.id ?? `st${index}`, text: part.data.text };
   return undefined;
 }
@@ -291,15 +292,15 @@ export function toRunView(message: ChatMessage, context: RunViewContext = {}): R
 }
 
 /**
- * A finished run leaves no progress label behind: core ends the answer with "checking citations…" and nothing clears
- * it, so a settled message would show a stale status after its text. Only a trailing steps segment made of status
- * stations goes; tool and reasoning stations are results and stay.
+ * A finished run drops trailing progress labels; unavailable-source warnings remain part of its evidence record.
  */
 export function settledSegments(segments: Segment[], streaming: boolean): Segment[] {
   const last = segments.at(-1);
   if (streaming || last?.kind !== "steps" || !last.stations.every((s) => s.kind === "status"))
     return segments;
-  return segments.slice(0, -1);
+  const warnings = last.stations.filter((s) => s.kind === "status" && isSourceUnavailable(s.key));
+  const previous = segments.slice(0, -1);
+  return warnings.length ? [...previous, { ...last, stations: warnings }] : previous;
 }
 
 /**

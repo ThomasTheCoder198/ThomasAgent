@@ -11,11 +11,11 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-it("uses the Agent Tools total (KB plus enabled App tools), and follows the selected Agent", async () => {
+it("uses the Agent Tools total across all source kinds, and follows the selected Agent", async () => {
   const fetchMock = vi.fn(async (url: string) =>
     Response.json({
       data: {
-        sourceIds: ["app-source"],
+        sourceIds: ["app-source", "mcp-source", "future-source"],
         toolCount: url.includes("a2") ? 8 : 6,
         maxTools: 40,
       },

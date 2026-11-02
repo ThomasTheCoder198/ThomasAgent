@@ -61,7 +61,7 @@ function headerFacts(input: HeaderInput) {
 }
 
 type BodyProps = TabProps &
-  Pick<Props, "knowledgeBases" | "models" | "roles" | "apps" | "toolSources"> & {
+  Pick<Props, "knowledgeBases" | "models" | "roles" | "apps" | "toolSources" | "mcpServers"> & {
     tab: AgentTab;
     onStateChange: (dirty: boolean, saving: boolean) => void;
   };
@@ -72,6 +72,7 @@ function TabBody({
   models,
   roles,
   apps,
+  mcpServers,
   toolSources,
   onStateChange,
   ...tabProps
@@ -79,7 +80,15 @@ function TabBody({
   if (tab === "instructions") return <InstructionsTab {...tabProps} />;
   if (tab === "knowledge") return <KnowledgeTab {...tabProps} knowledgeBases={knowledgeBases} />;
   if (tab === "tools")
-    return <ToolsTab {...tabProps} apps={apps} toolSources={toolSources} onStateChange={onStateChange} />;
+    return (
+      <ToolsTab
+        {...tabProps}
+        apps={apps}
+        mcpServers={mcpServers}
+        toolSources={toolSources}
+        onStateChange={onStateChange}
+      />
+    );
   if (tab === "models") return <ModelsTab {...tabProps} models={models} roles={roles} />;
   return <OverviewTab {...tabProps} />;
 }
@@ -92,6 +101,7 @@ export function AgentSettings({
   models,
   roles,
   apps,
+  mcpServers,
   toolSources,
   initialTab,
 }: Props) {
@@ -114,7 +124,17 @@ export function AgentSettings({
   return (
     <Tabs value={tab} onValueChange={selectTab} className="min-h-full gap-0">
       <AgentHeader
-        {...headerFacts({ orgId, agent, draft, knowledgeBases, models, roles, apps, toolSources })}
+        {...headerFacts({
+          orgId,
+          agent,
+          draft,
+          knowledgeBases,
+          models,
+          roles,
+          apps,
+          mcpServers,
+          toolSources,
+        })}
       />
       <div className="bg-background sticky top-0 z-10">
         <div className="mx-auto w-full max-w-5xl px-4 md:px-6 lg:px-8">
@@ -145,6 +165,7 @@ export function AgentSettings({
             models={models}
             roles={roles}
             apps={apps}
+            mcpServers={mcpServers}
             toolSources={toolSources}
             onStateChange={navigation.onStateChange}
           />

@@ -18,6 +18,18 @@ const apps = [
   { sourceId: "s2", toolCount: 5 },
 ] as AppSummary[];
 beforeEach(() => vi.clearAllMocks());
+it("does not toggle unavailable sources even through the draft API", () => {
+  const { result } = renderHook(() =>
+    useAgentToolSources("o1", "a1", [{ sourceId: "mcp", toolCount: 2, disabled: true }], {
+      sourceIds: ["mcp"],
+      toolCount: 6,
+      maxTools: 40,
+    }),
+  );
+  act(() => result.current.toggle("mcp"));
+  expect(result.current.sourceIds).toEqual(["mcp"]);
+  expect(result.current.dirty).toBe(false);
+});
 it("adopts refreshed server budgets when clean while preserving unsaved selections", () => {
   const { result, rerender } = renderHook(({ fresh }) => useAgentToolSources("o1", "a1", apps, fresh), {
     initialProps: { fresh: initial },

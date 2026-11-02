@@ -9,6 +9,13 @@ anything; core owns history.
 
 ## Entry points
 
+- MCP stations use the shared blue line tokens and a `connecting` Thinking Orb while running. Status labels
+  `mcp_unavailable` and `composio_unavailable` keys retain core-localized labels after the answer settles;
+  unknown progress labels remain literal and trailing transient progress is still removed.
+  The composer tool total uses the same source endpoint as the Agent Tools editor, independent of source kind.
+  Mock markers `[mock:mcp]` and `[mock:mcp-unavailable]` cover streamed and reloaded MCP parts.
+  Composio stations remain deferred until the owner's live setup.
+
 - `widgets/`: strict declarative `output.ui` renderer for table/cards/file/chart; unknown and invalid UI
   keeps the generic summary. Connect is deferred. See `widgets/README.md` for limits and safe URL rules.
 
@@ -54,6 +61,9 @@ npm run e2e -- e2e/chat.spec.ts
 
 ## Conventions
 
+- `data-status.data` carries `{label, key}`: render core's localized `label` verbatim, including its server name.
+  Identify `mcp_unavailable` / `composio_unavailable` only by `key` and retain those warnings after settle and
+  reload from stored parts. Older parts without a key still display their label; never infer identity from text.
 - Tool line colour and name plate come from `toolMetadata` (`{ line, source, durationMs }`), reasoning timing from `providerMetadata.thomas.durationMs`, citation locators from `source-document.providerMetadata.thomas`. Never infer a line from a tool name.
 - The transport posts to `/api/v1/orgs/{orgId}/chat` and sends only the newest message (`ChatRequestBody`); the chosen model and, for a new conversation, the Agent (`agentId`, R12) ride in the request `body`.
 - `ChatHeader` shows the Agent's name (Bot icon); the Composer's KB pill reads "KB deleted" in destructive text when `scope.kb.missing`. The run still works without the KB (R8).

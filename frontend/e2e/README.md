@@ -8,6 +8,10 @@ next to their code.
 
 ## Entry points
 
+- `mcp-agent-chat.spec.ts`: isolated Agent/server setup, MCP source save/reload, composer total, scripted MCP
+  success/unavailable and reloaded status; asserts the exact `{label, key}` wire and stored payload, and the
+  verbatim localized label with the server name after settle/reload. 390/1280 light/dark captures with console/API assertions.
+
 - `tool-widgets.spec.ts`: scripted declarative widgets through chat; table truncation/keyboard scrolling,
   safe links/images and escaped strings, chart data, unknown/invalid/connect summaries; 390/1280 light/dark
   screenshots with clean console and API network assertions. No global mock reset is needed.

@@ -9,6 +9,7 @@ import messages from "@/messages/en.json";
 
 import { fromAgent } from "../draft";
 import { ToolsTab } from "./ToolsTab";
+import type { MCPServer } from "@/features/tools/mcp/types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/useNotify", () => ({ useNotify: () => ({ success: vi.fn(), error: vi.fn() }) }));
@@ -24,6 +25,8 @@ const app = (sourceId: string, name: string, toolCount: number): AppSummary => (
   updatedAt: "",
 });
 type Options = {
+  mcpServers?: MCPServer[];
+  mcpError?: { message: string; requestId: string };
   apps?: AppSummary[];
   sources?: AgentToolSources;
   appsError?: { message: string; requestId: string };
@@ -56,6 +59,9 @@ function renderTab(stored: Agent, options: Options = {}) {
         apps={
           options.appsError ? { ok: false, ...options.appsError } : { ok: true, data: options.apps ?? [] }
         }
+        mcpServers={
+          options.mcpError ? { ok: false, ...options.mcpError } : { ok: true, data: options.mcpServers ?? [] }
+        }
         toolSources={
           options.sourcesError
             ? { ok: false, ...options.sourcesError }
@@ -68,6 +74,57 @@ function renderTab(stored: Agent, options: Options = {}) {
 }
 
 describe("ToolsTab", () => {
+  it("offers both source types in an empty catalog", () => {
+    renderTab(agent);
+    expect(screen.getByRole("link", { name: "Add an MCP server" })).toHaveAttribute("href", "/tools");
+  });
+  it("keeps KB tools visible but prevents editing an incompletely loaded source catalog", () => {
+    renderTab(agent, { apps: [app("s1", "Sample", 2)], mcpError: { message: "down", requestId: "req_mcp" } });
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    expect(screen.getByText("Could not load MCP servers.")).toBeVisible();
+    expect(screen.getByText(/req_mcp/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+  });
+  it("groups MCP sources, previews their counts, and preserves disabled selections on save", async () => {
+    const server = (sourceId: string, status: MCPServer["status"]): MCPServer => ({
+      id: sourceId,
+      sourceId,
+      slug: sourceId,
+      name: sourceId,
+      status,
+      url: "https://example.com/mcp",
+      transport: "streamable_http",
+      authKind: "none",
+      hasSecret: false,
+      lastErrorCode: "",
+      lastCheckedAt: null,
+      toolCount: 2,
+      createdAt: "",
+      updatedAt: "",
+    });
+    const save = vi.fn().mockResolvedValue({ sourceIds: ["down", "ready"], toolCount: 8, maxTools: 40 });
+    renderTab(agent, {
+      apps: [app("s1", "Sample", 1)],
+      mcpServers: [server("ready", "ok"), server("down", "unreachable"), server("auth", "auth_required")],
+      sources: { sourceIds: ["down"], toolCount: 6, maxTools: 40 },
+      save,
+    });
+    expect(screen.getByRole("heading", { name: "MCP servers" })).toBeVisible();
+    expect(screen.getByRole("switch", { name: "down" })).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "down" })).toBeChecked();
+    expect(screen.getByRole("switch", { name: "auth" })).toBeDisabled();
+    expect(screen.getByText("Unreachable")).toBeVisible();
+    expect(screen.getByText("Authentication required")).toBeVisible();
+    expect(screen.getAllByRole("link", { name: "Server settings" })[0]).toHaveAttribute(
+      "href",
+      "/tools/mcp/ready",
+    );
+    await userEvent.click(screen.getByRole("switch", { name: "ready" }));
+    expect(screen.getByText("8 of 40 tools")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Save tools" }));
+    expect(save).toHaveBeenCalledWith(["down", "ready"]);
+  });
   it("lists the org's apps with a switch each and the tool budget", () => {
     renderTab(agent, {
       apps: [app("s1", "Sample", 2), app("s2", "CRM", 5)],

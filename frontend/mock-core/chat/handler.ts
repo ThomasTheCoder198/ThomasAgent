@@ -20,8 +20,12 @@ import { runCapStop, runFailure, runPhaseOne, runPhaseTwo, type Resume } from ".
 import { COMPACTED_TURNS, failureCodeOf, RUN_CAP_CODE, scenarioOf } from "./scenarios.ts";
 import { RunClock } from "./writer.ts";
 import { runWidgets } from "./widgets.ts";
+import { runMcp } from "./mcp.ts";
 
-const SSE_HEADERS = { "Cache-Control": "no-cache, no-transform" };
+const SSE_HEADERS = {
+  "Cache-Control": "no-cache, no-transform",
+  "Content-Type": "text/event-stream; charset=utf-8",
+};
 const HTTP_ACCEPTED = 202;
 /** Core's `CORE_CHAT_STEER_MAX_PENDING`: texts waiting for the run's next step boundary. */
 const STEER_MAX_PENDING = 5;
@@ -100,6 +104,8 @@ async function playRun({ writer, clock, runId, decision, scenario, run }: Play):
     return false;
   }
   if (scenario === "widgets") await runWidgets(writer, clock, runId);
+  else if (scenario === "mcp" || scenario === "mcpUnavailable")
+    await runMcp(writer, clock, runId, scenario === "mcpUnavailable");
   else if (scenario === "runCap") await runCapStop(writer, clock, runId, RUN_CAP_CODE);
   else if (scenario === "failure") await runFailure(writer, clock, runId, failureCodeOf(scenario) ?? "");
   else {

@@ -17,7 +17,9 @@ const (
 	// TargetApp labels Custom App tool calls (a bounded label: never an app id or URL).
 	TargetApp = "app"
 	// TargetMCP labels MCP server calls (bounded: never a server slug, URL or tenant). Third parties never get X-Request-Id (R17).
-	TargetMCP         = "mcp"
+	TargetMCP = "mcp"
+	// TargetComposio labels Composio REST calls (bounded; third party, so no X-Request-Id: R17).
+	TargetComposio    = "composio"
 	HeaderRagxTraceID = "X-Ragx-Trace-Id"
 )
 

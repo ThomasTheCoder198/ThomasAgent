@@ -1,0 +1,112 @@
+package model
+
+import (
+	"regexp"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+)
+
+// SourceKind is the tool_sources.kind of the org's Composio connection (R2).
+const SourceKind = "composio"
+
+// UserIDPrefix starts the Composio user_id of an org (OD-3): the id is derived from the trusted tenant, never taken
+// from a client parameter, so each org owns its connected accounts.
+const UserIDPrefix = "thomas-org-"
+
+// FieldToolkits names the request field a toolkit error points at.
+const FieldToolkits = "toolkits"
+
+// Status is the last known health of the connection's session.
+type Status string
+
+const (
+	StatusUnknown     Status = "unknown"
+	StatusOK          Status = "ok"
+	StatusRejected    Status = "rejected"
+	StatusUnavailable Status = "unavailable"
+)
+
+var toolkitPattern = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
+
+// UserID is the Composio user of an org.
+func UserID(tenantID string) string { return UserIDPrefix + tenantID }
+
+// Connection is the org's composio_connections row. The API key lives in the vault (SecretID) and never in this type.
+type Connection struct {
+	SourceID        uuid.UUID
+	SecretID        uuid.UUID
+	Toolkits        []string
+	UserID          string
+	SessionID       string
+	MCPURL          string
+	SessionToolkits []string
+	Status          Status
+	LastErrorCode   string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+// HasSession reports whether the stored session serves the toolkits now wanted (R12): a toolkit change or an
+// invalidated session (session_id NULL) needs a new one.
+func (c Connection) HasSession() bool {
+	return c.SessionID != "" && c.MCPURL != "" && slices.Equal(c.SessionToolkits, c.Toolkits)
+}
+
+// Session is what the run needs to reach the org's Composio MCP endpoint.
+type Session struct {
+	ID       string
+	MCPURL   string
+	Toolkits []string
+}
+
+// Settings is the org's Composio state as the Tools page shows it; the key is never part of it.
+type Settings struct {
+	// Configured: a key is stored and at least one toolkit is enabled, so a session can be opened.
+	Configured    bool
+	HasKey        bool
+	Toolkits      []string
+	Status        Status
+	LastErrorCode string
+	SourceID      *uuid.UUID
+}
+
+// Account is one connected account of the org's Composio user, as Composio lists it.
+type Account struct {
+	Toolkit   string
+	Status    string
+	CreatedAt time.Time
+}
+
+// NewSettings builds the Settings of a stored connection.
+func NewSettings(c Connection) Settings {
+	source := c.SourceID
+	return Settings{Configured: len(c.Toolkits) > 0, HasKey: true, Toolkits: c.Toolkits, Status: c.Status,
+		LastErrorCode: c.LastErrorCode, SourceID: &source}
+}
+
+// EmptySettings is the state of an org that never stored a key.
+func EmptySettings() Settings { return Settings{Toolkits: []string{}, Status: StatusUnknown} }
+
+// NormalizeToolkits validates a toolkit list (each `^[a-z0-9_]{1,64}$`, at most max) and drops repeats, keeping order.
+func NormalizeToolkits(in []string, max int) ([]string, error) {
+	if in == nil {
+		return nil, errors.FieldError(FieldToolkits, errors.FieldCodeRequired)
+	}
+	if len(in) > max {
+		return nil, errors.FieldError(FieldToolkits, errors.FieldCodeInvalid)
+	}
+	out := make([]string, 0, len(in))
+	for _, slug := range in {
+		if !toolkitPattern.MatchString(slug) {
+			return nil, errors.FieldError(FieldToolkits, errors.FieldCodeInvalid)
+		}
+		if !slices.Contains(out, slug) {
+			out = append(out, slug)
+		}
+	}
+	return out, nil
+}

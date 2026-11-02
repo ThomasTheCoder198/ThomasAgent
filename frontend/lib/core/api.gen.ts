@@ -1205,18 +1205,18 @@ export interface paths {
         };
         /**
          * The org's Composio settings
-         * @description Toolkits, whether a key is stored and the connection status; never the key. Planned (M3b 3b.5-2).
+         * @description Toolkits, whether a key is stored, whether a session can be opened (configured: a key and at least one toolkit) and the connection status; never the key. An org that never stored a key gets configured=false and no sourceId.
          */
         get: operations["getComposio"];
         /**
          * Set the org's Composio toolkits
-         * @description At most CORE_COMPOSIO_MAX_TOOLKITS toolkits. A toolkit change opens a new Tool Router session. Planned (M3b 3b.5-2).
+         * @description Each toolkit matches ^[a-z0-9_]{1,64}$ (repeats are dropped), at most CORE_COMPOSIO_MAX_TOOLKITS. The stored session is dropped, so the next use opens a new Tool Router session for the new toolkits. Needs a stored key: an org without one gets COMPOSIO_NOT_CONFIGURED (409).
          */
         put: operations["putComposio"];
         post?: never;
         /**
          * Disconnect Composio from the org
-         * @description Removes the key, the session and the source from every Agent. Planned (M3b 3b.5-2).
+         * @description Removes the key, the connection, the source with its tools and the source from every Agent. Deleting nothing is also 204.
          */
         delete: operations["deleteComposio"];
         options?: never;
@@ -1237,7 +1237,7 @@ export interface paths {
         get?: never;
         /**
          * Set the org's Composio API key (write-only)
-         * @description Stored in the vault; never returned. Planned (M3b 3b.5-2).
+         * @description Stored in the vault under the org; never returned. The first call creates the org's Composio tool source and connection (Composio user thomas-org-<orgId>); a replacement keeps them and drops the stored session.
          */
         put: operations["putComposioKey"];
         post?: never;
@@ -1282,7 +1282,7 @@ export interface paths {
         };
         /**
          * The org's connected Composio accounts (live)
-         * @description Listed from Composio at request time, not stored. Planned (M3b 3b.5-4).
+         * @description Listed from Composio at request time, not stored. While toolkits are set it first opens (or reuses) the Tool Router session, which records the connection status; this is interim until POST /composio/refresh (M3b 3b.5-3). No key: COMPOSIO_NOT_CONFIGURED (409). Composio refusing the key: COMPOSIO_REJECTED (400); unreachable: COMPOSIO_UNAVAILABLE (502).
          */
         get: operations["listComposioAccounts"];
         put?: never;
@@ -2188,7 +2188,7 @@ export interface components {
             authorizationUrl: string;
         };
         ComposioSettings: {
-            /** @description False until a key and a source exist for the org. */
+            /** @description True when a key is stored and at least one toolkit is enabled. */
             configured: boolean;
             /**
              * Format: uuid
@@ -2198,8 +2198,11 @@ export interface components {
             hasKey: boolean;
             /** @description At most CORE_COMPOSIO_MAX_TOOLKITS. */
             toolkits: string[];
-            /** @description unknown, ok, unreachable or error. */
-            status: string;
+            /**
+             * @description Outcome of the last session attempt: rejected (key or request refused) or unavailable (Composio unreachable).
+             * @enum {string}
+             */
+            status: "unknown" | "ok" | "rejected" | "unavailable";
             lastErrorCode: string;
             tools?: components["schemas"]["Tool"][];
         };
@@ -2207,7 +2210,6 @@ export interface components {
             toolkits: string[];
         };
         ComposioAccount: {
-            id: string;
             toolkit: string;
             /** @description As Composio reports it, for example ACTIVE or EXPIRED. */
             status: string;

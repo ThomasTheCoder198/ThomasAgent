@@ -30,6 +30,10 @@ import (
 	chatcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/controller"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/runstream"
 	chatservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
+	composioclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/client"
+	composiocontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/controller"
+	composiorepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/repository"
+	composioservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/service"
 	convcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/controller"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	convrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
@@ -95,6 +99,8 @@ type ClientContainer struct {
 	KBManifest *ragx.KBManifest
 	// MCPDialer opens sessions to org-registered MCP servers through the SSRF guard (R11).
 	MCPDialer mcpx.Dialer
+	// Composio is the REST client of the org's Tool Router session, behind its own SSRF guard (R11).
+	Composio *composioclient.RESTClient
 }
 
 // customAppToolLogger marks every tool.call line of a Custom App call so the metrics get bounded labels (R21).
@@ -125,6 +131,17 @@ func newMCPDialer(cfg config.MCPConfig, recorder outbound.Recorder, log *slog.Lo
 	}
 	client := &http.Client{Transport: outbound.Instrument(guarded.Transport, outbound.TargetMCP, recorder, false), CheckRedirect: guarded.CheckRedirect}
 	return mcpx.NewDialer(client, cfg, log), nil
+}
+
+// newComposioClient is the transport chain of Composio REST calls: the SSRF guard inside the outbound metrics
+// (`target="composio"`). Composio is a third party, so X-Request-Id is not forwarded (R17).
+func newComposioClient(cfg config.ComposioConfig, allowlist []string, recorder outbound.Recorder, log *slog.Logger) (*composioclient.RESTClient, error) {
+	guarded, err := outbound.NewGuardedClientWith(composioclient.GuardConfig(cfg, allowlist), &net.Resolver{}, &net.Dialer{Timeout: cfg.Timeout})
+	if err != nil {
+		return nil, fmt.Errorf("composio HTTP configuration: %w", err)
+	}
+	client := &http.Client{Transport: outbound.Instrument(guarded.Transport, outbound.TargetComposio, recorder, false), CheckRedirect: guarded.CheckRedirect}
+	return composioclient.NewComposioRESTClient(client, cfg, log), nil
 }
 
 func (rt *coreRuntime) initClientContainer(signingKey ed25519.PrivateKey) (ClientContainer, error) {
@@ -170,8 +187,12 @@ func (rt *coreRuntime) initClientContainer(signingKey ed25519.PrivateKey) (Clien
 	if err != nil {
 		return ClientContainer{}, err
 	}
+	composio, err := newComposioClient(rt.cfg.Composio, rt.cfg.MCP.PrivateAllowlist, recorder, rt.log)
+	if err != nil {
+		return ClientContainer{}, err
+	}
 	return ClientContainer{ModelCatalog: modelCatalog, Ragx: ragxCaller, CallLog: callLog, ModelRegistry: modelRegistry, ProbeRegistry: probeRegistry, Signer: signer, CustomApp: customApp,
-		KBManifest: kbManifest, MCPDialer: mcpDialer}, nil
+		KBManifest: kbManifest, MCPDialer: mcpDialer, Composio: composio}, nil
 }
 
 // kbToolCountStatic is the number of KB tools every Agent offers (the four ragx.ToolKB* tools) until ragx's manifest has
@@ -208,6 +229,7 @@ type RepositoryContainer struct {
 	AgentSourceRepo  apprepository.AgentSourceRepo
 	ToolCallRepo     apprepository.ToolCallRepo
 	MCPServerRepo    mcprepository.ServerRepo
+	ComposioRepo     composiorepository.ConnectionRepo
 
 	OrganizationRepo orgrepository.OrganizationRepo
 }
@@ -233,6 +255,7 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 		AgentSourceRepo:  apprepository.NewAgentSourceRepo(),
 		ToolCallRepo:     apprepository.NewToolCallRepo(),
 		MCPServerRepo:    mcprepository.NewMCPServerRepo(),
+		ComposioRepo:     composiorepository.NewComposioRepo(),
 
 		OrganizationRepo: orgrepository.NewOrganizationRepo(),
 	}
@@ -264,6 +287,7 @@ type ServiceContainer struct {
 	CustomAppService  appservice.AppService
 	MCPServerService  mcpservice.MCPServerService
 	MCPSyncService    mcpservice.MCPSyncService
+	ComposioService   composioservice.ComposioService
 
 	OrganizationService orgservice.OrganizationService
 	AppProxyService     proxyservice.AppProxyService
@@ -422,6 +446,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		CustomAppService:  rt.newCustomAppService(pool, repositories, clients),
 		MCPServerService:  mcpServerService,
 		MCPSyncService:    mcpSyncService,
+		ComposioService:   composioservice.NewComposioService(repositories.ComposioRepo, repositories.CustomToolRepo, vault.NewStore(cipher), clients.Composio, postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.Composio.MaxToolkits, rt.log),
 
 		OrganizationService: organizationService,
 		AppProxyService:     proxyservice.NewAppProxyService(clients.Ragx),
@@ -447,6 +472,7 @@ type ControllerContainer struct {
 	CustomAppController    *appcontroller.AppController
 	SigningKeyController   *appcontroller.SigningKeyController
 	MCPServerController    *mcpcontroller.MCPServerController
+	ComposioController     *composiocontroller.ComposioController
 
 	OrganizationController *orgcontroller.OrganizationController
 	AppProxyController     *proxycontroller.AppProxyController
@@ -484,6 +510,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 		CustomAppController:  appcontroller.NewAppController(services.CustomAppService, rt.cfg.CustomApp.ManifestMaxBytes),
 		SigningKeyController: appcontroller.NewSigningKeyController(clients.Signer, rt.cfg.App.JWKSMaxAge),
 		MCPServerController:  mcpcontroller.NewMCPServerController(services.MCPServerService, services.MCPSyncService, maxBodyBytes),
+		ComposioController:   composiocontroller.NewComposioController(services.ComposioService, maxBodyBytes),
 
 		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes),
 		AppProxyController:     proxycontroller.NewAppProxyController(services.AppProxyService, maxBodyBytes),

@@ -1,0 +1,253 @@
+package client
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	stderrors "errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	composiomodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
+)
+
+const (
+	sessionPath          = "/api/v3.1/tool_router/session"
+	connectedAccountPath = "/api/v3/connected_accounts"
+	queryUserIDs         = "user_ids"
+	headerAPIKey         = "x-api-key"
+	contentTypeJSON      = "application/json"
+
+	// maxResponseBytes bounds any Composio REST answer: a session or an account list is a few KB.
+	maxResponseBytes = 1 << 20
+
+	logMessage = "composio call"
+	logOp      = "op"
+	logStatus  = "status"
+
+	opCreateSession   = "create_session"
+	opListAccounts    = "list_connected_accounts"
+	statusOK          = "ok"
+	statusFailure     = "failure"
+	detailReason      = "reason"
+	reasonRedirect    = "redirect"
+	reasonOrigin      = "mcp_origin"
+	reasonBadResponse = "bad_response"
+)
+
+// GuardConfig is the SSRF policy of Composio REST calls (R11): the Composio origin is public https, or an exact
+// allowlisted host:port in a dev stack; redirects are refused, DNS is checked at call time.
+func GuardConfig(cfg config.ComposioConfig, privateAllowlist []string) outbound.GuardConfig {
+	return outbound.GuardConfig{Timeout: cfg.Timeout, PrivateAllowlist: privateAllowlist,
+		Rejected: errors.ErrComposioRejected, Unavailable: errors.ErrComposioUnavailable, TimedOut: errors.ErrComposioUnavailable}
+}
+
+// RESTClient talks to Composio's REST API with the org's API key. It holds no key itself: every call takes it, so a
+// rotated or deleted key takes effect on the next call. It never logs the key, the session id or the MCP URL.
+type RESTClient struct {
+	http    *http.Client
+	base    *url.URL
+	origins map[string]bool
+	timeout time.Duration
+	log     *slog.Logger
+}
+
+// NewComposioRESTClient takes an HTTP client already wrapped with the SSRF guard and the outbound metrics. The client
+// is copied so no redirect is ever followed, whatever the caller's policy (the key must not travel to a redirect target).
+func NewComposioRESTClient(httpClient *http.Client, cfg config.ComposioConfig, log *slog.Logger) *RESTClient {
+	noRedirect := *httpClient
+	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	base, _ := url.Parse(cfg.BaseURL) // validated at startup (ComposioConfig.validate)
+	origins := map[string]bool{}
+	for _, raw := range append([]string{cfg.BaseURL}, cfg.MCPOrigins...) {
+		if origin, ok := originOf(raw); ok {
+			origins[origin] = true
+		}
+	}
+	return &RESTClient{http: &noRedirect, base: base, origins: origins, timeout: cfg.Timeout, log: log}
+}
+
+// Session is what Composio returns for a created Tool Router session.
+type Session struct {
+	SessionID string
+	MCPURL    string
+}
+
+type createSessionBody struct {
+	UserID   string          `json:"user_id"`
+	Toolkits toolkitsEnabled `json:"toolkits"`
+	Instant  bool            `json:"instant"`
+}
+
+type toolkitsEnabled struct {
+	Enable []string `json:"enable"`
+}
+
+type createSessionReply struct {
+	SessionID string `json:"session_id"`
+	MCP       struct {
+		URL string `json:"url"`
+	} `json:"mcp"`
+}
+
+// CreateSession opens a Tool Router session (S3, R12). The MCP URL it returns must have the origin of the REST base or
+// of an allowlisted origin (R11); anything else is refused before core would ever send the key there.
+func (c *RESTClient) CreateSession(ctx context.Context, apiKey, userID string, toolkits []string) (Session, error) {
+	start := time.Now()
+	session, err := c.createSession(ctx, apiKey, userID, toolkits)
+	c.logCall(ctx, opCreateSession, start, err)
+	return session, err
+}
+
+func (c *RESTClient) createSession(ctx context.Context, apiKey, userID string, toolkits []string) (Session, error) {
+	payload, err := json.Marshal(createSessionBody{UserID: userID, Toolkits: toolkitsEnabled{Enable: toolkits}})
+	if err != nil {
+		return Session{}, fmt.Errorf("encode composio session request: %w", err)
+	}
+	body, err := c.do(ctx, http.MethodPost, sessionPath, "", apiKey, payload)
+	if err != nil {
+		return Session{}, err
+	}
+	var reply createSessionReply
+	if err := json.Unmarshal(body, &reply); err != nil || reply.SessionID == "" {
+		return Session{}, errors.ErrComposioRejected.WithDetails(map[string]any{detailReason: reasonBadResponse})
+	}
+	if !c.allowedMCPURL(reply.MCP.URL) {
+		return Session{}, errors.ErrComposioRejected.WithDetails(map[string]any{detailReason: reasonOrigin})
+	}
+	return Session{SessionID: reply.SessionID, MCPURL: reply.MCP.URL}, nil
+}
+
+type accountsReply struct {
+	Items []struct {
+		Status  string `json:"status"`
+		Toolkit struct {
+			Slug string `json:"slug"`
+		} `json:"toolkit"`
+		CreatedAt time.Time `json:"created_at"`
+	} `json:"items"`
+}
+
+// ListConnectedAccounts lists the accounts connected under userID. Only the toolkit, status and creation time are
+// kept: Composio's ids and auth configuration never leave this client.
+func (c *RESTClient) ListConnectedAccounts(ctx context.Context, apiKey, userID string) ([]composiomodel.Account, error) {
+	start := time.Now()
+	accounts, err := c.listAccounts(ctx, apiKey, userID)
+	c.logCall(ctx, opListAccounts, start, err)
+	return accounts, err
+}
+
+func (c *RESTClient) listAccounts(ctx context.Context, apiKey, userID string) ([]composiomodel.Account, error) {
+	query := url.Values{queryUserIDs: {userID}}.Encode()
+	body, err := c.do(ctx, http.MethodGet, connectedAccountPath, query, apiKey, nil)
+	if err != nil {
+		return nil, err
+	}
+	var reply accountsReply
+	if err := json.Unmarshal(body, &reply); err != nil {
+		return nil, errors.ErrComposioUnavailable.WithDetails(map[string]any{detailReason: reasonBadResponse})
+	}
+	accounts := make([]composiomodel.Account, 0, len(reply.Items))
+	for _, item := range reply.Items {
+		accounts = append(accounts, composiomodel.Account{Toolkit: item.Toolkit.Slug, Status: item.Status, CreatedAt: item.CreatedAt})
+	}
+	return accounts, nil
+}
+
+// do sends one request and returns the body of a 2xx answer. No response text reaches an error: Composio may echo the
+// request, and the request carries the key.
+func (c *RESTClient) do(ctx context.Context, method, path, query, apiKey string, payload []byte) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	target := *c.base
+	target.Path, target.RawQuery = strings.TrimSuffix(c.base.Path, "/")+path, query
+	req, err := http.NewRequestWithContext(ctx, method, target.String(), bytes.NewReader(payload))
+	if err != nil {
+		return nil, fmt.Errorf("build composio request: %w", err)
+	}
+	req.Header.Set(headerAPIKey, apiKey)
+	req.Header.Set("Accept", contentTypeJSON)
+	if payload != nil {
+		req.Header.Set("Content-Type", contentTypeJSON)
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		return nil, networkError(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode >= http.StatusMultipleChoices {
+		return nil, statusError(res.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBytes+1))
+	if err != nil {
+		return nil, errors.ErrComposioUnavailable
+	}
+	if len(body) > maxResponseBytes {
+		return nil, errors.ErrComposioUnavailable.WithDetails(map[string]any{detailReason: reasonBadResponse})
+	}
+	return body, nil
+}
+
+// networkError keeps a catalog error the SSRF guard already chose and maps everything else (dial, TLS, timeout, reset)
+// to COMPOSIO_UNAVAILABLE; the transport error text can name the host, so it is not kept.
+func networkError(err error) error {
+	var app *errors.AppError
+	if stderrors.As(err, &app) {
+		return app
+	}
+	return errors.ErrComposioUnavailable
+}
+
+// statusError maps a non-2xx answer: the key or the request is refused (401/403/other 4xx, and a redirect, which is
+// never followed) versus Composio being unable to serve now (5xx, 429).
+func statusError(status int) error {
+	switch {
+	case status >= http.StatusMultipleChoices && status < http.StatusBadRequest:
+		return errors.ErrComposioRejected.WithDetails(map[string]any{detailReason: reasonRedirect})
+	case status == http.StatusTooManyRequests || status >= http.StatusInternalServerError:
+		return errors.ErrComposioUnavailable
+	default:
+		return errors.ErrComposioRejected
+	}
+}
+
+// allowedMCPURL reports whether the MCP URL is a plain http(s) URL on an allowed origin (R11).
+func (c *RESTClient) allowedMCPURL(raw string) bool {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.User != nil || parsed.Fragment != "" {
+		return false
+	}
+	origin, ok := originOf(raw)
+	return ok && c.origins[origin]
+}
+
+// originOf is scheme://host[:port], lower-cased, of an absolute http(s) URL.
+func originOf(raw string) (string, bool) {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" || !outbound.IsSupportedScheme(parsed.Scheme) {
+		return "", false
+	}
+	return strings.ToLower(parsed.Scheme) + "://" + strings.ToLower(parsed.Host), true
+}
+
+// logCall writes one line per REST call: the operation, outcome and duration only (R17).
+func (c *RESTClient) logCall(ctx context.Context, op string, start time.Time, err error) {
+	if c.log == nil {
+		return
+	}
+	attrs := []any{logOp, op, logging.FieldDurationMS, time.Since(start).Milliseconds()}
+	if err != nil {
+		c.log.WarnContext(ctx, logMessage, append(attrs, logStatus, statusFailure, logging.FieldErrorCode, string(errors.CodeOf(err)))...)
+		return
+	}
+	c.log.InfoContext(ctx, logMessage, append(attrs, logStatus, statusOK)...)
+}

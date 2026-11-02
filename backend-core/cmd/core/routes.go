@@ -9,6 +9,7 @@ import (
 	proxymodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/model"
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	authservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
+	composiocontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/controller"
 	appcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/controller"
 	evalcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/controller"
 	inspectorcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/controller"
@@ -123,10 +124,20 @@ func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.PUT("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.CustomAppController.HandlePutAgentToolSources)
 	orgScoped.GET("/api/v1/orgs/:orgId/tool-calls", c.CustomAppController.HandleListToolCalls)
 	registerMCPRoutes(orgScoped, c.MCPServerController)
+	registerComposioRoutes(orgScoped, c.ComposioController)
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations", c.ConversationController.HandleListConversations)
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleGetConversation)
 	orgScoped.PATCH("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleRenameConversation)
 	orgScoped.DELETE("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleDeleteConversation)
+}
+
+// registerComposioRoutes mounts the org's Composio connection (M3b): one per org, so no id is in the path.
+func registerComposioRoutes(orgScoped *gin.RouterGroup, composio *composiocontroller.ComposioController) {
+	orgScoped.GET("/api/v1/orgs/:orgId/composio", composio.HandleGetSettings)
+	orgScoped.PUT("/api/v1/orgs/:orgId/composio", composio.HandlePutToolkits)
+	orgScoped.DELETE("/api/v1/orgs/:orgId/composio", composio.HandleDelete)
+	orgScoped.PUT("/api/v1/orgs/:orgId/composio/key", composio.HandlePutKey)
+	orgScoped.GET("/api/v1/orgs/:orgId/composio/accounts", composio.HandleListAccounts)
 }
 
 // registerMCPRoutes mounts the MCP server registry (M3b) on the org-scoped group; kept apart so registerOrgRoutes stays

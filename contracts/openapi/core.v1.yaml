@@ -1563,9 +1563,10 @@ paths:
     get:
       tags: [Composio]
       operationId: getComposio
-      x-status: planned
       summary: The org's Composio settings
-      description: Toolkits, whether a key is stored and the connection status; never the key. Planned (M3b 3b.5-2).
+      description: >-
+        Toolkits, whether a key is stored, whether a session can be opened (configured: a key and at least one toolkit) and
+        the connection status; never the key. An org that never stored a key gets configured=false and no sourceId.
       responses:
         "200": { $ref: "#/components/responses/ComposioSettings" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -1573,9 +1574,11 @@ paths:
     put:
       tags: [Composio]
       operationId: putComposio
-      x-status: planned
       summary: Set the org's Composio toolkits
-      description: At most CORE_COMPOSIO_MAX_TOOLKITS toolkits. A toolkit change opens a new Tool Router session. Planned (M3b 3b.5-2).
+      description: >-
+        Each toolkit matches ^[a-z0-9_]{1,64}$ (repeats are dropped), at most CORE_COMPOSIO_MAX_TOOLKITS. The stored session
+        is dropped, so the next use opens a new Tool Router session for the new toolkits. Needs a stored key: an org without
+        one gets COMPOSIO_NOT_CONFIGURED (409).
       requestBody:
         required: true
         content:
@@ -1593,9 +1596,8 @@ paths:
     delete:
       tags: [Composio]
       operationId: deleteComposio
-      x-status: planned
       summary: Disconnect Composio from the org
-      description: Removes the key, the session and the source from every Agent. Planned (M3b 3b.5-2).
+      description: Removes the key, the connection, the source with its tools and the source from every Agent. Deleting nothing is also 204.
       responses:
         "204": { description: Disconnected. }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -1607,9 +1609,10 @@ paths:
     put:
       tags: [Composio]
       operationId: putComposioKey
-      x-status: planned
       summary: Set the org's Composio API key (write-only)
-      description: Stored in the vault; never returned. Planned (M3b 3b.5-2).
+      description: >-
+        Stored in the vault under the org; never returned. The first call creates the org's Composio tool source and
+        connection (Composio user thomas-org-<orgId>); a replacement keeps them and drops the stored session.
       requestBody:
         required: true
         content:
@@ -1645,9 +1648,11 @@ paths:
     get:
       tags: [Composio]
       operationId: listComposioAccounts
-      x-status: planned
       summary: The org's connected Composio accounts (live)
-      description: Listed from Composio at request time, not stored. Planned (M3b 3b.5-4).
+      description: >-
+        Listed from Composio at request time, not stored. While toolkits are set it first opens (or reuses) the Tool Router
+        session, which records the connection status; this is interim until POST /composio/refresh (M3b 3b.5-3). No key:
+        COMPOSIO_NOT_CONFIGURED (409). Composio refusing the key: COMPOSIO_REJECTED (400); unreachable: COMPOSIO_UNAVAILABLE (502).
       responses:
         "200":
           description: Connected accounts.
@@ -2878,11 +2883,11 @@ components:
       additionalProperties: false
       required: [configured, hasKey, toolkits, status, lastErrorCode]
       properties:
-        configured: { type: boolean, description: "False until a key and a source exist for the org." }
+        configured: { type: boolean, description: "True when a key is stored and at least one toolkit is enabled." }
         sourceId: { type: string, format: uuid, description: "The tool source an Agent enables; absent until configured." }
         hasKey: { type: boolean }
         toolkits: { type: array, items: { type: string }, description: "At most CORE_COMPOSIO_MAX_TOOLKITS." }
-        status: { type: string, description: "unknown, ok, unreachable or error." }
+        status: { type: string, enum: [unknown, ok, rejected, unavailable], description: "Outcome of the last session attempt: rejected (key or request refused) or unavailable (Composio unreachable)." }
         lastErrorCode: { type: string }
         tools: { type: array, items: { $ref: "#/components/schemas/Tool" } }
     ComposioSettingsUpdate:
@@ -2894,9 +2899,8 @@ components:
     ComposioAccount:
       type: object
       additionalProperties: false
-      required: [id, toolkit, status]
+      required: [toolkit, status]
       properties:
-        id: { type: string }
         toolkit: { type: string }
         status: { type: string, description: "As Composio reports it, for example ACTIVE or EXPIRED." }
         createdAt: { type: string, format: date-time }

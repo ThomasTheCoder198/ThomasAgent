@@ -1742,7 +1742,7 @@
           "request": {
             "name": "The org's Composio settings",
             "description": {
-              "content": "Toolkits, whether a key is stored and the connection status; never the key. Planned (M3b 3b.5-2).",
+              "content": "Toolkits, whether a key is stored, whether a session can be opened (configured: a key and at least one toolkit) and the connection status; never the key. An org that never stored a key gets configured=false and no sourceId.",
               "type": "text/plain"
             },
             "url": {
@@ -1793,7 +1793,7 @@
           "request": {
             "name": "Set the org's Composio toolkits",
             "description": {
-              "content": "At most CORE_COMPOSIO_MAX_TOOLKITS toolkits. A toolkit change opens a new Tool Router session. Planned (M3b 3b.5-2).",
+              "content": "Each toolkit matches ^[a-z0-9_]{1,64}$ (repeats are dropped), at most CORE_COMPOSIO_MAX_TOOLKITS. The stored session is dropped, so the next use opens a new Tool Router session for the new toolkits. Needs a stored key: an org without one gets COMPOSIO_NOT_CONFIGURED (409).",
               "type": "text/plain"
             },
             "url": {
@@ -1857,7 +1857,7 @@
           "request": {
             "name": "Disconnect Composio from the org",
             "description": {
-              "content": "Removes the key, the session and the source from every Agent. Planned (M3b 3b.5-2).",
+              "content": "Removes the key, the connection, the source with its tools and the source from every Agent. Deleting nothing is also 204.",
               "type": "text/plain"
             },
             "url": {
@@ -1908,7 +1908,7 @@
           "request": {
             "name": "Set the org's Composio API key (write-only)",
             "description": {
-              "content": "Stored in the vault; never returned. Planned (M3b 3b.5-2).",
+              "content": "Stored in the vault under the org; never returned. The first call creates the org's Composio tool source and connection (Composio user thomas-org-<orgId>); a replacement keeps them and drops the stored session.",
               "type": "text/plain"
             },
             "url": {
@@ -2025,7 +2025,7 @@
           "request": {
             "name": "The org's connected Composio accounts (live)",
             "description": {
-              "content": "Listed from Composio at request time, not stored. Planned (M3b 3b.5-4).",
+              "content": "Listed from Composio at request time, not stored. While toolkits are set it first opens (or reuses) the Tool Router session, which records the connection status; this is interim until POST /composio/refresh (M3b 3b.5-3). No key: COMPOSIO_NOT_CONFIGURED (409). Composio refusing the key: COMPOSIO_REJECTED (400); unreachable: COMPOSIO_UNAVAILABLE (502).",
               "type": "text/plain"
             },
             "url": {

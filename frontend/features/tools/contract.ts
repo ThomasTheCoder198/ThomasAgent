@@ -9,6 +9,7 @@ const app = (orgId: string, id: string) => `${org(orgId)}/apps/${encodeURICompon
 const mcpServer = (orgId: string, id: string) => `${org(orgId)}/mcp-servers/${encodeURIComponent(id)}`;
 export type ToolCallQuery = { appId?: string; cursor?: string; limit?: number };
 export const TOOLS_PATHS = {
+  composio: (orgId: string) => `${org(orgId)}/composio`,
   mcpServers: (orgId: string) => `${org(orgId)}/mcp-servers`,
   mcpServer,
   mcpTest: (orgId: string, id: string) => `${mcpServer(orgId, id)}/test`,

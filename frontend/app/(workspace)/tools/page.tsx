@@ -10,16 +10,19 @@ import { McpServerList } from "@/features/tools/mcp/McpServerList";
 import { AddMcpServerDialog } from "@/features/tools/mcp/AddMcpServerDialog";
 import { listMcpServers } from "@/features/tools/mcp/server";
 import { LoadFailure } from "@/features/knowledge-bases/components/LoadFailure";
+import { ComposioPanel } from "@/features/tools/composio/ComposioPanel";
+import { getComposio } from "@/features/tools/composio/server";
 
 export default async function ToolsPage() {
   const { org, failed, requestId } = await getCurrentOrg();
   if (failed) return <ServiceUnavailable requestId={requestId} />;
   if (!org) return <NoOrgState />;
-  const [t, m, apps, servers] = await Promise.all([
+  const [t, m, apps, servers, composio] = await Promise.all([
     getTranslations("tools"),
     getTranslations("mcp"),
     listApps(org.id),
     listMcpServers(org.id),
+    getComposio(org.id),
   ]);
   return (
     <div className="h-full overflow-y-auto">
@@ -45,8 +48,14 @@ export default async function ToolsPage() {
           )}
         </section>
         <section className="border-border border-t py-6">
-          <h2 className="text-lg font-semibold">Composio</h2>
-          <p className="text-muted-foreground mt-2 text-sm">{m("composioPending")}</p>
+          {composio.ok ? (
+            <ComposioPanel key={org.id} orgId={org.id} settings={composio.data} />
+          ) : (
+            <>
+              <h2 className="mb-4 text-lg font-semibold">Composio</h2>
+              <LoadFailure message={composio.message} requestId={composio.requestId} />
+            </>
+          )}
         </section>
       </div>
     </div>

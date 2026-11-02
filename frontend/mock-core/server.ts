@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
 import * as tools from "./tools.ts";
 import { mcpRoute, resetMcp } from "./mcp.ts";
+import { composioRoute, resetComposio } from "./composio.ts";
 import { agentToolSources, resetToolSources } from "./agent-tool-sources.ts";
 import { createAgent, deleteAgent, getAgent, listAgents, patchAgent, resetAgents } from "./agents.ts";
 import { guard, login, logout, me } from "./auth.ts";
@@ -56,6 +57,12 @@ const orgOf = (raw: string | undefined) => decodeURIComponent(raw ?? "");
 const idOf = (raw: string | undefined) => decodeURIComponent(raw ?? "");
 
 const routes: Route[] = [
+  ...["GET", "PUT", "POST", "DELETE"].map((method) => ({
+    method,
+    pattern: new RegExp(`^${ORG}/composio(?:/(key|refresh|accounts))?$`),
+    handler: (q: IncomingMessage, r: ServerResponse, [o, action]: string[]) =>
+      composioRoute(q, r, orgOf(o), action),
+  })),
   ...(["GET", "POST", "PUT", "DELETE"] as const).map((method) => ({
     method,
     pattern: new RegExp(`^${ORG}/mcp-servers(?:/([^/]+)(?:/(test|refresh|secret|oauth/start))?)?$`),
@@ -119,6 +126,7 @@ const routes: Route[] = [
         resetOrgs();
         tools.resetTools();
         resetMcp();
+        resetComposio();
         resetKnowledgeBases();
         resetAgents();
         resetToolSources();
@@ -127,6 +135,16 @@ const routes: Route[] = [
         resetInspector();
         resetJobs();
       }
+      sendData(res, { status: "reset" });
+    },
+    public: true,
+  },
+  {
+    method: "POST",
+    pattern: /^\/__mock\/composio-reset$/,
+    handler: (req, res) => {
+      const params = new URL(req.url ?? "/", "http://mock-core").searchParams;
+      resetComposio(params.get("orgId") ?? undefined, params.get("status") ?? undefined);
       sendData(res, { status: "reset" });
     },
     public: true,

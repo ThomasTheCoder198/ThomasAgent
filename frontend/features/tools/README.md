@@ -8,7 +8,8 @@ Manage the selected organization's Custom Apps through core's generated contract
 
 - `tool-state.ts`: App availability follows active-version membership; MCP/Composio availability follows the generated `missing` field, independently of App versions.
 
-- `mcp/`: MCP registry, status, write-only header credentials, OAuth redirect/return, test/refresh and tool review. `/tools/mcp/[serverId]` uses the selected org. The App and MCP index sections fail independently; Composio awaits owner-led live configuration.
+- `mcp/`: MCP registry, status, write-only header credentials, OAuth redirect/return, test/refresh and tool review. `/tools/mcp/[serverId]` uses the selected org. App, MCP and Composio index sections fail independently.
+- `composio/`: write-only org key, toolkit chips, session status, meta-tool refresh, shared policy/review rows, live accounts with retry, and confirmed removal. Toolkits constrain discovery rather than preloading tools. Sandbox tools start off per OD-2 with editable policies. DTO aliases come from generated core contracts.
 
 - `contract.ts`: encoded org paths, the manifest byte ceiling, policy values, documentation URL.
 - `api.ts`: upload/activate/delete, tool PATCH, source replacement, cursor call history.
@@ -23,3 +24,5 @@ Uses generated `lib/core/types.ts`, shared fetch/CSRF/request-id handling, `useN
 ## Run & test
 
 Run `bun run test -- features/tools 'app/(workspace)/tools'`, `bun run typecheck`, `bun run lint`. With dev:mock running, `bun run e2e -- tools.spec.ts`. The drift test checks the byte ceiling against core config. Upload validates UTF-8 bytes and extensions locally; core validates manifest semantics. Failed mutations preserve drafts or restore saved values. Calls never display payloads or tokens.
+
+Composio: `bun run test -- features/tools/composio` and `bun run e2e -- e2e/composio.spec.ts` with mock owner environment (`e2e/README.md`). Synthetic keys only; real Composio verification follows 3b.5-3 in a separate verifier step.

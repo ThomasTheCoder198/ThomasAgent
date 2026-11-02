@@ -9,6 +9,7 @@ import type {
 } from "../lib/core/types.ts";
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
 import { mcpTool } from "./mcp.ts";
+import { composioTool } from "./composio.ts";
 import { readJson, sendData, sendError, sendFieldError, sendNoContent } from "./http.ts";
 type Stored = { orgId: string; detail: AppDetail; manifests: Map<string, string> };
 const apps = new Map<string, Stored>();
@@ -198,6 +199,7 @@ export function deleteApp(req: IncomingMessage, res: ServerResponse, orgId: stri
 function findTool(orgId: string, id: string) {
   const tool =
     mcpTool(orgId, id) ??
+    composioTool(orgId, id) ??
     [...apps.values()]
       .filter((row) => row.orgId === orgId)
       .flatMap((row) => row.detail.tools)

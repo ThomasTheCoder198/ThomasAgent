@@ -8,6 +8,8 @@ next to their code.
 
 ## Entry points
 
+- `composio.spec.ts`: isolated org and scoped reset per test; synthetic key setup, toolkit validation/add/remove, refresh, OD-2 defaults, policy persistence, live accounts, unavailable retry and confirmed deletion. Screenshots at 390/768/1280 in light/dark, with clean console/network assertions on the successful flow.
+
 - `mcp-agent-chat.spec.ts`: isolated Agent/server setup, MCP source save/reload, composer total, scripted MCP
   success/unavailable and reloaded status; asserts the exact `{label, key}` wire and stored payload, and the
   verbatim localized label with the server name after settle/reload. 390/1280 light/dark captures with console/API assertions.

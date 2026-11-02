@@ -1,6 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 const { org, apps } = vi.hoisted(() => ({ org: vi.fn(), apps: vi.fn() }));
+const { composio } = vi.hoisted(() => ({ composio: vi.fn() }));
+vi.mock("@/features/tools/composio/server", () => ({ getComposio: composio }));
+vi.mock("@/features/tools/composio/ComposioPanel", () => ({ ComposioPanel: () => <p>Composio settings</p> }));
 vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/features/orgs/server", () => ({ getCurrentOrg: org }));
 vi.mock("@/features/tools/server", () => ({ listApps: apps }));
@@ -28,6 +31,16 @@ vi.mock("@/features/knowledge-bases/components/LoadFailure", () => ({
 }));
 import Page from "./page";
 describe("Tools page", () => {
+  beforeEach(() => composio.mockResolvedValue({ ok: true, data: { configured: false } }));
+  it("keeps Apps and MCP visible when Composio fails", async () => {
+    org.mockResolvedValue({ org: { id: "o1" } });
+    apps.mockResolvedValue({ ok: true, data: [{ id: "a1" }] });
+    composio.mockResolvedValue({ ok: false, requestId: "req_composio" });
+    const html = renderToStaticMarkup(await Page());
+    expect(html).toContain("/tools/a1");
+    expect(html).toContain("MCP servers");
+    expect(html).toContain("req_composio");
+  });
   it("uses NoOrgState when no org is selected", async () => {
     org.mockResolvedValue({ org: null });
     expect(renderToStaticMarkup(await Page())).toContain("No org");

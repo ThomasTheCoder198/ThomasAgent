@@ -2,11 +2,11 @@
 
 ## Purpose
 
-Server-rendered selected-org Custom Apps list and detail. Loading skeletons mirror each route; missing Apps and recoverable core failures remain distinct.
+Server-rendered selected-org Tools index and Custom Apps/MCP detail. Loading skeletons mirror each route; missing resources and recoverable core failures remain distinct.
 
 ## Entry points
 
-`page.tsx` loads the org's Apps. `[appId]/page.tsx` awaits dynamic params and loads detail, keys and calls. `[appId]/not-found.tsx` offers Back to Tools. Feature modules own controls and mutations.
+`page.tsx` independently loads the org's Apps, MCP servers and Composio settings. Composio controls include write-only key setup, toolkit editing, meta tools and live accounts. `[appId]/page.tsx` awaits dynamic params and loads detail, keys and calls. `[appId]/not-found.tsx` offers Back to Tools. `mcp/[serverId]` owns MCP detail. Feature modules own controls and mutations.
 
 ## Dependencies
 

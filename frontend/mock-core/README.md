@@ -12,12 +12,14 @@ Error responses echo a valid `X-Request-Id` in both the header and `error.reques
 
 ## Entry points
 
+- `composio.ts`: org-scoped GET/PUT/DELETE settings, PUT write-only key, POST refresh, GET accounts; generated DTOs and OD-2 defaults. Keys are never retained. Toolkit updates do not preload tools. `POST /__mock/composio-reset?orgId=...` resets one org; `&status=unavailable|rejected` seeds failures. Mock core fixtures only, with no Composio service, credentials or outbound calls.
+
 - `chat/mcp.ts`: `[mock:mcp]` streams a blue MCP get-time station; `[mock:mcp-unavailable]` streams an
   `MCP_UNAVAILABLE` tool error and a `data-status` with exactly `{label, key}`: a localized Vietnamese label
   containing `Notes MCP`, and machine key `mcp_unavailable`. Both persist through the normal chat handler.
   Chat SSE declares UTF-8 explicitly so response inspectors preserve localized labels too.
   `agent-tool-sources.ts` accepts Apps and MCP sources and counts only eligible MCP tools (not off/review/missing).
-  No Composio mock is provided.
+  Composio settings and meta tools use the synthetic routes above.
 
 - `chat/widgets.ts`: `[mock:widgets]` streams table, cards, file, bar/line charts and invalid/unknown/connect
   generic summaries through the normal chat handler. Synthetic fixtures only; no provider calls.

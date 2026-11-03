@@ -64,6 +64,41 @@ func TestMessageBuilder_KeepsTheOriginalTextPartAndAppendsTheRegeneratedPart(t *
 	require.Equal(t, "400k", last["data"].(map[string]any)["text"])
 }
 
+// R12: a progress line (no key) is transient. The encoder still streams it; the stored message never carries it.
+// A keyed status (mcp_unavailable, composio_unavailable) is evidence the run lost a source, so it stays: the
+// frontend rebuilds the "could not reach" warning from the stored part after a reload.
+func TestMessageBuilder_StoresOnlyKeyedStatusParts(t *testing.T) {
+	builder := uistream.NewMessageBuilder()
+	for _, event := range []model.Event{
+		model.Start{MessageID: "m", RunID: uuid.New()},
+		model.Status{Label: "Đang tìm trong KB…"},
+		model.TextStart{ID: "t1"}, model.TextDelta{ID: "t1", Delta: "Xong"}, model.TextEnd{ID: "t1"},
+		model.Status{Label: "Could not reach Notes", Key: model.StatusMCPUnavailable},
+		model.Status{Label: "Could not reach Mail", Key: model.StatusComposioUnavailable},
+		model.Usage{RunUsage: model.RunUsage{InputTokens: 10}},
+	} {
+		builder.Apply(event)
+	}
+
+	raw, err := builder.Parts()
+
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "Đang tìm trong KB")
+	var parts []map[string]any
+	require.NoError(t, json.Unmarshal(raw, &parts))
+	var statuses []map[string]any
+	for _, part := range parts {
+		if part["type"] == "data-status" {
+			statuses = append(statuses, part["data"].(map[string]any))
+		}
+	}
+	require.Equal(t, []map[string]any{
+		{"label": "Could not reach Notes", "key": "mcp_unavailable"},
+		{"label": "Could not reach Mail", "key": "composio_unavailable"},
+	}, statuses)
+	require.Len(t, parts, 4, "text, usage and the two keyed statuses")
+}
+
 func extractField(t *testing.T, raw []byte, field string) string {
 	t.Helper()
 	var doc map[string]json.RawMessage

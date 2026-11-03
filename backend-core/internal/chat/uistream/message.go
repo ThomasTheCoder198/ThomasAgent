@@ -148,6 +148,9 @@ func (b *MessageBuilder) applyResultChunk(chunk any) {
 		}
 		b.add(part)
 	case dataChunk:
+		if isTransientStatus(c) {
+			return
+		}
 		part := map[string]any{keyType: c.Type, keyID: c.ID, keyData: c.Data}
 		key := c.Type + dataKeySeparator + c.ID
 		if i, ok := b.byData[key]; ok { // same type and id replaces, as the SDK does
@@ -210,4 +213,11 @@ func (b *MessageBuilder) Empty() bool { return len(b.parts) == 0 }
 func (b *MessageBuilder) Metadata() json.RawMessage {
 	raw, _ := json.Marshal(runMetadata{RunID: b.runID})
 	return raw
+}
+
+// isTransientStatus is a keyless data-status line (R12): progress shown live, never stored. A keyed status
+// (mcp_unavailable, composio_unavailable) is evidence the run lost a source, so the stored message keeps it.
+func isTransientStatus(c dataChunk) bool {
+	label, ok := c.Data.(labelData)
+	return c.Type == chunkDataStatus && ok && label.Key == ""
 }

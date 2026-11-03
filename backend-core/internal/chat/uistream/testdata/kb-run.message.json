@@ -74,13 +74,6 @@
       }
     },
     {
-      "type": "data-status",
-      "id": "11111111-2222-4333-8444-555555555555-s1",
-      "data": {
-        "label": "Đang tìm trong KB…"
-      }
-    },
-    {
       "type": "dynamic-tool",
       "toolName": "kb_read_section",
       "toolCallId": "call-2",

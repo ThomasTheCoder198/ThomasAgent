@@ -171,6 +171,34 @@ describe("Composer", () => {
     expect(screen.getByText("0 tools")).toBeInTheDocument();
   });
 
+  it("shows a localized fallback when core cannot load the KB name", () => {
+    renderComposer({
+      scope: {
+        agent: { id: "a", name: "A" },
+        kb: { id: "k", name: "", missing: false },
+        toolSources: [{ line: "kb", name: "" }],
+      },
+    });
+
+    const label = screen.getByText(messages.chat.kbNameUnavailable);
+    expect(label.closest("[title]")).toHaveAttribute("title", messages.chat.kbNameUnavailableTitle);
+  });
+
+  it("keeps the deleted KB label when its name is unavailable", () => {
+    renderComposer({
+      scope: {
+        agent: { id: "a", name: "A" },
+        kb: { id: "k", name: "", missing: true },
+        toolSources: [],
+      },
+    });
+
+    expect(screen.getByText(messages.chat.kbDeletedShort).closest("[title]")).toHaveAttribute(
+      "title",
+      messages.chat.kbDeletedShort,
+    );
+  });
+
   it("ties the too-long message to the field for assistive tech", () => {
     renderComposer();
     const field = screen.getByRole("textbox", { name: "Message" });

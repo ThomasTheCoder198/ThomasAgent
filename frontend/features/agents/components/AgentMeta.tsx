@@ -25,7 +25,9 @@ export function AgentMeta({ kbName, lines, toolCount, model, kbMissing }: Props)
       <Badge variant={kbMissing ? "destructive" : undefined} className="max-w-full min-w-0">
         {/* The destructive Badge draws its own dot. */}
         {!kbMissing && <span aria-hidden className="bg-kb size-1.5 shrink-0 rounded-full" />}
-        <span className="truncate">{kbMissing ? t("kbDeletedShort") : kbName}</span>
+        <span className="truncate" title={kbMissing ? undefined : kbName || t("kbNameUnavailableTitle")}>
+          {kbMissing ? t("kbDeletedShort") : kbName || t("kbNameUnavailable")}
+        </span>
       </Badge>
       <span className="text-muted-foreground inline-flex items-center gap-2 text-sm">
         <LineDots lines={shownLines} size="md" />

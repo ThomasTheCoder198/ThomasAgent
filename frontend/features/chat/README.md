@@ -74,7 +74,7 @@ npm run e2e -- e2e/chat.spec.ts
   reload from stored parts. Older parts without a key still display their label; never infer identity from text.
 - Tool line colour and name plate come from `toolMetadata` (`{ line, source, durationMs }`), reasoning timing from `providerMetadata.thomas.durationMs`, citation locators from `source-document.providerMetadata.thomas`. Never infer a line from a tool name.
 - The transport posts to `/api/v1/orgs/{orgId}/chat` and sends only the newest message (`ChatRequestBody`); the chosen model and, for a new conversation, the Agent (`agentId`, R12) ride in the request `body`.
-- `ChatHeader` shows the Agent's name (Bot icon); the Composer's KB pill reads "KB deleted" in destructive text when `scope.kb.missing`. The run still works without the KB (R8).
+- `ChatHeader` shows the Agent's name (Bot icon); the Composer's KB pill reads "KB deleted" in destructive text when `scope.kb.missing`, and shows a localized Knowledge Base fallback with an unavailable-name title when `scope.kb.name` is empty. The new-chat Agent picker applies the same fallback to an empty KB name. The run still works without the KB (R8).
 - An empty stored conversation uses `shell.untitled` for the header title. The Agent picker's Manage agents row is at least 44px tall on phones.
 - When models exist but none is chosen (the org has no `chat.default`), the composer waits for an explicit pick.
 - `[n]` and `[n.k]` (block k of source n, R10) markers become roundels of source `n` only when a source numbered `n` exists in the same message; `k` rides along as `block` and the viewer does not use it yet.

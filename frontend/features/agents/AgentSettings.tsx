@@ -31,11 +31,11 @@ type Props = AgentPageData & { initialTab: AgentTab };
 
 type HeaderInput = Omit<Props, "initialTab"> & { draft: AgentDraft };
 
-/** The KB list's name for the draft's KB; the stored name while the draft still has the stored KB; else its id. */
+/** The KB list's name for the draft's KB, or its stored name while the draft keeps that binding. */
 function kbNameOf({ agent, draft, knowledgeBases }: HeaderInput): string {
   const listed = loadedOr(knowledgeBases, []).find((k) => k.id === draft.kbId)?.name;
   if (listed) return listed;
-  return draft.kbId === agent.kbId && agent.kbName ? agent.kbName : draft.kbId;
+  return draft.kbId === agent.kbId ? agent.kbName : "";
 }
 
 /** The model the Agent's `chat.default` resolves to: its own override, else what the org's role resolves to. */

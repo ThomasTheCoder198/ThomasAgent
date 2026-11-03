@@ -75,18 +75,20 @@ function ModelPicker({
 
 function ScopePills({ scope, toolCount }: { scope: ChatScope; toolCount: number | undefined }) {
   const t = useTranslations("chat");
+  const kbName = scope.kb.missing ? t("kbDeletedShort") : scope.kb.name || t("kbNameUnavailable");
+  const kbTitle = scope.kb.missing ? t("kbDeletedShort") : scope.kb.name || t("kbNameUnavailableTitle");
   return (
     <>
       <Badge
         variant="outline"
         className={cn(PILL, "hidden max-w-44 sm:inline-flex", scope.kb.missing && "text-destructive")}
-        title={scope.kb.missing ? t("kbDeletedShort") : scope.kb.name}
+        title={kbTitle}
       >
         <span
           className={cn("size-2 shrink-0 rounded-full", scope.kb.missing ? "bg-destructive" : "bg-kb")}
           aria-hidden
         />
-        <span className="truncate">{scope.kb.missing ? t("kbDeletedShort") : scope.kb.name}</span>
+        <span className="truncate">{kbName}</span>
       </Badge>
       {toolCount !== undefined && (
         <Badge

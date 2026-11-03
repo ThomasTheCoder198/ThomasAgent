@@ -54,6 +54,18 @@ describe("AgentPicker", () => {
     await waitFor(() => expect(items[1]).toHaveFocus());
   });
 
+  it("names an unavailable KB in the Agent choice menu", async () => {
+    const unavailable = { ...agents[0]!, kbName: "" };
+    const { chip } = setup([unavailable, agents[1]!], vi.fn(), unavailable);
+    await userEvent.click(chip);
+
+    await screen.findAllByRole("menuitemradio");
+    expect(screen.getByText(messages.chat.kbNameUnavailable)).toHaveAttribute(
+      "title",
+      messages.chat.kbNameUnavailableTitle,
+    );
+  });
+
   it("closes on Escape and returns focus to the chip", async () => {
     const { chip } = setup();
     await userEvent.click(chip);

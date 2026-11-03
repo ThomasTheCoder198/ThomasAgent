@@ -29,4 +29,18 @@ describe("AgentMeta", () => {
     // Only the destructive badge's own dot remains; the tool-source dots are gone.
     expect(container.querySelectorAll("[aria-hidden].rounded-full.size-2").length).toBe(0);
   });
+
+  it("shows a fallback when the KB name is unavailable", () => {
+    render(
+      <NextIntlClientProvider locale="vi" messages={messages}>
+        <AgentMeta kbName="" lines={["kb"]} toolCount={4} kbMissing={false} />
+      </NextIntlClientProvider>,
+    );
+
+    expect(screen.getByText(messages.agents.kbNameUnavailable)).toHaveAttribute(
+      "title",
+      messages.agents.kbNameUnavailableTitle,
+    );
+    expect(screen.getByText(/4 công cụ/)).toBeInTheDocument();
+  });
 });

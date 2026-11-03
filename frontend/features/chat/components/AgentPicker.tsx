@@ -39,7 +39,9 @@ function AgentRow({ agent, current }: { agent: Agent; current: boolean }) {
               {t("kbDeletedShort")}
             </Badge>
           ) : (
-            <span className="truncate">{agent.kbName}</span>
+            <span className="truncate" title={agent.kbName || t("kbNameUnavailableTitle")}>
+              {agent.kbName || t("kbNameUnavailable")}
+            </span>
           )}
         </span>
       </span>

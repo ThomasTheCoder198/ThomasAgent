@@ -98,6 +98,54 @@ func TestOAuthToken_ExchangeRefusesAPrivateTokenEndpoint(t *testing.T) {
 	require.ErrorIs(t, err, errors.ErrMCPDestinationRejected)
 }
 
+func TestOAuthToken_RefreshSendsTheRefreshGrantAndReturnsTheNewTokens(t *testing.T) {
+	var form url.Values
+	as := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		form = r.PostForm
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"access_token":"` + tokenTestAccess + `","token_type":"Bearer","expires_in":60,"refresh_token":"rotated-marker-3","scope":"notes"}`))
+	}))
+	t.Cleanup(as.Close)
+	c := mcpclient.NewOAuthTokenClient(guarded(t, as), oauthTestTimeout, nil)
+	set, err := c.Refresh(t.Context(), mcpmodel.TokenRefresh{TokenEndpoint: as.URL + "/token", ClientID: "client-1", RefreshToken: tokenTestRefresh})
+	require.NoError(t, err)
+	require.Equal(t, tokenTestAccess, set.AccessToken)
+	require.Equal(t, "rotated-marker-3", set.RefreshToken)
+	require.NotNil(t, set.ExpiresAt)
+	require.Equal(t, "refresh_token", form.Get("grant_type"))
+	require.Equal(t, tokenTestRefresh, form.Get("refresh_token"))
+	require.Equal(t, "client-1", form.Get("client_id"))
+}
+
+func TestOAuthToken_ARefusedRefreshIsTheOAuthFailureWithoutTheServersText(t *testing.T) {
+	as := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"error":"invalid_grant","error_description":"leaky detail"}`))
+	}))
+	t.Cleanup(as.Close)
+	c := mcpclient.NewOAuthTokenClient(guarded(t, as), oauthTestTimeout, nil)
+	_, err := c.Refresh(t.Context(), mcpmodel.TokenRefresh{TokenEndpoint: as.URL + "/token", ClientID: "c", RefreshToken: tokenTestRefresh})
+	require.ErrorIs(t, err, errors.ErrMCPOAuthFailed)
+	require.NotContains(t, err.Error(), "leaky detail")
+}
+
+func TestOAuthToken_RefreshLogsNoToken(t *testing.T) {
+	as := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"access_token":"` + tokenTestAccess + `","token_type":"Bearer"}`))
+	}))
+	t.Cleanup(as.Close)
+	var buf bytes.Buffer
+	c := mcpclient.NewOAuthTokenClient(guarded(t, as), oauthTestTimeout, slog.New(slog.NewJSONHandler(&buf, nil)))
+	_, err := c.Refresh(t.Context(), mcpmodel.TokenRefresh{TokenEndpoint: as.URL + "/token", ClientID: "c", RefreshToken: tokenTestRefresh})
+	require.NoError(t, err)
+	require.Contains(t, buf.String(), "refresh")
+	require.NotContains(t, buf.String(), tokenTestAccess)
+	require.NotContains(t, buf.String(), tokenTestRefresh)
+}
+
 func TestOAuthToken_NoTokenCodeOrVerifierIsLogged(t *testing.T) {
 	as := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

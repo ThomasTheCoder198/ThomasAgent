@@ -17,8 +17,11 @@ type refreshRepo struct{}
 func NewMCPRefreshRepo() RefreshRepo { return refreshRepo{} }
 
 func (refreshRepo) RefreshCandidates(ctx context.Context, db postgres.DBTX) ([]mcpmodel.RefreshCandidate, error) {
-	// This system-level read only locates work; each refresh re-reads the live row in its own tenant context.
-	rows, err := db.Query(ctx, `SELECT tenant_id, id FROM mcp_servers WHERE deleted_at IS NULL ORDER BY tenant_id, id`)
+	// This system-level read only locates work; each refresh re-reads the live row in its own tenant context. An OAuth
+	// server that needs authorization is skipped (R10): without a working grant every probe would fail again; the
+	// operator's reconnect resets its status, which puts it back in the list.
+	rows, err := db.Query(ctx, `SELECT tenant_id, id FROM mcp_servers
+		WHERE deleted_at IS NULL AND NOT (auth_kind = $1 AND status = $2) ORDER BY tenant_id, id`, mcpmodel.AuthOAuth, mcpmodel.StatusAuthRequired)
 	if err != nil {
 		return nil, fmt.Errorf("list mcp refresh candidates: %w", err)
 	}

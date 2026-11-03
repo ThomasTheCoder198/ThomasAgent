@@ -104,6 +104,35 @@ type TokenExchange struct {
 	Resource      string
 }
 
+// TokenRefresh trades a refresh token for a new access token. ClientSecret is empty for a public client.
+type TokenRefresh struct {
+	TokenEndpoint string
+	ClientID      string
+	ClientSecret  string
+	RefreshToken  string
+}
+
+// Expired reports a token whose lifetime has passed at now; a token with no named lifetime never expires.
+func (t OAuthToken) Expired(now time.Time) bool {
+	return t.ExpiresAt != nil && !now.Before(*t.ExpiresAt)
+}
+
+// skewLifetimeShare is the largest part of a token's lifetime the refresh skew may cover (1/2): a token that lives no
+// longer than the skew would otherwise be refreshed on every request.
+const skewLifetimeShare = 2
+
+// NeedsRefresh reports a token that is inside the skew window before its expiry (or past it). The window is capped at
+// half the lifetime the row records (issued at UpdatedAt), so a short-lived token is refreshed once, in its second half.
+func (t OAuthToken) NeedsRefresh(now time.Time, skew time.Duration) bool {
+	if t.ExpiresAt == nil {
+		return false
+	}
+	if lifetime := t.ExpiresAt.Sub(t.UpdatedAt); lifetime > 0 && skew > lifetime/skewLifetimeShare {
+		skew = lifetime / skewLifetimeShare
+	}
+	return !now.Before(t.ExpiresAt.Add(-skew))
+}
+
 // OAuthCallback is what the authorization server sent back: a code, or the error it refused with.
 type OAuthCallback struct {
 	State         string

@@ -35,6 +35,7 @@ func (s *stubOAuth) Callback(_ context.Context, cb mcpmodel.OAuthCallback) (uuid
 	return s.callbackServer, s.callbackErr
 }
 func (s *stubOAuth) AccessToken(context.Context, mcpmodel.Server) (string, error) { return "", nil }
+func (s *stubOAuth) RenewAccessToken(context.Context, mcpmodel.Server) error      { return nil }
 func (s *stubOAuth) Purge(context.Context, pgx.Tx, uuid.UUID) error               { return nil }
 
 func (s *stubOAuth) Discover(context.Context, mcpmodel.Server) error { return nil }

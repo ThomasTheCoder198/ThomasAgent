@@ -57,12 +57,23 @@ type ComposioSessions interface {
 	RecordFailure(ctx context.Context, cause error)
 }
 
+// TokenRenewer refreshes an OAuth server's access token on demand; the OAuth service satisfies it.
+type TokenRenewer interface {
+	RenewAccessToken(ctx context.Context, server mcpmodel.Server) error
+}
+
 // FactoryOption adds an optional collaborator to the factory.
 type FactoryOption func(*RunCallerFactory)
 
 // WithComposio lets the run caller serve the org's Composio tools. Without it a Composio tool answers COMPOSIO_UNAVAILABLE.
 func WithComposio(sessions ComposioSessions) FactoryOption {
 	return func(f *RunCallerFactory) { f.composio = sessions }
+}
+
+// WithOAuthRenewal lets a run answer a 401 at connect with one token refresh and one more connect (R10). Without it a
+// 401 is MCP_AUTH_REQUIRED at once.
+func WithOAuthRenewal(renewer TokenRenewer) FactoryOption {
+	return func(f *RunCallerFactory) { f.renewer = renewer }
 }
 
 // RunCallerFactory makes the MCP caller of one chat run (R7). maxOutputChars is ChatConfig.ToolOutputMaxChars: the
@@ -76,6 +87,7 @@ type RunCallerFactory struct {
 	toolLog        ToolLogger
 	log            *slog.Logger
 	composio       ComposioSessions
+	renewer        TokenRenewer
 }
 
 func NewRunCallerFactory(dialer mcpx.Dialer, servers ServerReader, headers HeaderSource, marker StatusMarker, maxOutputChars int, toolLog ToolLogger, log *slog.Logger, opts ...FactoryOption) *RunCallerFactory {
@@ -326,6 +338,16 @@ func (c *RunCaller) dialServer(serverID uuid.UUID) (mcpx.Session, error) {
 		URL:       server.URL,
 		Transport: server.Transport,
 		Headers:   func(ctx context.Context) (http.Header, error) { return c.f.headers.HeadersFor(ctx, server) },
+	}
+	session, err := c.f.dialer.Connect(c.runCtx, endpoint)
+	if err == nil || !stderrors.Is(err, errors.ErrMCPAuthRequired) || server.AuthKind != mcpmodel.AuthOAuth || c.f.renewer == nil {
+		return session, err
+	}
+	// R10: the bearer was refused at connect, so it may have been revoked or expired early. Refresh it once and connect
+	// again; a second refusal, or a refused refresh, is the server needing authorization. Only the connect is retried:
+	// a tools/call that already went out may have had side effects.
+	if err := c.f.renewer.RenewAccessToken(c.runCtx, server); err != nil {
+		return nil, err
 	}
 	return c.f.dialer.Connect(c.runCtx, endpoint)
 }

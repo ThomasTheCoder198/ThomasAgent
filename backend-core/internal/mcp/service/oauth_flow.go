@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	stderrors "errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -46,13 +47,23 @@ type OAuthTokenClient interface {
 }
 
 // OAuthFlow is what the authorization flow needs beyond discovery: its storage, the token endpoint client, how long a
-// pending authorization lives (CORE_MCP_OAUTH_STATE_TTL) and the clock.
+// pending authorization lives (CORE_MCP_OAUTH_STATE_TTL) and the clock. The refresh parts are optional: without a
+// Refresher an expiring token is used as it is and an expired one needs authorization; without a Locker two runs may
+// refresh at once.
 type OAuthFlow struct {
 	States    OAuthStateRepository
 	Tokens    OAuthTokenRepository
 	Exchanger OAuthTokenClient
 	StateTTL  time.Duration
 	Now       func() time.Time
+
+	Refresher OAuthRefresher
+	Locker    RefreshLocker
+	// RefreshSkew is CORE_MCP_OAUTH_REFRESH_SKEW: a token this close to its expiry is refreshed before use.
+	RefreshSkew time.Duration
+	// LockTTL bounds how long a crashed refresh blocks the others; it also bounds how long a run waits for the holder.
+	LockTTL time.Duration
+	Log     *slog.Logger
 }
 
 // OAuthOption adds an optional part to the OAuth service.
@@ -293,30 +304,6 @@ func previousSecrets(token mcpmodel.OAuthToken) []uuid.UUID {
 		ids = append(ids, *token.RefreshSecretID)
 	}
 	return ids
-}
-
-// AccessToken decrypts the stored access token on every call and never caches it. A server that was never connected,
-// or whose token left the vault, needs authorization.
-func (s *OAuthServiceImpl) AccessToken(ctx context.Context, server mcpmodel.Server) (string, error) {
-	if !s.flowReady {
-		return "", errors.ErrMCPAuthRequired
-	}
-	var value string
-	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
-		token, found, err := s.flow.Tokens.Get(ctx, tx, server.ID)
-		if err != nil {
-			return err
-		}
-		if !found {
-			return errors.ErrMCPAuthRequired
-		}
-		value, err = s.secrets.Get(ctx, tx, token.AccessSecretID)
-		return err
-	})
-	if stderrors.Is(err, errors.ErrVaultSecretNotFound) {
-		return "", errors.ErrMCPAuthRequired
-	}
-	return value, err
 }
 
 // Purge removes every OAuth row of a deleted server and the vault secrets they referenced: rows first, because the

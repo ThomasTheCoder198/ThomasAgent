@@ -105,7 +105,7 @@ func (rt *coreRuntime) workerJobs(pool *pgxpool.Pool, refresh *mcpservice.MCPRef
 	}}
 }
 
-func (rt *coreRuntime) newMCPRefreshJob(pool *pgxpool.Pool, cipher *vault.Cipher) (*mcpservice.MCPRefreshJob, error) {
+func (rt *coreRuntime) newMCPRefreshJob(pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher) (*mcpservice.MCPRefreshJob, error) {
 	var recorder outbound.Recorder
 	if rt.metrics != nil {
 		recorder = rt.metrics
@@ -122,7 +122,7 @@ func (rt *coreRuntime) newMCPRefreshJob(pool *pgxpool.Pool, cipher *vault.Cipher
 	if err != nil {
 		return nil, err
 	}
-	oauth := rt.newMCPOAuthService(pool, cipher, mcpHTTP, servers, mcprepository.NewOAuthClientRepo())
+	oauth := rt.newMCPOAuthService(pool, redisClient, cipher, mcpHTTP, servers, mcprepository.NewOAuthClientRepo())
 	registry := mcpservice.NewMCPServerService(servers, tools, apprepository.NewAgentSourceRepo(), vault.NewStore(cipher), transactor, audit.NewWriter(),
 		rt.cfg.MCP.PrivateAllowlist, mcpservice.WithOAuthTokens(oauth))
 	// The job owns the per-server failure log; HTTP metrics still come from the instrumented transport.
@@ -151,11 +151,11 @@ func (rt *coreRuntime) runWorker(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = redisClient.Close() }()
-	runService, err := rt.initWorkerRunService(pool, cipher, signingKey)
+	runService, err := rt.initWorkerRunService(pool, redisClient, cipher, signingKey)
 	if err != nil {
 		return err
 	}
-	refresh, err := rt.newMCPRefreshJob(pool, cipher)
+	refresh, err := rt.newMCPRefreshJob(pool, redisClient, cipher)
 	if err != nil {
 		return err
 	}

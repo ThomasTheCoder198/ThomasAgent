@@ -34,7 +34,7 @@ type OAuthDiscoveryClient interface {
 }
 
 // OAuthService owns the OAuth 2.1 side of MCP servers (OD-1): discovery, client registration, the authorization code
-// flow with PKCE and the bearer token the registry sends. Token refresh comes after it (3b.4-3).
+// flow with PKCE and the bearer token the registry sends. A token near its expiry is refreshed.
 type OAuthService interface {
 	// Discover stores the authorization server metadata of server and, when no client id is stored and the server offers
 	// dynamic registration, registers core. It runs outside any transaction while it talks to the network.
@@ -48,8 +48,12 @@ type OAuthService interface {
 	// Callback completes an authorization from the browser's return. It takes the tenant from the stored state, never
 	// from the request, and returns the server's id once the state proved valid (uuid.Nil before that).
 	Callback(ctx context.Context, cb mcpmodel.OAuthCallback) (uuid.UUID, error)
-	// AccessToken is the server's current bearer token, decrypted on every call.
+	// AccessToken is the server's current bearer token, decrypted on every call. A token inside the refresh skew of its
+	// expiry is refreshed first, under a per-server lock; a refused refresh marks the server auth_required.
 	AccessToken(ctx context.Context, server mcpmodel.Server) (string, error)
+	// RenewAccessToken refreshes the token now, because the server answered 401 to it before its expiry. A refused
+	// grant is MCP_AUTH_REQUIRED and marks the server auth_required.
+	RenewAccessToken(ctx context.Context, server mcpmodel.Server) error
 	// Purge deletes every OAuth row and vault secret of a server inside the caller's transaction.
 	Purge(ctx context.Context, tx pgx.Tx, serverID uuid.UUID) error
 }

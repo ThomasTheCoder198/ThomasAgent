@@ -50,3 +50,31 @@ func TestMCPRefreshJob_RefreshesEveryLiveServerInItsOwnTenant(t *testing.T) {
 	require.False(t, checked, "a deleted server is never probed")
 	require.Zero(t, f.countRows(t, `SELECT count(*) FROM tools WHERE source_id = $1`, gone.SourceID))
 }
+
+// TestMCPRefreshCandidates_SkipOAuthServersThatNeedAuthorization is the R10 skip rule on the real repository: an OAuth
+// server in auth_required has no grant to probe with, while the same status on a header server (a rotated key the
+// operator may have fixed) and an OAuth server in any other status stay in the list.
+func TestMCPRefreshCandidates_SkipOAuthServersThatNeedAuthorization(t *testing.T) {
+	live := newMCPToolServer(t)
+	f := newMCPFixture(t, live.host())
+	oauthBody := mcpBody("oauthone", live.mcpURL())
+	oauthBody["authKind"] = "oauth"
+	needsAuth := f.create(t, "org-a", oauthBody)
+	oauthBody["slug"] = "oauthtwo"
+	connected := f.create(t, "org-a", oauthBody)
+	header := f.create(t, "org-a", mcpBody("plain", live.mcpURL()))
+	for id, status := range map[string]string{needsAuth.ID: "auth_required", connected.ID: "ok", header.ID: "auth_required"} {
+		_, err := f.pool.Exec(t.Context(), `UPDATE mcp_servers SET status = $2 WHERE id = $1`, id, status)
+		require.NoError(t, err)
+	}
+
+	items, err := mcprepository.NewMCPRefreshRepo().RefreshCandidates(t.Context(), f.pool)
+	require.NoError(t, err)
+	ids := make([]string, 0, len(items))
+	for _, item := range items {
+		ids = append(ids, item.ServerID.String())
+	}
+	require.NotContains(t, ids, needsAuth.ID)
+	require.Contains(t, ids, connected.ID)
+	require.Contains(t, ids, header.ID)
+}

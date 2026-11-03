@@ -373,7 +373,7 @@ func (rt *coreRuntime) newCustomAppService(pool *pgxpool.Pool, repositories Repo
 }
 
 // initWorkerRunService builds the run loop for `core worker` without the API's owner bootstrap.
-func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, cipher *vault.Cipher, signingKey ed25519.PrivateKey) (chatservice.RunService, error) {
+func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, signingKey ed25519.PrivateKey) (chatservice.RunService, error) {
 	clients, err := rt.initClientContainer(signingKey)
 	if err != nil {
 		return nil, err
@@ -385,7 +385,7 @@ func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, cipher *vault.Ci
 	// Only the worker executes runs, so only it reads the Agent's App and MCP tools; `core serve` uses the service for pre-run checks.
 	appService := rt.newCustomAppService(pool, repositories, clients)
 	return rt.newRunService(chatStore, agentService, resolveService, newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories), clients,
-		appService, appService, rt.newExternalCallerFactory(pool, cipher, clients, repositories), pool)
+		appService, appService, rt.newExternalCallerFactory(pool, redisClient, cipher, clients, repositories), pool)
 }
 
 // runCallerFactory adapts the MCP run caller to the chat's consumer-declared factory interface.
@@ -397,19 +397,19 @@ func (f runCallerFactory) NewRunCaller(ctx context.Context) chatservice.External
 
 // newExternalCallerFactory is the MCP side of a run: it reads the server row and its auth header through the registry
 // on every dial, and logs each call through the shared call logger (`tool.call`, bounded metric labels).
-func (rt *coreRuntime) newExternalCallerFactory(pool *pgxpool.Pool, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) chatservice.ExternalCallerFactory {
-	oauth := rt.newMCPOAuthService(pool, cipher, clients.MCPHTTP, repositories.MCPServerRepo, repositories.MCPOAuthRepo)
+func (rt *coreRuntime) newExternalCallerFactory(pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) chatservice.ExternalCallerFactory {
+	oauth := rt.newMCPOAuthService(pool, redisClient, cipher, clients.MCPHTTP, repositories.MCPServerRepo, repositories.MCPOAuthRepo)
 	registry := mcpservice.NewMCPServerService(repositories.MCPServerRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
 		vault.NewStore(cipher), postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist, mcpservice.WithOAuthTokens(oauth))
 	return runCallerFactory{factory: mcpclient.NewRunCallerFactory(clients.MCPDialer, registry, registry, registry, rt.cfg.Chat.ToolOutputMaxChars, clients.CallLog, rt.log,
-		mcpclient.WithComposio(rt.newComposioService(pool, cipher, clients, repositories)))}
+		mcpclient.WithComposio(rt.newComposioService(pool, cipher, clients, repositories)), mcpclient.WithOAuthRenewal(oauth))}
 }
 
 // newMCPServices builds the MCP registry and its sync. The tool client reads the auth header (or the OAuth bearer)
 // through the registry on every request, so a rotated secret or a new token applies at once.
-func (rt *coreRuntime) newMCPServices(pool *pgxpool.Pool, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) (mcpservice.MCPServerService, mcpservice.MCPSyncService, mcpservice.OAuthService) {
+func (rt *coreRuntime) newMCPServices(pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) (mcpservice.MCPServerService, mcpservice.MCPSyncService, mcpservice.OAuthService) {
 	transactor := postgres.NewTransactor(pool)
-	oauth := rt.newMCPOAuthService(pool, cipher, clients.MCPHTTP, repositories.MCPServerRepo, repositories.MCPOAuthRepo)
+	oauth := rt.newMCPOAuthService(pool, redisClient, cipher, clients.MCPHTTP, repositories.MCPServerRepo, repositories.MCPOAuthRepo)
 	registry := mcpservice.NewMCPServerService(repositories.MCPServerRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
 		vault.NewStore(cipher), transactor, audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist, mcpservice.WithOAuthTokens(oauth))
 	toolClient := mcpclient.NewMCPToolClient(clients.MCPDialer, registry, rt.cfg.MCP.ToolTimeout, rt.log)
@@ -438,7 +438,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	if err != nil {
 		return ServiceContainer{}, err
 	}
-	mcpServerService, mcpSyncService, mcpOAuthService := rt.newMCPServices(pool, cipher, clients, repositories)
+	mcpServerService, mcpSyncService, mcpOAuthService := rt.newMCPServices(pool, redisClient, cipher, clients, repositories)
 	chatService := rt.newChatService(pool, redisClient, chatStore, runService)
 	return ServiceContainer{
 		AgentService: agentService,

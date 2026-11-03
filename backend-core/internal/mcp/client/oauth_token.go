@@ -17,6 +17,7 @@ import (
 
 const (
 	opExchange = "exchange"
+	opRefresh  = "refresh"
 	// paramResource is the RFC 8707 resource indicator, sent on the authorization request and the token request.
 	paramResource = "resource"
 	// tokenTypeBearer is the only token type core sends; scopeField is the token response member that names the scope.
@@ -62,7 +63,7 @@ func (c *OAuthTokenClient) Exchange(ctx context.Context, req mcpmodel.TokenExcha
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	set, err := c.exchange(ctx, req)
-	c.logCall(ctx, time.Since(start), err)
+	c.logCall(ctx, opExchange, time.Since(start), err)
 	return set, err
 }
 
@@ -74,6 +75,27 @@ func (c *OAuthTokenClient) exchange(ctx context.Context, req mcpmodel.TokenExcha
 		opts = append(opts, oauth2.SetAuthURLParam(paramResource, req.Resource))
 	}
 	token, err := cfg.Exchange(ctx, req.Code, opts...)
+	return tokenSet(token, err)
+}
+
+// Refresh trades a refresh token for a new access token. A refusal of the grant (revoked, expired, rotated away) is
+// ErrMCPOAuthFailed; the caller decides what that means for the server. The RFC 8707 resource is not sent: the server
+// keeps the audience the original grant was bound to.
+func (c *OAuthTokenClient) Refresh(ctx context.Context, req mcpmodel.TokenRefresh) (mcpmodel.OAuthTokenSet, error) {
+	start := time.Now()
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	cfg := config("", req.TokenEndpoint, req.ClientID, req.ClientSecret, "", nil)
+	ctx = context.WithValue(ctx, oauth2.HTTPClient, c.http)
+	// An expired access token forces the library to take the refresh grant.
+	token, err := cfg.TokenSource(ctx, &oauth2.Token{RefreshToken: req.RefreshToken, Expiry: time.Unix(0, 0)}).Token()
+	set, err := tokenSet(token, err)
+	c.logCall(ctx, opRefresh, time.Since(start), err)
+	return set, err
+}
+
+// tokenSet turns the library's answer into the set core stores, refusing anything that is not a bearer token.
+func tokenSet(token *oauth2.Token, err error) (mcpmodel.OAuthTokenSet, error) {
 	if err != nil {
 		return mcpmodel.OAuthTokenSet{}, classifyExchange(err)
 	}
@@ -102,11 +124,11 @@ func classifyExchange(err error) error {
 }
 
 // logCall writes the boundary line: the operation, duration and catalog code, never a code, token or verifier.
-func (c *OAuthTokenClient) logCall(ctx context.Context, elapsed time.Duration, err error) {
+func (c *OAuthTokenClient) logCall(ctx context.Context, op string, elapsed time.Duration, err error) {
 	if c.log == nil {
 		return
 	}
-	attrs := []any{logOp, opExchange, logging.FieldDurationMS, elapsed.Milliseconds()}
+	attrs := []any{logOp, op, logging.FieldDurationMS, elapsed.Milliseconds()}
 	if err != nil {
 		c.log.WarnContext(ctx, oauthLogMessage, append(attrs, logStatus, statusFailure, logging.FieldErrorCode, string(errors.CodeOf(err)))...)
 		return

@@ -28,6 +28,24 @@ function core(routes: Record<string, Reply>) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("agents server loaders", () => {
+  it("loads Composio's real settings shape and preserves a catalog failure", async () => {
+    const settings = {
+      configured: true,
+      hasKey: true,
+      sourceId: "cmp1",
+      status: "ok",
+      toolkits: ["github"],
+      tools: [{ name: "COMPOSIO_SEARCH_TOOLS", policy: "auto" }],
+    };
+    core({ "/api/v1/orgs/o1/agents/a1": ok({ id: "a1" }), "/api/v1/orgs/o1/composio": ok(settings) });
+    const { getAgentPage } = await import("./server");
+    expect((await getAgentPage("o1", "a1"))?.composio).toEqual({ ok: true, data: settings });
+    core({
+      "/api/v1/orgs/o1/agents/a1": ok({ id: "a1" }),
+      "/api/v1/orgs/o1/composio": fail(503, "INTERNAL_ERROR", "down"),
+    });
+    expect((await getAgentPage("o1", "a1"))?.composio).toEqual({ ok: false, message: "down" });
+  });
   it("previews only eligible MCP tools rather than the discovered summary count", async () => {
     core({
       "/api/v1/orgs/o1/agents/a1": ok({ id: "a1" }),

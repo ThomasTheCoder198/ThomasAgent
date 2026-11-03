@@ -26,7 +26,7 @@ export async function runMcp(writer: Writer, clock: RunClock, runId: string, una
     writer.write({
       type: "data-status",
       data: {
-        label: "Máy chủ Notes MCP tạm không khả dụng. Câu trả lời có thể thiếu kết quả công cụ.",
+        label: "Không kết nối được Notes MCP",
         key: "mcp_unavailable",
       },
     });

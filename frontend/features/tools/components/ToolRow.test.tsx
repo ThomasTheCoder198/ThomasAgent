@@ -31,6 +31,17 @@ function show(patch: Partial<AppTool> = {}, update = vi.fn()) {
   );
 }
 describe("ToolRow", () => {
+  it.each(["mcp", "composio"] as const)("hides App-only execution facts for %s", (source) => {
+    show({ source });
+    expect(screen.queryByText("Timeout")).not.toBeInTheDocument();
+    expect(screen.queryByText("Failure mode")).not.toBeInTheDocument();
+    expect(screen.getByText("Read-only")).toBeVisible();
+  });
+  it("retains execution facts for Apps", () => {
+    show();
+    expect(screen.getByText("Timeout")).toBeVisible();
+    expect(screen.getByText("Failure mode")).toBeVisible();
+  });
   it("uses MCP missing independently of App version membership", () => {
     show({ source: "mcp", missing: true, inActiveVersion: true });
     expect(screen.getByText("Missing from the server's latest tools")).toBeInTheDocument();

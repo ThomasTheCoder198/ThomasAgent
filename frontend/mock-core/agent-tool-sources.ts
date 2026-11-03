@@ -3,6 +3,7 @@ import { ErrorCode } from "../lib/errors/codes.gen.ts";
 import { listAgentsOf } from "./agents.ts";
 import { appSourcesOf } from "./tools.ts";
 import { mcpSourcesOf } from "./mcp.ts";
+import { composioSourcesOf } from "./composio.ts";
 import { readJson, sendData, sendError, sendFieldError } from "./http.ts";
 import { KB_TOOL_NAMES } from "../features/chat/contract.ts";
 
@@ -23,7 +24,7 @@ export async function agentToolSources(
 ) {
   const agent = listAgentsOf(orgId).find((agent) => agent.id === agentId);
   if (!agent) return sendError(req, res, ErrorCode.AGENT_NOT_FOUND);
-  const available = [...appSourcesOf(orgId), ...mcpSourcesOf(orgId)];
+  const available = [...appSourcesOf(orgId), ...mcpSourcesOf(orgId), ...composioSourcesOf(orgId)];
   const count = (ids: string[]) =>
     (agent.kbMissing ? 0 : KB_TOOL_NAMES.length) +
     available.filter((app) => ids.includes(app.sourceId)).reduce((sum, app) => sum + app.toolCount, 0);

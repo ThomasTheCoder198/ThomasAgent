@@ -15,6 +15,7 @@ Manage the selected organization's Custom Apps through core's generated contract
 - `api.ts`: upload/activate/delete, tool PATCH, source replacement, cursor call history.
 - `server.ts`: list and detail loading; only an explicit APP_NOT_FOUND/404 becomes not-found. Signing keys and history fail independently.
 - `components/`: index, loading shapes, mutation dialogs, versions, tools, connection and calls.
+  Tool rows show Timeout and Failure mode only for Apps; MCP/Composio do not supply those execution settings.
 - `/tools`, `/tools/[appId]`: selected-org server routes. `/app-contract.md` serves the shipped developer contract.
 
 ## Dependencies

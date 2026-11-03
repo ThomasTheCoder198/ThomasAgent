@@ -2,7 +2,7 @@
  * The only place that knows the AI SDK message protocol. It turns a streamed `ChatMessage` into the
  * Metro view model the presentational components draw: stations on a line, answer text, citations, usage.
  */
-import { isToolLine, type ToolLine } from "@/components/lines";
+import { toolLineOf, type ToolLine } from "@/components/lines";
 import type { RunSummary } from "@/lib/core/types";
 import { isSourceUnavailable } from "./status";
 
@@ -102,7 +102,7 @@ function thomasMeta<T>(metadata: unknown): T | undefined {
 function toolMeta(part: DynamicToolPart): ToolMeta {
   // Metadata arrives over the wire; an unknown line falls back to Apps rather than inventing a colour.
   const meta = part.toolMetadata as { line?: unknown; source?: string; durationMs?: number } | undefined;
-  const line = isToolLine(meta?.line) ? meta.line : "app";
+  const line = toolLineOf(meta?.line) ?? "app";
   return { line, source: meta?.source ?? part.toolName, durationMs: meta?.durationMs };
 }
 

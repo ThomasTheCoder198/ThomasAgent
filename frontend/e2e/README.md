@@ -8,6 +8,10 @@ next to their code.
 
 ## Entry points
 
+- `composio-agent-chat.spec.ts`: isolated-org source enablement/count/save/reload, non-ok disabled selection,
+  composer count, mixed blue MCP/orange Composio live stations, exact Composio metadata and stored warning shape,
+  collapsed and expanded warning persistence; 390/1280 light/dark captures and clean console/network checks.
+
 - `composio.spec.ts`: isolated org and scoped reset per test; synthetic key setup, toolkit validation/add/remove, refresh, OD-2 defaults, policy persistence, live accounts, unavailable retry and confirmed deletion. Screenshots at 390/768/1280 in light/dark, with clean console/network assertions on the successful flow.
 
 - `mcp-agent-chat.spec.ts`: isolated Agent/server setup, MCP source save/reload, composer total, scripted MCP

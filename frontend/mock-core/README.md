@@ -12,6 +12,11 @@ Error responses echo a valid `X-Request-Id` in both the header and `error.reques
 
 ## Entry points
 
+- `chat/external-sources.ts`: `[mock:external-sources]` streams MCP followed by Composio; `[mock:composio-unavailable]`
+  emits the real `line: "composio"`, `source: "Composio"`, unprefixed meta-tool name and `{label,key}` warning.
+  Composio contributes one source and eligible meta-tool counts to the shared Agent tool-sources endpoint.
+  `chat/external-sources.test.ts` checks the wire metadata, tool order and exact core unavailable notice.
+
 - `composio.ts`: org-scoped GET/PUT/DELETE settings, PUT write-only key, POST refresh, GET accounts; generated DTOs and OD-2 defaults. Keys are never retained. Toolkit updates do not preload tools. `POST /__mock/composio-reset?orgId=...` resets one org; `&status=unavailable|rejected` seeds failures. Mock core fixtures only, with no Composio service, credentials or outbound calls.
 
 - `chat/mcp.ts`: `[mock:mcp]` streams a blue MCP get-time station; `[mock:mcp-unavailable]` streams an

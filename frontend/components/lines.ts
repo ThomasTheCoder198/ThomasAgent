@@ -11,6 +11,28 @@ export function isToolLine(value: unknown): value is ToolLine {
   return toolLines.includes(value as ToolLine);
 }
 
+/** Core names the Composio line in full; the established theme token is cmp. */
+export function toolLineOf(value: unknown): ToolLine | undefined {
+  return value === "composio" ? "cmp" : isToolLine(value) ? value : undefined;
+}
+
+export const lineColorVariable: Record<Line, string> = {
+  kb: "--kb",
+  mcp: "--mcp",
+  cmp: "--cmp",
+  app: "--app",
+  model: "--primary",
+};
+
+/** Light-theme values before CSS tokens resolve, including component tests. */
+export const lineColorFallback: Record<Line, string> = {
+  kb: "#1a7f3c",
+  mcp: "#0072ce",
+  cmp: "#d96f00",
+  app: "#c5352b",
+  model: "#5558e6",
+};
+
 export const lineBg: Record<Line, string> = {
   kb: "bg-kb",
   mcp: "bg-mcp",

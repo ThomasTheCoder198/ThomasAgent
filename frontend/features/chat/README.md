@@ -2,6 +2,11 @@
 
 ## Purpose
 
+Core's `line: "composio"`, source `Composio` and unprefixed meta-tool names map to the existing orange `cmp` line through
+`components/lines.ts`; live external calls use a connecting orb. Unavailable-source statuses are identified only by
+`data.key` (`mcp_unavailable` / `composio_unavailable`) and render core's localized label verbatim. When initial steps fold,
+these notices stay outside the disclosure, exactly once, including after reload. Composer totals use the existing all-source tool-sources endpoint.
+
 The chat surface in the Editorial Trust system (`DESIGN.md`): the agent's run drawn as a line inside each message
 (stations, Thinking Orbs, approvals), the answer with numbered citation roundels, the composer, and the evidence
 panel (ragx preview with highlighted blocks, sources, Run Inspector). An empty thread opens on a hero. It does not persist

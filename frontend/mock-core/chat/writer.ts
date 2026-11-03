@@ -63,7 +63,13 @@ export async function streamText(writer: Writer, clock: RunClock, id: string, te
   return true;
 }
 
-type ToolCall = { id: string; name: string; title?: string; meta: ToolMeta; input: Record<string, unknown> };
+type ToolCall = {
+  id: string;
+  name: string;
+  title?: string;
+  meta: Omit<ToolMeta, "line"> & { line: ToolMeta["line"] | "composio" };
+  input: Record<string, unknown>;
+};
 
 export function startTool(writer: Writer, call: ToolCall) {
   const common = {

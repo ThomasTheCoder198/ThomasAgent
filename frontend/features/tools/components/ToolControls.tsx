@@ -63,11 +63,16 @@ function PublicControl({ tool, disabled, save }: Props) {
 }
 export function ToolFacts({ tool }: { tool: AppTool }) {
   const t = useTranslations("tools");
+  const external = tool.source === "mcp" || tool.source === "composio";
   const facts = [
     [t("readOnly"), t(tool.readOnly ? "yes" : "no")],
     [t("idempotent"), t(tool.idempotent ? "yes" : "no")],
-    [t("timeout"), tool.timeoutMs + " ms"],
-    [t("failureMode"), tool.failureMode ? t(tool.failureMode) : t("unavailable")],
+    ...(!external
+      ? [
+          [t("timeout"), tool.timeoutMs + " ms"],
+          [t("failureMode"), tool.failureMode ? t(tool.failureMode) : t("unavailable")],
+        ]
+      : []),
   ];
   return (
     <dl className="text-muted-foreground flex flex-wrap gap-x-6 gap-y-2 text-sm md:col-span-2">

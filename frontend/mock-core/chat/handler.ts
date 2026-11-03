@@ -21,6 +21,7 @@ import { COMPACTED_TURNS, failureCodeOf, RUN_CAP_CODE, scenarioOf } from "./scen
 import { RunClock } from "./writer.ts";
 import { runWidgets } from "./widgets.ts";
 import { runMcp } from "./mcp.ts";
+import { runExternalSources } from "./external-sources.ts";
 
 const SSE_HEADERS = {
   "Cache-Control": "no-cache, no-transform",
@@ -104,6 +105,8 @@ async function playRun({ writer, clock, runId, decision, scenario, run }: Play):
     return false;
   }
   if (scenario === "widgets") await runWidgets(writer, clock, runId);
+  else if (isExternalSourcesScenario(scenario))
+    await runExternalSources(writer, clock, runId, scenario === "composioUnavailable");
   else if (scenario === "mcp" || scenario === "mcpUnavailable")
     await runMcp(writer, clock, runId, scenario === "mcpUnavailable");
   else if (scenario === "runCap") await runCapStop(writer, clock, runId, RUN_CAP_CODE);
@@ -114,6 +117,10 @@ async function playRun({ writer, clock, runId, decision, scenario, run }: Play):
     return runPhaseOne(writer, clock, runId, () => run.steers.splice(0), { summarizedTurns, regenerate });
   }
   return false;
+}
+
+function isExternalSourcesScenario(scenario: string | undefined) {
+  return scenario === "externalSources" || scenario === "composioUnavailable";
 }
 
 /**

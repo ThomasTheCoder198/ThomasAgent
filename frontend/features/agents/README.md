@@ -19,7 +19,7 @@ An Agent whose KB ragx no longer has (`kbMissing`) shows a destructive "KB delet
 
 ## Entry points
 
-- `components/ToolsTab.tsx` groups Apps and MCP servers in one source draft, with source-colour headings,
+- `components/ToolsTab.tsx` groups Apps, MCP servers and the org's one Composio source in one draft, with source-colour headings,
   tool counts and a shared save/discard action. `tool-source.ts` maps generated DTOs into rows;
   unreachable/auth-required MCP rows keep their saved selection but disable their switch and link to server settings.
   Unknown/error rows remain editable; core decides which enabled sources enter the runtime toolset.
@@ -27,7 +27,8 @@ An Agent whose KB ragx no longer has (`kbMissing`) shows a destructive "KB delet
   come from `/agents/{id}/tool-sources`; previews apply known source deltas and preserve unlisted source IDs.
   One detail GET per listed MCP server supplies eligible preview counts, excluding off, missing and unreviewed tools; a failed detail read
   keeps the catalog in its retryable error state.
-  Composio grouping is deferred until the owner's live setup; no fake Composio is used.
+  `GET /composio` supplies its source ID, status and meta tools. Composio counts exclude off/missing/review-pending tools;
+  every non-ok status disables the saved switch with localized status and a Tools-page settings link. Catalog failures block editing with Retry.
 
 - `AgentList.tsx` — server-rendered ruled rows for `/agents`: the whole row is a link; name over description, then `AgentMeta` (beside the name from md, stacked below it on phones). Empty list shows the shell `EmptyState` inviting the first Agent.
 - `api.ts` — `createAgent(orgId, input, locale)` and `deleteAgent(orgId, id, locale)`; client-side mutations through `apiFetch` (CSRF headers).

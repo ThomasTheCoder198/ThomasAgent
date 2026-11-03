@@ -7,6 +7,8 @@ import type { ChatMessage } from "../../features/chat/contract.ts";
 export const SCENARIO = {
   mcp: "[mock:mcp]",
   mcpUnavailable: "[mock:mcp-unavailable]",
+  externalSources: "[mock:external-sources]",
+  composioUnavailable: "[mock:composio-unavailable]",
   widgets: "[mock:widgets]",
   /** The run fails with a streamed `error` part (`RUN_DEADLINE_EXCEEDED`). */
   failure: "[mock:error]",

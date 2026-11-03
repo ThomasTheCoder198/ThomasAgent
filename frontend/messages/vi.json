@@ -352,8 +352,12 @@
   },
   "agents": {
     "sourcesTitle": "Nguồn công cụ",
-    "sourcesHint": "Bật Apps và máy chủ MCP cho Agent này. Quản lý chính sách công cụ tại trang Công cụ.",
+    "sourcesHint": "Bật Apps, máy chủ MCP và Composio cho Agent này. Quản lý chính sách công cụ tại trang Công cụ.",
     "mcpTitle": "Máy chủ MCP",
+    "composioTitle": "Composio",
+    "composioSettings": "Cài đặt Composio",
+    "composioLoadFailed": "Không tải được Composio.",
+    "addComposio": "Thiết lập Composio",
     "mcpLoadFailed": "Không tải được máy chủ MCP.",
     "addMcp": "Thêm máy chủ MCP",
     "serverSettings": "Cài đặt máy chủ",

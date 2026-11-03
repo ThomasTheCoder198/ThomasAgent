@@ -10,6 +10,7 @@ import messages from "@/messages/en.json";
 import { fromAgent } from "../draft";
 import { ToolsTab } from "./ToolsTab";
 import type { MCPServer } from "@/features/tools/mcp/types";
+import type { ComposioSettings } from "@/features/tools/composio/types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/useNotify", () => ({ useNotify: () => ({ success: vi.fn(), error: vi.fn() }) }));
@@ -25,6 +26,8 @@ const app = (sourceId: string, name: string, toolCount: number): AppSummary => (
   updatedAt: "",
 });
 type Options = {
+  composio?: ComposioSettings;
+  composioError?: { message: string; requestId: string };
   mcpServers?: MCPServer[];
   mcpError?: { message: string; requestId: string };
   apps?: AppSummary[];
@@ -62,6 +65,20 @@ function renderTab(stored: Agent, options: Options = {}) {
         mcpServers={
           options.mcpError ? { ok: false, ...options.mcpError } : { ok: true, data: options.mcpServers ?? [] }
         }
+        composio={
+          options.composioError
+            ? { ok: false, ...options.composioError }
+            : {
+                ok: true,
+                data: options.composio ?? {
+                  configured: false,
+                  hasKey: false,
+                  toolkits: [],
+                  status: "unknown",
+                  lastErrorCode: "",
+                },
+              }
+        }
         toolSources={
           options.sourcesError
             ? { ok: false, ...options.sourcesError }
@@ -74,6 +91,57 @@ function renderTab(stored: Agent, options: Options = {}) {
 }
 
 describe("ToolsTab", () => {
+  it("keeps KB tools visible and offers Retry when Composio cannot load", () => {
+    renderTab(agent, { composioError: { message: "down", requestId: "req_cmp" } });
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    expect(screen.getByText("Could not load Composio.")).toBeVisible();
+    expect(screen.getByText(/req_cmp/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+  });
+  it("offers one Composio source with eligible count and the shared budget", async () => {
+    renderTab(agent, {
+      composio: {
+        configured: true,
+        hasKey: true,
+        sourceId: "cmp1",
+        status: "ok",
+        toolkits: ["github"],
+        lastErrorCode: "",
+        tools: [
+          { id: "c1", policy: "auto" },
+          { id: "c2", policy: "ask" },
+          { id: "c3", policy: "off" },
+          { id: "c4", policy: "auto", needsReview: true },
+          { id: "c5", policy: "auto", missing: true },
+        ] as ComposioSettings["tools"],
+      },
+    });
+    expect(screen.getByRole("heading", { name: "Composio" })).toBeVisible();
+    expect(screen.getAllByRole("switch", { name: "Composio" })).toHaveLength(1);
+    expect(screen.getByText("2 tools")).toBeVisible();
+    await userEvent.click(screen.getByRole("switch", { name: "Composio" }));
+    expect(screen.getByText("6 of 40 tools")).toBeVisible();
+  });
+  it.each(["unknown", "unavailable", "rejected"] as const)(
+    "disables Composio when %s and retains selection",
+    (status) => {
+      renderTab(agent, {
+        composio: {
+          configured: true,
+          hasKey: true,
+          sourceId: "cmp1",
+          status,
+          toolkits: ["github"],
+          lastErrorCode: "",
+        },
+        sources: { sourceIds: ["cmp1"], toolCount: 4, maxTools: 40 },
+      });
+      expect(screen.getByRole("switch", { name: "Composio" })).toBeDisabled();
+      expect(screen.getByRole("switch", { name: "Composio" })).toBeChecked();
+      expect(screen.getByRole("link", { name: "Composio settings" })).toHaveAttribute("href", "/tools");
+    },
+  );
   it("offers both source types in an empty catalog", () => {
     renderTab(agent);
     expect(screen.getByRole("link", { name: "Add an MCP server" })).toHaveAttribute("href", "/tools");

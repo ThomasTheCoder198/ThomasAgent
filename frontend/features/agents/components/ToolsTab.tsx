@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/Label";
 import { Switch } from "@/components/ui/Switch";
 import { SOURCE_IDS_FIELD, TOO_MANY_TOOLS_CODE } from "@/features/tools/contract";
 import type { MCPServer } from "@/features/tools/mcp/types";
+import type { ComposioSettings } from "@/features/tools/composio/types";
 import { McpStatus } from "@/features/tools/mcp/McpStatus";
 import { fieldMessage } from "@/features/tools/format";
 import type { Loaded } from "@/lib/api/loaded";
@@ -26,6 +27,7 @@ import { agentSources, type AgentSource } from "../tool-source";
 type Props = TabProps & {
   apps: Loaded<AppSummary[]>;
   mcpServers: Loaded<MCPServer[]>;
+  composio: Loaded<ComposioSettings>;
   toolSources: Loaded<AgentToolSources>;
   save?: SaveToolSources;
   onStateChange?: (dirty: boolean, saving: boolean) => void;
@@ -44,6 +46,7 @@ function AppSources({
 }) {
   const t = useTranslations("agents");
   const tf = useTranslations("tools.fields");
+  const tc = useTranslations("composio");
   const editor = useAgentToolSources(orgId, agent.id, apps, initial, save);
   useEffect(() => {
     onStateChange?.(editor.dirty, editor.saving);
@@ -62,10 +65,10 @@ function AppSources({
         })}
       </p>
       <div className="flex flex-col gap-6">
-        {(["app", "mcp"] as const).map((line) => (
-          <section key={line} aria-label={t(line === "app" ? "appsTitle" : "mcpTitle")}>
+        {(["app", "mcp", "cmp"] as const).map((line) => (
+          <section key={line} aria-label={t(sourceTitle[line])}>
             <h3 className="mb-2 font-semibold">
-              <LineBadge line={line}>{t(line === "app" ? "appsTitle" : "mcpTitle")}</LineBadge>
+              <LineBadge line={line}>{t(sourceTitle[line])}</LineBadge>
             </h3>
             <div className="divide-border border-border divide-y border-y">
               {apps
@@ -83,14 +86,18 @@ function AppSources({
                         href={app.href}
                         className="text-primary inline-flex min-h-11 items-center text-sm underline underline-offset-4"
                       >
-                        {t(app.line === "app" ? "appSettings" : "serverSettings")}
+                        {t(sourceSettings[app.line])}
                       </Link>
                       <p className="text-muted-foreground text-xs">
                         {t("toolCount", { count: app.toolCount })}
                       </p>
                       {app.status && (
                         <div id={`status-${app.sourceId}`} className="mt-2">
-                          <McpStatus status={app.status} />
+                          {app.line === "cmp" ? (
+                            tc("status." + app.status)
+                          ) : (
+                            <McpStatus status={app.status as MCPServer["status"]} />
+                          )}
                         </div>
                       )}
                     </div>
@@ -111,7 +118,7 @@ function AppSources({
                 ))}
               {apps.every((app) => app.line !== line) && (
                 <Button asChild variant="link">
-                  <Link href="/tools">{t(line === "app" ? "addApp" : "addMcp")}</Link>
+                  <Link href="/tools">{t(sourceAdd[line])}</Link>
                 </Button>
               )}
             </div>
@@ -139,13 +146,18 @@ function AppSources({
   );
 }
 
-function AppsSection({ apps, mcpServers, toolSources, ...props }: Props) {
+const sourceTitle = { app: "appsTitle", mcp: "mcpTitle", cmp: "composioTitle" } as const;
+const sourceSettings = { app: "appSettings", mcp: "serverSettings", cmp: "composioSettings" } as const;
+const sourceAdd = { app: "addApp", mcp: "addMcp", cmp: "addComposio" } as const;
+
+function AppsSection({ apps, mcpServers, composio, toolSources, ...props }: Props) {
   const t = useTranslations("agents");
   const common = useTranslations("common");
   const router = useRouter();
   const failures = [
     !apps.ok ? { title: t("appsLoadFailed"), ...apps } : null,
     !mcpServers.ok ? { title: t("mcpLoadFailed"), ...mcpServers } : null,
+    !composio.ok ? { title: t("composioLoadFailed"), ...composio } : null,
     !toolSources.ok ? { title: t("sourcesLoadFailed"), ...toolSources } : null,
   ].filter((failure) => failure !== null);
   return (
@@ -168,8 +180,13 @@ function AppsSection({ apps, mcpServers, toolSources, ...props }: Props) {
       ) : (
         apps.ok &&
         mcpServers.ok &&
+        composio.ok &&
         toolSources.ok && (
-          <AppSources {...props} apps={agentSources(apps.data, mcpServers.data)} initial={toolSources.data} />
+          <AppSources
+            {...props}
+            apps={agentSources(apps.data, mcpServers.data, composio.data)}
+            initial={toolSources.data}
+          />
         )
       )}
     </SettingsSection>

@@ -6,6 +6,7 @@ import { ORG_ROLE_PATHS } from "@/features/settings/contract";
 import { listApps } from "@/features/tools/server";
 import { listMcpServers } from "@/features/tools/mcp/server";
 import type { MCPServer } from "@/features/tools/mcp/types";
+import type { ComposioSettings } from "@/features/tools/composio/types";
 import { TOOLS_PATHS } from "@/features/tools/contract";
 import { serverFetchOptional, serverFetchResult, type Loaded } from "@/lib/api/server";
 import type { Agent, OrgModelRole, AppSummary, AgentToolSources } from "@/lib/core/types";
@@ -46,12 +47,13 @@ export type AgentPageData = {
   roles: Loaded<OrgModelRole[]>;
   apps: Loaded<AppSummary[]>;
   mcpServers: Loaded<MCPServer[]>;
+  composio: Loaded<ComposioSettings>;
   toolSources: Loaded<AgentToolSources>;
 };
 
 /** Supporting lists never silently become empty: a failure is carried to the tab that needs it. */
 export async function getAgentPage(orgId: string, id: string): Promise<AgentPageData | null> {
-  const [agent, knowledgeBases, models, roles, apps, toolSources, mcpServers] = await Promise.all([
+  const [agent, knowledgeBases, models, roles, apps, toolSources, mcpServers, composio] = await Promise.all([
     serverFetchOptional<Agent | null>(AGENT_PATHS.agent(orgId, id), null),
     serverFetchResult<KnowledgeBase[]>(RAGX_PATHS.knowledgeBases(orgId)),
     serverFetchResult<Model[]>(REGISTRY_PATHS.models),
@@ -59,6 +61,9 @@ export async function getAgentPage(orgId: string, id: string): Promise<AgentPage
     listApps(orgId),
     serverFetchResult<AgentToolSources>(TOOLS_PATHS.agentSources(orgId, id)),
     listAgentMcpServers(orgId),
+    serverFetchResult<ComposioSettings>(TOOLS_PATHS.composio(orgId)),
   ]);
-  return agent ? { orgId, agent, knowledgeBases, models, roles, apps, toolSources, mcpServers } : null;
+  return agent
+    ? { orgId, agent, knowledgeBases, models, roles, apps, toolSources, mcpServers, composio }
+    : null;
 }

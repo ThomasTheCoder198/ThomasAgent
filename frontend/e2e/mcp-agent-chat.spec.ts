@@ -51,6 +51,10 @@ for (const theme of ["light", "dark"] as const) {
       const refreshed = await page.request.post(`${prefix}/mcp-servers/${server.id}/refresh`, { headers });
       expect(refreshed.ok()).toBe(true);
       const tools = (await refreshed.json()).data.tools;
+      await page.goto(`/tools/mcp/${server.id}`);
+      await expect(page.getByText(tools[0].modelName, { exact: true })).toBeVisible();
+      await expect(page.getByText("Thời gian chờ", { exact: true })).toHaveCount(0);
+      await expect(page.getByText("Khi thất bại", { exact: true })).toHaveCount(0);
       expect(
         (
           await page.request.patch(`${prefix}/tools/${tools[0].id}`, { headers, data: { policy: "off" } })
@@ -126,7 +130,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.getByText("Không thể lấy giờ từ Notes MCP lúc này.", { exact: true })).toBeVisible();
       await expect.poll(() => storedRunStatus(page, chatIdOf(page))).toBe("completed");
       const statusData = {
-        label: "Máy chủ Notes MCP tạm không khả dụng. Câu trả lời có thể thiếu kết quả công cụ.",
+        label: "Không kết nối được Notes MCP",
         key: "mcp_unavailable",
       };
       const stream = (await (await unavailableResponse).body()).toString("utf8");
@@ -141,6 +145,8 @@ for (const theme of ["light", "dark"] as const) {
       expect(
         stored.messages.at(-1).parts.find((part: { type: string }) => part.type === "data-status").data,
       ).toEqual(statusData);
+      // Source warnings remain visible while the steps are collapsed (F2).
+      await expect(page.getByText(statusData.label, { exact: true })).toBeVisible();
       await page
         .getByRole("button", { name: /1 công cụ/ })
         .last()
@@ -151,6 +157,8 @@ for (const theme of ["light", "dark"] as const) {
         }),
       ).toBeVisible();
       await page.reload();
+      await expect(page.getByText(statusData.label, { exact: true })).toHaveCount(1);
+      await expect(page.getByText(statusData.label, { exact: true })).toBeVisible();
       await page
         .getByRole("button", { name: /1 công cụ/ })
         .last()

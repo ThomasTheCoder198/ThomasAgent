@@ -11,7 +11,6 @@ import {
 type Settings = components["schemas"]["ComposioSettings"];
 type Tool = components["schemas"]["Tool"];
 const connections = new Map<string, Settings>();
-const MOCK_TOOL_TIMEOUT_MS = 30000;
 const policies: Record<string, Tool["policy"]> = {
   COMPOSIO_SEARCH_TOOLS: "auto",
   COMPOSIO_GET_TOOL_SCHEMAS: "auto",
@@ -47,19 +46,32 @@ function settingsOf(orgId: string): Settings {
 export function composioTool(orgId: string, id: string) {
   return connections.get(orgId)?.tools?.find((tool) => tool.id === id);
 }
+export function composioSourcesOf(orgId: string) {
+  const settings = connections.get(orgId);
+  return settings?.sourceId
+    ? [
+        {
+          sourceId: settings.sourceId,
+          toolCount: (settings.tools ?? []).filter(
+            (tool) => tool.policy !== "off" && !tool.needsReview && !tool.missing,
+          ).length,
+        },
+      ]
+    : [];
+}
 function discover(settings: Settings) {
   const previous = settings.tools ?? [];
   settings.tools = Object.entries(policies).map(([name, policy]): Tool => ({
     id: previous.find((tool) => tool.name === name)?.id ?? randomUUID(),
     name,
-    modelName: "composio_" + name,
+    modelName: name,
     description: "Synthetic Composio meta tool: " + name,
     policy: previous.find((tool) => tool.name === name)?.policy ?? policy,
     public: false,
     manifestPublic: false,
     readOnly: policy === "auto",
     idempotent: policy === "auto",
-    timeoutMs: MOCK_TOOL_TIMEOUT_MS,
+    timeoutMs: 0,
     failureMode: "skip",
     inActiveVersion: true,
     source: "composio",

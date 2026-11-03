@@ -2,7 +2,7 @@
 
 import type { OrbSize, OrbState } from "thinking-orbs";
 
-import type { Line } from "@/components/lines";
+import { lineColorVariable, lineColorFallback, type Line } from "@/components/lines";
 import { Orb } from "@/components/Orb";
 
 import { useCssColor } from "../useCssColor";
@@ -11,23 +11,14 @@ import { useCssColor } from "../useCssColor";
 export type OrbTint = Line | "primary";
 
 const TINT_VARIABLE: Record<OrbTint, string> = {
+  ...lineColorVariable,
   primary: "--primary",
-  // The model has no colour of its own (its line is ink); its live orb is the one violet allowed on a station.
-  model: "--primary",
-  kb: "--kb",
-  mcp: "--mcp",
-  cmp: "--cmp",
-  app: "--app",
 };
 
 /** Light-theme values, used until the browser has resolved the token (and in tests). */
 const TINT_FALLBACK: Record<OrbTint, string> = {
+  ...lineColorFallback,
   primary: "#5558e6",
-  model: "#5558e6",
-  kb: "#1a7f3c",
-  mcp: "#0072ce",
-  cmp: "#d96f00",
-  app: "#c5352b",
 };
 
 type Props = { state: OrbState; size: OrbSize; tint?: OrbTint; className?: string };

@@ -28,6 +28,22 @@ function renderIntl(ui: React.ReactNode) {
 }
 
 describe("AssistantMessage", () => {
+  it.each(["mcp_unavailable", "composio_unavailable"])("keeps %s outside folded steps", async (key) => {
+    const message: ChatMessage = {
+      id: "warning",
+      role: "assistant",
+      parts: [
+        { type: "data-status", data: { key, label: "Source could not be reached." } },
+        { type: "text", text: "Partial answer.", state: "done" },
+      ],
+    };
+    renderIntl(<AssistantMessage message={message} streaming={false} {...handlers} />);
+    const notice = screen.getByText("Source could not be reached.");
+    expect(notice.closest("[inert]")).toBeNull();
+    expect(notice).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { expanded: false }));
+    expect(screen.getAllByText("Source could not be reached.")).toHaveLength(1);
+  });
   it("shows one announced thinking line before the first part arrives", () => {
     orbs.mockClear();
     renderIntl(

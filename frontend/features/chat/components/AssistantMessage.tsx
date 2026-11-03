@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import type { RunSummary } from "@/lib/core/types";
 
 import type { ChatMessage } from "../contract";
+import { isSourceUnavailable } from "../status";
 import {
   isAwaitingApproval,
   isThinking,
@@ -105,6 +106,10 @@ function Steps({
 }: StepsProps) {
   const [expanded, setExpanded] = useState(false);
   const stepsId = useId();
+  const warnings = segment.stations.filter(
+    (station) => station.kind === "status" && isSourceUnavailable(station.key),
+  );
+  const details = segment.stations.filter((station) => !warnings.includes(station));
   if (!fold) {
     return (
       <RunLine
@@ -135,9 +140,14 @@ function Steps({
         )}
       >
         <div className="min-h-0 overflow-hidden">
-          <RunLine stations={segment.stations} onDecide={onDecide} />
+          <RunLine stations={details} onDecide={onDecide} />
         </div>
       </div>
+      {warnings.length > 0 && (
+        <div role="status" aria-live="polite">
+          <RunLine stations={warnings} onDecide={onDecide} />
+        </div>
+      )}
     </div>
   );
 }

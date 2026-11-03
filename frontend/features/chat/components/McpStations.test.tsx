@@ -12,6 +12,32 @@ vi.mock("@/components/Orb", () => ({
   ),
 }));
 
+it("maps core's composio line to the orange connecting station", () => {
+  const view = toRunView({
+    id: "c",
+    role: "assistant",
+    parts: [
+      {
+        type: "dynamic-tool",
+        toolCallId: "c1",
+        toolName: "COMPOSIO_SEARCH_TOOLS",
+        state: "input-available",
+        input: {},
+        toolMetadata: { line: "composio", source: "Composio" },
+      },
+    ],
+  });
+  const { container } = render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <RunLine stations={view.stations} liveId="c1" onDecide={() => undefined} />
+    </NextIntlClientProvider>,
+  );
+  expect(container.querySelector(".border-cmp")).toBeInTheDocument();
+  expect(screen.getByTestId("orb")).toHaveAttribute("data-state", "connecting");
+  expect(screen.getByTestId("orb")).toHaveAttribute("data-color", "#d96f00");
+  expect(screen.getByText("Composio")).toBeVisible();
+});
+
 it("draws a live MCP station in blue with a connecting orb and renders core labels verbatim", () => {
   const message: ChatMessage = {
     id: "m",

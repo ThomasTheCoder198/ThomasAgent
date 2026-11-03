@@ -34,22 +34,20 @@ type AuthControllerParams struct {
 
 // AuthController serves login, logout and the current user.
 type AuthController struct {
-	authService        service.AuthService
-	limiter            *limiter.LoginLimiter
-	cookieSecure       bool
-	trustedProxyHeader string
-	trustedProxyCIDRs  []netip.Prefix
-	log                *slog.Logger
+	authService  service.AuthService
+	limiter      *limiter.LoginLimiter
+	cookieSecure bool
+	clientIPs    *httpx.ClientIPResolver
+	log          *slog.Logger
 }
 
 func NewAuthController(params AuthControllerParams) *AuthController {
 	return &AuthController{
-		authService:        params.AuthService,
-		limiter:            params.Limiter,
-		cookieSecure:       params.CookieSecure,
-		trustedProxyHeader: params.TrustedProxyHeader,
-		trustedProxyCIDRs:  append([]netip.Prefix(nil), params.TrustedProxyCIDRs...),
-		log:                params.Logger,
+		authService:  params.AuthService,
+		limiter:      params.Limiter,
+		cookieSecure: params.CookieSecure,
+		clientIPs:    httpx.NewClientIPResolver(params.TrustedProxyHeader, params.TrustedProxyCIDRs),
+		log:          params.Logger,
 	}
 }
 

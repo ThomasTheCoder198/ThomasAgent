@@ -5,7 +5,7 @@ HTTP handlers for login, logout and the current user. Reads the request, calls `
 
 ## Entry points
 - `AuthController`, `NewAuthController` (`auth_controller.go`)
-- `clientIP`: the address the limiter counts, honoring a trusted proxy header (`client_ip.go`)
+- `clientIP`: thin call to `httpx.ClientIPResolver` for the address the limiter counts (`client_ip.go`)
 
 ## Dependencies
 - Uses: `auth/service`, `auth/limiter`, `auth/dto`, `auth/util`, `auth/middleware`, `platform/httpx`

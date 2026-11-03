@@ -7,7 +7,7 @@ Redis budgets for login attempts per email+IP, per email and per IP, counted ato
 - `LoginLimiter`, `NewLoginLimiter`, `Check`, `ResetLogin`, `Identity` (`login_limiter.go`)
 
 ## Dependencies
-- Uses: Redis, `auth/model`, `platform/config`
+- Uses: Redis, `auth/model`, `platform/config`, `platform/ratelimit` (identity hash)
 - Used by: `auth/controller`
 
 ## Run & test

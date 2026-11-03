@@ -2,9 +2,6 @@ package limiter
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"math"
 	"time"
@@ -14,6 +11,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 )
 
 const (
@@ -97,9 +95,7 @@ func NewLoginLimiter(redisClient *redis.Client, authConfig config.AuthConfig, id
 
 // Identity is the keyed HMAC of the normalized email; it is safe to log.
 func (l *LoginLimiter) Identity(email string) string {
-	mac := hmac.New(sha256.New, l.identityKey)
-	_, _ = mac.Write([]byte(model.NormalizeEmail(email)))
-	return hex.EncodeToString(mac.Sum(nil))
+	return ratelimit.Identity(l.identityKey, model.NormalizeEmail(email))
 }
 
 func (l *LoginLimiter) keysFor(email, ip string) loginLimitKeys {

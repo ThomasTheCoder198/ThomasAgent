@@ -23,3 +23,6 @@ Uses shadcn controls, shared ToolRow, line colours, next-intl and useNotify. No 
 ## Conventions and failures
 
 Test reads live availability; Refresh stores definitions. Changed definitions need review; absent tools remain collapsed with disabled controls. MCP has no widget-public switch. OAuth return consumes only the oauth query parameter. The API has no affected-Agent count, so deletion uses the generic Agent warning.
+
+OAuth actions use `authKind` and `status`: `auth_required` and `ok` show Reconnect even when `hasSecret`
+is false, because OAuth tokens are separate from the header secret. Unchecked servers show Connect.

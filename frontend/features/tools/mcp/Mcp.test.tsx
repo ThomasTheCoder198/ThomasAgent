@@ -57,6 +57,15 @@ function show(child: React.ReactNode) {
 }
 describe("MCP controls", () => {
   beforeEach(() => vi.clearAllMocks());
+  it.each([
+    ["auth_required", "Reconnect"],
+    ["ok", "Reconnect"],
+    ["unknown", "Connect"],
+  ] as const)("labels OAuth %s using auth kind and status when hasSecret is false", (status, label) => {
+    show(<McpServerDetail orgId="o1" server={{ ...server, authKind: "oauth", hasSecret: false, status }} />);
+    expect(screen.getByRole("button", { name: label })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Replace secret" })).not.toBeInTheDocument();
+  });
   it("tests connection and refreshes definitions with separate feedback", async () => {
     mocks.test.mockResolvedValue({ ok: true, toolCount: 2 });
     mocks.discover.mockResolvedValue(server);

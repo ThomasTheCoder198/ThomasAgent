@@ -21,8 +21,8 @@ anything; core owns history.
   Mock markers `[mock:mcp]` and `[mock:mcp-unavailable]` cover streamed and reloaded MCP parts.
   Composio stations remain deferred until the owner's live setup.
 
-- `widgets/`: strict declarative `output.ui` renderer for table/cards/file/chart; unknown and invalid UI
-  keeps the generic summary. Connect is deferred. See `widgets/README.md` for limits and safe URL rules.
+- `widgets/`: strict declarative `output.ui` renderer for table/cards/file/connect/chart; unknown and invalid UI
+  keeps the generic summary. Connect links count down to expiry and then disable. See `widgets/README.md` for limits and safe URL rules.
 
 Historical messages keep unanswered `approval-responded` calls labelled interrupted after another turn starts;
 only the newest message uses the latest run's status. Stale-approval recovery reads are invalidated when a new

@@ -104,7 +104,11 @@ export function McpConnection({ orgId, server }: { orgId: string; server: MCPSer
             pending={pending === "oauth"}
             onClick={() => void run("oauth")}
           >
-            {t(server.hasSecret ? "reconnect" : "connect")}
+            {t(
+              server.status === "auth_required" || server.status === "ok" || server.hasSecret
+                ? "reconnect"
+                : "connect",
+            )}
           </Button>
         )}
         {(["test", "refresh"] as const).map((action) => (

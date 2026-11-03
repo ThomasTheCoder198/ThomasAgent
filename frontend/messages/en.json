@@ -273,6 +273,9 @@
       "moreRows": "+{count} more rows",
       "moreItems": "+{count} more items",
       "bytes": "{count} bytes",
+      "connect": "Connect {toolkit}",
+      "connectExpires": "Link expires in {time}",
+      "connectExpired": "Link expired — ask again for a new link",
       "chartData": "Chart data",
       "category": "Category"
     },

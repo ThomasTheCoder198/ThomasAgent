@@ -21,7 +21,12 @@ test("OAuth Connect redirects to the authorization URL", async ({ page }, info) 
     route.fulfill({ contentType: "text/html", body: "<h1>Mock authorization</h1>" }),
   );
   await page.goto(`/tools/mcp/${server.id}`);
-  await page.getByRole("button", { name: "Kết nối", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Kết nối", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Thử kết nối", exact: true }).click();
+  await expect(page.getByText("Cần xác thực", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Kết nối lại", exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Kết nối lại", exact: true }).click();
   await expect(page).toHaveURL(/https:\/\/auth.example\/authorize\?state=/);
   await expect(page.getByRole("heading", { name: "Mock authorization" })).toBeVisible();
 });

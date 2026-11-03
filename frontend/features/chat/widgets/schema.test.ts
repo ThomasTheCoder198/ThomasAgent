@@ -3,6 +3,42 @@ import { describe, expect, it } from "vitest";
 import { parseWidget } from "./schema";
 
 describe("declarative widget boundary", () => {
+  it("accepts connect with an RFC3339 expiry and strips extra keys", () => {
+    expect(
+      parseWidget({
+        type: "connect",
+        toolkit: "github",
+        url: "https://connect.composio.dev/demo",
+        expiresAt: "2026-11-03T10:00:00+07:00",
+        html: "ignored",
+      }),
+    ).toEqual({
+      type: "connect",
+      toolkit: "github",
+      url: "https://connect.composio.dev/demo",
+      expiresAt: "2026-11-03T10:00:00+07:00",
+    });
+  });
+
+  it("drops unsafe connect URLs", () => {
+    expect(
+      parseWidget({
+        type: "connect",
+        toolkit: "github",
+        url: "javascript:alert(1)",
+        expiresAt: "2026-11-03T10:00:00Z",
+      }),
+    ).toEqual({ type: "connect", toolkit: "github", url: undefined, expiresAt: "2026-11-03T10:00:00Z" });
+  });
+
+  it.each(["invalid", "2026-11-03", "2026-02-30T10:00:00Z", "2026-11-03T10:00:00"])(
+    "rejects invalid connect expiry %s",
+    (expiresAt) => {
+      expect(
+        parseWidget({ type: "connect", toolkit: "github", url: "https://example.com", expiresAt }),
+      ).toBeUndefined();
+    },
+  );
   it("accepts the four supported types and ignores extra keys", () => {
     expect(
       parseWidget({ type: "table", columns: [{ key: "a", label: "A" }], rows: [{ a: 1 }], html: "bad" }),

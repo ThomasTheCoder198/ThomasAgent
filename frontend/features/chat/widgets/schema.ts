@@ -65,7 +65,14 @@ const chart = z
       data.series.every((series) => series.values.length === data.x.length),
   );
 
-const widgetSchema = z.union([table, cards, file, chart]);
+const connect = z.object({
+  type: z.literal("connect"),
+  toolkit: z.string(),
+  url,
+  expiresAt: z.iso.datetime({ offset: true }),
+});
+
+const widgetSchema = z.union([table, cards, file, connect, chart]);
 export type Widget = z.infer<typeof widgetSchema>;
 export type WidgetOf<T extends Widget["type"]> = Extract<Widget, { type: T }>;
 

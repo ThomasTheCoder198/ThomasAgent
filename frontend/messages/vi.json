@@ -273,6 +273,9 @@
       "moreRows": "+{count} dòng khác",
       "moreItems": "+{count} mục khác",
       "bytes": "{count} byte",
+      "connect": "Kết nối {toolkit}",
+      "connectExpires": "Liên kết hết hạn sau {time}",
+      "connectExpired": "Liên kết đã hết hạn — hỏi lại để lấy liên kết mới",
       "chartData": "Dữ liệu biểu đồ",
       "category": "Danh mục"
     },

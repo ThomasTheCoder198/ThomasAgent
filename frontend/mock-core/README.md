@@ -26,8 +26,9 @@ Error responses echo a valid `X-Request-Id` in both the header and `error.reques
   `agent-tool-sources.ts` accepts Apps and MCP sources and counts only eligible MCP tools (not off/review/missing).
   Composio settings and meta tools use the synthetic routes above.
 
-- `chat/widgets.ts`: `[mock:widgets]` streams table, cards, file, bar/line charts and invalid/unknown/connect
-  generic summaries through the normal chat handler. Synthetic fixtures only; no provider calls.
+- `chat/widgets.ts`: `[mock:widgets]` streams table, cards, file, bar/line charts, invalid/unknown summaries,
+  and Composio connect widgets (live countdown, expired, unsafe URL) through the normal chat handler.
+  Synthetic fixtures only; no provider calls or external authentication.
 
 - `mcp.ts`: synthetic org-scoped MCP create/list/read/delete, PUT secret, test, refresh and OAuth start. New servers are unknown; unset credentials test as auth_required; `unreachable.example` tests as unreachable; others test as ok. First refresh discovers two tools; second refresh changes search_notes (needsReview) and retains add_note as missing. Tool PATCH review/policy clears review. `POST /__mock/reset?mcp=1&prefix=<project>` resets that project's slugs only. Secrets are never retained or returned. OAuth start supplies a synthetic authorization URL, without an external auth server.
 

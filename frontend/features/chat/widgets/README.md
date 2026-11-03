@@ -2,13 +2,15 @@
 
 ## Purpose
 
-Render untrusted `output.ui` data from App and MCP tool stations without executing external code.
-Composio's connect widget is deferred by the owner; `connect` follows the unknown-type summary path.
+Render untrusted `output.ui` data from App, MCP and Composio tool stations without executing external code.
 
 ## Entry points
 
 - `schema.ts`: Zod boundary, unknown-field stripping, HTTPS URL sanitization, named display limits.
-- `ToolWidget.tsx`: validated table, cards, file and chart dispatch; called by `components/StationContent.tsx`.
+- `ToolWidget.tsx`: validated table, cards, file, connect and chart dispatch; called by `components/StationContent.tsx`.
+- `ConnectWidget.tsx`: HTTPS new-tab action with a hydration-safe countdown to an RFC3339 `expiresAt`;
+  expiry removes the URL and disables the action with guidance to ask for a new link. The countdown does not
+  announce every second; the expiry message is announced once. No renewal or account polling occurs here.
 - `TableWidget.tsx`: keyboard-scrollable shadcn table with a sticky header, at most 200 rows and a +N note.
 - `CardsWidget.tsx`: ruled result items, at most 50 with a +N note; lazy fixed-aspect images without referrers.
 - `FileWidget.tsx`: file name, optional MIME type and byte count; unsafe URLs leave plain text.
@@ -26,7 +28,7 @@ over-limit or mismatched chart series are invalid. Limits apply to total chart p
 
 From `frontend/`: `bun run test features/chat/widgets`, then `npx playwright test e2e/tool-widgets.spec.ts`
 against `npm run dev:mock` with the documented mock-owner credentials. `[mock:widgets]` streams all
-supported widgets plus invalid, unknown and connect fallbacks through normal chat persistence.
+supported widgets plus invalid/unknown fallbacks, expired and unsafe connect links through normal chat persistence.
 
 ## Common failures
 

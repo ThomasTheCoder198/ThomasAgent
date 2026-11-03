@@ -37,7 +37,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("button", { name: "Gửi", exact: true })).toBeVisible();
     // A completed run collapses its stations; expand to read the retained tool results.
     const table = page.getByRole("region", { name: "Bảng kết quả công cụ" });
-    const summary = page.getByRole("button", { name: /8 công cụ/ });
+    const summary = page.getByRole("button", { name: /11 công cụ/ });
     await summary.click();
     await expect(summary).toHaveAttribute("aria-expanded", "true");
     await expect(table).toBeVisible();
@@ -62,7 +62,37 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.locator('a[href^="javascript:"], img[src^="data:"], iframe')).toHaveCount(0);
     await expect(page.getByText("Kiểu mới: kết quả tóm tắt")).toBeVisible();
     await expect(page.getByText("Dữ liệu lỗi: kết quả tóm tắt")).toBeVisible();
-    await expect(page.getByText("Connect đang chờ chủ sở hữu")).toBeVisible();
+    await expect(page.getByText("Connect lỗi: kết quả tóm tắt")).toBeVisible();
+    const connect = page.getByRole("link", { name: "Kết nối github", exact: true });
+    await expect(connect).toHaveAttribute("href", "https://connect.composio.dev/mock-github");
+    await expect(connect).toHaveAttribute("target", "_blank");
+    await expect(connect).toHaveAttribute("rel", "noopener noreferrer nofollow");
+    await expect(page.getByRole("button", { name: "Kết nối expired", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Kết nối unsafe", exact: true })).toBeDisabled();
+    await expect(page.getByText("Liên kết đã hết hạn — hỏi lại để lấy liên kết mới")).toBeVisible();
+    await connect.focus();
+    await expect(connect).toBeFocused();
+    await expect(page.getByRole("timer").first()).toContainText("Liên kết hết hạn sau");
+    await page.screenshot({ path: `../docs/superpowers/reports/m3b-3b.6-4-${width}-${theme}-connect.png` });
+    await page.route("https://connect.composio.dev/mock-github", (route) =>
+      route.fulfill({
+        contentType: "text/plain",
+        body: "Synthetic connect destination",
+      }),
+    );
+    const popupPromise = page.waitForEvent("popup");
+    await connect.press("Enter");
+    const popup = await popupPromise;
+    await popup.waitForLoadState("domcontentloaded");
+    expect(await popup.evaluate(() => window.opener === null)).toBe(true);
+    await popup.close();
+    await page.clock.install();
+    await page.clock.fastForward(11 * 60 * 1000);
+    await expect(page.getByRole("link", { name: "Kết nối github", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Kết nối github", exact: true })).toBeDisabled();
+    await expect(page.getByText("Liên kết đã hết hạn — hỏi lại để lấy liên kết mới")).toHaveCount(3);
+    await page.getByRole("button", { name: "Kết nối github", exact: true }).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `../docs/superpowers/reports/m3b-3b.6-4-${width}-${theme}-expired.png` });
     for (const details of await page.locator("details").all()) {
       await details.locator("summary").click();
       await expect(details.getByRole("table", { name: "Dữ liệu biểu đồ" })).toBeVisible();

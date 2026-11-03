@@ -19,7 +19,8 @@ next to their code.
   verbatim localized label with the server name after settle/reload. 390/1280 light/dark captures with console/API assertions.
 
 - `tool-widgets.spec.ts`: scripted declarative widgets through chat; table truncation/keyboard scrolling,
-  safe links/images and escaped strings, chart data, unknown/invalid/connect summaries; 390/1280 light/dark
+  safe links/images and escaped strings, chart data, unknown/invalid summaries, connect countdown/expiry,
+  keyboard activation and a stubbed new tab with no opener; 390/1280 light/dark
   screenshots with clean console and API network assertions. No global mock reset is needed.
 
 - `mcp-servers.spec.ts`: registration, missing credentials, secret, test, refresh, policy, changed-tool review, missing tools, delete, unreachable status and OAuth return feedback. Per-project mock resets; 390/768/1280 light/dark captures; console/network assertions on CRUD.

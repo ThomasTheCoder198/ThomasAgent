@@ -5,6 +5,7 @@ const TOOL_DURATION_MS = 80;
 const TEXT_WORD_MS = 0;
 const DEMO_IMAGE = "https://example.com/widget.png";
 const SOURCE_VARIANTS = 2;
+const CONNECT_TTL_MS = 600_000;
 
 const outputs = [
   {
@@ -60,23 +61,55 @@ const outputs = [
   })),
   { summary: "Kiểu mới: kết quả tóm tắt", ui: { type: "future" } },
   { summary: "Dữ liệu lỗi: kết quả tóm tắt", ui: { type: "table", columns: "invalid", rows: [] } },
-  { summary: "Connect đang chờ chủ sở hữu", ui: { type: "connect" } },
+  { summary: "Connect lỗi: kết quả tóm tắt", ui: { type: "connect" } },
 ];
+
+function connectOutputs() {
+  return [
+    {
+      ui: {
+        type: "connect",
+        toolkit: "github",
+        url: "https://connect.composio.dev/mock-github",
+        expiresAt: new Date(Date.now() + CONNECT_TTL_MS).toISOString(),
+      },
+    },
+    {
+      ui: {
+        type: "connect",
+        toolkit: "expired",
+        url: "https://connect.composio.dev/mock-expired",
+        expiresAt: new Date(0).toISOString(),
+      },
+    },
+    {
+      ui: {
+        type: "connect",
+        toolkit: "unsafe",
+        url: "javascript:alert(1)",
+        expiresAt: new Date(Date.now() + CONNECT_TTL_MS).toISOString(),
+      },
+    },
+  ];
+}
 
 /** The marker exercises the same streamed and stored tool parts as any source, without calling providers. */
 export async function runWidgets(writer: Writer, clock: RunClock, runId: string) {
   writer.write({ type: "start", messageMetadata: { runId } });
-  for (const [index, output] of outputs.entries()) {
+  for (const [index, output] of [...outputs, ...connectOutputs()].entries()) {
     if (
       !(await runTool(
         writer,
         clock,
         {
           id: `${runId}-widget-${index}`,
-          name: `widget_demo_${index}`,
+          name: index >= outputs.length ? "COMPOSIO_MANAGE_CONNECTIONS" : `widget_demo_${index}`,
           title: `Kết quả ${index + 1}`,
           input: {},
-          meta: { line: index % SOURCE_VARIANTS ? "app" : "mcp", source: "Widget demo" },
+          meta:
+            index >= outputs.length
+              ? { line: "composio", source: "Composio" }
+              : { line: index % SOURCE_VARIANTS ? "app" : "mcp", source: "Widget demo" },
         },
         output,
         TOOL_DURATION_MS,

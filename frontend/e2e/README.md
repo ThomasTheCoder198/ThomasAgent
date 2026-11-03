@@ -8,6 +8,11 @@ next to their code.
 
 ## Entry points
 
+- `connect-refresh.spec.ts`: isolated org pending-to-ACTIVE account simulation through a stubbed connect popup,
+  source-aware Composio/MCP failures, button replacement without a new message, polling termination and
+  stored conversation reload. Both themes at 390/1280, with console/network assertions and screenshots in
+  Playwright's per-test output directory.
+
 - `composio-agent-chat.spec.ts`: isolated-org source enablement/count/save/reload, non-ok disabled selection,
   composer count, mixed blue MCP/orange Composio live stations, exact Composio metadata and stored warning shape,
   collapsed and expanded warning persistence; 390/1280 light/dark captures and clean console/network checks.

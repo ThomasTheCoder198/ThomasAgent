@@ -17,7 +17,7 @@ Error responses echo a valid `X-Request-Id` in both the header and `error.reques
   Composio contributes one source and eligible meta-tool counts to the shared Agent tool-sources endpoint.
   `chat/external-sources.test.ts` checks the wire metadata, tool order and exact core unavailable notice.
 
-- `composio.ts`: org-scoped GET/PUT/DELETE settings, PUT write-only key, POST refresh, GET accounts; generated DTOs and OD-2 defaults. Keys are never retained. Toolkit updates do not preload tools. `POST /__mock/composio-reset?orgId=...` resets one org; `&status=unavailable|rejected` seeds failures. Mock core fixtures only, with no Composio service, credentials or outbound calls.
+- `composio.ts`: org-scoped GET/PUT/DELETE settings, PUT write-only key, POST refresh, GET accounts; generated DTOs and OD-2 defaults. Keys are never retained. Toolkit updates do not preload tools. `POST /__mock/composio-reset?orgId=...` resets one org; `&status=unavailable|rejected` seeds failures; `&status=pending|active` simulates a GitHub account before/after connection for widget refresh tests. Mock core fixtures only, with no Composio service, credentials or outbound calls.
 
 - `chat/mcp.ts`: `[mock:mcp]` streams a blue MCP get-time station; `[mock:mcp-unavailable]` streams an
   `MCP_UNAVAILABLE` tool error and a `data-status` with exactly `{label, key}`: a localized Vietnamese label
@@ -29,6 +29,8 @@ Error responses echo a valid `X-Request-Id` in both the header and `error.reques
 - `chat/widgets.ts`: `[mock:widgets]` streams table, cards, file, bar/line charts, invalid/unknown summaries,
   and Composio connect widgets (live countdown, expired, unsafe URL) through the normal chat handler.
   Synthetic fixtures only; no provider calls or external authentication.
+  `[mock:connect-refresh]` streams two MCP_TOOL_FAILED stations (Composio and MCP) and one connect widget;
+  the scoped pending/active fixture flips accounts without sending another chat message.
 
 - `mcp.ts`: synthetic org-scoped MCP create/list/read/delete, PUT secret, test, refresh and OAuth start. New servers are unknown; unset credentials test as auth_required; `unreachable.example` tests as unreachable; others test as ok. First refresh discovers two tools; second refresh changes search_notes (needsReview) and retains add_note as missing. Tool PATCH review/policy clears review. `POST /__mock/reset?mcp=1&prefix=<project>` resets that project's slugs only. Secrets are never retained or returned. OAuth start supplies a synthetic authorization URL, without an external auth server.
 

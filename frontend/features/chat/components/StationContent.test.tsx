@@ -3,6 +3,8 @@ import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
 
 import messages from "@/messages/en.json";
+import viMessages from "@/messages/vi.json";
+import { errorDefinitions } from "@/lib/errors/codes.gen";
 
 import type { ToolStation } from "../run-view";
 import { ToolBody, ToolLabel } from "./StationContent";
@@ -104,5 +106,50 @@ describe("KB station robustness", () => {
   it("does not crash on a kb_search output of a shape it does not know", () => {
     wrap(<ToolBody station={{ ...base, output: { chunks: 8, documents: ["a.pdf"] } }} />);
     expect(screen.getByText("“hoàn tiền”")).toBeVisible();
+  });
+});
+
+describe("source-aware station failures", () => {
+  for (const locale of ["en", "vi"] as const) {
+    for (const source of ["Composio", "composio", "Notes MCP"]) {
+      it(`${locale}: names ${source} for MCP_TOOL_FAILED`, () => {
+        render(
+          <NextIntlClientProvider locale={locale} messages={locale === "vi" ? viMessages : messages}>
+            <ToolBody
+              station={{
+                ...base,
+                source,
+                line: source === "Notes MCP" ? "mcp" : "cmp",
+                state: "error",
+                errorText: "MCP_TOOL_FAILED",
+              }}
+            />
+          </NextIntlClientProvider>,
+        );
+        expect(
+          screen.getByText(
+            source === "Notes MCP"
+              ? errorDefinitions.MCP_TOOL_FAILED.message[locale]
+              : locale === "vi"
+                ? "Công cụ Composio báo lỗi."
+                : "The Composio tool reported an error.",
+          ),
+        ).toBeVisible();
+      });
+    }
+  }
+  it("preserves other catalog errors for Composio", () => {
+    wrap(
+      <ToolBody
+        station={{
+          ...base,
+          source: "Composio",
+          line: "cmp",
+          state: "error",
+          errorText: "COMPOSIO_UNAVAILABLE",
+        }}
+      />,
+    );
+    expect(screen.getByText(errorDefinitions.COMPOSIO_UNAVAILABLE.message.en)).toBeVisible();
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ChatOrgContext } from "./ChatOrgContext";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
@@ -216,31 +217,33 @@ export function ChatSurface({
   const noAgent = session.messages.length === 0 && !liveScope;
 
   return (
-    <div className="flex h-full min-h-0">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <ChatHeader
-          title={title}
-          agentName={liveScope?.agent.name}
-          // A conversation stays bound to its Agent once it has a message, so only the empty chat offers the choice.
-          choice={session.messages.length === 0 ? { agents, agentId, onChange: setAgentId } : undefined}
-          runId={lastView?.runId}
-          onInspect={lastView ? () => evidence.inspect() : undefined}
-        />
-        {noAgent ? (
-          <NoAgent />
-        ) : (
-          <ChatBody
-            orgId={orgId}
-            session={session}
-            evidence={evidence}
-            lastView={lastView}
-            scope={liveScope}
-            modelChoice={modelChoice}
+    <ChatOrgContext value={orgId}>
+      <div className="flex h-full min-h-0">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <ChatHeader
+            title={title}
+            agentName={liveScope?.agent.name}
+            // A conversation stays bound to its Agent once it has a message, so only the empty chat offers the choice.
+            choice={session.messages.length === 0 ? { agents, agentId, onChange: setAgentId } : undefined}
+            runId={lastView?.runId}
+            onInspect={lastView ? () => evidence.inspect() : undefined}
           />
-        )}
+          {noAgent ? (
+            <NoAgent />
+          ) : (
+            <ChatBody
+              orgId={orgId}
+              session={session}
+              evidence={evidence}
+              lastView={lastView}
+              scope={liveScope}
+              modelChoice={modelChoice}
+            />
+          )}
+        </div>
+        <EvidenceDock orgId={orgId} evidence={evidence} view={panelView} live={live} />
       </div>
-      <EvidenceDock orgId={orgId} evidence={evidence} view={panelView} live={live} />
-    </div>
+    </ChatOrgContext>
   );
 }
 

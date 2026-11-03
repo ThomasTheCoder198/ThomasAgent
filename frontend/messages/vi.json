@@ -276,6 +276,7 @@
       "connect": "Kết nối {toolkit}",
       "connectExpires": "Liên kết hết hạn sau {time}",
       "connectExpired": "Liên kết đã hết hạn — hỏi lại để lấy liên kết mới",
+      "connected": "Đã kết nối {toolkit}",
       "chartData": "Dữ liệu biểu đồ",
       "category": "Danh mục"
     },
@@ -343,6 +344,7 @@
     "toolKbOutline": "Xem mục lục <b>{file}</b>",
     "toolKbList": "Liệt kê {count, plural, other {# tài liệu}} trong <b>{source}</b>",
     "toolFailed": "Công cụ không chạy được.",
+    "composioToolFailed": "Công cụ Composio báo lỗi.",
     "citationFlagged": "Trích dẫn này có thể không khớp nguồn",
     "regeneratedTitle": "Bản trả lời đã kiểm chứng lại",
     "regeneratedNote": "Viết lại từ cùng các nguồn sau khi có trích dẫn không khớp. Bản trả lời ở trên không thay đổi.",

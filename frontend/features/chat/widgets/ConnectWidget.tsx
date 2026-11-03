@@ -4,6 +4,7 @@ import { useCallback, useId, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
 import type { WidgetOf } from "./schema";
+import { useConnectedToolkit } from "./useConnectedToolkit";
 
 const SECOND_MS = 1000;
 const SECONDS_PER_MINUTE = 60;
@@ -32,14 +33,21 @@ export function ConnectWidget({ widget }: { widget: WidgetOf<"connect"> }) {
   const t = useTranslations("chat.widgets");
   const descriptionId = useId();
   const seconds = useRemainingSeconds(widget.expiresAt);
+  const { connected, element } = useConnectedToolkit(widget.toolkit, widget.expiresAt);
   const expired = seconds === 0;
   const label = t("connect", { toolkit: widget.toolkit });
   const time =
     seconds === null
       ? ""
       : `${Math.floor(seconds / SECONDS_PER_MINUTE)}:${String(seconds % SECONDS_PER_MINUTE).padStart(TIME_DIGITS, "0")}`;
+  if (connected)
+    return (
+      <p role="status" className="text-success text-sm break-words">
+        {t("connected", { toolkit: widget.toolkit })}
+      </p>
+    );
   return (
-    <div className="flex min-w-0 flex-col items-start gap-2">
+    <div ref={element} className="flex min-w-0 flex-col items-start gap-2">
       {seconds !== null && !expired && widget.url ? (
         <Button asChild variant="outline" className="h-auto min-h-11 max-w-full py-2 whitespace-normal">
           <a

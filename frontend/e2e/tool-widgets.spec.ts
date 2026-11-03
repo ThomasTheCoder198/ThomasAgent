@@ -1,8 +1,15 @@
 import { expect, test } from "@playwright/test";
-import { signIn } from "./helpers";
+import { apiSession, signIn } from "./helpers";
+
+const mockUrl = process.env.MOCK_CORE_URL ?? "http://localhost:8787";
+let widgetOrgId: string | undefined;
+test.afterEach(async ({ request }) => {
+  if (widgetOrgId) await request.post(`${mockUrl}/__mock/composio-reset?orgId=${widgetOrgId}`);
+  widgetOrgId = undefined;
+});
 
 for (const theme of ["light", "dark"] as const) {
-  test(`declarative widgets, fallback and safe content (${theme})`, async ({ page }, info) => {
+  test(`declarative widgets, fallback and safe content (${theme})`, async ({ page, request }, info) => {
     test.setTimeout(120_000);
     const width = info.project.name === "mobile" ? 390 : 1280;
     await page.setViewportSize({ width, height: 900 });
@@ -27,6 +34,16 @@ for (const theme of ["light", "dark"] as const) {
       }),
     );
     await signIn(page);
+    const { headers } = await apiSession(page);
+    const created = await page.request.post("/api/v1/orgs", {
+      headers,
+      data: { name: `Widgets ${info.project.name} ${theme} ${Date.now()}`, externalParsing: false },
+    });
+    expect(created.ok()).toBe(true);
+    widgetOrgId = (await created.json()).data.id as string;
+    await request.post(`${mockUrl}/__mock/composio-reset?orgId=${widgetOrgId}&status=pending`);
+    await page.context().addCookies([{ name: "thomas_org", value: widgetOrgId, url: page.url() }]);
+    await page.goto("/chat");
     const chatResponse = page.waitForResponse(
       (response) => response.url().endsWith("/chat") && response.request().method() === "POST",
     );
@@ -74,7 +91,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(connect).toBeFocused();
     await expect(page.getByRole("timer").first()).toContainText("Liên kết hết hạn sau");
     await page.screenshot({ path: `../docs/superpowers/reports/m3b-3b.6-4-${width}-${theme}-connect.png` });
-    await page.route("https://connect.composio.dev/mock-github", (route) =>
+    await page.context().route("https://connect.composio.dev/mock-github", (route) =>
       route.fulfill({
         contentType: "text/plain",
         body: "Synthetic connect destination",

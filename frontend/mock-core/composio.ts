@@ -11,6 +11,7 @@ import {
 type Settings = components["schemas"]["ComposioSettings"];
 type Tool = components["schemas"]["Tool"];
 const connections = new Map<string, Settings>();
+const accountStatuses = new Map<string, string>();
 const policies: Record<string, Tool["policy"]> = {
   COMPOSIO_SEARCH_TOOLS: "auto",
   COMPOSIO_GET_TOOL_SCHEMAS: "auto",
@@ -22,9 +23,22 @@ const policies: Record<string, Tool["policy"]> = {
 export function resetComposio(orgId?: string, status?: string) {
   if (!orgId) {
     connections.clear();
+    accountStatuses.clear();
     return;
   }
   connections.delete(orgId);
+  accountStatuses.delete(orgId);
+  if (status === "pending" || status === "active") {
+    accountStatuses.set(orgId, status === "active" ? "ACTIVE" : "INITIATED");
+    connections.set(orgId, {
+      configured: true,
+      hasKey: true,
+      sourceId: randomUUID(),
+      toolkits: ["github"],
+      status: "ok",
+      lastErrorCode: "",
+    });
+  }
   if (status === "unavailable" || status === "rejected")
     connections.set(orgId, {
       configured: true,
@@ -110,7 +124,13 @@ async function putToolkits(req: IncomingMessage, res: ServerResponse, settings: 
   settings.lastErrorCode = "";
   return sendData(res, settings);
 }
-function sessionAction(req: IncomingMessage, res: ServerResponse, settings: Settings, action: string) {
+function sessionAction(
+  req: IncomingMessage,
+  res: ServerResponse,
+  settings: Settings,
+  action: string,
+  orgId: string,
+) {
   if (!settings.configured) return sendError(req, res, ErrorCode.COMPOSIO_NOT_CONFIGURED);
   if (settings.status === "unavailable" || settings.status === "rejected")
     return sendError(
@@ -124,7 +144,7 @@ function sessionAction(req: IncomingMessage, res: ServerResponse, settings: Sett
   }
   const accounts: components["schemas"]["ComposioAccount"][] = settings.toolkits.map((toolkit) => ({
     toolkit,
-    status: "ACTIVE",
+    status: accountStatuses.get(orgId) ?? "ACTIVE",
     createdAt: "2026-11-02T00:00:00Z",
   }));
   return sendData(res, accounts);
@@ -133,10 +153,11 @@ export function composioRoute(req: IncomingMessage, res: ServerResponse, orgId: 
   const settings = settingsOf(orgId);
   if (req.method === "DELETE") {
     connections.delete(orgId);
+    accountStatuses.delete(orgId);
     return sendNoContent(res);
   }
   if (action === "key") return putKey(req, res, settings);
   if (req.method === "PUT") return putToolkits(req, res, settings);
-  if (action === "refresh" || action === "accounts") return sessionAction(req, res, settings, action);
+  if (action === "refresh" || action === "accounts") return sessionAction(req, res, settings, action, orgId);
   return sendData(res, settings);
 }

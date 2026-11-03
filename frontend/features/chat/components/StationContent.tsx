@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 import type { Locale } from "@/i18n/config";
 import { cn } from "@/lib/cn";
+import { ErrorCode } from "@/lib/errors/codes.gen";
 import type { KbOutlineOutput, KbReadSectionOutput, KbSearchInput, KbSearchOutput } from "@/lib/ragx/types";
 
 import { KB_TOOLS } from "../contract";
@@ -82,6 +83,7 @@ function KbSearchBody({ station }: { station: ToolStation }) {
 
 const SUMMARY_FIELDS = 2;
 const LINK_FIELD = "url";
+const COMPOSIO_SOURCE = "composio";
 
 /** What the tool produced, as identifiers plus a way out to the system it touched. */
 function ToolOutcome({ station }: { station: ToolStation }) {
@@ -130,7 +132,9 @@ export function ToolBody({ station }: { station: ToolStation }) {
   if (station.state === "error")
     return (
       <p className="text-destructive mt-1 text-sm">
-        {toolErrorText(station.errorText, locale, t("toolFailed"))}
+        {station.source.toLowerCase() === COMPOSIO_SOURCE && station.errorText === ErrorCode.MCP_TOOL_FAILED
+          ? t("composioToolFailed")
+          : toolErrorText(station.errorText, locale, t("toolFailed"))}
       </p>
     );
   const output = station.output;

@@ -10,6 +10,7 @@ export const SCENARIO = {
   externalSources: "[mock:external-sources]",
   composioUnavailable: "[mock:composio-unavailable]",
   widgets: "[mock:widgets]",
+  connectRefresh: "[mock:connect-refresh]",
   /** The run fails with a streamed `error` part (`RUN_DEADLINE_EXCEEDED`). */
   failure: "[mock:error]",
   /** The run starts with a compaction notice. */

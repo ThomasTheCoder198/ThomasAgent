@@ -276,6 +276,7 @@
       "connect": "Connect {toolkit}",
       "connectExpires": "Link expires in {time}",
       "connectExpired": "Link expired — ask again for a new link",
+      "connected": "{toolkit} connected",
       "chartData": "Chart data",
       "category": "Category"
     },
@@ -343,6 +344,7 @@
     "toolKbOutline": "Read the outline of <b>{file}</b>",
     "toolKbList": "Listed {count, plural, one {# document} other {# documents}} in <b>{source}</b>",
     "toolFailed": "The tool failed.",
+    "composioToolFailed": "The Composio tool reported an error.",
     "citationFlagged": "This citation may not match its source",
     "regeneratedTitle": "Answer checked again",
     "regeneratedNote": "Written again from the same sources after some citations did not match. The answer above is unchanged.",

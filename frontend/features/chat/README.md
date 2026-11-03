@@ -22,7 +22,10 @@ anything; core owns history.
   Composio stations remain deferred until the owner's live setup.
 
 - `widgets/`: strict declarative `output.ui` renderer for table/cards/file/connect/chart; unknown and invalid UI
-  keeps the generic summary. Connect links count down to expiry and then disable. See `widgets/README.md` for limits and safe URL rules.
+  keeps the generic summary. Connect links count down to expiry and then disable; they recheck the org's
+  accounts on mount, focus/visibility return and a visible-only 5-second interval until connected or expired.
+  `ChatOrgContext.ts` supplies the conversation's org, including stored messages, independently of shell selection.
+  See `widgets/README.md` for limits and safe URL rules.
 
 Historical messages keep unanswered `approval-responded` calls labelled interrupted after another turn starts;
 only the newest message uses the latest run's status. Stale-approval recovery reads are invalidated when a new
@@ -84,7 +87,7 @@ npm run e2e -- e2e/chat.spec.ts
 - **Flags and compaction**: a roundel whose number has a `data-citations` flag gets a warning ring and the label "Trích dẫn này có thể không khớp nguồn" (the primary selected ring wins when both apply); a muted line under the answer counts them. Flags never hide text, and a missing part means "not checked", never "verified". `data-compaction` shows "Đã tóm tắt N lượt trước…" above the message.
 - **Regenerated answer (M6 6.2-3)**: `data-citation-regenerated` sets `RunView.regenerated`; the original text segment is untouched and `RegeneratedAnswer` draws a collapsed "Bản trả lời đã kiểm chứng lại" block under it (`aria-expanded`) that holds the second text through `Answer`. Core sends the part only with `CORE_CHAT_CITATION_REGENERATE_ENABLED`; the mock plays it for a question containing `[mock:regenerate]`.
 - **Context meter** (R18/O1): input tokens of the last run over `data-usage.contextWindow`, else the chosen model's window; it hides while the ratio is 0. `useAgentToolCount` reads the same Agent tool-sources endpoint as the Agent Tools tab: the app-channel total includes available KB tools and enabled, active, non-off App tools. It refreshes on mount, Agent/org change, window focus and return to a visible tab, without polling (there is no shared client query cache). Same-tab navigation remounts the hook; focus/visibility picks up other-tab source and policy changes. The composer hides the tool chip until the current Agent's count loads; failures use the shared catalog toast with request ID, and only the latest refresh for the current Agent can update the count.
-- A tool's `output` is ragx's `data` (Q8): `kb_search` shows passages from documents or "no passage was relevant enough", `kb_read_section`/`kb_outline`/`kb_list_documents` only a label; a tool error's text is a catalog code (Q9) shown in the user's language.
+- A tool's `output` is ragx's `data` (Q8): `kb_search` shows passages from documents or "no passage was relevant enough", `kb_read_section`/`kb_outline`/`kb_list_documents` only a label; a tool error's text is a catalog code (Q9) shown in the user's language. `StationContent` renders `MCP_TOOL_FAILED` with Composio-specific vi/en copy when the source is Composio; MCP and other catalog errors retain their catalog copy.
 - Orbs are mounted only through `AgentOrb`/`OrbNote` (tint from a CSS token) over `components/Orb.tsx`, which is never paused for reduced motion; tests mock `@/components/Orb` because jsdom has no canvas.
 - `/chat` creates a fresh draft conversation; `/chat/[id]` renders the workspace 404 state when that conversation is missing.
 

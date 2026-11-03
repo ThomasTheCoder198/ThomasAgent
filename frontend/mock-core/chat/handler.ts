@@ -19,7 +19,7 @@ import { readJson, requestIdOf, sendData, sendError, sendErrorDetails, sendField
 import { runCapStop, runFailure, runPhaseOne, runPhaseTwo, type Resume } from "./script.ts";
 import { COMPACTED_TURNS, failureCodeOf, RUN_CAP_CODE, scenarioOf } from "./scenarios.ts";
 import { RunClock } from "./writer.ts";
-import { runWidgets } from "./widgets.ts";
+import { runConnectRefresh, runWidgets } from "./widgets.ts";
 import { runMcp } from "./mcp.ts";
 import { runExternalSources } from "./external-sources.ts";
 
@@ -104,7 +104,8 @@ async function playRun({ writer, clock, runId, decision, scenario, run }: Play):
     await runPhaseTwo(writer, clock, runId, approved, resume);
     return false;
   }
-  if (scenario === "widgets") await runWidgets(writer, clock, runId);
+  const widgetRun = widgetScenarios[scenario as keyof typeof widgetScenarios];
+  if (widgetRun) await widgetRun(writer, clock, runId);
   else if (isExternalSourcesScenario(scenario))
     await runExternalSources(writer, clock, runId, scenario === "composioUnavailable");
   else if (scenario === "mcp" || scenario === "mcpUnavailable")
@@ -122,6 +123,8 @@ async function playRun({ writer, clock, runId, decision, scenario, run }: Play):
 function isExternalSourcesScenario(scenario: string | undefined) {
   return scenario === "externalSources" || scenario === "composioUnavailable";
 }
+
+const widgetScenarios = { widgets: runWidgets, connectRefresh: runConnectRefresh };
 
 /**
  * D1: checked after validation and before anything is stored, so a refusal starts no run and leaves no conversation

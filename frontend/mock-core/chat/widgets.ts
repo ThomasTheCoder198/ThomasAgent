@@ -1,4 +1,5 @@
-import { runTool, streamText, type RunClock, type Writer } from "./writer.ts";
+import { runTool, startTool, streamText, type RunClock, type Writer } from "./writer.ts";
+import { ErrorCode } from "../../lib/errors/codes.gen.ts";
 
 const DEMO_ROWS = 203;
 const TOOL_DURATION_MS = 80;
@@ -118,5 +119,36 @@ export async function runWidgets(writer: Writer, clock: RunClock, runId: string)
       return;
   }
   await streamText(writer, clock, `${runId}-answer`, "Đã hiển thị kết quả công cụ.", TEXT_WORD_MS);
+  writer.write({ type: "finish" });
+}
+
+/** Small persisted flow for source-aware failures and returning from a synthetic connect popup. */
+export async function runConnectRefresh(writer: Writer, clock: RunClock, runId: string) {
+  writer.write({ type: "start", messageMetadata: { runId } });
+  for (const source of ["Composio", "Notes MCP"]) {
+    const meta = { line: source === "Composio" ? ("composio" as const) : ("mcp" as const), source };
+    const call = { id: `${runId}-${source}`, name: "failed_tool", input: {}, meta };
+    startTool(writer, call);
+    writer.write({
+      type: "tool-output-error",
+      toolCallId: call.id,
+      errorText: ErrorCode.MCP_TOOL_FAILED,
+      dynamic: true,
+      toolMetadata: meta,
+    });
+  }
+  await runTool(
+    writer,
+    clock,
+    {
+      id: `${runId}-connect`,
+      name: "COMPOSIO_MANAGE_CONNECTIONS",
+      input: {},
+      meta: { line: "composio", source: "Composio" },
+    },
+    connectOutputs()[0],
+    TOOL_DURATION_MS,
+  );
+  await streamText(writer, clock, `${runId}-answer`, "Kết nối tài khoản để tiếp tục.", TEXT_WORD_MS);
   writer.write({ type: "finish" });
 }

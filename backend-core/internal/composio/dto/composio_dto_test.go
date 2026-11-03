@@ -3,6 +3,7 @@ package dto_test
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -42,4 +43,16 @@ func TestSettingsResponse_NoToolsIsAnEmptyArrayNotNull(t *testing.T) {
 	raw, err := json.Marshal(composiodto.NewSettingsResponse(composiomodel.EmptySettings()))
 	require.NoError(t, err)
 	require.Contains(t, string(raw), `"tools":[]`)
+}
+
+func TestAccountResponses_CarryOnlyToolkitStatusAndCreatedAt(t *testing.T) {
+	created := time.Date(2026, 11, 3, 9, 0, 0, 0, time.UTC)
+
+	raw, err := json.Marshal(composiodto.NewAccountResponses([]composiomodel.Account{{Toolkit: "github", Status: "ACTIVE", CreatedAt: created}}))
+	require.NoError(t, err)
+
+	require.JSONEq(t, `[{"toolkit":"github","status":"ACTIVE","createdAt":"2026-11-03T09:00:00Z"}]`, string(raw))
+	empty, err := json.Marshal(composiodto.NewAccountResponses(nil))
+	require.NoError(t, err)
+	require.Equal(t, "[]", string(empty))
 }

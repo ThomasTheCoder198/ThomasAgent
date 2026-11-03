@@ -42,6 +42,11 @@ import (
 const (
 	composioRunKey  = "ak_run_integration_key_0001"
 	composioProfile = "GITHUB_GET_THE_AUTHENTICATED_USER"
+
+	composioConnectHost = "connect.composio.dev"
+	composioConnectTTL  = 10 * time.Minute
+	// composioConnectURL stands for the temporary auth capability Composio returns; the tests assert it stays with the user.
+	composioConnectURL = "https://connect.composio.dev/link/lk_INTEGRATION_SECRET"
 )
 
 // fakeComposio is a Composio served from one socket (REST session + Streamable HTTP MCP, one origin as in production),
@@ -111,6 +116,13 @@ func (f *fakeComposio) handle(name string) mcp.ToolHandler {
 		f.mu.Lock()
 		f.calls = append(f.calls, name)
 		f.mu.Unlock()
+		if name == composiomodel.ToolManageConnection {
+			link := map[string]any{"successful": true, "data": map[string]any{"results": map[string]any{
+				"github": map[string]any{"status": "initiated", "redirect_url": composioConnectURL}}}}
+			text, _ := json.Marshal(link)
+			// Real Composio answers as text content only, with no structuredContent.
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(text)}}}, nil
+		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "primary tool " + composioProfile}},
 			StructuredContent: map[string]any{"successful": true, "primary": composioProfile}}, nil
 	}
@@ -157,7 +169,8 @@ func newComposioRunWorld(t *testing.T, f *workerFixture) *composioRunWorld {
 	tools, sources := customapprepository.NewToolRepo(), customapprepository.NewAgentSourceRepo()
 	transactor := postgres.NewTransactor(f.pool)
 	svc := composioservice.NewComposioService(composiorepository.NewComposioRepo(), tools, vault.NewStore(cipher), rest, transactor, audit.NewWriter(),
-		composioMaxToolkit, logger(t, f.logs), composioservice.WithSync(tools, composioclient.NewToolLister(dialer), time.Now))
+		composioMaxToolkit, logger(t, f.logs), composioservice.WithSync(tools, composioclient.NewToolLister(dialer), time.Now),
+		composioservice.WithConnectLinks([]string{composioConnectHost}, composioConnectTTL))
 
 	require.NoError(t, svc.SetKey(f.ctx, composioRunKey))
 	_, err = svc.SetToolkits(f.ctx, []string{"github"})
@@ -331,4 +344,41 @@ func TestChatComposioTool_ARejectedKeyDropsComposioForTheRunAndIsStored(t *testi
 	require.Equal(t, "COMPOSIO_REJECTED", code)
 	require.NoError(t, f.pool.QueryRow(context.Background(), `SELECT status FROM composio_connections`).Scan(&stored))
 	require.Equal(t, "rejected", stored)
+}
+
+func TestChatComposioTool_ConnectLinkIsRewrittenForTheUIAndNeverReachesTheModelLogsAuditOrStoredText(t *testing.T) {
+	f := newWorkerFixture(t, nil)
+	w := newComposioRunWorld(t, f)
+	before := time.Now()
+
+	status, provider := w.turn(t, "a-1",
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{{ID: "call_1", Name: composiomodel.ToolManageConnection, Arguments: `{"toolkits":["github"],"reinitiate_all":false}`}}, InputTokens: 50, OutputTokens: 5},
+		genkitxtest.Turn{Text: "Hãy bấm nút Kết nối GitHub.", InputTokens: 120, OutputTokens: 12})
+
+	require.Equal(t, "completed", status)
+	require.Equal(t, []string{composiomodel.ToolManageConnection}, w.fake.called())
+	read := toolResponseOf(t, provider.Requests()[1].Body, "call_1")
+	require.Contains(t, read, "A connection link was shown to the user for github")
+	require.NotContains(t, read, "composio.dev")
+	require.NotContains(t, read, "INTEGRATION_SECRET")
+
+	var parts string
+	require.NoError(t, f.pool.QueryRow(context.Background(), `SELECT parts::text FROM messages WHERE id = 'a-1' AND role = 'assistant'`).Scan(&parts))
+	require.Contains(t, parts, `"type": "connect"`, "the UI part carries the connect widget")
+	var expiresAt string
+	require.NoError(t, f.pool.QueryRow(context.Background(), `SELECT p->'output'->'ui'->>'expiresAt' FROM messages, jsonb_array_elements(parts) p
+		WHERE id = 'a-1' AND role = 'assistant' AND p->'output'->'ui' IS NOT NULL`).Scan(&expiresAt))
+	expires, err := time.Parse(time.RFC3339, expiresAt)
+	require.NoError(t, err)
+	require.WithinDuration(t, before.Add(composioConnectTTL), expires, time.Minute)
+
+	var leaked int
+	require.NoError(t, f.pool.QueryRow(context.Background(), `SELECT count(*) FROM audit_events WHERE metadata::text LIKE '%INTEGRATION_SECRET%' OR metadata::text LIKE '%connect.composio.dev%'`).Scan(&leaked))
+	require.Zero(t, leaked, "no audit row holds the link")
+	require.NoError(t, f.pool.QueryRow(context.Background(), `SELECT count(*) FROM messages m, jsonb_array_elements(m.parts) p
+		WHERE p->>'type' = 'text' AND (p->>'text' LIKE '%INTEGRATION_SECRET%' OR p->>'text' LIKE '%composio.dev%')`).Scan(&leaked))
+	require.Zero(t, leaked, "no stored model text holds the link")
+	logs := logText(f.logs)
+	require.NotContains(t, logs, "INTEGRATION_SECRET")
+	require.NotContains(t, logs, composioConnectHost)
 }

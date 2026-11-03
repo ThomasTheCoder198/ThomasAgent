@@ -24,8 +24,11 @@ const (
 	sessionPath          = "/api/v3.1/tool_router/session"
 	connectedAccountPath = "/api/v3/connected_accounts"
 	queryUserIDs         = "user_ids"
-	headerAPIKey         = "x-api-key"
-	contentTypeJSON      = "application/json"
+	queryCursor          = "cursor"
+	// maxAccountPages bounds the account list: an org with more pages than this is far outside what the Tools page shows.
+	maxAccountPages = 10
+	headerAPIKey    = "x-api-key"
+	contentTypeJSON = "application/json"
 
 	// maxResponseBytes bounds any Composio REST answer: a session or an account list is a few KB.
 	maxResponseBytes = 1 << 20
@@ -135,6 +138,7 @@ type accountsReply struct {
 		} `json:"toolkit"`
 		CreatedAt time.Time `json:"created_at"`
 	} `json:"items"`
+	NextCursor string `json:"next_cursor"`
 }
 
 // ListConnectedAccounts lists the accounts connected under userID. Only the toolkit, status and creation time are
@@ -147,18 +151,28 @@ func (c *RESTClient) ListConnectedAccounts(ctx context.Context, apiKey, userID s
 }
 
 func (c *RESTClient) listAccounts(ctx context.Context, apiKey, userID string) ([]composiomodel.Account, error) {
-	query := url.Values{queryUserIDs: {userID}}.Encode()
-	body, err := c.do(ctx, http.MethodGet, connectedAccountPath, query, apiKey, nil)
-	if err != nil {
-		return nil, err
-	}
-	var reply accountsReply
-	if err := json.Unmarshal(body, &reply); err != nil {
-		return nil, errors.ErrComposioUnavailable.WithDetails(map[string]any{detailReason: reasonBadResponse})
-	}
-	accounts := make([]composiomodel.Account, 0, len(reply.Items))
-	for _, item := range reply.Items {
-		accounts = append(accounts, composiomodel.Account{Toolkit: item.Toolkit.Slug, Status: item.Status, CreatedAt: item.CreatedAt})
+	accounts := []composiomodel.Account{}
+	cursor := ""
+	for range maxAccountPages {
+		query := url.Values{queryUserIDs: {userID}}
+		if cursor != "" {
+			query.Set(queryCursor, cursor)
+		}
+		body, err := c.do(ctx, http.MethodGet, connectedAccountPath, query.Encode(), apiKey, nil)
+		if err != nil {
+			return nil, err
+		}
+		var reply accountsReply
+		if err := json.Unmarshal(body, &reply); err != nil {
+			return nil, errors.ErrComposioUnavailable.WithDetails(map[string]any{detailReason: reasonBadResponse})
+		}
+		for _, item := range reply.Items {
+			accounts = append(accounts, composiomodel.Account{Toolkit: item.Toolkit.Slug, Status: item.Status, CreatedAt: item.CreatedAt})
+		}
+		if reply.NextCursor == "" {
+			break
+		}
+		cursor = reply.NextCursor
 	}
 	return accounts, nil
 }

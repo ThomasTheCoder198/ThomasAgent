@@ -125,6 +125,9 @@ type ComposioServiceImpl struct {
 	tools  ToolStore
 	lister ToolLister
 	now    func() time.Time
+	// connectHosts and connectTTL serve RewriteConnect (R13); WithConnectLinks sets them. Without them every link is refused.
+	connectHosts []string
+	connectTTL   time.Duration
 }
 
 func NewComposioService(connections ConnectionRepository, sources ToolSourceRepository, secrets SecretStore, client SessionClient,

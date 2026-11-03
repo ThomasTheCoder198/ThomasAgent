@@ -16,5 +16,7 @@ cd backend-core
 `go test ./internal/composio/client -count=1`
 ```
 
+`ListConnectedAccounts` follows `next_cursor` for up to 10 pages (3b.5-4); only toolkit, status and creation time are kept.
+
 ## Conventions
 - The key, the session id and the MCP URL never reach a log line, an error message or an audit row. Rules and the REST contract are in `../README.md`.

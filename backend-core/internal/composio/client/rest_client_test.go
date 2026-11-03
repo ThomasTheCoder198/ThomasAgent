@@ -247,3 +247,23 @@ func TestListConnectedAccounts_InvalidBodyIsUnavailable(t *testing.T) {
 	_, err := client.ListConnectedAccounts(t.Context(), testKey, testUser)
 	require.ErrorIs(t, err, errors.ErrComposioUnavailable)
 }
+
+func TestListConnectedAccounts_FollowsTheCursorAcrossPages(t *testing.T) {
+	var queries []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.RawQuery)
+		if r.URL.Query().Get("cursor") == "" {
+			_, _ = w.Write([]byte(`{"items":[{"status":"ACTIVE","toolkit":{"slug":"github"},"created_at":"2026-11-02T10:00:00Z"}],"next_cursor":"c2"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"items":[{"status":"ACTIVE","toolkit":{"slug":"gmail"},"created_at":"2026-11-02T11:00:00Z"}],"next_cursor":null}`))
+	}))
+	t.Cleanup(server.Close)
+	client, _ := newClient(t, &composioStub{Server: server})
+
+	accounts, err := client.ListConnectedAccounts(t.Context(), testKey, testUser)
+
+	require.NoError(t, err)
+	require.Len(t, accounts, 2)
+	require.Equal(t, []string{"user_ids=" + testUser, "cursor=c2&user_ids=" + testUser}, queries)
+}

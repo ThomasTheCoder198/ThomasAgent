@@ -49,6 +49,16 @@ func WithSync(tools ToolStore, lister ToolLister, now func() time.Time) Option {
 	return func(s *ComposioServiceImpl) { s.tools, s.lister, s.now = tools, lister, now }
 }
 
+// WithConnectLinks sets the hosts a connect link may point at and how long it is shown as valid (R13).
+func WithConnectLinks(hosts []string, ttl time.Duration) Option {
+	return func(s *ComposioServiceImpl) { s.connectHosts, s.connectTTL = hosts, ttl }
+}
+
+// RewriteConnect is R13 for the result of COMPOSIO_MANAGE_CONNECTIONS; the run caller applies it to that tool's result.
+func (s *ComposioServiceImpl) RewriteConnect(result mcpx.CallResult) (mcpx.CallResult, error) {
+	return rewriteConnectResult(result, s.now(), s.connectTTL, s.connectHosts)
+}
+
 func (s *ComposioServiceImpl) OpenEndpoint(ctx context.Context) (mcpx.Endpoint, string, error) {
 	session, key, err := s.ensure(ctx)
 	if err != nil {

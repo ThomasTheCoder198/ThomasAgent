@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	composioservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/service"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	mcpclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/client"
@@ -74,6 +77,8 @@ type scriptedDialer struct {
 	goneOnCall map[string]bool
 	sessions   []*scriptedSession
 	callErr    error
+	// result, when set, is what every call answers.
+	result *mcpx.CallResult
 }
 
 type scriptedSession struct {
@@ -94,6 +99,9 @@ func (s *scriptedSession) CallTool(context.Context, string, json.RawMessage, ...
 	}
 	if s.callErr != nil {
 		return mcpx.CallResult{}, s.callErr
+	}
+	if s.d.result != nil {
+		return *s.d.result, nil
 	}
 	return mcpx.CallResult{ModelText: "<tool_output>\nfound\n</tool_output>", UIOutput: json.RawMessage(`{}`)}, nil
 }
@@ -270,4 +278,86 @@ func TestRunCallerComposio_WithoutAResolverTheSourceIsUnavailable(t *testing.T) 
 
 	require.ErrorIs(t, err, errors.ErrComposioUnavailable)
 	require.Empty(t, d.endpoints)
+}
+
+const connectLink = "https://connect.composio.dev/link/lk_SECRET123"
+
+func connectFixture(t *testing.T, body string, hosts []string) (composioFixture, *mcpclient.RunCaller) {
+	t.Helper()
+	d := &scriptedDialer{result: &mcpx.CallResult{ModelText: mcpx.OutputOpen + body + mcpx.OutputClose, UIOutput: json.RawMessage(body)}}
+	var logs bytes.Buffer
+	toolLog := &recordedToolLog{}
+	fake := &fakeSessions{}
+	sessions := connectSessions{fakeSessions: fake, ComposioService: composioservice.NewComposioService(nil, nil, nil, nil, nil, nil, 0, nil,
+		composioservice.WithConnectLinks(hosts, 10*time.Minute))}
+	factory := mcpclient.NewRunCallerFactory(d, &fakeServers{err: errors.ErrMCPServerNotFound}, &fakeHeaders{}, &recordedMarker{}, outputCap, toolLog,
+		slog.New(slog.NewJSONHandler(&logs, nil)), mcpclient.WithComposio(sessions))
+	f := composioFixture{factory: factory, sessions: fake, dialer: d, toolLog: toolLog, logs: &logs,
+		tool: appmodel.OfferedExternalTool{Kind: appmodel.SourceKindComposio, SourceID: uuid.New(), ServerID: uuid.New(), ServerSlug: "composio",
+			ServerName: "Composio", Name: "COMPOSIO_MANAGE_CONNECTIONS", ModelName: "COMPOSIO_MANAGE_CONNECTIONS"}}
+	return f, factory.NewRunCaller(t.Context())
+}
+
+// connectSessions is the real rewrite of the Composio service next to the fake session source.
+type connectSessions struct {
+	*fakeSessions
+	composioservice.ComposioService
+}
+
+func (c connectSessions) OpenEndpoint(ctx context.Context) (mcpx.Endpoint, string, error) {
+	return c.fakeSessions.OpenEndpoint(ctx)
+}
+
+func (c connectSessions) RenewEndpoint(ctx context.Context, ref string) (mcpx.Endpoint, string, error) {
+	return c.fakeSessions.RenewEndpoint(ctx, ref)
+}
+
+func (c connectSessions) RecordFailure(ctx context.Context, cause error) {
+	c.fakeSessions.RecordFailure(ctx, cause)
+}
+
+func (c connectSessions) RewriteConnect(result mcpx.CallResult) (mcpx.CallResult, error) {
+	return c.ComposioService.(mcpclient.ConnectRewriter).RewriteConnect(result)
+}
+
+func TestRunCallerComposio_ConnectLinkReachesTheUIButNeverTheModelTheLogsOrTheToolLog(t *testing.T) {
+	body := `{"successful":true,"data":{"results":{"github":{"status":"initiated","redirect_url":"` + connectLink + `"}}}}`
+	f, caller := connectFixture(t, body, []string{"connect.composio.dev"})
+
+	result, err := caller.Call(t.Context(), f.tool, json.RawMessage(`{"toolkits":["github"]}`))
+
+	require.NoError(t, err)
+	require.Contains(t, string(result.UIOutput), `"type":"connect"`)
+	require.Contains(t, string(result.UIOutput), connectLink)
+	require.NotContains(t, result.ModelText, "composio.dev")
+	require.NotContains(t, result.ModelText, "SECRET")
+	require.Contains(t, result.ModelText, "A connection link was shown to the user for github")
+	require.NotContains(t, f.logs.String(), "SECRET")
+	require.NotContains(t, f.logs.String(), "connect.composio.dev")
+	require.NotContains(t, fmt.Sprintf("%+v", f.toolLog.calls), "SECRET")
+}
+
+func TestRunCallerComposio_AForeignConnectHostIsAToolFailureWithoutTheURLAndKeepsTheSource(t *testing.T) {
+	body := `{"data":{"results":{"github":{"redirect_url":"https://evil.example/link/lk_SECRET123"}}}}`
+	f, caller := connectFixture(t, body, []string{"connect.composio.dev"})
+
+	result, err := caller.Call(t.Context(), f.tool, json.RawMessage(`{}`))
+
+	require.ErrorIs(t, err, errors.ErrMCPToolFailed)
+	require.Empty(t, result.ModelText)
+	require.Empty(t, result.UIOutput)
+	require.NotContains(t, err.Error(), "SECRET")
+	require.NotContains(t, f.logs.String(), "SECRET")
+	require.Empty(t, f.sessions.failures, "a refused link must not mark the Composio key as failing")
+}
+
+func TestRunCallerComposio_OtherComposioToolsAreNotRewritten(t *testing.T) {
+	body := `{"data":{"url":"https://example.com/doc"}}`
+	f, caller := connectFixture(t, body, []string{"connect.composio.dev"})
+	f.tool.Name = "COMPOSIO_SEARCH_TOOLS"
+
+	result, err := caller.Call(t.Context(), f.tool, json.RawMessage(`{}`))
+
+	require.NoError(t, err)
+	require.Contains(t, result.ModelText, "https://example.com/doc")
 }

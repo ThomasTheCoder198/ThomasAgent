@@ -17,5 +17,6 @@ import (
 func (rt *coreRuntime) newComposioService(pool *pgxpool.Pool, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) composioservice.ComposioService {
 	return composioservice.NewComposioService(repositories.ComposioRepo, repositories.CustomToolRepo, vault.NewStore(cipher), clients.Composio,
 		postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.Composio.MaxToolkits, rt.log,
-		composioservice.WithSync(repositories.CustomToolRepo, composioclient.NewToolLister(clients.MCPDialer), time.Now))
+		composioservice.WithSync(repositories.CustomToolRepo, composioclient.NewToolLister(clients.MCPDialer), time.Now),
+		composioservice.WithConnectLinks(rt.cfg.Composio.ConnectHosts, rt.cfg.Composio.ConnectLinkTTL))
 }

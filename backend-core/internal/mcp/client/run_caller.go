@@ -29,6 +29,8 @@ const (
 	metricLabelComposio = "composio"
 	// logStatusFailed is the line when a run could not store a server's health: the tool's own failure still reaches the model.
 	logStatusFailed = "mcp status write failed"
+	// logConnectRefused is the line when a Composio connect link was refused (R13): host and field name only, never the link.
+	logConnectRefused = "composio connect link refused"
 )
 
 // ServerReader reads one server row of the run's org; the registry service satisfies it.
@@ -55,6 +57,12 @@ type ComposioSessions interface {
 	RenewEndpoint(ctx context.Context, staleRef string) (mcpx.Endpoint, string, error)
 	// RecordFailure stores why the run could not use Composio, for the Tools page (R8).
 	RecordFailure(ctx context.Context, cause error)
+}
+
+// ConnectRewriter moves the connect link of a COMPOSIO_MANAGE_CONNECTIONS result out of the model's reach (R13). The
+// composio service implements it next to ComposioSessions; a failure is the tool's own failure, not a dead source.
+type ConnectRewriter interface {
+	RewriteConnect(result mcpx.CallResult) (mcpx.CallResult, error)
 }
 
 // TokenRenewer refreshes an OAuth server's access token on demand; the OAuth service satisfies it.
@@ -135,6 +143,7 @@ type RunCaller struct {
 func (c *RunCaller) Call(ctx context.Context, tool appmodel.OfferedExternalTool, input json.RawMessage) (mcpx.CallResult, error) {
 	start := time.Now()
 	result, err := c.call(ctx, tool, input)
+	result, err = c.rewriteConnect(tool, result, err)
 	err = settle(ctx, err)
 	if tool.Kind == appmodel.SourceKindComposio {
 		err = composioError(err)
@@ -142,6 +151,26 @@ func (c *RunCaller) Call(ctx context.Context, tool appmodel.OfferedExternalTool,
 	c.dropIfDown(ctx, tool, err)
 	c.record(ctx, tool, time.Since(start), err)
 	return result, err
+}
+
+// rewriteConnect applies R13 to the connect tool's successful result. Without a rewriter the result is withheld: a live
+// link must never reach the model unrewritten.
+func (c *RunCaller) rewriteConnect(tool appmodel.OfferedExternalTool, result mcpx.CallResult, err error) (mcpx.CallResult, error) {
+	if err != nil || tool.Kind != appmodel.SourceKindComposio || tool.Name != composiomodel.ToolManageConnection {
+		return result, err
+	}
+	rewriter, ok := c.f.composio.(ConnectRewriter)
+	if !ok {
+		return mcpx.CallResult{}, errors.ErrMCPToolFailed
+	}
+	rewritten, rewriteErr := rewriter.RewriteConnect(result)
+	if rewriteErr != nil {
+		var app *errors.AppError
+		if stderrors.As(rewriteErr, &app) {
+			c.f.log.WarnContext(c.runCtx, logConnectRefused, "host", app.Details["host"], "field", app.Details["field"])
+		}
+	}
+	return rewritten, rewriteErr
 }
 
 func (c *RunCaller) call(ctx context.Context, tool appmodel.OfferedExternalTool, input json.RawMessage) (mcpx.CallResult, error) {

@@ -76,6 +76,15 @@ export const ErrorCode = {
   UNAUTHENTICATED: "UNAUTHENTICATED",
   UNSUPPORTED_MEDIA_TYPE: "UNSUPPORTED_MEDIA_TYPE",
   VALIDATION_FAILED: "VALIDATION_FAILED",
+  VISITOR_IDENTITY_REQUIRED: "VISITOR_IDENTITY_REQUIRED",
+  VISITOR_NOT_FOUND: "VISITOR_NOT_FOUND",
+  VISITOR_RUN_IN_PROGRESS: "VISITOR_RUN_IN_PROGRESS",
+  VISITOR_TOKEN_INVALID: "VISITOR_TOKEN_INVALID",
+  WIDGET_ALREADY_EXISTS: "WIDGET_ALREADY_EXISTS",
+  WIDGET_BUDGET_EXCEEDED: "WIDGET_BUDGET_EXCEEDED",
+  WIDGET_NOT_FOUND: "WIDGET_NOT_FOUND",
+  WIDGET_ORIGIN_INVALID: "WIDGET_ORIGIN_INVALID",
+  WIDGET_ORIGIN_NOT_ALLOWED: "WIDGET_ORIGIN_NOT_ALLOWED",
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
@@ -156,4 +165,13 @@ export const errorDefinitions: Record<ErrorCode, { httpStatus: number; retryable
   UNAUTHENTICATED: { httpStatus: 401, retryable: false, message: { vi: "Bạn cần đăng nhập.", en: "You need to sign in." } },
   UNSUPPORTED_MEDIA_TYPE: { httpStatus: 415, retryable: false, message: { vi: "Kiểu nội dung yêu cầu không được hỗ trợ.", en: "The request content type is not supported." } },
   VALIDATION_FAILED: { httpStatus: 400, retryable: false, message: { vi: "Dữ liệu gửi lên không hợp lệ.", en: "The request data is invalid." } },
+  VISITOR_IDENTITY_REQUIRED: { httpStatus: 409, retryable: false, message: { vi: "Vui lòng nhập tên và email trước khi trò chuyện.", en: "Please enter your name and email before chatting." } },
+  VISITOR_NOT_FOUND: { httpStatus: 404, retryable: false, message: { vi: "Không tìm thấy khách truy cập.", en: "The visitor was not found." } },
+  VISITOR_RUN_IN_PROGRESS: { httpStatus: 409, retryable: false, message: { vi: "Câu hỏi trước vẫn đang được trả lời, vui lòng chờ.", en: "The previous question is still being answered, please wait." } },
+  VISITOR_TOKEN_INVALID: { httpStatus: 401, retryable: false, message: { vi: "Phiên trò chuyện đã hết hạn, vui lòng tải lại.", en: "The chat session has expired, please reload." } },
+  WIDGET_ALREADY_EXISTS: { httpStatus: 409, retryable: false, message: { vi: "Agent này đã có widget.", en: "This agent already has a widget." } },
+  WIDGET_BUDGET_EXCEEDED: { httpStatus: 402, retryable: false, message: { vi: "Xin lỗi, hiện chưa thể trả lời. Vui lòng quay lại sau.", en: "Sorry, we cannot answer right now. Please come back later." } },
+  WIDGET_NOT_FOUND: { httpStatus: 404, retryable: false, message: { vi: "Không tìm thấy widget.", en: "The widget was not found." } },
+  WIDGET_ORIGIN_INVALID: { httpStatus: 400, retryable: false, message: { vi: "Địa chỉ trang web không hợp lệ.", en: "The site origin is not valid." } },
+  WIDGET_ORIGIN_NOT_ALLOWED: { httpStatus: 403, retryable: false, message: { vi: "Widget không khả dụng trên trang web này.", en: "The widget is not available on this site." } },
 };

@@ -1330,6 +1330,402 @@ export interface paths {
         patch: operations["proxyRagxPatch"];
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/agents/{agentId}/widget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Agent's widget
+         * @description A widget of another org or Agent is WIDGET_NOT_FOUND. An Agent has at most one widget.
+         */
+        get: operations["getAgentWidget"];
+        /**
+         * Create or update the Agent's widget
+         * @description Creates the widget with a new public key, or replaces its settings (the key is kept). Every allowed origin is normalized (scheme://host[:port], https, or http only for CORE_WIDGET_DEV_HTTP_HOSTS); a bad one is WIDGET_ORIGIN_INVALID. An empty allowedOrigins means the widget cannot be embedded anywhere.
+         */
+        put: operations["putAgentWidget"];
+        post?: never;
+        /** Delete the Agent's widget with its visitors and conversations */
+        delete: operations["deleteAgentWidget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/agents/{agentId}/widget/rotate-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the widget's public key
+         * @description The old key stops working at once; open frames get WIDGET_NOT_FOUND on their next token refresh.
+         */
+        post: operations["rotateAgentWidgetKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/agents/{agentId}/widget/visitors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        /** The widget's visitors, most recently seen first */
+        get: operations["listWidgetVisitors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/agents/{agentId}/widget/visitors/{visitorId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+                /** @example vis_0000000000000000000000 */
+                visitorId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Erase a visitor with their conversations
+         * @description Deletes the visitor, their conversations and messages, and detaches the visitor from usage rows (cost rows stay).
+         */
+        delete: operations["eraseWidgetVisitor"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/agents/{agentId}/widget/visitors/{visitorId}/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+                /** @example vis_0000000000000000000000 */
+                visitorId: string;
+            };
+            cookie?: never;
+        };
+        /** A visitor's conversations, newest first */
+        get: operations["listWidgetVisitorConversations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/agents/{agentId}/widget/visitors/{visitorId}/conversations/{conversationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+                /** @example vis_0000000000000000000000 */
+                visitorId: string;
+                /** @example {{conversationId}} */
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        /** A visitor's full transcript (operator view, stored parts unfiltered) */
+        get: operations["getWidgetVisitorConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/v1/widgets/{key}/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The widget's public key (wk_ prefix); it identifies, never authorises.
+                 * @example wk_000000000000000000000000
+                 */
+                key: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The visitor-visible widget settings
+         * @description Served by the widget listener (CORE_WIDGET_PUBLIC_ORIGIN), same-origin with the frame; no cookie, no CORS header. Unknown key, disabled widget and deleted Agent all answer WIDGET_NOT_FOUND.
+         */
+        get: operations["getPublicWidgetConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/v1/widgets/{key}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start or resume a visitor session and get a short-lived visitor token
+         * @description Without a credential a new visitor is created. With visitorId and credential the same visitor gets a new token; a wrong pair is VISITOR_TOKEN_INVALID. parentOrigin must be one of the widget's allowed origins, else WIDGET_ORIGIN_NOT_ALLOWED; it is copied into the token. Rate limited per IP (RATE_LIMITED).
+         */
+        post: operations["createVisitorSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/v1/widgets/{key}/visitor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Erase the visitor and their conversations */
+        delete: operations["eraseOwnVisitor"];
+        options?: never;
+        head?: never;
+        /** Set the visitor's name and email */
+        patch: operations["setVisitorIdentity"];
+        trace?: never;
+    };
+    "/public/v1/widgets/{key}/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a message; the answer streams as filtered UI-message SSE
+         * @description The visitor, widget and Agent come from the token, never from the body. The stream carries only start, text, source-document (widget locator), data-status, tool parts reduced to name and state, finish and error; no reasoning, usage or tool input/output. messageMetadata.runId is kept (the stop route needs it). Every public request must be same-origin with the widget listener, else WIDGET_ORIGIN_NOT_ALLOWED. Errors before the stream: VISITOR_IDENTITY_REQUIRED, VISITOR_RUN_IN_PROGRESS, WIDGET_BUDGET_EXCEEDED (details.scope), RATE_LIMITED.
+         */
+        post: operations["widgetChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/v1/widgets/{key}/runs/{runId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+                runId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop the visitor's own running run */
+        post: operations["stopWidgetRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/v1/widgets/{key}/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+            };
+            cookie?: never;
+        };
+        /** The visitor's conversations, newest first */
+        get: operations["listVisitorConversations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/v1/widgets/{key}/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** One of the visitor's conversations with filtered messages */
+        get: operations["getVisitorConversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/v1/widgets/{key}/conversations/{id}/sources/{n}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+                id: string;
+                n: number;
+            };
+            cookie?: never;
+        };
+        /**
+         * Read-only block preview of a cited source (citationVisibility viewer only)
+         * @description Answers only for a source cited in that visitor's conversation, else CONVERSATION_NOT_FOUND (404).
+         */
+        get: operations["getVisitorSourcePreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/widget/loader.js": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The embed loader script
+         * @description Cache-Control max-age=300. Served by the widget listener.
+         */
+        get: operations["getWidgetLoader"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/widget/v1/frames/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The chat frame page
+         * @description Always sends Content-Security-Policy frame-ancestors listing exactly the allowed origins ('none' when empty). A parentOrigin outside the allowlist gets a minimal 403 page with the same header. Cache-Control no-store.
+         */
+        get: operations["getWidgetFrame"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/widget/assets/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file: string;
+            };
+            cookie?: never;
+        };
+        /** A built frame asset (hashed names are immutable) */
+        get: operations["getWidgetAsset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1719,6 +2115,8 @@ export interface components {
             pageEnd: number | null;
             blockIds: string[];
             score: number;
+            /** @description Optional: the cited blocks' text, written for widget runs so a stored locator matches what the visitor saw. */
+            snippet?: string;
             locators: ({
                 /** @description ragx Locator kind: pdf_bbox, sheet_range, text_lines or docx_paragraph */
                 kind: string;
@@ -2288,8 +2686,145 @@ export interface components {
             /** Format: uuid */
             runId: string | null;
         };
+        Widget: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            agentId: string;
+            /** @description wk_ + 24 base62 characters; public, identifies the widget and never authorises. */
+            publicKey: string;
+            enabled: boolean;
+            /** @description Normalized scheme://host[:port]; empty means the widget cannot be embedded. */
+            allowedOrigins: string[];
+            /** @enum {string} */
+            citationVisibility: "snippet" | "viewer";
+            /** @enum {string} */
+            identityForm: "off" | "optional" | "required";
+            greeting: string;
+            accentColor: string | null;
+            /** @enum {string} */
+            locale: "vi" | "en";
+            /** @description Widget daily spend cap in USD; null = no cap. */
+            dailyUsd: number | null;
+            /** @description Per-visitor daily spend cap in USD; null = no cap. */
+            visitorDailyUsd: number | null;
+            retentionDays: number;
+            /** @description The one-line script tag to paste into the site. */
+            embedSnippet: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        WidgetInput: {
+            enabled: boolean;
+            /** @description At most CORE_WIDGET_MAX_ORIGINS; each normalized by core. */
+            allowedOrigins: string[];
+            /** @enum {string} */
+            citationVisibility: "snippet" | "viewer";
+            /** @enum {string} */
+            identityForm: "off" | "optional" | "required";
+            /** @description At most CORE_WIDGET_MAX_GREETING_RUNES runes. */
+            greeting: string;
+            accentColor?: string | null;
+            /** @enum {string} */
+            locale: "vi" | "en";
+            dailyUsd?: number | null;
+            visitorDailyUsd?: number | null;
+            retentionDays: number;
+        };
+        /** @description The visitor-visible subset of a widget; it carries no id, origins, caps or retention. */
+        WidgetConfigPublic: {
+            agentName: string;
+            greeting: string;
+            accentColor: string | null;
+            /** @enum {string} */
+            locale: "vi" | "en";
+            /** @enum {string} */
+            identityForm: "off" | "optional" | "required";
+            /** @enum {string} */
+            citationVisibility: "snippet" | "viewer";
+        };
+        VisitorSessionInput: {
+            /** @description The embedding page's origin as the loader saw it; must be in the allowlist. */
+            parentOrigin: string;
+            /** @description With credential, resumes that visitor. */
+            visitorId?: string;
+            /** @description The visitor's secret kept in the widget origin's localStorage; core stores only its SHA-256. */
+            credential?: string;
+        };
+        VisitorSession: {
+            visitorId: string;
+            /** @description Only on creation of a new visitor (32 random bytes, base64url). */
+            credential?: string;
+            /** @description Visitor JWT (typ thomas-visitor+jwt), sent as a Bearer token; never in a cookie. */
+            token: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @description True when the widget requires name and email and the visitor has none yet. */
+            requiresIdentity: boolean;
+        };
+        VisitorIdentityInput: {
+            name: string;
+            /** @description Syntax check only. */
+            email: string;
+        };
+        WidgetVisitor: {
+            id: string;
+            name: string | null;
+            email: string | null;
+            conversationCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+        };
+        /** @description providerMetadata.thomas of a source-document part on the widget channel with citationVisibility snippet. It has no fileId or blockIds; WidgetCitationLocatorViewer adds them for citationVisibility viewer. */
+        WidgetCitationLocator: {
+            n: number;
+            title: string;
+            fileName: string;
+            section: string[];
+            pageStart: number | null;
+            pageEnd: number | null;
+            /** @description The cited blocks' text, cut at CORE_WIDGET_SNIPPET_MAX_RUNES on a word boundary with an ellipsis. */
+            snippet: string;
+        };
+        /** @description The locator when citationVisibility is viewer, that is WidgetCitationLocator plus the ids the block preview needs. */
+        WidgetCitationLocatorViewer: {
+            n: number;
+            title: string;
+            fileName: string;
+            section: string[];
+            pageStart: number | null;
+            pageEnd: number | null;
+            snippet: string;
+            /** Format: uuid */
+            fileId: string;
+            blockIds: string[];
+        };
+        WidgetConversation: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description Present on a single read. The operator transcript carries stored parts; the public read applies the widget part filter. */
+            messages?: components["schemas"]["UIMessage"][];
+        };
     };
     responses: {
+        /** @description The Agent's widget. */
+        Widget: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessResponse"] & {
+                    data?: components["schemas"]["Widget"];
+                };
+            };
+        };
         /** @description Agent. */
         Agent: {
             headers: {
@@ -5039,6 +5574,584 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             413: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getAgentWidget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Widget"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    putAgentWidget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WidgetInput"];
+            };
+        };
+        responses: {
+            200: components["responses"]["Widget"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    deleteAgentWidget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+        };
+    };
+    rotateAgentWidgetKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Widget"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listWidgetVisitors: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from the previous page. */
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of visitors. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["WidgetVisitor"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    eraseWidgetVisitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+                /** @example vis_0000000000000000000000 */
+                visitorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erased */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listWidgetVisitorConversations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+                /** @example vis_0000000000000000000000 */
+                visitorId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The visitor's conversations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["WidgetConversation"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getWidgetVisitorConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+                /** @example vis_0000000000000000000000 */
+                visitorId: string;
+                /** @example {{conversationId}} */
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The transcript. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["WidgetConversation"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getPublicWidgetConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description The widget's public key (wk_ prefix); it identifies, never authorises.
+                 * @example wk_000000000000000000000000
+                 */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The public config. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["WidgetConfigPublic"];
+                    };
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    createVisitorSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitorSessionInput"];
+            };
+        };
+        responses: {
+            /** @description The session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["VisitorSession"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+            429: components["responses"]["Error"];
+        };
+    };
+    eraseOwnVisitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erased */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setVisitorIdentity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitorIdentityInput"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    widgetChat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description Null or absent starts a conversation.
+                     */
+                    conversationId?: string | null;
+                    message: components["schemas"]["UIMessage"];
+                };
+            };
+        };
+        responses: {
+            /** @description A text/event-stream of UI-message chunks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            402: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+            429: components["responses"]["Error"];
+        };
+    };
+    stopWidgetRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stop requested */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listVisitorConversations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The visitor's conversations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["WidgetConversation"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getVisitorConversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation; message parts pass the same filter as the live stream. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["WidgetConversation"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getVisitorSourcePreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+                id: string;
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The preview as ragx returns it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getWidgetLoader: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The loader */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/javascript": string;
+                };
+            };
+            503: components["responses"]["Error"];
+        };
+    };
+    getWidgetFrame: {
+        parameters: {
+            query: {
+                parentOrigin: string;
+            };
+            header?: never;
+            path: {
+                /** @example wk_000000000000000000000000 */
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The frame HTML */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Not available on this site */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Unknown widget */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+        };
+    };
+    getWidgetAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The asset */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": string;
+                };
+            };
+            404: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };

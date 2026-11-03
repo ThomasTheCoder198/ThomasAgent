@@ -27,6 +27,8 @@ tags:
   - name: Custom Apps
   - name: MCP
   - name: Composio
+  - name: Widgets
+  - name: Widget public
 security:
   - sessionCookie: []
     csrfHeader: []
@@ -1783,11 +1785,416 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
         "413": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/agents/{agentId}/widget:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: agentId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{agentId}}" }
+    get:
+      tags: [Widgets]
+      operationId: getAgentWidget
+      x-status: planned
+      summary: The Agent's widget
+      description: A widget of another org or Agent is WIDGET_NOT_FOUND. An Agent has at most one widget.
+      responses:
+        "200": { $ref: "#/components/responses/Widget" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+    put:
+      tags: [Widgets]
+      operationId: putAgentWidget
+      x-status: planned
+      summary: Create or update the Agent's widget
+      description: >-
+        Creates the widget with a new public key, or replaces its settings (the key is kept). Every allowed origin is
+        normalized (scheme://host[:port], https, or http only for CORE_WIDGET_DEV_HTTP_HOSTS); a bad one is
+        WIDGET_ORIGIN_INVALID. An empty allowedOrigins means the widget cannot be embedded anywhere.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/WidgetInput" }
+      responses:
+        "200": { $ref: "#/components/responses/Widget" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+    delete:
+      tags: [Widgets]
+      operationId: deleteAgentWidget
+      x-status: planned
+      summary: Delete the Agent's widget with its visitors and conversations
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/agents/{agentId}/widget/rotate-key:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: agentId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{agentId}}" }
+    post:
+      tags: [Widgets]
+      operationId: rotateAgentWidgetKey
+      x-status: planned
+      summary: Replace the widget's public key
+      description: The old key stops working at once; open frames get WIDGET_NOT_FOUND on their next token refresh.
+      responses:
+        "200": { $ref: "#/components/responses/Widget" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/agents/{agentId}/widget/visitors:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: agentId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{agentId}}" }
+    get:
+      tags: [Widgets]
+      operationId: listWidgetVisitors
+      x-status: planned
+      summary: The widget's visitors, most recently seen first
+      parameters:
+        - { name: cursor, in: query, required: false, description: "Opaque cursor from the previous page.", schema: { type: string } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200":
+          description: One page of visitors.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - type: object
+                    required: [meta]
+                    properties:
+                      data: { type: array, items: { $ref: "#/components/schemas/WidgetVisitor" } }
+                      meta: { $ref: "#/components/schemas/PageMeta" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/agents/{agentId}/widget/visitors/{visitorId}:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: agentId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{agentId}}" }
+      - { name: visitorId, in: path, required: true, schema: { type: string }, example: "vis_0000000000000000000000" }
+    delete:
+      tags: [Widgets]
+      operationId: eraseWidgetVisitor
+      x-status: planned
+      summary: Erase a visitor with their conversations
+      description: Deletes the visitor, their conversations and messages, and detaches the visitor from usage rows (cost rows stay).
+      responses:
+        "204": { description: Erased }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/agents/{agentId}/widget/visitors/{visitorId}/conversations:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: agentId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{agentId}}" }
+      - { name: visitorId, in: path, required: true, schema: { type: string }, example: "vis_0000000000000000000000" }
+    get:
+      tags: [Widgets]
+      operationId: listWidgetVisitorConversations
+      x-status: planned
+      summary: A visitor's conversations, newest first
+      responses:
+        "200":
+          description: The visitor's conversations.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/WidgetConversation" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/agents/{agentId}/widget/visitors/{visitorId}/conversations/{conversationId}:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: agentId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{agentId}}" }
+      - { name: visitorId, in: path, required: true, schema: { type: string }, example: "vis_0000000000000000000000" }
+      - { name: conversationId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{conversationId}}" }
+    get:
+      tags: [Widgets]
+      operationId: getWidgetVisitorConversation
+      x-status: planned
+      summary: A visitor's full transcript (operator view, stored parts unfiltered)
+      responses:
+        "200":
+          description: The transcript.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { $ref: "#/components/schemas/WidgetConversation" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+  /public/v1/widgets/{key}/config:
+    parameters:
+      - { name: key, in: path, required: true, description: "The widget's public key (wk_ prefix); it identifies, never authorises.", schema: { type: string }, example: "wk_000000000000000000000000" }
+    get:
+      tags: [Widget public]
+      operationId: getPublicWidgetConfig
+      x-status: planned
+      summary: The visitor-visible widget settings
+      description: >-
+        Served by the widget listener (CORE_WIDGET_PUBLIC_ORIGIN), same-origin with the frame; no cookie, no CORS header.
+        Unknown key, disabled widget and deleted Agent all answer WIDGET_NOT_FOUND.
+      security: []
+      responses:
+        "200":
+          description: The public config.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { $ref: "#/components/schemas/WidgetConfigPublic" } } }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+  /public/v1/widgets/{key}/sessions:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string }, example: "wk_000000000000000000000000" }
+    post:
+      tags: [Widget public]
+      operationId: createVisitorSession
+      x-status: planned
+      summary: Start or resume a visitor session and get a short-lived visitor token
+      description: >-
+        Without a credential a new visitor is created. With visitorId and credential the same visitor gets a new token;
+        a wrong pair is VISITOR_TOKEN_INVALID. parentOrigin must be one of the widget's allowed origins, else
+        WIDGET_ORIGIN_NOT_ALLOWED; it is copied into the token. Rate limited per IP (RATE_LIMITED).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VisitorSessionInput" }
+      responses:
+        "200":
+          description: The session.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { $ref: "#/components/schemas/VisitorSession" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "429": { $ref: "#/components/responses/Error" }
+  /public/v1/widgets/{key}/visitor:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string }, example: "wk_000000000000000000000000" }
+    patch:
+      tags: [Widget public]
+      operationId: setVisitorIdentity
+      x-status: planned
+      summary: Set the visitor's name and email
+      security: [{ visitorToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/VisitorIdentityInput" }
+      responses:
+        "204": { description: Saved }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+    delete:
+      tags: [Widget public]
+      operationId: eraseOwnVisitor
+      x-status: planned
+      summary: Erase the visitor and their conversations
+      security: [{ visitorToken: [] }]
+      responses:
+        "204": { description: Erased }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /public/v1/widgets/{key}/chat:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string }, example: "wk_000000000000000000000000" }
+    post:
+      tags: [Widget public]
+      operationId: widgetChat
+      x-status: planned
+      summary: Send a message; the answer streams as filtered UI-message SSE
+      description: >-
+        The visitor, widget and Agent come from the token, never from the body. The stream carries only start, text,
+        source-document (widget locator), data-status, tool parts reduced to name and state, finish and error; no
+        reasoning, usage or tool input/output. messageMetadata.runId is kept (the stop route needs it). Every public
+        request must be same-origin with the widget listener, else WIDGET_ORIGIN_NOT_ALLOWED. Errors before the stream: VISITOR_IDENTITY_REQUIRED,
+        VISITOR_RUN_IN_PROGRESS, WIDGET_BUDGET_EXCEEDED (details.scope), RATE_LIMITED.
+      security: [{ visitorToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [message]
+              properties:
+                conversationId: { type: [string, "null"], format: uuid, description: "Null or absent starts a conversation." }
+                message: { $ref: "#/components/schemas/UIMessage" }
+      responses:
+        "200":
+          description: A text/event-stream of UI-message chunks.
+          content:
+            text/event-stream: { schema: { type: string } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "402": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "429": { $ref: "#/components/responses/Error" }
+  /public/v1/widgets/{key}/runs/{runId}/stop:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string }, example: "wk_000000000000000000000000" }
+      - { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      tags: [Widget public]
+      operationId: stopWidgetRun
+      x-status: planned
+      summary: Stop the visitor's own running run
+      security: [{ visitorToken: [] }]
+      responses:
+        "204": { description: Stop requested }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /public/v1/widgets/{key}/conversations:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string }, example: "wk_000000000000000000000000" }
+    get:
+      tags: [Widget public]
+      operationId: listVisitorConversations
+      x-status: planned
+      summary: The visitor's conversations, newest first
+      security: [{ visitorToken: [] }]
+      responses:
+        "200":
+          description: The visitor's conversations.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/WidgetConversation" } } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /public/v1/widgets/{key}/conversations/{id}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string }, example: "wk_000000000000000000000000" }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [Widget public]
+      operationId: getVisitorConversation
+      x-status: planned
+      summary: One of the visitor's conversations with filtered messages
+      security: [{ visitorToken: [] }]
+      responses:
+        "200":
+          description: The conversation; message parts pass the same filter as the live stream.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { $ref: "#/components/schemas/WidgetConversation" } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /public/v1/widgets/{key}/conversations/{id}/sources/{n}/preview:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string }, example: "wk_000000000000000000000000" }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [Widget public]
+      operationId: getVisitorSourcePreview
+      x-status: planned
+      summary: Read-only block preview of a cited source (citationVisibility viewer only)
+      description: Answers only for a source cited in that visitor's conversation, else CONVERSATION_NOT_FOUND (404).
+      security: [{ visitorToken: [] }]
+      responses:
+        "200":
+          description: The preview as ragx returns it.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuccessResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /widget/loader.js:
+    get:
+      tags: [Widget public]
+      operationId: getWidgetLoader
+      x-status: planned
+      summary: The embed loader script
+      description: Cache-Control max-age=300. Served by the widget listener.
+      security: []
+      responses:
+        "200": { description: The loader, content: { text/javascript: { schema: { type: string } } } }
+        "503": { $ref: "#/components/responses/Error" }
+  /widget/v1/frames/{key}:
+    parameters:
+      - { name: key, in: path, required: true, schema: { type: string }, example: "wk_000000000000000000000000" }
+    get:
+      tags: [Widget public]
+      operationId: getWidgetFrame
+      x-status: planned
+      summary: The chat frame page
+      description: >-
+        Always sends Content-Security-Policy frame-ancestors listing exactly the allowed origins ('none' when empty).
+        A parentOrigin outside the allowlist gets a minimal 403 page with the same header. Cache-Control no-store.
+      security: []
+      parameters:
+        - { name: parentOrigin, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The frame HTML, content: { text/html: { schema: { type: string } } } }
+        "403": { description: Not available on this site, content: { text/html: { schema: { type: string } } } }
+        "404": { description: Unknown widget, content: { text/html: { schema: { type: string } } } }
+  /widget/assets/{file}:
+    parameters:
+      - { name: file, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [Widget public]
+      operationId: getWidgetAsset
+      x-status: planned
+      summary: A built frame asset (hashed names are immutable)
+      security: []
+      responses:
+        "200": { description: The asset, content: { "*/*": { schema: { type: string, format: binary } } } }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
 components:
   securitySchemes:
     sessionCookie: { type: apiKey, in: cookie, name: thomas_session }
     csrfHeader: { type: apiKey, in: header, name: X-CSRF-Token }
+    visitorToken: { type: http, scheme: bearer, bearerFormat: JWT, description: "Short-lived visitor token from POST /public/v1/widgets/{key}/sessions; the widget never uses cookies." }
   responses:
+    Widget:
+      description: The Agent's widget.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/SuccessResponse" }
+              - { type: object, properties: { data: { $ref: "#/components/schemas/Widget" } } }
     Agent:
       description: Agent.
       content:
@@ -2409,6 +2816,7 @@ components:
         pageEnd: { type: [integer, "null"] }
         blockIds: { type: array, items: { type: string } }
         score: { type: number }
+        snippet: { type: string, description: "Optional: the cited blocks' text, written for widget runs so a stored locator matches what the visitor saw." }
         locators:
           type: array
           items:
@@ -2983,3 +3391,129 @@ components:
         channel: { type: string, description: "app or widget; empty when not recorded." }
         durationMs: { type: integer, minimum: 0 }
         runId: { type: [string, "null"], format: uuid }
+    Widget:
+      type: object
+      additionalProperties: false
+      required: [id, agentId, publicKey, enabled, allowedOrigins, citationVisibility, identityForm, greeting, accentColor, locale, dailyUsd, visitorDailyUsd, retentionDays, embedSnippet, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        agentId: { type: string, format: uuid }
+        publicKey: { type: string, description: "wk_ + 24 base62 characters; public, identifies the widget and never authorises." }
+        enabled: { type: boolean }
+        allowedOrigins: { type: array, items: { type: string }, description: "Normalized scheme://host[:port]; empty means the widget cannot be embedded." }
+        citationVisibility: { type: string, enum: [snippet, viewer] }
+        identityForm: { type: string, enum: ["off", optional, required] }
+        greeting: { type: string }
+        accentColor: { type: [string, "null"], pattern: "^#[0-9a-f]{6}$" }
+        locale: { type: string, enum: [vi, en] }
+        dailyUsd: { type: [number, "null"], description: "Widget daily spend cap in USD; null = no cap." }
+        visitorDailyUsd: { type: [number, "null"], description: "Per-visitor daily spend cap in USD; null = no cap." }
+        retentionDays: { type: integer, minimum: 1, maximum: 3650 }
+        embedSnippet: { type: string, description: "The one-line script tag to paste into the site." }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    WidgetInput:
+      type: object
+      additionalProperties: false
+      required: [enabled, allowedOrigins, citationVisibility, identityForm, greeting, locale, retentionDays]
+      properties:
+        enabled: { type: boolean }
+        allowedOrigins: { type: array, items: { type: string }, maxItems: 20, description: "At most CORE_WIDGET_MAX_ORIGINS; each normalized by core." }
+        citationVisibility: { type: string, enum: [snippet, viewer] }
+        identityForm: { type: string, enum: ["off", optional, required] }
+        greeting: { type: string, maxLength: 280, description: "At most CORE_WIDGET_MAX_GREETING_RUNES runes." }
+        accentColor: { type: [string, "null"], pattern: "^#[0-9a-f]{6}$" }
+        locale: { type: string, enum: [vi, en] }
+        dailyUsd: { type: [number, "null"], minimum: 0 }
+        visitorDailyUsd: { type: [number, "null"], minimum: 0 }
+        retentionDays: { type: integer, minimum: 1, maximum: 3650 }
+    WidgetConfigPublic:
+      type: object
+      description: The visitor-visible subset of a widget; it carries no id, origins, caps or retention.
+      additionalProperties: false
+      required: [agentName, greeting, accentColor, locale, identityForm, citationVisibility]
+      properties:
+        agentName: { type: string }
+        greeting: { type: string }
+        accentColor: { type: [string, "null"] }
+        locale: { type: string, enum: [vi, en] }
+        identityForm: { type: string, enum: ["off", optional, required] }
+        citationVisibility: { type: string, enum: [snippet, viewer] }
+    VisitorSessionInput:
+      type: object
+      additionalProperties: false
+      required: [parentOrigin]
+      properties:
+        parentOrigin: { type: string, description: "The embedding page's origin as the loader saw it; must be in the allowlist." }
+        visitorId: { type: string, description: "With credential, resumes that visitor." }
+        credential: { type: string, description: "The visitor's secret kept in the widget origin's localStorage; core stores only its SHA-256." }
+    VisitorSession:
+      type: object
+      additionalProperties: false
+      required: [visitorId, token, expiresAt, requiresIdentity]
+      properties:
+        visitorId: { type: string }
+        credential: { type: string, description: "Only on creation of a new visitor (32 random bytes, base64url)." }
+        token: { type: string, description: "Visitor JWT (typ thomas-visitor+jwt), sent as a Bearer token; never in a cookie." }
+        expiresAt: { type: string, format: date-time }
+        requiresIdentity: { type: boolean, description: "True when the widget requires name and email and the visitor has none yet." }
+    VisitorIdentityInput:
+      type: object
+      additionalProperties: false
+      required: [name, email]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        email: { type: string, maxLength: 320, description: "Syntax check only." }
+    WidgetVisitor:
+      type: object
+      additionalProperties: false
+      required: [id, name, email, conversationCount, createdAt, lastSeenAt]
+      properties:
+        id: { type: string }
+        name: { type: [string, "null"] }
+        email: { type: [string, "null"] }
+        conversationCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        lastSeenAt: { type: string, format: date-time }
+    WidgetCitationLocator:
+      type: object
+      description: >-
+        providerMetadata.thomas of a source-document part on the widget channel with citationVisibility snippet.
+        It has no fileId or blockIds; WidgetCitationLocatorViewer adds them for citationVisibility viewer.
+      additionalProperties: false
+      required: [n, title, fileName, section, pageStart, pageEnd, snippet]
+      properties:
+        n: { type: integer, minimum: 1 }
+        title: { type: string }
+        fileName: { type: string }
+        section: { type: array, items: { type: string } }
+        pageStart: { type: [integer, "null"] }
+        pageEnd: { type: [integer, "null"] }
+        snippet: { type: string, description: "The cited blocks' text, cut at CORE_WIDGET_SNIPPET_MAX_RUNES on a word boundary with an ellipsis." }
+    WidgetCitationLocatorViewer:
+      type: object
+      description: The locator when citationVisibility is viewer, that is WidgetCitationLocator plus the ids the block preview needs.
+      additionalProperties: false
+      required: [n, title, fileName, section, pageStart, pageEnd, snippet, fileId, blockIds]
+      properties:
+        n: { type: integer, minimum: 1 }
+        title: { type: string }
+        fileName: { type: string }
+        section: { type: array, items: { type: string } }
+        pageStart: { type: [integer, "null"] }
+        pageEnd: { type: [integer, "null"] }
+        snippet: { type: string }
+        fileId: { type: string, format: uuid }
+        blockIds: { type: array, items: { type: string } }
+    WidgetConversation:
+      type: object
+      additionalProperties: false
+      required: [id, title, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string }
+        updatedAt: { type: string, format: date-time }
+        messages:
+          type: array
+          description: Present on a single read. The operator transcript carries stored parts; the public read applies the widget part filter.
+          items: { $ref: "#/components/schemas/UIMessage" }

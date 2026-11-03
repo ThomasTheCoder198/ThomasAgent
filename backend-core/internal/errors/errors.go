@@ -80,6 +80,15 @@ const (
 	CodeUnauthenticated            Code = "UNAUTHENTICATED"
 	CodeUnsupportedMediaType       Code = "UNSUPPORTED_MEDIA_TYPE"
 	CodeValidationFailed           Code = "VALIDATION_FAILED"
+	CodeVisitorIdentityRequired    Code = "VISITOR_IDENTITY_REQUIRED"
+	CodeVisitorNotFound            Code = "VISITOR_NOT_FOUND"
+	CodeVisitorRunInProgress       Code = "VISITOR_RUN_IN_PROGRESS"
+	CodeVisitorTokenInvalid        Code = "VISITOR_TOKEN_INVALID"
+	CodeWidgetAlreadyExists        Code = "WIDGET_ALREADY_EXISTS"
+	CodeWidgetBudgetExceeded       Code = "WIDGET_BUDGET_EXCEEDED"
+	CodeWidgetNotFound             Code = "WIDGET_NOT_FOUND"
+	CodeWidgetOriginInvalid        Code = "WIDGET_ORIGIN_INVALID"
+	CodeWidgetOriginNotAllowed     Code = "WIDGET_ORIGIN_NOT_ALLOWED"
 )
 
 const (
@@ -158,6 +167,15 @@ const (
 	ErrUnauthenticated            NamedError = NamedError(CodeUnauthenticated)
 	ErrUnsupportedMediaType       NamedError = NamedError(CodeUnsupportedMediaType)
 	ErrValidationFailed           NamedError = NamedError(CodeValidationFailed)
+	ErrVisitorIdentityRequired    NamedError = NamedError(CodeVisitorIdentityRequired)
+	ErrVisitorNotFound            NamedError = NamedError(CodeVisitorNotFound)
+	ErrVisitorRunInProgress       NamedError = NamedError(CodeVisitorRunInProgress)
+	ErrVisitorTokenInvalid        NamedError = NamedError(CodeVisitorTokenInvalid)
+	ErrWidgetAlreadyExists        NamedError = NamedError(CodeWidgetAlreadyExists)
+	ErrWidgetBudgetExceeded       NamedError = NamedError(CodeWidgetBudgetExceeded)
+	ErrWidgetNotFound             NamedError = NamedError(CodeWidgetNotFound)
+	ErrWidgetOriginInvalid        NamedError = NamedError(CodeWidgetOriginInvalid)
+	ErrWidgetOriginNotAllowed     NamedError = NamedError(CodeWidgetOriginNotAllowed)
 )
 
 func LookupDefinition(code Code) ErrorDefinition {
@@ -312,6 +330,24 @@ func LookupDefinition(code Code) ErrorDefinition {
 		return ErrorDefinition{HTTPStatus: 415, Retryable: false, MessageVI: "Kiểu nội dung yêu cầu không được hỗ trợ.", MessageEN: "The request content type is not supported."}
 	case CodeValidationFailed:
 		return ErrorDefinition{HTTPStatus: 400, Retryable: false, MessageVI: "Dữ liệu gửi lên không hợp lệ.", MessageEN: "The request data is invalid."}
+	case CodeVisitorIdentityRequired:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Vui lòng nhập tên và email trước khi trò chuyện.", MessageEN: "Please enter your name and email before chatting."}
+	case CodeVisitorNotFound:
+		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy khách truy cập.", MessageEN: "The visitor was not found."}
+	case CodeVisitorRunInProgress:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Câu hỏi trước vẫn đang được trả lời, vui lòng chờ.", MessageEN: "The previous question is still being answered, please wait."}
+	case CodeVisitorTokenInvalid:
+		return ErrorDefinition{HTTPStatus: 401, Retryable: false, MessageVI: "Phiên trò chuyện đã hết hạn, vui lòng tải lại.", MessageEN: "The chat session has expired, please reload."}
+	case CodeWidgetAlreadyExists:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Agent này đã có widget.", MessageEN: "This agent already has a widget."}
+	case CodeWidgetBudgetExceeded:
+		return ErrorDefinition{HTTPStatus: 402, Retryable: false, MessageVI: "Xin lỗi, hiện chưa thể trả lời. Vui lòng quay lại sau.", MessageEN: "Sorry, we cannot answer right now. Please come back later."}
+	case CodeWidgetNotFound:
+		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy widget.", MessageEN: "The widget was not found."}
+	case CodeWidgetOriginInvalid:
+		return ErrorDefinition{HTTPStatus: 400, Retryable: false, MessageVI: "Địa chỉ trang web không hợp lệ.", MessageEN: "The site origin is not valid."}
+	case CodeWidgetOriginNotAllowed:
+		return ErrorDefinition{HTTPStatus: 403, Retryable: false, MessageVI: "Widget không khả dụng trên trang web này.", MessageEN: "The widget is not available on this site."}
 	default:
 		return LookupDefinition(CodeInternalError)
 	}

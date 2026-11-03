@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -17,6 +18,22 @@ var publicPaths = map[string]bool{
 	"/api/v1/mcp/oauth/callback": true,
 }
 
+// publicPrefixes are the widget listener's surfaces (M7): the visitor token, not a session, authenticates them, and
+// they never take a CSRF header.
+var publicPrefixes = []string{"/public/", "/widget/"}
+
+func isPublicPath(path string) bool {
+	if publicPaths[path] {
+		return true
+	}
+	for _, prefix := range publicPrefixes {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
 func TestOpenAPIDocumentsAuthenticationAndMutationErrors(t *testing.T) {
 	raw, err := os.ReadFile(openAPIPath)
 	require.NoError(t, err)
@@ -30,7 +47,7 @@ func TestOpenAPIDocumentsAuthenticationAndMutationErrors(t *testing.T) {
 	}
 	require.NoError(t, yaml.Unmarshal(raw, &doc))
 	for path, operations := range doc.Paths {
-		if publicPaths[path] {
+		if isPublicPath(path) {
 			continue
 		}
 		for method, node := range operations {

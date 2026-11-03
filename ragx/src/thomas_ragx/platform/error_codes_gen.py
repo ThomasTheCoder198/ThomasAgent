@@ -80,6 +80,15 @@ class ErrorCode(StrEnum):
     UNAUTHENTICATED = "UNAUTHENTICATED"
     UNSUPPORTED_MEDIA_TYPE = "UNSUPPORTED_MEDIA_TYPE"
     VALIDATION_FAILED = "VALIDATION_FAILED"
+    VISITOR_IDENTITY_REQUIRED = "VISITOR_IDENTITY_REQUIRED"
+    VISITOR_NOT_FOUND = "VISITOR_NOT_FOUND"
+    VISITOR_RUN_IN_PROGRESS = "VISITOR_RUN_IN_PROGRESS"
+    VISITOR_TOKEN_INVALID = "VISITOR_TOKEN_INVALID"
+    WIDGET_ALREADY_EXISTS = "WIDGET_ALREADY_EXISTS"
+    WIDGET_BUDGET_EXCEEDED = "WIDGET_BUDGET_EXCEEDED"
+    WIDGET_NOT_FOUND = "WIDGET_NOT_FOUND"
+    WIDGET_ORIGIN_INVALID = "WIDGET_ORIGIN_INVALID"
+    WIDGET_ORIGIN_NOT_ALLOWED = "WIDGET_ORIGIN_NOT_ALLOWED"
 
 
 @dataclass(frozen=True)
@@ -166,4 +175,13 @@ ERROR_DEFINITIONS: Final[dict[ErrorCode, ErrorDefinition]] = {
     ErrorCode.UNAUTHENTICATED: ErrorDefinition(http_status=401, retryable=False, message_vi="Bạn cần đăng nhập.", message_en="You need to sign in."),
     ErrorCode.UNSUPPORTED_MEDIA_TYPE: ErrorDefinition(http_status=415, retryable=False, message_vi="Kiểu nội dung yêu cầu không được hỗ trợ.", message_en="The request content type is not supported."),
     ErrorCode.VALIDATION_FAILED: ErrorDefinition(http_status=400, retryable=False, message_vi="Dữ liệu gửi lên không hợp lệ.", message_en="The request data is invalid."),
+    ErrorCode.VISITOR_IDENTITY_REQUIRED: ErrorDefinition(http_status=409, retryable=False, message_vi="Vui lòng nhập tên và email trước khi trò chuyện.", message_en="Please enter your name and email before chatting."),
+    ErrorCode.VISITOR_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy khách truy cập.", message_en="The visitor was not found."),
+    ErrorCode.VISITOR_RUN_IN_PROGRESS: ErrorDefinition(http_status=409, retryable=False, message_vi="Câu hỏi trước vẫn đang được trả lời, vui lòng chờ.", message_en="The previous question is still being answered, please wait."),
+    ErrorCode.VISITOR_TOKEN_INVALID: ErrorDefinition(http_status=401, retryable=False, message_vi="Phiên trò chuyện đã hết hạn, vui lòng tải lại.", message_en="The chat session has expired, please reload."),
+    ErrorCode.WIDGET_ALREADY_EXISTS: ErrorDefinition(http_status=409, retryable=False, message_vi="Agent này đã có widget.", message_en="This agent already has a widget."),
+    ErrorCode.WIDGET_BUDGET_EXCEEDED: ErrorDefinition(http_status=402, retryable=False, message_vi="Xin lỗi, hiện chưa thể trả lời. Vui lòng quay lại sau.", message_en="Sorry, we cannot answer right now. Please come back later."),
+    ErrorCode.WIDGET_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy widget.", message_en="The widget was not found."),
+    ErrorCode.WIDGET_ORIGIN_INVALID: ErrorDefinition(http_status=400, retryable=False, message_vi="Địa chỉ trang web không hợp lệ.", message_en="The site origin is not valid."),
+    ErrorCode.WIDGET_ORIGIN_NOT_ALLOWED: ErrorDefinition(http_status=403, retryable=False, message_vi="Widget không khả dụng trên trang web này.", message_en="The widget is not available on this site."),
 }

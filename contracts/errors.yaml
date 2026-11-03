@@ -301,3 +301,39 @@ errors:
     status: 409
     retryable: false
     message: { vi: "Công cụ đã thay đổi và cần được duyệt lại.", en: "The tool changed and needs review." }
+  - code: WIDGET_NOT_FOUND
+    status: 404
+    retryable: false
+    message: { vi: "Không tìm thấy widget.", en: "The widget was not found." }
+  - code: WIDGET_ORIGIN_NOT_ALLOWED
+    status: 403
+    retryable: false
+    message: { vi: "Widget không khả dụng trên trang web này.", en: "The widget is not available on this site." }
+  - code: WIDGET_ORIGIN_INVALID
+    status: 400
+    retryable: false
+    message: { vi: "Địa chỉ trang web không hợp lệ.", en: "The site origin is not valid." }
+  - code: VISITOR_TOKEN_INVALID
+    status: 401
+    retryable: false
+    message: { vi: "Phiên trò chuyện đã hết hạn, vui lòng tải lại.", en: "The chat session has expired, please reload." }
+  - code: VISITOR_IDENTITY_REQUIRED
+    status: 409
+    retryable: false
+    message: { vi: "Vui lòng nhập tên và email trước khi trò chuyện.", en: "Please enter your name and email before chatting." }
+  - code: VISITOR_NOT_FOUND
+    status: 404
+    retryable: false
+    message: { vi: "Không tìm thấy khách truy cập.", en: "The visitor was not found." }
+  - code: VISITOR_RUN_IN_PROGRESS
+    status: 409
+    retryable: false
+    message: { vi: "Câu hỏi trước vẫn đang được trả lời, vui lòng chờ.", en: "The previous question is still being answered, please wait." }
+  - code: WIDGET_BUDGET_EXCEEDED
+    status: 402
+    retryable: false
+    message: { vi: "Xin lỗi, hiện chưa thể trả lời. Vui lòng quay lại sau.", en: "Sorry, we cannot answer right now. Please come back later." }
+  - code: WIDGET_ALREADY_EXISTS
+    status: 409
+    retryable: false
+    message: { vi: "Agent này đã có widget.", en: "This agent already has a widget." }

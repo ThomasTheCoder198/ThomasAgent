@@ -32,7 +32,7 @@ type Props = {
   message: ChatMessage;
   streaming: boolean;
   selectedCitation?: number;
-  onCite: (n: number) => void;
+  onCite: (n: number, block?: number) => void;
   onDecide: (decision: ApprovalDecision) => void;
   onInspect: () => void;
   /** Present only on the newest finished answer. */

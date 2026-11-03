@@ -16,10 +16,15 @@ type Props = {
   /** Citation numbers the check flagged. */
   flagged: ReadonlySet<number>;
   selected?: number;
-  onCite: (n: number) => void;
+  /** `block` is the k of an `[n.k]` marker (R10); absent for a plain `[n]`. */
+  onCite: (n: number, block?: number) => void;
 };
 
-type CiteState = { selected?: number; flagged: ReadonlySet<number>; onCite: (n: number) => void };
+type CiteState = {
+  selected?: number;
+  flagged: ReadonlySet<number>;
+  onCite: (n: number, block?: number) => void;
+};
 
 /**
  * Selection travels by context so the Markdown `components` map below stays a module constant: a map
@@ -27,10 +32,11 @@ type CiteState = { selected?: number; flagged: ReadonlySet<number>; onCite: (n: 
  */
 const CiteContext = createContext<CiteState>({ flagged: new Set(), onCite: () => undefined });
 
-function CiteRef({ n }: { n: string | number }) {
+function CiteRef({ n, block }: { n: string | number; block?: string | number }) {
   const t = useTranslations("chat");
   const { selected, flagged, onCite } = useContext(CiteContext);
   const value = Number(n);
+  const blockNumber = block === undefined ? undefined : Number(block);
   return (
     <CitationRoundel
       n={value}
@@ -38,7 +44,7 @@ function CiteRef({ n }: { n: string | number }) {
       selected={selected === value}
       flagged={flagged.has(value)}
       flagLabel={t("citationFlagged")}
-      onSelect={onCite}
+      onSelect={(picked) => onCite(picked, blockNumber)}
       className="animate-pop"
     />
   );

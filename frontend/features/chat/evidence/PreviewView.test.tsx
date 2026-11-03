@@ -92,4 +92,32 @@ describe("PreviewView", () => {
     expect(screen.getByText("14 ngày").closest("[data-hit]")).toHaveAttribute("data-hit", "false");
     expect(screen.queryAllByRole("button", { name: /Source 1/ })).toHaveLength(0);
   });
+
+  describe("block k of an [n.k] citation (R10)", () => {
+    const all = cite(1, ["h", "b1", "b2"]);
+    const hits = () =>
+      ["Điều 2", "14 ngày", "a | b"].map((text) =>
+        screen.getByText(text).closest("[data-hit]")?.getAttribute("data-hit"),
+      );
+
+    it("highlights only the k-th block, 1-based", () => {
+      wrap(
+        <PreviewView preview={preview} citations={[all]} selected={1} selectedBlock={2} onSelect={vi.fn()} />,
+      );
+      expect(hits()).toEqual(["false", "true", "false"]);
+      expect(screen.getByText("14 ngày").closest("[data-hit]")).toHaveAttribute("aria-current", "true");
+    });
+
+    it("highlights every block of the source for a plain [n]", () => {
+      wrap(<PreviewView preview={preview} citations={[all]} selected={1} onSelect={vi.fn()} />);
+      expect(hits()).toEqual(["true", "true", "true"]);
+    });
+
+    it.each([0, 4, -1, 1.5, Number.NaN])("falls back to every block for k=%s", (k) => {
+      wrap(
+        <PreviewView preview={preview} citations={[all]} selected={1} selectedBlock={k} onSelect={vi.fn()} />,
+      );
+      expect(hits()).toEqual(["true", "true", "true"]);
+    });
+  });
 });

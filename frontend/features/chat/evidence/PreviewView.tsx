@@ -13,13 +13,24 @@ type Props = {
   preview: FilePreview;
   citations: Citation[];
   selected: number | undefined;
+  /** k of an `[n.k]` citation (R10): the 1-based position in the source's block list; anything unusable means every block. */
+  selectedBlock?: number | undefined;
   onSelect: (n: number) => void;
 };
 
 const PREFORMATTED = new Set<PreviewBlock["type"]>(["table", "code", "formula"]);
 
+/**
+ * blockIds keep ragx's label order, so [n.k] is entry k-1; a k that points nowhere keeps the whole source lit.
+ */
+function blocksToHighlight(picked: Citation | undefined, k: number | undefined) {
+  const ids = picked?.locator?.blockIds ?? [];
+  const one = k !== undefined && Number.isInteger(k) ? ids[k - 1] : undefined;
+  return { selectedBlocks: new Set(one === undefined ? ids : [one]), exact: one !== undefined };
+}
+
 /** Render the source in block order; page images with bbox overlays wait for M5. */
-export function PreviewView({ preview, citations, selected, onSelect }: Props) {
+export function PreviewView({ preview, citations, selected, selectedBlock, onSelect }: Props) {
   const t = useTranslations("evidence");
   const tChat = useTranslations("chat");
   const firstHit = useRef<HTMLDivElement>(null);
@@ -28,7 +39,10 @@ export function PreviewView({ preview, citations, selected, onSelect }: Props) {
     c.locator?.fileVersion === undefined || c.locator.fileVersion === preview.version;
   const current = citations.filter(sameVersion);
   const picked = citations.find((c) => c.n === selected);
-  const selectedBlocks = new Set(picked && sameVersion(picked) ? (picked.locator?.blockIds ?? []) : []);
+  const { selectedBlocks, exact } = blocksToHighlight(
+    picked && sameVersion(picked) ? picked : undefined,
+    selectedBlock,
+  );
   const present = new Set(preview.blocks.map((b) => b.blockId));
   const staleVersion = picked !== undefined && !sameVersion(picked);
   const changed =
@@ -37,7 +51,7 @@ export function PreviewView({ preview, citations, selected, onSelect }: Props) {
 
   useEffect(() => {
     firstHit.current?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [selected, preview.fileId]);
+  }, [selected, selectedBlock, preview.fileId]);
 
   return (
     <div className="bg-page text-page-ink shadow-page relative rounded-sm px-6 pt-6 pb-8 text-[0.8125rem] leading-relaxed">
@@ -50,6 +64,7 @@ export function PreviewView({ preview, citations, selected, onSelect }: Props) {
             key={block.blockId}
             ref={hit && firstHitId === block.blockId ? firstHit : undefined}
             data-hit={hit}
+            aria-current={exact && hit ? "true" : undefined}
             className={cn(
               "outline-kb relative mb-2 rounded-sm transition-[background-color,outline-color] duration-300",
               hit && "bg-page-hit animate-hit outline-2",

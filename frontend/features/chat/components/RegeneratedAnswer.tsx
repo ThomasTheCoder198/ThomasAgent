@@ -13,7 +13,7 @@ type Props = {
   text: string;
   citationNumbers: readonly number[];
   selected?: number;
-  onCite: (n: number) => void;
+  onCite: (n: number, block?: number) => void;
 };
 
 /**

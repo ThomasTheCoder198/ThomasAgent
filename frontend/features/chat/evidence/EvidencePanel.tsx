@@ -38,6 +38,8 @@ type Props = {
   onClose: () => void;
   citations: Citation[];
   selected: number | undefined;
+  /** Block k of the selected source (R10); every block of it when absent. */
+  selectedBlock?: number | undefined;
   onSelect: (n: number) => void;
   stations: Station[];
   usage: RunUsage | undefined;
@@ -88,8 +90,12 @@ function EvidenceBody({
   citation,
   citations,
   selected,
+  selectedBlock,
   onSelect,
-}: { orgId: string; citation: Citation | undefined } & Pick<Props, "citations" | "selected" | "onSelect">) {
+}: { orgId: string; citation: Citation | undefined } & Pick<
+  Props,
+  "citations" | "selected" | "selectedBlock" | "onSelect"
+>) {
   const t = useTranslations("evidence");
   const locator = citation?.locator;
   if (!locator) return <p className="text-muted-foreground p-4 text-sm">{t("pickCitation")}</p>;
@@ -103,6 +109,7 @@ function EvidenceBody({
       fileVersion={locator.fileVersion}
       citations={ofFile}
       selected={selected}
+      selectedBlock={selectedBlock}
       onSelect={onSelect}
     />
   );
@@ -116,7 +123,7 @@ function LoadedPreview({
   ...rest
 }: { orgId: string; kbId: string; fileId: string; fileVersion: number | undefined } & Pick<
   Props,
-  "citations" | "selected" | "onSelect"
+  "citations" | "selected" | "selectedBlock" | "onSelect"
 >) {
   const t = useTranslations("evidence");
   const locale = useLocale() as Locale;
@@ -157,6 +164,7 @@ function PanelTabs({
   onTab,
   citations,
   selected,
+  selectedBlock,
   onSelect,
   stations,
   usage,
@@ -179,6 +187,7 @@ function PanelTabs({
           citation={citation}
           citations={citations}
           selected={selected}
+          selectedBlock={selectedBlock}
           onSelect={onSelect}
         />
       </TabsContent>

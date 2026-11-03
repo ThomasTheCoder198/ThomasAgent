@@ -63,7 +63,7 @@ function Thread({ session, evidence }: { session: Session; evidence: Evidence })
             message={message}
             streaming={busy && index === lastIndex}
             selectedCitation={evidence.messageId === message.id ? evidence.n : undefined}
-            onCite={(n) => evidence.cite(message.id, n)}
+            onCite={(n, block) => evidence.cite(message.id, n, block)}
             onDecide={session.decide}
             lastRunStatus={index === lastIndex ? session.lastRunStatus : undefined}
             historical={index < lastIndex}
@@ -267,6 +267,7 @@ function EvidenceDock({
       onClose={evidence.close}
       citations={view?.citations ?? []}
       selected={evidence.n}
+      selectedBlock={evidence.block}
       onSelect={evidence.selectInMessage}
       stations={view?.stations ?? []}
       usage={view?.usage}

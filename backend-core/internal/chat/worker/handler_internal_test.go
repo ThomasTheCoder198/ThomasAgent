@@ -106,6 +106,9 @@ func TestConclude_CountsHowEveryClaimedRunEnded(t *testing.T) {
 		"an executor error":  {execErr: errors.ErrProviderUnavailable, want: "failed"},
 		"a lost lease":       {execErr: errors.ErrRunLeaseLost, want: "lease_lost"},
 		"an output over cap": {terminal: model.Finish{}, cause: errors.ErrRunOutputTooLarge, want: "failed"},
+		// R1: the heartbeat ticked after the executor's fenced FinishRun released the lease; the run is already stored.
+		"a late heartbeat refusal after the answer": {terminal: model.Finish{}, cause: errors.ErrRunLeaseLost, want: "completed"},
+		"lease cause with no terminal":              {cause: errors.ErrRunLeaseLost, want: "lease_lost"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			metrics := &runMetrics{}

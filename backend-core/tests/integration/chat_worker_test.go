@@ -327,6 +327,35 @@ func TestChatWorker_HeartbeatFailureCancelsTheExecutorAndTheHandlerWritesNothing
 	require.Len(t, f.logs.find(t, logRunInterrupt), 1)
 }
 
+// R1: the heartbeat tick lands after the executor's fenced FinishRun released the lease and before the executor returns.
+// The refusal is only the row having ended, so the run still gets its terminal event.
+func TestChatWorker_AHeartbeatRefusedAfterTheRunFinishedStillWritesTheTerminalEvent(t *testing.T) {
+	f := newWorkerFixture(t, func(cfg *config.ChatConfig) {
+		cfg.RunLease, cfg.RunHeartbeatTimeout = 900*time.Millisecond, 200*time.Millisecond // heartbeat every 300ms
+	})
+	run, ctx, msg, _ := f.begin(t, "1")
+	var cause error
+	f.exec.run = func(ctx context.Context, in worker.ExecuteInput) (chatmodel.Event, error) {
+		require.NoError(t, f.finishRun(ctx, in, convmodel.RunStatusCompleted, "", "xong"))
+		select {
+		case <-ctx.Done():
+			cause = context.Cause(ctx)
+		case <-time.After(testSignalWait):
+			t.Error("the heartbeat was never refused")
+		}
+		return chatmodel.Finish{}, nil
+	}
+
+	require.NoError(t, f.handler.Handle(ctx, msg))
+
+	require.ErrorIs(t, cause, errors.ErrRunLeaseLost, "the late tick was refused, as in the field")
+	status, _, _, _ := f.runRow(t, run.ID)
+	require.Equal(t, "completed", status)
+	require.Equal(t, []chatmodel.Event{chatmodel.Finish{}}, f.streamEvents(t, run.ID), "one terminal event, written once")
+	require.Equal(t, []string{"completed"}, f.metrics.outcomes)
+	require.Empty(t, f.logs.find(t, logRunInterrupt), "a finished run is not reported as interrupted")
+}
+
 func TestChatWorker_OverTheEventCapFailsTheRunWithRunOutputTooLarge(t *testing.T) {
 	for name, mutate := range map[string]func(*config.ChatConfig){
 		"events": func(cfg *config.ChatConfig) { cfg.RunStreamMaxEvents = 3 },

@@ -240,7 +240,7 @@ func (h *Handler) renew(ctx context.Context, lease convmodel.Lease) error {
 func (h *Handler) conclude(ctx context.Context, run convmodel.Run, started time.Time, terminal model.Event, execErr, cause error) error {
 	_, successTerminal := terminal.(model.Finish)
 	switch {
-	case stderrors.Is(execErr, errors.ErrRunLeaseLost) || stderrors.Is(cause, errors.ErrRunLeaseLost):
+	case leaseLostRun(terminal, execErr, cause):
 		// Whoever took the row over writes its terminal event; this worker may not touch the run any more.
 		h.Log.WarnContext(ctx, logInterrupted, logging.FieldRunID, run.ID, fieldReason, reasonLeaseLost, logging.FieldDurationMS, time.Since(started).Milliseconds())
 		h.observeRun(outcomeLeaseLost, started)
@@ -258,6 +258,17 @@ func (h *Handler) conclude(ctx context.Context, run convmodel.Run, started time.
 		}
 		return h.failRun(ctx, run, started, failureCode(execErr, cause), execErr)
 	}
+}
+
+// leaseLostRun reports whether this worker lost the run. When the executor returned a terminal, its fenced FinishRun
+// succeeded, so the run is stored and was owned: a heartbeat that ticked after that write was refused only because
+// the row had ended (R1). A genuine loss makes the executor return ErrRunLeaseLost instead of a terminal.
+func leaseLostRun(terminal model.Event, execErr, cause error) bool {
+	if stderrors.Is(execErr, errors.ErrRunLeaseLost) {
+		return true
+	}
+	finished := execErr == nil && terminal != nil
+	return stderrors.Is(cause, errors.ErrRunLeaseLost) && !finished
 }
 
 // failureCode picks the catalog code of a run its executor could not end: a cap or deadline that cancelled it,

@@ -18,3 +18,4 @@ cd backend-core
 
 ## Conventions
 - The key, the session id and the MCP URL never reach a log line, an error message or an audit row. Rules and the REST contract are in `../README.md`.
+- `HandlePutKey` answers a value with a control byte as 400 `VALIDATION_FAILED` (`fields: [{field: "value", code: "INVALID"}]`) before any outbound call; the value is never echoed (`composio_controller_test.go`).

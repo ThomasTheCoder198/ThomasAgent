@@ -92,3 +92,20 @@ func TestApply_AuthKindAndHeaderName(t *testing.T) {
 	_, _, err = server.Apply(model.ServerPatch{AuthKind: &header, HeaderName: &bad})
 	requireField(t, err, "headerName")
 }
+
+func TestValidateSecretValue_RefusesHeaderBreakingBytesWithoutEchoingThem(t *testing.T) {
+	for name, value := range map[string]string{
+		"empty": "", "lf": "abc\n", "cr": "abc\r", "crlf": "abc\r\nX-Evil: 1", "nul": "a\x00b", "del": "a\x7fb", "escape": "a\x1bb",
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := model.ValidateSecretValue(value)
+			requireField(t, err, model.FieldValue)
+			if value != "" {
+				require.NotContains(t, err.Error(), value)
+			}
+		})
+	}
+	for _, ok := range []string{"sk-abc", "Bearer a b", "tab\tinside", "ключ-é"} {
+		require.NoError(t, model.ValidateSecretValue(ok), ok)
+	}
+}

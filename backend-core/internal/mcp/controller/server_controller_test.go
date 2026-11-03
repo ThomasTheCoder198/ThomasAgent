@@ -239,3 +239,17 @@ func TestPutSecret_RejectsBadBodiesAndMapsErrors(t *testing.T) {
 	rec = do(newRouter(&stubService{err: errors.ErrMCPAuthRequired}), http.MethodPut, "/mcp-servers/"+id+"/secret", `{"value":"x"}`)
 	require.NotContains(t, rec.Body.String(), `"x"`)
 }
+
+func TestPutSecret_ControlCharactersAre400WithTheFieldAndNoEcho(t *testing.T) {
+	// The real service rejects these before storing; the stub returns what it returns so the HTTP mapping is what is tested.
+	id := uuid.New().String()
+	secret := "line\r\nX-Evil: 1"
+	body, err := json.Marshal(map[string]string{"value": secret})
+	require.NoError(t, err)
+	svc := &stubService{err: mcpmodel.ValidateSecretValue(secret)}
+	rec := do(newRouter(svc), http.MethodPut, "/mcp-servers/"+id+"/secret", string(body))
+	require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), "VALIDATION_FAILED")
+	require.Contains(t, rec.Body.String(), `"value"`)
+	require.NotContains(t, rec.Body.String(), "X-Evil")
+}

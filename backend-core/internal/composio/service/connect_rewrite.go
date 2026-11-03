@@ -36,6 +36,26 @@ const (
 // urlPattern finds absolute URLs in prose, whatever the scheme: a scheme other than https is refused later, not skipped.
 var urlPattern = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s"'<>)\]]+`)
 
+// connectLinkKeys matches the field names a connect (OAuth entry) link may sit under, compared lower-case. Any other URL in
+// a result (an account's html_url, an avatar) is ordinary tool data: it grants no capability, so it is left alone and
+// may reach the model. Only a text item's prose (proseKey) is still scanned, because a link written into prose has no key.
+var connectLinkKeys = regexp.MustCompile(`redirect|connect|oauth|authori[sz]|auth_?url|login|signin|link`)
+
+// isConnectKey is true for a text item's prose or a field whose name suggests a connect link (substring match, so an
+// unexpected name such as connection_link still fails closed).
+func isConnectKey(field string) bool {
+	return field == proseKey || connectLinkKeys.MatchString(strings.ToLower(field))
+}
+
+// onAllowedHost says whether a URL is on a connect host; scheme and credentials are checked later by allowedLink.
+func onAllowedHost(raw string, allowedHosts []string) bool {
+	parsed, err := url.Parse(raw)
+	return err == nil && slices.Contains(allowedHosts, strings.ToLower(parsed.Host))
+}
+
+// proseKey is the field of an MCP text content item; its value is free text, not a keyed field.
+const proseKey = "text"
+
 // toolkitSlug is the shape of a toolkit name that may be shown and sent to the model.
 var toolkitSlug = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 
@@ -52,9 +72,10 @@ type connectLink struct {
 	field string
 }
 
-// rewriteConnectResult applies R13 to the result of COMPOSIO_MANAGE_CONNECTIONS. A link in the result (any string that is
-// an absolute URL) is moved out of the model text into the UI output as `{ui:{type:connect,...}}` with expiresAt =
-// now + ttl; the model text only says a link was shown. A result without a link is returned unchanged. A link that is
+// rewriteConnectResult applies R13 to the result of COMPOSIO_MANAGE_CONNECTIONS. A link in the result (a URL under a
+// connect-link key, or in a text item's prose) is moved out of the model text into the UI output as `{ui:{type:connect,...}}` with expiresAt =
+// now + ttl; the model text only says a link was shown. A result without a link (including an ACTIVE account whose info
+// carries other URLs) is returned unchanged. A link that is
 // not https on an allowed host replaces the whole result by a tool failure (reason connect_host): the model then sees
 // no part of the original text either. The URL is never written to the error, so nothing downstream can log it.
 func rewriteConnectResult(result mcpx.CallResult, now time.Time, ttl time.Duration, allowedHosts []string) (mcpx.CallResult, error) {
@@ -63,7 +84,7 @@ func rewriteConnectResult(result mcpx.CallResult, now time.Time, ttl time.Durati
 		return result, nil
 	}
 	var links []connectLink
-	collectLinks(tree, fallbackToolkit, &links)
+	collectLinks(tree, fallbackToolkit, allowedHosts, &links)
 	if len(links) == 0 {
 		return result, nil
 	}
@@ -97,7 +118,7 @@ func rewriteConnectResult(result mcpx.CallResult, now time.Time, ttl time.Durati
 }
 
 // collectLinks walks the result: hint is the toolkit the enclosing object is keyed by (`results: {github: {...}}`).
-func collectLinks(node any, hint string, out *[]connectLink) {
+func collectLinks(node any, hint string, allowedHosts []string, out *[]connectLink) {
 	switch v := node.(type) {
 	case map[string]any:
 		own := toolkitOf(v, hint)
@@ -108,30 +129,35 @@ func collectLinks(node any, hint string, out *[]connectLink) {
 		slices.Sort(keys)
 		for _, key := range keys {
 			if text, isText := v[key].(string); isText {
-				collectTextLinks(text, own, key, out)
+				collectTextLinks(text, own, key, allowedHosts, out)
 				continue
 			}
-			collectLinks(v[key], childHint(key, own), out)
+			collectLinks(v[key], childHint(key, own), allowedHosts, out)
 		}
 	case []any:
 		for _, child := range v {
-			collectLinks(child, hint, out)
+			collectLinks(child, hint, allowedHosts, out)
 		}
 	}
 }
 
 // collectTextLinks reads a string value. Composio answers as MCP text content that holds JSON, so a string that parses
-// as a JSON object or array is walked like the rest of the result; any other string contributes every URL in it.
-func collectTextLinks(text, toolkit, field string, out *[]connectLink) {
+// as a JSON object or array is walked like the rest of the result; any other string contributes its URLs only when it
+// sits under a connect-link key or is a text item's prose.
+func collectTextLinks(text, toolkit, field string, allowedHosts []string, out *[]connectLink) {
 	if trimmed := strings.TrimSpace(text); strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
 		var inner any
 		if json.Unmarshal([]byte(trimmed), &inner) == nil {
-			collectLinks(inner, toolkit, out)
+			collectLinks(inner, toolkit, allowedHosts, out)
 			return
 		}
 	}
+	keyed := isConnectKey(field)
 	for _, found := range urlPattern.FindAllString(text, -1) {
-		*out = append(*out, connectLink{toolkit: toolkit, url: found, field: field})
+		// The key pattern is a guess at Composio's field names, so a link on a connect host is a link under any key.
+		if keyed || onAllowedHost(found, allowedHosts) {
+			*out = append(*out, connectLink{toolkit: toolkit, url: found, field: field})
+		}
 	}
 }
 

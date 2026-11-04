@@ -1,0 +1,24 @@
+{
+  "name": "@thomasagent/widget",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "vitest run",
+    "lint": "eslint . && tsc --noEmit && prettier --check ."
+  },
+  "dependencies": {
+    "micromark": "4.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "esbuild": "0.28.2",
+    "eslint": "10.14.0",
+    "happy-dom": "21.0.4",
+    "prettier": "3.9.10",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.1",
+    "vitest": "5.1.0"
+  }
+}

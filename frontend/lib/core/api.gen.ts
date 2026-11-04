@@ -2777,8 +2777,9 @@ export interface components {
             requiresIdentity: boolean;
         };
         VisitorIdentityInput: {
+            /** @description Trimmed; at most 100 runes. */
             name: string;
-            /** @description Syntax check only. */
+            /** @description Trimmed; a bare address, syntax check only; at most 254 runes. */
             email: string;
         };
         WidgetVisitor: {
@@ -5867,7 +5868,6 @@ export interface operations {
             };
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
-            429: components["responses"]["Error"];
         };
     };
     createVisitorSession: {

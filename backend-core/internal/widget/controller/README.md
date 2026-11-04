@@ -21,3 +21,6 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestWidgetAPI
 
 ## Conventions
 A malformed agent id is `AGENT_NOT_FOUND` on PUT and `WIDGET_NOT_FOUND` on the other routes. Bodies go through `httpx.DecodeJSON` (unknown fields refused, size capped). DELETE answers 200 with `removedConversations`.
+
+## Public routes (M7 7.3-1)
+`PublicWidgetController` / `NewPublicWidgetController(service, clientIPResolver, maxBodyBytes)` (`public_widget_controller.go`): `HandleConfig`, `HandleCreateSession`, `HandleSetIdentity`, `HandleEraseVisitor`. The visitor of the token routes is the one in the verified claims, never in the body (`visitorId` in a PATCH body is an unknown field, 400). A 429 sets `Retry-After` from `details.retryAfterSeconds`. The client IP comes from the shared trusted-proxy resolver.

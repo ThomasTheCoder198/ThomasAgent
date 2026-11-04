@@ -38,6 +38,7 @@ const (
 	labelStream      = "stream"
 	labelApp         = "app"
 	labelTool        = "tool"
+	labelLimit       = "limit"
 
 	httpRequestsName     = "http_server_requests_total"
 	httpDurationName     = "http_server_request_duration_seconds"
@@ -60,6 +61,8 @@ const (
 	toolDurationName     = "tool_call_duration_seconds"
 	outboxPublishName    = "outbox_publish_total"
 	outboxPublishDurName = "outbox_publish_duration_seconds"
+	widgetSessionsName   = "core_widget_sessions_total"
+	widgetLimitedName    = "core_widget_rate_limited_total"
 )
 
 // Unknown client verbs share one label so arbitrary text cannot add series.
@@ -104,6 +107,8 @@ type Metrics struct {
 	toolDuration     *prometheus.HistogramVec
 	outboxPublish    *prometheus.CounterVec
 	outboxPublishDur *prometheus.HistogramVec
+	widgetSessions   *prometheus.CounterVec
+	widgetLimited    *prometheus.CounterVec
 }
 
 func New(httpBuckets, llmBuckets []float64) *Metrics {
@@ -112,6 +117,7 @@ func New(httpBuckets, llmBuckets []float64) *Metrics {
 	collector.addJobs(llmBuckets, httpBuckets)
 	collector.addLLM(llmBuckets)
 	collector.addChat(httpBuckets, llmBuckets)
+	collector.addWidget()
 	collector.registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return collector
 }
@@ -162,6 +168,17 @@ func (m *Metrics) addJobs(longBuckets, shortBuckets []float64) {
 	}, []string{labelApp, labelTool, labelOutcome})
 	m.registry.MustRegister(m.outboxPending, m.outboxLag, m.jobsProcessed, m.jobsDeadLettered, m.jobDuration,
 		m.outboxPublish, m.outboxPublishDur, m.toolCalls, m.toolDuration)
+}
+
+// addWidget registers the public widget counters (M7 R16); outcome and limit take a few fixed words.
+func (m *Metrics) addWidget() {
+	m.widgetSessions = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: widgetSessionsName, Help: "Visitor session requests on the public widget, by outcome.",
+	}, []string{labelOutcome})
+	m.widgetLimited = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: widgetLimitedName, Help: "Public widget requests refused by a rate limit, by limit.",
+	}, []string{labelLimit})
+	m.registry.MustRegister(m.widgetSessions, m.widgetLimited)
 }
 
 func (m *Metrics) addLLM(buckets []float64) {
@@ -281,4 +298,14 @@ func (m *Metrics) ObserveToolCall(app, tool, outcome string, elapsed time.Durati
 func (m *Metrics) ObserveOutboxPublish(stream, outcome string, elapsed time.Duration) {
 	m.outboxPublish.WithLabelValues(stream, outcome).Inc()
 	m.outboxPublishDur.WithLabelValues(stream, outcome).Observe(elapsed.Seconds())
+}
+
+// ObserveWidgetSession counts a visitor session request; outcome is created, resumed or rejected.
+func (m *Metrics) ObserveWidgetSession(outcome string) {
+	m.widgetSessions.WithLabelValues(outcome).Inc()
+}
+
+// ObserveWidgetRateLimited counts a refusal by the named limit.
+func (m *Metrics) ObserveWidgetRateLimited(limit string) {
+	m.widgetLimited.WithLabelValues(limit).Inc()
 }

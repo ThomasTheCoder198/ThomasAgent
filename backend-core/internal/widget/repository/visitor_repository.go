@@ -17,6 +17,12 @@ import (
 type VisitorRepo interface {
 	Insert(context.Context, postgres.DBTX, model.Visitor, []byte) (model.Visitor, error)
 	Get(context.Context, postgres.DBTX, uuid.UUID, string, bool) (model.Visitor, error)
+	// GetWithCredential also returns the stored credential hash; a missing visitor is ErrVisitorNotFound.
+	GetWithCredential(context.Context, postgres.DBTX, uuid.UUID, string, bool) (model.Visitor, []byte, error)
+	// Touch moves last_seen_at to now.
+	Touch(context.Context, postgres.DBTX, uuid.UUID, string) error
+	// SetIdentity stores the visitor's name and email.
+	SetIdentity(ctx context.Context, db postgres.DBTX, widgetID uuid.UUID, id, name, email string) error
 	List(context.Context, postgres.DBTX, uuid.UUID, *time.Time, string, int) ([]model.Visitor, error)
 	Conversations(context.Context, postgres.DBTX, uuid.UUID, string) ([]model.VisitorConversation, error)
 	Transcript(context.Context, postgres.DBTX, uuid.UUID, string, uuid.UUID) (model.VisitorTranscript, error)
@@ -56,6 +62,48 @@ func (visitorRepo) Get(ctx context.Context, db postgres.DBTX, wid uuid.UUID, id 
 		query += ` FOR UPDATE`
 	}
 	return scanVisitor(db.QueryRow(ctx, query, wid, id, org))
+}
+
+func (visitorRepo) GetWithCredential(ctx context.Context, db postgres.DBTX, wid uuid.UUID, id string, lock bool) (model.Visitor, []byte, error) {
+	org, err := tenant.ID(ctx)
+	if err != nil {
+		return model.Visitor{}, nil, err
+	}
+	query := `SELECT ` + visitorColumns + `,v.credential_hash FROM widget_visitors v WHERE v.widget_id=$1 AND v.id=$2 AND v.tenant_id=$3`
+	if lock {
+		query += ` FOR UPDATE`
+	}
+	var v model.Visitor
+	var hash []byte
+	err = db.QueryRow(ctx, query, wid, id, org).Scan(&v.ID, &v.TenantID, &v.WidgetID, &v.Name, &v.Email, &v.CreatedAt, &v.LastSeenAt, &hash)
+	if stderrors.Is(err, pgx.ErrNoRows) {
+		return model.Visitor{}, nil, errors.ErrVisitorNotFound
+	}
+	return v, hash, err
+}
+
+func (visitorRepo) Touch(ctx context.Context, db postgres.DBTX, wid uuid.UUID, id string) error {
+	org, err := tenant.ID(ctx)
+	if err != nil {
+		return err
+	}
+	tag, err := db.Exec(ctx, `UPDATE widget_visitors SET last_seen_at=now() WHERE tenant_id=$1 AND widget_id=$2 AND id=$3`, org, wid, id)
+	if err == nil && tag.RowsAffected() == 0 {
+		return errors.ErrVisitorNotFound
+	}
+	return err
+}
+
+func (visitorRepo) SetIdentity(ctx context.Context, db postgres.DBTX, wid uuid.UUID, id, name, email string) error {
+	org, err := tenant.ID(ctx)
+	if err != nil {
+		return err
+	}
+	tag, err := db.Exec(ctx, `UPDATE widget_visitors SET name=$4, email=$5 WHERE tenant_id=$1 AND widget_id=$2 AND id=$3`, org, wid, id, name, email)
+	if err == nil && tag.RowsAffected() == 0 {
+		return errors.ErrVisitorNotFound
+	}
+	return err
 }
 
 func (visitorRepo) List(ctx context.Context, db postgres.DBTX, wid uuid.UUID, at *time.Time, id string, limit int) ([]model.Visitor, error) {

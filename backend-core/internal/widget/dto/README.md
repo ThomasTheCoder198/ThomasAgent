@@ -21,3 +21,6 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestWidgetAPI
 
 ## Conventions
 DTOs carry no tenant id. Shapes follow `contracts/openapi/core.v1.yaml` (`Widget`, `WidgetInput`).
+
+## Public DTOs (M7 7.3-1)
+`public_dto.go`: `PublicConfigResponse` (the visitor subset: `agentName`, `greeting`, `accentColor`, `locale`, `identityForm`, `citationVisibility`), `SessionRequest`, `SessionResponse` (`credential` only for a new visitor), `IdentityRequest`.

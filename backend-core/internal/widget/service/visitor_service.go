@@ -25,6 +25,7 @@ const (
 	queryCursorField         = "cursor"
 	visitorIDPattern         = `^vis_[0-9A-Za-z]{22}$`
 	auditActorOperator       = "operator"
+	auditActorVisitor        = "visitor"
 	auditActionVisitorErased = "widget.visitor.erased"
 	auditFieldActor          = "actor"
 	auditFieldVisitorHash    = "vidHash"
@@ -41,6 +42,8 @@ type VisitorService interface {
 	Conversations(context.Context, uuid.UUID, string) ([]model.VisitorConversation, error)
 	Transcript(context.Context, uuid.UUID, string, uuid.UUID) (model.VisitorTranscript, error)
 	Erase(context.Context, uuid.UUID, string) error
+	// EraseSelf is the visitor's own erase (R13); the widget id comes from the verified token and ctx carries its tenant.
+	EraseSelf(ctx context.Context, widgetID uuid.UUID, visitorID string) error
 }
 type VisitorServiceParams struct {
 	DB            postgres.DBTX
@@ -139,12 +142,20 @@ func (s *VisitorServiceImpl) Erase(ctx context.Context, agent uuid.UUID, id stri
 	if err != nil {
 		return err
 	}
-	err = s.Tx.WithTransaction(ctx, func(tx pgx.Tx) error {
+	return s.erase(ctx, w.ID, id, auditActorOperator)
+}
+
+func (s *VisitorServiceImpl) EraseSelf(ctx context.Context, widgetID uuid.UUID, id string) error {
+	return s.erase(ctx, widgetID, id, auditActorVisitor)
+}
+
+func (s *VisitorServiceImpl) erase(ctx context.Context, widgetID uuid.UUID, id, actor string) error {
+	err := s.Tx.WithTransaction(ctx, func(tx pgx.Tx) error {
 		// The visitor lock serializes session refresh and erase; its FK also fences new conversations.
-		if _, err := s.Visitors.Get(ctx, tx, w.ID, id, true); err != nil {
+		if _, err := s.Visitors.Get(ctx, tx, widgetID, id, true); err != nil {
 			return err
 		}
-		runs, err := s.Visitors.Running(ctx, tx, w.ID, id)
+		runs, err := s.Visitors.Running(ctx, tx, widgetID, id)
 		if err != nil {
 			return err
 		}
@@ -153,11 +164,11 @@ func (s *VisitorServiceImpl) Erase(ctx context.Context, agent uuid.UUID, id stri
 				return err
 			}
 		}
-		if err := s.Visitors.Erase(ctx, tx, w.ID, id); err != nil {
+		if err := s.Visitors.Erase(ctx, tx, widgetID, id); err != nil {
 			return err
 		}
 		hash := sha256.Sum256([]byte(id))
-		return s.Audit.Record(ctx, tx, audit.Event{Actor: auditActorOperator, Action: auditActionVisitorErased, TargetType: auditTargetWidget, TargetID: w.ID.String(), Metadata: map[string]any{auditFieldActor: auditActorOperator, auditFieldVisitorHash: hex.EncodeToString(hash[:visitorHashBytes])}})
+		return s.Audit.Record(ctx, tx, audit.Event{Actor: actor, Action: auditActionVisitorErased, TargetType: auditTargetWidget, TargetID: widgetID.String(), Metadata: map[string]any{auditFieldActor: actor, auditFieldVisitorHash: hex.EncodeToString(hash[:visitorHashBytes])}})
 	})
 	return errors.Normalize(err)
 }

@@ -70,8 +70,9 @@ func (rt *coreRuntime) serveHTTP(ctx context.Context) error {
 		organizations:    services.OrganizationService,
 		tracer:           rt.tracer(),
 	})
+	widgetEngine := rt.widgetEngine(controllers, services)
 	go rt.serveMetrics(ctx)
-	return rt.listenAndServe(ctx, engine)
+	return rt.serveListeners(ctx, engine, widgetEngine)
 }
 
 func parseTrustedProxyCIDRs(cidrs []string) ([]netip.Prefix, error) {
@@ -86,15 +87,15 @@ func parseTrustedProxyCIDRs(cidrs []string) ([]netip.Prefix, error) {
 	return networks, nil
 }
 
-func (rt *coreRuntime) listenAndServe(ctx context.Context, handler http.Handler) error {
+func (rt *coreRuntime) listenAndServe(ctx context.Context, addr string, handler http.Handler) error {
 	srv := &http.Server{
-		Addr:              rt.cfg.HTTPAddr,
+		Addr:              addr,
 		Handler:           handler,
 		ReadHeaderTimeout: rt.cfg.ReadHeaderTimeout,
 	}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.ListenAndServe() }()
-	rt.log.InfoContext(ctx, coreListeningMessage, logging.FieldAddr, rt.cfg.HTTPAddr)
+	rt.log.InfoContext(ctx, coreListeningMessage, logging.FieldAddr, addr)
 	select {
 	case err := <-errCh:
 		if stderrors.Is(err, http.ErrServerClosed) {

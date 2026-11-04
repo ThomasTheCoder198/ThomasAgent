@@ -1969,7 +1969,6 @@ paths:
     get:
       tags: [Widget public]
       operationId: getPublicWidgetConfig
-      x-status: planned
       summary: The visitor-visible widget settings
       description: >-
         Served by the widget listener (CORE_WIDGET_PUBLIC_ORIGIN), same-origin with the frame; no cookie, no CORS header.
@@ -1986,14 +1985,12 @@ paths:
                   - { type: object, properties: { data: { $ref: "#/components/schemas/WidgetConfigPublic" } } }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-        "429": { $ref: "#/components/responses/Error" }
   /public/v1/widgets/{key}/sessions:
     parameters:
       - { name: key, in: path, required: true, schema: { type: string }, example: "wk_000000000000000000000000" }
     post:
       tags: [Widget public]
       operationId: createVisitorSession
-      x-status: planned
       summary: Start or resume a visitor session and get a short-lived visitor token
       description: >-
         Without a credential a new visitor is created. With visitorId and credential the same visitor gets a new token;
@@ -2026,7 +2023,6 @@ paths:
     patch:
       tags: [Widget public]
       operationId: setVisitorIdentity
-      x-status: planned
       summary: Set the visitor's name and email
       security: [{ visitorToken: [] }]
       requestBody:
@@ -2044,7 +2040,6 @@ paths:
     delete:
       tags: [Widget public]
       operationId: eraseOwnVisitor
-      x-status: planned
       summary: Erase the visitor and their conversations
       security: [{ visitorToken: [] }]
       responses:
@@ -3501,8 +3496,8 @@ components:
       additionalProperties: false
       required: [name, email]
       properties:
-        name: { type: string, minLength: 1, maxLength: 200 }
-        email: { type: string, maxLength: 320, description: "Syntax check only." }
+        name: { type: string, minLength: 1, maxLength: 100, description: "Trimmed; at most 100 runes." }
+        email: { type: string, maxLength: 254, description: "Trimmed; a bare address, syntax check only; at most 254 runes." }
     WidgetVisitor:
       type: object
       additionalProperties: false

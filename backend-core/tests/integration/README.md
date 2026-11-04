@@ -59,3 +59,6 @@ roles_cleanup_test.go verifies removed-role API validation, rejected agent overr
 ## Widget registry regression coverage
 
 `TestWidgetAPI_CanonicalOriginsAndDecimalCapsRoundTrip` checks Unicode/punycode de-duplication and decimal tie rounding through PUT, SQL numeric storage, GET and repeated PUT.
+
+`widget_public_test.go` (M7 7.3-1): the public config, session, identity and self-erase routes against Postgres and Redis testcontainers: new visitor / resume / wrong credential, origin refusal, cross-site refusal, per-IP session limit with hashed Redis keys, token bound to its widget and key (tenancy), key rotation, identity-required flow, self-erase keeping the cost rows.
+Public widget regression coverage includes real Redis script rejection (429 plus Retry-After and no visitor insert) and access-log metadata/redaction across config, sessions, identity and erase.

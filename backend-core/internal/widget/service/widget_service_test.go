@@ -42,6 +42,15 @@ func (f *fakeRepo) GetByAgentForUpdate(ctx context.Context, db postgres.DBTX, ag
 	return f.GetByAgent(ctx, db, agentID)
 }
 
+func (f *fakeRepo) GetByKey(_ context.Context, _ postgres.DBTX, key string) (model.Widget, error) {
+	for _, w := range f.widgets {
+		if w.PublicKey == key {
+			return w, nil
+		}
+	}
+	return model.Widget{}, errors.ErrWidgetNotFound
+}
+
 func (f *fakeRepo) Insert(_ context.Context, _ postgres.DBTX, w model.Widget) (model.Widget, error) {
 	w.TenantID, w.CreatedAt, w.UpdatedAt = testOrg, time.Unix(1, 0), time.Unix(1, 0)
 	f.widgets[w.AgentID] = w

@@ -24,3 +24,10 @@ go test ./internal/widget/model -count=1
 Errors name a field or an origin index, never a submitted value. Caps use `float64`, like the budget code, with decimal half-away-from-zero rounding to the `numeric(12,4)` scale before storage. Normalising a stored cap again leaves it unchanged.
 
 IDN hosts are lower-cased and converted to ASCII punycode, matching browser origin serialization and CSP sources. Unicode and punycode entries therefore de-duplicate to the same exact origin.
+
+## Visitors and tokens (M7 7.3-1)
+`visitor_identity.go`: `NewVisitorID` / `IsVisitorID` (`vis_` + 22 base62), `NewCredential` (32 random bytes, base64url), `HashCredential` / `CredentialMatches` (SHA-256, constant-time compare), `NormalizeIdentity` (name 1-100 runes, bare email at most 254 runes), `VisitorClaims`, `PublicConfig`, `SessionInput`, `Session`.
+
+## Request logging metadata
+
+`request_widget.go` keeps a server-resolved widget id in request-local atomic storage for the access log. It grants no authority; tenant and visitor claims remain separate.

@@ -21,25 +21,33 @@ const (
 // NewPublicKey draws a widget key from random (crypto/rand in production). The key is public: it identifies a widget
 // and never authorises anything.
 func NewPublicKey(random io.Reader) (string, error) {
-	var key strings.Builder
-	key.WriteString(KeyPrefix)
+	suffix, err := randomBase62(random, KeyRandomLength)
+	if err != nil {
+		return "", fmt.Errorf("read random bytes for a widget key: %w", err)
+	}
+	return KeyPrefix + suffix, nil
+}
+
+// randomBase62 returns n unbiased base62 characters read from random.
+func randomBase62(random io.Reader, n int) (string, error) {
+	var out strings.Builder
 	chunk := make([]byte, keyReadChunk)
-	for written := 0; written < KeyRandomLength; {
+	for written := 0; written < n; {
 		if _, err := io.ReadFull(random, chunk); err != nil {
-			return "", fmt.Errorf("read random bytes for a widget key: %w", err)
+			return "", err
 		}
 		for _, b := range chunk {
-			if written == KeyRandomLength {
+			if written == n {
 				break
 			}
 			if b >= base62Unbiased {
 				continue
 			}
-			key.WriteByte(base62Alphabet[int(b)%len(base62Alphabet)])
+			out.WriteByte(base62Alphabet[int(b)%len(base62Alphabet)])
 			written++
 		}
 	}
-	return key.String(), nil
+	return out.String(), nil
 }
 
 // IsPublicKey reports whether s has the key format; it does not say a widget owns it.

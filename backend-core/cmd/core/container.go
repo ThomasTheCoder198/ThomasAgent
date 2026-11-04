@@ -67,11 +67,13 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/calllog"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	platformjobs "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/retry"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/vault"
@@ -280,10 +282,17 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 	}
 }
 
-type ServiceContainer struct {
-	AgentService        agentservice.AgentService
+// WidgetServices groups the three widget services: the operator's registry, the operator's visitor views, and the
+// visitor-facing public side. The public one is nil unless CORE_WIDGET_ENABLED: it needs the widget secrets.
+type WidgetServices struct {
 	WidgetService       widgetservice.WidgetService
 	VisitorService      widgetservice.VisitorService
+	PublicWidgetService widgetservice.PublicWidgetService
+}
+
+type ServiceContainer struct {
+	AgentService agentservice.AgentService
+	WidgetServices
 	ConversationService convservice.ConversationService
 	RetentionService    convservice.RetentionService
 	// ChatStore is the persistence port of the chat run; RunService is its loop and pre-run checks (`core worker` runs
@@ -449,8 +458,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	chatService := rt.newChatService(pool, redisClient, chatStore, runService)
 	return ServiceContainer{
 		AgentService:   agentService,
-		WidgetService:  rt.newWidgetService(pool, repositories),
-		VisitorService: rt.newVisitorService(pool, redisClient, repositories),
+		WidgetServices: rt.newWidgetServices(pool, redisClient, repositories),
 		ConversationService: convservice.NewConversationService(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo,
 			repositories.AgentRepo, clients.Ragx, rt.cfg.Conversation, rt.log),
 		RetentionService:  convservice.NewRetentionService(pool, repositories.ConversationRepo, rt.cfg.Conversation, time.Now),
@@ -483,9 +491,11 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 }
 
 type ControllerContainer struct {
-	AgentController        *agentcontroller.AgentController
-	WidgetController       *widgetcontroller.WidgetController
-	VisitorController      *widgetcontroller.VisitorController
+	AgentController   *agentcontroller.AgentController
+	WidgetController  *widgetcontroller.WidgetController
+	VisitorController *widgetcontroller.VisitorController
+	// PublicWidgetController is nil unless CORE_WIDGET_ENABLED.
+	PublicWidgetController *widgetcontroller.PublicWidgetController
 	ChatController         *chatcontroller.ChatController
 	SteerController        *chatcontroller.SteerController
 	ConversationController *convcontroller.ConversationController
@@ -516,10 +526,15 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 		return ControllerContainer{}, err
 	}
 	maxBodyBytes := rt.cfg.HTTP.MaxBodyBytes
+	var publicWidget *widgetcontroller.PublicWidgetController
+	if services.PublicWidgetService != nil {
+		publicWidget = widgetcontroller.NewPublicWidgetController(services.PublicWidgetService, httpx.NewClientIPResolver(rt.cfg.Auth.TrustedProxyHeader, proxyNetworks), maxBodyBytes)
+	}
 	return ControllerContainer{
 		AgentController:        agentcontroller.NewAgentController(services.AgentService, maxBodyBytes),
 		WidgetController:       widgetcontroller.NewWidgetController(services.WidgetService, maxBodyBytes),
 		VisitorController:      widgetcontroller.NewVisitorController(services.VisitorService),
+		PublicWidgetController: publicWidget,
 		ChatController:         chatcontroller.NewChatController(services.ChatService, rt.cfg.HTTP, maxBodyBytes),
 		SteerController:        chatcontroller.NewSteerController(services.SteerService, maxBodyBytes),
 		ConversationController: convcontroller.NewConversationController(services.ConversationService, rt.cfg.Conversation, maxBodyBytes),
@@ -568,5 +583,31 @@ func (rt *coreRuntime) newVisitorService(pool *pgxpool.Pool, redisClient *redis.
 		Visitors: widgetrepository.NewVisitorRepo(), Audit: audit.NewWriter(), Stopper: control.NewBus(redisClient),
 		Messages: repositories.MessageRepo,
 		PageSize: rt.cfg.Conversation.PageDefaultLimit, FinishTimeout: rt.cfg.Chat.FinishTimeout,
+	})
+}
+
+func (rt *coreRuntime) newWidgetServices(pool *pgxpool.Pool, redisClient *redis.Client, repositories RepositoryContainer) WidgetServices {
+	visitors := rt.newVisitorService(pool, redisClient, repositories)
+	return WidgetServices{
+		WidgetService: rt.newWidgetService(pool, repositories), VisitorService: visitors,
+		PublicWidgetService: rt.newPublicWidgetService(pool, redisClient, repositories, visitors),
+	}
+}
+
+// widgetRedisKeyPrefix starts every public-widget limiter key in Redis.
+const widgetRedisKeyPrefix = "thomas:widget"
+
+// newPublicWidgetService is the visitor side of the widget. It needs the widget secrets, which config validation
+// demands only when the widget is enabled, so a disabled widget builds nothing.
+func (rt *coreRuntime) newPublicWidgetService(pool *pgxpool.Pool, redisClient *redis.Client, repositories RepositoryContainer, visitors widgetservice.VisitorService) widgetservice.PublicWidgetService {
+	if !rt.cfg.Widget.Enabled {
+		return nil
+	}
+	return widgetservice.NewPublicWidgetService(widgetservice.PublicWidgetServiceParams{
+		DB: pool, Tx: postgres.NewTransactor(pool), Widgets: repositories.WidgetRepo, Visitors: widgetrepository.NewVisitorRepo(),
+		Agents:  agentLookup{pool: pool, repo: repositories.AgentRepo},
+		Tokens:  widgetservice.NewVisitorTokens(rt.cfg.Widget, time.Now, uuid.NewString),
+		Limiter: ratelimit.NewRedisLimiter(redisClient, widgetRedisKeyPrefix, []byte(rt.cfg.Widget.LimiterKey)),
+		Eraser:  visitors, Metrics: rt.metrics, Cfg: rt.cfg.Widget, Random: rand.Reader, Now: time.Now, Log: rt.log,
 	})
 }

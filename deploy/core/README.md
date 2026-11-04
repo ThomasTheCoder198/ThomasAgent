@@ -44,6 +44,9 @@ CORE_TRACES_API_KEY=   # a Phoenix system API key when PHOENIX_ENABLE_AUTH is on
 
 Spans appear in Phoenix under project `thomas-core` (`CORE_TRACES_PROJECT`). Prompt and answer text are on spans only when `CORE_LLM_LOG_CONTENT=true`.
 
+## Public widget listener (M7)
+`core` also publishes host port `CORE_WIDGET_HOST_PORT` (default 8085) for the widget listener, which only runs when `CORE_WIDGET_ENABLED=true`. Turn it on with a scratch compose override that sets `CORE_WIDGET_ENABLED`, `CORE_WIDGET_TOKEN_KEY` and `CORE_WIDGET_LIMITER_KEY` (two random secrets of at least 32 characters); never edit `.env` for a test run.
+
 ## Optional reference Custom App
 
 `task up:sample-app` builds and starts only the `sample-app` service (profile `sample-app`), on the core network at `sample-app:8100`; it does not start core or its dependencies and publishes no host port. The container runs as a non-root user with a read-only root filesystem, no capabilities and `no-new-privileges`.

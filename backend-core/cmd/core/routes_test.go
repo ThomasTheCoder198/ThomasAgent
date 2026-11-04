@@ -37,6 +37,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/telemetry"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 	usagecontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/controller"
+	widgetcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/controller"
 )
 
 const openAPIPath = "../../../contracts/openapi/core.v1.yaml"
@@ -56,6 +57,7 @@ func testControllers() ControllerContainer {
 
 		OrganizationController: orgcontroller.NewOrganizationController(nil, 1),
 		AppProxyController:     appcontroller.NewAppProxyController(nil, 1),
+		PublicWidgetController: widgetcontroller.NewPublicWidgetController(nil, httpx.NewClientIPResolver("", nil), 1),
 	}
 }
 
@@ -91,10 +93,13 @@ func isPlannedOperation(op any) bool {
 func TestRoutesDocumentedInOpenAPI(t *testing.T) {
 	r := httpx.NewRouter(nil)
 	registerRoutes(r, testControllers(), middlewares{requestTimeout: time.Second})
+	// The public widget routes live on the widget listener's engine; the contract covers both.
+	public := httpx.NewRouter(nil)
+	registerWidgetListenerRoutes(public, testControllers(), widgetListenerDeps{requestTimeout: time.Second})
 	documented := documentedRoutes(t)
 	implemented := map[string]bool{}
 	var missing []string
-	for _, route := range r.Routes() {
+	for _, route := range append(r.Routes(), public.Routes()...) {
 		key := route.Method + " " + httpx.ContractRoute(route.Path)
 		if !documented[key] {
 			missing = append(missing, key)

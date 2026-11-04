@@ -22,3 +22,6 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestWidgetAPI
 No row is found → `WIDGET_NOT_FOUND`; a unique violation → `WIDGET_ALREADY_EXISTS`. `SpendSince` sums `llm_usage.cost_usd` for the widget (unknown cost adds nothing).
 
 Caps are stored as SQL `numeric(12,4)` after decimal rounding in the model and read as the budget package's `float64`. Ledger sums remain SQL numeric until the result is scanned.
+
+## Public lookups (M7 7.3-1)
+`WidgetRepo.GetByKey` is the one widget read that takes no tenant from the context (a visitor's request has only the key); the caller scopes everything after it to the widget's own tenant. `VisitorRepo` adds `GetWithCredential` (with the stored hash, optional row lock), `Touch` and `SetIdentity`.

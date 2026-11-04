@@ -24,6 +24,9 @@ const widgetColumns = `id, agent_id, tenant_id, public_key, enabled, allowed_ori
 type WidgetRepo interface {
 	GetByAgent(ctx context.Context, db postgres.DBTX, agentID uuid.UUID) (model.Widget, error)
 	GetByAgentForUpdate(ctx context.Context, db postgres.DBTX, agentID uuid.UUID) (model.Widget, error)
+	// GetByKey finds a widget by its public key and, unlike every other method, takes no tenant from ctx: a visitor's
+	// request carries only the key, and the widget's own tenant_id is what the caller then scopes the request to.
+	GetByKey(ctx context.Context, db postgres.DBTX, publicKey string) (model.Widget, error)
 	Insert(ctx context.Context, db postgres.DBTX, widget model.Widget) (model.Widget, error)
 	Update(ctx context.Context, db postgres.DBTX, widget model.Widget) (model.Widget, error)
 	UpdateKey(ctx context.Context, db postgres.DBTX, id uuid.UUID, publicKey string) (model.Widget, error)
@@ -72,6 +75,10 @@ func (widgetRepo) GetByAgentForUpdate(ctx context.Context, db postgres.DBTX, age
 		return model.Widget{}, err
 	}
 	return scanWidget(db.QueryRow(ctx, `SELECT `+widgetColumns+` FROM widgets WHERE agent_id = $1 AND tenant_id = $2 FOR UPDATE`, agentID, tenantID))
+}
+
+func (widgetRepo) GetByKey(ctx context.Context, db postgres.DBTX, publicKey string) (model.Widget, error) {
+	return scanWidget(db.QueryRow(ctx, `SELECT `+widgetColumns+` FROM widgets WHERE public_key = $1`, publicKey))
 }
 
 func (widgetRepo) Insert(ctx context.Context, db postgres.DBTX, w model.Widget) (model.Widget, error) {

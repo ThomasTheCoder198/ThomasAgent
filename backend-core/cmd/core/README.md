@@ -51,6 +51,9 @@ outbox worker. Separate processes give the API and worker independent lifetimes;
 Compose starts them only after migration succeeds. `healthcheck` is a short
 probe launched by Docker against the API process.
 
+### Widget listener (M7 7.3-1)
+`CORE_WIDGET_ENABLED=true` (default false; it also gates the widget secrets in config validation) starts a second `http.Server` on `CORE_WIDGET_LISTEN_ADDR` beside the main one (`widget_server.go`: `serveListeners`, `widgetEngine`, `registerWidgetListenerRoutes`). It shares the request-id, access-log, metrics and recovery middleware but mounts only `/public/v1/widgets/:key/{config,sessions,visitor}`: no session, CSRF, `/api/v1`, health or JWKS route, and the main listener mounts no `/public` or `/widget` route. If either listener fails to start (port clash) the other is stopped and core exits. `ServiceContainer.WidgetServices` groups the registry, visitor and public services; the public one (limiter keys under `thomas:widget:`) and `ControllerContainer.PublicWidgetController` are nil while the widget is disabled.
+
 ## Dependencies
 
 - Uses: `internal/errors`, platform config, logging, telemetry, httpx, postgres, redisx, jobs, and embedded migrations.
@@ -135,3 +138,4 @@ The MCP OAuth callback (`GET /api/v1/mcp/oauth/callback`, 3b.4-2) is registered 
 `mcp_oauth.go` (3b.4-3): `newMCPOAuthService` also wires token refresh: the token client as `Refresher`, `platform/redislock` over the Redis client as `Locker` (lock lifetime `refreshLockBudgets` x `CORE_MCP_TOOL_TIMEOUT`), `CORE_MCP_OAUTH_REFRESH_SKEW`. `newExternalCallerFactory` passes the OAuth service to the run caller as `mcpclient.WithOAuthRenewal`. The Redis client is threaded through `initWorkerRunService`, `newMCPRefreshJob`, `newMCPServices` for this lock.
 
 The operator widget routes (`GET`/`PUT`/`DELETE /api/v1/orgs/:orgId/agents/:agentId/widget`, `POST …/widget/rotate-key`; `internal/widget`, M7 7.2-1) are in `registerOrgRoutes`, behind `RequireOrg`; `container.go` builds `WidgetService` (`newWidgetService`) from `widgetrepository.NewWidgetRepo()`, `agentLookup`, `postgres.NewTransactor(pool)`, `audit.NewWriter()`, `cfg.Widget`, `crypto/rand` and `time.Now`. They work whether or not `CORE_WIDGET_ENABLED` is set; that flag gates only the public listener.
+Widget access logs retain the shared HTTP fields and add a server-resolved `widget_id` on every public route. It is empty for requests refused before lookup; no key, token, credential or IP is recorded.

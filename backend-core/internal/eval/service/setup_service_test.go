@@ -131,7 +131,7 @@ type fakeAgents struct {
 	lastName string
 }
 
-func (f *fakeAgents) List(context.Context) ([]agentmodel.Agent, error) { return f.agents, nil }
+func (f *fakeAgents) ListAll(context.Context) ([]agentmodel.Agent, error) { return f.agents, nil }
 
 func (f *fakeAgents) Create(_ context.Context, in agentmodel.AgentInput) (agentmodel.Agent, error) {
 	f.created++

@@ -85,30 +85,32 @@ type LLMObservation struct {
 
 // Metrics owns its registry; one instance is built at startup and injected, so tests never share global state.
 type Metrics struct {
-	registry         *prometheus.Registry
-	httpRequests     *prometheus.CounterVec
-	httpDuration     *prometheus.HistogramVec
-	outboundRequests *prometheus.CounterVec
-	outboundDuration *prometheus.HistogramVec
-	outboxPending    prometheus.Gauge
-	outboxLag        prometheus.Gauge
-	jobsProcessed    *prometheus.CounterVec
-	jobsDeadLettered *prometheus.CounterVec
-	llmCalls         *prometheus.CounterVec
-	llmTokens        *prometheus.CounterVec
-	llmCost          *prometheus.CounterVec
-	llmDuration      *prometheus.HistogramVec
-	llmTTFT          *prometheus.HistogramVec
-	chatRunQueue     prometheus.Histogram
-	chatRuns         *prometheus.CounterVec
-	chatRunDuration  *prometheus.HistogramVec
-	jobDuration      *prometheus.HistogramVec
-	toolCalls        *prometheus.CounterVec
-	toolDuration     *prometheus.HistogramVec
-	outboxPublish    *prometheus.CounterVec
-	outboxPublishDur *prometheus.HistogramVec
-	widgetSessions   *prometheus.CounterVec
-	widgetLimited    *prometheus.CounterVec
+	registry           *prometheus.Registry
+	httpRequests       *prometheus.CounterVec
+	httpDuration       *prometheus.HistogramVec
+	outboundRequests   *prometheus.CounterVec
+	outboundDuration   *prometheus.HistogramVec
+	outboxPending      prometheus.Gauge
+	outboxLag          prometheus.Gauge
+	jobsProcessed      *prometheus.CounterVec
+	jobsDeadLettered   *prometheus.CounterVec
+	llmCalls           *prometheus.CounterVec
+	llmTokens          *prometheus.CounterVec
+	llmCost            *prometheus.CounterVec
+	llmDuration        *prometheus.HistogramVec
+	llmTTFT            *prometheus.HistogramVec
+	chatRunQueue       prometheus.Histogram
+	chatRuns           *prometheus.CounterVec
+	chatRunDuration    *prometheus.HistogramVec
+	jobDuration        *prometheus.HistogramVec
+	toolCalls          *prometheus.CounterVec
+	toolDuration       *prometheus.HistogramVec
+	outboxPublish      *prometheus.CounterVec
+	outboxPublishDur   *prometheus.HistogramVec
+	widgetSessions     *prometheus.CounterVec
+	widgetLimited      *prometheus.CounterVec
+	modelCacheRequests *prometheus.CounterVec
+	modelCacheDuration *prometheus.HistogramVec
 }
 
 func New(httpBuckets, llmBuckets []float64) *Metrics {
@@ -118,6 +120,7 @@ func New(httpBuckets, llmBuckets []float64) *Metrics {
 	collector.addLLM(llmBuckets)
 	collector.addChat(httpBuckets, llmBuckets)
 	collector.addWidget()
+	collector.addModelCache(httpBuckets)
 	collector.registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return collector
 }

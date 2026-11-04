@@ -90,8 +90,8 @@ func (s *ComposioServiceImpl) RecordFailure(ctx context.Context, cause error) {
 	s.recordFailure(ctx, cause)
 }
 
-// endpointOf is the endpoint of a stored session: Streamable HTTP, with the org's key as x-api-key (REST returns no
-// MCP headers, S3). The key is captured for the connection's life, not read from the vault on every HTTP request.
+// endpointOf is the endpoint of a stored session: Streamable HTTP, with the platform key as x-api-key (REST returns no
+// MCP headers, S3). The key is captured for the connection's life, injected at service construction.
 func endpointOf(session composiomodel.Session, key string) mcpx.Endpoint {
 	return mcpx.Endpoint{URL: session.MCPURL, Transport: mcpx.TransportStreamableHTTP,
 		Headers: func(context.Context) (http.Header, error) {

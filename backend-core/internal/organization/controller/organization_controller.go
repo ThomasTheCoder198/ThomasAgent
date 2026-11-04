@@ -9,6 +9,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 // OrganizationController serves /api/v1/orgs. The path id goes to the service as a string: a malformed id must be
@@ -16,15 +17,21 @@ import (
 type OrganizationController struct {
 	organizationService service.OrganizationService
 	maxBodyBytes        int64
+	limits              pagination.Limits
 }
 
-func NewOrganizationController(organizationService service.OrganizationService, maxBodyBytes int64) *OrganizationController {
-	return &OrganizationController{organizationService: organizationService, maxBodyBytes: maxBodyBytes}
+func NewOrganizationController(organizationService service.OrganizationService, maxBodyBytes int64, limits pagination.Limits) *OrganizationController {
+	return &OrganizationController{organizationService: organizationService, maxBodyBytes: maxBodyBytes, limits: limits}
 }
 
 func (c *OrganizationController) HandleListOrganizations(ctx *gin.Context) {
-	orgs, err := c.organizationService.ListOrganizations(ctx.Request.Context())
-	httpx.Respond(ctx, http.StatusOK, dto.NewOrganizationResponses(orgs), err)
+	params, err := pagination.FromQuery(ctx, c.limits)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	page, err := c.organizationService.ListOrganizationsPage(ctx.Request.Context(), params, ctx.Query(pagination.QueryText))
+	httpx.RespondPage(ctx, http.StatusOK, dto.NewOrganizationResponses(page.Items), page.Info(params), err)
 }
 
 func (c *OrganizationController) HandleCreateOrganization(ctx *gin.Context) {

@@ -11,8 +11,8 @@ import (
 
 func TestCustomAppTenantIsolation(t *testing.T) {
 	f := newCustomAppFixture(t)
-	a := decodeData[appDetail](t, f.post(t, "org-a", "/apps", map[string]any{"manifest": sampleManifest("1.0.0")}))
-	b := decodeData[appDetail](t, f.post(t, "org-b", "/apps", map[string]any{"manifest": sampleManifest("1.0.0")}))
+	a := f.readAppDetail(t, f.post(t, "org-a", "/apps", map[string]any{"manifest": sampleManifest("1.0.0")}))
+	b := f.readAppDetail(t, f.post(t, "org-b", "/apps", map[string]any{"manifest": sampleManifest("1.0.0")}))
 	require.NotEqual(t, a.App.ID, b.App.ID, "same slug in two orgs is two apps")
 
 	// B has a tool call on record: A must not see it, with or without the appId filter.

@@ -45,7 +45,7 @@ The Redis and integration tests start containers; on the Windows host set `DOCKE
 - **Replay (R9).** A `core:*` source is `DEAD_LETTER_NOT_REPLAYABLE` (409) before any ragx call. `entryIds` is required:
   `null` replays every entry of the org in the ragx source, a list replays exactly those, `[]` replays none. Replaying
   an entry that is gone or already replayed is ragx's `DEAD_LETTER_NOT_FOUND`.
-- **A ragx outage is a state, not a failure.** `List` makes one ragx call. When it fails with `RAGX_UNAVAILABLE` (down,
+- **A ragx outage is a state, not a failure.** `List` makes one call per selected ragx source; after an outage it skips the remaining ragx sources. When it fails with `RAGX_UNAVAILABLE` (down,
   timeout, 5xx, a rejected token) the answer is still 200: the core source is `ok` with its entries and each ragx source
   is `unavailable`, no entries, with the request id core called ragx with (ragx logs under it). Any other error, and
   every failure of core's own Redis, fails the listing. Mutations forwarded to ragx pass ragx's 4xx catalog error through;
@@ -66,3 +66,6 @@ The Redis and integration tests start containers; on the Windows host set `DOCKE
 - Replaying a core run answers 409 → by design: open the conversation and retry the run; discard the dead letter instead.
 - A discard answers 404 for an entry that was listed → it was already discarded or replayed (two tabs), or belongs to
   another org.
+
+## Pagination
+`GET .../jobs/dead-letters` accepts `limit` (default/max `CORE_JOBS_DEAD_LETTER_PAGE_LIMIT`), optional `source`, and `cursor`. Without a source it returns grouped first pages, each with a nullable `nextCursor`. Select a source to follow its cursor; the response then contains only that group and repeats its next cursor in `meta.page.cursor`. A cursor requires a source. Core cursors use the shared pagination encoding of `(entryId, stream)`; ragx cursors pass through unchanged to that stream. Invalid paging returns `VALIDATION_FAILED`. The existing Settings Jobs consumer continues to read the grouped first page.

@@ -364,6 +364,7 @@ type MetricsConfig struct {
 
 // LLMConfig tunes core's own model calls (M2). The Genkit cache holds one instance per provider endpoint (S1-A).
 type LLMConfig struct {
+	ModelCacheTTL   time.Duration `env:"MODEL_CACHE_TTL"`
 	GenkitCacheSize int           `env:"GENKIT_CACHE_SIZE"`
 	DecisionTimeout time.Duration `env:"DECISION_TIMEOUT"`
 	ProbeTimeout    time.Duration `env:"PROBE_TIMEOUT"`
@@ -371,6 +372,9 @@ type LLMConfig struct {
 
 func (c LLMConfig) validate() []error {
 	var errs []error
+	if c.ModelCacheTTL < time.Millisecond {
+		errs = append(errs, errors.New("CORE_LLM_MODEL_CACHE_TTL must be >= 1ms"))
+	}
 	if c.GenkitCacheSize < 1 {
 		errs = append(errs, errors.New("CORE_LLM_GENKIT_CACHE_SIZE must be >= 1"))
 	}
@@ -575,6 +579,20 @@ func (c ApprovalConfig) validate() []error {
 	return errs
 }
 
+// PaginationConfig bounds every list endpoint that has no limits of its own (spec D1): the default is generous so a
+// client that sends no limit still sees the whole list until it pages.
+type PaginationConfig struct {
+	DefaultLimit int `env:"DEFAULT_LIMIT"`
+	MaxLimit     int `env:"MAX_LIMIT"`
+}
+
+func (c PaginationConfig) validate() []error {
+	if c.DefaultLimit < 1 || c.MaxLimit < c.DefaultLimit {
+		return []error{errors.New("CORE_PAGINATION_DEFAULT_LIMIT must be >= 1 and <= CORE_PAGINATION_MAX_LIMIT")}
+	}
+	return nil
+}
+
 // ConversationConfig bounds the conversation list page (meta.page, ruling A2-11).
 type ConversationConfig struct {
 	PageDefaultLimit       int           `env:"PAGE_DEFAULT_LIMIT"`
@@ -738,6 +756,7 @@ type Config struct {
 	CustomApp                CustomAppConfig      `envPrefix:"CUSTOM_APP_"`
 	ToolApproval             ApprovalConfig       `envPrefix:"TOOL_APPROVAL_"`
 	Conversation             ConversationConfig   `envPrefix:"CONVERSATION_"`
+	Pagination               PaginationConfig     `envPrefix:"PAGINATION_"`
 	HTTP                     HTTPConfig           `envPrefix:"HTTP_"`
 	Metrics                  MetricsConfig        `envPrefix:"METRICS_"`
 	LLMLog                   LLMLogConfig         `envPrefix:"LLM_LOG_"`
@@ -865,6 +884,7 @@ func (c Config) validate() error {
 	if c.Retry.MaxAttempts < 1 || c.Stream.MaxDeliveries < 1 {
 		errs = append(errs, errors.New("CORE_RETRY_MAX_ATTEMPTS and CORE_STREAM_MAX_DELIVERIES must be >= 1"))
 	}
+	errs = append(errs, c.Pagination.validate()...)
 	errs = append(errs, c.HTTP.validate()...)
 	errs = append(errs, c.Metrics.validate()...)
 	errs = append(errs, c.Worker.validate()...)

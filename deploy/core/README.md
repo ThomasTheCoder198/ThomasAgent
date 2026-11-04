@@ -125,3 +125,9 @@ Rotate the App-token signing key without invalidating the tokens in flight (toke
 Check at any step: `curl -s https://<core host>/.well-known/jwks.json` shows the kids Apps will trust.
 
 `core-worker` owns the outbox relay, periodic cleanup and the `chat.runs` consumer that executes chat runs (several replicas may run; each run executes under a lease, at most once). Its readiness also needs the consumer group to exist. Its internal `CORE_WORKER_ADDR` endpoint serves health, readiness and metrics; Prometheus scrapes it on port 9465. The chat run loop calls ragx tools, so `core-worker` gets the same `CORE_RAGX_URL` and app signing key mount as `core`.
+
+## Platform Composio credential (2026-11-05)
+
+Set the secret `CORE_COMPOSIO_API_KEY` in the process environment or deployment `.env`; never put it in `config.yaml`. Compose loads it through `env_file`. Rename a legacy `COMPOSIO_API_KEY` variable to `CORE_COMPOSIO_API_KEY`; no alias is added. Restart core and its worker after rotation. The API and UI never accept or return this key. `configured` (and the compatibility `hasKey` flag) reports platform key presence; missing configuration returns `COMPOSIO_NOT_CONFIGURED` for toolkit/session/account operations.
+
+Connected accounts and sessions remain org-scoped with `user_id = thomas-org-<tenant_id>` from trusted context. Saving toolkits creates the org connection. Deleting it leaves the platform credential intact. Migration `20261105000001_composio_platform_key.sql` discards old Composio sources/connections and their vault secrets; down restores only the old schema, never discarded credentials. Re-select org toolkits after migrating.

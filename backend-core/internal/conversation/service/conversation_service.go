@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -18,11 +17,13 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 type ConversationService interface {
-	List(ctx context.Context, page model.Page) ([]model.ConversationSummary, model.PageMeta, error)
+	List(ctx context.Context, params pagination.Params) (pagination.Page[model.ConversationSummary], error)
 	Get(ctx context.Context, id uuid.UUID) (model.ConversationDetail, error)
+	Messages(ctx context.Context, id uuid.UUID, params pagination.Params) (pagination.Page[model.Message], error)
 	Rename(ctx context.Context, id uuid.UUID, title string) error
 	Delete(ctx context.Context, id uuid.UUID) error
 }
@@ -48,48 +49,32 @@ func NewConversationService(pool *pgxpool.Pool, conversations repository.Convers
 	return &ConversationServiceImpl{pool: pool, conversations: conversations, messages: messages, runs: runs, agents: agents, kbs: kbs, cfg: cfg, log: log}
 }
 
-// ParseLimit turns the query value into a limit (ruling A2-11): empty is the default, anything else 1..max.
-func ParseLimit(raw string, cfg config.ConversationConfig) (int, error) {
-	if raw == "" {
-		return cfg.PageDefaultLimit, nil
-	}
-	limit, err := strconv.Atoi(raw)
-	if err != nil || limit < 1 || limit > cfg.PageMaxLimit {
-		return 0, errors.FieldError(model.FieldLimit, errors.FieldCodeInvalid)
-	}
-	return limit, nil
-}
-
-func (s *ConversationServiceImpl) List(ctx context.Context, page model.Page) ([]model.ConversationSummary, model.PageMeta, error) {
-	if page.Limit < 1 || page.Limit > s.cfg.PageMaxLimit {
-		return nil, model.PageMeta{}, errors.FieldError(model.FieldLimit, errors.FieldCodeInvalid)
-	}
+func (s *ConversationServiceImpl) List(ctx context.Context, params pagination.Params) (pagination.Page[model.ConversationSummary], error) {
 	var after *time.Time
 	var afterID uuid.UUID
-	if page.Cursor != "" {
-		at, id, err := decodeCursor(page.Cursor)
+	if params.Cursor != "" {
+		at, id, err := pagination.DecodeTime(params.Cursor)
 		if err != nil {
-			return nil, model.PageMeta{}, err
+			return pagination.Page[model.ConversationSummary]{}, err
 		}
-		after, afterID = &at, id
+		parsed, err := uuid.Parse(id)
+		if err != nil {
+			return pagination.Page[model.ConversationSummary]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
+		}
+		after, afterID = &at, parsed
 	}
-	rows, err := s.conversations.ListPage(ctx, s.pool, after, afterID, page.Limit)
+	rows, err := s.conversations.ListPage(ctx, s.pool, after, afterID, params.Fetch())
 	if err != nil {
-		return nil, model.PageMeta{}, errors.Normalize(err)
-	}
-	meta := model.PageMeta{Limit: page.Limit}
-	if len(rows) > page.Limit {
-		rows = rows[:page.Limit]
-		last := rows[len(rows)-1]
-		next := encodeCursor(last.UpdatedAt, last.ID)
-		meta.Cursor = &next
+		return pagination.Page[model.ConversationSummary]{}, errors.Normalize(err)
 	}
 	summaries := make([]model.ConversationSummary, 0, len(rows))
 	for _, c := range rows {
 		summaries = append(summaries, model.ConversationSummary{ID: c.ID, Title: c.Title, AgentID: c.AgentID,
 			Lines: []string{model.LineKB}, UpdatedAt: c.UpdatedAt})
 	}
-	return summaries, meta, nil
+	return pagination.Trim(summaries, params, func(c model.ConversationSummary) string {
+		return pagination.EncodeTime(c.UpdatedAt, c.ID.String())
+	}), nil
 }
 
 func (s *ConversationServiceImpl) Get(ctx context.Context, id uuid.UUID) (model.ConversationDetail, error) {
@@ -97,7 +82,7 @@ func (s *ConversationServiceImpl) Get(ctx context.Context, id uuid.UUID) (model.
 	if err != nil {
 		return model.ConversationDetail{}, errors.Normalize(err)
 	}
-	messages, err := s.messages.ListAll(ctx, s.pool, id)
+	messages, err := s.messages.ListLatest(ctx, s.pool, id, s.cfg.PageDefaultLimit)
 	if err != nil {
 		return model.ConversationDetail{}, errors.Normalize(err)
 	}
@@ -156,4 +141,11 @@ func (s *ConversationServiceImpl) Rename(ctx context.Context, id uuid.UUID, titl
 
 func (s *ConversationServiceImpl) Delete(ctx context.Context, id uuid.UUID) error {
 	return errors.Normalize(s.conversations.DeleteConversation(ctx, s.pool, id))
+}
+
+func (s *ConversationServiceImpl) Messages(ctx context.Context, id uuid.UUID, params pagination.Params) (pagination.Page[model.Message], error) {
+	if _, err := s.conversations.GetConversation(ctx, s.pool, id); err != nil {
+		return pagination.Page[model.Message]{}, errors.Normalize(err)
+	}
+	return ReadMessagePage(ctx, s.pool, s.messages, id, params)
 }

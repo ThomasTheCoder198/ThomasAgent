@@ -118,11 +118,10 @@ func TestMigrations_MCP_ComposioConnectionIsOnePerTenant(t *testing.T) {
 	db := pgtest.Start(t)
 	seedMCPOrg(t, db, "org-a")
 	seedMCPOrg(t, db, "org-b")
-	secret := seedMCPSecret(t, db, "org-a")
 	src1 := seedMCPSource(t, db, "org-a", "composio")
 	src2 := seedMCPSource(t, db, "org-a", "composio")
 	insert := func(tenant, source string) error {
-		_, err := db.Exec(ctx, `INSERT INTO composio_connections (tenant_id, source_id, secret_id, status) VALUES ($1, $2, $3, 'connected')`, tenant, source, secret)
+		_, err := db.Exec(ctx, `INSERT INTO composio_connections (tenant_id, source_id, status) VALUES ($1, $2, 'connected')`, tenant, source)
 		return err
 	}
 	require.NoError(t, insert("org-a", src1))

@@ -20,3 +20,10 @@ go test ./internal/mcp/controller -count=1
 - A malformed id is the same 404 `MCP_SERVER_NOT_FOUND` as a missing one, so ids never leak through validation errors.
 - Bodies reject unknown fields (`httpx.DecodeJSON`); the secret is never part of a response. `HandlePutSecret` answers a value with a control byte (CR, LF, NUL, DEL) as 400 `VALIDATION_FAILED` with `fields: [{field: "value", code: "INVALID"}]`; the service validates before any write (`mcpmodel.ValidateSecretValue`, shared with the Composio key).
 - `OAuthController` / `NewOAuthController(oauth)` (`oauth_controller.go`, 3b.4-2): `HandleStart` (`POST …/mcp-servers/{id}/oauth/start`, org-scoped) answers `{authorizationUrl}`; `HandleCallback` (`GET /api/v1/mcp/oauth/callback`, session only, no org) redirects to `/tools/mcp/{serverId}?oauth=ok|error` once the state is valid and answers 400 otherwise. Mount the callback in the session group, outside `RequireOrg`.
+
+## Paging
+`HandleListServers` takes `cursor` + `limit` (shared `CORE_PAGINATION_*` bounds) and answers `meta.page`; order `slug, id`. `NewMCPServerController` takes the `pagination.Limits` before the options.
+
+
+## FB-1b collections
+Server GET/refresh responses are metadata only; stored tools are fetched through paged `GET .../mcp-servers/{id}/tools`. Internal sync/runtime readers retain complete tool sets.

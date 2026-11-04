@@ -219,12 +219,9 @@ describe("widget chat transport", () => {
       .mockResolvedValueOnce(sessionReply())
       .mockResolvedValueOnce(stream(partial))
       .mockResolvedValueOnce(
-        json({
-          id: "conversation-1",
-          messages: [
-            { id: "answer", role: "assistant", parts: [{ type: "text", text: "stored answer" }] },
-          ],
-        }),
+        json([
+          { id: "answer", role: "assistant", parts: [{ type: "text", text: "stored answer" }] },
+        ]),
       );
     const { client } = setup(fetcher);
     await client.send("hello");
@@ -245,7 +242,7 @@ describe("widget chat transport", () => {
       .mockResolvedValueOnce(sessionReply())
       .mockResolvedValueOnce(new Response(golden))
       .mockResolvedValueOnce(json([{ id: "new-conversation" }]))
-      .mockResolvedValueOnce(json(stored))
+      .mockResolvedValueOnce(json(stored.messages))
       .mockResolvedValueOnce(stream(golden));
     const { client } = setup(fetcher);
     await client.send("first");
@@ -275,8 +272,8 @@ describe("widget chat transport", () => {
       .mockResolvedValueOnce(
         json([{ id: "unrelated", messages: [{ id: "other" }] }, { id: "matching" }]),
       )
-      .mockResolvedValueOnce(json(stored))
-      .mockResolvedValueOnce(json(stored));
+      .mockResolvedValueOnce(json(stored.messages))
+      .mockResolvedValueOnce(json(stored.messages));
     const { client } = setup(fetcher);
     await client.send("hello");
     expect(client.state.messages[1].interrupted).toBe(true);
@@ -291,7 +288,7 @@ describe("widget chat transport", () => {
     const fetcher = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(sessionReply())
-      .mockResolvedValueOnce(json({ id: "c1", messages: [] }))
+      .mockResolvedValueOnce(json([]))
       .mockResolvedValueOnce(
         new Response(
           new ReadableStream<Uint8Array>({

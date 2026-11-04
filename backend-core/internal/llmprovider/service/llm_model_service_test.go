@@ -2,12 +2,14 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 func TestDeleteModelInUseIsConflict(t *testing.T) {
@@ -53,4 +55,37 @@ func TestModelRejectsInvalidNumericMetadata(t *testing.T) {
 		_, err := s.CreateModel(platformContext(t.Context()), in)
 		require.Equal(t, errors.CodeValidationFailed, code(t, err))
 	}
+}
+
+func TestListModelsPagesByDisplayNameAndFilters(t *testing.T) {
+	s := newTestService(t, &fakeCatalog{})
+	ctx := platformContext(context.Background())
+	p := seedProvider(t, s)
+	// Two models share a display name: the id tiebreak keeps the keyset page boundary from skipping either.
+	for i, name := range []string{"Echo", "Alpha", "Alpha", "Delta", "Bravo", "Charlie 100%"} {
+		_, err := s.CreateModel(ctx, model.LLMModelInput{ProviderID: p.ID, ModelRef: fmt.Sprintf("x/m%d", i), DisplayName: name, Capabilities: []model.Capability{model.CapabilityChat}})
+		require.NoError(t, err)
+	}
+
+	var seen []string
+	params := pagination.Params{Limit: 2}
+	for range 10 {
+		page, err := s.LLMModelService.ListModels(ctx, &p.ID, nil, "", params)
+		require.NoError(t, err)
+		for _, m := range page.Items {
+			seen = append(seen, m.DisplayName)
+		}
+		if page.NextCursor == "" {
+			break
+		}
+		params.Cursor = page.NextCursor
+	}
+	require.Equal(t, []string{"Alpha", "Alpha", "Bravo", "Charlie 100%", "Delta", "Echo"}, seen)
+
+	page, err := s.LLMModelService.ListModels(ctx, nil, nil, "100%", pagination.Params{Limit: 5})
+	require.NoError(t, err)
+	require.Len(t, page.Items, 1, "q is a literal, case-insensitive contains")
+
+	_, err = s.LLMModelService.ListModels(ctx, nil, nil, "", pagination.Params{Cursor: "garbage", Limit: 5})
+	require.Equal(t, errors.CodeValidationFailed, code(t, err))
 }

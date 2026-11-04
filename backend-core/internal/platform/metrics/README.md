@@ -42,3 +42,6 @@ New worker-boundary metrics (E2E fix round B2), all low-cardinality (no request_
 - No exemplars in Grafana → scrape not in OpenMetrics or Prometheus started without `--enable-feature=exemplar-storage`.
 
 Public widget (M7 7.3-1): `core_widget_sessions_total{outcome}` (`created|resumed|rejected`) and `core_widget_rate_limited_total{limit}` (`session_ip` so far). Neither carries a widget key, visitor or IP.
+
+## Model cache
+`core_model_cache_requests_total` and `core_model_cache_duration_seconds` use bounded labels `operation` (`read`, `refresh`, `invalidate`) and `result` (`hit`, `miss`, `error`). Read hits return snapshots; successful refills, refreshes and invalidations record miss; failures record error. No model, provider, tenant or request ID labels are emitted. `ObserveModelCache` normalizes unexpected results to error.

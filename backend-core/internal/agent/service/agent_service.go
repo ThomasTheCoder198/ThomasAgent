@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -16,6 +17,7 @@ import (
 	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 )
@@ -31,12 +33,17 @@ type ModelResolver interface {
 }
 
 type AgentService interface {
-	List(ctx context.Context) ([]model.Agent, error)
+	List(ctx context.Context, params pagination.Params, q string) (pagination.Page[model.Agent], error)
+	// ListAll walks every page; for internal callers that need the whole set (eval setup), never for an HTTP list.
+	ListAll(ctx context.Context) ([]model.Agent, error)
 	Get(ctx context.Context, id uuid.UUID) (model.Agent, error)
 	Create(ctx context.Context, in model.AgentInput) (model.Agent, error)
 	Update(ctx context.Context, id uuid.UUID, patch model.AgentPatch) (model.Agent, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 }
+
+// listAllBatch is the page size ListAll reads with.
+const listAllBatch = 100
 
 type AgentServiceImpl struct {
 	pool   *pgxpool.Pool
@@ -50,11 +57,25 @@ func NewAgentService(pool *pgxpool.Pool, agents repository.AgentRepo, kbs Knowle
 	return &AgentServiceImpl{pool: pool, agents: agents, kbs: kbs, models: models, log: log}
 }
 
-func (s *AgentServiceImpl) List(ctx context.Context) ([]model.Agent, error) {
-	agents, err := s.agents.ListAgents(ctx, s.pool)
-	if err != nil {
-		return nil, errors.Normalize(err)
+func (s *AgentServiceImpl) List(ctx context.Context, params pagination.Params, q string) (pagination.Page[model.Agent], error) {
+	var afterAt *time.Time
+	var afterID string
+	if params.Cursor != "" {
+		at, id, err := pagination.DecodeTime(params.Cursor)
+		if err != nil {
+			return pagination.Page[model.Agent]{}, err
+		}
+		if _, err := uuid.Parse(id); err != nil {
+			return pagination.Page[model.Agent]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
+		}
+		afterAt, afterID = &at, id
 	}
+	rows, err := s.agents.ListAgents(ctx, s.pool, afterAt, afterID, pagination.SearchPattern(q), params.Fetch())
+	if err != nil {
+		return pagination.Page[model.Agent]{}, errors.Normalize(err)
+	}
+	page := pagination.Trim(rows, params, func(a model.Agent) string { return pagination.EncodeTime(a.CreatedAt, a.ID.String()) })
+	agents := page.Items
 	names := map[uuid.UUID]kbView{}
 	for i := range agents {
 		view, seen := names[agents[i].KBID]
@@ -64,7 +85,23 @@ func (s *AgentServiceImpl) List(ctx context.Context) ([]model.Agent, error) {
 		}
 		agents[i].KBName, agents[i].KBMissing = view.name, view.missing
 	}
-	return agents, nil
+	return page, nil
+}
+
+func (s *AgentServiceImpl) ListAll(ctx context.Context) ([]model.Agent, error) {
+	var all []model.Agent
+	params := pagination.Params{Limit: listAllBatch}
+	for {
+		page, err := s.List(ctx, params, "")
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, page.Items...)
+		if page.NextCursor == "" {
+			return all, nil
+		}
+		params.Cursor = page.NextCursor
+	}
 }
 
 func (s *AgentServiceImpl) Get(ctx context.Context, id uuid.UUID) (model.Agent, error) {

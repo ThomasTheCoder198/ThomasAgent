@@ -3,26 +3,26 @@ package service
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"regexp"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
+	convservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/repository"
 )
 
+var visitorIDRe = regexp.MustCompile(visitorIDPattern)
+
 const (
 	visitorHashBytes         = 8
-	visitorCursorSeparator   = "|"
-	queryCursorField         = "cursor"
 	visitorIDPattern         = `^vis_[0-9A-Za-z]{22}$`
 	auditActorOperator       = "operator"
 	auditActorVisitor        = "visitor"
@@ -35,11 +35,16 @@ type VisitorRunStopper interface {
 	Stop(context.Context, uuid.UUID, time.Time) error
 }
 type VisitorMessageReader interface {
-	ListAll(context.Context, postgres.DBTX, uuid.UUID) ([]convmodel.Message, error)
+	convservice.MessagePageReader
+	ListLatest(context.Context, postgres.DBTX, uuid.UUID, int) ([]convmodel.Message, error)
 }
 type VisitorService interface {
-	List(context.Context, uuid.UUID, string) (model.VisitorPage, error)
-	Conversations(context.Context, uuid.UUID, string) ([]model.VisitorConversation, error)
+	TranscriptMessages(context.Context, uuid.UUID, string, uuid.UUID, pagination.Params) (pagination.Page[convmodel.Message], error)
+	PublicConversations(context.Context, model.VisitorClaims, pagination.Params) (pagination.Page[model.VisitorConversation], error)
+	PublicTranscript(context.Context, model.VisitorClaims, uuid.UUID) (model.VisitorTranscript, error)
+	PublicMessages(context.Context, model.VisitorClaims, uuid.UUID, pagination.Params) (pagination.Page[convmodel.Message], error)
+	List(ctx context.Context, agent uuid.UUID, params pagination.Params) (pagination.Page[model.Visitor], error)
+	Conversations(ctx context.Context, agent uuid.UUID, visitorID string, params pagination.Params) (pagination.Page[model.VisitorConversation], error)
 	Transcript(context.Context, uuid.UUID, string, uuid.UUID) (model.VisitorTranscript, error)
 	Erase(context.Context, uuid.UUID, string) error
 	// EraseSelf is the visitor's own erase (R13); the widget id comes from the verified token and ctx carries its tenant.
@@ -53,31 +58,23 @@ type VisitorServiceParams struct {
 	Audit         AuditWriter
 	Stopper       VisitorRunStopper
 	Messages      VisitorMessageReader
-	PageSize      int
 	FinishTimeout time.Duration
+	HistoryLimit  int
 }
 type VisitorServiceImpl struct{ VisitorServiceParams }
 
 func NewVisitorService(p VisitorServiceParams) VisitorService { return &VisitorServiceImpl{p} }
 
-func encodeVisitorCursor(at time.Time, id string) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(at.UTC().Format(time.RFC3339Nano) + visitorCursorSeparator + id))
-}
+// decodeVisitorCursor reads a visitors cursor; its id is a visitor id, which core generated, never client text.
 func decodeVisitorCursor(cursor string) (time.Time, string, error) {
-	invalid := errors.FieldError(queryCursorField, errors.FieldCodeInvalid)
-	raw, err := base64.RawURLEncoding.DecodeString(cursor)
+	at, id, err := pagination.DecodeTime(cursor)
 	if err != nil {
-		return time.Time{}, "", invalid
+		return time.Time{}, "", err
 	}
-	at, id, ok := strings.Cut(string(raw), visitorCursorSeparator)
-	if !ok || !regexp.MustCompile(visitorIDPattern).MatchString(id) {
-		return time.Time{}, "", invalid
+	if !visitorIDRe.MatchString(id) {
+		return time.Time{}, "", errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
 	}
-	parsed, err := time.Parse(time.RFC3339Nano, at)
-	if err != nil {
-		return time.Time{}, "", invalid
-	}
-	return parsed, id, nil
+	return at, id, nil
 }
 
 func (s *VisitorServiceImpl) widget(ctx context.Context, agent uuid.UUID) (model.Widget, error) {
@@ -87,43 +84,51 @@ func (s *VisitorServiceImpl) widget(ctx context.Context, agent uuid.UUID) (model
 	w, err := s.Widgets.GetByAgent(ctx, s.DB, agent)
 	return w, errors.Normalize(err)
 }
-func (s *VisitorServiceImpl) List(ctx context.Context, agent uuid.UUID, cursor string) (model.VisitorPage, error) {
+func (s *VisitorServiceImpl) List(ctx context.Context, agent uuid.UUID, params pagination.Params) (pagination.Page[model.Visitor], error) {
 	w, err := s.widget(ctx, agent)
 	if err != nil {
-		return model.VisitorPage{}, err
+		return pagination.Page[model.Visitor]{}, err
 	}
 	var at *time.Time
 	var id string
-	if cursor != "" {
-		parsed, vid, err := decodeVisitorCursor(cursor)
+	if params.Cursor != "" {
+		parsed, vid, err := decodeVisitorCursor(params.Cursor)
 		if err != nil {
-			return model.VisitorPage{}, err
+			return pagination.Page[model.Visitor]{}, err
 		}
 		at, id = &parsed, vid
 	}
-	items, err := s.Visitors.List(ctx, s.DB, w.ID, at, id, s.PageSize)
+	items, err := s.Visitors.List(ctx, s.DB, w.ID, at, id, params.Fetch())
 	if err != nil {
-		return model.VisitorPage{}, errors.Normalize(err)
+		return pagination.Page[model.Visitor]{}, errors.Normalize(err)
 	}
-	page := model.VisitorPage{Items: items}
-	if len(items) > s.PageSize {
-		page.Items = items[:s.PageSize]
-		last := page.Items[len(page.Items)-1]
-		next := encodeVisitorCursor(last.LastSeenAt, last.ID)
-		page.NextCursor = &next
-	}
-	return page, nil
+	return pagination.Trim(items, params, func(v model.Visitor) string { return pagination.EncodeTime(v.LastSeenAt, v.ID) }), nil
 }
-func (s *VisitorServiceImpl) Conversations(ctx context.Context, agent uuid.UUID, id string) ([]model.VisitorConversation, error) {
+func (s *VisitorServiceImpl) Conversations(ctx context.Context, agent uuid.UUID, id string, params pagination.Params) (pagination.Page[model.VisitorConversation], error) {
 	w, err := s.widget(ctx, agent)
 	if err != nil {
-		return nil, err
+		return pagination.Page[model.VisitorConversation]{}, err
 	}
 	if _, err := s.Visitors.Get(ctx, s.DB, w.ID, id, false); err != nil {
-		return nil, errors.Normalize(err)
+		return pagination.Page[model.VisitorConversation]{}, errors.Normalize(err)
 	}
-	items, err := s.Visitors.Conversations(ctx, s.DB, w.ID, id)
-	return items, errors.Normalize(err)
+	var at *time.Time
+	var after string
+	if params.Cursor != "" {
+		parsed, cid, err := pagination.DecodeTime(params.Cursor)
+		if err != nil {
+			return pagination.Page[model.VisitorConversation]{}, err
+		}
+		if _, err := uuid.Parse(cid); err != nil {
+			return pagination.Page[model.VisitorConversation]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
+		}
+		at, after = &parsed, cid
+	}
+	items, err := s.Visitors.Conversations(ctx, s.DB, w.ID, id, at, after, params.Fetch())
+	if err != nil {
+		return pagination.Page[model.VisitorConversation]{}, errors.Normalize(err)
+	}
+	return pagination.Trim(items, params, func(c model.VisitorConversation) string { return pagination.EncodeTime(c.UpdatedAt, c.ID.String()) }), nil
 }
 func (s *VisitorServiceImpl) Transcript(ctx context.Context, agent uuid.UUID, id string, cid uuid.UUID) (model.VisitorTranscript, error) {
 	w, err := s.widget(ctx, agent)
@@ -134,7 +139,7 @@ func (s *VisitorServiceImpl) Transcript(ctx context.Context, agent uuid.UUID, id
 	if err != nil {
 		return model.VisitorTranscript{}, errors.Normalize(err)
 	}
-	result.Messages, err = s.Messages.ListAll(ctx, s.DB, cid)
+	result.Messages, err = s.Messages.ListLatest(ctx, s.DB, cid, s.HistoryLimit)
 	return result, errors.Normalize(err)
 }
 func (s *VisitorServiceImpl) Erase(ctx context.Context, agent uuid.UUID, id string) error {
@@ -171,4 +176,27 @@ func (s *VisitorServiceImpl) erase(ctx context.Context, widgetID uuid.UUID, id, 
 		return s.Audit.Record(ctx, tx, audit.Event{Actor: actor, Action: auditActionVisitorErased, TargetType: auditTargetWidget, TargetID: widgetID.String(), Metadata: map[string]any{auditFieldActor: actor, auditFieldVisitorHash: hex.EncodeToString(hash[:visitorHashBytes])}})
 	})
 	return errors.Normalize(err)
+}
+
+func (s *VisitorServiceImpl) TranscriptMessages(ctx context.Context, agent uuid.UUID, visitorID string, conversationID uuid.UUID, params pagination.Params) (pagination.Page[convmodel.Message], error) {
+	widget, err := s.widget(ctx, agent)
+	if err != nil {
+		return pagination.Page[convmodel.Message]{}, err
+	}
+	return s.readMessages(ctx, widget.ID, visitorID, conversationID, params)
+}
+func (s *VisitorServiceImpl) readMessages(ctx context.Context, widgetID uuid.UUID, visitorID string, conversationID uuid.UUID, params pagination.Params) (pagination.Page[convmodel.Message], error) {
+	if _, err := s.Visitors.Transcript(ctx, s.DB, widgetID, visitorID, conversationID); err != nil {
+		return pagination.Page[convmodel.Message]{}, errors.Normalize(err)
+	}
+	return convservice.ReadMessagePage(ctx, s.DB, s.Messages, conversationID, params)
+}
+func (s *VisitorServiceImpl) PublicConversations(ctx context.Context, claims model.VisitorClaims, params pagination.Params) (pagination.Page[model.VisitorConversation], error) {
+	return s.Conversations(ctx, claims.AgentID, claims.VisitorID, params)
+}
+func (s *VisitorServiceImpl) PublicTranscript(ctx context.Context, claims model.VisitorClaims, id uuid.UUID) (model.VisitorTranscript, error) {
+	return s.Transcript(ctx, claims.AgentID, claims.VisitorID, id)
+}
+func (s *VisitorServiceImpl) PublicMessages(ctx context.Context, claims model.VisitorClaims, id uuid.UUID, params pagination.Params) (pagination.Page[convmodel.Message], error) {
+	return s.readMessages(ctx, claims.WidgetID, claims.VisitorID, id, params)
 }

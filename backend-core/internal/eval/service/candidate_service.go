@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"strings"
 	"time"
@@ -15,20 +14,19 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/repository"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
 const (
-	// FieldLabel and FieldCursor name the request fields a validation error points at.
-	FieldLabel  = "label"
-	FieldCursor = "cursor"
+	// FieldLabel names the request field a validation error points at.
+	FieldLabel = "label"
 
 	partTypeText           = "text"
 	partTypeSourceDocument = "source-document"
 	// answerPartSeparator joins the text parts of one answer (a model that calls a tool mid-answer writes several).
 	answerPartSeparator = "\n"
-	cursorSeparator     = "|"
 )
 
 // RunSource reads the run; the conversation repo's RunRepo satisfies it.
@@ -50,8 +48,8 @@ type CandidateService interface {
 	// Add copies the answered turn of runID into the eval dataset. The content comes from the stored conversation,
 	// never from the caller. A repeat for the same run and user returns the stored row with Created false.
 	Add(ctx context.Context, userID, runID uuid.UUID, in model.CandidateInput) (model.Candidate, error)
-	// List returns the user's candidates newest first and the cursor of the next page ("" on the last page).
-	List(ctx context.Context, userID uuid.UUID, limit int, cursor string) ([]model.Candidate, string, error)
+	// List returns the user's candidates newest first, one page at a time.
+	List(ctx context.Context, userID uuid.UUID, params pagination.Params) (pagination.Page[model.Candidate], error)
 	Delete(ctx context.Context, userID, id uuid.UUID) error
 }
 
@@ -117,26 +115,26 @@ func (s *CandidateServiceImpl) Add(ctx context.Context, userID, runID uuid.UUID,
 	return stored, nil
 }
 
-func (s *CandidateServiceImpl) List(ctx context.Context, userID uuid.UUID, limit int, cursor string) ([]model.Candidate, string, error) {
+func (s *CandidateServiceImpl) List(ctx context.Context, userID uuid.UUID, params pagination.Params) (pagination.Page[model.Candidate], error) {
 	var after *model.CandidateCursor
-	if cursor != "" {
-		decoded, err := decodeCandidateCursor(cursor)
+	if params.Cursor != "" {
+		at, id, err := pagination.DecodeTime(params.Cursor)
 		if err != nil {
-			return nil, "", err
+			return pagination.Page[model.Candidate]{}, err
 		}
-		after = &decoded
+		parsed, err := uuid.Parse(id)
+		if err != nil {
+			return pagination.Page[model.Candidate]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
+		}
+		after = &model.CandidateCursor{CreatedAt: at, ID: parsed}
 	}
-	rows, err := s.repo.List(ctx, s.db, userID, limit, after)
+	rows, err := s.repo.List(ctx, s.db, userID, params.Fetch(), after)
 	if err != nil {
-		return nil, "", errors.Normalize(err)
+		return pagination.Page[model.Candidate]{}, errors.Normalize(err)
 	}
-	next := ""
-	if len(rows) > limit {
-		rows = rows[:limit]
-		last := rows[len(rows)-1]
-		next = encodeCandidateCursor(model.CandidateCursor{CreatedAt: last.CreatedAt, ID: last.ID})
-	}
-	return rows, next, nil
+	return pagination.Trim(rows, params, func(c model.Candidate) string {
+		return pagination.EncodeTime(c.CreatedAt, c.ID.String())
+	}), nil
 }
 
 func (s *CandidateServiceImpl) Delete(ctx context.Context, userID, id uuid.UUID) error {
@@ -244,30 +242,4 @@ func hideUnseen(err error) error {
 	default:
 		return errors.Normalize(err)
 	}
-}
-
-// encodeCandidateCursor is opaque to clients: base64url("<created_at RFC3339Nano>|<id>").
-func encodeCandidateCursor(c model.CandidateCursor) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(c.CreatedAt.UTC().Format(time.RFC3339Nano) + cursorSeparator + c.ID.String()))
-}
-
-func decodeCandidateCursor(cursor string) (model.CandidateCursor, error) {
-	invalid := errors.FieldError(FieldCursor, errors.FieldCodeInvalid)
-	raw, err := base64.RawURLEncoding.DecodeString(cursor)
-	if err != nil {
-		return model.CandidateCursor{}, invalid
-	}
-	at, idText, found := strings.Cut(string(raw), cursorSeparator)
-	if !found {
-		return model.CandidateCursor{}, invalid
-	}
-	createdAt, err := time.Parse(time.RFC3339Nano, at)
-	if err != nil {
-		return model.CandidateCursor{}, invalid
-	}
-	id, err := uuid.Parse(idText)
-	if err != nil {
-		return model.CandidateCursor{}, invalid
-	}
-	return model.CandidateCursor{CreatedAt: createdAt, ID: id}, nil
 }

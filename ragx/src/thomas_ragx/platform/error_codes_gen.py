@@ -115,7 +115,7 @@ ERROR_DEFINITIONS: Final[dict[ErrorCode, ErrorDefinition]] = {
     ErrorCode.AUTH_SESSION_EXPIRED: ErrorDefinition(http_status=401, retryable=False, message_vi="Phiên đăng nhập đã hết hạn.", message_en="Your session has expired."),
     ErrorCode.BUDGET_DAILY_EXCEEDED: ErrorDefinition(http_status=402, retryable=False, message_vi="Đã dùng hết ngân sách hôm nay.", message_en="Today's budget is used up."),
     ErrorCode.CLIENT_NETWORK_ERROR: ErrorDefinition(http_status=503, retryable=True, message_vi="Không kết nối được tới máy chủ.", message_en="Could not reach the server."),
-    ErrorCode.COMPOSIO_NOT_CONFIGURED: ErrorDefinition(http_status=409, retryable=False, message_vi="Tổ chức chưa kết nối Composio.", message_en="Composio is not connected for this organization."),
+    ErrorCode.COMPOSIO_NOT_CONFIGURED: ErrorDefinition(http_status=409, retryable=False, message_vi="Composio chưa được cấu hình cho nền tảng hoặc tổ chức chưa chọn bộ công cụ.", message_en="Composio is not configured for the platform or this organization has not selected toolkits."),
     ErrorCode.COMPOSIO_REJECTED: ErrorDefinition(http_status=400, retryable=False, message_vi="Composio từ chối yêu cầu.", message_en="Composio rejected the request."),
     ErrorCode.COMPOSIO_UNAVAILABLE: ErrorDefinition(http_status=502, retryable=False, message_vi="Không kết nối được Composio.", message_en="Composio cannot be reached."),
     ErrorCode.CONFLICT: ErrorDefinition(http_status=409, retryable=False, message_vi="Dữ liệu bị xung đột với trạng thái hiện tại.", message_en="The request conflicts with the current state."),

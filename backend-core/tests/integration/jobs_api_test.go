@@ -21,6 +21,7 @@ import (
 	jobsservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	platformjobs "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres/pgtest"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/redisx/redistest"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
@@ -60,8 +61,8 @@ func newJobsFixture(t *testing.T) *jobsFixture {
 	f := &jobsFixture{redis: redistest.Start(t), pool: pgtest.Start(t), ragx: newFakeRagx(t), logs: &bytes.Buffer{}}
 	f.user = seedUser(t, f.pool, "owner@test.local")
 	log := logger(t, f.logs)
-	service := jobsservice.NewDeadLetterService(f.pool, platformjobs.NewDeadLetters(f.redis, jobsPageLimit), f.ragx.caller(t, f.logs), jobsPageLimit)
-	controller := jobscontroller.NewJobsController(service, testMaxBodyBytes)
+	service := jobsservice.NewDeadLetterService(f.pool, platformjobs.NewDeadLetters(f.redis, jobsPageLimit), f.ragx.caller(t, f.logs))
+	controller := jobscontroller.NewJobsController(service, testMaxBodyBytes, pagination.Limits{Default: jobsPageLimit, Max: jobsPageLimit})
 	f.router = httpx.NewRouter(httpx.NewSlogErrorLogger(log), httpx.LogAccess(log))
 	f.router.Use(func(ctx *gin.Context) { // stands in for RequireSession and RequireOrg
 		ctx.Request = ctx.Request.WithContext(authmiddleware.WithUser(tenant.WithID(ctx.Request.Context(), ctx.Param("orgId")), authmodel.User{ID: f.user}))
@@ -122,10 +123,11 @@ type jobsEntry struct {
 }
 
 type jobsSource struct {
-	Source    string      `json:"source"`
-	Status    string      `json:"status"`
-	RequestID string      `json:"requestId"`
-	Entries   []jobsEntry `json:"entries"`
+	Source     string      `json:"source"`
+	Status     string      `json:"status"`
+	RequestID  string      `json:"requestId"`
+	Entries    []jobsEntry `json:"entries"`
+	NextCursor string      `json:"nextCursor"`
 }
 
 func jobsList(t *testing.T, res *httptest.ResponseRecorder) map[string]jobsSource {
@@ -151,16 +153,22 @@ func errorCodeOf(t *testing.T, res *httptest.ResponseRecorder) string {
 	return code
 }
 
-const jobsRagxLetters = `{"data":[` +
-	`{"stream":"thomas.ingest.requested","entryId":"1792599932949-0","failedAt":"2026-10-21T16:25:32.949Z","errorCode":"KB_FILE_NOT_FOUND","deliveries":4,"requestId":"req_ragx_job","ids":{"fileId":"f1","kbId":"k1"}},` +
-	`{"stream":"thomas.kb.purge.requested","entryId":"1792599932950-0","failedAt":"2026-10-21T16:25:32.950Z","errorCode":"INTERNAL_ERROR","deliveries":4,"requestId":"req_ragx_purge","ids":{"kbId":"k2"}}` +
-	`],"meta":{"requestId":"x"}}`
+const (
+	jobsRagxIngestLetter = `{"stream":"thomas.ingest.requested","entryId":"1792599932949-0","failedAt":"2026-10-21T16:25:32.949Z","errorCode":"KB_FILE_NOT_FOUND","deliveries":4,"requestId":"req_ragx_job","ids":{"fileId":"f1","kbId":"k1"}}`
+	jobsRagxPurgeLetter  = `{"stream":"thomas.kb.purge.requested","entryId":"1792599932950-0","failedAt":"2026-10-21T16:25:32.950Z","errorCode":"INTERNAL_ERROR","deliveries":4,"requestId":"req_ragx_purge","ids":{"kbId":"k2"}}`
+)
+
+// jobsRagxLetters answers like ragx's stream filter: one stream's letters, and the cursor ragx made for its next page.
+func jobsRagxLetters(stream string) string {
+	letter := map[string]string{"thomas.ingest.requested": jobsRagxIngestLetter, "thomas.kb.purge.requested": jobsRagxPurgeLetter}[stream]
+	return `{"data":[` + letter + `],"meta":{"requestId":"x","page":{"cursor":"ragx-next-` + stream + `","limit":5}}}`
+}
 
 // jobsRagxOK answers the jobs routes like ragx: the lists above, a replay count, 204 on discard, an empty summary.
 func jobsRagxOK(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/jobs/dead-letters":
-		ragxJSON(http.StatusOK, jobsRagxLetters)(w, r)
+		ragxJSON(http.StatusOK, jobsRagxLetters(r.URL.Query().Get("stream")))(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/v1/jobs/dead-letters/replay":
 		ragxJSON(http.StatusOK, `{"data":{"replayed":2},"meta":{"requestId":"x"}}`)(w, r)
 	case r.Method == http.MethodDelete:
@@ -204,9 +212,11 @@ func TestJobs_ListShowsTheOrgsCoreEntriesAndRagxs(t *testing.T) {
 	}
 
 	calls := f.ragx.calls()
-	require.Len(t, calls, 1)
+	require.Len(t, calls, 2, "one ragx call per ragx source, so each has its own cursor")
 	require.Equal(t, "/v1/jobs/dead-letters", calls[0].path)
-	require.Equal(t, "limit=5", calls[0].rawQuery, "the page limit is the configured one")
+	require.Equal(t, "stream=thomas.ingest.requested&limit=5", calls[0].rawQuery, "the page limit is the configured one")
+	require.Equal(t, "stream=thomas.kb.purge.requested&limit=5", calls[1].rawQuery)
+	require.Equal(t, "ragx-next-thomas.ingest.requested", lists[jobsIngestSource].NextCursor, "ragx's cursor passes through")
 	require.Equal(t, "jobs:admin", calls[0].claims["scp"])
 	require.Equal(t, jobsOrgA, calls[0].claims["oid"], "the org of the path's context, signed into the token")
 	require.NotContains(t, calls[0].claims, "kb")
@@ -214,7 +224,7 @@ func TestJobs_ListShowsTheOrgsCoreEntriesAndRagxs(t *testing.T) {
 
 	own := jobsList(t, f.get(jobsOrgB, "dead-letters"))[jobsCoreSource]
 	require.Len(t, own.Entries, 1, "positive control: org-b sees its own entry")
-	require.Equal(t, jobsOrgB, f.ragx.calls()[1].claims["oid"])
+	require.Equal(t, jobsOrgB, f.ragx.calls()[2].claims["oid"])
 }
 
 func TestJobs_ListLimitIsPerSource(t *testing.T) {
@@ -428,4 +438,53 @@ func TestJobs_MutationsAreAudited(t *testing.T) {
 		require.NotEmpty(t, r.requestID)
 		require.NotContains(t, r.metadata, jobsSecretText, "no job content in the audit details")
 	}
+}
+
+func TestJobs_ListPagesOneCoreSourceThroughTheCursor(t *testing.T) {
+	f := newJobsFixture(t)
+	var ids []string
+	for range jobsPageLimit + 2 {
+		ids = append([]string{f.seedCore(t, jobsOrgA, "RUN_INTERRUPTED: x")}, ids...)
+	}
+	f.seedCore(t, jobsOrgB, "RUN_INTERRUPTED: other org")
+
+	res := f.get(jobsOrgA, "dead-letters?source="+jobsCoreSource+"&limit=3")
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	var body struct {
+		Data []jobsSource `json:"data"`
+		Meta struct {
+			Page struct {
+				Cursor *string `json:"cursor"`
+				Limit  int     `json:"limit"`
+			} `json:"page"`
+		} `json:"meta"`
+	}
+	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &body))
+	require.Len(t, body.Data, 1, "only the asked source")
+	require.Equal(t, 3, body.Meta.Page.Limit)
+	require.NotNil(t, body.Meta.Page.Cursor)
+	require.Equal(t, body.Data[0].NextCursor, *body.Meta.Page.Cursor)
+
+	seen := []string{}
+	cursor := *body.Meta.Page.Cursor
+	for _, entry := range body.Data[0].Entries {
+		seen = append(seen, entry.EntryID)
+	}
+	for cursor != "" {
+		page := f.get(jobsOrgA, "dead-letters?source="+jobsCoreSource+"&limit=3&cursor="+cursor)
+		require.Equal(t, http.StatusOK, page.Code, page.Body.String())
+		var next struct {
+			Data []jobsSource `json:"data"`
+		}
+		require.NoError(t, json.Unmarshal(page.Body.Bytes(), &next))
+		for _, entry := range next.Data[0].Entries {
+			seen = append(seen, entry.EntryID)
+		}
+		cursor = next.Data[0].NextCursor
+	}
+	require.Equal(t, ids, seen, "every own entry once, newest first, none of org-b's")
+	require.Empty(t, f.ragx.calls(), "a core source never calls ragx")
+
+	require.Equal(t, http.StatusBadRequest, f.get(jobsOrgA, "dead-letters?cursor=abc").Code, "a cursor needs a source")
+	require.Equal(t, http.StatusBadRequest, f.get(jobsOrgA, "dead-letters?source=nope").Code)
 }

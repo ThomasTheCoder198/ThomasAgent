@@ -28,7 +28,7 @@ func TestCustomAppRepo_SetPolicyAlwaysAllow(t *testing.T) {
 	f := newCustomAppFixture(t)
 	repo := customapprepository.NewToolRepo()
 	ctxA, ctxB := orgContext(f.orgs["org-a"]), orgContext(f.orgs["org-b"])
-	app := decodeData[appDetail](t, f.post(t, "org-a", appsPath, map[string]any{"manifest": sampleManifest("1.0.0")}))
+	app := f.readAppDetail(t, f.post(t, "org-a", appsPath, map[string]any{"manifest": sampleManifest("1.0.0")}))
 	toolID := askToolOf(t, app)
 
 	t.Run("another org's tool changes nothing", func(t *testing.T) {

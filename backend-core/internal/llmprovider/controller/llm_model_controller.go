@@ -11,16 +11,18 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 // LLMModelController serves /api/v1/models.
 type LLMModelController struct {
 	llmModelService service.LLMModelService
 	maxBodyBytes    int64
+	limits          pagination.Limits
 }
 
-func NewLLMModelController(llmModelService service.LLMModelService, maxBodyBytes int64) *LLMModelController {
-	return &LLMModelController{llmModelService: llmModelService, maxBodyBytes: maxBodyBytes}
+func NewLLMModelController(llmModelService service.LLMModelService, maxBodyBytes int64, limits pagination.Limits) *LLMModelController {
+	return &LLMModelController{llmModelService: llmModelService, maxBodyBytes: maxBodyBytes, limits: limits}
 }
 
 // HandleListModels accepts optional providerId and capability query filters.
@@ -35,8 +37,13 @@ func (c *LLMModelController) HandleListModels(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	llmModels, err := c.llmModelService.ListModels(ctx.Request.Context(), providerID, capability)
-	httpx.Respond(ctx, http.StatusOK, dto.NewLLMModelResponses(llmModels), err)
+	params, err := pagination.FromQuery(ctx, c.limits)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	page, err := c.llmModelService.ListModels(ctx.Request.Context(), providerID, capability, ctx.Query(pagination.QueryText), params)
+	httpx.RespondPage(ctx, http.StatusOK, dto.NewLLMModelResponses(page.Items), page.Info(params), err)
 }
 
 func (c *LLMModelController) HandleCreateModel(ctx *gin.Context) {

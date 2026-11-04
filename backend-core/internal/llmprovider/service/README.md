@@ -28,3 +28,14 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./internal/llmprovider/service -count=
 Each file holds one `XService` interface, its `XServiceImpl` and `NewXService`. Mutations and their audit rows share `postgres.WithTransaction`.
 
 Role assignment and clearing validate against the core set (chat.default, chat.fast, vision, decision) before database access. Removed roles return VALIDATION_FAILED. Resolution still falls back from decision to chat.fast; an unassigned chat.default has no fallback.
+
+## Selectable model cache
+`NewModelCacheService(pool, ModelListReader, ModelCache, ttl, batch, log, recorder)` owns cache refill and paging inputs. It reads DB rows in keyset batches using `CORE_PAGINATION_MAX_LIMIT`, retaining manual rows, persisted IDs and capability edits. The small `ModelCache` interface belongs to this consumer; the Redis adapter lives in `../cache`.
+
+`NewLLMModelService`, `NewModelSyncService` and `NewProviderService` accept an optional injected `ModelCacheService`; core serve wires the same instance to all three. GET with `providerId` reads Redis, fills misses from DB, and applies literal case-insensitive `q`, capability and keyset filters. Without `providerId`, or on Redis read/write error, it uses the existing DB paging path. Non-platform contexts bypass the provider-only cache key and retain repository tenancy checks.
+
+Sync refreshes only after its DB transaction commits. Model create/delete/capability edits and provider update/delete invalidate only after commit. Cache failures never turn committed DB changes into failed API requests. Provider Test continues to probe only the upstream catalog. Version fencing stops an older refill overwriting a newer invalidation.
+
+`core_model_cache_requests_total{result="hit|miss|error"}` and `core_model_cache_duration_seconds` record all operations with bounded `operation=read|refresh|invalidate`; successful refresh/invalidation records miss, and failures record error. Labels never include provider, tenant or request IDs. A cache failure produces one warning with `duration_ms`; the injected request-context logger supplies `request_id`.
+
+Cache tests: `go test ./internal/llmprovider/service -run 'TestModelCache|TestCachedModels'`; end-to-end DB/Redis/HTTP lifecycle: `go test ./tests/integration -run TestLLMProviderCacheLifecycle` (set `TESTCONTAINERS_RYUK_DISABLED=true`, one package at a time).

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	stderrors "errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -23,7 +24,8 @@ type AgentRepo interface {
 	InsertAgent(ctx context.Context, db postgres.DBTX, agent model.Agent) (model.Agent, error)
 	GetAgent(ctx context.Context, db postgres.DBTX, id uuid.UUID) (model.Agent, error)
 	GetAgentForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (model.Agent, error)
-	ListAgents(ctx context.Context, db postgres.DBTX) ([]model.Agent, error)
+	// ListAgents reads up to limit agents oldest first (the first one is the chat default, R12), strictly after the keyset position, filtered by an ILIKE pattern on the name.
+	ListAgents(ctx context.Context, db postgres.DBTX, afterAt *time.Time, afterID string, pattern *string, limit int) ([]model.Agent, error)
 	UpdateAgent(ctx context.Context, db postgres.DBTX, agent model.Agent) (model.Agent, error)
 	DeleteAgent(ctx context.Context, db postgres.DBTX, id uuid.UUID) error
 }
@@ -97,13 +99,18 @@ func (agentRepo) GetAgentForUpdate(ctx context.Context, db postgres.DBTX, id uui
 	return scanAgent(db.QueryRow(ctx, `SELECT `+agentColumns+` FROM agents WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, id, tenantID))
 }
 
-// ListAgents returns the org's agents oldest first, so the first one is the chat default (R12).
-func (agentRepo) ListAgents(ctx context.Context, db postgres.DBTX) ([]model.Agent, error) {
+func (agentRepo) ListAgents(ctx context.Context, db postgres.DBTX, afterAt *time.Time, afterID string, pattern *string, limit int) ([]model.Agent, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.Query(ctx, `SELECT `+agentColumns+` FROM agents WHERE tenant_id = $1 ORDER BY created_at, id`, tenantID)
+	var after *string
+	if afterID != "" {
+		after = &afterID
+	}
+	rows, err := db.Query(ctx, `SELECT `+agentColumns+` FROM agents
+		WHERE tenant_id = $1 AND ($2::timestamptz IS NULL OR (created_at, id) > ($2, $3::uuid)) AND ($4::text IS NULL OR name ILIKE $4)
+		ORDER BY created_at, id LIMIT $5`, tenantID, afterAt, after, pattern, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list agents: %w", err)
 	}

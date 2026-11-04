@@ -2,7 +2,6 @@ package controller
 
 import (
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -12,6 +11,7 @@ import (
 	customappservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 const (
@@ -21,9 +21,7 @@ const (
 	PathParamToolID    = "toolId"
 	PathParamAgentID   = "agentId"
 
-	queryAppID  = "appId"
-	queryCursor = "cursor"
-	queryLimit  = "limit"
+	queryAppID = "appId"
 
 	// settingsBodyBytes bounds the small JSON bodies of the settings routes (a tool patch, a list of source ids).
 	settingsBodyBytes = 64 << 10
@@ -39,12 +37,14 @@ const (
 type AppController struct {
 	appService  customappservice.AppService
 	uploadLimit int64
+	appLimits   pagination.Limits
+	callLimits  pagination.Limits
 }
 
 // NewAppController takes the manifest size limit (CORE_CUSTOM_APP_MANIFEST_MAX_BYTES); the request body may carry
-// the manifest plus its JSON envelope.
-func NewAppController(appService customappservice.AppService, manifestMaxBytes int) *AppController {
-	return &AppController{appService: appService, uploadLimit: int64(manifestMaxBytes) + manifestEnvelopeBytes}
+// the manifest plus its JSON envelope. The tool-call history pages with its own limits, the apps list with the shared ones.
+func NewAppController(appService customappservice.AppService, manifestMaxBytes int, appLimits, callLimits pagination.Limits) *AppController {
+	return &AppController{appService: appService, uploadLimit: int64(manifestMaxBytes) + manifestEnvelopeBytes, appLimits: appLimits, callLimits: callLimits}
 }
 
 func appID(ctx *gin.Context) (uuid.UUID, error) {
@@ -64,8 +64,13 @@ func versionID(ctx *gin.Context) (uuid.UUID, error) {
 }
 
 func (c *AppController) HandleListApps(ctx *gin.Context) {
-	apps, err := c.appService.List(ctx.Request.Context())
-	httpx.Respond(ctx, http.StatusOK, customappdto.NewAppSummaryResponses(apps), err)
+	params, err := pagination.FromQuery(ctx, c.appLimits)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	page, err := c.appService.List(ctx.Request.Context(), params)
+	httpx.RespondPage(ctx, http.StatusOK, customappdto.NewAppSummaryResponses(page.Items), page.Info(params), err)
 }
 
 // HandleUploadApp answers 201 for a new version and 200 when the same version and content were already stored.
@@ -187,7 +192,12 @@ func (c *AppController) HandlePutAgentToolSources(ctx *gin.Context) {
 
 // HandleListToolCalls is GET …/tool-calls?appId=&cursor=&limit=: audited calls, newest first, metadata only.
 func (c *AppController) HandleListToolCalls(ctx *gin.Context) {
-	query := appmodel.ToolCallQuery{Cursor: ctx.Query(queryCursor)}
+	params, err := pagination.FromQuery(ctx, c.callLimits)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	query := appmodel.ToolCallQuery{Params: params}
 	if raw := ctx.Query(queryAppID); raw != "" {
 		id, err := uuid.Parse(raw)
 		if err != nil {
@@ -196,22 +206,6 @@ func (c *AppController) HandleListToolCalls(ctx *gin.Context) {
 		}
 		query.AppID = &id
 	}
-	if raw := ctx.Query(queryLimit); raw != "" {
-		limit, err := strconv.Atoi(raw)
-		if err != nil || limit < 1 {
-			httpx.Fail(ctx, errors.FieldError(queryLimit, errors.FieldCodeInvalid))
-			return
-		}
-		query.Limit = limit
-	}
 	page, err := c.appService.ListToolCalls(ctx.Request.Context(), query)
-	if err != nil {
-		httpx.Fail(ctx, err)
-		return
-	}
-	var cursor *string
-	if page.NextCursor != "" {
-		cursor = &page.NextCursor
-	}
-	httpx.RespondPage(ctx, http.StatusOK, customappdto.NewToolCallResponses(page.Rows), httpx.PageInfo{Cursor: cursor, Limit: page.Limit}, nil)
+	httpx.RespondPage(ctx, http.StatusOK, customappdto.NewToolCallResponses(page.Items), page.Info(params), err)
 }

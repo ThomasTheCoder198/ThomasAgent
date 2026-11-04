@@ -34,6 +34,9 @@ func registerWidgetListenerRoutes(engine *gin.Engine, c ControllerContainer, dep
 	authed := short.Group("", widgetmiddleware.VisitorAuth(deps.authenticator))
 	authed.PATCH("/visitor", c.PublicWidgetController.HandleSetIdentity)
 	authed.DELETE("/visitor", c.PublicWidgetController.HandleEraseVisitor)
+	authed.GET("/conversations", c.VisitorController.HandlePublicConversations)
+	authed.GET("/conversations/:conversationId", c.VisitorController.HandlePublicTranscript)
+	authed.GET("/conversations/:conversationId/messages", c.VisitorController.HandlePublicMessages)
 }
 
 // widgetEngine builds the widget listener's engine, or nil when the widget is off. It shares the main listener's

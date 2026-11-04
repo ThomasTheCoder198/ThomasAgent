@@ -86,8 +86,8 @@ func newLLMFixture(t *testing.T) *llmFixture {
 
 // mountProvidersForTest registers the public provider routes exactly as cmd/core/routes.go does.
 func mountProvidersForTest(routes gin.IRoutes, services llmServices, maxBodyBytes int64) {
-	providers := llmcontroller.NewProviderController(services.providers, services.modelSync, maxBodyBytes)
-	models := llmcontroller.NewLLMModelController(services.models, maxBodyBytes)
+	providers := llmcontroller.NewProviderController(services.providers, services.modelSync, maxBodyBytes, testListLimits)
+	models := llmcontroller.NewLLMModelController(services.models, maxBodyBytes, testListLimits)
 	roles := llmcontroller.NewRoleController(services.roles, maxBodyBytes)
 	routes.GET("/api/v1/providers", providers.HandleListProviders)
 	routes.POST("/api/v1/providers", providers.HandleCreateProvider)

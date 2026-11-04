@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,7 +18,7 @@ func TestCustomAppHTTP_UploadListGetActivateDelete(t *testing.T) {
 	f := newCustomAppFixture(t) // org-a and org-b ready, session + CSRF, routes wired like routes.go
 	res := f.post(t, "org-a", "/apps", map[string]any{"manifest": sampleManifest("1.0.0")})
 	require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
-	app := decodeData[appDetail](t, res)
+	app := f.readAppDetail(t, res)
 	require.Equal(t, app.App.ID, app.Audience)
 
 	res = f.post(t, "org-a", "/apps", map[string]any{"manifest": sampleManifest("1.0.0")})
@@ -31,7 +32,7 @@ func TestCustomAppHTTP_UploadListGetActivateDelete(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, res.Code)
 	requireErrorCode(t, res, "VALIDATION_FAILED")
 
-	v2 := decodeData[appDetail](t, f.post(t, "org-a", "/apps", map[string]any{"manifest": sampleManifest("1.1.0")}))
+	v2 := f.readAppDetail(t, f.post(t, "org-a", "/apps", map[string]any{"manifest": sampleManifest("1.1.0")}))
 	res = f.post(t, "org-a", "/apps/"+app.App.ID+"/versions/"+v2.versionID("1.1.0")+"/activate", nil)
 	require.Equal(t, http.StatusOK, res.Code)
 
@@ -73,7 +74,7 @@ func (f *customAppFixture) upload(t *testing.T, org, manifest string) appDetail 
 	t.Helper()
 	res := f.post(t, org, "/apps", map[string]any{"manifest": manifest})
 	require.Contains(t, []int{http.StatusOK, http.StatusCreated}, res.Code, res.Body.String())
-	return decodeData[appDetail](t, res)
+	return f.readAppDetail(t, res)
 }
 
 func (f *customAppFixture) seedAgent(t *testing.T, org string) string {
@@ -331,8 +332,11 @@ func TestCustomAppHTTP_ToolCallsAreTenantScopedFilteredAndPaged(t *testing.T) {
 	require.NotNil(t, row.RunID)
 	require.Equal(t, runID, *row.RunID)
 
-	second := decodeToolCalls(t, f.get(t, "org-a", "/tool-calls?limit=100&cursor="+*first.Meta.Page.Cursor))
-	require.Equal(t, []string{"c2", "c1", "c0"}, second.tools(), "the limit is capped at the maximum; no row repeats")
+	tooMany := f.get(t, "org-a", "/tool-calls?limit="+strconv.Itoa(customAppCallsMax+1))
+	require.Equal(t, http.StatusBadRequest, tooMany.Code, "a limit above the maximum is refused, not capped")
+
+	second := decodeToolCalls(t, f.get(t, "org-a", "/tool-calls?limit="+strconv.Itoa(customAppCallsMax)+"&cursor="+*first.Meta.Page.Cursor))
+	require.Equal(t, []string{"c2", "c1", "c0"}, second.tools(), "no row repeats")
 	require.Equal(t, customAppCallsMax, second.Meta.Page.Limit)
 	require.NotNil(t, second.Meta.Page.Cursor, "one older row remains")
 	third := decodeToolCalls(t, f.get(t, "org-a", "/tool-calls?cursor="+*second.Meta.Page.Cursor))

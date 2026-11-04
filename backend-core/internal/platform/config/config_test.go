@@ -403,6 +403,18 @@ func TestLoad_RejectsDefaultPageAboveMax(t *testing.T) {
 	require.ErrorContains(t, err, "CORE_CONVERSATION_PAGE_DEFAULT_LIMIT")
 }
 
+func TestLoad_PaginationDefaultsAndBounds(t *testing.T) {
+	setRequired(t)
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, 100, cfg.Pagination.DefaultLimit)
+	require.Equal(t, 200, cfg.Pagination.MaxLimit)
+
+	t.Setenv("CORE_PAGINATION_DEFAULT_LIMIT", "300")
+	_, err = Load()
+	require.ErrorContains(t, err, "CORE_PAGINATION_DEFAULT_LIMIT")
+}
+
 func TestLoad_RejectsZeroToolTimeout(t *testing.T) {
 	setRequired(t)
 	t.Setenv("CORE_RAGX_TOOL_TIMEOUT", "0s")

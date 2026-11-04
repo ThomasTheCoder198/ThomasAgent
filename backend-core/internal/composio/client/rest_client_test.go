@@ -18,6 +18,7 @@ import (
 	composioclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/client"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 const (
@@ -206,15 +207,19 @@ func TestCreateSession_LogsTheCallWithoutSecrets(t *testing.T) {
 	}
 }
 
+var testAccountParams = pagination.Params{Limit: 25}
+
 func TestListConnectedAccounts(t *testing.T) {
 	stub := newStub(t, http.StatusOK, `{"items":[
 		{"id":"ca_1","status":"ACTIVE","toolkit":{"slug":"github"},"created_at":"2026-11-02T10:00:00.000Z","auth_config":{"id":"ac_1"}},
 		{"id":"ca_2","status":"INITIATED","toolkit":{"slug":"gmail"},"created_at":"2026-11-02T11:00:00Z"}],"total_pages":1}`)
 	client, logs := newClient(t, stub)
 
-	accounts, err := client.ListConnectedAccounts(t.Context(), testKey, testUser)
+	page, err := client.ListConnectedAccounts(t.Context(), testKey, testUser, testAccountParams)
 	require.NoError(t, err)
+	accounts := page.Items
 	require.Len(t, accounts, 2)
+	require.Empty(t, page.NextCursor)
 	require.Equal(t, "github", accounts[0].Toolkit)
 	require.Equal(t, "ACTIVE", accounts[0].Status)
 	require.Equal(t, time.Date(2026, 11, 2, 10, 0, 0, 0, time.UTC), accounts[0].CreatedAt.UTC())
@@ -223,7 +228,7 @@ func TestListConnectedAccounts(t *testing.T) {
 	got := stub.last.Load()
 	require.Equal(t, http.MethodGet, got.method)
 	require.Equal(t, "/api/v3/connected_accounts", got.path)
-	require.Equal(t, "user_ids="+testUser, got.rawQuery)
+	require.Equal(t, "limit=25&user_ids="+testUser, got.rawQuery)
 	require.Equal(t, testKey, got.header.Get("x-api-key"))
 	require.Contains(t, logs.String(), "list_connected_accounts")
 	require.NotContains(t, logs.String(), testKey)
@@ -232,23 +237,23 @@ func TestListConnectedAccounts(t *testing.T) {
 func TestListConnectedAccounts_MapsErrors(t *testing.T) {
 	stub := newStub(t, http.StatusUnauthorized, `{}`)
 	client, _ := newClient(t, stub)
-	_, err := client.ListConnectedAccounts(t.Context(), testKey, testUser)
+	_, err := client.ListConnectedAccounts(t.Context(), testKey, testUser, testAccountParams)
 	require.ErrorIs(t, err, errors.ErrComposioRejected)
 
 	stub = newStub(t, http.StatusBadGateway, `{}`)
 	client, _ = newClient(t, stub)
-	_, err = client.ListConnectedAccounts(t.Context(), testKey, testUser)
+	_, err = client.ListConnectedAccounts(t.Context(), testKey, testUser, testAccountParams)
 	require.ErrorIs(t, err, errors.ErrComposioUnavailable)
 }
 
 func TestListConnectedAccounts_InvalidBodyIsUnavailable(t *testing.T) {
 	stub := newStub(t, http.StatusOK, `not json`)
 	client, _ := newClient(t, stub)
-	_, err := client.ListConnectedAccounts(t.Context(), testKey, testUser)
+	_, err := client.ListConnectedAccounts(t.Context(), testKey, testUser, testAccountParams)
 	require.ErrorIs(t, err, errors.ErrComposioUnavailable)
 }
 
-func TestListConnectedAccounts_FollowsTheCursorAcrossPages(t *testing.T) {
+func TestListConnectedAccounts_PassesComposiosCursorThroughOnePageAtATime(t *testing.T) {
 	var queries []string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		queries = append(queries, r.URL.RawQuery)
@@ -261,9 +266,14 @@ func TestListConnectedAccounts_FollowsTheCursorAcrossPages(t *testing.T) {
 	t.Cleanup(server.Close)
 	client, _ := newClient(t, &composioStub{Server: server})
 
-	accounts, err := client.ListConnectedAccounts(t.Context(), testKey, testUser)
-
+	first, err := client.ListConnectedAccounts(t.Context(), testKey, testUser, pagination.Params{Limit: 1})
 	require.NoError(t, err)
-	require.Len(t, accounts, 2)
-	require.Equal(t, []string{"user_ids=" + testUser, "cursor=c2&user_ids=" + testUser}, queries)
+	require.Len(t, first.Items, 1)
+	require.Equal(t, "c2", first.NextCursor)
+
+	second, err := client.ListConnectedAccounts(t.Context(), testKey, testUser, pagination.Params{Cursor: first.NextCursor, Limit: 1})
+	require.NoError(t, err)
+	require.Len(t, second.Items, 1)
+	require.Empty(t, second.NextCursor)
+	require.Equal(t, []string{"limit=1&user_ids=" + testUser, "cursor=c2&limit=1&user_ids=" + testUser}, queries, "one upstream call per page")
 }

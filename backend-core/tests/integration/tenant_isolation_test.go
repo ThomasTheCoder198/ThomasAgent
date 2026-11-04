@@ -57,7 +57,7 @@ func newChatAPIFixture(t *testing.T) *chatAPIFixture {
 		ctx.Next()
 	})
 	service := agentservice.NewAgentService(pool, agentrepository.NewAgentRepo(), base.ragx.caller(t, base.logs), newResolveService(base.llm), logger(t, base.logs))
-	mountAgentsForTest(router, agentcontroller.NewAgentController(service, testMaxBodyBytes))
+	mountAgentsForTest(router, agentcontroller.NewAgentController(service, testMaxBodyBytes, testListLimits))
 	mountConversationsForTest(router, convcontroller.NewConversationController(conversations, paging, testMaxBodyBytes))
 	base.router = router
 	return &chatAPIFixture{agentFixture: *base, store: newChatStore(pool), user: userID}
@@ -67,6 +67,7 @@ func newChatAPIFixture(t *testing.T) *chatAPIFixture {
 func mountConversationsForTest(routes gin.IRoutes, c *convcontroller.ConversationController) {
 	routes.GET("/api/v1/orgs/:orgId/conversations", c.HandleListConversations)
 	routes.GET("/api/v1/orgs/:orgId/conversations/:conversationId", c.HandleGetConversation)
+	routes.GET("/api/v1/orgs/:orgId/conversations/:conversationId/messages", c.HandleListMessages)
 	routes.PATCH("/api/v1/orgs/:orgId/conversations/:conversationId", c.HandleRenameConversation)
 	routes.DELETE("/api/v1/orgs/:orgId/conversations/:conversationId", c.HandleDeleteConversation)
 }
@@ -180,7 +181,7 @@ func requireOrgRouter(t *testing.T, f *chatAPIFixture) *gin.Engine {
 	mountOrgRolesForTest(orgScoped, llmcontroller.NewOrgRoleController(
 		llmservice.NewOrgRoleService(pool, llmrepository.NewLLMModelRepo(llmrepository.NewProviderRepo()), llmrepository.NewRoleRepo()), testMaxBodyBytes))
 	mountAgentsForTest(orgScoped, agentcontroller.NewAgentController(
-		agentservice.NewAgentService(pool, agentrepository.NewAgentRepo(), f.ragx.caller(t, f.logs), newResolveService(f.llm), log), testMaxBodyBytes))
+		agentservice.NewAgentService(pool, agentrepository.NewAgentRepo(), f.ragx.caller(t, f.logs), newResolveService(f.llm), log), testMaxBodyBytes, testListLimits))
 	conversations := convservice.NewConversationService(pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(), convrepository.NewRunRepo(),
 		agentrepository.NewAgentRepo(), f.ragx.caller(t, f.logs), paging, log)
 	mountConversationsForTest(orgScoped, convcontroller.NewConversationController(conversations, paging, testMaxBodyBytes))

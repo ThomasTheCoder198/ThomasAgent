@@ -36,8 +36,10 @@ func TestCaller_JobsCallsSignJobsAdminWithOrgAndNoKB(t *testing.T) {
 	caller, requests, recorder, logs := newCaller(t, jobsRoutes)
 	ctx := orgContext()
 
-	letters, err := caller.ListDeadLetters(ctx, 50)
+	page, err := caller.ListDeadLetters(ctx, StreamIngestRequested, "", 50)
 	require.NoError(t, err)
+	letters := page.Items
+	require.Empty(t, page.NextCursor)
 	require.Len(t, letters, 1)
 	require.Equal(t, DeadLetter{Stream: StreamIngestRequested, EntryId: entryID, ErrorCode: "KB_FILE_NOT_FOUND", Deliveries: 4, RequestId: "req_a",
 		Ids: DeadLetterIds{FileId: ptr("f1"), KbId: ptr("k1")}, FailedAt: letters[0].FailedAt}, letters[0])
@@ -59,7 +61,7 @@ func TestCaller_JobsCallsSignJobsAdminWithOrgAndNoKB(t *testing.T) {
 		require.Equal(t, testRequestID, got.header.Get("X-Request-Id"), "the request id travels to ragx")
 	}
 	require.Equal(t, "/v1/jobs/dead-letters", (*requests)[0].path)
-	require.Equal(t, "limit=50", (*requests)[0].rawQuery, "no stream filter: ragx lists every stream it knows")
+	require.Equal(t, "stream=thomas.ingest.requested&limit=50", (*requests)[0].rawQuery, "one stream per call, so each has its own cursor")
 	require.Equal(t, http.MethodDelete, (*requests)[2].method)
 	require.Equal(t, "/v1/jobs/dead-letters/"+StreamKBPurgeRequested+"/"+entryID, (*requests)[2].path)
 	require.Equal(t, "/v1/jobs/ingest-summary", (*requests)[3].path)
@@ -89,7 +91,7 @@ func TestCaller_JobsErrorsFollowTheCatalog(t *testing.T) {
 	require.Equal(t, errors.CodeDeadLetterNotFound, errors.CodeOf(err))
 
 	down, _, _, _ := newCaller(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) })
-	_, err = down.ListDeadLetters(orgContext(), 10)
+	_, err = down.ListDeadLetters(orgContext(), "", "", 10)
 	require.Equal(t, errors.CodeRagxUnavailable, errors.CodeOf(err))
 	require.Equal(t, errors.CodeRagxUnavailable, errors.CodeOf(down.DiscardDeadLetter(orgContext(), StreamIngestRequested, entryID)))
 	_, err = down.IngestSummary(orgContext())
@@ -98,9 +100,24 @@ func TestCaller_JobsErrorsFollowTheCatalog(t *testing.T) {
 
 func TestCaller_JobsCallsNeedATenant(t *testing.T) {
 	caller, requests, _, _ := newCaller(t, jobsRoutes)
-	_, err := caller.ListDeadLetters(t.Context(), 10)
+	_, err := caller.ListDeadLetters(t.Context(), "", "", 10)
 	require.Error(t, err)
 	require.Empty(t, *requests, "no org in the context means no call and no token")
+}
+
+func TestCaller_ListDeadLettersPassesThroughCursorAndReadsNextCursor(t *testing.T) {
+	const cursor = "WyIxLTAiLCJ0aG9tYXMuaW5nZXN0LnJlcXVlc3RlZCJd"
+	const next = "WyIwLTEiLCJ0aG9tYXMuaW5nZXN0LnJlcXVlc3RlZCJd"
+	caller, _, _, _ := newCaller(t, func(w http.ResponseWriter, r *http.Request) {
+		require.Equal(t, StreamIngestRequested, r.URL.Query().Get("stream"))
+		require.Equal(t, cursor, r.URL.Query().Get("cursor"))
+		require.Equal(t, "5", r.URL.Query().Get("limit"))
+		writeJSON(w, http.StatusOK, `{"data":[],"meta":{"page":{"cursor":"`+next+`","limit":5}}}`)
+	})
+	page, err := caller.ListDeadLetters(orgContext(), StreamIngestRequested, cursor, 5)
+	require.NoError(t, err)
+	require.Empty(t, page.Items)
+	require.Equal(t, next, page.NextCursor)
 }
 
 func ptr[T any](v T) *T { return &v }

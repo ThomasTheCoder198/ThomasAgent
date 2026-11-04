@@ -10,6 +10,7 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
@@ -24,7 +25,8 @@ type LLMModelRepo interface {
 	GetModel(ctx context.Context, db postgres.DBTX, id uuid.UUID) (model.LLMModel, error)
 	GetModelForShare(ctx context.Context, db postgres.DBTX, id uuid.UUID) (model.LLMModel, error)
 	GetModelForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (model.LLMModel, error)
-	ListModels(ctx context.Context, db postgres.DBTX, providerID *uuid.UUID, capability *model.Capability) ([]model.LLMModel, error)
+	// ListModels reads up to limit models by (display_name, id) strictly after the position; pattern is an ILIKE pattern on the name or model ref.
+	ListModels(ctx context.Context, db postgres.DBTX, filter ModelFilter, after *pagination.Position, limit int) ([]model.LLMModel, error)
 	DeleteModel(ctx context.Context, db postgres.DBTX, id uuid.UUID) error
 	UpdateCapabilities(ctx context.Context, db postgres.DBTX, id uuid.UUID, capabilities []model.Capability) (model.LLMModel, error)
 	// PriceFor reads USD per million input/output tokens of one model of the given tenant (the cost ledger passes
@@ -164,19 +166,32 @@ func (repo llmModelRepo) getModelLocked(ctx context.Context, db postgres.DBTX, i
 	return repo.GetModel(ctx, db, id)
 }
 
-func (llmModelRepo) ListModels(ctx context.Context, db postgres.DBTX, providerID *uuid.UUID, capability *model.Capability) ([]model.LLMModel, error) {
+// ModelFilter narrows a model list; a nil field does not filter.
+type ModelFilter struct {
+	ProviderID *uuid.UUID
+	Capability *model.Capability
+	Pattern    *string
+}
+
+func (llmModelRepo) ListModels(ctx context.Context, db postgres.DBTX, filter ModelFilter, after *pagination.Position, limit int) ([]model.LLMModel, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
 		return nil, err
 	}
 	var capabilityFilter *string
-	if capability != nil {
-		value := string(*capability)
+	if filter.Capability != nil {
+		value := string(*filter.Capability)
 		capabilityFilter = &value
+	}
+	var afterKey, afterID *string
+	if after != nil {
+		afterKey, afterID = &after.Key, &after.ID
 	}
 	rows, err := db.Query(ctx, `SELECT `+llmModelColumns+` FROM models
 		WHERE tenant_id = $3 AND ($1::uuid IS NULL OR provider_id = $1) AND ($2::text IS NULL OR $2 = ANY(capabilities))
-		ORDER BY display_name`, providerID, capabilityFilter, tenantID)
+		AND ($4::text IS NULL OR (display_name COLLATE "C", id) > ($4 COLLATE "C", $5::uuid))
+		AND ($6::text IS NULL OR display_name ILIKE $6 OR model_ref ILIKE $6)
+		ORDER BY display_name COLLATE "C", id LIMIT $7`, filter.ProviderID, capabilityFilter, tenantID, afterKey, afterID, filter.Pattern, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list models: %w", err)
 	}

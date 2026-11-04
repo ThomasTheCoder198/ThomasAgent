@@ -73,6 +73,7 @@ func (c MCPConfig) validateLimits() []error {
 // ComposioConfig bounds the Composio integration (M3b R11–R13). Composio URLs share the MCP private allowlist so the
 // fake Composio of the dev stack can use http.
 type ComposioConfig struct {
+	APIKey         string        `env:"API_KEY" json:"-" yaml:"-"`
 	BaseURL        string        `env:"BASE_URL"`
 	MCPOrigins     []string      `env:"MCP_ORIGINS" envSeparator:","`
 	ConnectHosts   []string      `env:"CONNECT_HOSTS" envSeparator:","`

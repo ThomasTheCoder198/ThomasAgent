@@ -36,10 +36,9 @@ var toolkitPattern = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 // UserID is the Composio user of an org.
 func UserID(tenantID string) string { return UserIDPrefix + tenantID }
 
-// Connection is the org's composio_connections row. The API key lives in the vault (SecretID) and never in this type.
+// Connection is the org's composio_connections row. The platform API key is never stored in this type.
 type Connection struct {
 	SourceID        uuid.UUID
-	SecretID        uuid.UUID
 	Toolkits        []string
 	UserID          string
 	SessionID       string
@@ -66,7 +65,7 @@ type Session struct {
 
 // Settings is the org's Composio state as the Tools page shows it; the key is never part of it.
 type Settings struct {
-	// Configured: a key is stored and at least one toolkit is enabled, so a session can be opened.
+	// Configured reports whether the platform API key is present.
 	Configured    bool
 	HasKey        bool
 	Toolkits      []string
@@ -86,13 +85,13 @@ type Account struct {
 }
 
 // NewSettings builds the Settings of a stored connection.
-func NewSettings(c Connection) Settings {
+func NewSettings(c Connection, configured bool) Settings {
 	source := c.SourceID
-	return Settings{Configured: len(c.Toolkits) > 0, HasKey: true, Toolkits: c.Toolkits, Status: c.Status,
+	return Settings{Configured: configured, HasKey: configured, Toolkits: c.Toolkits, Status: c.Status,
 		LastErrorCode: c.LastErrorCode, SourceID: &source}
 }
 
-// EmptySettings is the state of an org that never stored a key.
+// EmptySettings supplies empty org state; the service adds platform configuration.
 func EmptySettings() Settings { return Settings{Toolkits: []string{}, Status: StatusUnknown} }
 
 // NormalizeToolkits validates a toolkit list (each `^[a-z0-9_]{1,64}$`, at most max) and drops repeats, keeping order.

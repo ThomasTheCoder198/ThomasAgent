@@ -115,7 +115,21 @@ func (f *mcpFixture) refresh(t *testing.T, org, serverID string) mcpDetailView {
 	t.Helper()
 	res := f.post(t, org, mcpListPath+"/"+serverID+"/refresh", nil)
 	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
-	return decodeData[mcpDetailView](t, res)
+	return f.withTools(t, org, serverID, decodeData[mcpDetailView](t, res))
+}
+
+// withTools adds the stored tools the detail no longer embeds, read from the paged sub-resource.
+func (f *mcpFixture) withTools(t *testing.T, org, serverID string, view mcpDetailView) mcpDetailView {
+	t.Helper()
+	res := f.get(t, org, mcpListPath+"/"+serverID+"/tools")
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	view.Tools = decodeData[[]mcpToolView](t, res)
+	return view
+}
+
+func (f *mcpFixture) detail(t *testing.T, org, serverID string) mcpDetailView {
+	t.Helper()
+	return f.withTools(t, org, serverID, decodeData[mcpDetailView](t, f.get(t, org, mcpListPath+"/"+serverID)))
 }
 
 func (f *mcpFixture) probe(t *testing.T, org, serverID string) mcpTestView {
@@ -209,7 +223,7 @@ func TestMCPToolSync_TestRefreshReviewEndToEnd(t *testing.T) {
 	require.ElementsMatch(t, []string{"tool.discovered", "tool.discovered", "tool.discovered", "tool.changed", "tool.discovered", "tool.missing"}, f.toolActions(t, "org-a"))
 
 	// GET shows the same flags.
-	read := decodeData[mcpDetailView](t, f.get(t, "org-a", mcpListPath+"/"+created.ID))
+	read := f.detail(t, "org-a", created.ID)
 	require.True(t, read.tool(t, "search_notes").NeedsReview)
 	require.True(t, read.tool(t, "add_note").Missing)
 
@@ -256,7 +270,7 @@ func TestMCPToolSync_ForeignOrgGetsNotFoundEverywhere(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, res.Code)
 	requireErrorCode(t, res, "TOOL_NOT_FOUND")
 
-	require.Equal(t, "auto", decodeData[mcpDetailView](t, f.get(t, "org-a", mcpListPath+"/"+created.ID)).tool(t, "search_notes").Policy)
+	require.Equal(t, "auto", f.detail(t, "org-a", created.ID).tool(t, "search_notes").Policy)
 	require.Equal(t, before, f.countRows(t, `SELECT count(*) FROM audit_events WHERE tenant_id = $1`, f.orgs["org-a"]))
 	require.Zero(t, f.countRows(t, `SELECT count(*) FROM tools t JOIN tool_sources s ON s.id = t.source_id WHERE s.tenant_id = $1`, f.orgs["org-b"]))
 }

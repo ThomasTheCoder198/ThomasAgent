@@ -11,6 +11,7 @@ import (
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 // Request fields the operator's settings calls report errors on.
@@ -372,34 +373,27 @@ func (s *AppServiceImpl) OfferedExternalTools(ctx context.Context, agentID uuid.
 	return offered, nil
 }
 
-// ListToolCalls returns one page of the org's audited tool calls. It reads one row more than the page holds to know
-// whether another page exists.
-func (s *AppServiceImpl) ListToolCalls(ctx context.Context, q appmodel.ToolCallQuery) (appmodel.ToolCallPage, error) {
-	limit := q.Limit
-	if limit <= 0 {
-		limit = s.callsLimit
-	}
-	limit = min(limit, s.callsMax)
+// ListToolCalls returns one page of the org's audited tool calls, newest first.
+func (s *AppServiceImpl) ListToolCalls(ctx context.Context, q appmodel.ToolCallQuery) (pagination.Page[appmodel.ToolCallRow], error) {
 	var after *appmodel.ToolCallPosition
-	if q.Cursor != "" {
-		pos, ok := appmodel.ParseToolCallCursor(q.Cursor)
-		if !ok {
-			return appmodel.ToolCallPage{}, errors.FieldError(fieldCursor, errors.FieldCodeInvalid)
+	if q.Params.Cursor != "" {
+		at, id, err := pagination.DecodeTime(q.Params.Cursor)
+		if err != nil {
+			return pagination.Page[appmodel.ToolCallRow]{}, err
 		}
-		after = &pos
+		parsed, err := uuid.Parse(id)
+		if err != nil {
+			return pagination.Page[appmodel.ToolCallRow]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
+		}
+		after = &appmodel.ToolCallPosition{At: at, ID: parsed}
 	}
-	page := appmodel.ToolCallPage{Limit: limit, Rows: []appmodel.ToolCallRow{}}
+	var page pagination.Page[appmodel.ToolCallRow]
 	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
-		rows, err := s.calls.List(ctx, tx, q.AppID, after, limit+1)
+		rows, err := s.calls.List(ctx, tx, q.AppID, after, q.Params.Fetch())
 		if err != nil {
 			return err
 		}
-		if len(rows) > limit {
-			rows = rows[:limit]
-			last := rows[limit-1]
-			page.NextCursor = appmodel.ToolCallPosition{At: last.At, ID: last.ID}.EncodeCursor()
-		}
-		page.Rows = append(page.Rows, rows...)
+		page = pagination.Trim(rows, q.Params, func(r appmodel.ToolCallRow) string { return pagination.EncodeTime(r.At, r.ID.String()) })
 		return nil
 	})
 	return page, err

@@ -9,8 +9,10 @@ import (
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/dto"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 // The org-scoped Jobs routes; cmd/core mounts them behind RequireSession and RequireOrg. A source name has a colon
@@ -23,6 +25,7 @@ const (
 
 	pathParamSource  = "source"
 	pathParamEntryID = "entryId"
+	querySource      = "source"
 )
 
 // JobsController serves the Jobs API. The org comes from RequireOrg in the context; nothing in a path or body names
@@ -30,15 +33,30 @@ const (
 type JobsController struct {
 	deadLetters  service.DeadLetterService
 	maxBodyBytes int64
+	limits       pagination.Limits
 }
 
-func NewJobsController(deadLetters service.DeadLetterService, maxBodyBytes int64) *JobsController {
-	return &JobsController{deadLetters: deadLetters, maxBodyBytes: maxBodyBytes}
+func NewJobsController(deadLetters service.DeadLetterService, maxBodyBytes int64, limits pagination.Limits) *JobsController {
+	return &JobsController{deadLetters: deadLetters, maxBodyBytes: maxBodyBytes, limits: limits}
 }
 
 func (c *JobsController) HandleListDeadLetters(ctx *gin.Context) {
-	lists, err := c.deadLetters.List(ctx.Request.Context())
-	httpx.Respond(ctx, http.StatusOK, dto.NewDeadLetterSourceLists(lists), err)
+	params, err := pagination.FromQuery(ctx, c.limits)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	lists, err := c.deadLetters.List(ctx.Request.Context(), params, ctx.Query(querySource))
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	// meta.page is the cursor of the one source asked for; the grouped view carries a cursor per source instead.
+	page := pagination.Page[model.SourceList]{}
+	if ctx.Query(querySource) != "" && len(lists) == 1 {
+		page.NextCursor = lists[0].NextCursor
+	}
+	httpx.RespondPage(ctx, http.StatusOK, dto.NewDeadLetterSourceLists(lists), page.Info(params), nil)
 }
 
 func (c *JobsController) HandleReplayDeadLetters(ctx *gin.Context) {

@@ -53,7 +53,7 @@ go test ./cmd/core -run 'TestOpenAPI|TestRoutes' -count=1
 - Soft delete (`apps.deleted_at`) cascades nothing, so every path that offers, enables or changes a tool joins live apps: a deleted app's tool is `TOOL_NOT_FOUND`, its source is `APP_NOT_FOUND` on `PUT …/tool-sources`, and `OfferedTools` skips it.
 - `OfferedExternalTools` (M3b 3b.3-1) is the MCP counterpart: enabled `mcp` sources whose server is not deleted, tools with policy not `off`, `needs_review = false` and `missing = false`. The model-visible name is computed in the service over every tool of the server (offered or not), so it matches the operator's tool list; those tools also count toward `CORE_CHAT_MAX_TOOLS` in `SetAgentSources` / `AgentSources`.
 - `OfferedTools` is one SQL join (`agent_tool_sources` → `tool_sources` → live `apps` with an active version → `app_versions` → `tools` with policy not `off`); the tool's definition is read out of the stored manifest in SQL (`jsonb_path_query_first`), and a tool the active version dropped yields no row.
-- `GET …/tool-calls` reads `audit_events` rows with `action = 'tool.call'` of the org, newest first (`created_at DESC, id DESC`), keyset-paged by an opaque cursor (base64url of `created_at|id`); `appId` filters `metadata->>'appId'`. The page size defaults to `CORE_CUSTOM_APP_TOOL_CALLS_PAGE_LIMIT` and is capped at `…_PAGE_MAX`. Rows carry metadata only (R20). Nothing writes `tool.call` rows until 3a.3; the route reads whatever is there.
+- `GET …/tool-calls` reads `audit_events` rows with `action = 'tool.call'` of the org, newest first (`created_at DESC, id DESC`), keyset-paged by an opaque cursor (base64url of `created_at|id`); `appId` filters `metadata->>'appId'`. The page size defaults to `CORE_CUSTOM_APP_TOOL_CALLS_PAGE_LIMIT`; a limit above `…_PAGE_MAX` is a 400 (it used to be capped). Rows carry metadata only (R20). Nothing writes `tool.call` rows until 3a.3; the route reads whatever is there.
 - The per-Agent tool cap needs the KB tool count: `NewAppService` takes `kbToolCount` (the container passes the constant `kbToolCountStatic = 4`; 3a.4-2 replaces it with the ragx manifest's count) and `maxTools` (`CORE_CHAT_MAX_TOOLS`).
 
 ## Common failures
@@ -62,3 +62,7 @@ go test ./cmd/core -run 'TestOpenAPI|TestRoutes' -count=1
 - `404 NOT_FOUND` on every app route → the org id in the path is not a UUID, or the org is not `ready` (`ORG_NOT_PROVISIONED` is `409`).
 - `400 VALIDATION_FAILED` with `URL_NOT_ALLOWED` on a dev manifest → an `http://` or private `baseUrl` must be listed in `CORE_CUSTOM_APP_PRIVATE_ALLOWLIST` as exact `host:port`.
 - A duplicate-key error on a test manifest → the helper added a line the manifest already has (`readOnly`, `public`).
+
+
+## FB-1b collections
+Detail HTTP responses contain metadata only. Collections live at `apps/{id}/tools`, `apps/{id}/versions`, `mcp-servers/{id}/tools`, `composio/tools`, and paged GET `agents/{id}/tool-sources`. All use the shared parser and name/id keysets (version string/id for versions). PUT agent sources still replaces and returns the full selection. Runtime methods remain unpaged internally.

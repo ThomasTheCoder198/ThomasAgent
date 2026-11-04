@@ -14,6 +14,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/repository"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 )
 
@@ -22,17 +23,18 @@ type LLMModelService interface {
 	CreateModel(ctx context.Context, input model.LLMModelInput) (model.LLMModel, error)
 	DeleteModel(ctx context.Context, id uuid.UUID) error
 	UpdateCapabilities(ctx context.Context, id uuid.UUID, capabilities []model.Capability) (model.LLMModel, error)
-	ListModels(ctx context.Context, providerID *uuid.UUID, capability *model.Capability) ([]model.LLMModel, error)
+	ListModels(ctx context.Context, providerID *uuid.UUID, capability *model.Capability, q string, params pagination.Params) (pagination.Page[model.LLMModel], error)
 }
 
 type LLMModelServiceImpl struct {
 	pool   *pgxpool.Pool
 	models repository.LLMModelRepo
 	roles  repository.RoleRepo
+	cache  ModelCacheService
 }
 
-func NewLLMModelService(pool *pgxpool.Pool, models repository.LLMModelRepo, roles repository.RoleRepo) LLMModelService {
-	return &LLMModelServiceImpl{pool: pool, models: models, roles: roles}
+func NewLLMModelService(pool *pgxpool.Pool, models repository.LLMModelRepo, roles repository.RoleRepo, cache ...ModelCacheService) LLMModelService {
+	return &LLMModelServiceImpl{pool: pool, models: models, roles: roles, cache: optionalModelCache(cache)}
 }
 
 func (s *LLMModelServiceImpl) CreateModel(ctx context.Context, input model.LLMModelInput) (model.LLMModel, error) {
@@ -48,16 +50,27 @@ func (s *LLMModelServiceImpl) CreateModel(ctx context.Context, input model.LLMMo
 		created = llmModel
 		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionModelCreate, TargetType: auditTargetModel, TargetID: llmModel.ID.String()})
 	})
+	invalidateModelCache(ctx, s.cache, created.ProviderID, err)
 	return created, err
 }
 
 func (s *LLMModelServiceImpl) DeleteModel(ctx context.Context, id uuid.UUID) error {
-	return postgres.WithTransaction(ctx, s.pool, func(tx pgx.Tx) error {
+	var providerID uuid.UUID
+	err := postgres.WithTransaction(ctx, s.pool, func(tx pgx.Tx) error {
+		if s.cache != nil {
+			current, err := s.models.GetModelForUpdate(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			providerID = current.ProviderID
+		}
 		if err := s.models.DeleteModel(ctx, tx, id); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionModelDelete, TargetType: auditTargetModel, TargetID: id.String()})
 	})
+	invalidateModelCache(ctx, s.cache, providerID, err)
+	return err
 }
 
 func (s *LLMModelServiceImpl) UpdateCapabilities(ctx context.Context, id uuid.UUID, capabilities []model.Capability) (model.LLMModel, error) {
@@ -78,6 +91,7 @@ func (s *LLMModelServiceImpl) UpdateCapabilities(ctx context.Context, id uuid.UU
 		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionModelUpdate, TargetType: auditTargetModel,
 			TargetID: id.String(), Metadata: map[string]any{"capabilities": capabilities}})
 	})
+	invalidateModelCache(ctx, s.cache, updated.ProviderID, err)
 	return updated, err
 }
 
@@ -119,9 +133,35 @@ func normalizeCapabilities(capabilities []model.Capability) ([]model.Capability,
 	return capabilities, nil
 }
 
-func (s *LLMModelServiceImpl) ListModels(ctx context.Context, providerID *uuid.UUID, capability *model.Capability) ([]model.LLMModel, error) {
-	llmModels, err := s.models.ListModels(ctx, s.pool, providerID, capability)
-	return llmModels, errors.Normalize(err)
+func (s *LLMModelServiceImpl) ListModels(ctx context.Context, providerID *uuid.UUID, capability *model.Capability, q string, params pagination.Params) (pagination.Page[model.LLMModel], error) {
+	var after *pagination.Position
+	if params.Cursor != "" {
+		pos, err := pagination.Decode(params.Cursor)
+		if err != nil {
+			return pagination.Page[model.LLMModel]{}, err
+		}
+		cursorID, err := uuid.Parse(pos.ID)
+		if err != nil {
+			return pagination.Page[model.LLMModel]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
+		}
+		pos.ID = cursorID.String()
+		after = &pos
+	}
+	if providerID != nil && s.cache != nil {
+		models, ok, err := s.cache.List(ctx, *providerID)
+		if err != nil {
+			return pagination.Page[model.LLMModel]{}, err
+		}
+		if ok {
+			return cachedModelsPage(models, capability, q, after, params), nil
+		}
+	}
+	filter := repository.ModelFilter{ProviderID: providerID, Capability: capability, Pattern: pagination.SearchPattern(q)}
+	llmModels, err := s.models.ListModels(ctx, s.pool, filter, after, params.Fetch())
+	if err != nil {
+		return pagination.Page[model.LLMModel]{}, errors.Normalize(err)
+	}
+	return pagination.Trim(llmModels, params, func(m model.LLMModel) string { return pagination.Encode(m.DisplayName, m.ID.String()) }), nil
 }
 
 // validateLLMModel trims and checks a model before it is stored, by hand or by sync.

@@ -13,6 +13,7 @@ import (
 	composioservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
@@ -89,29 +90,6 @@ func (s fakeSources) InsertSource(context.Context, postgres.DBTX, string) (uuid.
 	return uuid.New(), nil
 }
 
-type fakeSecrets struct{ w *world }
-
-func (s fakeSecrets) Put(_ context.Context, _ postgres.DBTX, plaintext string) (uuid.UUID, error) {
-	id := uuid.New()
-	s.w.secrets[id] = plaintext
-	return id, nil
-}
-func (s fakeSecrets) Replace(_ context.Context, _ postgres.DBTX, id uuid.UUID, plaintext string) error {
-	s.w.secrets[id] = plaintext
-	return nil
-}
-func (s fakeSecrets) Get(_ context.Context, _ postgres.DBTX, id uuid.UUID) (string, error) {
-	value, ok := s.w.secrets[id]
-	if !ok {
-		return "", errors.ErrVaultSecretNotFound
-	}
-	return value, nil
-}
-func (s fakeSecrets) Delete(_ context.Context, _ postgres.DBTX, id uuid.UUID) error {
-	delete(s.w.secrets, id)
-	return nil
-}
-
 type fakeClient struct{ w *world }
 
 func (c fakeClient) CreateSession(_ context.Context, key, userID string, toolkits []string) (composioclient.Session, error) {
@@ -122,8 +100,8 @@ func (c fakeClient) CreateSession(_ context.Context, key, userID string, toolkit
 	n := len(c.w.created)
 	return composioclient.Session{SessionID: "session-" + string(rune('0'+n)), MCPURL: "https://backend.composio.dev/mcp/" + string(rune('0'+n))}, nil
 }
-func (c fakeClient) ListConnectedAccounts(_ context.Context, _, userID string) ([]composiomodel.Account, error) {
-	return c.w.accounts[userID], nil
+func (c fakeClient) ListConnectedAccounts(_ context.Context, _, userID string, _ pagination.Params) (pagination.Page[composiomodel.Account], error) {
+	return pagination.Page[composiomodel.Account]{Items: c.w.accounts[userID]}, nil
 }
 
 type fakeTx struct{}
@@ -138,7 +116,7 @@ func (a fakeAudit) Record(_ context.Context, _ postgres.DBTX, e audit.Event) err
 }
 
 func newService(w *world) composioservice.ComposioService {
-	return composioservice.NewComposioService(fakeRepo{w}, fakeSources{w}, fakeSecrets{w}, fakeClient{w}, fakeTx{}, fakeAudit{w}, 3, nil)
+	return composioservice.NewComposioService(fakeRepo{w}, fakeSources{w}, keyOne, fakeClient{w}, fakeTx{}, fakeAudit{w}, 3, nil)
 }
 
 func ctxOf(id string) context.Context { return tenant.WithID(context.Background(), id) }
@@ -146,70 +124,20 @@ func ctxOf(id string) context.Context { return tenant.WithID(context.Background(
 func TestSettings_UnconfiguredOrgReportsNothing(t *testing.T) {
 	s, err := newService(newWorld()).Settings(ctxOf(tenantA))
 	require.NoError(t, err)
-	require.False(t, s.Configured)
-	require.False(t, s.HasKey)
+	require.True(t, s.Configured)
+	require.True(t, s.HasKey)
 	require.NotNil(t, s.Toolkits)
 	require.Nil(t, s.SourceID)
-}
-
-func TestSetKey_FirstUseCreatesSourceAndConnection(t *testing.T) {
-	w := newWorld()
-	svc := newService(w)
-	require.NoError(t, svc.SetKey(ctxOf(tenantA), keyOne))
-
-	require.Equal(t, 1, w.sources)
-	c := w.connections[tenantA]
-	require.Equal(t, "thomas-org-tenant-a", c.UserID, "the Composio user is derived from the tenant (OD-3)")
-	require.Equal(t, keyOne, w.secrets[c.SecretID])
-	s, err := svc.Settings(ctxOf(tenantA))
-	require.NoError(t, err)
-	require.True(t, s.HasKey)
-	require.False(t, s.Configured, "a key without toolkits cannot open a session")
-	require.NotNil(t, s.SourceID)
-	require.Len(t, w.audit, 1)
-	require.Equal(t, "composio.key.set", w.audit[0].Action)
-	require.NotContains(t, w.audit[0].Metadata, "value")
-	require.Equal(t, true, w.audit[0].Metadata["created"])
-}
-
-func TestSetKey_RejectsBadValues(t *testing.T) {
-	svc := newService(newWorld())
-	for _, value := range []string{"", "line\nbreak", "tab\x00nul"} {
-		require.ErrorIs(t, svc.SetKey(ctxOf(tenantA), value), errors.ErrValidationFailed, value)
-	}
-}
-
-func TestSetKey_ReplaceKeepsTheSourceAndDropsTheSession(t *testing.T) {
-	w := newWorld()
-	svc := newService(w)
-	require.NoError(t, svc.SetKey(ctxOf(tenantA), keyOne))
-	_, err := svc.SetToolkits(ctxOf(tenantA), []string{"github"})
-	require.NoError(t, err)
-	_, err = svc.EnsureSession(ctxOf(tenantA))
-	require.NoError(t, err)
-	before := w.connections[tenantA]
-	require.NotEmpty(t, before.SessionID)
-
-	require.NoError(t, svc.SetKey(ctxOf(tenantA), keyTwo))
-
-	after := w.connections[tenantA]
-	require.Equal(t, 1, w.sources, "no second source")
-	require.Equal(t, before.SourceID, after.SourceID)
-	require.Equal(t, before.SecretID, after.SecretID)
-	require.Equal(t, keyTwo, w.secrets[after.SecretID])
-	require.Empty(t, after.SessionID, "a session made with the old key is forgotten")
-	require.Equal(t, composiomodel.StatusUnknown, after.Status)
-	require.Equal(t, []string{"github"}, after.Toolkits)
-	require.Equal(t, false, w.audit[len(w.audit)-1].Metadata["created"])
 }
 
 func TestSetToolkits_RequiresAConnectionAndValidates(t *testing.T) {
 	w := newWorld()
 	svc := newService(w)
 	_, err := svc.SetToolkits(ctxOf(tenantA), []string{"github"})
-	require.ErrorIs(t, err, errors.ErrComposioNotConfigured)
+	require.NoError(t, err)
 
-	require.NoError(t, svc.SetKey(ctxOf(tenantA), keyOne))
+	_, setupErr := svc.SetToolkits(ctxOf(tenantA), []string{})
+	require.NoError(t, setupErr)
 	for _, bad := range [][]string{nil, {"Bad"}, {"a", "b", "c", "d"}} {
 		_, err := svc.SetToolkits(ctxOf(tenantA), bad)
 		require.ErrorIs(t, err, errors.ErrValidationFailed)
@@ -224,7 +152,8 @@ func TestSetToolkits_RequiresAConnectionAndValidates(t *testing.T) {
 func TestEnsureSession_CreatesOnceThenReuses(t *testing.T) {
 	w := newWorld()
 	svc := newService(w)
-	require.NoError(t, svc.SetKey(ctxOf(tenantA), keyOne))
+	_, setupErr := svc.SetToolkits(ctxOf(tenantA), []string{})
+	require.NoError(t, setupErr)
 	_, err := svc.EnsureSession(ctxOf(tenantA))
 	require.ErrorIs(t, err, errors.ErrComposioNotConfigured, "no toolkits yet")
 	_, err = svc.SetToolkits(ctxOf(tenantA), []string{"github"})
@@ -248,7 +177,8 @@ func TestEnsureSession_CreatesOnceThenReuses(t *testing.T) {
 func TestEnsureSession_ToolkitChangeInvalidatesTheSession(t *testing.T) {
 	w := newWorld()
 	svc := newService(w)
-	require.NoError(t, svc.SetKey(ctxOf(tenantA), keyOne))
+	_, setupErr := svc.SetToolkits(ctxOf(tenantA), []string{})
+	require.NoError(t, setupErr)
 	_, err := svc.SetToolkits(ctxOf(tenantA), []string{"github"})
 	require.NoError(t, err)
 	first, err := svc.EnsureSession(ctxOf(tenantA))
@@ -268,7 +198,8 @@ func TestEnsureSession_ToolkitChangeInvalidatesTheSession(t *testing.T) {
 func TestEnsureSession_MismatchedSessionToolkitsRecreate(t *testing.T) {
 	w := newWorld()
 	svc := newService(w)
-	require.NoError(t, svc.SetKey(ctxOf(tenantA), keyOne))
+	_, setupErr := svc.SetToolkits(ctxOf(tenantA), []string{})
+	require.NoError(t, setupErr)
 	_, err := svc.SetToolkits(ctxOf(tenantA), []string{"github"})
 	require.NoError(t, err)
 	_, err = svc.EnsureSession(ctxOf(tenantA))
@@ -285,7 +216,8 @@ func TestEnsureSession_MismatchedSessionToolkitsRecreate(t *testing.T) {
 func TestEnsureSession_FailureRecordsStatusAndKeepsTheError(t *testing.T) {
 	w := newWorld()
 	svc := newService(w)
-	require.NoError(t, svc.SetKey(ctxOf(tenantA), keyOne))
+	_, setupErr := svc.SetToolkits(ctxOf(tenantA), []string{})
+	require.NoError(t, setupErr)
 	_, err := svc.SetToolkits(ctxOf(tenantA), []string{"github"})
 	require.NoError(t, err)
 
@@ -306,12 +238,14 @@ func TestEnsureSession_FailureRecordsStatusAndKeepsTheError(t *testing.T) {
 func TestDelete_RemovesEverythingAndIsIdempotent(t *testing.T) {
 	w := newWorld()
 	svc := newService(w)
-	require.NoError(t, svc.SetKey(ctxOf(tenantA), keyOne))
-	require.NoError(t, svc.SetKey(ctxOf(tenantB), keyTwo))
+	_, setupErr := svc.SetToolkits(ctxOf(tenantA), []string{})
+	require.NoError(t, setupErr)
+	_, setupErr = svc.SetToolkits(ctxOf(tenantB), []string{})
+	require.NoError(t, setupErr)
 
 	require.NoError(t, svc.Delete(ctxOf(tenantA)))
 	require.NotContains(t, w.connections, tenantA)
-	require.Len(t, w.secrets, 1, "only org A's secret is removed")
+	require.Empty(t, w.secrets, "the platform key never enters the vault")
 	require.Contains(t, w.connections, tenantB)
 	require.Equal(t, "composio.deleted", w.audit[len(w.audit)-1].Action)
 
@@ -323,28 +257,61 @@ func TestDelete_RemovesEverythingAndIsIdempotent(t *testing.T) {
 func TestAccounts_AreScopedToTheCallersOrg(t *testing.T) {
 	w := newWorld()
 	svc := newService(w)
-	require.NoError(t, svc.SetKey(ctxOf(tenantA), keyOne))
+	_, setupErr := svc.SetToolkits(ctxOf(tenantA), []string{})
+	require.NoError(t, setupErr)
 	w.accounts["thomas-org-tenant-a"] = []composiomodel.Account{{Toolkit: "github", Status: "ACTIVE"}}
 
-	accounts, err := svc.Accounts(ctxOf(tenantA))
+	page, err := svc.Accounts(ctxOf(tenantA), pagination.Params{Limit: 10})
 	require.NoError(t, err)
-	require.Len(t, accounts, 1)
+	require.Len(t, page.Items, 1)
 
-	_, err = svc.Accounts(ctxOf(tenantB))
-	require.ErrorIs(t, err, errors.ErrComposioNotConfigured, "org B has no connection and cannot reach org A's accounts")
+	other, err := svc.Accounts(ctxOf(tenantB), pagination.Params{Limit: 10})
+	require.NoError(t, err)
+	require.Empty(t, other.Items, "org B cannot reach org A accounts")
 }
 
-func TestAccounts_OpensTheSessionWhenToolkitsAreSet(t *testing.T) {
+func TestAccounts_DoesNotNeedASession(t *testing.T) {
 	w := newWorld()
 	svc := newService(w)
-	require.NoError(t, svc.SetKey(ctxOf(tenantA), keyOne))
-	_, err := svc.Accounts(ctxOf(tenantA))
+	_, setupErr := svc.SetToolkits(ctxOf(tenantA), []string{})
+	require.NoError(t, setupErr)
+	_, err := svc.Accounts(ctxOf(tenantA), pagination.Params{Limit: 10})
 	require.NoError(t, err)
 	require.Empty(t, w.created, "no toolkits: no session")
 
 	_, err = svc.SetToolkits(ctxOf(tenantA), []string{"github"})
 	require.NoError(t, err)
-	_, err = svc.Accounts(ctxOf(tenantA))
+	_, err = svc.Accounts(ctxOf(tenantA), pagination.Params{Limit: 10})
 	require.NoError(t, err)
-	require.Len(t, w.created, 1)
+	require.Empty(t, w.created)
+}
+
+func TestPlatformKey_MissingRejectsCalls(t *testing.T) {
+	w := newWorld()
+	svc := composioservice.NewComposioService(fakeRepo{w}, fakeSources{w}, "", fakeClient{w}, fakeTx{}, fakeAudit{w}, 3, nil)
+	settings, err := svc.Settings(ctxOf(tenantA))
+	require.NoError(t, err)
+	require.False(t, settings.Configured)
+	_, err = svc.SetToolkits(ctxOf(tenantA), []string{"github"})
+	require.ErrorIs(t, err, errors.ErrComposioNotConfigured)
+	_, err = svc.EnsureSession(ctxOf(tenantA))
+	require.ErrorIs(t, err, errors.ErrComposioNotConfigured)
+	_, err = svc.Accounts(ctxOf(tenantA), pagination.Params{Limit: 10})
+	require.ErrorIs(t, err, errors.ErrComposioNotConfigured)
+	require.Empty(t, w.created)
+}
+func TestPlatformKey_SharedKeySeparateOrgUsers(t *testing.T) {
+	w := newWorld()
+	svc := newService(w)
+	for _, org := range []string{tenantA, tenantB} {
+		_, err := svc.SetToolkits(ctxOf(org), []string{"github"})
+		require.NoError(t, err)
+		_, err = svc.EnsureSession(ctxOf(org))
+		require.NoError(t, err)
+	}
+	require.Len(t, w.created, 2)
+	require.Equal(t, keyOne, w.created[0].key)
+	require.Equal(t, keyOne, w.created[1].key)
+	require.NotEqual(t, w.created[0].userID, w.created[1].userID)
+	require.Empty(t, w.secrets)
 }

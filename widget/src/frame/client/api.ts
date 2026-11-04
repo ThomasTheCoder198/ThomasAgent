@@ -115,6 +115,15 @@ export class WidgetApi {
     return response;
   }
 
+  async page<T>(path: string): Promise<{ data: T; cursor: string | null }> {
+    const response = await this.request(path);
+    const body = (await response.json()) as {
+      data: T;
+      meta?: { page?: { cursor?: string | null } };
+    };
+    return { data: body.data, cursor: body.meta?.page?.cursor ?? null };
+  }
+
   async data<T>(path: string, options?: RequestInit): Promise<T> {
     const response = await this.request(path, options);
     if (response.status === HTTP_NO_CONTENT) return undefined as T;

@@ -1,12 +1,12 @@
 package model
 
 import (
-	"encoding/base64"
 	"encoding/json"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 // ToolUpdate is the operator's PATCH of one tool; a nil field is left as it is. Reviewed confirms a changed MCP or
@@ -97,11 +97,10 @@ type AgentSources struct {
 	MaxTools  int
 }
 
-// ToolCallQuery filters the tool-call history; Limit 0 means the configured default.
+// ToolCallQuery filters the tool-call history and says which page to read.
 type ToolCallQuery struct {
 	AppID  *uuid.UUID
-	Cursor string
-	Limit  int
+	Params pagination.Params
 }
 
 // ToolCallRow is one audited tool call (R20), metadata only: never the input or the output.
@@ -113,43 +112,8 @@ type ToolCallRow struct {
 	RunID                                                            *uuid.UUID
 }
 
-// ToolCallPage is one page of the history, newest first. NextCursor is empty on the last page.
-type ToolCallPage struct {
-	Rows       []ToolCallRow
-	NextCursor string
-	Limit      int
-}
-
 // ToolCallPosition is where a page ends: the next page holds the rows strictly older than (At, ID).
 type ToolCallPosition struct {
 	At time.Time
 	ID uuid.UUID
-}
-
-const cursorSeparator = "|"
-
-// EncodeCursor is opaque to clients: base64url("<created_at RFC3339Nano>|<id>").
-func (p ToolCallPosition) EncodeCursor() string {
-	return base64.RawURLEncoding.EncodeToString([]byte(p.At.UTC().Format(time.RFC3339Nano) + cursorSeparator + p.ID.String()))
-}
-
-// ParseToolCallCursor reverses EncodeCursor; ok is false for anything else.
-func ParseToolCallCursor(cursor string) (ToolCallPosition, bool) {
-	raw, err := base64.RawURLEncoding.DecodeString(cursor)
-	if err != nil {
-		return ToolCallPosition{}, false
-	}
-	at, idText, found := strings.Cut(string(raw), cursorSeparator)
-	if !found {
-		return ToolCallPosition{}, false
-	}
-	when, err := time.Parse(time.RFC3339Nano, at)
-	if err != nil {
-		return ToolCallPosition{}, false
-	}
-	id, err := uuid.Parse(idText)
-	if err != nil {
-		return ToolCallPosition{}, false
-	}
-	return ToolCallPosition{At: when, ID: id}, true
 }

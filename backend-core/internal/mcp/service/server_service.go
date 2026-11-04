@@ -14,12 +14,13 @@ import (
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 )
 
 // ServerRepository is what the service needs of the mcp_servers table.
 type ServerRepository interface {
-	List(ctx context.Context, db postgres.DBTX) ([]mcpmodel.Server, error)
+	List(ctx context.Context, db postgres.DBTX, after *pagination.Position, limit int) ([]mcpmodel.Server, error)
 	Get(ctx context.Context, db postgres.DBTX, id uuid.UUID) (mcpmodel.Server, error)
 	GetForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (mcpmodel.Server, error)
 	Insert(ctx context.Context, db postgres.DBTX, server mcpmodel.Server) (mcpmodel.Server, error)
@@ -57,7 +58,7 @@ type AuditWriter interface {
 
 // MCPServerService is the org's MCP server registry (R1, R2, R19). It never connects: the UI calls test, then refresh.
 type MCPServerService interface {
-	List(ctx context.Context) ([]mcpmodel.Server, error)
+	List(ctx context.Context, params pagination.Params) (pagination.Page[mcpmodel.Server], error)
 	Get(ctx context.Context, id uuid.UUID) (mcpmodel.Server, error)
 	Create(ctx context.Context, in mcpmodel.ServerInput) (mcpmodel.Server, error)
 	Update(ctx context.Context, id uuid.UUID, patch mcpmodel.ServerPatch) (mcpmodel.Server, error)
@@ -118,14 +119,25 @@ func (s *MCPServerServiceImpl) checkDestination(raw string) error {
 	return nil
 }
 
-func (s *MCPServerServiceImpl) List(ctx context.Context) ([]mcpmodel.Server, error) {
+func (s *MCPServerServiceImpl) List(ctx context.Context, params pagination.Params) (pagination.Page[mcpmodel.Server], error) {
+	var after *pagination.Position
+	if params.Cursor != "" {
+		pos, err := pagination.Decode(params.Cursor)
+		if err != nil {
+			return pagination.Page[mcpmodel.Server]{}, err
+		}
+		if _, err := uuid.Parse(pos.ID); err != nil {
+			return pagination.Page[mcpmodel.Server]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
+		}
+		after = &pos
+	}
 	var list []mcpmodel.Server
 	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
 		var err error
-		list, err = s.servers.List(ctx, tx)
+		list, err = s.servers.List(ctx, tx, after, params.Fetch())
 		return err
 	})
-	return list, err
+	return pagination.Trim(list, params, func(m mcpmodel.Server) string { return pagination.Encode(m.Slug, m.ID.String()) }), err
 }
 
 func (s *MCPServerServiceImpl) Get(ctx context.Context, id uuid.UUID) (mcpmodel.Server, error) {

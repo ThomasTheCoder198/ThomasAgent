@@ -51,6 +51,7 @@ import (
 	inspectorservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/service"
 	jobscontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/controller"
 	jobsservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/service"
+	llmcache "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/cache"
 	llmclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/client"
 	llmcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/controller"
 	llmrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/repository"
@@ -71,6 +72,7 @@ import (
 	platformjobs "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
@@ -291,7 +293,8 @@ type WidgetServices struct {
 }
 
 type ServiceContainer struct {
-	AgentService agentservice.AgentService
+	CollectionService appservice.CollectionService
+	AgentService      agentservice.AgentService
 	WidgetServices
 	ConversationService convservice.ConversationService
 	RetentionService    convservice.RetentionService
@@ -325,8 +328,8 @@ type ServiceContainer struct {
 }
 
 // newModelServices builds the provider vault service and the role resolver; `core serve` and `core worker` share them.
-func newModelServices(pool *pgxpool.Pool, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) (llmservice.ProviderService, llmservice.ResolveService) {
-	providerService := llmservice.NewProviderService(pool, vault.NewStore(cipher), repositories.ProviderRepo, clients.ModelCatalog)
+func newModelServices(pool *pgxpool.Pool, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer, cache ...llmservice.ModelCacheService) (llmservice.ProviderService, llmservice.ResolveService) {
+	providerService := llmservice.NewProviderService(pool, vault.NewStore(cipher), repositories.ProviderRepo, clients.ModelCatalog, cache...)
 	return providerService, llmservice.NewResolveService(pool, providerService, repositories.LLMModelRepo, repositories.RoleRepo)
 }
 
@@ -436,17 +439,21 @@ func (rt *coreRuntime) newMCPServices(pool *pgxpool.Pool, redisClient *redis.Cli
 }
 
 // initServiceContainer also bootstraps the owner account, so startup fails before serving if it cannot.
+// provisionPolicy uses CORE_RAGX_PROVISION_ATTEMPTS, not cfg.Retry.MaxAttempts: the config checks this budget against the request timeout.
+func (rt *coreRuntime) provisionPolicy() retry.Policy {
+	return retry.NewPolicy(config.RetryConfig{
+		MaxAttempts: rt.cfg.Ragx.ProvisionAttempts, BaseDelay: rt.cfg.Retry.BaseDelay, MaxDelay: rt.cfg.Retry.MaxDelay,
+	})
+}
+
 func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) (ServiceContainer, error) {
 	authService := authservice.NewAuthService(repositories.UserRepo, repositories.SessionRepo, pool, rt.cfg.Auth, time.Now)
 	if err := authService.EnsureOwner(tenant.WithID(ctx, tenant.PlatformID)); err != nil {
 		return ServiceContainer{}, err
 	}
-	providerService, resolveService := newModelServices(pool, cipher, clients, repositories)
-	// CORE_RAGX_PROVISION_ATTEMPTS, not cfg.Retry.MaxAttempts: the config checks this budget against the request timeout.
-	provisionPolicy := retry.NewPolicy(config.RetryConfig{
-		MaxAttempts: rt.cfg.Ragx.ProvisionAttempts, BaseDelay: rt.cfg.Retry.BaseDelay, MaxDelay: rt.cfg.Retry.MaxDelay,
-	})
-	organizationService := orgservice.NewOrganizationService(pool, repositories.OrganizationRepo, clients.Ragx, provisionPolicy, uuid.NewString)
+	modelCache := rt.newModelCacheService(pool, redisClient, repositories)
+	providerService, resolveService := newModelServices(pool, cipher, clients, repositories, modelCache)
+	organizationService := orgservice.NewOrganizationService(pool, repositories.OrganizationRepo, clients.Ragx, rt.provisionPolicy(), uuid.NewString)
 	agentService := agentservice.NewAgentService(pool, repositories.AgentRepo, clients.Ragx, resolveService, rt.log)
 	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, repositories.CustomToolRepo, rt.cfg.Chat.FinishTimeout, rt.log)
 	ledger, budgetService := newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories)
@@ -456,6 +463,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	}
 	mcpServerService, mcpSyncService, mcpOAuthService := rt.newMCPServices(pool, redisClient, cipher, clients, repositories)
 	chatService := rt.newChatService(pool, redisClient, chatStore, runService)
+	customAppService := rt.newCustomAppService(pool, repositories, clients)
 	return ServiceContainer{
 		AgentService:   agentService,
 		WidgetServices: rt.newWidgetServices(pool, redisClient, repositories),
@@ -468,8 +476,8 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		SteerService:      chatservice.NewSteerService(chatStore, control.NewBus(redisClient), rt.cfg.Chat, rt.log),
 		AuthService:       authService,
 		ProviderService:   providerService,
-		LLMModelService:   llmservice.NewLLMModelService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
-		ModelSyncService:  llmservice.NewModelSyncService(pool, providerService, repositories.LLMModelRepo, clients.ModelCatalog, rt.cfg.ProviderMaxRemoteModels),
+		LLMModelService:   llmservice.NewLLMModelService(pool, repositories.LLMModelRepo, repositories.RoleRepo, modelCache),
+		ModelSyncService:  llmservice.NewModelSyncService(pool, providerService, repositories.LLMModelRepo, clients.ModelCatalog, rt.cfg.ProviderMaxRemoteModels, modelCache),
 		RoleService:       llmservice.NewRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
 		ResolveService:    resolveService,
 		ModelProbeService: llmservice.NewModelProbeService(resolveService, clients.ProbeRegistry, clients.CallLog, ledger, rt.cfg.LLM.ProbeTimeout, rt.log),
@@ -478,8 +486,9 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		UsageService:      usageservice.NewUsageService(pool, repositories.UsageRepo, rt.cfg.Usage, time.Now),
 		InspectorService:  inspectorservice.NewInspectorService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.UsageRepo, rt.cfg.PhoenixURL),
 		CandidateService:  evalservice.NewCandidateService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.MessageRepo, repositories.CandidateRepo, rt.cfg.Eval.CandidateMaxRunes, time.Now),
-		DeadLetterService: jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx, rt.cfg.Jobs.DeadLetterPageLimit),
-		CustomAppService:  rt.newCustomAppService(pool, repositories, clients),
+		DeadLetterService: jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx),
+		CustomAppService:  customAppService,
+		CollectionService: appservice.NewCollectionService(pool, apprepository.NewCollectionRepo(), customAppService),
 		MCPServerService:  mcpServerService,
 		MCPSyncService:    mcpSyncService,
 		MCPOAuthService:   mcpOAuthService,
@@ -491,9 +500,10 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 }
 
 type ControllerContainer struct {
-	AgentController   *agentcontroller.AgentController
-	WidgetController  *widgetcontroller.WidgetController
-	VisitorController *widgetcontroller.VisitorController
+	CollectionController *appcontroller.CollectionController
+	AgentController      *agentcontroller.AgentController
+	WidgetController     *widgetcontroller.WidgetController
+	VisitorController    *widgetcontroller.VisitorController
 	// PublicWidgetController is nil unless CORE_WIDGET_ENABLED.
 	PublicWidgetController *widgetcontroller.PublicWidgetController
 	ChatController         *chatcontroller.ChatController
@@ -526,14 +536,16 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 		return ControllerContainer{}, err
 	}
 	maxBodyBytes := rt.cfg.HTTP.MaxBodyBytes
+	listLimits := pagination.Limits{Default: rt.cfg.Pagination.DefaultLimit, Max: rt.cfg.Pagination.MaxLimit}
+	toolCallLimits := pagination.Limits{Default: rt.cfg.CustomApp.ToolCallsPageLimit, Max: rt.cfg.CustomApp.ToolCallsPageMax}
 	var publicWidget *widgetcontroller.PublicWidgetController
 	if services.PublicWidgetService != nil {
 		publicWidget = widgetcontroller.NewPublicWidgetController(services.PublicWidgetService, httpx.NewClientIPResolver(rt.cfg.Auth.TrustedProxyHeader, proxyNetworks), maxBodyBytes)
 	}
 	return ControllerContainer{
-		AgentController:        agentcontroller.NewAgentController(services.AgentService, maxBodyBytes),
+		CollectionController: appcontroller.NewCollectionController(services.CollectionService, listLimits), AgentController: agentcontroller.NewAgentController(services.AgentService, maxBodyBytes, listLimits),
 		WidgetController:       widgetcontroller.NewWidgetController(services.WidgetService, maxBodyBytes),
-		VisitorController:      widgetcontroller.NewVisitorController(services.VisitorService),
+		VisitorController:      widgetcontroller.NewVisitorController(services.VisitorService, listLimits, pagination.Limits{Default: rt.cfg.Conversation.PageDefaultLimit, Max: rt.cfg.Conversation.PageMaxLimit}),
 		PublicWidgetController: publicWidget,
 		ChatController:         chatcontroller.NewChatController(services.ChatService, rt.cfg.HTTP, maxBodyBytes),
 		SteerController:        chatcontroller.NewSteerController(services.SteerService, maxBodyBytes),
@@ -546,23 +558,23 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 			TrustedProxyCIDRs:  proxyNetworks,
 			Logger:             rt.log,
 		}),
-		ProviderController:   llmcontroller.NewProviderController(services.ProviderService, services.ModelSyncService, maxBodyBytes),
-		LLMModelController:   llmcontroller.NewLLMModelController(services.LLMModelService, maxBodyBytes),
+		ProviderController:   llmcontroller.NewProviderController(services.ProviderService, services.ModelSyncService, maxBodyBytes, listLimits),
+		LLMModelController:   llmcontroller.NewLLMModelController(services.LLMModelService, maxBodyBytes, listLimits),
 		ModelProbeController: llmcontroller.NewModelProbeController(services.ModelProbeService),
 		RoleController:       llmcontroller.NewRoleController(services.RoleService, maxBodyBytes),
 		OrgRoleController:    llmcontroller.NewOrgRoleController(services.OrgRoleService, maxBodyBytes),
 		BudgetController:     budgetcontroller.NewBudgetController(services.BudgetService, maxBodyBytes),
-		UsageController:      usagecontroller.NewUsageController(services.UsageService),
+		UsageController:      usagecontroller.NewUsageController(services.UsageService, listLimits),
 		InspectorController:  inspectorcontroller.NewInspectorController(services.InspectorService),
 		CandidateController:  evalcontroller.NewCandidateController(services.CandidateService, rt.cfg.Conversation, maxBodyBytes),
-		JobsController:       jobscontroller.NewJobsController(services.DeadLetterService, maxBodyBytes),
-		CustomAppController:  appcontroller.NewAppController(services.CustomAppService, rt.cfg.CustomApp.ManifestMaxBytes),
+		JobsController:       jobscontroller.NewJobsController(services.DeadLetterService, maxBodyBytes, pagination.Limits{Default: rt.cfg.Jobs.DeadLetterPageLimit, Max: rt.cfg.Jobs.DeadLetterPageLimit}),
+		CustomAppController:  appcontroller.NewAppController(services.CustomAppService, rt.cfg.CustomApp.ManifestMaxBytes, listLimits, toolCallLimits),
 		SigningKeyController: appcontroller.NewSigningKeyController(clients.Signer, rt.cfg.App.JWKSMaxAge),
-		MCPServerController:  mcpcontroller.NewMCPServerController(services.MCPServerService, services.MCPSyncService, maxBodyBytes, mcpcontroller.WithOAuth(services.MCPOAuthService)),
+		MCPServerController:  mcpcontroller.NewMCPServerController(services.MCPServerService, services.MCPSyncService, maxBodyBytes, listLimits, mcpcontroller.WithOAuth(services.MCPOAuthService)),
 		MCPOAuthController:   mcpcontroller.NewOAuthController(services.MCPOAuthService),
-		ComposioController:   composiocontroller.NewComposioController(services.ComposioService, maxBodyBytes),
+		ComposioController:   composiocontroller.NewComposioController(services.ComposioService, maxBodyBytes, listLimits),
 
-		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes),
+		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes, listLimits),
 		AppProxyController:     proxycontroller.NewAppProxyController(services.AppProxyService, maxBodyBytes),
 	}, nil
 }
@@ -581,8 +593,9 @@ func (rt *coreRuntime) newVisitorService(pool *pgxpool.Pool, redisClient *redis.
 	return widgetservice.NewVisitorService(widgetservice.VisitorServiceParams{
 		DB: pool, Tx: postgres.NewTransactor(pool), Widgets: repositories.WidgetRepo,
 		Visitors: widgetrepository.NewVisitorRepo(), Audit: audit.NewWriter(), Stopper: control.NewBus(redisClient),
-		Messages: repositories.MessageRepo,
-		PageSize: rt.cfg.Conversation.PageDefaultLimit, FinishTimeout: rt.cfg.Chat.FinishTimeout,
+		Messages:      repositories.MessageRepo,
+		FinishTimeout: rt.cfg.Chat.FinishTimeout,
+		HistoryLimit:  rt.cfg.Conversation.PageDefaultLimit,
 	})
 }
 
@@ -610,4 +623,15 @@ func (rt *coreRuntime) newPublicWidgetService(pool *pgxpool.Pool, redisClient *r
 		Limiter: ratelimit.NewRedisLimiter(redisClient, widgetRedisKeyPrefix, []byte(rt.cfg.Widget.LimiterKey)),
 		Eraser:  visitors, Metrics: rt.metrics, Cfg: rt.cfg.Widget, Random: rand.Reader, Now: time.Now, Log: rt.log,
 	})
+}
+
+func (rt *coreRuntime) newModelCacheService(pool *pgxpool.Pool, redisClient *redis.Client, repositories RepositoryContainer) llmservice.ModelCacheService {
+	if redisClient == nil {
+		return nil
+	}
+	var recorder llmservice.ModelCacheRecorder
+	if rt.metrics != nil {
+		recorder = rt.metrics
+	}
+	return llmservice.NewModelCacheService(pool, repositories.LLMModelRepo, llmcache.NewModelCache(redisClient), rt.cfg.LLM.ModelCacheTTL, rt.cfg.Pagination.MaxLimit, rt.log, recorder)
 }

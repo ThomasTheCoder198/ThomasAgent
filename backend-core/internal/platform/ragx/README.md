@@ -49,3 +49,5 @@ go test ./internal/platform/ragx/... -count=1
 The generated client includes M1.3 `KbSearch`, `KbOutline`, `KbReadSection`, and `KbListDocuments` operations plus manifest tool definitions.
 
 The generated KB contract includes `describeImages` in responses and as an optional write field. Core's generic app proxy forwards the JSON unchanged; the field is owned and enforced by ragx.
+
+`ListDeadLetters(ctx, stream, cursor, limit)` requests one stream page and returns `DeadLetterPage{Items, NextCursor}`. The cursor is ragx-owned and passes through unchanged; a null upstream `meta.page.cursor` ends pagination. Each call retains the jobs scope, tenant claim, request id, logs and RED metrics.

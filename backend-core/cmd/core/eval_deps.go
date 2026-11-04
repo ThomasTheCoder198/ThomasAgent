@@ -97,7 +97,7 @@ func (d *evalDeps) evalOrgContext(ctx context.Context) (context.Context, string,
 }
 
 func (d *evalDeps) agent(evalCtx context.Context, name string) (agentmodel.Agent, error) {
-	agents, err := d.agents.List(evalCtx)
+	agents, err := d.agents.ListAll(evalCtx)
 	if err != nil {
 		return agentmodel.Agent{}, err
 	}

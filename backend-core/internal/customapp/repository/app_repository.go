@@ -11,6 +11,7 @@ import (
 
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
@@ -36,7 +37,7 @@ type AppRepo interface {
 	Get(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.App, error)
 	GetBySource(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) (appmodel.App, error)
 	GetForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.App, error)
-	List(ctx context.Context, db postgres.DBTX) ([]appmodel.AppSummary, error)
+	List(ctx context.Context, db postgres.DBTX, after *pagination.Position, limit int) ([]appmodel.AppSummary, error)
 	Insert(ctx context.Context, db postgres.DBTX, app appmodel.App) (appmodel.App, error)
 	InsertSource(ctx context.Context, db postgres.DBTX, appID uuid.UUID) (uuid.UUID, error)
 	InsertVersion(ctx context.Context, db postgres.DBTX, version appmodel.AppVersion) (appmodel.AppVersion, error)
@@ -97,19 +98,24 @@ func (appRepo) GetForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID)
 	return scanApp(db.QueryRow(ctx, appSelect+` WHERE a.tenant_id = $1 AND a.id = $2 AND a.deleted_at IS NULL FOR UPDATE OF a`, tenantID, id))
 }
 
-// List returns the live apps by slug; ToolCount is the tool count of the active version's manifest.
-func (appRepo) List(ctx context.Context, db postgres.DBTX) ([]appmodel.AppSummary, error) {
+// List returns up to limit live apps by (slug, id) after the position; ToolCount is the tool count of the active
+// version's manifest.
+func (appRepo) List(ctx context.Context, db postgres.DBTX, after *pagination.Position, limit int) ([]appmodel.AppSummary, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
 		return nil, err
+	}
+	var afterKey, afterID *string
+	if after != nil {
+		afterKey, afterID = &after.Key, &after.ID
 	}
 	rows, err := db.Query(ctx, `SELECT a.id, a.slug, a.name, a.active_version_id, s.id, a.created_at, a.updated_at,
 			COALESCE(v.version, ''), COALESCE(jsonb_array_length(v.manifest -> 'tools'), 0)
 		FROM apps a
 		JOIN tool_sources s ON s.app_id = a.id AND s.tenant_id = a.tenant_id
 		LEFT JOIN app_versions v ON v.id = a.active_version_id AND v.tenant_id = a.tenant_id
-		WHERE a.tenant_id = $1 AND a.deleted_at IS NULL
-		ORDER BY a.slug`, tenantID)
+		WHERE a.tenant_id = $1 AND a.deleted_at IS NULL AND ($2::text IS NULL OR (a.slug, a.id) > ($2, $3::uuid))
+		ORDER BY a.slug, a.id LIMIT $4`, tenantID, afterKey, afterID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list apps: %w", err)
 	}

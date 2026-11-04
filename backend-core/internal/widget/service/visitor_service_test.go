@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/repository"
@@ -75,12 +76,12 @@ func TestVisitorEraseStopsBeforeDeleteAndAuditsOnlyHash(t *testing.T) {
 func TestVisitorCursorRoundTripAndRejectsMalformed(t *testing.T) {
 	at := time.Date(2026, 11, 4, 12, 0, 0, 123, time.UTC)
 	id := "vis_0123456789abcdefghijkl"
-	cursor := encodeVisitorCursor(at, id)
+	cursor := pagination.EncodeTime(at, id)
 	got, gotID, err := decodeVisitorCursor(cursor)
 	require.NoError(t, err)
 	require.Equal(t, at, got)
 	require.Equal(t, id, gotID)
-	for _, bad := range []string{"!", "YWJj", encodeVisitorCursor(at, "other")} {
+	for _, bad := range []string{"!", "YWJj", pagination.EncodeTime(at, "other")} {
 		_, _, err = decodeVisitorCursor(bad)
 		require.Error(t, err)
 	}

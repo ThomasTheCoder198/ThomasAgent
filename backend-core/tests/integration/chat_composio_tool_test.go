@@ -2,8 +2,6 @@ package integration
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -36,7 +34,6 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/vault"
 )
 
 const (
@@ -59,6 +56,7 @@ type fakeComposio struct {
 	calls      []string
 	apiKeys    []string
 	requestIDs []string
+	reject     bool
 }
 
 func newFakeComposio(t *testing.T) *fakeComposio {
@@ -78,8 +76,9 @@ func newFakeComposio(t *testing.T) *fakeComposio {
 		f.mu.Lock()
 		f.apiKeys = append(f.apiKeys, r.Header.Get("x-api-key"))
 		f.requestIDs = append(f.requestIDs, r.Header.Get("X-Request-Id"))
+		reject := f.reject
 		f.mu.Unlock()
-		if r.Header.Get("x-api-key") != composioRunKey {
+		if reject || r.Header.Get("x-api-key") != composioRunKey {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -156,10 +155,6 @@ func newComposioRunWorld(t *testing.T, f *workerFixture) *composioRunWorld {
 	t.Helper()
 	fake := newFakeComposio(t)
 	host := strings.TrimPrefix(fake.URL, "http://")
-	key := make([]byte, 32)
-	_, _ = rand.Read(key)
-	cipher, err := vault.NewCipher("v1", base64.StdEncoding.EncodeToString(key))
-	require.NoError(t, err)
 	mcpCfg := config.MCPConfig{ConnectTimeout: 2 * time.Second, ToolTimeout: chatMCPTimeout, MaxResponseBytes: 1 << 20, ListMaxPages: 5, PrivateAllowlist: []string{host}}
 	composioCfg := config.ComposioConfig{BaseURL: fake.URL, Timeout: 5 * time.Second, MaxToolkits: composioMaxToolkit}
 	guarded, err := outbound.NewGuardedClient(composioclient.GuardConfig(composioCfg, mcpCfg.PrivateAllowlist))
@@ -168,11 +163,9 @@ func newComposioRunWorld(t *testing.T, f *workerFixture) *composioRunWorld {
 	dialer := mcpx.NewDialer(nil, mcpCfg, nil)
 	tools, sources := customapprepository.NewToolRepo(), customapprepository.NewAgentSourceRepo()
 	transactor := postgres.NewTransactor(f.pool)
-	svc := composioservice.NewComposioService(composiorepository.NewComposioRepo(), tools, vault.NewStore(cipher), rest, transactor, audit.NewWriter(),
+	svc := composioservice.NewComposioService(composiorepository.NewComposioRepo(), tools, composioRunKey, rest, transactor, audit.NewWriter(),
 		composioMaxToolkit, logger(t, f.logs), composioservice.WithSync(tools, composioclient.NewToolLister(dialer), time.Now),
 		composioservice.WithConnectLinks([]string{composioConnectHost}, composioConnectTTL))
-
-	require.NoError(t, svc.SetKey(f.ctx, composioRunKey))
 	_, err = svc.SetToolkits(f.ctx, []string{"github"})
 	require.NoError(t, err)
 	result, err := svc.Refresh(f.ctx)
@@ -333,7 +326,9 @@ func TestChatComposioTool_AStaleSessionIsRecreatedOnceAndTheRunCompletes(t *test
 func TestChatComposioTool_ARejectedKeyDropsComposioForTheRunAndIsStored(t *testing.T) {
 	f := newWorkerFixture(t, nil)
 	w := newComposioRunWorld(t, f)
-	require.NoError(t, w.svc.SetKey(f.ctx, "ak_rotated_wrong_key_0002")) // Composio now refuses the org key
+	w.fake.mu.Lock()
+	w.fake.reject = true
+	w.fake.mu.Unlock()
 
 	status, _ := w.turn(t, "a-1", searchTurns()...)
 

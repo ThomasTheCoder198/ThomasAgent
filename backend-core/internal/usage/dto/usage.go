@@ -7,14 +7,14 @@ import (
 )
 
 type UsageSummary struct {
-	From          time.Time  `json:"from"`
-	To            time.Time  `json:"to"`
-	TotalCostUSD  float64    `json:"totalCostUsd"`
-	UnpricedCalls int64      `json:"unpricedCalls"`
 	ByDay         []DayRow   `json:"byDay"`
 	ByModel       []ModelRow `json:"byModel"`
 	ByRole        []RoleRow  `json:"byRole"`
 	Tools         []ToolRow  `json:"toolErrorRate"`
+	From          time.Time  `json:"from"`
+	To            time.Time  `json:"to"`
+	TotalCostUSD  float64    `json:"totalCostUsd"`
+	UnpricedCalls int64      `json:"unpricedCalls"`
 }
 type DayRow struct {
 	Day          time.Time `json:"day"`
@@ -43,20 +43,33 @@ type ToolRow struct {
 }
 
 func NewUsageSummary(summary model.Summary) UsageSummary {
-	out := UsageSummary{From: summary.From, To: summary.To, TotalCostUSD: summary.TotalCostUSD, UnpricedCalls: summary.UnpricedCalls,
-		ByDay: make([]DayRow, 0, len(summary.ByDay)), ByModel: make([]ModelRow, 0, len(summary.ByModel)),
-		ByRole: make([]RoleRow, 0, len(summary.ByRole)), Tools: make([]ToolRow, 0, len(summary.Tools))}
-	for _, row := range summary.ByDay {
-		out.ByDay = append(out.ByDay, DayRow{Day: row.Day, CostUSD: row.CostUSD, InputTokens: row.InputTokens, OutputTokens: row.OutputTokens, Calls: row.Calls})
+	return UsageSummary{From: summary.From, To: summary.To, TotalCostUSD: summary.TotalCostUSD, UnpricedCalls: summary.UnpricedCalls, ByDay: NewDays(summary.ByDay), ByModel: NewModels(summary.ByModel), ByRole: NewRoles(summary.ByRole), Tools: NewTools(summary.Tools)}
+}
+func NewDays(rows []model.DayRow) []DayRow {
+	result := make([]DayRow, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, DayRow(row))
 	}
-	for _, row := range summary.ByModel {
-		out.ByModel = append(out.ByModel, ModelRow{Provider: row.Provider, ModelRef: row.ModelRef, CostUSD: row.CostUSD, Calls: row.Calls, ErrorCalls: row.ErrorCalls, P95DurationMS: row.P95DurationMS})
+	return result
+}
+func NewModels(rows []model.ModelRow) []ModelRow {
+	result := make([]ModelRow, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, ModelRow(row))
 	}
-	for _, row := range summary.ByRole {
-		out.ByRole = append(out.ByRole, RoleRow{Role: row.Role, CostUSD: row.CostUSD, Calls: row.Calls})
+	return result
+}
+func NewRoles(rows []model.RoleRow) []RoleRow {
+	result := make([]RoleRow, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, RoleRow(row))
 	}
-	for _, row := range summary.Tools {
-		out.Tools = append(out.Tools, ToolRow{Tool: row.Tool, Calls: row.Calls, Errors: row.Errors})
+	return result
+}
+func NewTools(rows []model.ToolRow) []ToolRow {
+	result := make([]ToolRow, 0, len(rows))
+	for _, row := range rows {
+		result = append(result, ToolRow(row))
 	}
-	return out
+	return result
 }

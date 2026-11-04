@@ -16,7 +16,10 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
+
+var testLimits = pagination.Limits{Default: 7, Max: 9}
 
 var testActor = uuid.MustParse("3f2b8c1e-9d4a-4b7e-8f21-0c6d5e4a3b21")
 
@@ -30,9 +33,22 @@ type fakeService struct {
 	replays  []replayCall
 	discards [][3]string
 	err      error
+	listed   []listedCall
+	next     string
 }
 
-func (f *fakeService) List(context.Context) ([]model.SourceList, error) { return nil, f.err }
+type listedCall struct {
+	params pagination.Params
+	source string
+}
+
+func (f *fakeService) List(_ context.Context, params pagination.Params, source string) ([]model.SourceList, error) {
+	f.listed = append(f.listed, listedCall{params, source})
+	if f.next != "" {
+		return []model.SourceList{{Source: source, Status: model.SourceStatusOK, NextCursor: f.next}}, f.err
+	}
+	return nil, f.err
+}
 
 func (f *fakeService) Replay(_ context.Context, actor uuid.UUID, source string, selection model.ReplaySelection) (int, error) {
 	f.replays = append(f.replays, replayCall{actor, source, selection})
@@ -50,7 +66,7 @@ func (f *fakeService) IngestSummary(context.Context) (model.IngestSummary, error
 
 func newRouter(t *testing.T, service *fakeService, signedIn bool) *gin.Engine {
 	t.Helper()
-	controller := NewJobsController(service, 1<<10)
+	controller := NewJobsController(service, 1<<10, testLimits)
 	router := httpx.NewRouter(httpx.NewSlogErrorLogger(nil))
 	router.Use(func(ctx *gin.Context) {
 		if signedIn {
@@ -144,4 +160,23 @@ func TestJobsController_ListAndSummaryAnswerTheSharedFormat(t *testing.T) {
 	require.Equal(t, http.StatusOK, summary.Code)
 	require.Contains(t, summary.Body.String(), `"byStatus":{}`)
 	require.Contains(t, summary.Body.String(), `"oldestPendingAt":null`)
+}
+
+func TestJobsController_ListPagesOneSourceAndRefusesBadPaging(t *testing.T) {
+	service := &fakeService{next: "cur-2"}
+	router := newRouter(t, service, true)
+
+	res := do(router, http.MethodGet, jobsPath+"?source=core:chat.runs&limit=3&cursor=cur-1", "")
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	require.Equal(t, listedCall{pagination.Params{Cursor: "cur-1", Limit: 3}, "core:chat.runs"}, service.listed[0])
+	require.Contains(t, res.Body.String(), `"page":{"cursor":"cur-2","limit":3}`, "meta.page carries the one source's next cursor")
+	require.Contains(t, res.Body.String(), `"nextCursor":"cur-2"`)
+
+	grouped := do(router, http.MethodGet, jobsPath, "")
+	require.Equal(t, http.StatusOK, grouped.Code)
+	require.Equal(t, listedCall{pagination.Params{Limit: 7}, ""}, service.listed[1], "the default limit applies per source")
+	require.Contains(t, grouped.Body.String(), `"page":{"cursor":null,"limit":7}`)
+
+	require.Equal(t, http.StatusBadRequest, do(router, http.MethodGet, jobsPath+"?limit=10", "").Code, "above the configured maximum")
+	require.Len(t, service.listed, 2, "a bad limit never reaches the service")
 }

@@ -70,7 +70,7 @@ func TestDeadLetters_ListFiltersByTenant(t *testing.T) {
 	b1 := seedDeadLetter(t, client, orgB, `{"runId":"r2"}`)
 	a2 := seedDeadLetter(t, client, orgA, `{"runId":"r3"}`)
 
-	got, err := dead.List(context.Background(), testStream, orgA, 10)
+	got, err := dead.List(context.Background(), testStream, orgA, "", 10)
 
 	require.NoError(t, err)
 	require.Len(t, got, 2, "org-a sees its own entries only")
@@ -81,7 +81,7 @@ func TestDeadLetters_ListFiltersByTenant(t *testing.T) {
 	}
 	require.Equal(t, DeadLetter{EntryID: a2, TenantID: orgA, RequestID: "req_x", Cause: "RUN_INTERRUPTED: lease lost", Deliveries: 4, Payload: `{"runId":"r3"}`}, got[0])
 
-	own, err := dead.List(context.Background(), testStream, orgB, 10)
+	own, err := dead.List(context.Background(), testStream, orgB, "", 10)
 	require.NoError(t, err)
 	require.Len(t, own, 1, "positive control: org-b sees its own entry")
 	require.Equal(t, b1, own[0].EntryID)
@@ -99,13 +99,13 @@ func TestDeadLetters_ListLimitCountsOnlyTheTenantsEntries(t *testing.T) {
 		seedDeadLetter(t, client, orgB, `{}`)
 	}
 
-	got, err := dead.List(context.Background(), testStream, orgA, 2)
+	got, err := dead.List(context.Background(), testStream, orgA, "", 2)
 
 	require.NoError(t, err)
 	require.Len(t, got, 2)
 	require.Equal(t, wanted[:2], []string{got[0].EntryID, got[1].EntryID})
 
-	all, err := dead.List(context.Background(), testStream, orgA, 10)
+	all, err := dead.List(context.Background(), testStream, orgA, "", 10)
 	require.NoError(t, err)
 	require.Len(t, all, 3, "the scan walks past a full page of foreign entries")
 }
@@ -121,7 +121,7 @@ func TestDeadLetters_ListStopsAtScanBudget(t *testing.T) {
 	hook := &xRevRangeCountHook{}
 	client.AddHook(hook)
 
-	got, err := dead.List(context.Background(), testStream, orgA, 5)
+	got, err := dead.List(context.Background(), testStream, orgA, "", 5)
 
 	require.NoError(t, err)
 	require.LessOrEqual(t, hook.requested, scanBudget, "sum of Redis XREVRANGE COUNT arguments is bounded")
@@ -141,7 +141,7 @@ func TestDeadLetters_ListReturnsNewestTenantEntriesWithinScanBudget(t *testing.T
 	hook := &xRevRangeCountHook{}
 	client.AddHook(hook)
 
-	got, err := dead.List(context.Background(), testStream, orgA, 2)
+	got, err := dead.List(context.Background(), testStream, orgA, "", 2)
 
 	require.NoError(t, err)
 	require.Len(t, got, 2)
@@ -152,13 +152,13 @@ func TestDeadLetters_ListReturnsNewestTenantEntriesWithinScanBudget(t *testing.T
 func TestDeadLetters_ListWithoutATenantReturnsNothing(t *testing.T) {
 	client := redistest.Start(t)
 	seedDeadLetter(t, client, "", `{}`) // a legacy entry without scope
-	got, err := NewDeadLetters(client, testDeadLetterScanLimit).List(context.Background(), testStream, "", 10)
+	got, err := NewDeadLetters(client, testDeadLetterScanLimit).List(context.Background(), testStream, "", "", 10)
 	require.NoError(t, err)
 	require.Empty(t, got, "an empty tenant never matches an unscoped entry")
 }
 
 func TestDeadLetters_ListOfAMissingStreamIsEmpty(t *testing.T) {
-	got, err := NewDeadLetters(redistest.Start(t), testDeadLetterScanLimit).List(context.Background(), testStream, orgA, 10)
+	got, err := NewDeadLetters(redistest.Start(t), testDeadLetterScanLimit).List(context.Background(), testStream, orgA, "", 10)
 	require.NoError(t, err)
 	require.Empty(t, got)
 }
@@ -220,4 +220,30 @@ func TestDeadLetters_ConcurrentDeletesRemoveTheEntryOnce(t *testing.T) {
 		}
 	}
 	require.Equal(t, 1, wins)
+}
+
+// The cursor is the entry id of the last row shown: the next page starts strictly older, and still skips foreign entries.
+func TestDeadLetters_ListContinuesAfterAnEntry(t *testing.T) {
+	client := redistest.Start(t)
+	dead := NewDeadLetters(client, testDeadLetterScanLimit)
+	var mine []string
+	for i := range 5 {
+		mine = append([]string{seedDeadLetter(t, client, orgA, `{"n":`+strconv.Itoa(i)+`}`)}, mine...)
+		seedDeadLetter(t, client, orgB, `{}`)
+	}
+
+	first, err := dead.List(context.Background(), testStream, orgA, "", 3)
+	require.NoError(t, err)
+	require.Equal(t, mine[:3], []string{first[0].EntryID, first[1].EntryID, first[2].EntryID})
+
+	rest, err := dead.List(context.Background(), testStream, orgA, first[2].EntryID, 3)
+	require.NoError(t, err)
+	require.Equal(t, mine[3:], []string{rest[0].EntryID, rest[1].EntryID}, "no repeat, no skip")
+
+	none, err := dead.List(context.Background(), testStream, orgA, rest[1].EntryID, 3)
+	require.NoError(t, err)
+	require.Empty(t, none)
+
+	_, err = dead.List(context.Background(), testStream, orgA, "not-an-id", 3)
+	require.Error(t, err, "a cursor that is no stream id would make Redis answer a 500")
 }

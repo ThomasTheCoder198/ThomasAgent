@@ -24,3 +24,10 @@ A malformed agent id is `AGENT_NOT_FOUND` on PUT and `WIDGET_NOT_FOUND` on the o
 
 ## Public routes (M7 7.3-1)
 `PublicWidgetController` / `NewPublicWidgetController(service, clientIPResolver, maxBodyBytes)` (`public_widget_controller.go`): `HandleConfig`, `HandleCreateSession`, `HandleSetIdentity`, `HandleEraseVisitor`. The visitor of the token routes is the one in the verified claims, never in the body (`visitorId` in a PATCH body is an unknown field, 400). A 429 sets `Retry-After` from `details.retryAfterSeconds`. The client IP comes from the shared trusted-proxy resolver.
+
+## Paging
+`GET …/widget/visitors` and `…/visitors/{id}/conversations` take `cursor` + `limit` and answer the standard `{data: [...], meta.page}` envelope (they used to answer `{data: {items, nextCursor}}`). `NewVisitorController` takes the `pagination.Limits`.
+
+
+## FB-1b collections
+Public history routes: `/public/v1/widgets/{key}/conversations`, `.../{id}`, and `.../{id}/messages`. The existing `VisitorController` uses signed claims through `VisitorAuth`, with separate typed conversation limits for messages. Operator `.../conversations/{id}/messages` preserves full stored visibility.

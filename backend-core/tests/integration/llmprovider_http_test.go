@@ -135,8 +135,9 @@ func TestProviderHTTP_CRUDRoutesAndWriteOnlyKeyUpdates(t *testing.T) {
 	removedKey := send(router, http.MethodPatch, providerPath, `{"apiKey":""}`, nil)
 	require.Equal(t, http.StatusOK, removedKey.Code)
 	require.Contains(t, removedKey.Body.String(), `"hasApiKey":false`)
-	syncedModels, err := fixture.models.ListModels(platformContext(t.Context()), &providerBody.Data.ID, nil)
+	syncedPage, err := fixture.models.ListModels(platformContext(t.Context()), &providerBody.Data.ID, nil, "", testListLimitsPage)
 	require.NoError(t, err)
+	syncedModels := syncedPage.Items
 	var removableID uuid.UUID
 	for _, llmModel := range syncedModels {
 		if llmModel.ID != modelBody.Data.ID {

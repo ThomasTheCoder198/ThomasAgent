@@ -2,8 +2,6 @@ package integration
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"net/http"
 	"strings"
 	"testing"
@@ -28,7 +26,6 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/vault"
 )
 
 const composioExecuteInput = `{"tools":[{"tool_slug":"GITHUB_GET_THE_AUTHENTICATED_USER","arguments":{}}]}`
@@ -40,10 +37,6 @@ func newComposioApprovalFixture(t *testing.T) (*chatHTTPFixture, *fakeComposio) 
 	fake := newFakeComposio(t)
 	host := strings.TrimPrefix(fake.URL, "http://")
 	f := newChatHTTPFixture(t, chatHTTPOptions{runDeps: func(wf *workerFixture, deps *chatservice.RunDeps) {
-		key := make([]byte, 32)
-		_, _ = rand.Read(key)
-		cipher, err := vault.NewCipher("v1", base64.StdEncoding.EncodeToString(key))
-		require.NoError(t, err)
 		mcpCfg := config.MCPConfig{ConnectTimeout: 2 * time.Second, ToolTimeout: chatMCPTimeout, MaxResponseBytes: 1 << 20, ListMaxPages: 5, PrivateAllowlist: []string{host}}
 		composioCfg := config.ComposioConfig{BaseURL: fake.URL, Timeout: 5 * time.Second, MaxToolkits: composioMaxToolkit}
 		guarded, err := outbound.NewGuardedClient(composioclient.GuardConfig(composioCfg, mcpCfg.PrivateAllowlist))
@@ -51,10 +44,9 @@ func newComposioApprovalFixture(t *testing.T) (*chatHTTPFixture, *fakeComposio) 
 		dialer := mcpx.NewDialer(nil, mcpCfg, nil)
 		tools, sources := customapprepository.NewToolRepo(), customapprepository.NewAgentSourceRepo()
 		transactor := postgres.NewTransactor(wf.pool)
-		svc := composioservice.NewComposioService(composiorepository.NewComposioRepo(), tools, vault.NewStore(cipher),
+		svc := composioservice.NewComposioService(composiorepository.NewComposioRepo(), tools, composioRunKey,
 			composioclient.NewComposioRESTClient(guarded, composioCfg, logger(t, wf.logs)), transactor, audit.NewWriter(), composioMaxToolkit, logger(t, wf.logs),
 			composioservice.WithSync(tools, composioclient.NewToolLister(dialer), time.Now))
-		require.NoError(t, svc.SetKey(wf.ctx, composioRunKey))
 		_, err = svc.SetToolkits(wf.ctx, []string{"github"})
 		require.NoError(t, err)
 		_, err = svc.Refresh(wf.ctx)

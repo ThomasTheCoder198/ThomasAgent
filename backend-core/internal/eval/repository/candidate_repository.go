@@ -66,6 +66,7 @@ func (candidateRepo) Insert(ctx context.Context, db postgres.DBTX, c model.Candi
 	return existing, false, nil
 }
 
+// List reads exactly limit rows; the service asks for pagination.Params.Fetch().
 func (candidateRepo) List(ctx context.Context, db postgres.DBTX, userID uuid.UUID, limit int, cursor *model.CandidateCursor) ([]model.Candidate, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
@@ -78,7 +79,7 @@ func (candidateRepo) List(ctx context.Context, db postgres.DBTX, userID uuid.UUI
 	}
 	rows, err := db.Query(ctx, `SELECT `+candidateColumns+` FROM eval_candidates
 		WHERE tenant_id = $1 AND user_id = $2 AND ($3::timestamptz IS NULL OR (created_at, id) < ($3, $4))
-		ORDER BY created_at DESC, id DESC LIMIT $5`, tenantID, userID, afterAt, afterID, limit+1)
+		ORDER BY created_at DESC, id DESC LIMIT $5`, tenantID, userID, afterAt, afterID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list eval candidates: %w", err)
 	}

@@ -32,6 +32,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/vault"
@@ -107,8 +108,8 @@ func newMCPFixture(t *testing.T, extraAllow ...string) *mcpFixture {
 	api := router.Group("", httpx.LimitRequestDuration(customAppRouteBudget))
 	session := api.Group("", authmiddleware.RequireSession(auth, false))
 	scoped := session.Group("", orgmiddleware.RequireOrg(organizations))
-	mountCustomAppsForTest(scoped, customappcontroller.NewAppController(appService, cfg.ManifestMaxBytes))
-	mountMCPServersForTest(scoped, mcpcontroller.NewMCPServerController(mcpService, syncService, mcpBodyLimit, mcpcontroller.WithOAuth(oauthService)))
+	mountCustomAppsForTest(scoped, customappcontroller.NewAppController(appService, cfg.ManifestMaxBytes, testListLimits, pagination.Limits{Default: cfg.ToolCallsPageLimit, Max: cfg.ToolCallsPageMax}), customappcontroller.NewCollectionController(customappservice.NewCollectionService(auth.pool, customapprepository.NewCollectionRepo(), appService), testListLimits))
+	mountMCPServersForTest(scoped, mcpcontroller.NewMCPServerController(mcpService, syncService, mcpBodyLimit, testListLimits, mcpcontroller.WithOAuth(oauthService)))
 	oauthController := mcpcontroller.NewOAuthController(oauthService)
 	scoped.POST(mcpcontroller.StartPath, oauthController.HandleStart)
 	// Like routes.go: the callback sits in the session group with no org, so the tenant comes from the stored state.
@@ -219,7 +220,7 @@ func TestMCPServerAPI_CreateListGetPatchDelete(t *testing.T) {
 
 	one := decodeData[mcpServerView](t, f.get(t, "org-a", mcpListPath+"/"+created.ID))
 	require.Equal(t, mcpPublicURL, one.URL)
-	require.NotNil(t, one.Tools, "tools is a list on the single read")
+	require.Nil(t, one.Tools, "tools have their own paged subresource")
 
 	// A rename keeps the status; a URL change resets it. Seed "ok" so the reset is visible.
 	_, err := f.pool.Exec(t.Context(), `UPDATE mcp_servers SET status = 'ok', last_checked_at = now() WHERE id = $1`, created.ID)

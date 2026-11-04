@@ -11,6 +11,7 @@ import (
 
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 // manifestWithToolsVersion is an app with n tools t0..t(n-1): not readOnly, so their policy starts at ask.
@@ -231,25 +232,23 @@ func TestSetAgentSources_OffToolsDoNotCountTowardTheCap(t *testing.T) {
 	require.NoError(t, h.svc.SetAgentSources(h.ctx(), h.agent("org-a"), []uuid.UUID{a.App.SourceID}), "4 KB + 1 offered <= 6")
 }
 
-func TestListToolCalls_PagesNewestFirstAndCapsTheLimit(t *testing.T) {
+func TestListToolCalls_PagesNewestFirst(t *testing.T) {
 	h := newHarness(t)
 	base := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
 	for i := range 5 { // newest first, as the repository returns them
 		h.repo.calls = append(h.repo.calls, appmodel.ToolCallRow{ID: uuid.New(), At: base.Add(-time.Duration(i) * time.Minute), Tool: fmt.Sprintf("c%d", i)})
 	}
 
-	first, err := h.svc.ListToolCalls(h.ctx(), appmodel.ToolCallQuery{})
+	first, err := h.svc.ListToolCalls(h.ctx(), appmodel.ToolCallQuery{Params: pagination.Params{Limit: testCallsPageLimit}})
 	require.NoError(t, err)
-	require.Equal(t, testCallsPageLimit, first.Limit, "the default")
-	require.Len(t, first.Rows, testCallsPageLimit)
+	require.Len(t, first.Items, testCallsPageLimit)
 	require.NotEmpty(t, first.NextCursor)
 
-	second, err := h.svc.ListToolCalls(h.ctx(), appmodel.ToolCallQuery{Cursor: first.NextCursor, Limit: 100})
+	second, err := h.svc.ListToolCalls(h.ctx(), appmodel.ToolCallQuery{Params: pagination.Params{Cursor: first.NextCursor, Limit: testCallsPageMax}})
 	require.NoError(t, err)
-	require.Equal(t, testCallsPageMax, second.Limit, "capped at the maximum")
-	require.Equal(t, []string{"c2", "c3", "c4"}, []string{second.Rows[0].Tool, second.Rows[1].Tool, second.Rows[2].Tool})
+	require.Equal(t, []string{"c2", "c3", "c4"}, []string{second.Items[0].Tool, second.Items[1].Tool, second.Items[2].Tool})
 	require.Empty(t, second.NextCursor, "the last page has no cursor")
 
-	_, err = h.svc.ListToolCalls(h.ctx(), appmodel.ToolCallQuery{Cursor: "not-a-cursor"})
+	_, err = h.svc.ListToolCalls(h.ctx(), appmodel.ToolCallQuery{Params: pagination.Params{Cursor: "not-a-cursor", Limit: 1}})
 	require.Equal(t, errors.FieldCodeInvalid, fieldCode(t, err, "cursor"))
 }

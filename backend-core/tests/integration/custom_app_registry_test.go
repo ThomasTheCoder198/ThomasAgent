@@ -42,7 +42,7 @@ func storedToolPolicies(t *testing.T, f *customAppFixture, appID string) map[str
 // manifest, and the audit trail written by the signed-in owner (Step 12 evidence, as a test).
 func TestCustomAppHTTP_UploadStoresRowsAndAuditTrail(t *testing.T) {
 	f := newCustomAppFixture(t)
-	app := decodeData[appDetail](t, f.post(t, "org-a", appsPath, map[string]any{"manifest": sampleManifest("1.0.0")}))
+	app := f.readAppDetail(t, f.post(t, "org-a", appsPath, map[string]any{"manifest": sampleManifest("1.0.0")}))
 	require.Equal(t, "sample", app.App.Slug)
 	require.NotNil(t, app.App.ActiveVersionID, "the first version is activated")
 	require.Len(t, app.Versions, 1)
@@ -97,7 +97,7 @@ func TestCustomAppHTTP_UploadStoresRowsAndAuditTrail(t *testing.T) {
 // and activation never widens a policy.
 func TestCustomAppHTTP_RollbackKeepsFingerprintsAndNeverWidensPolicy(t *testing.T) {
 	f := newCustomAppFixture(t)
-	app := decodeData[appDetail](t, f.post(t, "org-a", appsPath, map[string]any{"manifest": sampleManifest("1.0.0")}))
+	app := f.readAppDetail(t, f.post(t, "org-a", appsPath, map[string]any{"manifest": sampleManifest("1.0.0")}))
 	fingerprint := func() map[string]string {
 		rows, err := f.pool.Query(t.Context(), `SELECT t.name, t.fingerprint FROM tools t JOIN tool_sources s ON s.id = t.source_id WHERE s.app_id = $1`, app.App.ID)
 		require.NoError(t, err)
@@ -125,7 +125,7 @@ func TestCustomAppHTTP_RollbackKeepsFingerprintsAndNeverWidensPolicy(t *testing.
 
 	// 2.0.0 makes echo_time stateful: auto → ask, audited. Rolling back to 1.0.0 keeps ask.
 	changed := strings.Replace(sampleManifest("2.0.0"), "    readOnly: true\n", "", 1)
-	v2 := decodeData[appDetail](t, f.post(t, "org-a", appsPath, map[string]any{"manifest": changed, "activate": true}))
+	v2 := f.readAppDetail(t, f.post(t, "org-a", appsPath, map[string]any{"manifest": changed, "activate": true}))
 	require.Equal(t, "ask", storedToolPolicies(t, f, app.App.ID)["echo_time"])
 	require.Equal(t, 1, f.countRows(t, `SELECT count(*) FROM audit_events WHERE action = 'tool.policy.changed' AND tenant_id = $1`, f.orgs["org-a"]))
 	require.NotEqual(t, original["echo_time"], fingerprint()["echo_time"])
@@ -137,15 +137,15 @@ func TestCustomAppHTTP_RollbackKeepsFingerprintsAndNeverWidensPolicy(t *testing.
 	require.Equal(t, original, fingerprint(), "the stored fingerprints follow the active version")
 	require.Equal(t, 1, f.countRows(t, `SELECT count(*) FROM audit_events WHERE action = 'tool.policy.changed' AND tenant_id = $1`, f.orgs["org-a"]),
 		"the rollback changed nothing to audit")
-	rolledBack := decodeData[appDetail](t, res)
+	rolledBack := f.readAppDetail(t, res)
 	require.True(t, rolledBack.Versions[len(rolledBack.Versions)-1].Active, "1.0.0 is the oldest version and is active again")
 }
 
 func TestCustomAppHTTP_RejectsForeignVersionsBadIDsAndHugeBodies(t *testing.T) {
 	f := newCustomAppFixture(t)
-	one := decodeData[appDetail](t, f.post(t, "org-a", appsPath, map[string]any{"manifest": sampleManifest("1.0.0")}))
+	one := f.readAppDetail(t, f.post(t, "org-a", appsPath, map[string]any{"manifest": sampleManifest("1.0.0")}))
 	other := strings.Replace(sampleManifest("1.0.0"), "id: sample\n", "id: other\n", 1)
-	two := decodeData[appDetail](t, f.post(t, "org-a", appsPath, map[string]any{"manifest": other}))
+	two := f.readAppDetail(t, f.post(t, "org-a", appsPath, map[string]any{"manifest": other}))
 	require.NotEqual(t, one.App.ID, two.App.ID)
 
 	res := f.post(t, "org-a", appPath(one)+"/versions/"+two.versionID("1.0.0")+"/activate", nil)
@@ -173,7 +173,7 @@ func TestCustomAppHTTP_RejectsForeignVersionsBadIDsAndHugeBodies(t *testing.T) {
 func TestCustomAppHTTP_DeleteDetachesAgentsAndFreesTheSlug(t *testing.T) {
 	f := newCustomAppFixture(t)
 	orgA := f.orgs["org-a"]
-	app := decodeData[appDetail](t, f.post(t, "org-a", appsPath, map[string]any{"manifest": sampleManifest("1.0.0")}))
+	app := f.readAppDetail(t, f.post(t, "org-a", appsPath, map[string]any{"manifest": sampleManifest("1.0.0")}))
 	agentID := uuid.New()
 	_, err := f.pool.Exec(t.Context(), `INSERT INTO agents (id, tenant_id, name, kb_id) VALUES ($1, $2, 'A', $3)`, agentID, orgA, uuid.New())
 	require.NoError(t, err)
@@ -189,7 +189,7 @@ func TestCustomAppHTTP_DeleteDetachesAgentsAndFreesTheSlug(t *testing.T) {
 
 	again := f.post(t, "org-a", appsPath, map[string]any{"manifest": sampleManifest("1.0.0")})
 	require.Equal(t, http.StatusCreated, again.Code, "the slug of a deleted app is free")
-	require.NotEqual(t, app.App.ID, decodeData[appDetail](t, again).App.ID)
+	require.NotEqual(t, app.App.ID, f.readAppDetail(t, again).App.ID)
 }
 
 // The service looks the slug up first; the unique index answers the race it cannot see (Review Focus 4).
@@ -215,7 +215,7 @@ func TestCustomAppRepo_ALiveDuplicateSlugIsTakenAndTenantsAreSeparate(t *testing
 
 func TestCustomAppRepo_UpsertCannotChangeAnotherTenantTool(t *testing.T) {
 	f := newCustomAppFixture(t)
-	app := decodeData[appDetail](t, f.post(t, "org-b", appsPath, map[string]any{"manifest": sampleManifest("1.0.0")}))
+	app := f.readAppDetail(t, f.post(t, "org-b", appsPath, map[string]any{"manifest": sampleManifest("1.0.0")}))
 	repo := customapprepository.NewToolRepo()
 	ctxB := orgContext(f.orgs["org-b"])
 	original, err := repo.Get(ctxB, f.pool, uuid.MustParse(app.Tools[0].ID))

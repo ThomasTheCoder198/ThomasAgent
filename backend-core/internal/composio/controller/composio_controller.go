@@ -9,17 +9,22 @@ import (
 	composioservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
+
+// maxUpstreamCursorLen bounds the Composio cursor a client may send back: it is passed through untouched, so only its size is checked.
+const maxUpstreamCursorLen = 512
 
 // ComposioController serves /api/v1/orgs/{orgId}/composio; RequireOrg has already scoped the request to the org, so
 // there is no id in the path to guess.
 type ComposioController struct {
 	service  composioservice.ComposioService
 	maxBytes int64
+	limits   pagination.Limits
 }
 
-func NewComposioController(service composioservice.ComposioService, maxBodyBytes int64) *ComposioController {
-	return &ComposioController{service: service, maxBytes: maxBodyBytes}
+func NewComposioController(service composioservice.ComposioService, maxBodyBytes int64, limits pagination.Limits) *ComposioController {
+	return &ComposioController{service: service, maxBytes: maxBodyBytes, limits: limits}
 }
 
 func (c *ComposioController) HandleGetSettings(ctx *gin.Context) {
@@ -29,20 +34,6 @@ func (c *ComposioController) HandleGetSettings(ctx *gin.Context) {
 		return
 	}
 	httpx.Success(ctx, http.StatusOK, composiodto.NewSettingsResponse(settings))
-}
-
-// HandlePutKey stores the API key; the response has no body so the value cannot be echoed back.
-func (c *ComposioController) HandlePutKey(ctx *gin.Context) {
-	var request composiodto.KeyRequest
-	if err := httpx.DecodeJSON(ctx.Writer, ctx.Request, &request, c.maxBytes); err != nil {
-		httpx.Fail(ctx, err)
-		return
-	}
-	if err := c.service.SetKey(ctx.Request.Context(), request.Value); err != nil {
-		httpx.Fail(ctx, err)
-		return
-	}
-	ctx.Status(http.StatusNoContent)
 }
 
 func (c *ComposioController) HandlePutToolkits(ctx *gin.Context) {
@@ -80,10 +71,18 @@ func (c *ComposioController) HandleRefresh(ctx *gin.Context) {
 // HandleListAccounts is GET /composio/accounts. Why Composio cannot be used is the point of this call, so its
 // upstream codes keep their code instead of collapsing into INTERNAL_ERROR.
 func (c *ComposioController) HandleListAccounts(ctx *gin.Context) {
-	accounts, err := c.service.Accounts(ctx.Request.Context())
+	params, err := pagination.FromQuery(ctx, c.limits)
+	if err == nil && len(params.Cursor) > maxUpstreamCursorLen {
+		err = errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
+	}
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	page, err := c.service.Accounts(ctx.Request.Context(), params)
 	if err != nil {
 		httpx.FailExposing(ctx, err, errors.CodeComposioUnavailable, errors.CodeComposioRejected)
 		return
 	}
-	httpx.Success(ctx, http.StatusOK, composiodto.NewAccountResponses(accounts))
+	httpx.RespondPage(ctx, http.StatusOK, composiodto.NewAccountResponses(page.Items), page.Info(params), nil)
 }

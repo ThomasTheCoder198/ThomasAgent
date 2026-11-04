@@ -14,6 +14,7 @@ import (
 	mcpservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
@@ -32,7 +33,7 @@ type fakes struct {
 	failAudit     bool
 }
 
-func (f *fakes) List(context.Context, postgres.DBTX) ([]mcpmodel.Server, error) {
+func (f *fakes) List(context.Context, postgres.DBTX, *pagination.Position, int) ([]mcpmodel.Server, error) {
 	out := []mcpmodel.Server{}
 	for _, id := range f.order {
 		if s, ok := f.servers[id]; ok {

@@ -30,6 +30,12 @@ The tests use in-memory fakes (`harness_test.go`) and need no database; the SQL 
 - `NewAppService` takes `kbToolCount func() int` (3a.4-2), read on every use: the container passes the ragx manifest's cached KB tool count (4 until the manifest has been read).
 - `SetAgentSources` checks in order: the Agent exists in the org (`AGENT_NOT_FOUND`), every id is one of the org's sources (`INVALID` on `sourceIds`; another org's id looks unknown), none belongs to a deleted app (`APP_NOT_FOUND`), and `kbToolCount` + the active non-off tools of the sources fits `maxTools` (`TOO_MANY_TOOLS`). It dedupes the ids, replaces the rows in one transaction and audits `agent.tool_sources.changed`.
 - `AgentSources` returns the ids with the `toolCount` the cap is checked against and `maxTools`. MCP tools count toward that cap only when offered (not `off`, not waiting for review, not missing: R18). `OfferedTools` is what the chat toolset builder offers an Agent; it sorts by app slug and tool name, the builder applies its own order.
-- `ListToolCalls` reads one row more than the page to know whether another exists, and returns `ToolCallPage{Rows, NextCursor, Limit}`.
+- `ListToolCalls` and `List` take `pagination.Params`, read `params.Fetch()` rows and return a `pagination.Page`; the service no longer knows the page bounds (the controller applies them).
 
 M3b 3b.2-3: `UpdateTool` branches on the tool's source kind. An MCP or Composio tool skips the manifest checks: the tool row is locked (`GetExternalForUpdate`, so a sync of its server cannot interleave), `public: true` is `NOT_SUPPORTED_FOR_SOURCE` (R14), `reviewed: true` or any policy PATCH (even to the current value) clears `needs_review` and writes `tool.reviewed` (metadata `{toolId, via: reviewed|policy}`; a tool that was not waiting writes nothing), `reviewed: false` is `INVALID`, and `reviewed` on an App tool is `NOT_SUPPORTED_FOR_SOURCE`. The returned `ToolView.ModelName` is computed over all tools of the server (`mcpmodel.ModelToolNames`). `TOOL_NEEDS_REVIEW` is never returned here; only a run uses it (R16).
+
+App list cursors validate their decoded UUID before opening a transaction; a malformed id returns `VALIDATION_FAILED` on `cursor` instead of a database error.
+
+
+## FB-1b collections
+`CollectionService` checks the live parent, validates cursor ids, reads SQL pages and hydrates only that page with the active manifest or stored external definitions. MCP model names use all sibling names so paging cannot rename tools. Agent source page counts use the existing complete internal selection reader.

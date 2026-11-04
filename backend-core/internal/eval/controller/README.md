@@ -18,3 +18,6 @@ go test ./tests/integration -p 1 -count=1 -run 'TestCandidates|TestAdd'
 
 ## Conventions
 See `../README.md` and AGENTS.md rules 13 and 14. The body accepts `label` and `note` only (unknown fields are 400): content is read from the stored conversation.
+
+## Paging
+`HandleListCandidates` parses `cursor` + `limit` with `platform/pagination` (bounds `CORE_CONVERSATION_PAGE_*`).

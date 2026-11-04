@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/service"
 )
@@ -14,13 +15,20 @@ import (
 const (
 	pathVisitorID      = "visitorId"
 	pathConversationID = "conversationId"
-	queryCursor        = "cursor"
 )
 
-type VisitorController struct{ visitors service.VisitorService }
+type VisitorController struct {
+	visitors      service.VisitorService
+	limits        pagination.Limits
+	messageLimits pagination.Limits
+}
 
-func NewVisitorController(visitors service.VisitorService) *VisitorController {
-	return &VisitorController{visitors: visitors}
+func NewVisitorController(visitors service.VisitorService, limits pagination.Limits, messageLimits ...pagination.Limits) *VisitorController {
+	controller := &VisitorController{visitors: visitors, limits: limits, messageLimits: limits}
+	if len(messageLimits) > 0 {
+		controller.messageLimits = messageLimits[0]
+	}
+	return controller
 }
 func (c *VisitorController) HandleListVisitors(ctx *gin.Context) {
 	agent, err := agentID(ctx, errors.ErrWidgetNotFound)
@@ -28,8 +36,13 @@ func (c *VisitorController) HandleListVisitors(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	page, err := c.visitors.List(ctx.Request.Context(), agent, ctx.Query(queryCursor))
-	httpx.Respond(ctx, http.StatusOK, dto.NewVisitorsResponse(page), err)
+	params, err := pagination.FromQuery(ctx, c.limits)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	page, err := c.visitors.List(ctx.Request.Context(), agent, params)
+	httpx.RespondPage(ctx, http.StatusOK, dto.NewVisitorResponses(page.Items), page.Info(params), err)
 }
 func (c *VisitorController) HandleVisitorConversations(ctx *gin.Context) {
 	agent, err := agentID(ctx, errors.ErrWidgetNotFound)
@@ -37,8 +50,13 @@ func (c *VisitorController) HandleVisitorConversations(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	items, err := c.visitors.Conversations(ctx.Request.Context(), agent, ctx.Param(pathVisitorID))
-	httpx.Respond(ctx, http.StatusOK, dto.NewVisitorConversationsResponse(items), err)
+	params, err := pagination.FromQuery(ctx, c.limits)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	page, err := c.visitors.Conversations(ctx.Request.Context(), agent, ctx.Param(pathVisitorID), params)
+	httpx.RespondPage(ctx, http.StatusOK, dto.NewVisitorConversationResponses(page.Items), page.Info(params), err)
 }
 func (c *VisitorController) HandleVisitorTranscript(ctx *gin.Context) {
 	agent, err := agentID(ctx, errors.ErrWidgetNotFound)
@@ -62,4 +80,24 @@ func (c *VisitorController) HandleEraseVisitor(ctx *gin.Context) {
 	}
 	err = c.visitors.Erase(ctx.Request.Context(), agent, ctx.Param(pathVisitorID))
 	httpx.Respond(ctx, http.StatusOK, struct{}{}, err)
+}
+
+func (c *VisitorController) HandleVisitorMessages(ctx *gin.Context) {
+	agent, err := agentID(ctx, errors.ErrWidgetNotFound)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	id, err := uuid.Parse(ctx.Param(pathConversationID))
+	if err != nil {
+		httpx.Fail(ctx, errors.ErrConversationNotFound)
+		return
+	}
+	params, err := pagination.FromQuery(ctx, c.messageLimits)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	page, err := c.visitors.TranscriptMessages(ctx.Request.Context(), agent, ctx.Param(pathVisitorID), id, params)
+	httpx.RespondPage(ctx, http.StatusOK, dto.NewVisitorMessageResponses(page.Items), page.Info(params), err)
 }

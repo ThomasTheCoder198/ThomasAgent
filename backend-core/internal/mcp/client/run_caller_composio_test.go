@@ -288,7 +288,7 @@ func connectFixture(t *testing.T, body string, hosts []string) (composioFixture,
 	var logs bytes.Buffer
 	toolLog := &recordedToolLog{}
 	fake := &fakeSessions{}
-	sessions := connectSessions{fakeSessions: fake, ComposioService: composioservice.NewComposioService(nil, nil, nil, nil, nil, nil, 0, nil,
+	sessions := connectSessions{fakeSessions: fake, ComposioService: composioservice.NewComposioService(nil, nil, "", nil, nil, nil, 0, nil,
 		composioservice.WithConnectLinks(hosts, 10*time.Minute))}
 	factory := mcpclient.NewRunCallerFactory(d, &fakeServers{err: errors.ErrMCPServerNotFound}, &fakeHeaders{}, &recordedMarker{}, outputCap, toolLog,
 		slog.New(slog.NewJSONHandler(&logs, nil)), mcpclient.WithComposio(sessions))

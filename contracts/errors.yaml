@@ -288,7 +288,7 @@ errors:
   - code: COMPOSIO_NOT_CONFIGURED
     status: 409
     retryable: false
-    message: { vi: "Tổ chức chưa kết nối Composio.", en: "Composio is not connected for this organization." }
+    message: { vi: "Composio chưa được cấu hình cho nền tảng hoặc tổ chức chưa chọn bộ công cụ.", en: "Composio is not configured for the platform or this organization has not selected toolkits." }
   - code: COMPOSIO_UNAVAILABLE
     status: 502
     retryable: false

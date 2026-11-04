@@ -37,4 +37,4 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run "TestChatRepo
 - Every row carries `tenant_id` and is read under the tenant in ctx (the org, set by `RequireOrg`), never under a client parameter.
 - The agent name is unique per org; a duplicate becomes `CONFLICT` on `name`.
 - `kb_id` has no foreign key: the KB lives in ragx and is validated there under the org's own token. Rules for the KB, overrides and audit are in `service/README.md`.
-- `ListAgents` returns oldest first, so the first agent is the chat default.
+- `ListAgents` (repo) reads one keyset page oldest first (`created_at, id`), so the first agent of the first page is the chat default; `AgentService.List(params, q)` pages it and `ListAll` walks every page for internal callers (eval setup). `q` is a case-insensitive name filter.

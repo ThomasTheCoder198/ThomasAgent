@@ -30,7 +30,7 @@ func TestTest_ReportsAFailedProbeAs200WithTheCode(t *testing.T) {
 	require.NotContains(t, data, "errorCode")
 }
 
-func TestRefresh_ReturnsTheServerWithItsToolsAndMapsFailures(t *testing.T) {
+func TestRefresh_ReturnsMetadataAndMapsFailures(t *testing.T) {
 	server := sampleServer()
 	row := appmodel.ExternalToolRow{
 		Tool:        appmodel.Tool{ID: uuid.New(), Name: "search_notes", Policy: appmodel.PolicyAuto, Kind: appmodel.SourceKindMCP, NeedsReview: true},
@@ -42,18 +42,9 @@ func TestRefresh_ReturnsTheServerWithItsToolsAndMapsFailures(t *testing.T) {
 
 	rec := do(newRouterWithSync(&stubService{server: server}, sync), http.MethodPost, path, "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	tools := dataOf(t, rec)["tools"].([]any)
-	require.Len(t, tools, 1)
-	tool := tools[0].(map[string]any)
-	require.Equal(t, "mcp", tool["source"])
-	require.Equal(t, true, tool["needsReview"])
-	require.Equal(t, "mcp_notes_search_notes", tool["modelName"])
-	require.Equal(t, "auto", tool["policy"])
-	require.Equal(t, true, tool["readOnly"])
-	require.Equal(t, "skip", tool["failureMode"])
-	require.Equal(t, true, tool["inActiveVersion"])
-	require.Equal(t, map[string]any{"readOnlyHint": true}, tool["annotations"])
-	require.NotContains(t, tool, "missing", "only set when the last sync did not list the tool")
+	data := dataOf(t, rec)
+	require.Equal(t, server.ID.String(), data["id"])
+	require.NotContains(t, data, "tools", "refresh returns metadata; tools have their own paged endpoint")
 
 	for err, status := range map[error]int{
 		errors.ErrMCPUnavailable:    http.StatusBadGateway,

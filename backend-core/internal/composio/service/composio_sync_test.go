@@ -93,9 +93,8 @@ func syncFixture(t *testing.T, script ...listResult) (composioservice.ComposioSe
 	w := newWorld()
 	tools := &fakeTools{rows: map[string]appmodel.ExternalToolRow{}}
 	lister := &fakeLister{script: script}
-	svc := composioservice.NewComposioService(fakeRepo{w}, fakeSources{w}, fakeSecrets{w}, fakeClient{w}, fakeTx{}, fakeAudit{w}, 3, nil,
+	svc := composioservice.NewComposioService(fakeRepo{w}, fakeSources{w}, keyOne, fakeClient{w}, fakeTx{}, fakeAudit{w}, 3, nil,
 		composioservice.WithSync(tools, lister, func() time.Time { return time.Unix(0, 0) }))
-	require.NoError(t, svc.SetKey(ctxOf(tenantA), keyOne))
 	_, err := svc.SetToolkits(ctxOf(tenantA), []string{"github"})
 	require.NoError(t, err)
 	w.audit = nil
@@ -315,6 +314,6 @@ func TestSettings_UnconfiguredOrgHasNoTools(t *testing.T) {
 	svc, _, _, _ := syncFixture(t, listResult{tools: metaTools()})
 	settings, err := svc.Settings(ctxOf(tenantB))
 	require.NoError(t, err)
-	require.False(t, settings.HasKey)
+	require.True(t, settings.HasKey)
 	require.Empty(t, settings.Tools)
 }

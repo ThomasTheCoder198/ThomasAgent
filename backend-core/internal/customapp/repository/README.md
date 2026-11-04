@@ -34,3 +34,7 @@ go test ./tests/integration -run 'TestCustomApp' -count=1 -p 1
 `ToolRepo.SetPolicyAlwaysAllow` is the "always allow" of an approval (OD-3): an `ask` tool of a live app in the caller's org becomes `auto`, in the caller's transaction (`ChatStore.BeginContinuation`). It reports `changed=false` when the tool or its app is gone, belongs to another org, or is no longer `ask` (an operator's `off` or `auto` is never overridden).
 
 M3b 3b.2-3: tool rows also read `needs_review`, `missing` and the source kind. `ListBySourceWithDetails` and `GetExternalForUpdate` (row lock) return `ExternalToolRow` with the stored definition and the MCP server id and slug. `UpsertExternal` is the sync's write: a new row takes the caller's policy and `public=false`; an existing row keeps the operator's policy, `public` and id and takes the new definition, fingerprint, `needs_review` and `missing` (it never goes through `Upsert`, whose conflict clause overwrites policy). `MarkReviewed` clears `needs_review` and reports whether it changed anything. `tools.missing` comes from migration `20261102000002`.
+
+
+## FB-1b collections
+`CollectionRepo` bounds collection rows in SQL by `(name,id)` / `(version,id)` using limit+1 requested by the service. Parent lookup enforces the tenant and live source. MCP sibling names are read without full definitions to preserve model-name collision handling across page boundaries.

@@ -24,7 +24,8 @@ type VisitorRepo interface {
 	// SetIdentity stores the visitor's name and email.
 	SetIdentity(ctx context.Context, db postgres.DBTX, widgetID uuid.UUID, id, name, email string) error
 	List(context.Context, postgres.DBTX, uuid.UUID, *time.Time, string, int) ([]model.Visitor, error)
-	Conversations(context.Context, postgres.DBTX, uuid.UUID, string) ([]model.VisitorConversation, error)
+	// List and Conversations read exactly limit rows (callers pass pagination.Params.Fetch()), newest first, strictly after the keyset position.
+	Conversations(ctx context.Context, db postgres.DBTX, wid uuid.UUID, visitorID string, at *time.Time, id string, limit int) ([]model.VisitorConversation, error)
 	Transcript(context.Context, postgres.DBTX, uuid.UUID, string, uuid.UUID) (model.VisitorTranscript, error)
 	Running(context.Context, postgres.DBTX, uuid.UUID, string) ([]convmodel.Run, error)
 	Erase(context.Context, postgres.DBTX, uuid.UUID, string) error
@@ -115,7 +116,7 @@ func (visitorRepo) List(ctx context.Context, db postgres.DBTX, wid uuid.UUID, at
  (SELECT count(*) FROM conversations c WHERE c.tenant_id=v.tenant_id AND c.widget_id=v.widget_id AND c.visitor_id=v.id),
  (SELECT COALESCE(sum(u.cost_usd),0)::float8 FROM llm_usage u WHERE u.tenant_id=v.tenant_id AND u.widget_id=v.widget_id AND u.visitor_id=v.id)
  FROM widget_visitors v WHERE v.widget_id=$1 AND v.tenant_id=$2 AND ($3::timestamptz IS NULL OR (v.last_seen_at,v.id)<($3,$4))
- ORDER BY v.last_seen_at DESC,v.id DESC LIMIT $5`, wid, org, at, id, limit+1)
+ ORDER BY v.last_seen_at DESC,v.id DESC LIMIT $5`, wid, org, at, id, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -131,12 +132,13 @@ func (visitorRepo) List(ctx context.Context, db postgres.DBTX, wid uuid.UUID, at
 	return items, rows.Err()
 }
 
-func (visitorRepo) Conversations(ctx context.Context, db postgres.DBTX, wid uuid.UUID, id string) ([]model.VisitorConversation, error) {
+func (visitorRepo) Conversations(ctx context.Context, db postgres.DBTX, wid uuid.UUID, id string, at *time.Time, afterID string, limit int) ([]model.VisitorConversation, error) {
 	org, err := tenant.ID(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.Query(ctx, `SELECT id,title,created_at,updated_at FROM conversations WHERE tenant_id=$1 AND widget_id=$2 AND visitor_id=$3 ORDER BY updated_at DESC,id DESC`, org, wid, id)
+	rows, err := db.Query(ctx, `SELECT id,title,created_at,updated_at FROM conversations WHERE tenant_id=$1 AND widget_id=$2 AND visitor_id=$3 AND ($4::timestamptz IS NULL OR (updated_at,id)<($4,$5::uuid))
+ ORDER BY updated_at DESC,id DESC LIMIT $6`, org, wid, id, at, nullableUUID(afterID), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -205,4 +207,12 @@ func (visitorRepo) Erase(ctx context.Context, db postgres.DBTX, wid uuid.UUID, i
 		return errors.ErrVisitorNotFound
 	}
 	return nil
+}
+
+// nullableUUID binds an empty id (the first page) as NULL.
+func nullableUUID(id string) any {
+	if id == "" {
+		return nil
+	}
+	return id
 }

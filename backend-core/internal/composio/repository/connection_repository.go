@@ -13,7 +13,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
-const connectionColumns = `source_id, secret_id, toolkits, COALESCE(user_id, ''), COALESCE(session_id, ''), COALESCE(mcp_url, ''),
+const connectionColumns = `source_id, toolkits, COALESCE(user_id, ''), COALESCE(session_id, ''), COALESCE(mcp_url, ''),
 	session_toolkits, status, COALESCE(last_error_code, ''), created_at, updated_at`
 
 // ConnectionRepo stores the org's one Composio connection; every method scopes by the tenant in ctx.
@@ -39,7 +39,7 @@ func NewComposioRepo() ConnectionRepo { return connectionRepo{} }
 func scanConnection(row pgx.Row) (composiomodel.Connection, error) {
 	var c composiomodel.Connection
 	var status string
-	err := row.Scan(&c.SourceID, &c.SecretID, &c.Toolkits, &c.UserID, &c.SessionID, &c.MCPURL, &c.SessionToolkits, &status,
+	err := row.Scan(&c.SourceID, &c.Toolkits, &c.UserID, &c.SessionID, &c.MCPURL, &c.SessionToolkits, &status,
 		&c.LastErrorCode, &c.CreatedAt, &c.UpdatedAt)
 	switch {
 	case stderrors.Is(err, pgx.ErrNoRows):
@@ -72,8 +72,8 @@ func (connectionRepo) Insert(ctx context.Context, db postgres.DBTX, c composiomo
 	if err != nil {
 		return err
 	}
-	_, err = db.Exec(ctx, `INSERT INTO composio_connections (tenant_id, source_id, secret_id, toolkits, user_id, status)
-		VALUES ($1, $2, $3, $4, $5, $6)`, tenantID, c.SourceID, c.SecretID, nonNil(c.Toolkits), c.UserID, string(c.Status))
+	_, err = db.Exec(ctx, `INSERT INTO composio_connections (tenant_id, source_id, toolkits, user_id, status)
+		VALUES ($1, $2, $3, $4, $5)`, tenantID, c.SourceID, nonNil(c.Toolkits), c.UserID, string(c.Status))
 	if err != nil {
 		return fmt.Errorf("insert composio connection: %w", err)
 	}

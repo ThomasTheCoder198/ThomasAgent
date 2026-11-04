@@ -15,12 +15,17 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/repository"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres/pgtest"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/vault"
 )
 
-const secretKey = "sk-or-v1-supersecret"
+const (
+	secretKey = "sk-or-v1-supersecret"
+	// testWholeList is a page limit larger than any test list.
+	testWholeList = 100000
+)
 
 func platformContext(ctx context.Context) context.Context {
 	return tenant.WithID(ctx, tenant.PlatformID)
@@ -86,4 +91,15 @@ func seedProvider(t *testing.T, s *serviceFixture) model.Provider {
 	provider, err := s.CreateProvider(platformContext(context.Background()), model.ProviderInput{Kind: model.KindOpenRouter, Name: "OR", APIKey: ptr(secretKey)})
 	require.NoError(t, err)
 	return provider
+}
+
+// ListModels and ListProviders shadow the paged service methods: most tests want the whole list.
+func (f *serviceFixture) ListModels(ctx context.Context, providerID *uuid.UUID, capability *model.Capability) ([]model.LLMModel, error) {
+	page, err := f.LLMModelService.ListModels(ctx, providerID, capability, "", pagination.Params{Limit: testWholeList})
+	return page.Items, err
+}
+
+func (f *serviceFixture) ListProviders(ctx context.Context) ([]model.Provider, error) {
+	page, err := f.ProviderService.ListProviders(ctx, pagination.Params{Limit: testWholeList})
+	return page.Items, err
 }

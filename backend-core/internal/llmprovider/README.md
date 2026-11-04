@@ -70,3 +70,8 @@ Model Test: one attempt (no SDK retries), bounded by `CORE_LLM_PROBE_TIMEOUT`. A
 - Provider unavailable: transient service failure, disabled provider, timeout or open circuit; find the request by its request id.
 - Capability mismatch: the selected model lacks the role capabilities; choose a suitable model.
 - Model in use: a role still references the model; reassign the role before deletion.
+
+## Selectable model snapshots (FB-4a)
+Provider-filtered `GET /models` pages a Redis snapshot of persisted models by `(displayName,id)` using the shared pagination helper. A miss reads that provider's DB rows and caches them; Redis failure uses DB paging and logs one warning. Lists without `providerId` use DB paging directly. GET never fetches upstream or writes the DB. Provider Test does not change the cache.
+
+Successful sync refreshes after commit; manual add/delete, capability edits and provider update/delete invalidate after commit. Manual models and capability edits remain authoritative. `cache/` implements atomic version rotation and invalidation fencing. `CORE_LLM_MODEL_CACHE_TTL` defaults to `1h`. See `service/README.md` and `cache/README.md`.

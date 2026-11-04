@@ -11,6 +11,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/repository"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/retry"
@@ -23,7 +24,9 @@ type RagxProvisioner interface {
 }
 
 type OrganizationService interface {
+	// ListOrganizations returns every org (internal callers: eval setup); the API pages with ListOrganizationsPage.
 	ListOrganizations(ctx context.Context) ([]model.Organization, error)
+	ListOrganizationsPage(ctx context.Context, params pagination.Params, q string) (pagination.Page[model.Organization], error)
 	GetOrganization(ctx context.Context, id string) (model.Organization, error)
 	CreateOrganization(ctx context.Context, input model.OrganizationInput) (model.Organization, error)
 	UpdateOrganization(ctx context.Context, id string, patch model.OrganizationPatch) (model.Organization, error)
@@ -55,6 +58,22 @@ func isOrgID(id string) bool {
 
 func (s *OrganizationServiceImpl) ListOrganizations(ctx context.Context) ([]model.Organization, error) {
 	return s.repo.ListOrganizations(ctx, s.pool)
+}
+
+func (s *OrganizationServiceImpl) ListOrganizationsPage(ctx context.Context, params pagination.Params, q string) (pagination.Page[model.Organization], error) {
+	var after *pagination.Position
+	if params.Cursor != "" {
+		pos, err := pagination.Decode(params.Cursor)
+		if err != nil {
+			return pagination.Page[model.Organization]{}, err
+		}
+		after = &pos
+	}
+	rows, err := s.repo.ListOrganizationsPage(ctx, s.pool, after, pagination.SearchPattern(q), params.Fetch())
+	if err != nil {
+		return pagination.Page[model.Organization]{}, errors.Normalize(err)
+	}
+	return pagination.Trim(rows, params, func(o model.Organization) string { return pagination.Encode(o.Name, o.ID) }), nil
 }
 
 func (s *OrganizationServiceImpl) GetOrganization(ctx context.Context, id string) (model.Organization, error) {

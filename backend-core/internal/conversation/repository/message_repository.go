@@ -24,6 +24,7 @@ var emptyMetadata = json.RawMessage(`{}`)
 
 // MessageRepo stores UIMessages per conversation; seq orders them and is assigned here.
 type MessageRepo interface {
+	ListPage(context.Context, postgres.DBTX, uuid.UUID, *int64, string, int) ([]model.Message, error)
 	InsertMessage(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, m model.Message) error
 	ListLatest(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, limit int) ([]model.Message, error)
 	// ListLatestExcept is ListLatest without one message: the continued assistant message of a resumed run, which the
@@ -185,4 +186,14 @@ func queryMessages(ctx context.Context, db postgres.DBTX, sql string, args ...an
 		list = append(list, m)
 	}
 	return list, rows.Err()
+}
+
+func (messageRepo) ListPage(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, before *int64, beforeID string, limit int) ([]model.Message, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return queryMessages(ctx, db, `SELECT `+messageColumns+` FROM messages
+        WHERE conversation_id=$1 AND tenant_id=$2 AND ($3::bigint IS NULL OR (seq,id)<($3,$4))
+        ORDER BY seq DESC,id DESC LIMIT $5`, conversationID, tenantID, before, beforeID, limit)
 }

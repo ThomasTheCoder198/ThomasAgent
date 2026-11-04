@@ -27,3 +27,7 @@ Every insert selects its parent row under the tenant in ctx, so a child can neve
 - `RunRepo`: `FindParkedRun` (the run waiting on an assistant message; `forUpdate` holds it), `ParkedState`, `MarkResumed` (`awaiting_approval` to `resumed`), `ClearParkedState`, `ResumedBy` (the run that continues a run, for the Inspector). `InsertRun` writes `resumed_from_run_id`. `FailRun` and `ExpireStale` clear the parent's `pending_approval` in the statement that ends a continuation and still return the count of runs they ended.
 - `RunRepo` (closing a parked run, 3a.3-5): `LockParkedRun` (the run's row `FOR UPDATE` while it is still `awaiting_approval`; ok=false when a consume, a Stop, the sweep or a supersede got there first), `CancelParked` (the run becomes `cancelled`, optionally with an error code, parked state dropped, `finished_at` kept; a run that is not parked is `RUN_NOT_ACTIVE`) and `SupersedeParked` (cancels every parked run of a conversation in one statement and returns `id, assistant_message_id`).
 - `MessageRepo`: `Get`, `UpdateMessage` (replaces parts and metadata and must change exactly one row) and `ListLatestExcept` (the latest messages without one id, excluded in SQL so the window keeps its size).
+
+
+## FB-1b collections
+`MessageRepo.ListPage` reads limit+1 requested rows by `(seq DESC,id DESC)`, bounded in SQL and scoped to the context tenant. Callers prove conversation user/visitor ownership before reading. Runtime history readers are unchanged.

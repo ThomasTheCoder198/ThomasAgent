@@ -4,7 +4,7 @@
 HTTP handlers only: read the request, call one service, write a DTO.
 
 ## Entry points
-- `AgentController` / `NewAgentController` (`agent_controller.go`): `HandleListAgents`, `HandleCreateAgent`, `HandleGetAgent`, `HandleUpdateAgent`, `HandleDeleteAgent` for `/api/v1/orgs/{orgId}/agents[/{agentId}]`, mounted inside `RequireOrg`.
+- `AgentController` / `NewAgentController(service, maxBodyBytes, limits)` (`agent_controller.go`): `HandleListAgents` (`cursor`, `limit`, `q`), `HandleCreateAgent`, `HandleGetAgent`, `HandleUpdateAgent`, `HandleDeleteAgent` for `/api/v1/orgs/{orgId}/agents[/{agentId}]`, mounted inside `RequireOrg`.
 
 ## Dependencies
 - Uses: `agent/service`, `agent/dto`, `platform/httpx`, named catalog errors

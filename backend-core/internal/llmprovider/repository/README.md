@@ -20,3 +20,6 @@ go build ./internal/llmprovider/repository
 
 ## Conventions
 Every method scopes rows by the tenant in ctx; covered by the service tests against real Postgres. `RoleRepo` also has `…In` methods that take the tenant explicitly: resolution under an org reads the org's rows and the platform's in one request.
+
+## Model snapshot ordering
+`ListModels` uses `display_name COLLATE "C", id`, including its keyset predicate. This makes cached Go comparisons and PostgreSQL fallback pages share bytewise display-name ordering independently of database locale. The cache service walks this same tenant-scoped query in bounded batches to populate complete selectable snapshots.

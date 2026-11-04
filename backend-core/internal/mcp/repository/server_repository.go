@@ -11,6 +11,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
@@ -25,7 +26,7 @@ const (
 // ServerRepo stores the org's MCP servers; every method scopes by the tenant in ctx. A deleted server is invisible to
 // every read.
 type ServerRepo interface {
-	List(ctx context.Context, db postgres.DBTX) ([]mcpmodel.Server, error)
+	List(ctx context.Context, db postgres.DBTX, after *pagination.Position, limit int) ([]mcpmodel.Server, error)
 	Get(ctx context.Context, db postgres.DBTX, id uuid.UUID) (mcpmodel.Server, error)
 	// GetForUpdate locks the live row, so patches, deletes and refreshes of one server run one at a time.
 	GetForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (mcpmodel.Server, error)
@@ -57,12 +58,19 @@ func scanServer(row pgx.Row) (mcpmodel.Server, error) {
 	return s, nil
 }
 
-func (serverRepo) List(ctx context.Context, db postgres.DBTX) ([]mcpmodel.Server, error) {
+// List reads up to limit live servers by (slug, id) strictly after the position.
+func (serverRepo) List(ctx context.Context, db postgres.DBTX, after *pagination.Position, limit int) ([]mcpmodel.Server, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.Query(ctx, `SELECT `+serverColumns+` FROM mcp_servers m WHERE m.tenant_id = $1 AND m.deleted_at IS NULL ORDER BY m.slug`, tenantID)
+	var afterKey, afterID *string
+	if after != nil {
+		afterKey, afterID = &after.Key, &after.ID
+	}
+	rows, err := db.Query(ctx, `SELECT `+serverColumns+` FROM mcp_servers m
+		WHERE m.tenant_id = $1 AND m.deleted_at IS NULL AND ($2::text IS NULL OR (m.slug, m.id) > ($2, $3::uuid))
+		ORDER BY m.slug, m.id LIMIT $4`, tenantID, afterKey, afterID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list mcp servers: %w", err)
 	}

@@ -4,11 +4,11 @@
 Business rules and transactions of the Conversations API (list, get, rename, delete) and the `ChatStore` persistence port of the M2 run loop.
 
 ## Entry points
-- `ConversationService` / `ConversationServiceImpl` / `NewConversationService` (`conversation_service.go`), plus `ParseLimit` for the controller.
+- `ConversationService` / `ConversationServiceImpl` / `NewConversationService` (`conversation_service.go`), whose `List` takes `pagination.Params` and returns a `pagination.Page`.
 - `RetentionService` / `RetentionServiceImpl` / `NewRetentionService` (`retention_service.go`) scans all tenants in bounded batches from an injected clock; the scheduled core job is its only caller.
 - `ChatStore` / `ChatStoreImpl` / `NewChatStore` (`chat_store.go`; it takes the approval and tool repositories and an optional logger for the `tool approval decided` line). API side: `EnsureConversation`, `LoadHistory` (with an optional message id to leave out), `BeginRun`, `RunStatus`, `ActiveRun`. Worker side, fenced by the run lease: `ClaimRun`, `RenewLease`, `RecordStep`, `FinishRun` (takes the approvals the run cut off itself, stored already `cancelled`), `ParkRun` (ends the run `awaiting_approval`: the same fenced write, plus the parked state in `runs.pending_approval`, the assistant message and the pending approvals, in one transaction; M3a R1), `FailRun`, `LoadResume` (what a continuation's worker reads: the parent's parked state, its decided approvals and the stored message). Also `SaveSummary`, `ListMessagesRange`, `SetTitle`. Continuation (M3a R1, R3), API side: `ParkedRun` (read-only pre-check: the run waiting on an assistant message and its conversation) and `BeginContinuation`. Closing a parked run without an answer (M3a R4, R5): `CancelParkedRun` (Stop) and `ExpireParkedRun` (the sweep); a new message or a regenerate supersedes inside `BeginRun`.
 - `ConversationService.Get` fills `lastRun` (the latest run of the conversation: id, status, error code, request id; nil when none) after the tenant and user check.
-- `encodeCursor` / `decodeCursor` (`cursor.go`).
+- The cursor codec moved to `platform/pagination` (`EncodeTime` / `DecodeTime`; same wire format).
 - `agentservice.KnowledgeBaseLookup` is the only ragx dependency, declared by the agent service and reused here.
 
 ## Dependencies
@@ -23,7 +23,7 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run "TestChatStor
 ```
 
 ## Conventions
-- **Paging (A2-11).** The cursor is opaque: base64url of `"<updated_at RFC3339Nano>|<id>"`. Order is `updated_at DESC, id DESC`. `limit` defaults to `CORE_CONVERSATION_PAGE_DEFAULT_LIMIT` (30) and is at most `CORE_CONVERSATION_PAGE_MAX_LIMIT` (100); a bad limit is `limit INVALID`, a bad cursor `cursor INVALID`. The repository reads `limit+1` rows; the extra row means a next page exists. The list never calls ragx, so `lines` is always `["kb"]`.
+- **Paging (A2-11).** `platform/pagination` owns the parsing and the cursor: base64url of `"<updated_at RFC3339Nano>|<id>"`. Order is `updated_at DESC, id DESC`. `limit` defaults to `CORE_CONVERSATION_PAGE_DEFAULT_LIMIT` (30) and is at most `CORE_CONVERSATION_PAGE_MAX_LIMIT` (100); a bad limit is `limit INVALID`, a bad cursor `cursor INVALID`. The service asks the repository for `params.Fetch()` (`limit+1`) rows; the extra row means a next page exists. The list never calls ragx, so `lines` is always `["kb"]`.
 - **Scope (A2-13, amendment 18).** `Get` asks ragx once for the Agent's KB. Only `KB_NOT_FOUND` sets `scope.kb.missing` (and drops the `kb` tool source); an outage leaves the name empty with `missing` false, keeps the tool source and logs one Warn (`conversation kb lookup failed`). A read never fails on ragx.
 - **Ownership (F2a6-3).** Conversation reads, lists and writes require the authenticated end-user in ctx as well as the org; another user receives `CONVERSATION_NOT_FOUND`. Run-ID lookups return `RUN_NOT_ACTIVE` to another user.
 - **EnsureConversation (A2-14).** An existing conversation keeps its Agent: a nil `agentID` means "use the stored one", a different one is `agentId INVALID`. A new conversation needs a non-nil agent of this org (`agentId REQUIRED` / `AGENT_NOT_FOUND`). A client id that exists in another org is `CONVERSATION_NOT_FOUND`, so it never leaks.
@@ -43,3 +43,7 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run "TestChatStor
 - **History for a continuation.** `LoadHistory(..., excludeMessageID)` leaves the continued assistant message out in SQL, so the window keeps its size; the worker rebuilds that message from the parked state.
 
 M3b 3b.5-3: `SourceOfTool` knows the Composio connection, so the audit row of a Composio call that never ran (deny, Stop, supersede, expiry) says `source: composio` with the tool's own name and the org's `toolkits`; when the tool row is gone the `COMPOSIO_` name prefix (R3: meta tools keep Composio's names) still picks the source.
+
+
+## FB-1b collections
+Message history is newest-first `(seq,id)` keyset paging through `ReadMessagePage` after the conversation ownership check. Conversation details carry only the newest configured default page, chronological within that preview. Internal runtime `ListLatest`, `ListRange` and `ListAll` contracts remain available.

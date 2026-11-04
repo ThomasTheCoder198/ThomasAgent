@@ -90,17 +90,24 @@ class WidgetChatClient implements ChatClient {
     messageIds: string[],
     version: number,
   ): Promise<string | undefined> {
-    const conversations = await this.api.data<WidgetConversation[]>("/conversations");
-    for (const summary of conversations) {
-      if (version !== this.generation) return;
-      const conversation = summary.messages
-        ? summary
-        : await this.api.data<WidgetConversation>(
-            `/conversations/${encodeURIComponent(summary.id)}`,
-          );
-      if (conversation.messages?.some((message) => messageIds.includes(message.id)))
-        return conversation.id;
-    }
+    let cursor: string | null = null;
+    do {
+      const page = await this.api.page<WidgetConversation[]>(
+        `/conversations${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+      );
+      for (const summary of page.data) {
+        if (version !== this.generation) return;
+        const messages =
+          summary.messages ??
+          (
+            await this.api.page<ChatMessage[]>(
+              `/conversations/${encodeURIComponent(summary.id)}/messages`,
+            )
+          ).data;
+        if (messages.some((message) => messageIds.includes(message.id))) return summary.id;
+      }
+      cursor = page.cursor;
+    } while (cursor);
   }
 
   async load(conversationId: string): Promise<void> {
@@ -109,13 +116,13 @@ class WidgetChatClient implements ChatClient {
     this.active = undefined;
     const version = ++this.generation;
     try {
-      const conversation = await this.api.data<WidgetConversation>(
-        `/conversations/${encodeURIComponent(conversationId)}`,
+      const page = await this.api.page<ChatMessage[]>(
+        `/conversations/${encodeURIComponent(conversationId)}/messages`,
       );
       if (version !== this.generation) return;
       this.current = {
-        messages: conversation.messages ?? [],
-        conversationId: conversation.id,
+        messages: page.data.slice().reverse(),
+        conversationId,
         status: "ready",
         requiresIdentity: false,
       };

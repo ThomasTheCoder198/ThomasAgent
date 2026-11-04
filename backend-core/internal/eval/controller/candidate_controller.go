@@ -7,12 +7,12 @@ import (
 	"github.com/google/uuid"
 
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
-	convservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 const (
@@ -23,19 +23,17 @@ const (
 
 	pathParamRunID       = "runId"
 	pathParamCandidateID = "candidateId"
-	queryCursor          = "cursor"
-	queryLimit           = "limit"
 )
 
 // CandidateController serves the "add to eval dataset" routes of the Run Inspector.
 type CandidateController struct {
 	candidates   service.CandidateService
-	paging       config.ConversationConfig
+	limits       pagination.Limits
 	maxBodyBytes int64
 }
 
 func NewCandidateController(candidates service.CandidateService, paging config.ConversationConfig, maxBodyBytes int64) *CandidateController {
-	return &CandidateController{candidates: candidates, paging: paging, maxBodyBytes: maxBodyBytes}
+	return &CandidateController{candidates: candidates, limits: pagination.Limits{Default: paging.PageDefaultLimit, Max: paging.PageMaxLimit}, maxBodyBytes: maxBodyBytes}
 }
 
 // sessionUser is the signed-in user; a malformed id elsewhere is NOT_FOUND, never a 400 that confirms a route shape.
@@ -82,17 +80,13 @@ func (c *CandidateController) HandleListCandidates(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	limit, err := convservice.ParseLimit(ctx.Query(queryLimit), c.paging)
+	params, err := pagination.FromQuery(ctx, c.limits)
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
 	}
-	list, next, err := c.candidates.List(ctx.Request.Context(), userID, limit, ctx.Query(queryCursor))
-	page := httpx.PageInfo{Limit: limit}
-	if next != "" {
-		page.Cursor = &next
-	}
-	httpx.RespondPage(ctx, http.StatusOK, dto.NewCandidateItemResponses(list), page, err)
+	page, err := c.candidates.List(ctx.Request.Context(), userID, params)
+	httpx.RespondPage(ctx, http.StatusOK, dto.NewCandidateItemResponses(page.Items), page.Info(params), err)
 }
 
 func (c *CandidateController) HandleDeleteCandidate(ctx *gin.Context) {

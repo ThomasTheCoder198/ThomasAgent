@@ -10,6 +10,7 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
@@ -24,7 +25,8 @@ type ProviderRepo interface {
 	GetProviderForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (model.StoredProvider, error)
 	UpdateProvider(ctx context.Context, db postgres.DBTX, id uuid.UUID, name, baseURL string, enabled bool, secretID *uuid.UUID) (model.Provider, error)
 	DeleteProvider(ctx context.Context, db postgres.DBTX, id uuid.UUID) (*uuid.UUID, error)
-	ListProviders(ctx context.Context, db postgres.DBTX) ([]model.Provider, error)
+	// ListProviders reads up to limit providers by (name, id) strictly after the position.
+	ListProviders(ctx context.Context, db postgres.DBTX, after *pagination.Position, limit int) ([]model.Provider, error)
 }
 
 type providerRepo struct{}
@@ -119,12 +121,18 @@ func (providerRepo) DeleteProvider(ctx context.Context, db postgres.DBTX, id uui
 	return secretID, nil
 }
 
-func (providerRepo) ListProviders(ctx context.Context, db postgres.DBTX) ([]model.Provider, error) {
+func (providerRepo) ListProviders(ctx context.Context, db postgres.DBTX, after *pagination.Position, limit int) ([]model.Provider, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.Query(ctx, `SELECT `+providerColumns+` FROM providers WHERE tenant_id = $1 ORDER BY name`, tenantID)
+	var afterKey, afterID *string
+	if after != nil {
+		afterKey, afterID = &after.Key, &after.ID
+	}
+	rows, err := db.Query(ctx, `SELECT `+providerColumns+` FROM providers
+		WHERE tenant_id = $1 AND ($2::text IS NULL OR (name, id) > ($2, $3::uuid))
+		ORDER BY name, id LIMIT $4`, tenantID, afterKey, afterID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list providers: %w", err)
 	}

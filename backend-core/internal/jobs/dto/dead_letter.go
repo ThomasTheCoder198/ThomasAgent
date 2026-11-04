@@ -41,10 +41,11 @@ type DeadLetter struct {
 // DeadLetterSourceList is what one source answered (contract DeadLetterSourceList). An unavailable source has no
 // entries and, when known, the request id to find its failure by.
 type DeadLetterSourceList struct {
-	Source    string       `json:"source"`
-	Status    string       `json:"status"`
-	RequestID string       `json:"requestId,omitempty"`
-	Entries   []DeadLetter `json:"entries"`
+	Source     string       `json:"source"`
+	Status     string       `json:"status"`
+	RequestID  string       `json:"requestId,omitempty"`
+	Entries    []DeadLetter `json:"entries"`
+	NextCursor *string      `json:"nextCursor"`
 }
 
 func NewDeadLetterSourceLists(lists []model.SourceList) []DeadLetterSourceList {
@@ -58,7 +59,11 @@ func NewDeadLetterSourceLists(lists []model.SourceList) []DeadLetterSourceList {
 				IDs: DeadLetterIds{FileID: entry.IDs.FileID, KBID: entry.IDs.KBID, RunID: entry.IDs.RunID, ConversationID: entry.IDs.ConversationID},
 			})
 		}
-		out = append(out, DeadLetterSourceList{Source: list.Source, Status: string(list.Status), RequestID: list.RequestID, Entries: entries})
+		var next *string
+		if list.NextCursor != "" {
+			next = &list.NextCursor
+		}
+		out = append(out, DeadLetterSourceList{Source: list.Source, Status: string(list.Status), RequestID: list.RequestID, Entries: entries, NextCursor: next})
 	}
 	return out
 }

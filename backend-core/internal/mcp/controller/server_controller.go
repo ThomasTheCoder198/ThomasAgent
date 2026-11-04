@@ -12,6 +12,7 @@ import (
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
 	mcpservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 // PathParamServerID is the route parameter of /mcp-servers/:serverId.
@@ -24,6 +25,7 @@ type MCPServerController struct {
 	sync     mcpservice.MCPSyncService
 	oauth    mcpservice.OAuthService
 	maxBytes int64
+	limits   pagination.Limits
 }
 
 // ControllerOption adds an optional service to the controller.
@@ -34,8 +36,8 @@ func WithOAuth(oauth mcpservice.OAuthService) ControllerOption {
 	return func(c *MCPServerController) { c.oauth = oauth }
 }
 
-func NewMCPServerController(service mcpservice.MCPServerService, sync mcpservice.MCPSyncService, maxBodyBytes int64, opts ...ControllerOption) *MCPServerController {
-	c := &MCPServerController{service: service, sync: sync, maxBytes: maxBodyBytes}
+func NewMCPServerController(service mcpservice.MCPServerService, sync mcpservice.MCPSyncService, maxBodyBytes int64, limits pagination.Limits, opts ...ControllerOption) *MCPServerController {
+	c := &MCPServerController{service: service, sync: sync, maxBytes: maxBodyBytes, limits: limits}
 	for _, opt := range opts {
 		opt(c)
 	}
@@ -51,8 +53,13 @@ func serverID(ctx *gin.Context) (uuid.UUID, error) {
 }
 
 func (c *MCPServerController) HandleListServers(ctx *gin.Context) {
-	servers, err := c.service.List(ctx.Request.Context())
-	httpx.Respond(ctx, http.StatusOK, mcpdto.NewServerResponses(servers), err)
+	params, err := pagination.FromQuery(ctx, c.limits)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	page, err := c.service.List(ctx.Request.Context(), params)
+	httpx.RespondPage(ctx, http.StatusOK, mcpdto.NewServerResponses(page.Items), page.Info(params), err)
 }
 
 func (c *MCPServerController) HandleCreateServer(ctx *gin.Context) {
@@ -75,12 +82,8 @@ func (c *MCPServerController) HandleGetServer(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	detail, err := c.sync.Detail(ctx.Request.Context(), id)
-	if err != nil {
-		httpx.Fail(ctx, err)
-		return
-	}
-	httpx.Success(ctx, http.StatusOK, mcpdto.NewServerDetailResponse(detail))
+	server, err := c.service.Get(ctx.Request.Context(), id)
+	httpx.Respond(ctx, http.StatusOK, mcpdto.NewServerResponse(server), err)
 }
 
 // HandleTestServer is POST …/test: a failed probe is a 200 with ok=false, so the UI can say why.

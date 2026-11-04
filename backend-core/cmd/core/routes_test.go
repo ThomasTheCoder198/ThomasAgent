@@ -34,6 +34,7 @@ import (
 	orgmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/telemetry"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 	usagecontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/controller"
@@ -45,17 +46,17 @@ const openAPIPath = "../../../contracts/openapi/core.v1.yaml"
 func testControllers() ControllerContainer {
 	return ControllerContainer{
 		AuthController:      authcontroller.NewAuthController(authcontroller.AuthControllerParams{}),
-		ProviderController:  llmcontroller.NewProviderController(nil, nil, 1),
-		LLMModelController:  llmcontroller.NewLLMModelController(nil, 1),
+		ProviderController:  llmcontroller.NewProviderController(nil, nil, 1, pagination.Limits{}),
+		LLMModelController:  llmcontroller.NewLLMModelController(nil, 1, pagination.Limits{}),
 		RoleController:      llmcontroller.NewRoleController(nil, 1),
 		OrgRoleController:   llmcontroller.NewOrgRoleController(nil, 1),
 		BudgetController:    budgetcontroller.NewBudgetController(nil, 1),
 		UsageController:     usagecontroller.NewUsageController(nil),
 		InspectorController: inspectorcontroller.NewInspectorController(nil),
 		CandidateController: evalcontroller.NewCandidateController(nil, config.ConversationConfig{}, 1),
-		JobsController:      jobscontroller.NewJobsController(nil, 1),
+		JobsController:      jobscontroller.NewJobsController(nil, 1, pagination.Limits{}),
 
-		OrganizationController: orgcontroller.NewOrganizationController(nil, 1),
+		OrganizationController: orgcontroller.NewOrganizationController(nil, 1, pagination.Limits{}),
 		AppProxyController:     appcontroller.NewAppProxyController(nil, 1),
 		PublicWidgetController: widgetcontroller.NewPublicWidgetController(nil, httpx.NewClientIPResolver("", nil), 1),
 	}

@@ -120,6 +120,7 @@ func (conversationRepo) GetConversationForUpdate(ctx context.Context, db postgre
 	return scanConversation(db.QueryRow(ctx, `SELECT `+conversationColumns+` FROM conversations WHERE id = $1 AND tenant_id = $2 AND user_id = $3 FOR UPDATE`, id, tenantID, userID))
 }
 
+// ListPage reads exactly limit rows; the caller asks for pagination.Params.Fetch() to learn whether a next page exists.
 func (conversationRepo) ListPage(ctx context.Context, db postgres.DBTX, afterUpdated *time.Time, afterID uuid.UUID, limit int) ([]model.Conversation, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
@@ -131,7 +132,7 @@ func (conversationRepo) ListPage(ctx context.Context, db postgres.DBTX, afterUpd
 	}
 	rows, err := db.Query(ctx, `SELECT `+conversationColumns+` FROM conversations
 		WHERE tenant_id = $1 AND channel = 'app' AND user_id = $2 AND ($3::timestamptz IS NULL OR (updated_at, id) < ($3, $4))
-		ORDER BY updated_at DESC, id DESC LIMIT $5`, tenantID, userID, afterUpdated, afterID, limit+1)
+		ORDER BY updated_at DESC, id DESC LIMIT $5`, tenantID, userID, afterUpdated, afterID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list conversations: %w", err)
 	}

@@ -90,15 +90,3 @@ type ConversationDetail struct {
 	// LastRun is the conversation's latest run, nil when it has none (W7).
 	LastRun *RunSummary
 }
-
-// Page asks for one page of a list; an empty Cursor is the first page.
-type Page struct {
-	Cursor string
-	Limit  int
-}
-
-// PageMeta is meta.page of a list response; a nil Cursor marks the last page.
-type PageMeta struct {
-	Cursor *string
-	Limit  int
-}

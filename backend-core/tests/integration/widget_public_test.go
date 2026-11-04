@@ -68,7 +68,7 @@ func newWidgetPublicFixture(t *testing.T) *widgetPublicFixture {
 	tx := postgres.NewTransactor(f.pool)
 	visitorService := widgetservice.NewVisitorService(widgetservice.VisitorServiceParams{
 		DB: f.pool, Tx: tx, Widgets: widgetrepository.NewWidgetRepo(), Visitors: visitors, Audit: audit.NewWriter(),
-		Stopper: noopStopper{}, Messages: convrepository.NewMessageRepo(), PageSize: 20,
+		Stopper: noopStopper{}, Messages: convrepository.NewMessageRepo(),
 	})
 	service := widgetservice.NewPublicWidgetService(widgetservice.PublicWidgetServiceParams{
 		DB: f.pool, Tx: tx, Widgets: widgetrepository.NewWidgetRepo(), Visitors: visitors,

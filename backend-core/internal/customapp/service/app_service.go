@@ -15,6 +15,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 )
 
@@ -27,7 +28,8 @@ type AppRepository interface {
 	GetBySource(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) (appmodel.App, error)
 	// GetForUpdate locks the live app row, so uploads, activations and deletes of one app run one at a time.
 	GetForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.App, error)
-	List(ctx context.Context, db postgres.DBTX) ([]appmodel.AppSummary, error)
+	// List reads at most limit live apps ordered by (slug, id), strictly after the position.
+	List(ctx context.Context, db postgres.DBTX, after *pagination.Position, limit int) ([]appmodel.AppSummary, error)
 	Insert(ctx context.Context, db postgres.DBTX, app appmodel.App) (appmodel.App, error)
 	InsertSource(ctx context.Context, db postgres.DBTX, appID uuid.UUID) (uuid.UUID, error)
 	InsertVersion(ctx context.Context, db postgres.DBTX, version appmodel.AppVersion) (appmodel.AppVersion, error)
@@ -93,7 +95,7 @@ type AuditWriter interface {
 
 // AppService is the org's App registry: immutable versions, activation and the operator's tool rows (R14–R17).
 type AppService interface {
-	List(ctx context.Context) ([]appmodel.AppSummary, error)
+	List(ctx context.Context, params pagination.Params) (pagination.Page[appmodel.AppSummary], error)
 	Get(ctx context.Context, appID uuid.UUID) (appmodel.AppDetail, error)
 	Upload(ctx context.Context, in appmodel.UploadInput) (appmodel.UploadResult, error)
 	Activate(ctx context.Context, appID, versionID uuid.UUID) (appmodel.AppDetail, error)
@@ -109,7 +111,7 @@ type AppService interface {
 	// OfferedExternalTools is the same for the Agent's enabled MCP servers, with the model-visible names set (R3).
 	OfferedExternalTools(ctx context.Context, agentID uuid.UUID) ([]appmodel.OfferedExternalTool, error)
 	// ListToolCalls pages the audited tool calls of the org, newest first.
-	ListToolCalls(ctx context.Context, q appmodel.ToolCallQuery) (appmodel.ToolCallPage, error)
+	ListToolCalls(ctx context.Context, q appmodel.ToolCallQuery) (pagination.Page[appmodel.ToolCallRow], error)
 }
 
 type AppServiceImpl struct {
@@ -123,8 +125,6 @@ type AppServiceImpl struct {
 	limits      manifest.Limits
 	kbToolCount func() int
 	maxTools    int
-	callsLimit  int
-	callsMax    int
 	now         func() time.Time
 }
 
@@ -134,19 +134,30 @@ func NewAppService(apps AppRepository, tools ToolRepository, sources AgentSource
 	tx TxRunner, audit AuditWriter, cfg config.CustomAppConfig, kbToolCount func() int, maxTools int, now func() time.Time) AppService {
 	return &AppServiceImpl{
 		apps: apps, tools: tools, sources: sources, calls: calls, agents: agents, tx: tx, audit: audit, now: now,
-		kbToolCount: kbToolCount, maxTools: maxTools, callsLimit: cfg.ToolCallsPageLimit, callsMax: cfg.ToolCallsPageMax,
+		kbToolCount: kbToolCount, maxTools: maxTools,
 		limits: manifest.Limits{MaxBytes: cfg.ManifestMaxBytes, MaxTimeout: cfg.MaxTimeout, RequireService: true, PrivateAllowlist: cfg.PrivateAllowlist},
 	}
 }
 
-func (s *AppServiceImpl) List(ctx context.Context) ([]appmodel.AppSummary, error) {
+func (s *AppServiceImpl) List(ctx context.Context, params pagination.Params) (pagination.Page[appmodel.AppSummary], error) {
+	var after *pagination.Position
+	if params.Cursor != "" {
+		pos, err := pagination.Decode(params.Cursor)
+		if err != nil {
+			return pagination.Page[appmodel.AppSummary]{}, err
+		}
+		if _, err := uuid.Parse(pos.ID); err != nil {
+			return pagination.Page[appmodel.AppSummary]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
+		}
+		after = &pos
+	}
 	var list []appmodel.AppSummary
 	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
 		var err error
-		list, err = s.apps.List(ctx, tx)
+		list, err = s.apps.List(ctx, tx, after, params.Fetch())
 		return err
 	})
-	return list, err
+	return pagination.Trim(list, params, func(a appmodel.AppSummary) string { return pagination.Encode(a.Slug, a.ID.String()) }), err
 }
 
 func (s *AppServiceImpl) Get(ctx context.Context, appID uuid.UUID) (appmodel.AppDetail, error) {

@@ -11,6 +11,7 @@ import (
 	authmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 func upload(h *harness, manifest string, activate bool) appmodel.UploadResult {
@@ -136,8 +137,9 @@ func TestGet_ToolMissingFromTheActiveVersionKeepsItsRowWithoutADefinition(t *tes
 func TestListAndDelete(t *testing.T) {
 	h := newHarness(t)
 	res := upload(h, manifestV("1.0.0", "readOnly: true"), false)
-	list, err := h.svc.List(h.ctx())
+	page, err := h.svc.List(h.ctx(), pagination.Params{Limit: 10})
 	require.NoError(t, err)
+	list := page.Items
 	require.Len(t, list, 1)
 	require.Equal(t, "1.0.0", list[0].ActiveVersion)
 	require.Equal(t, 1, list[0].ToolCount)
@@ -149,6 +151,6 @@ func TestListAndDelete(t *testing.T) {
 	_, err = h.svc.Get(h.ctx(), res.App.ID)
 	require.ErrorIs(t, err, errors.ErrAppNotFound)
 	require.ErrorIs(t, h.svc.Delete(h.ctx(), res.App.ID), errors.ErrAppNotFound)
-	list, _ = h.svc.List(h.ctx())
-	require.Empty(t, list)
+	page, _ = h.svc.List(h.ctx(), pagination.Params{Limit: 10})
+	require.Empty(t, page.Items)
 }

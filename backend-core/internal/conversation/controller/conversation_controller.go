@@ -7,28 +7,26 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/dto"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 const (
 	PathParamConversationID = "conversationId"
-	queryCursor             = "cursor"
-	queryLimit              = "limit"
 )
 
 // ConversationController serves /api/v1/orgs/{orgId}/conversations; a malformed id is CONVERSATION_NOT_FOUND.
 type ConversationController struct {
 	conversationService service.ConversationService
-	paging              config.ConversationConfig
+	limits              pagination.Limits
 	maxBodyBytes        int64
 }
 
 func NewConversationController(conversationService service.ConversationService, paging config.ConversationConfig, maxBodyBytes int64) *ConversationController {
-	return &ConversationController{conversationService: conversationService, paging: paging, maxBodyBytes: maxBodyBytes}
+	return &ConversationController{conversationService: conversationService, limits: pagination.Limits{Default: paging.PageDefaultLimit, Max: paging.PageMaxLimit}, maxBodyBytes: maxBodyBytes}
 }
 
 func conversationID(ctx *gin.Context) (uuid.UUID, error) {
@@ -40,13 +38,13 @@ func conversationID(ctx *gin.Context) (uuid.UUID, error) {
 }
 
 func (c *ConversationController) HandleListConversations(ctx *gin.Context) {
-	limit, err := service.ParseLimit(ctx.Query(queryLimit), c.paging)
+	params, err := pagination.FromQuery(ctx, c.limits)
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
 	}
-	list, meta, err := c.conversationService.List(ctx.Request.Context(), model.Page{Cursor: ctx.Query(queryCursor), Limit: limit})
-	httpx.RespondPage(ctx, http.StatusOK, dto.NewConversationSummaryResponses(list), dto.NewPageInfo(meta), err)
+	page, err := c.conversationService.List(ctx.Request.Context(), params)
+	httpx.RespondPage(ctx, http.StatusOK, dto.NewConversationSummaryResponses(page.Items), page.Info(params), err)
 }
 
 func (c *ConversationController) HandleGetConversation(ctx *gin.Context) {
@@ -87,4 +85,19 @@ func (c *ConversationController) HandleDeleteConversation(ctx *gin.Context) {
 		return
 	}
 	ctx.Status(http.StatusNoContent)
+}
+
+func (c *ConversationController) HandleListMessages(ctx *gin.Context) {
+	id, err := conversationID(ctx)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	params, err := pagination.FromQuery(ctx, c.limits)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	page, err := c.conversationService.Messages(ctx.Request.Context(), id, params)
+	httpx.RespondPage(ctx, http.StatusOK, dto.NewMessageResponses(page.Items), page.Info(params), err)
 }

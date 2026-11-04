@@ -20,6 +20,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres/pgtest"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
@@ -77,12 +78,14 @@ func newWidgetAPIFixture(t *testing.T) *widgetAPIFixture {
 	router.POST("/api/v1/orgs/:orgId/agents/:agentId/widget/rotate-key", c.HandleRotateKey)
 	vc := widgetcontroller.NewVisitorController(widgetservice.NewVisitorService(widgetservice.VisitorServiceParams{
 		DB: pool, Tx: postgres.NewTransactor(pool), Widgets: widgetrepository.NewWidgetRepo(), Visitors: widgetrepository.NewVisitorRepo(),
-		Audit: audit.NewWriter(), PageSize: 2,
-		Messages: convrepository.NewMessageRepo(),
-	}))
+		Audit:        audit.NewWriter(),
+		Messages:     convrepository.NewMessageRepo(),
+		HistoryLimit: 2,
+	}), pagination.Limits{Default: 2, Max: 100})
 	router.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors", vc.HandleListVisitors)
 	router.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId/conversations", vc.HandleVisitorConversations)
 	router.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId/conversations/:conversationId", vc.HandleVisitorTranscript)
+	router.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId/conversations/:conversationId/messages", vc.HandleVisitorMessages)
 	router.DELETE("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId", vc.HandleEraseVisitor)
 	f.router = router
 	return f
@@ -408,7 +411,7 @@ func TestWidgetAPI_VisitorsTranscriptErase(t *testing.T) {
 	require.NoError(t, err)
 	res := send(f.router, http.MethodGet, path+"/visitors", "", nil)
 	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
-	items := dataOf(t, res)["items"].([]any)
+	items := decodeData[[]any](t, res)
 	require.Len(t, items, 1)
 	require.EqualValues(t, 1, items[0].(map[string]any)["conversationCount"])
 	require.EqualValues(t, 0.25, items[0].(map[string]any)["spendUsd"])

@@ -27,3 +27,7 @@ The Agent check runs before the transaction; the widget row is locked `FOR UPDAT
 - `VisitorTokens` / `NewVisitorTokens(cfg, now, newJTI)` (`visitor_tokens.go`): `Issue` and `Verify` of the R6 token; every `Verify` failure is `VISITOR_TOKEN_INVALID` with the cause kept for the log.
 - `PublicWidgetService` / `NewPublicWidgetService(PublicWidgetServiceParams)` (`public_widget_service.go`): `Config`, `CreateSession`, `Authenticate` (what `widget/middleware.VisitorAuth` calls), `SetIdentity`, `EraseSelf`. Consumer-declared ports: `PublicMetrics`, `VisitorSelfEraser` (`VisitorService.EraseSelf`, audit actor `visitor`), `ratelimit.Limiter`.
 - The limiter fails closed (an error answers 429 with a full-window Retry-After) and is spent before the widget lookup. A resume runs in one transaction that locks the visitor row (`FOR UPDATE`), so it cannot interleave with an erase. The widget is found by key without a tenant; every later repository call runs in `tenant.WithID(ctx, widget.TenantID)`. Successful key lookups record the server-resolved widget id for boundary logs.
+
+
+## FB-1b collections
+Transcript previews use `ListLatest` with injected `HistoryLimit`; `TranscriptMessages` and `PublicMessages` check the conversation/visitor/widget mapping before the shared message keyset reader. Public index paging uses `(updated_at DESC,id DESC)` under the token visitor.

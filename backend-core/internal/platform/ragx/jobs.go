@@ -24,11 +24,40 @@ type deadLettersReplayed struct {
 	Replayed int `json:"replayed"`
 }
 
-// ListDeadLetters lists the org's dead letters of every ragx stream, newest first, at most limit per stream.
-func (c *Caller) ListDeadLetters(ctx context.Context, limit int) ([]DeadLetter, error) {
-	return doData[[]DeadLetter](c, ctx, opListDeadLetters, apptoken.ScopeJobsAdmin, func(ctx context.Context, editors []RequestEditorFn) (*http.Response, error) {
-		return c.api.ListDeadLetters(ctx, &ListDeadLettersParams{Limit: &limit}, editors...)
+// DeadLetterPage is one page of a ragx stream's dead letters; NextCursor is ragx's own cursor, "" on the last page.
+type DeadLetterPage struct {
+	Items      []DeadLetter
+	NextCursor string
+}
+
+type deadLettersBody struct {
+	Data []DeadLetter `json:"data"`
+	Meta struct {
+		Page struct {
+			Cursor *string `json:"cursor"`
+		} `json:"page"`
+	} `json:"meta"`
+}
+
+// ListDeadLetters lists one page of the org's dead letters of one ragx stream, newest first. An empty cursor is the
+// first page; a non-empty one is ragx's own next cursor, passed through untouched.
+func (c *Caller) ListDeadLetters(ctx context.Context, stream, cursor string, limit int) (DeadLetterPage, error) {
+	params := &ListDeadLettersParams{Limit: &limit}
+	if stream != "" {
+		selected := ListDeadLettersParamsStream(stream)
+		params.Stream = &selected
+	}
+	if cursor != "" {
+		params.Cursor = &cursor
+	}
+	body, err := doJSON[deadLettersBody](c, ctx, opListDeadLetters, apptoken.ScopeJobsAdmin, func(ctx context.Context, editors []RequestEditorFn) (*http.Response, error) {
+		return c.api.ListDeadLetters(ctx, params, editors...)
 	})
+	page := DeadLetterPage{Items: body.Data}
+	if body.Meta.Page.Cursor != nil {
+		page.NextCursor = *body.Meta.Page.Cursor
+	}
+	return page, err
 }
 
 // ReplayDeadLetters replays entries of one stream and returns how many moved. A nil entryIDs replays all of the org's

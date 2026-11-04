@@ -27,10 +27,11 @@ type ModelSyncServiceImpl struct {
 	models          repository.LLMModelRepo
 	catalog         client.ModelCatalog
 	maxRemoteModels int
+	cache           ModelCacheService
 }
 
-func NewModelSyncService(pool *pgxpool.Pool, providers ProviderService, models repository.LLMModelRepo, catalog client.ModelCatalog, maxRemoteModels int) ModelSyncService {
-	return &ModelSyncServiceImpl{pool: pool, providers: providers, models: models, catalog: catalog, maxRemoteModels: maxRemoteModels}
+func NewModelSyncService(pool *pgxpool.Pool, providers ProviderService, models repository.LLMModelRepo, catalog client.ModelCatalog, maxRemoteModels int, cache ...ModelCacheService) ModelSyncService {
+	return &ModelSyncServiceImpl{pool: pool, providers: providers, models: models, catalog: catalog, maxRemoteModels: maxRemoteModels, cache: optionalModelCache(cache)}
 }
 
 // SyncModels imports at most maxRemoteModels entries and prunes stale synced rows only when the snapshot is complete.
@@ -70,6 +71,7 @@ func (s *ModelSyncServiceImpl) SyncModels(ctx context.Context, providerID uuid.U
 		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionModelSync, TargetType: auditTargetProvider,
 			TargetID: providerID.String(), Metadata: map[string]any{"added": result.Added, "updated": result.Updated, "skipped": result.Skipped}})
 	})
+	refreshModelCache(ctx, s.cache, providerID, err)
 	return result, err
 }
 

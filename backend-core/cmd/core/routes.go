@@ -51,24 +51,7 @@ func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 	session := api.Group("", authmiddleware.RequireSession(mw.authService, mw.cookieSecure))
 	session.POST("/api/v1/auth/logout", c.AuthController.HandleLogout)
 	session.GET("/api/v1/auth/me", c.AuthController.HandleMe)
-	session.GET("/api/v1/providers", c.ProviderController.HandleListProviders)
-	session.POST("/api/v1/providers", c.ProviderController.HandleCreateProvider)
-	session.PATCH("/api/v1/providers/:providerId", c.ProviderController.HandleUpdateProvider)
-	session.DELETE("/api/v1/providers/:providerId", c.ProviderController.HandleDeleteProvider)
-	session.POST("/api/v1/providers/:providerId/test", c.ProviderController.HandleTestProvider)
-	session.POST("/api/v1/providers/:providerId/sync", c.ProviderController.HandleSyncProvider)
-	session.GET("/api/v1/models", c.LLMModelController.HandleListModels)
-	session.POST("/api/v1/models", c.LLMModelController.HandleCreateModel)
-	session.PATCH("/api/v1/models/:modelId", c.LLMModelController.HandleUpdateModel)
-	session.DELETE("/api/v1/models/:modelId", c.LLMModelController.HandleDeleteModel)
-	session.POST("/api/v1/models/:modelId/test", c.ModelProbeController.HandleTestModel)
-	session.GET("/api/v1/model-roles", c.RoleController.HandleListRoles)
-	session.PUT("/api/v1/model-roles/:role", c.RoleController.HandleAssignRole)
-	session.DELETE("/api/v1/model-roles/:role", c.RoleController.HandleClearRole)
-	session.GET("/api/v1/budget", c.BudgetController.HandleGetBudget)
-	session.PUT("/api/v1/budget", c.BudgetController.HandleUpdateLimits)
-	session.POST("/api/v1/budget/raise-today", c.BudgetController.HandleRaiseToday)
-	session.GET("/api/v1/usage", c.UsageController.HandleGetUsage)
+	registerPlatformRoutes(session, c)
 	session.GET("/api/v1/orgs", c.OrganizationController.HandleListOrganizations)
 	session.POST("/api/v1/orgs", c.OrganizationController.HandleCreateOrganization)
 	session.GET("/api/v1/orgs/:orgId", c.OrganizationController.HandleGetOrganization)
@@ -91,6 +74,32 @@ func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 	stream := engine.Group("", httpx.TraceRequests(mw.tracer),
 		authmiddleware.RequireSession(mw.authService, mw.cookieSecure), orgmiddleware.RequireOrg(mw.organizations))
 	stream.POST("/api/v1/orgs/:orgId/chat", c.ChatController.HandleChat)
+}
+
+// registerPlatformRoutes registers the operator's platform-level routes: providers, models, roles, budget and usage.
+func registerPlatformRoutes(session *gin.RouterGroup, c ControllerContainer) {
+	session.GET("/api/v1/providers", c.ProviderController.HandleListProviders)
+	session.POST("/api/v1/providers", c.ProviderController.HandleCreateProvider)
+	session.PATCH("/api/v1/providers/:providerId", c.ProviderController.HandleUpdateProvider)
+	session.DELETE("/api/v1/providers/:providerId", c.ProviderController.HandleDeleteProvider)
+	session.POST("/api/v1/providers/:providerId/test", c.ProviderController.HandleTestProvider)
+	session.POST("/api/v1/providers/:providerId/sync", c.ProviderController.HandleSyncProvider)
+	session.GET("/api/v1/models", c.LLMModelController.HandleListModels)
+	session.POST("/api/v1/models", c.LLMModelController.HandleCreateModel)
+	session.PATCH("/api/v1/models/:modelId", c.LLMModelController.HandleUpdateModel)
+	session.DELETE("/api/v1/models/:modelId", c.LLMModelController.HandleDeleteModel)
+	session.POST("/api/v1/models/:modelId/test", c.ModelProbeController.HandleTestModel)
+	session.GET("/api/v1/model-roles", c.RoleController.HandleListRoles)
+	session.PUT("/api/v1/model-roles/:role", c.RoleController.HandleAssignRole)
+	session.DELETE("/api/v1/model-roles/:role", c.RoleController.HandleClearRole)
+	session.GET("/api/v1/budget", c.BudgetController.HandleGetBudget)
+	session.PUT("/api/v1/budget", c.BudgetController.HandleUpdateLimits)
+	session.POST("/api/v1/budget/raise-today", c.BudgetController.HandleRaiseToday)
+	session.GET("/api/v1/usage", c.UsageController.HandleGetUsage)
+	session.GET("/api/v1/usage/days", c.UsageController.HandleListDays)
+	session.GET("/api/v1/usage/models", c.UsageController.HandleListModels)
+	session.GET("/api/v1/usage/roles", c.UsageController.HandleListRoles)
+	session.GET("/api/v1/usage/tools", c.UsageController.HandleListTools)
 }
 
 // registerOrgRoutes registers the business routes that run behind RequireOrg.
@@ -117,19 +126,12 @@ func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.POST(jobscontroller.ReplayDeadLettersPath, c.JobsController.HandleReplayDeadLetters)
 	orgScoped.DELETE(jobscontroller.DeadLetterPath, c.JobsController.HandleDiscardDeadLetter)
 	orgScoped.GET(jobscontroller.IngestSummaryPath, c.JobsController.HandleGetIngestSummary)
-	orgScoped.GET("/api/v1/orgs/:orgId/apps", c.CustomAppController.HandleListApps)
-	orgScoped.POST("/api/v1/orgs/:orgId/apps", c.CustomAppController.HandleUploadApp)
-	orgScoped.GET("/api/v1/orgs/:orgId/apps/:appId", c.CustomAppController.HandleGetApp)
-	orgScoped.DELETE("/api/v1/orgs/:orgId/apps/:appId", c.CustomAppController.HandleDeleteApp)
-	orgScoped.POST("/api/v1/orgs/:orgId/apps/:appId/versions/:versionId/activate", c.CustomAppController.HandleActivateVersion)
-	orgScoped.PATCH("/api/v1/orgs/:orgId/tools/:toolId", c.CustomAppController.HandleUpdateTool)
-	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.CustomAppController.HandleGetAgentToolSources)
-	orgScoped.PUT("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.CustomAppController.HandlePutAgentToolSources)
-	orgScoped.GET("/api/v1/orgs/:orgId/tool-calls", c.CustomAppController.HandleListToolCalls)
+	registerAppRoutes(orgScoped, c)
 	registerMCPRoutes(orgScoped, c.MCPServerController, c.MCPOAuthController)
 	registerComposioRoutes(orgScoped, c.ComposioController)
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations", c.ConversationController.HandleListConversations)
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleGetConversation)
+	orgScoped.GET("/api/v1/orgs/:orgId/conversations/:conversationId/messages", c.ConversationController.HandleListMessages)
 	orgScoped.PATCH("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleRenameConversation)
 	orgScoped.DELETE("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleDeleteConversation)
 }
@@ -142,6 +144,7 @@ func registerWidgetRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors", c.VisitorController.HandleListVisitors)
 	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId/conversations", c.VisitorController.HandleVisitorConversations)
 	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId/conversations/:conversationId", c.VisitorController.HandleVisitorTranscript)
+	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId/conversations/:conversationId/messages", c.VisitorController.HandleVisitorMessages)
 	orgScoped.DELETE("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId", c.VisitorController.HandleEraseVisitor)
 }
 
@@ -150,7 +153,6 @@ func registerComposioRoutes(orgScoped *gin.RouterGroup, composio *composiocontro
 	orgScoped.GET("/api/v1/orgs/:orgId/composio", composio.HandleGetSettings)
 	orgScoped.PUT("/api/v1/orgs/:orgId/composio", composio.HandlePutToolkits)
 	orgScoped.DELETE("/api/v1/orgs/:orgId/composio", composio.HandleDelete)
-	orgScoped.PUT("/api/v1/orgs/:orgId/composio/key", composio.HandlePutKey)
 	orgScoped.POST("/api/v1/orgs/:orgId/composio/refresh", composio.HandleRefresh)
 	orgScoped.GET("/api/v1/orgs/:orgId/composio/accounts", composio.HandleListAccounts)
 }
@@ -167,4 +169,21 @@ func registerMCPRoutes(orgScoped *gin.RouterGroup, mcp *mcpcontroller.MCPServerC
 	orgScoped.POST("/api/v1/orgs/:orgId/mcp-servers/:serverId/test", mcp.HandleTestServer)
 	orgScoped.POST("/api/v1/orgs/:orgId/mcp-servers/:serverId/refresh", mcp.HandleRefreshServer)
 	orgScoped.POST(mcpcontroller.StartPath, oauth.HandleStart)
+}
+
+// registerAppRoutes registers Custom App routes and the tool collections they feed.
+func registerAppRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
+	orgScoped.GET("/api/v1/orgs/:orgId/apps", c.CustomAppController.HandleListApps)
+	orgScoped.POST("/api/v1/orgs/:orgId/apps", c.CustomAppController.HandleUploadApp)
+	orgScoped.GET("/api/v1/orgs/:orgId/apps/:appId", c.CollectionController.HandleAppDetail)
+	orgScoped.GET("/api/v1/orgs/:orgId/apps/:appId/tools", c.CollectionController.HandleAppTools)
+	orgScoped.GET("/api/v1/orgs/:orgId/apps/:appId/versions", c.CollectionController.HandleAppVersions)
+	orgScoped.GET("/api/v1/orgs/:orgId/mcp-servers/:serverId/tools", c.CollectionController.HandleMCPTools)
+	orgScoped.GET("/api/v1/orgs/:orgId/composio/tools", c.CollectionController.HandleComposioTools)
+	orgScoped.DELETE("/api/v1/orgs/:orgId/apps/:appId", c.CustomAppController.HandleDeleteApp)
+	orgScoped.POST("/api/v1/orgs/:orgId/apps/:appId/versions/:versionId/activate", c.CustomAppController.HandleActivateVersion)
+	orgScoped.PATCH("/api/v1/orgs/:orgId/tools/:toolId", c.CustomAppController.HandleUpdateTool)
+	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.CollectionController.HandleAgentSources)
+	orgScoped.PUT("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.CustomAppController.HandlePutAgentToolSources)
+	orgScoped.GET("/api/v1/orgs/:orgId/tool-calls", c.CustomAppController.HandleListToolCalls)
 }

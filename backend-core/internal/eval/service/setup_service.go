@@ -37,7 +37,8 @@ type OrgAdmin interface {
 
 // AgentAdmin is satisfied by agentservice.AgentService; the tenant (the eval org) comes from ctx.
 type AgentAdmin interface {
-	List(ctx context.Context) ([]agentmodel.Agent, error)
+	// ListAll is every agent of the org, not a page: setup looks one up by name.
+	ListAll(ctx context.Context) ([]agentmodel.Agent, error)
 	Create(ctx context.Context, in agentmodel.AgentInput) (agentmodel.Agent, error)
 }
 
@@ -162,7 +163,7 @@ func (s *SetupServiceImpl) locateInOrg(orgCtx context.Context, variant string, o
 			return err
 		}
 	}
-	agents, err := s.deps.Agents.List(orgCtx)
+	agents, err := s.deps.Agents.ListAll(orgCtx)
 	if err != nil {
 		return err
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 // PathParamAgentID is the agent route parameter.
@@ -20,10 +21,11 @@ const PathParamAgentID = "agentId"
 type AgentController struct {
 	agentService service.AgentService
 	maxBodyBytes int64
+	limits       pagination.Limits
 }
 
-func NewAgentController(agentService service.AgentService, maxBodyBytes int64) *AgentController {
-	return &AgentController{agentService: agentService, maxBodyBytes: maxBodyBytes}
+func NewAgentController(agentService service.AgentService, maxBodyBytes int64, limits pagination.Limits) *AgentController {
+	return &AgentController{agentService: agentService, maxBodyBytes: maxBodyBytes, limits: limits}
 }
 
 func agentID(ctx *gin.Context) (uuid.UUID, error) {
@@ -35,8 +37,13 @@ func agentID(ctx *gin.Context) (uuid.UUID, error) {
 }
 
 func (c *AgentController) HandleListAgents(ctx *gin.Context) {
-	agents, err := c.agentService.List(ctx.Request.Context())
-	httpx.Respond(ctx, http.StatusOK, dto.NewAgentResponses(agents), err)
+	params, err := pagination.FromQuery(ctx, c.limits)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	page, err := c.agentService.List(ctx.Request.Context(), params, ctx.Query(pagination.QueryText))
+	httpx.RespondPage(ctx, http.StatusOK, dto.NewAgentResponses(page.Items), page.Info(params), err)
 }
 
 func (c *AgentController) HandleCreateAgent(ctx *gin.Context) {

@@ -17,6 +17,7 @@ import (
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 const bodyLimit = 4096
@@ -35,7 +36,9 @@ type stubService struct {
 	secretValue string
 }
 
-func (s *stubService) List(context.Context) ([]mcpmodel.Server, error) { return s.list, s.err }
+func (s *stubService) List(context.Context, pagination.Params) (pagination.Page[mcpmodel.Server], error) {
+	return pagination.Page[mcpmodel.Server]{Items: s.list}, s.err
+}
 func (s *stubService) Get(context.Context, uuid.UUID) (mcpmodel.Server, error) {
 	return s.server, s.err
 }
@@ -91,7 +94,7 @@ func newRouter(svc *stubService) http.Handler {
 }
 
 func newRouterWithSync(svc *stubService, sync *stubSync) http.Handler {
-	c := controller.NewMCPServerController(svc, sync, bodyLimit)
+	c := controller.NewMCPServerController(svc, sync, bodyLimit, pagination.Limits{Default: 10, Max: 20})
 	r := httpx.NewRouter(nil)
 	r.GET("/mcp-servers", c.HandleListServers)
 	r.POST("/mcp-servers", c.HandleCreateServer)
@@ -155,13 +158,13 @@ func TestCreate_RejectsUnknownFieldsAndMapsErrors(t *testing.T) {
 	}
 }
 
-func TestGet_IncludesToolsAndOmitsHeaderNameForOtherKinds(t *testing.T) {
+func TestGet_ReturnsMetadataAndOmitsHeaderNameForOtherKinds(t *testing.T) {
 	server := sampleServer()
 	server.AuthKind, server.HeaderName, server.SecretID, server.HasSecret = mcpmodel.AuthNone, "", nil, false
 	rec := do(newRouter(&stubService{server: server}), http.MethodGet, "/mcp-servers/"+server.ID.String(), "")
 	require.Equal(t, http.StatusOK, rec.Code)
 	data := dataOf(t, rec)
-	require.Equal(t, []any{}, data["tools"])
+	require.NotContains(t, data, "tools")
 	require.NotContains(t, data, "headerName")
 	require.Equal(t, false, data["hasSecret"])
 }

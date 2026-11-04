@@ -14,6 +14,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/controller"
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 const patchSecretValue = "oauth-client-secret-marker"
@@ -45,7 +46,7 @@ func (s *stubOAuth) SetClient(_ context.Context, _ uuid.UUID, p mcpmodel.OAuthCl
 }
 
 func oauthRouter(svc *stubService, oauth *stubOAuth) http.Handler {
-	c := controller.NewMCPServerController(svc, &stubSync{}, bodyLimit, controller.WithOAuth(oauth))
+	c := controller.NewMCPServerController(svc, &stubSync{}, bodyLimit, pagination.Limits{Default: 10, Max: 20}, controller.WithOAuth(oauth))
 	r := httpx.NewRouter(nil)
 	r.PATCH("/mcp-servers/:serverId", c.HandleUpdateServer)
 	return r

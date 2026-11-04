@@ -105,3 +105,11 @@ func TestLoad_RejectsMCPToolTimeoutAboveRunDeadline(t *testing.T) {
 	_, err := Load()
 	require.ErrorContains(t, err, "CORE_MCP_TOOL_TIMEOUT")
 }
+
+func TestLoad_ComposioPlatformSecretFromEnvironment(t *testing.T) {
+	setRequired(t)
+	t.Setenv("CORE_COMPOSIO_API_KEY", "synthetic-platform-key")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, "synthetic-platform-key", cfg.Composio.APIKey)
+}

@@ -1,12 +1,9 @@
 package model_test
 
 import (
-	"encoding/base64"
 	"regexp"
 	"testing"
-	"time"
 
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
@@ -41,17 +38,4 @@ func TestFingerprint_ChangesWithDefinitionOnly(t *testing.T) {
 	b.ReadOnly = true
 	fc, _ := appmodel.Fingerprint(b)
 	require.NotEqual(t, fa, fc)
-}
-
-func TestToolCallCursor_RoundTripsAndRejectsGarbage(t *testing.T) {
-	pos := appmodel.ToolCallPosition{At: time.Date(2026, 11, 1, 9, 30, 15, 123456000, time.FixedZone("x", 7*3600)), ID: uuid.New()}
-	got, ok := appmodel.ParseToolCallCursor(pos.EncodeCursor())
-	require.True(t, ok)
-	require.True(t, pos.At.Equal(got.At), "the instant survives, whatever the zone")
-	require.Equal(t, pos.ID, got.ID)
-
-	for _, bad := range []string{"", "***", "bm8tc2VwYXJhdG9y", base64.RawURLEncoding.EncodeToString([]byte("not-a-time|" + uuid.NewString())), base64.RawURLEncoding.EncodeToString([]byte(time.Now().Format(time.RFC3339Nano) + "|not-a-uuid"))} {
-		_, ok := appmodel.ParseToolCallCursor(bad)
-		require.False(t, ok, bad)
-	}
 }

@@ -22,3 +22,6 @@ go build ./internal/llmprovider/controller
 
 ## Conventions
 Covered over HTTP by `tests/integration/llmprovider_http_test.go`.
+
+## Paging
+`GET /providers` (`cursor`, `limit`; order `name, id`) and `GET /models` (`providerId`, `capability`, `cursor`, `limit`, `q` on display name or model ref; order `display_name, id`) answer `meta.page`. `/model-roles` and `/orgs/{id}/model-roles` are fixed enumerations and stay unpaged.

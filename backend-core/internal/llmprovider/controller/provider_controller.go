@@ -8,6 +8,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 // ProviderController serves /api/v1/providers.
@@ -15,15 +16,21 @@ type ProviderController struct {
 	providerService  service.ProviderService
 	modelSyncService service.ModelSyncService
 	maxBodyBytes     int64
+	limits           pagination.Limits
 }
 
-func NewProviderController(providerService service.ProviderService, modelSyncService service.ModelSyncService, maxBodyBytes int64) *ProviderController {
-	return &ProviderController{providerService: providerService, modelSyncService: modelSyncService, maxBodyBytes: maxBodyBytes}
+func NewProviderController(providerService service.ProviderService, modelSyncService service.ModelSyncService, maxBodyBytes int64, limits pagination.Limits) *ProviderController {
+	return &ProviderController{providerService: providerService, modelSyncService: modelSyncService, maxBodyBytes: maxBodyBytes, limits: limits}
 }
 
 func (c *ProviderController) HandleListProviders(ctx *gin.Context) {
-	providers, err := c.providerService.ListProviders(ctx.Request.Context())
-	httpx.Respond(ctx, http.StatusOK, dto.NewProviderResponses(providers), err)
+	params, err := pagination.FromQuery(ctx, c.limits)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	page, err := c.providerService.ListProviders(ctx.Request.Context(), params)
+	httpx.RespondPage(ctx, http.StatusOK, dto.NewProviderResponses(page.Items), page.Info(params), err)
 }
 
 func (c *ProviderController) HandleCreateProvider(ctx *gin.Context) {

@@ -5,7 +5,6 @@ import (
 
 	"github.com/google/uuid"
 
-	appdto "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/dto"
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 )
@@ -83,9 +82,9 @@ type ServerResponse struct {
 	LastCheckedAt *string `json:"lastCheckedAt"`
 	ToolCount     int     `json:"toolCount"`
 	// Tools is the stored tool list, empty until the first refresh; absent in lists.
-	Tools     *[]appdto.ToolResponse `json:"tools,omitempty"`
-	CreatedAt string                 `json:"createdAt"`
-	UpdatedAt string                 `json:"updatedAt"`
+
+	CreatedAt string `json:"createdAt"`
+	UpdatedAt string `json:"updatedAt"`
 }
 
 func formatTime(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
@@ -108,14 +107,8 @@ func NewServerResponse(s mcpmodel.Server) ServerResponse {
 }
 
 // NewServerDetailResponse is the single read and the refresh result: the server plus its tools list.
-func NewServerDetailResponse(d mcpmodel.ServerDetail) ServerResponse {
-	out := NewServerResponse(d.Server)
-	tools := make([]appdto.ToolResponse, 0, len(d.Tools))
-	for _, tool := range d.Tools {
-		tools = append(tools, appdto.NewToolResponse(tool))
-	}
-	out.Tools = &tools
-	return out
+func NewServerDetailResponse(detail mcpmodel.ServerDetail) ServerResponse {
+	return NewServerResponse(detail.Server)
 }
 
 // TestResponse is the outcome of POST /mcp-servers/{id}/test.

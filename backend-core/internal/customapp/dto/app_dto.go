@@ -113,26 +113,27 @@ func fillExternal(out *ToolResponse, v appmodel.ToolView) {
 // AppDetailResponse also names the token audience (R10): the App configures it as the `aud` it accepts, and it is
 // the app id.
 type AppDetailResponse struct {
-	App      AppResponse          `json:"app"`
-	Versions []AppVersionResponse `json:"versions"`
-	Tools    []ToolResponse       `json:"tools"`
-	Audience string               `json:"audience"`
-	SourceID uuid.UUID            `json:"sourceId"`
+	App      AppResponse `json:"app"`
+	Audience string      `json:"audience"`
+	SourceID uuid.UUID   `json:"sourceId"`
 }
 
-func NewAppDetailResponse(d appmodel.AppDetail) AppDetailResponse {
-	versions := make([]AppVersionResponse, 0, len(d.Versions))
-	for _, v := range d.Versions {
-		versions = append(versions, AppVersionResponse{
-			ID: v.ID, Version: v.Version, SHA256: v.SHA256, BaseURL: v.BaseURL, CreatedAt: v.CreatedAt,
-			Active: d.ActiveVersionID != nil && *d.ActiveVersionID == v.ID,
-		})
+func NewAppDetailResponse(detail appmodel.AppDetail) AppDetailResponse {
+	return AppDetailResponse{App: NewAppResponse(detail.App), Audience: detail.ID.String(), SourceID: detail.SourceID}
+}
+func NewToolResponses(tools []appmodel.ToolView) []ToolResponse {
+	result := make([]ToolResponse, 0, len(tools))
+	for _, tool := range tools {
+		result = append(result, NewToolResponse(tool))
 	}
-	tools := make([]ToolResponse, 0, len(d.Tools))
-	for _, t := range d.Tools {
-		tools = append(tools, NewToolResponse(t))
+	return result
+}
+func NewAppVersionResponses(versions []appmodel.AppVersion, active *uuid.UUID) []AppVersionResponse {
+	result := make([]AppVersionResponse, 0, len(versions))
+	for _, version := range versions {
+		result = append(result, AppVersionResponse{ID: version.ID, Version: version.Version, SHA256: version.SHA256, BaseURL: version.BaseURL, CreatedAt: version.CreatedAt, Active: active != nil && *active == version.ID})
 	}
-	return AppDetailResponse{App: NewAppResponse(d.App), Versions: versions, Tools: tools, Audience: d.ID.String(), SourceID: d.SourceID}
+	return result
 }
 
 // UpdateToolRequest is the PATCH of one tool: a nil field is left as it is, and at least one must be set.

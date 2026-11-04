@@ -49,7 +49,7 @@ func newOrganizationRouter(t *testing.T, fake *fakeRagx) (*gin.Engine, *pgxpool.
 		ctx.Request = ctx.Request.WithContext(platformContext(ctx.Request.Context()))
 		ctx.Next()
 	})
-	mountOrganizationsForTest(router, orgcontroller.NewOrganizationController(service, testMaxBodyBytes))
+	mountOrganizationsForTest(router, orgcontroller.NewOrganizationController(service, testMaxBodyBytes, testListLimits))
 	return router, pool, logs
 }
 
@@ -84,7 +84,9 @@ func errorOf(t *testing.T, res *httptest.ResponseRecorder) map[string]any {
 
 func createOrg(t *testing.T, router http.Handler, name string) (int, map[string]any) {
 	t.Helper()
-	res := send(router, http.MethodPost, "/api/v1/orgs", `{"name":"`+name+`","externalParsing":true}`,
+	body, err := json.Marshal(map[string]any{"name": name, "externalParsing": true})
+	require.NoError(t, err)
+	res := send(router, http.MethodPost, "/api/v1/orgs", string(body),
 		map[string]string{"X-Request-Id": "req_org-create-0001"})
 	return res.Code, dataOf(t, res)
 }

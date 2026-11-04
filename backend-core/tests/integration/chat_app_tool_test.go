@@ -36,6 +36,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx/genkitxtest"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
@@ -226,11 +227,11 @@ func TestChatAppTool_RunCallsAppAndAudits(t *testing.T) {
 	require.Contains(t, second, "It is midnight UTC.")
 
 	// The Tools page reads the same row (R20 feeds ListToolCalls).
-	page, err := apps.ListToolCalls(f.ctx, appmodel.ToolCallQuery{})
+	page, err := apps.ListToolCalls(f.ctx, appmodel.ToolCallQuery{Params: pagination.Params{Limit: 10}})
 	require.NoError(t, err)
-	require.Len(t, page.Rows, 1)
-	require.Equal(t, "success", page.Rows[0].Status)
-	require.Equal(t, "app", page.Rows[0].Source)
+	require.Len(t, page.Items, 1)
+	require.Equal(t, "success", page.Items[0].Status)
+	require.Equal(t, "app", page.Items[0].Source)
 
 }
 

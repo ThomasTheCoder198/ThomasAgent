@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
@@ -169,7 +171,7 @@ func (m *memoryStore) GetForUpdate(ctx context.Context, db postgres.DBTX, id uui
 	return m.Get(ctx, db, id)
 }
 
-func (m *memoryStore) List(_ context.Context, _ postgres.DBTX) ([]appmodel.AppSummary, error) {
+func (m *memoryStore) List(_ context.Context, _ postgres.DBTX, after *pagination.Position, limit int) ([]appmodel.AppSummary, error) {
 	var out []appmodel.AppSummary
 	for id, app := range m.apps {
 		if m.deleted[id] {
@@ -183,7 +185,11 @@ func (m *memoryStore) List(_ context.Context, _ postgres.DBTX) ([]appmodel.AppSu
 		}
 		out = append(out, summary)
 	}
-	return out, nil
+	sort.Slice(out, func(i, j int) bool { return out[i].Slug < out[j].Slug })
+	if after != nil {
+		out = slices.DeleteFunc(out, func(s appmodel.AppSummary) bool { return s.Slug <= after.Key })
+	}
+	return out[:min(limit, len(out))], nil
 }
 
 func (m *memoryStore) Insert(_ context.Context, _ postgres.DBTX, app appmodel.App) (appmodel.App, error) {

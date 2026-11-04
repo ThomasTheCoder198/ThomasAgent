@@ -27,6 +27,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 )
 
@@ -50,14 +51,18 @@ const (
 )
 
 // mountCustomAppsForTest registers the App routes exactly as cmd/core/routes.go does (inside RequireOrg there).
-func mountCustomAppsForTest(routes gin.IRoutes, c *customappcontroller.AppController) {
+func mountCustomAppsForTest(routes gin.IRoutes, c *customappcontroller.AppController, collections *customappcontroller.CollectionController) {
 	routes.GET("/api/v1/orgs/:orgId/apps", c.HandleListApps)
+	routes.GET("/api/v1/orgs/:orgId/apps/:appId/tools", collections.HandleAppTools)
+	routes.GET("/api/v1/orgs/:orgId/apps/:appId/versions", collections.HandleAppVersions)
+	routes.GET("/api/v1/orgs/:orgId/mcp-servers/:serverId/tools", collections.HandleMCPTools)
+	routes.GET("/api/v1/orgs/:orgId/composio/tools", collections.HandleComposioTools)
 	routes.POST("/api/v1/orgs/:orgId/apps", c.HandleUploadApp)
-	routes.GET("/api/v1/orgs/:orgId/apps/:appId", c.HandleGetApp)
+	routes.GET("/api/v1/orgs/:orgId/apps/:appId", collections.HandleAppDetail)
 	routes.DELETE("/api/v1/orgs/:orgId/apps/:appId", c.HandleDeleteApp)
 	routes.POST("/api/v1/orgs/:orgId/apps/:appId/versions/:versionId/activate", c.HandleActivateVersion)
 	routes.PATCH("/api/v1/orgs/:orgId/tools/:toolId", c.HandleUpdateTool)
-	routes.GET("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.HandleGetAgentToolSources)
+	routes.GET("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", collections.HandleAgentSources)
 	routes.PUT("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.HandlePutAgentToolSources)
 	routes.GET("/api/v1/orgs/:orgId/tool-calls", c.HandleListToolCalls)
 }
@@ -104,7 +109,7 @@ func newCustomAppFixture(t *testing.T) *customAppFixture {
 	router := httpx.NewRouter(nil)
 	api := router.Group("", httpx.LimitRequestDuration(customAppRouteBudget))
 	session := api.Group("", authmiddleware.RequireSession(auth, false))
-	mountCustomAppsForTest(session.Group("", orgmiddleware.RequireOrg(organizations)), customappcontroller.NewAppController(service, cfg.ManifestMaxBytes))
+	mountCustomAppsForTest(session.Group("", orgmiddleware.RequireOrg(organizations)), customappcontroller.NewAppController(service, cfg.ManifestMaxBytes, testListLimits, pagination.Limits{Default: cfg.ToolCallsPageLimit, Max: cfg.ToolCallsPageMax}), customappcontroller.NewCollectionController(customappservice.NewCollectionService(auth.pool, customapprepository.NewCollectionRepo(), service), testListLimits))
 
 	user, issued, err := auth.Login(platformContext(t.Context()), ownerEmail, ownerPassword)
 	require.NoError(t, err)
@@ -255,4 +260,24 @@ func sampleManifestWith(version, extra string) string {
 		panic("sample manifest has no " + sampleToolAnchor)
 	}
 	return strings.Replace(text, sampleToolAnchor, sampleToolAnchor+"    "+extra+"\n", 1)
+}
+
+// readAppDetail follows the same metadata/collection split as the production detail fetcher.
+func (f *customAppFixture) readAppDetail(t *testing.T, res *httptest.ResponseRecorder) appDetail {
+	t.Helper()
+	detail := decodeData[appDetail](t, res)
+	var org string
+	require.NoError(t, f.pool.QueryRow(t.Context(), `SELECT tenant_id FROM apps WHERE id=$1`, detail.App.ID).Scan(&org))
+	tools := f.get(t, org, "/apps/"+detail.App.ID+"/tools")
+	versions := f.get(t, org, "/apps/"+detail.App.ID+"/versions")
+	require.Equal(t, http.StatusOK, tools.Code, tools.Body.String())
+	require.Equal(t, http.StatusOK, versions.Code, versions.Body.String())
+	var raw struct {
+		Data json.RawMessage `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(tools.Body.Bytes(), &raw))
+	require.NoError(t, json.Unmarshal(raw.Data, &detail.Tools))
+	require.NoError(t, json.Unmarshal(versions.Body.Bytes(), &raw))
+	require.NoError(t, json.Unmarshal(raw.Data, &detail.Versions))
+	return detail
 }

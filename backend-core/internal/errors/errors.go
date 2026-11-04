@@ -211,7 +211,7 @@ func LookupDefinition(code Code) ErrorDefinition {
 	case CodeClientNetworkError:
 		return ErrorDefinition{HTTPStatus: 503, Retryable: true, MessageVI: "Không kết nối được tới máy chủ.", MessageEN: "Could not reach the server."}
 	case CodeComposioNotConfigured:
-		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Tổ chức chưa kết nối Composio.", MessageEN: "Composio is not connected for this organization."}
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Composio chưa được cấu hình cho nền tảng hoặc tổ chức chưa chọn bộ công cụ.", MessageEN: "Composio is not configured for the platform or this organization has not selected toolkits."}
 	case CodeComposioRejected:
 		return ErrorDefinition{HTTPStatus: 400, Retryable: false, MessageVI: "Composio từ chối yêu cầu.", MessageEN: "Composio rejected the request."}
 	case CodeComposioUnavailable:

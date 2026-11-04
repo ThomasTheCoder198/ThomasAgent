@@ -89,6 +89,8 @@ type SourceList struct {
 	Status    SourceStatus
 	RequestID string
 	Entries   []DeadLetter
+	// NextCursor pages this source on its own; empty on the last page.
+	NextCursor string
 }
 
 // ReplaySelection names what to replay: every entry of the org in the source, or exactly EntryIDs.

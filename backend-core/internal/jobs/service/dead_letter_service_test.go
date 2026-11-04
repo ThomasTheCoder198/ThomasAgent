@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	stderrors "errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/model"
 	platformjobs "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
@@ -35,6 +37,8 @@ const (
 	rawCauseText  = "dial tcp 10.0.0.7:5432: password authentication failed for user thomas"
 )
 
+var testParams = pagination.Params{Limit: testPageLimit}
+
 var testActor = uuid.MustParse("3f2b8c1e-9d4a-4b7e-8f21-0c6d5e4a3b21")
 
 func orgContext(org string) context.Context {
@@ -44,8 +48,13 @@ func orgContext(org string) context.Context {
 type deleteCall struct{ stream, entryID, tenantID string }
 
 type listCall struct {
-	stream, tenantID string
-	limit            int
+	stream, tenantID, after string
+	limit                   int
+}
+
+type ragxListCall struct {
+	stream, cursor string
+	limit          int
 }
 
 type fakeCore struct {
@@ -56,9 +65,19 @@ type fakeCore struct {
 	deletes []deleteCall
 }
 
-func (f *fakeCore) List(_ context.Context, stream, tenantID string, limit int) ([]platformjobs.DeadLetter, error) {
-	f.lists = append(f.lists, listCall{stream, tenantID, limit})
-	return f.entries[tenantID], f.listErr
+// List serves the tenant's entries in the order given (newest first), strictly after `after`, at most limit.
+func (f *fakeCore) List(_ context.Context, stream, tenantID, after string, limit int) ([]platformjobs.DeadLetter, error) {
+	f.lists = append(f.lists, listCall{stream, tenantID, after, limit})
+	entries := f.entries[tenantID]
+	if after != "" {
+		for i, entry := range entries {
+			if entry.EntryID == after {
+				entries = entries[i+1:]
+				break
+			}
+		}
+	}
+	return entries[:min(limit, len(entries))], f.listErr
 }
 
 func (f *fakeCore) Delete(_ context.Context, stream, entryID, tenantID string) (bool, error) {
@@ -79,14 +98,36 @@ type fakeRagx struct {
 	discardErr error
 	summary    ragx.IngestSummary
 	summaryErr error
-	listLimits []int
+	lists      []ragxListCall
 	replays    []replayCall
 	discards   [][2]string
 }
 
-func (f *fakeRagx) ListDeadLetters(_ context.Context, limit int) ([]ragx.DeadLetter, error) {
-	f.listLimits = append(f.listLimits, limit)
-	return f.letters, f.listErr
+// ListDeadLetters serves the letters of one stream; its cursor is "after:<entry id>" and a next cursor is made the same way.
+func (f *fakeRagx) ListDeadLetters(_ context.Context, stream, cursor string, limit int) (ragx.DeadLetterPage, error) {
+	f.lists = append(f.lists, ragxListCall{stream, cursor, limit})
+	if f.listErr != nil {
+		return ragx.DeadLetterPage{}, f.listErr
+	}
+	var own []ragx.DeadLetter
+	for _, letter := range f.letters {
+		if string(letter.Stream) == stream {
+			own = append(own, letter)
+		}
+	}
+	if after, ok := strings.CutPrefix(cursor, "after:"); ok {
+		for i, letter := range own {
+			if letter.EntryId == after {
+				own = own[i+1:]
+				break
+			}
+		}
+	}
+	page := ragx.DeadLetterPage{Items: own[:min(limit, len(own))]}
+	if len(own) > limit {
+		page.NextCursor = "after:" + page.Items[len(page.Items)-1].EntryId
+	}
+	return page, nil
 }
 
 func (f *fakeRagx) ReplayDeadLetters(_ context.Context, stream string, ids []string) (int, error) {
@@ -104,7 +145,7 @@ func (f *fakeRagx) IngestSummary(context.Context) (ragx.IngestSummary, error) {
 }
 
 func (f *fakeRagx) calls() int {
-	return len(f.listLimits) + len(f.replays) + len(f.discards)
+	return len(f.lists) + len(f.replays) + len(f.discards)
 }
 
 type auditRow struct {
@@ -141,7 +182,7 @@ type fixture struct {
 
 func newFixture() *fixture {
 	f := &fixture{core: &fakeCore{entries: map[string][]platformjobs.DeadLetter{}, deleted: true}, ragx: &fakeRagx{}, db: &fakeDB{}}
-	f.svc = NewDeadLetterService(f.db, f.core, f.ragx, testPageLimit)
+	f.svc = NewDeadLetterService(f.db, f.core, f.ragx)
 	return f
 }
 
@@ -169,7 +210,7 @@ func TestJobs_ListReadsTheThreeSourcesInOrder(t *testing.T) {
 	f.core.entries[orgA] = []platformjobs.DeadLetter{coreEntry("1792599932949-0", "RUN_INTERRUPTED: lease lost", `{"runId":"`+runID+`","conversationId":"`+conversation+`","userId":"`+userID+`"}`)}
 	f.ragx.letters = []ragx.DeadLetter{ragxLetter("thomas.kb.purge.requested", "1-0"), ragxLetter("thomas.ingest.requested", "2-0"), ragxLetter("thomas.ingest.requested", "3-0")}
 
-	lists, err := f.svc.List(orgContext(orgA))
+	lists, err := f.svc.List(orgContext(orgA), testParams, "")
 
 	require.NoError(t, err)
 	require.Len(t, lists, 3)
@@ -184,8 +225,9 @@ func TestJobs_ListReadsTheThreeSourcesInOrder(t *testing.T) {
 	first := lists[1].Entries[0]
 	require.Equal(t, model.DeadLetter{Source: sourceIngest, Stream: "thomas.ingest.requested", EntryID: "2-0", FailedAt: time.UnixMilli(1792599932949).UTC(),
 		ErrorCode: "KB_FILE_NOT_FOUND", Deliveries: 4, RequestID: "req_ragx", IDs: model.Ids{FileID: "f1", KBID: "k1"}, Replayable: true}, first)
-	require.Equal(t, []int{testPageLimit}, f.ragx.listLimits, "one ragx call, with the configured page limit")
-	require.Equal(t, []listCall{{"chat.runs", orgA, testPageLimit}}, f.core.lists, "core is read for the context's tenant only")
+	require.Equal(t, []ragxListCall{{"thomas.ingest.requested", "", testPageLimit}, {"thomas.kb.purge.requested", "", testPageLimit}}, f.ragx.lists,
+		"one ragx call per ragx source, so each source has its own cursor")
+	require.Equal(t, []listCall{{"chat.runs", orgA, "", testPageLimit + 1}}, f.core.lists, "core is read for the context's tenant only, one row past the page")
 }
 
 func TestJobs_ListMapsACoreEntryWithoutLeakingIt(t *testing.T) {
@@ -197,7 +239,7 @@ func TestJobs_ListMapsACoreEntryWithoutLeakingIt(t *testing.T) {
 		coreEntry("garbage", "INTERNAL_ERROR: boom", `{}`),
 	}
 
-	lists, err := f.svc.List(orgContext(orgA))
+	lists, err := f.svc.List(orgContext(orgA), testParams, "")
 
 	require.NoError(t, err)
 	entries := bySource(lists)[sourceCore].Entries
@@ -221,7 +263,7 @@ func TestJobs_RagxDownStillListsCore(t *testing.T) {
 	f.core.entries[orgA] = []platformjobs.DeadLetter{coreEntry(entry1, "RUN_INTERRUPTED: x", `{}`)}
 	f.ragx.listErr = errors.ErrRagxUnavailable.WithCause(stderrors.New("ragx answered 503"))
 
-	lists, err := f.svc.List(orgContext(orgA))
+	lists, err := f.svc.List(orgContext(orgA), testParams, "")
 
 	require.NoError(t, err, "a ragx outage is a per-source state, not a failure")
 	require.Len(t, lists, 3)
@@ -241,16 +283,16 @@ func TestJobs_RagxDownStillListsCore(t *testing.T) {
 func TestJobs_ListFailuresThatAreNotAnOutageStillFail(t *testing.T) {
 	f := newFixture()
 	f.core.listErr = stderrors.New("redis down")
-	_, err := f.svc.List(orgContext(orgA))
+	_, err := f.svc.List(orgContext(orgA), testParams, "")
 	require.Error(t, err, "core's own Redis failing is a real failure")
 
 	f = newFixture()
 	f.ragx.listErr = errors.ErrInternalError.WithCause(stderrors.New("could not sign"))
-	_, err = f.svc.List(orgContext(orgA))
+	_, err = f.svc.List(orgContext(orgA), testParams, "")
 	require.Equal(t, errors.CodeInternalError, errors.CodeOf(err), "a core-side fault is not hidden as 'ragx unavailable'")
 
 	f = newFixture()
-	_, err = f.svc.List(context.Background())
+	_, err = f.svc.List(context.Background(), testParams, "")
 	require.Error(t, err, "no tenant in the context, no listing")
 	require.Empty(t, f.core.lists)
 	require.Zero(t, f.ragx.calls())
@@ -382,4 +424,51 @@ func TestJobs_IngestSummaryIsForwarded(t *testing.T) {
 	f.ragx.summaryErr = errors.ErrRagxUnavailable
 	_, err = f.svc.IngestSummary(orgContext(orgA))
 	require.Equal(t, errors.CodeRagxUnavailable, errors.CodeOf(err))
+}
+
+func TestJobs_ListPagesOneCoreSourceByCursor(t *testing.T) {
+	f := newFixture()
+	f.core.entries[orgA] = []platformjobs.DeadLetter{coreEntry("30-0", "RUN_INTERRUPTED: x", `{}`), coreEntry("20-0", "RUN_INTERRUPTED: x", `{}`), coreEntry("10-0", "RUN_INTERRUPTED: x", `{}`)}
+
+	first, err := f.svc.List(orgContext(orgA), pagination.Params{Limit: 2}, sourceCore)
+	require.NoError(t, err)
+	require.Len(t, first, 1, "only the asked source")
+	require.Equal(t, []string{"30-0", "20-0"}, []string{first[0].Entries[0].EntryID, first[0].Entries[1].EntryID})
+	require.NotEmpty(t, first[0].NextCursor)
+	require.Empty(t, f.ragx.lists, "ragx is not called for a core source")
+
+	second, err := f.svc.List(orgContext(orgA), pagination.Params{Limit: 2, Cursor: first[0].NextCursor}, sourceCore)
+	require.NoError(t, err)
+	require.Len(t, second[0].Entries, 1)
+	require.Equal(t, "10-0", second[0].Entries[0].EntryID)
+	require.Empty(t, second[0].NextCursor, "the last page has no cursor")
+	require.Equal(t, "20-0", f.core.lists[1].after, "the cursor carries the last entry id")
+}
+
+func TestJobs_ListPagesARagxSourceWithRagxsOwnCursor(t *testing.T) {
+	f := newFixture()
+	f.ragx.letters = []ragx.DeadLetter{ragxLetter("thomas.ingest.requested", "3-0"), ragxLetter("thomas.ingest.requested", "2-0"), ragxLetter("thomas.ingest.requested", "1-0")}
+
+	first, err := f.svc.List(orgContext(orgA), pagination.Params{Limit: 2}, sourceIngest)
+	require.NoError(t, err)
+	require.Len(t, first[0].Entries, 2)
+	require.Equal(t, "after:2-0", first[0].NextCursor)
+
+	second, err := f.svc.List(orgContext(orgA), pagination.Params{Limit: 2, Cursor: first[0].NextCursor}, sourceIngest)
+	require.NoError(t, err)
+	require.Equal(t, "1-0", second[0].Entries[0].EntryID)
+	require.Empty(t, second[0].NextCursor)
+	require.Equal(t, []ragxListCall{{"thomas.ingest.requested", "", 2}, {"thomas.ingest.requested", "after:2-0", 2}}, f.ragx.lists)
+	require.Empty(t, f.core.lists)
+}
+
+func TestJobs_ListRefusesABadSourceOrACursorWithoutOne(t *testing.T) {
+	f := newFixture()
+	_, err := f.svc.List(orgContext(orgA), testParams, "core:nope")
+	require.Equal(t, errors.CodeValidationFailed, errors.CodeOf(err))
+	_, err = f.svc.List(orgContext(orgA), pagination.Params{Limit: 2, Cursor: pagination.Encode("1-0", "chat.runs")}, "")
+	require.Equal(t, errors.CodeValidationFailed, errors.CodeOf(err), "a cursor belongs to one source")
+	_, err = f.svc.List(orgContext(orgA), pagination.Params{Limit: 2, Cursor: pagination.Encode("1-0", "other.stream")}, sourceCore)
+	require.Equal(t, errors.CodeValidationFailed, errors.CodeOf(err), "a cursor of another source is refused")
+	require.Zero(t, f.ragx.calls())
 }

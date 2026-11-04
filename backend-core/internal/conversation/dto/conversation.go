@@ -7,7 +7,6 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 )
 
 type RenameConversationRequest struct {
@@ -29,8 +28,6 @@ func NewConversationSummaryResponses(list []model.ConversationSummary) []Convers
 	}
 	return out
 }
-
-func NewPageInfo(meta model.PageMeta) httpx.PageInfo { return httpx.PageInfo(meta) }
 
 type ScopeAgentResponse struct {
 	ID   uuid.UUID `json:"id"`
@@ -102,4 +99,12 @@ func NewConversationDetailResponse(d model.ConversationDetail) ConversationDetai
 		lastRun = &summary
 	}
 	return ConversationDetailResponse{ID: d.ID, Title: d.Title, AgentID: d.AgentID, Scope: NewChatScopeResponse(d.Scope), LastRun: lastRun, Messages: messages}
+}
+
+func NewMessageResponses(messages []model.Message) []MessageResponse {
+	result := make([]MessageResponse, 0, len(messages))
+	for _, message := range messages {
+		result = append(result, MessageResponse{ID: message.ID, Role: message.Role, Parts: message.Parts, Metadata: message.Metadata})
+	}
+	return result
 }

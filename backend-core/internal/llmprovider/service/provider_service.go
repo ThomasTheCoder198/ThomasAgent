@@ -16,6 +16,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/repository"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/vault"
 )
@@ -24,7 +25,7 @@ type ProviderService interface {
 	CreateProvider(ctx context.Context, input model.ProviderInput) (model.Provider, error)
 	UpdateProvider(ctx context.Context, id uuid.UUID, input model.ProviderInput) (model.Provider, error)
 	DeleteProvider(ctx context.Context, id uuid.UUID) error
-	ListProviders(ctx context.Context) ([]model.Provider, error)
+	ListProviders(ctx context.Context, params pagination.Params) (pagination.Page[model.Provider], error)
 	// TestProvider lists the provider's remote models to prove the key and base URL work.
 	TestProvider(ctx context.Context, id uuid.UUID) (int, error)
 	// GetProviderWithKey returns the provider and its decrypted API key, for sync and resolve only.
@@ -38,10 +39,11 @@ type ProviderServiceImpl struct {
 	secrets   *vault.Store
 	providers repository.ProviderRepo
 	catalog   client.ModelCatalog
+	cache     ModelCacheService
 }
 
-func NewProviderService(pool *pgxpool.Pool, secrets *vault.Store, providers repository.ProviderRepo, catalog client.ModelCatalog) ProviderService {
-	return &ProviderServiceImpl{pool: pool, secrets: secrets, providers: providers, catalog: catalog}
+func NewProviderService(pool *pgxpool.Pool, secrets *vault.Store, providers repository.ProviderRepo, catalog client.ModelCatalog, cache ...ModelCacheService) ProviderService {
+	return &ProviderServiceImpl{pool: pool, secrets: secrets, providers: providers, catalog: catalog, cache: optionalModelCache(cache)}
 }
 
 func (s *ProviderServiceImpl) CreateProvider(ctx context.Context, input model.ProviderInput) (model.Provider, error) {
@@ -100,6 +102,7 @@ func (s *ProviderServiceImpl) UpdateProvider(ctx context.Context, id uuid.UUID, 
 		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionProviderUpdate, TargetType: auditTargetProvider,
 			TargetID: id.String(), Metadata: map[string]any{"keyChanged": input.APIKey != nil}})
 	})
+	invalidateModelCache(ctx, s.cache, id, err)
 	return updated, err
 }
 
@@ -135,7 +138,7 @@ func (s *ProviderServiceImpl) applyKeyChange(ctx context.Context, tx pgx.Tx, cur
 }
 
 func (s *ProviderServiceImpl) DeleteProvider(ctx context.Context, id uuid.UUID) error {
-	return postgres.WithTransaction(ctx, s.pool, func(tx pgx.Tx) error {
+	err := postgres.WithTransaction(ctx, s.pool, func(tx pgx.Tx) error {
 		secretID, err := s.providers.DeleteProvider(ctx, tx, id)
 		if err != nil {
 			return err
@@ -147,11 +150,27 @@ func (s *ProviderServiceImpl) DeleteProvider(ctx context.Context, id uuid.UUID) 
 		}
 		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionProviderDelete, TargetType: auditTargetProvider, TargetID: id.String()})
 	})
+	invalidateModelCache(ctx, s.cache, id, err)
+	return err
 }
 
-func (s *ProviderServiceImpl) ListProviders(ctx context.Context) ([]model.Provider, error) {
-	providers, err := s.providers.ListProviders(ctx, s.pool)
-	return providers, errors.Normalize(err)
+func (s *ProviderServiceImpl) ListProviders(ctx context.Context, params pagination.Params) (pagination.Page[model.Provider], error) {
+	var after *pagination.Position
+	if params.Cursor != "" {
+		pos, err := pagination.Decode(params.Cursor)
+		if err != nil {
+			return pagination.Page[model.Provider]{}, err
+		}
+		if _, err := uuid.Parse(pos.ID); err != nil {
+			return pagination.Page[model.Provider]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
+		}
+		after = &pos
+	}
+	providers, err := s.providers.ListProviders(ctx, s.pool, after, params.Fetch())
+	if err != nil {
+		return pagination.Page[model.Provider]{}, errors.Normalize(err)
+	}
+	return pagination.Trim(providers, params, func(p model.Provider) string { return pagination.Encode(p.Name, p.ID.String()) }), nil
 }
 
 func (s *ProviderServiceImpl) TestProvider(ctx context.Context, id uuid.UUID) (int, error) {

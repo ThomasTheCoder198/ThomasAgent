@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	fieldCursor = "cursor"
 	// deadLetterScanPage is how many entries one XREVRANGE reads while List looks for the tenant's own.
 	deadLetterScanPage = 256
 	// exclusiveStartPrefix makes XREVRANGE skip the id that follows it (Redis 6.2+).
@@ -63,16 +64,20 @@ func NewDeadLetters(client *redis.Client, scanLimit int) *DeadLetters {
 	return &DeadLetters{redis: client, scanLimit: scanLimit}
 }
 
-// List returns the tenant's newest dead letters of stream, at most limit. The scan filters by tenant first and
-// counts after, so another tenant's newer entries never take the page. It reads at most scanLimit entries across all
-// tenants; older entries outside that scan window are not listed. An empty tenant matches nothing.
-func (d *DeadLetters) List(ctx context.Context, stream, tenantID string, limit int) ([]DeadLetter, error) {
+// List returns the tenant's newest dead letters of stream, at most limit, strictly older than the entry id `after`
+// ("" starts at the newest). The scan filters by tenant first and counts after, so another tenant's newer entries never
+// take the page. It reads at most scanLimit entries across all tenants per call; older entries outside that scan window
+// are not listed. An empty tenant matches nothing; an `after` that is not a stream id is a VALIDATION_FAILED cursor.
+func (d *DeadLetters) List(ctx context.Context, stream, tenantID, after string, limit int) ([]DeadLetter, error) {
+	start, err := deadLetterPageStart(after)
+	if err != nil {
+		return nil, err
+	}
 	if tenantID == "" || limit < 1 || d.scanLimit < 1 {
 		return nil, nil
 	}
 	key := stream + DeadLetterSuffix
 	var found []DeadLetter
-	start := newestEntry
 	remainingScan := d.scanLimit
 	for len(found) < limit && remainingScan > 0 {
 		readLimit := min(deadLetterScanPage, remainingScan)
@@ -88,6 +93,16 @@ func (d *DeadLetters) List(ctx context.Context, stream, tenantID string, limit i
 		start = exclusiveStartPrefix + page[len(page)-1].ID
 	}
 	return found, nil
+}
+
+func deadLetterPageStart(after string) (string, error) {
+	if after == "" {
+		return newestEntry, nil
+	}
+	if !isEntryID(after) {
+		return "", errors.FieldError(fieldCursor, errors.FieldCodeInvalid)
+	}
+	return exclusiveStartPrefix + after, nil
 }
 
 func (d *DeadLetters) readPage(ctx context.Context, key, start string, count int) ([]redis.XMessage, error) {

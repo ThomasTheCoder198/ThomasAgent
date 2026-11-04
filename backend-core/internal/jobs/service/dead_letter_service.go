@@ -14,29 +14,33 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	platformjobs "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
-// CoreDeadLetters is core's own Redis side; platform/jobs.DeadLetters satisfies it. The stream is the source stream.
+// CoreDeadLetters is core's own Redis side; platform/jobs.DeadLetters satisfies it. The stream is the source stream;
+// after is the entry id the page starts strictly older than ("" for the newest).
 type CoreDeadLetters interface {
-	List(ctx context.Context, stream, tenantID string, limit int) ([]platformjobs.DeadLetter, error)
+	List(ctx context.Context, stream, tenantID, after string, limit int) ([]platformjobs.DeadLetter, error)
 	Delete(ctx context.Context, stream, entryID, tenantID string) (bool, error)
 }
 
 // RagxJobs is ragx's side; *ragx.Caller satisfies it. ReplayDeadLetters reads a nil entryIDs as "all".
 type RagxJobs interface {
-	ListDeadLetters(ctx context.Context, limit int) ([]ragx.DeadLetter, error)
+	ListDeadLetters(ctx context.Context, stream, cursor string, limit int) (ragx.DeadLetterPage, error)
 	ReplayDeadLetters(ctx context.Context, stream string, entryIDs []string) (int, error)
 	DiscardDeadLetter(ctx context.Context, stream, entryID string) error
 	IngestSummary(ctx context.Context) (ragx.IngestSummary, error)
 }
 
 type DeadLetterService interface {
-	// List answers every source for the org in ctx; a ragx outage marks only the ragx sources unavailable.
-	List(ctx context.Context) ([]model.SourceList, error)
+	// List answers the org's dead letters. Without a source it answers every source's first page, each with its own
+	// NextCursor; with one it answers only that source, from params.Cursor. A cursor without a source is refused. A ragx
+	// outage marks only the ragx sources unavailable.
+	List(ctx context.Context, params pagination.Params, source string) ([]model.SourceList, error)
 	// Replay forwards to ragx and returns how many entries moved; a core source is DEAD_LETTER_NOT_REPLAYABLE.
 	Replay(ctx context.Context, actor uuid.UUID, source string, selection model.ReplaySelection) (int, error)
 	// Discard removes one entry; another org's or a missing one is DEAD_LETTER_NOT_FOUND.
@@ -47,46 +51,43 @@ type DeadLetterService interface {
 // DeadLetterServiceImpl merges core's dead letters with ragx's for the org in the context. Every read and write is
 // scoped by that tenant: core entries by their stored tenant_id, ragx's by the token's oid (rule 11).
 type DeadLetterServiceImpl struct {
-	db        postgres.DBTX
-	core      CoreDeadLetters
-	ragx      RagxJobs
-	pageLimit int
+	db   postgres.DBTX
+	core CoreDeadLetters
+	ragx RagxJobs
 }
 
-func NewDeadLetterService(db postgres.DBTX, core CoreDeadLetters, ragx RagxJobs, pageLimit int) DeadLetterService {
-	return &DeadLetterServiceImpl{db: db, core: core, ragx: ragx, pageLimit: pageLimit}
+func NewDeadLetterService(db postgres.DBTX, core CoreDeadLetters, ragx RagxJobs) DeadLetterService {
+	return &DeadLetterServiceImpl{db: db, core: core, ragx: ragx}
 }
 
-// List answers every source. A core failure fails the call; a ragx outage only marks the ragx sources unavailable, so
-// the operator still sees core's entries.
-func (s *DeadLetterServiceImpl) List(ctx context.Context) ([]model.SourceList, error) {
+// List answers one or every source. A core failure fails the call; a ragx outage only marks the ragx sources
+// unavailable, so the operator still sees core's entries.
+func (s *DeadLetterServiceImpl) List(ctx context.Context, params pagination.Params, source string) ([]model.SourceList, error) {
 	orgID, err := tenant.ID(ctx)
 	if err != nil {
 		return nil, err
 	}
-	sources := model.Sources()
+	sources, err := listSources(source, params.Cursor)
+	if err != nil {
+		return nil, err
+	}
 	lists := make([]model.SourceList, 0, len(sources))
-	var ragxLetters map[string][]model.DeadLetter
 	ragxDown := false
-	for _, source := range sources {
-		list := model.SourceList{Source: source.Name, Status: model.SourceStatusOK, Entries: []model.DeadLetter{}}
-		switch source.Origin {
+	for _, src := range sources {
+		list := model.SourceList{Source: src.Name, Status: model.SourceStatusOK, Entries: []model.DeadLetter{}}
+		switch src.Origin {
 		case model.OriginCore:
-			entries, err := s.listCore(ctx, source, orgID)
-			if err != nil {
+			if err := s.listCore(ctx, &list, src, orgID, params); err != nil {
 				return nil, err
 			}
-			list.Entries = entries
 		case model.OriginRagx:
-			if ragxLetters == nil {
-				if ragxLetters, ragxDown, err = s.listRagx(ctx); err != nil {
+			if !ragxDown {
+				if ragxDown, err = s.listRagx(ctx, &list, src, params); err != nil {
 					return nil, err
 				}
 			}
 			if ragxDown {
 				list.Status, list.RequestID = model.SourceStatusUnavailable, requestid.FromContext(ctx)
-			} else {
-				list.Entries = append(list.Entries, ragxLetters[source.Name]...)
 			}
 		}
 		lists = append(lists, list)
@@ -94,45 +95,68 @@ func (s *DeadLetterServiceImpl) List(ctx context.Context) ([]model.SourceList, e
 	return lists, nil
 }
 
-func (s *DeadLetterServiceImpl) listCore(ctx context.Context, source model.Source, orgID string) ([]model.DeadLetter, error) {
-	raw, err := s.core.List(ctx, source.Stream, orgID, s.pageLimit)
-	if err != nil {
-		return nil, errors.Normalize(err)
+func listSources(source, cursor string) ([]model.Source, error) {
+	if source != "" {
+		known, ok := model.ParseSource(source)
+		if !ok {
+			return nil, errors.FieldError(fieldSource, errors.FieldCodeInvalid)
+		}
+		return []model.Source{known}, nil
 	}
-	entries := make([]model.DeadLetter, 0, len(raw))
-	for _, entry := range raw {
-		entries = append(entries, model.DeadLetter{
+	if cursor != "" {
+		return nil, errors.FieldError(fieldSource, errors.FieldCodeRequired)
+	}
+	return model.Sources(), nil
+}
+
+// listCore pages core's own stream: the cursor is pagination.Encode(entry id, stream) of the last entry shown.
+func (s *DeadLetterServiceImpl) listCore(ctx context.Context, list *model.SourceList, source model.Source, orgID string, params pagination.Params) error {
+	after := ""
+	if params.Cursor != "" {
+		position, err := pagination.Decode(params.Cursor)
+		if err != nil {
+			return err
+		}
+		if position.ID != source.Stream {
+			return errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
+		}
+		after = position.Key
+	}
+	raw, err := s.core.List(ctx, source.Stream, orgID, after, params.Fetch())
+	if err != nil {
+		return errors.Normalize(err)
+	}
+	page := pagination.Trim(raw, params, func(entry platformjobs.DeadLetter) string { return pagination.Encode(entry.EntryID, source.Stream) })
+	for _, entry := range page.Items {
+		list.Entries = append(list.Entries, model.DeadLetter{
 			Source: source.Name, Stream: source.Stream, EntryID: entry.EntryID, FailedAt: failedAt(entry.EntryID),
 			ErrorCode: string(errors.CodeFromErrorText(entry.Cause)), Deliveries: entry.Deliveries, RequestID: entry.RequestID,
 			IDs: coreIDs(entry.Payload), Replayable: source.Replayable,
 		})
 	}
-	return entries, nil
+	list.NextCursor = page.NextCursor
+	return nil
 }
 
-// listRagx makes the one ragx call and groups its entries by source. Only RAGX_UNAVAILABLE (down, timeout, 5xx, a
-// rejected token) means "unavailable"; any other error is a fault on core's side and fails the listing.
-func (s *DeadLetterServiceImpl) listRagx(ctx context.Context) (grouped map[string][]model.DeadLetter, down bool, err error) {
-	letters, err := s.ragx.ListDeadLetters(ctx, s.pageLimit)
+// listRagx asks ragx for one page of the source's stream (its cursor passes through untouched). Only RAGX_UNAVAILABLE
+// (down, timeout, 5xx, a rejected token) means "unavailable"; any other error is a fault on core's side and fails the listing.
+func (s *DeadLetterServiceImpl) listRagx(ctx context.Context, list *model.SourceList, source model.Source, params pagination.Params) (down bool, err error) {
+	page, err := s.ragx.ListDeadLetters(ctx, source.Stream, params.Cursor, params.Limit)
 	if err != nil {
 		if errors.CodeOf(err) == errors.CodeRagxUnavailable {
-			return map[string][]model.DeadLetter{}, true, nil
+			return true, nil
 		}
-		return nil, false, errors.Normalize(err)
+		return false, errors.Normalize(err)
 	}
-	grouped = make(map[string][]model.DeadLetter)
-	for _, letter := range letters {
-		source, ok := model.ParseSource(model.RagxSourceName(string(letter.Stream)))
-		if !ok {
-			continue
-		}
-		grouped[source.Name] = append(grouped[source.Name], model.DeadLetter{
+	for _, letter := range page.Items {
+		list.Entries = append(list.Entries, model.DeadLetter{
 			Source: source.Name, Stream: source.Stream, EntryID: letter.EntryId, FailedAt: letter.FailedAt, ErrorCode: letter.ErrorCode,
 			Deliveries: int64(letter.Deliveries), RequestID: letter.RequestId, Replayable: source.Replayable,
 			IDs: model.Ids{FileID: deref(letter.Ids.FileId), KBID: deref(letter.Ids.KbId), RunID: deref(letter.Ids.RunId), ConversationID: deref(letter.Ids.ConversationId)},
 		})
 	}
-	return grouped, false, nil
+	list.NextCursor = page.NextCursor
+	return false, nil
 }
 
 // Replay forwards to ragx; a core source is refused before any call (R9).

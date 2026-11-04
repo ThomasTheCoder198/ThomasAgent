@@ -57,7 +57,7 @@ func newAgentFixture(t *testing.T) *agentFixture {
 		ctx.Request = ctx.Request.WithContext(tenant.WithID(ctx.Request.Context(), ctx.Param("orgId")))
 		ctx.Next()
 	})
-	mountAgentsForTest(router, agentcontroller.NewAgentController(service, testMaxBodyBytes))
+	mountAgentsForTest(router, agentcontroller.NewAgentController(service, testMaxBodyBytes, testListLimits))
 	return &agentFixture{router: router, llm: llm, ragx: fake, logs: logs}
 }
 

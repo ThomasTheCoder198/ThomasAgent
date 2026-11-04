@@ -54,7 +54,7 @@ func proxyServices(t *testing.T, fake *fakeRagx, pool *pgxpool.Pool, logs *bytes
 	caller := fake.caller(t, logs)
 	policy := retry.NewPolicy(config.RetryConfig{MaxAttempts: 1, BaseDelay: time.Millisecond, MaxDelay: time.Millisecond})
 	organizations := orgservice.NewOrganizationService(pool, orgrepository.NewOrganizationRepo(), caller, policy, uuid.NewString)
-	return organizations, orgcontroller.NewOrganizationController(organizations, testMaxBodyBytes),
+	return organizations, orgcontroller.NewOrganizationController(organizations, testMaxBodyBytes, testListLimits),
 		appcontroller.NewAppProxyController(appservice.NewAppProxyService(caller), testMaxBodyBytes)
 }
 

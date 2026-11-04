@@ -16,11 +16,6 @@ type Visitor struct {
 	SpendUSD              float64
 }
 
-type VisitorPage struct {
-	Items      []Visitor
-	NextCursor *string
-}
-
 type VisitorConversation struct {
 	ID        uuid.UUID
 	Title     string

@@ -2,6 +2,11 @@
 
 ## Purpose
 
+Docker uses this folder as the named `widget-source` build context; `.dockerignore`
+excludes local node_modules. Its Node stage installs bun.lock with --frozen-lockfile
+and supplies generated shared error codes through a separate widget-contracts
+context. Core embeds the resulting dist; see backend-core/internal/widget/static.
+
 Build the small, cookie-free widget loader and same-origin frame assets. This package
 owns the browser bundle and its size gates; core owns HTTP serving, CSP and the
 origin allowlist. The hand-written chat transport is included; frame UI arrives in

@@ -52,6 +52,7 @@ type VisitorSelfEraser interface {
 // PublicWidgetService is the visitor-facing side of the widget registry. SetIdentity and EraseSelf act on the visitor a
 // verified token names.
 type PublicWidgetService interface {
+	FrameWidget(ctx context.Context, key string) (model.Widget, error)
 	Config(ctx context.Context, key string) (model.PublicConfig, error)
 	CreateSession(ctx context.Context, in model.SessionInput) (model.Session, error)
 	// Authenticate verifies the token and that its widget still owns key and is enabled (R6).
@@ -96,6 +97,12 @@ func (s *PublicWidgetServiceImpl) widget(ctx context.Context, key string) (model
 		return model.Widget{}, errors.ErrWidgetNotFound
 	}
 	return w, nil
+}
+
+// FrameWidget shares the enabled/current-key lookup with the public API. The
+// controller needs the stored allowlist to emit CSP even when the parent is refused.
+func (s *PublicWidgetServiceImpl) FrameWidget(ctx context.Context, key string) (model.Widget, error) {
+	return s.widget(ctx, key)
 }
 
 func (s *PublicWidgetServiceImpl) Config(ctx context.Context, key string) (model.PublicConfig, error) {

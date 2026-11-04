@@ -1,5 +1,18 @@
 # Core stack
 
+Core, migration and worker builds share a Go context plus named `widget-source`
+(`widget/`) and `widget-contracts` (`frontend/lib/errors/`) contexts. The Node
+stage installs the frozen Bun lock and runs esbuild before the Go embed step.
+`docker compose ... build core` supplies these automatically. A standalone build
+from the repository root uses:
+
+```sh
+docker build -f backend-core/Dockerfile --build-context widget-source=widget --build-context widget-contracts=frontend/lib/errors backend-core
+```
+
+Local Go builds without generated widget assets keep working but serve 503 for
+widget assets; run `task widget:build` first for an operational widget listener.
+
 ## Purpose
 
 Compose core, migration, outbox relay, Postgres, Redis, Prometheus, Grafana and VictoriaLogs. Ragx runs from `deploy/ragx`.

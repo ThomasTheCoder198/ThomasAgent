@@ -2,6 +2,9 @@
 
 Core's M2 API types for the frontend.
 
+The generated file also describes the widget listener's static loader, frame
+HTML and hashed asset routes. These do not use the operator session or JSON envelopes.
+
 - `api.gen.ts` is generated from `contracts/openapi/core.v1.yaml` by `npm run gen:core-types` in `contracts/` (part
   of `task gen`). Never edit it; it is excluded from prettier and eslint.
 - `types.ts` names the schemas the Agents, chat and Settings screens use (rule 3: no hand-written copies).

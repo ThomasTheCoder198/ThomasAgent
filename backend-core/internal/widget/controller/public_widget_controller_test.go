@@ -33,6 +33,10 @@ type stubPublic struct {
 	erased     bool
 }
 
+func (s *stubPublic) FrameWidget(context.Context, string) (model.Widget, error) {
+	return model.Widget{}, s.err
+}
+
 func (s *stubPublic) Config(_ context.Context, key string) (model.PublicConfig, error) {
 	s.gotKey = key
 	return s.config, s.err

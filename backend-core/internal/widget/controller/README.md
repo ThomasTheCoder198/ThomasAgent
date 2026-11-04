@@ -1,5 +1,14 @@
 # Widget controller
 
+`FrameController` / `NewFrameController(reader, fs, logger)` serves the escaped
+HTML frame, loader and manifest-listed frame JS/CSS on the widget listener only.
+Frames always emit the R11 CSP (stored allowlist in frame-ancestors, or 'none'),
+no-store, nosniff and no-referrer, including denied/missing frames. A refused
+parent gets minimal 403 HTML; an unknown/disabled key gets 404. There is no inline
+script. Built assets are read once at construction, with 300-second loader caching
+and immutable hashed frame caching. An incomplete build logs once and serves 503.
+Tests inject fstest.MapFS; local builds need `task widget:build` for real assets.
+
 `VisitorController` / `NewVisitorController` handles `GET .../widget/visitors?cursor=`, `GET .../visitors/{visitorId}/conversations`, `GET .../conversations/{conversationId}` and `DELETE .../visitors/{visitorId}`. It runs behind the existing session, CSRF, tenant and HTTP observability middleware. Services enforce ownership and return named not-found errors.
 
 ## Purpose

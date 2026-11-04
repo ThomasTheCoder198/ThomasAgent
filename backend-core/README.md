@@ -1,6 +1,11 @@
 # Backend core
 
 ## Purpose
+
+The Dockerfile builds widget/ in a Node stage using named `widget-source` and
+`widget-contracts` contexts provided by deploy/core/compose.yaml, then embeds its
+distribution into core. For direct Go builds run `task widget:build` first, or
+the static widget routes deliberately answer 503. See internal/widget/static/README.md.
 Go API and agent runtime for ThomasAgent.
 
 Org settings syncs send a version that increments on every real edit; core marks an org synced only when ragx returns the row's current version. Ragx's keep-alive must exceed core's `CORE_RAGX_IDLE_CONN_TIMEOUT` (60 seconds; ragx defaults to 75 seconds).

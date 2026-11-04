@@ -73,6 +73,14 @@ func TestWidgetListener_PublicGuardsRunBeforeTheHandlers(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, code, "same-origin is checked before the token")
 }
 
+func TestWidgetListener_MountsStaticRoutes(t *testing.T) {
+	handler := widgetTestEngine()
+	for _, path := range []string{"/widget/loader.js", "/widget/assets/frame.TEST.js"} {
+		code, _ := widgetStatus(handler, http.MethodGet, path, nil)
+		require.Equal(t, http.StatusServiceUnavailable, code, "placeholder assets prove the static route is mounted")
+	}
+}
+
 func listenerTestRuntime(mainAddr, widgetAddr string) *coreRuntime {
 	return &coreRuntime{
 		cfg: config.Config{HTTPAddr: mainAddr, ShutdownTimeout: time.Second, ReadHeaderTimeout: time.Second, Widget: config.WidgetConfig{ListenAddr: widgetAddr}},

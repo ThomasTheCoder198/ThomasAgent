@@ -2,6 +2,9 @@
 
 ## Purpose
 
+The generated collection includes widget loader/frame/asset contracts on the
+separate widget origin; these static responses are JS/CSS/HTML, without cookies.
+
 Produces the generated Postman collection and validates its deterministic scripts and authenticated request order.
 
 ## Entry points

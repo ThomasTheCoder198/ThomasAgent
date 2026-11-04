@@ -142,3 +142,11 @@ Widget access logs retain the shared HTTP fields and add a server-resolved `widg
 
 ## Provider model cache wiring
 `initServiceContainer` builds one `ModelCacheService` from the existing `platform/redisx` client, model repository, typed TTL and pagination batch limit. It injects that service into provider mutations, manual model operations and sync. Cache observations use the runtime metrics registry and request-context logger.
+
+The widget engine also mounts `/widget/loader.js`, `/widget/assets/:file` and
+`/widget/v1/frames/:key` behind the same request timeout and HTTP observability.
+It constructs `FrameController` with the public service and embedded distribution
+only when widgets are enabled. These routes never mount on the main listener.
+Docker's Node stage builds widget assets before Go compilation; Compose supplies
+named `widget-source` and `widget-contracts` build contexts. Standalone Docker
+builds must supply these contexts too (see `deploy/core/README.md`).

@@ -33,6 +33,94 @@ security:
   - sessionCookie: []
     csrfHeader: []
 paths:
+  /widget/loader.js:
+    get:
+      tags: [Widget public]
+      operationId: getWidgetLoader
+      summary: Public widget loader on the widget listener
+      security: []
+      servers: [{ url: "http://localhost:8085" }]
+      responses:
+        "200":
+          description: Built loader; cached for five minutes.
+          headers:
+            Cache-Control: { schema: { type: string }, example: "public, max-age=300" }
+          content:
+            text/javascript: { schema: { type: string } }
+        "503":
+          description: Widget assets have not been built; no-store.
+          content:
+            text/html: { schema: { type: string } }
+  /widget/assets/{file}:
+    get:
+      tags: [Widget public]
+      operationId: getWidgetAsset
+      summary: Manifest-listed hashed frame asset on the widget listener
+      security: []
+      servers: [{ url: "http://localhost:8085" }]
+      parameters:
+        - in: path
+          name: file
+          required: true
+          schema: { type: string }
+          example: frame.BUILDHASH.js
+      responses:
+        "200":
+          description: Frame JS or CSS; immutable for one year.
+          headers:
+            Cache-Control: { schema: { type: string }, example: "public, max-age=31536000, immutable" }
+          content:
+            text/javascript: { schema: { type: string } }
+            text/css: { schema: { type: string } }
+        "404": { description: Filename is not a frame asset in the manifest. }
+        "503":
+          description: Widget assets have not been built; no-store.
+          content:
+            text/html: { schema: { type: string } }
+  /widget/v1/frames/{key}:
+    get:
+      tags: [Widget public]
+      operationId: getWidgetFrame
+      summary: Escaped iframe page on the widget listener
+      description: >-
+        No cookies or CORS. Every response has no-store, nosniff, no-referrer and
+        the R11 CSP with frame-ancestors listing the stored allowlist (or 'none').
+        A refused parent receives minimal HTML with the same CSP. No inline script.
+      security: []
+      servers: [{ url: "http://localhost:8085" }]
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema: { type: string }
+        - in: query
+          name: parentOrigin
+          required: true
+          schema: { type: string }
+          example: http://127.0.0.1:8300
+      responses:
+        "200":
+          description: Frame page referencing manifest-listed frame assets.
+          headers:
+            Content-Security-Policy: { schema: { type: string } }
+            Cache-Control: { schema: { type: string }, example: no-store }
+            X-Content-Type-Options: { schema: { type: string }, example: nosniff }
+            Referrer-Policy: { schema: { type: string }, example: no-referrer }
+          content:
+            text/html: { schema: { type: string } }
+        "403":
+          description: Parent origin is not in the allowlist; minimal HTML with the same CSP.
+          content:
+            text/html: { schema: { type: string } }
+        "404":
+          description: Unknown key, disabled widget or deleted Agent; minimal HTML with frame-ancestors 'none'.
+          content:
+            text/html: { schema: { type: string } }
+        "500": { $ref: "#/components/responses/Error" }
+        "503":
+          description: Widget assets have not been built; no-store.
+          content:
+            text/html: { schema: { type: string } }
   /healthz:
     get:
       tags: [Health]
@@ -2217,48 +2305,6 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-  /widget/loader.js:
-    get:
-      tags: [Widget public]
-      operationId: getWidgetLoader
-      x-status: planned
-      summary: The embed loader script
-      description: Cache-Control max-age=300. Served by the widget listener.
-      security: []
-      responses:
-        "200": { description: The loader, content: { text/javascript: { schema: { type: string } } } }
-        "503": { $ref: "#/components/responses/Error" }
-  /widget/v1/frames/{key}:
-    parameters:
-      - { name: key, in: path, required: true, schema: { type: string }, example: "wk_000000000000000000000000" }
-    get:
-      tags: [Widget public]
-      operationId: getWidgetFrame
-      x-status: planned
-      summary: The chat frame page
-      description: >-
-        Always sends Content-Security-Policy frame-ancestors listing exactly the allowed origins ('none' when empty).
-        A parentOrigin outside the allowlist gets a minimal 403 page with the same header. Cache-Control no-store.
-      security: []
-      parameters:
-        - { name: parentOrigin, in: query, required: true, schema: { type: string } }
-      responses:
-        "200": { description: The frame HTML, content: { text/html: { schema: { type: string } } } }
-        "403": { description: Not available on this site, content: { text/html: { schema: { type: string } } } }
-        "404": { description: Unknown widget, content: { text/html: { schema: { type: string } } } }
-  /widget/assets/{file}:
-    parameters:
-      - { name: file, in: path, required: true, schema: { type: string } }
-    get:
-      tags: [Widget public]
-      operationId: getWidgetAsset
-      x-status: planned
-      summary: A built frame asset (hashed names are immutable)
-      security: []
-      responses:
-        "200": { description: The asset, content: { "*/*": { schema: { type: string, format: binary } } } }
-        "404": { $ref: "#/components/responses/Error" }
-        "503": { $ref: "#/components/responses/Error" }
   /api/v1/orgs/{orgId}/conversations/{conversationId}/messages:
     parameters:
       - { name: orgId, in: path, required: true, schema: { type: string } }

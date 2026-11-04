@@ -2,6 +2,9 @@
 
 ## Purpose
 
+The core contract also documents `/widget/` HTML and static asset routes, served
+exclusively by the widget listener; generated Postman and TypeScript reflect them.
+
 Single source for error codes and shared schemas used by the Go core, Python RAG app, and frontend. Owns catalog validation, core OpenAPI, deterministic Postman generation, and route drift checks in core tests.
 
 ## Entry points

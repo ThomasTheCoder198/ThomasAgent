@@ -67,3 +67,8 @@ contracts/postman/.raw.json
 
 # Go build output (go build ./cmd/... writes core.exe on Windows)
 *.exe
+
+# Widget build output is embedded by core, never committed.
+backend-core/internal/widget/static/dist/*
+!backend-core/internal/widget/static/dist/.gitkeep
+!backend-core/internal/widget/static/dist/README.md

@@ -3369,6 +3369,152 @@
       "description": "",
       "item": [
         {
+          "name": "Public widget loader on the widget listener",
+          "request": {
+            "name": "Public widget loader on the widget listener",
+            "description": {},
+            "url": {
+              "protocol": "http",
+              "port": "8085",
+              "path": [
+                "widget",
+                "loader.js"
+              ],
+              "host": [
+                "localhost"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/javascript"
+              }
+            ],
+            "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Manifest-listed hashed frame asset on the widget listener",
+          "request": {
+            "name": "Manifest-listed hashed frame asset on the widget listener",
+            "description": {},
+            "url": {
+              "protocol": "http",
+              "port": "8085",
+              "path": [
+                "widget",
+                "assets",
+                ":file"
+              ],
+              "host": [
+                "localhost"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "frame.BUILDHASH.js",
+                  "key": "file",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/javascript"
+              }
+            ],
+            "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Escaped iframe page on the widget listener",
+          "request": {
+            "name": "Escaped iframe page on the widget listener",
+            "description": {
+              "content": "No cookies or CORS. Every response has no-store, nosniff, no-referrer and the R11 CSP with frame-ancestors listing the stored allowlist (or 'none'). A refused parent receives minimal HTML with the same CSP. No inline script.",
+              "type": "text/plain"
+            },
+            "url": {
+              "protocol": "http",
+              "port": "8085",
+              "path": [
+                "widget",
+                "v1",
+                "frames",
+                ":key"
+              ],
+              "host": [
+                "localhost"
+              ],
+              "query": [
+                {
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  },
+                  "key": "parentOrigin",
+                  "value": "http://127.0.0.1:8300"
+                }
+              ],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "string",
+                  "key": "key",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/html"
+              }
+            ],
+            "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
           "name": "The visitor-visible widget settings",
           "request": {
             "name": "The visitor-visible widget settings",
@@ -3903,149 +4049,6 @@
               {
                 "key": "Accept",
                 "value": "application/json"
-              }
-            ],
-            "method": "GET",
-            "body": {},
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "response": [],
-          "event": [],
-          "protocolProfileBehavior": {
-            "disableBodyPruning": true
-          }
-        },
-        {
-          "name": "The embed loader script",
-          "request": {
-            "name": "The embed loader script",
-            "description": {
-              "content": "Cache-Control max-age=300. Served by the widget listener.",
-              "type": "text/plain"
-            },
-            "url": {
-              "path": [
-                "widget",
-                "loader.js"
-              ],
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "query": [],
-              "variable": []
-            },
-            "header": [
-              {
-                "key": "Accept",
-                "value": "text/javascript"
-              }
-            ],
-            "method": "GET",
-            "body": {},
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "response": [],
-          "event": [],
-          "protocolProfileBehavior": {
-            "disableBodyPruning": true
-          }
-        },
-        {
-          "name": "The chat frame page",
-          "request": {
-            "name": "The chat frame page",
-            "description": {
-              "content": "Always sends Content-Security-Policy frame-ancestors listing exactly the allowed origins ('none' when empty). A parentOrigin outside the allowlist gets a minimal 403 page with the same header. Cache-Control no-store.",
-              "type": "text/plain"
-            },
-            "url": {
-              "path": [
-                "widget",
-                "v1",
-                "frames",
-                ":key"
-              ],
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "query": [
-                {
-                  "disabled": false,
-                  "description": {
-                    "content": "(Required) ",
-                    "type": "text/plain"
-                  },
-                  "key": "parentOrigin",
-                  "value": "string"
-                }
-              ],
-              "variable": [
-                {
-                  "type": "any",
-                  "value": "wk_000000000000000000000000",
-                  "key": "key",
-                  "disabled": false,
-                  "description": {
-                    "content": "(Required) ",
-                    "type": "text/plain"
-                  }
-                }
-              ]
-            },
-            "header": [
-              {
-                "key": "Accept",
-                "value": "text/html"
-              }
-            ],
-            "method": "GET",
-            "body": {},
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "response": [],
-          "event": [],
-          "protocolProfileBehavior": {
-            "disableBodyPruning": true
-          }
-        },
-        {
-          "name": "A built frame asset (hashed names are immutable)",
-          "request": {
-            "name": "A built frame asset (hashed names are immutable)",
-            "description": {},
-            "url": {
-              "path": [
-                "widget",
-                "assets",
-                ":file"
-              ],
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "query": [],
-              "variable": [
-                {
-                  "type": "any",
-                  "value": "string",
-                  "key": "file",
-                  "disabled": false,
-                  "description": {
-                    "content": "(Required) ",
-                    "type": "text/plain"
-                  }
-                }
-              ]
-            },
-            "header": [
-              {
-                "key": "Accept",
-                "value": "*/*"
               }
             ],
             "method": "GET",

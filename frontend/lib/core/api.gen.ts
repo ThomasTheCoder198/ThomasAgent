@@ -4,6 +4,60 @@
  */
 
 export interface paths {
+    "/widget/loader.js": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public widget loader on the widget listener */
+        get: operations["getWidgetLoader"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/widget/assets/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Manifest-listed hashed frame asset on the widget listener */
+        get: operations["getWidgetAsset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/widget/v1/frames/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Escaped iframe page on the widget listener
+         * @description No cookies or CORS. Every response has no-store, nosniff, no-referrer and the R11 CSP with frame-ancestors listing the stored allowlist (or 'none'). A refused parent receives minimal HTML with the same CSP. No inline script.
+         */
+        get: operations["getWidgetFrame"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -1646,68 +1700,6 @@ export interface paths {
          * @description Answers only for a source cited in that visitor's conversation, else CONVERSATION_NOT_FOUND (404).
          */
         get: operations["getVisitorSourcePreview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/widget/loader.js": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The embed loader script
-         * @description Cache-Control max-age=300. Served by the widget listener.
-         */
-        get: operations["getWidgetLoader"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/widget/v1/frames/{key}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @example wk_000000000000000000000000 */
-                key: string;
-            };
-            cookie?: never;
-        };
-        /**
-         * The chat frame page
-         * @description Always sends Content-Security-Policy frame-ancestors listing exactly the allowed origins ('none' when empty). A parentOrigin outside the allowlist gets a minimal 403 page with the same header. Cache-Control no-store.
-         */
-        get: operations["getWidgetFrame"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/widget/assets/{file}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                file: string;
-            };
-            cookie?: never;
-        };
-        /** A built frame asset (hashed names are immutable) */
-        get: operations["getWidgetAsset"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3386,6 +3378,139 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getWidgetLoader: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Built loader; cached for five minutes. */
+            200: {
+                headers: {
+                    /** @example public, max-age=300 */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/javascript": string;
+                };
+            };
+            /** @description Widget assets have not been built; no-store. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+        };
+    };
+    getWidgetAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example frame.BUILDHASH.js */
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Frame JS or CSS; immutable for one year. */
+            200: {
+                headers: {
+                    /** @example public, max-age=31536000, immutable */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/javascript": string;
+                    "text/css": string;
+                };
+            };
+            /** @description Filename is not a frame asset in the manifest. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Widget assets have not been built; no-store. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+        };
+    };
+    getWidgetFrame: {
+        parameters: {
+            query: {
+                /** @example http://127.0.0.1:8300 */
+                parentOrigin: string;
+            };
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Frame page referencing manifest-listed frame assets. */
+            200: {
+                headers: {
+                    "Content-Security-Policy"?: string;
+                    /** @example no-store */
+                    "Cache-Control"?: string;
+                    /** @example nosniff */
+                    "X-Content-Type-Options"?: string;
+                    /** @example no-referrer */
+                    "Referrer-Policy"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Parent origin is not in the allowlist; minimal HTML with the same CSP. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Unknown key, disabled widget or deleted Agent; minimal HTML with frame-ancestors 'none'. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            500: components["responses"]["Error"];
+            /** @description Widget assets have not been built; no-store. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+        };
+    };
     healthz: {
         parameters: {
             query?: never;
@@ -6395,94 +6520,6 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
-        };
-    };
-    getWidgetLoader: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The loader */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/javascript": string;
-                };
-            };
-            503: components["responses"]["Error"];
-        };
-    };
-    getWidgetFrame: {
-        parameters: {
-            query: {
-                parentOrigin: string;
-            };
-            header?: never;
-            path: {
-                /** @example wk_000000000000000000000000 */
-                key: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The frame HTML */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/html": string;
-                };
-            };
-            /** @description Not available on this site */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/html": string;
-                };
-            };
-            /** @description Unknown widget */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/html": string;
-                };
-            };
-        };
-    };
-    getWidgetAsset: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                file: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The asset */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": string;
-                };
-            };
-            404: components["responses"]["Error"];
-            503: components["responses"]["Error"];
         };
     };
     listConversationMessages: {

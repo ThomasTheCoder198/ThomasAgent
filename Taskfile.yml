@@ -73,6 +73,12 @@ tasks:
     desc: Build widget assets and enforce gzip size and no-eval budgets
     dir: widget
     cmds: [bun run build]
+  widget:host:
+    desc: Serve the allowed cross-site widget example on 127.0.0.1:8300
+    cmds: [python -m http.server 8300 --bind 127.0.0.1 --directory examples/widget-host]
+  widget:host:blocked:
+    desc: Serve the blocked cross-site widget example on 127.0.0.1:8301
+    cmds: [python -m http.server 8301 --bind 127.0.0.1 --directory examples/widget-host]
   widget:test:
     desc: Run widget unit tests
     dir: widget

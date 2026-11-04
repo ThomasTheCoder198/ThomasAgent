@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"sort"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/google/uuid"
@@ -59,6 +62,7 @@ func testControllers() ControllerContainer {
 		OrganizationController: orgcontroller.NewOrganizationController(nil, 1, pagination.Limits{}),
 		AppProxyController:     appcontroller.NewAppProxyController(nil, 1),
 		PublicWidgetController: widgetcontroller.NewPublicWidgetController(nil, httpx.NewClientIPResolver("", nil), 1),
+		FrameController:        widgetcontroller.NewFrameController(nil, fstest.MapFS{}, slog.New(slog.NewJSONHandler(io.Discard, nil))),
 	}
 }
 

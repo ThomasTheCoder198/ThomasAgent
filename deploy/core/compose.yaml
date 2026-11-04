@@ -61,7 +61,11 @@ services:
 
   migrate:
     mem_limit: 256m
-    build: ../../backend-core
+    build: &core-build
+      context: ../../backend-core
+      additional_contexts:
+        widget-source: ../../widget
+        widget-contracts: ../../frontend/lib/errors
     env_file: [{path: .env, required: false}]
     command: ["migrate", "up"]
     environment:
@@ -74,7 +78,7 @@ services:
 
   core:
     mem_limit: 384m
-    build: ../../backend-core
+    build: *core-build
     env_file: [{path: .env, required: false}]
     command: ["serve"]
     environment:
@@ -101,7 +105,7 @@ services:
 
   core-worker:
     mem_limit: 384m
-    build: ../../backend-core
+    build: *core-build
     env_file: [{path: .env, required: false}]
     command: ["worker"]
     environment:

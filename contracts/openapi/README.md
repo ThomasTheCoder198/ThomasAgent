@@ -24,6 +24,10 @@ npm run gen:postman
 
 ## Conventions
 
+The `/widget/` loader, hashed assets and frame HTML are on the widget listener
+only (`http://localhost:8085` in dev). Their bodies are JS/CSS/HTML rather than
+JSON envelopes; denied frames retain the allowlist CSP and no-store headers.
+
 Update the contract in the same change as every new or changed endpoint, then run `task gen` from the root.
 Examples carry Postman variables. Redocly permits these example values while validating the rest of the contract.
 Streaming endpoints must document `text/event-stream` and the UI Message Stream version header when introduced.

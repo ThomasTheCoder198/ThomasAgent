@@ -9,7 +9,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	widgetcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/controller"
 	widgetmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/middleware"
+	widgetstatic "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/static"
 )
 
 // listenerCount is the main listener plus the widget listener.
@@ -27,6 +29,10 @@ type widgetListenerDeps struct {
 // session, CSRF or /api/v1 route, so an operator cookie that reaches the widget host (cookies ignore ports) opens
 // nothing there.
 func registerWidgetListenerRoutes(engine *gin.Engine, c ControllerContainer, deps widgetListenerDeps) {
+	static := engine.Group("/widget", httpx.LimitRequestDuration(deps.requestTimeout))
+	static.GET("/loader.js", c.FrameController.HandleLoader)
+	static.GET("/assets/:file", c.FrameController.HandleAsset)
+	static.GET("/v1/frames/:key", c.FrameController.HandleFrame)
 	public := engine.Group("/public/v1/widgets/:key", widgetmiddleware.SameOrigin(deps.publicOrigin))
 	short := public.Group("", httpx.LimitRequestDuration(deps.requestTimeout))
 	short.GET("/config", c.PublicWidgetController.HandleConfig)
@@ -46,6 +52,7 @@ func (rt *coreRuntime) widgetEngine(controllers ControllerContainer, services Se
 		return nil
 	}
 	engine := httpx.NewRouter(httpx.NewSlogErrorLogger(rt.log), widgetmiddleware.LogAccess(rt.log), httpx.RecordMetrics(rt.metrics))
+	controllers.FrameController = widgetcontroller.NewFrameController(services.PublicWidgetService, widgetstatic.Assets(), rt.log)
 	registerWidgetListenerRoutes(engine, controllers, widgetListenerDeps{
 		requestTimeout: rt.cfg.HTTP.RequestTimeout, publicOrigin: rt.cfg.Widget.PublicOrigin, authenticator: services.PublicWidgetService,
 	})

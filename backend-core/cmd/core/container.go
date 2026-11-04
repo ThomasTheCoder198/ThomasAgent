@@ -506,6 +506,7 @@ type ControllerContainer struct {
 	VisitorController    *widgetcontroller.VisitorController
 	// PublicWidgetController is nil unless CORE_WIDGET_ENABLED.
 	PublicWidgetController *widgetcontroller.PublicWidgetController
+	FrameController        *widgetcontroller.FrameController
 	ChatController         *chatcontroller.ChatController
 	SteerController        *chatcontroller.SteerController
 	ConversationController *convcontroller.ConversationController

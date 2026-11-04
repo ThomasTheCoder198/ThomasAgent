@@ -2,6 +2,7 @@ name: thomas-ragx
 
 services:
   ragx-postgres:
+    mem_limit: 384m
     image: postgres:18.6-alpine
     environment:
       POSTGRES_USER: ragx
@@ -15,6 +16,7 @@ services:
       retries: 20
 
   ragx-redis:
+    mem_limit: 128m
     image: redis:8.10.2
     command: ["redis-server", "--appendonly", "yes"]
     volumes: [ragx-redis-data:/data]
@@ -25,6 +27,7 @@ services:
       retries: 20
 
   qdrant:
+    mem_limit: 768m
     image: qdrant/qdrant:v1.19.1-unprivileged
     volumes: [qdrant-data:/qdrant/storage]
     ports: ["${QDRANT_HOST_PORT:-6333}:6333"]
@@ -35,6 +38,7 @@ services:
       retries: 20
 
   minio:
+    mem_limit: 256m
     image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
@@ -52,6 +56,8 @@ services:
       retries: 20
 
   phoenix:
+    profiles: ["obs"]
+    mem_limit: 768m
     image: arizephoenix/phoenix:version-20.19.0
     environment:
       PHOENIX_WORKING_DIR: /mnt/data
@@ -69,6 +75,7 @@ services:
       retries: 20
 
   ragx-bootstrap:
+    mem_limit: 512m
     build: ../../ragx
     command: ["bootstrap"]
     env_file: [{path: .env, required: false}]
@@ -84,6 +91,7 @@ services:
       qdrant: { condition: service_healthy }
 
   ragx-api:
+    mem_limit: 768m
     build: ../../ragx
     command: ["serve"]
     env_file: [{path: .env, required: false}]
@@ -99,6 +107,7 @@ services:
       ragx-redis: { condition: service_healthy }
 
   ragx-worker:
+    mem_limit: 1g
     build: ../../ragx
     command: ["worker"]
     env_file: [{path: .env, required: false}]

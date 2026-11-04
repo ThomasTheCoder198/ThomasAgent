@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import AbstractContextManager, asynccontextmanager, nullcontext
 from importlib.metadata import version
 from time import perf_counter
 from typing import Any, Final
@@ -7,7 +7,7 @@ from typing import Any, Final
 import structlog
 from fastapi import FastAPI, Request, Response
 from opentelemetry.propagate import extract
-from opentelemetry.trace import StatusCode
+from opentelemetry.trace import INVALID_SPAN, Span, StatusCode
 
 from thomas_ragx.admin.limiter import LoginLimiter
 from thomas_ragx.admin.service import AdminService
@@ -45,6 +45,7 @@ from thomas_ragx.platform.tracing import (
     SPAN_KIND_CHAIN,
     configure_tracing,
     format_trace_id,
+    is_traced_http_path,
 )
 from thomas_ragx.registry.factory import create_registry_service
 from thomas_ragx.registry.model_check import LiteLLMModelChecker
@@ -114,6 +115,8 @@ def create_app(config: Config | None = None, resources: Resources | None = None)
         registry_service,
         probe=LiteLLMModelChecker(config.model_probe_timeout_seconds),
         dims_override_enabled=config.embedding_dims_override_enabled,
+        page_default_limit=config.kb_page_default_limit,
+        page_max_limit=config.page_max_limit,
     )
     file_service = FileService(
         resources.pool,
@@ -148,7 +151,11 @@ def create_app(config: Config | None = None, resources: Resources | None = None)
             await resources.close()
             metrics_provider.shutdown()
 
-    app = FastAPI(title="thomas-ragx", lifespan=lifespan)
+    # FastAPI's built-in telemetry adds its own request span plus dependency, endpoint and serialization
+    # spans for every route, probes and UI included. Phoenix keeps the rag.* spans only, so they are off.
+    app = FastAPI(
+        title="thomas-ragx", lifespan=lifespan, telemetry={"tracing": False, "operation_spans": False}
+    )
     app.state.resources = resources
     app.state.config = config
     app.state.app_token_verifier = app_token_verifier
@@ -180,14 +187,19 @@ def create_app(config: Config | None = None, resources: Resources | None = None)
         sent = request.headers.get(REQUEST_ID_HEADER)
         request_id, rejected = accept_request_id(sent)
         request.state.request_id = request_id
-        with (
+        span_scope: AbstractContextManager[Span] = (
             tracer.start_as_current_span(
                 "rag.http.request",
                 context=extract(dict(request.headers)),
                 record_exception=False,
                 set_status_on_exception=False,
                 attributes={ATTR_REQUEST_ID: request_id, ATTR_SPAN_KIND: SPAN_KIND_CHAIN},
-            ) as span,
+            )
+            if is_traced_http_path(request.url.path)
+            else nullcontext(INVALID_SPAN)
+        )
+        with (
+            span_scope as span,
             structlog.contextvars.bound_contextvars(request_id=request_id),
         ):
             logger = structlog.get_logger(__name__)
@@ -225,7 +237,8 @@ def create_app(config: Config | None = None, resources: Resources | None = None)
                 },
             )
         response.headers[REQUEST_ID_HEADER] = request_id
-        response.headers[RAGX_TRACE_ID_HEADER] = format_trace_id(span.get_span_context().trace_id)
+        if span.get_span_context().is_valid:
+            response.headers[RAGX_TRACE_ID_HEADER] = format_trace_id(span.get_span_context().trace_id)
         return response
 
     app.include_router(health_router)

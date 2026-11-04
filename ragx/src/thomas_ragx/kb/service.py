@@ -1,7 +1,7 @@
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Protocol
+from typing import Final, Protocol
 from uuid import UUID
 
 from psycopg import errors as pg_errors
@@ -14,8 +14,33 @@ from thomas_ragx.kb.model import DEFAULT_KB_NAME, KnowledgeBase, Org
 from thomas_ragx.kb.repository import Connection
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
+from thomas_ragx.platform.pagination import (
+    CODE_INVALID,
+    FIELD_CURSOR,
+    decode_cursor,
+    encode_cursor,
+    field_error,
+    page_params,
+    split_page,
+)
 from thomas_ragx.registry.model import ModelRecord, ProviderAccess, Role
 from thomas_ragx.registry.service import LLMProviderService
+
+KB_CURSOR_PARTS: Final = 3
+FLAG_SET: Final = "1"
+FLAG_CLEAR: Final = "0"
+
+
+def encode_kb_cursor(kb: KnowledgeBase) -> str:
+    return encode_cursor([FLAG_SET if kb.is_default else FLAG_CLEAR, kb.name, str(kb.id)])
+
+
+def decode_kb_cursor(value: str) -> tuple[bool, str, UUID]:
+    flag, name, kb_id = decode_cursor(value, KB_CURSOR_PARTS)
+    try:
+        return flag == FLAG_SET, name, UUID(kb_id)
+    except ValueError:
+        raise field_error(FIELD_CURSOR, CODE_INVALID) from None
 
 
 async def require_org(conn: Connection, org_id: str) -> None:
@@ -37,11 +62,15 @@ class KnowledgeBaseService:
         *,
         probe: DimensionProbe,
         dims_override_enabled: bool,
+        page_default_limit: int,
+        page_max_limit: int,
     ) -> None:
         self._pool = pool
         self._registry = registry
         self._probe = probe
         self._dims_override_enabled = dims_override_enabled
+        self._page_default = page_default_limit
+        self._page_max = page_max_limit
 
     async def _checked_dims_override(self, requested: int | None) -> tuple[int | None, UUID | None]:
         """The reduced size to store (None: native) and the model it was probed on. The provider is called
@@ -89,10 +118,16 @@ class KnowledgeBaseService:
                 await repository.insert_kb(conn, default_id, org_id, DEFAULT_KB_NAME, True, model)
             return repository.to_org(org_row, default_id)
 
-    async def list_all(self, caller: Caller) -> list[KnowledgeBase]:
+    async def list_page(
+        self, caller: Caller, cursor: str | None, limit: int | None
+    ) -> tuple[list[KnowledgeBase], str | None, int]:
+        params = page_params(cursor, limit, default=self._page_default, maximum=self._page_max)
+        after = decode_kb_cursor(params.cursor) if params.cursor else None
         async with self._pool.connection() as conn:
             await require_org(conn, caller.org_id)
-            return await repository.list_kbs(conn, caller.org_id)
+            rows = await repository.list_kbs(conn, caller.org_id, after, params.fetch_limit)
+        page, more = split_page(rows, params.limit)
+        return page, (encode_kb_cursor(page[-1]) if more else None), params.limit
 
     async def create(
         self,

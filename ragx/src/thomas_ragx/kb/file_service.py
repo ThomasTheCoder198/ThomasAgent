@@ -1,6 +1,3 @@
-import base64
-import binascii
-import json
 import re
 import uuid
 from collections.abc import AsyncIterator, Callable
@@ -26,12 +23,19 @@ from thomas_ragx.kb.presign import UrlSigner
 from thomas_ragx.kb.repository import Connection
 from thomas_ragx.kb.service import require_org
 from thomas_ragx.kb.storage import PREVIEW_BUCKET, RAW_BUCKET, ObjectStorage, preview_key, raw_key
-from thomas_ragx.kb.upload import content_type_for, field_error, normalize_file_name
+from thomas_ragx.kb.upload import content_type_for, normalize_file_name
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
+from thomas_ragx.platform.pagination import (
+    CODE_INVALID,
+    decode_time_cursor,
+    encode_time_cursor,
+    field_error,
+    page_params,
+    split_page,
+)
 
 IDEMPOTENCY_KEY_PATTERN: Final = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
-CURSOR_PARTS: Final = 2
 NAME_FIELD: Final = "name"
 SIZE_FIELD: Final = "sizeBytes"
 FILE_FIELD: Final = "file"
@@ -39,32 +43,11 @@ IDEMPOTENCY_KEY_FIELD: Final = "Idempotency-Key"
 CODE_EMPTY: Final = "EMPTY"
 CODE_MISSING: Final = "MISSING"
 CODE_SIZE_MISMATCH: Final = "SIZE_MISMATCH"
-CODE_INVALID: Final = "INVALID"
-CODE_OUT_OF_RANGE: Final = "OUT_OF_RANGE"
 log = structlog.get_logger(__name__)
 
 
 def utc_now() -> datetime:
     return datetime.now(UTC)
-
-
-def encode_cursor(file: KbFile) -> str:
-    return encode_cursor_values(file.created_at, file.id)
-
-
-def encode_cursor_values(created_at: datetime, file_id: UUID) -> str:
-    raw = json.dumps([created_at.isoformat(), str(file_id)]).encode()
-    return base64.urlsafe_b64encode(raw).decode()
-
-
-def decode_cursor(value: str) -> tuple[datetime, UUID]:
-    try:
-        parts = json.loads(base64.urlsafe_b64decode(value.encode()))
-        if not isinstance(parts, list) or len(parts) != CURSOR_PARTS:
-            raise ValueError("cursor shape")  # noqa: TRY301 - reject malformed decoded data in this validator
-        return datetime.fromisoformat(str(parts[0])), UUID(str(parts[1]))
-    except (ValueError, binascii.Error, json.JSONDecodeError, TypeError):
-        raise field_error("cursor", CODE_INVALID) from None
 
 
 class FileService:
@@ -214,16 +197,14 @@ class FileService:
     async def list_page(
         self, caller: Caller, kb_id: UUID, cursor: str | None, limit: int | None
     ) -> tuple[list[KbFile], str | None, int]:
-        size = self._page_default if limit is None else limit
-        if size < 1 or size > self._page_max:
-            raise field_error("limit", CODE_OUT_OF_RANGE)
-        after = decode_cursor(cursor) if cursor else None
+        params = page_params(cursor, limit, default=self._page_default, maximum=self._page_max)
+        after = decode_time_cursor(params.cursor) if params.cursor else None
         async with self._pool.connection() as conn:
             await self._require_kb(conn, caller, kb_id)
-            rows = await files.list_files(conn, caller.org_id, kb_id, after, size + 1)
-        page = rows[:size]
-        next_cursor = encode_cursor(page[-1]) if len(rows) > size else None
-        return page, next_cursor, size
+            rows = await files.list_files(conn, caller.org_id, kb_id, after, params.fetch_limit)
+        page, more = split_page(rows, params.limit)
+        next_cursor = encode_time_cursor(page[-1].created_at, page[-1].id) if more else None
+        return page, next_cursor, params.limit
 
     async def delete(self, caller: Caller, kb_id: UUID, file_id: UUID, request_id: str) -> None:
         async with self._transaction() as conn:

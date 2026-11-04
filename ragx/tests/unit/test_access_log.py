@@ -22,7 +22,7 @@ def _client_and_exporter() -> tuple[TestClient, InMemorySpanExporter]:
     exporter = InMemorySpanExporter()
     app.state.tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
 
-    @app.get("/items/{item_id}")
+    @app.get("/v1/items/{item_id}")
     def item(item_id: str, request: Request) -> dict[str, object]:
         if item_id == "missing":
             raise AppError(ErrorCode.KB_NOT_FOUND)
@@ -44,10 +44,10 @@ def _completed(capsys: pytest.CaptureFixture[str]) -> dict[str, object]:
 @pytest.mark.parametrize(
     ("path", "status", "level", "route"),
     [
-        ("/items/one", 200, "info", "/items/{item_id}"),
-        ("/items/missing", 404, "warning", "/items/{item_id}"),
+        ("/v1/items/one", 200, "info", "/v1/items/{item_id}"),
+        ("/v1/items/missing", 404, "warning", "/v1/items/{item_id}"),
         ("/nowhere", 404, "warning", "unmatched"),
-        ("/items/broken", 500, "error", "/items/{item_id}"),
+        ("/v1/items/broken", 500, "error", "/v1/items/{item_id}"),
     ],
 )
 def test_access_log_level_route_and_integer_duration(
@@ -68,7 +68,7 @@ def test_access_log_and_root_span_carry_org_and_jti_set_by_the_handler(
 ) -> None:
     structlog.contextvars.clear_contextvars()
     client, exporter = _client_and_exporter()
-    assert client.get("/items/one").status_code == 200
+    assert client.get("/v1/items/one").status_code == 200
     record = _completed(capsys)
     assert record["org_id"] == "org-alpha"
     assert record["jti"] == "jti-0001"

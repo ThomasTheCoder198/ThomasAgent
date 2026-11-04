@@ -48,6 +48,8 @@ eval_phoenix_url: http://phoenix:6006
 idempotency_ttl_seconds: 86400
 page_default_limit: 20
 page_max_limit: 100
+# The KB list default is the largest page: callers that expect every KB (core proxy, UI) keep working.
+kb_page_default_limit: 100
 jobs_dead_letter_page_limit: 100
 retry_max_attempts: 4
 RAG_RETRY_BASE_DELAY_S: 0.2

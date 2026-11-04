@@ -23,6 +23,39 @@ task up
 task smoke
 ```
 
+### Light by default: the `obs` profile and memory limits
+
+`task up` starts core, its worker, Postgres and Redis only. VictoriaLogs, Prometheus and Grafana carry the compose
+profile `obs`; start them with `task up:obs` when you want logs, metrics and dashboards. `task down` stops both sets.
+`task up` sets `CORE_LOGS_OTLP_ENDPOINT` to empty for that run, so core does not try to ship logs to a VictoriaLogs
+that is not running (running `docker compose up` by hand without the profile needs the same override).
+Every service has a `mem_limit` (dev sizing, measured 2026-11-04 with an idle stack plus one PDF ingest):
+
+| Service | Idle | `mem_limit` |
+|---|---|---|
+| core / core-worker | ~80 MiB each | 384m |
+| postgres | ~40 MiB | 384m |
+| redis | ~22 MiB | 128m |
+| victorialogs (obs) | ~21 MiB | 256m |
+| prometheus (obs) | ~64 MiB | 384m |
+| grafana (obs) | ~277 MiB | 384m |
+
+Core stack default profile: about 0.3 GiB; with `obs`: about 0.75 GiB. Both stacks together (core + ragx) are about
+1.5 GiB default and 2.1 GiB with both `obs` profiles, against about 1.95 GiB before the profile split.
+Docker Desktop's WSL VM keeps page cache after containers stop using it (a 15.6 GB `vmmemWSL` with 2 GB of
+containers was measured). Cap it in `%USERPROFILE%\.wslconfig` (not managed by this repo):
+
+```ini
+[wsl2]
+memory=6GB
+swap=4GB
+[experimental]
+autoMemoryReclaim=gradual
+sparseVhd=true
+```
+
+then run `wsl --shutdown` and restart Docker Desktop.
+
 ## Conventions
 
 Non-secret core defaults live in `backend-core/internal/platform/config/config.yaml` and are embedded in the Go binary. `deploy/core/.env` contains secrets and deployment overrides. Compose passes it directly to `core`, `migrate` and `core-worker` with `env_file`. Compose derives only the database URL, Redis URL and local VictoriaLogs endpoint; the service environment takes precedence over values from `env_file`. Within core, process environment overrides a local dotenv file, which overrides `config.yaml`.

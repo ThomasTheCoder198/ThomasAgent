@@ -7,17 +7,26 @@ from thomas_ragx.api.routing import api_router
 from thomas_ragx.api.services import KbServiceDep
 from thomas_ragx.auth.dependencies import KbReadCaller, KbWriteCaller
 from thomas_ragx.kb.dto import KnowledgeBaseRename, KnowledgeBaseResponse, KnowledgeBaseWrite, to_json
-from thomas_ragx.platform.http_response import request_id_of, success_body
+from thomas_ragx.platform.http_response import page_body, request_id_of, success_body
 
 router = api_router("/v1/knowledge-bases")
 
 
 @router.get("")
 async def list_knowledge_bases(
-    caller: KbReadCaller, service: KbServiceDep, request: Request
+    caller: KbReadCaller,
+    service: KbServiceDep,
+    request: Request,
+    cursor: str | None = None,
+    limit: int | None = None,
 ) -> dict[str, Any]:
-    kbs = await service.list_all(caller)
-    return success_body([to_json(KnowledgeBaseResponse.from_model(kb)) for kb in kbs], request_id_of(request))
+    kbs, next_cursor, size = await service.list_page(caller, cursor, limit)
+    return page_body(
+        [to_json(KnowledgeBaseResponse.from_model(kb)) for kb in kbs],
+        request_id_of(request),
+        next_cursor,
+        size,
+    )
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

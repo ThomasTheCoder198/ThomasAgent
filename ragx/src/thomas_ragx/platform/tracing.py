@@ -17,6 +17,9 @@ from thomas_ragx.platform.errors import AppError
 
 TRACES_PATH: Final = "/v1/traces"
 RAGX_TRACE_ID_HEADER: Final = "X-Ragx-Trace-Id"
+# Phoenix holds the RAG/LLM flow only: an HTTP request span exists for the versioned API, never for probes,
+# the admin UI or static assets (they would bury retrieval and LLM spans in noise).
+TRACED_HTTP_PATH_PREFIX: Final = "/v1/"
 ATTR_REQUEST_ID: Final = "request_id"
 ATTR_ORG_ID: Final = "org_id"
 ATTR_TOOL: Final = "tool"
@@ -37,6 +40,10 @@ EMBEDDING_TEXT_SUFFIX: Final = ".embedding.text"
 EMBEDDING_VECTOR_SUFFIX: Final = ".embedding.vector"
 SPAN_RECORD_EXCEPTION_METHOD: Final = "record_exception"
 SPAN_SET_STATUS_METHOD: Final = "set_status"
+
+
+def is_traced_http_path(path: str) -> bool:
+    return path.startswith(TRACED_HTTP_PATH_PREFIX)
 
 
 def _exporter_headers(config: Config) -> dict[str, str]:

@@ -130,17 +130,29 @@ tasks:
     cmds: [bun run dev:mock]
 
   up:
-    desc: Start the core stack
+    desc: Start the core stack without observability (VictoriaLogs, Prometheus, Grafana); light on RAM
+    # The obs services are off, so core must not export logs to a VictoriaLogs that is not there.
+    env:
+      CORE_LOGS_OTLP_ENDPOINT: ""
     cmds: ["{{.COMPOSE}} up -d --build --wait"]
+  up:obs:
+    desc: Start the core stack plus the obs profile (VictoriaLogs, Prometheus, Grafana)
+    cmds: ["{{.COMPOSE}} --profile obs up -d --build --wait"]
   down:
-    desc: Stop the core stack
-    cmds: ["{{.COMPOSE}} down"]
+    desc: Stop the core stack, including the obs profile when it was started
+    cmds: ["{{.COMPOSE}} --profile obs down"]
   up:ragx:
-    desc: Start the ragx stack (separate server in production)
+    desc: Start the ragx stack without Phoenix (separate server in production); light on RAM
+    # Phoenix is off, so ragx must not export spans to a collector that is not there.
+    env:
+      RAG_OTLP_ENDPOINT: ""
     cmds: ["{{.RAGX_COMPOSE}} up -d --build --wait"]
+  up:ragx:obs:
+    desc: Start the ragx stack plus the obs profile (Phoenix)
+    cmds: ["{{.RAGX_COMPOSE}} --profile obs up -d --build --wait"]
   down:ragx:
-    desc: Stop the ragx stack
-    cmds: ["{{.RAGX_COMPOSE}} down"]
+    desc: Stop the ragx stack, including the obs profile when it was started
+    cmds: ["{{.RAGX_COMPOSE}} --profile obs down"]
   ragx:dev-key:
     desc: Create the dev App-token signing key and print RAG_CORE_PUBLIC_KEYS for deploy/ragx/.env
     cmds: ["uv run --directory ragx python ../scripts/app_token_dev.py keygen --out ../deploy/ragx/dev-app-signing-key.pem"]

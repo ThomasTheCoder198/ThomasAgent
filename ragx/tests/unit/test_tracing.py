@@ -150,9 +150,9 @@ def test_root_span_carries_validated_request_id_and_returns_trace_id(
     app.state.tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
     try:
         with TestClient(app) as client:
-            forged = client.get("/healthz", headers={"X-Request-Id": 'req_x"} forged'})
+            forged = client.get("/v1/probe", headers={"X-Request-Id": 'req_x"} forged'})
             valid = client.get(
-                "/healthz", headers={"X-Request-Id": "req_3f2b8c1e-9d4a-4b7e-8f21-0c6d5e4a3b21"}
+                "/v1/probe", headers={"X-Request-Id": "req_3f2b8c1e-9d4a-4b7e-8f21-0c6d5e4a3b21"}
             )
         spans = exporter.get_finished_spans()
         assert len(spans) == 2
@@ -234,17 +234,19 @@ def test_serve_installs_provider_and_enforces_content_policy_before_server(
     provider.shutdown.assert_called_once_with()
 
 
-@pytest.mark.parametrize("path, status", [("/missing", 404), ("/app-error", 400), ("/unhandled", 500)])
+@pytest.mark.parametrize(
+    "path, status", [("/v1/missing", 404), ("/v1/app-error", 400), ("/v1/unhandled", 500)]
+)
 def test_error_responses_keep_trace_header_and_safe_error_body(path: str, status: int) -> None:
     app = create_app(_config(), resources=FakeResources())
     exporter = InMemorySpanExporter()
     app.state.tracer_provider.add_span_processor(SimpleSpanProcessor(exporter))
 
-    @app.get("/app-error")
+    @app.get("/v1/app-error")
     def app_error() -> None:
         raise AppError(ErrorCode.VALIDATION_FAILED)
 
-    @app.get("/unhandled")
+    @app.get("/v1/unhandled")
     def unhandled() -> None:
         raise ValueError(PHOENIX_KEY)
 

@@ -35,9 +35,10 @@ paths:
           in: query
           required: false
           schema: { type: integer, minimum: 1 }
+        - { name: cursor, in: query, required: false, schema: { type: string } }
       responses:
         "200":
-          description: Dead letters, newest first, limited per stream
+          description: One page of dead letters, newest first across streams
           content:
             application/json:
               schema:
@@ -45,7 +46,7 @@ paths:
                 required: [data, meta]
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/DeadLetter" } }
-                  meta: { $ref: "#/components/schemas/Meta" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
@@ -170,12 +171,14 @@ paths:
     get:
       tags: [knowledge-bases]
       operationId: listKnowledgeBases
-      summary: List the org's Knowledge Bases (scope kb:read)
+      summary: List the org's Knowledge Bases (scope kb:read); one page of at most 100, default 100
       parameters:
         - $ref: "#/components/parameters/RequestId"
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
       responses:
         "200":
-          description: Knowledge Bases, default first, then by name
+          description: One page of Knowledge Bases, default first, then by name
           content:
             application/json:
               schema:
@@ -183,7 +186,7 @@ paths:
                 required: [data, meta]
                 properties:
                   data: { type: array, items: { $ref: "#/components/schemas/KnowledgeBase" } }
-                  meta: { $ref: "#/components/schemas/Meta" }
+                  meta: { $ref: "#/components/schemas/PageMeta" }
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }

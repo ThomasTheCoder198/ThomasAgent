@@ -7,6 +7,13 @@ import structlog
 from redis.asyncio import Redis
 
 from thomas_ragx.db.outbox import KNOWN_STREAMS
+from thomas_ragx.platform.pagination import (
+    CODE_INVALID,
+    FIELD_CURSOR,
+    decode_cursor,
+    encode_cursor,
+    field_error,
+)
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND, UTC_OFFSET_SUFFIX, UTC_SUFFIX
 from thomas_ragx.worker.consumer import DEAD_LETTER_SUFFIX, FIELD_DELIVERIES, FIELD_ERROR
 from thomas_ragx.worker.dlq import DISCARD_SCRIPT, DeadLetterReplayer, is_valid_entry_id
@@ -27,6 +34,7 @@ FIELD_ERROR_CODE: Final = "errorCode"
 FIELD_REQUEST_ID_CAMEL: Final = "requestId"
 FIELD_IDS: Final = "ids"
 DEFAULT_DELIVERIES: Final = 0
+DEAD_LETTER_CURSOR_PARTS: Final = 2
 log = structlog.get_logger(__name__)
 
 
@@ -64,7 +72,10 @@ class DeadLetterAdmin:
         self._redis = redis
         self._replayer = DeadLetterReplayer(redis)
 
-    async def list(self, org_id: str, streams: tuple[str, ...], limit: int) -> list[dict[str, Any]]:
+    async def list(
+        self, org_id: str, streams: tuple[str, ...], limit: int, after: tuple[str, str] | None = None
+    ) -> tuple[list[dict[str, Any]], bool]:
+        """Newest first across streams; `after` is the (entry id, stream) of the last row already returned."""
         entries: list[dict[str, Any]] = []
         for stream in streams:
             raw_entries = cast(
@@ -84,15 +95,11 @@ class DeadLetterAdmin:
                     FIELD_IDS: _payload_ids(fields.get(FIELD_PAYLOAD, "")),
                 }
                 entries.append(item)
-        entries.sort(key=lambda item: _entry_sort_key(cast(str, item[FIELD_ENTRY_ID])), reverse=True)
-        counts = {stream: 0 for stream in streams}
-        page: list[dict[str, Any]] = []
-        for item in entries:
-            stream = cast(str, item[FIELD_STREAM])
-            if counts[stream] < limit:
-                page.append(item)
-                counts[stream] += 1
-        return page
+        entries.sort(key=_item_sort_key, reverse=True)
+        if after is not None:
+            boundary = _position_key(*after)
+            entries = [item for item in entries if _item_sort_key(item) < boundary]
+        return entries[:limit], len(entries) > limit
 
     async def replay(self, stream: str, entry_ids: Sequence[str] | None, org_id: str) -> int:
         return await self._replayer.replay(stream, entry_ids, org_id)
@@ -112,6 +119,21 @@ class DeadLetterAdmin:
         )
 
 
-def _entry_sort_key(entry_id: str) -> tuple[int, int]:
+def _position_key(entry_id: str, stream: str) -> tuple[int, int, str]:
     timestamp, sequence = entry_id.split("-", maxsplit=1)
-    return int(timestamp), int(sequence)
+    return int(timestamp), int(sequence), stream
+
+
+def _item_sort_key(item: dict[str, Any]) -> tuple[int, int, str]:
+    return _position_key(cast(str, item[FIELD_ENTRY_ID]), cast(str, item[FIELD_STREAM]))
+
+
+def dead_letter_cursor(item: dict[str, Any]) -> str:
+    return encode_cursor([cast(str, item[FIELD_ENTRY_ID]), cast(str, item[FIELD_STREAM])])
+
+
+def decode_dead_letter_cursor(value: str) -> tuple[str, str]:
+    entry_id, stream = decode_cursor(value, DEAD_LETTER_CURSOR_PARTS)
+    if stream not in KNOWN_STREAMS or not is_valid_entry_id(entry_id):
+        raise field_error(FIELD_CURSOR, CODE_INVALID)
+    return entry_id, stream

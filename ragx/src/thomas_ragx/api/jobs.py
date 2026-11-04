@@ -14,10 +14,11 @@ from thomas_ragx.kb.dto import CamelModel
 from thomas_ragx.kb.file_repository import count_by_status
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
-from thomas_ragx.platform.http_response import request_id_of, success_body
+from thomas_ragx.platform.http_response import page_body, request_id_of, success_body
+from thomas_ragx.platform.pagination import page_params
 from thomas_ragx.platform.timing import UTC_OFFSET_SUFFIX, UTC_SUFFIX, elapsed_ms
 from thomas_ragx.resources import Resources
-from thomas_ragx.worker.dead_letters import DeadLetterAdmin
+from thomas_ragx.worker.dead_letters import DeadLetterAdmin, dead_letter_cursor, decode_dead_letter_cursor
 
 router = api_router("/v1/jobs")
 FIELD_REPLAYED: Final = "replayed"
@@ -57,16 +58,20 @@ async def list_dead_letters(
     request: Request,
     caller: JobsAdminCaller,
     stream: Annotated[str | None, Query()] = None,
-    limit: Annotated[int | None, Query(gt=0)] = None,
+    cursor: Annotated[str | None, Query()] = None,
+    limit: Annotated[int | None, Query()] = None,
 ) -> dict[str, Any]:
     started = perf_counter()
     selected_stream = _validate_stream(stream)
     streams = (selected_stream,) if selected_stream else KNOWN_STREAMS
     configured_limit = request.app.state.config.jobs_dead_letter_page_limit
-    effective_limit = min(limit or configured_limit, configured_limit)
-    data = await _admin(request).list(caller.org_id, streams, effective_limit)
+    params = page_params(cursor, limit, default=configured_limit, maximum=configured_limit)
+    after = decode_dead_letter_cursor(params.cursor) if params.cursor else None
+    data, more = await _admin(request).list(caller.org_id, streams, params.limit, after)
     _log_boundary("dead letters listed", started, request, caller, len(data))
-    return success_body(data, request_id_of(request))
+    return page_body(
+        data, request_id_of(request), dead_letter_cursor(data[-1]) if more else None, params.limit
+    )
 
 
 @router.post("/dead-letters/replay")

@@ -17,7 +17,8 @@ def test_healthz_returns_response_with_request_id() -> None:
     app = create_app(Config(minio_access_key="a", minio_secret_key="s"), resources=FakeResources())
     res = TestClient(app).get("/healthz")
     assert res.status_code == 200
-    assert len(res.headers["X-Ragx-Trace-Id"]) == 32
+    # Probes are not traced: Phoenix keeps only the RAG/LLM flow.
+    assert "X-Ragx-Trace-Id" not in res.headers
     assert res.json()["data"] == {"status": "ok"}
     assert res.json()["meta"]["requestId"] == res.headers["X-Request-Id"]
 
@@ -38,7 +39,7 @@ def test_app_logs_environment_and_correlates_handler_with_response(
     )
     app = create_app(config, resources=FakeResources())
 
-    @app.get("/logged")
+    @app.get("/v1/logged")
     def logged(request: Request) -> dict[str, object]:
         structlog.get_logger(__name__).info("handler completed")
         return success_body({"status": "ok"}, request_id_of(request))
@@ -46,7 +47,7 @@ def test_app_logs_environment_and_correlates_handler_with_response(
     try:
         headers = {"X-Request-Id": incoming_request_id} if incoming_request_id else {}
         with TestClient(app) as client:
-            response = client.get("/logged", headers=headers)
+            response = client.get("/v1/logged", headers=headers)
         assert response.status_code == 200
         assert len(response.headers["X-Ragx-Trace-Id"]) == 32
         response_request_id = response.headers["X-Request-Id"]

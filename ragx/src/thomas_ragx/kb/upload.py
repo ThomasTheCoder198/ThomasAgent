@@ -5,6 +5,7 @@ from typing import Final
 
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
+from thomas_ragx.platform.pagination import field_error
 
 MAX_NAME_LENGTH: Final = 255
 RESERVED_NAMES: Final = frozenset({".", ".."})
@@ -23,10 +24,6 @@ SUPPORTED_EXTENSIONS: Final[Mapping[str, str]] = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
 }
-
-
-def field_error(field: str, code: str) -> AppError:
-    return AppError(ErrorCode.VALIDATION_FAILED, details={"fields": [{"field": field, "code": code}]})
 
 
 def normalize_file_name(raw: str, field: str) -> str:

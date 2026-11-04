@@ -87,7 +87,9 @@ async def _service(
 ) -> tuple[KnowledgeBaseService, FakeProbe, ModelRecord]:
     registry, model = await _registry_with_native_model(pool)
     probe = probe or FakeProbe()
-    service = KnowledgeBaseService(pool, registry, probe=probe, dims_override_enabled=enabled)
+    service = KnowledgeBaseService(
+        pool, registry, probe=probe, dims_override_enabled=enabled, page_default_limit=100, page_max_limit=100
+    )
     async with pool.connection() as conn, conn.transaction():
         await kbs.upsert_org(conn, ORG, "Dims", False, 1)
     return service, probe, model
@@ -109,7 +111,7 @@ async def test_kb_create_is_refused_when_the_model_ignores_dimensions(pool: Pool
     with pytest.raises(AppError) as err:
         await service.create(CALLER, "reduced", embedding_dimensions=REDUCED)
     assert err.value.code is ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH
-    assert [kb.name for kb in await service.list_all(CALLER)] == []
+    assert [kb.name for kb in (await service.list_page(CALLER, None, None))[0]] == []
 
 
 async def test_kb_create_is_refused_when_the_probe_returns_another_length(pool: Pool) -> None:

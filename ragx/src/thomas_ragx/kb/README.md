@@ -49,7 +49,7 @@ ObjectStorage.put_bytes writes generated preview JSON through a worker thread; i
 
 The repository lock_collection includes deleted KB rows and locks before file/node mutations. Ingest publication and purge retain this lock through external point/object writes and row finalization, preventing a completed purge from being followed by orphaned vectors.
 
-`encode_cursor_values(created_at, file_id)` shares the stable file pagination cursor with KB tool document listings.
+`platform.pagination.encode_time_cursor(created_at, id)` is the stable file pagination cursor shared with KB tool document listings; the KB list cursor is `(is_default, name, id)` (`kb.service.encode_kb_cursor`).
 
 ## Figure description snapshot
 `POST /v1/knowledge-bases` accepts optional `describeImages` (default false), returned by create/list/get responses. Provisioned default KBs keep false. The per-KB database column is carried into the ingest claim; the platform image-description switch must also be on. It is a creation setting; renaming preserves the snapshot. Existing frontend KB forms expose names only; no new frontend control is introduced by this backend measure.

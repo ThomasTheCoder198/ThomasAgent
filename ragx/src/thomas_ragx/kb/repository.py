@@ -105,11 +105,22 @@ async def lock_kb(conn: Connection, org_id: str, kb_id: UUID) -> KnowledgeBase |
     return to_kb(row) if row else None
 
 
-async def list_kbs(conn: Connection, org_id: str) -> list[KnowledgeBase]:
-    rows = await (
-        await conn.execute(KB_SELECT + b" ORDER BY kb.is_default DESC, kb.name", (org_id,))
-    ).fetchall()
-    return [to_kb(row) for row in rows]
+# Default KB first, then name; keyset (is_default DESC, name, id) so a cursor never skips equal names.
+KB_ORDER: Final = b" ORDER BY kb.is_default DESC, kb.name, kb.id LIMIT %s"
+KB_AFTER: Final = b" AND (kb.is_default < %s OR (kb.is_default = %s AND (kb.name, kb.id) > (%s, %s)))"
+
+
+async def list_kbs(
+    conn: Connection, org_id: str, after: tuple[bool, str, UUID] | None, limit: int
+) -> list[KnowledgeBase]:
+    if after is None:
+        cursor = await conn.execute(KB_SELECT + KB_ORDER, (org_id, limit))
+    else:
+        is_default, name, kb_id = after
+        cursor = await conn.execute(
+            KB_SELECT + KB_AFTER + KB_ORDER, (org_id, is_default, is_default, name, kb_id, limit)
+        )
+    return [to_kb(row) for row in await cursor.fetchall()]
 
 
 async def rename_kb(conn: Connection, org_id: str, kb_id: UUID, name: str) -> bool:

@@ -25,6 +25,34 @@ curl -fsS http://localhost:6006/healthz
 task down:ragx
 ```
 
+### Light by default: the `obs` profile and memory limits
+
+`task up:ragx` does not start Phoenix and runs with `RAG_OTLP_ENDPOINT` empty, so ragx builds no span exporter and
+logs no export errors. `task up:ragx:obs` adds Phoenix (compose profile `obs`) and exports spans to it; `task down:ragx`
+stops both. Every service has a `mem_limit` (dev sizing, measured 2026-11-04, idle plus one PDF ingest; the worker
+peaked at about 430 MiB and nothing was OOM-killed):
+
+| Service | Measured | `mem_limit` |
+|---|---|---|
+| ragx-api | ~365-415 MiB | 768m |
+| ragx-worker | ~360-430 MiB | 1g |
+| ragx-bootstrap (one-shot) | n/a | 512m |
+| ragx-postgres | ~35-50 MiB | 384m |
+| ragx-redis | ~14-29 MiB | 128m |
+| qdrant | ~75-370 MiB | 768m |
+| minio | ~105-145 MiB | 256m |
+| phoenix (obs) | ~455-590 MiB | 768m |
+
+The WSL VM page-cache cap (`.wslconfig`) is described in `deploy/core/README.md`.
+
+### What Phoenix shows
+
+Phoenix (project `thomas-ragx`) holds only the RAG/LLM flow. HTTP request spans (`rag.http.request`) exist for `/v1/*`
+only: no span for `/healthz`, `/readyz`, `/ui/*` or static files, and FastAPI's own built-in request and
+dependency/endpoint/serialization spans are switched off. Retrieval appears as `rag.tool.kb_search` ->
+`rag.retrieval.search` -> `sparse_encode` / `hybrid_query` / `rerank`; embedding and summary/figure LLM calls are the
+LiteLLM spans (`CreateEmbeddings`, completions) with prompt, tokens and latency; ingest has worker job spans.
+
 ## Conventions
 The compose project is `thomas-ragx`; it shares no network with core. `ragx-bootstrap`, `ragx-api` and `ragx-worker` read `.env` directly through `env_file`; Compose only derives topology-specific URLs and shared MinIO/Phoenix credentials. Ragx never calls core. Core calls ragx with App tokens; ragx trusts the keys in `RAG_CORE_PUBLIC_KEYS`. `ragx-postgres` and `ragx-redis` publish no host port. `ragx-bootstrap` runs migrations, buckets and the Qdrant check; `ragx-worker` has a heartbeat-file healthcheck. `RAGX_POSTGRES_PASSWORD` must be hex (it is embedded in `RAG_DATABASE_URL`). Losing `RAG_VAULT_MASTER_KEY` makes stored provider keys unreadable. `task ragx:seed-dev` binds the embedding role to an offline dev model; KBs created before a real role is set keep that model, so set the real embedding role in `/ui` before creating KBs you keep. The admin UI at `http://localhost:8090/ui` is the only browser-facing ragx surface: bootstrap creates its single account once from `RAG_ADMIN_EMAIL` / `RAG_ADMIN_INITIAL_PASSWORD` (≥ 12 characters; later changes to these variables do nothing), and behind HTTPS set `RAG_UI_COOKIE_SECURE=true`. `RAG_OTLP_ENDPOINT` defaults to `http://phoenix:6006`; an explicitly empty value disables export. Ragx has no startup dependency on Phoenix and keeps serving if tracing is unavailable.
 Bootstrap explicitly sets an empty `RAG_OTLP_ENDPOINT`: it still logs its work and creates local spans, but does not send startup spans to Phoenix before Phoenix is ready. The API retains the configured Phoenix exporter.

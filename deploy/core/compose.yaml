@@ -2,6 +2,7 @@ name: thomas
 
 services:
   sample-mcp:
+    mem_limit: 128m
     profiles: ["sample-mcp"]
     build: { context: ../../examples/sample-mcp }
     ports: ["127.0.0.1:8200:8200"]
@@ -15,6 +16,7 @@ services:
       retries: 5
 
   sample-app:
+    mem_limit: 128m
     profiles: ["sample-app"]
     build: { context: ../../examples/sample-app }
     environment:
@@ -31,6 +33,7 @@ services:
       retries: 5
 
   postgres:
+    mem_limit: 384m
     image: postgres:18.6-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -45,6 +48,7 @@ services:
       retries: 20
 
   redis:
+    mem_limit: 128m
     image: redis:8.10.2
     command: ["redis-server", "--appendonly", "yes"]
     volumes: [redis-data:/data]
@@ -56,6 +60,7 @@ services:
       retries: 20
 
   migrate:
+    mem_limit: 256m
     build: ../../backend-core
     env_file: [{path: .env, required: false}]
     command: ["migrate", "up"]
@@ -68,6 +73,7 @@ services:
       redis: { condition: service_healthy }
 
   core:
+    mem_limit: 384m
     build: ../../backend-core
     env_file: [{path: .env, required: false}]
     command: ["serve"]
@@ -94,6 +100,7 @@ services:
       # No dependency on victorialogs: core must start without observability (spec §1.2); the exporter retries.
 
   core-worker:
+    mem_limit: 384m
     build: ../../backend-core
     env_file: [{path: .env, required: false}]
     command: ["worker"]
@@ -116,6 +123,8 @@ services:
       migrate: { condition: service_completed_successfully }
 
   victorialogs:
+    profiles: ["obs"]
+    mem_limit: 256m
     build: ./victorialogs
     image: thomas-victorialogs:v1.53.0
     command: ["-storageDataPath=/vlogs", "-retentionPeriod=${VL_RETENTION:-30d}"]
@@ -128,6 +137,8 @@ services:
       retries: 20
 
   prometheus:
+    profiles: ["obs"]
+    mem_limit: 384m
     image: prom/prometheus:v3.15.0
     command:
       - --config.file=/etc/prometheus/prometheus.yml
@@ -145,6 +156,8 @@ services:
       retries: 20
 
   grafana:
+    profiles: ["obs"]
+    mem_limit: 384m
     image: grafana/grafana:13.0.10
     entrypoint: ["/bin/sh", "/etc/grafana/render-provisioning.sh"]
     environment:

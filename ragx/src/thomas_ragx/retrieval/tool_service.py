@@ -10,14 +10,13 @@ from psycopg.rows import DictRow
 from thomas_ragx.auth.caller import Caller
 from thomas_ragx.db.pool import Pool
 from thomas_ragx.kb import repository as kbs
-from thomas_ragx.kb.file_service import CODE_OUT_OF_RANGE, decode_cursor, encode_cursor_values
 from thomas_ragx.kb.model import KnowledgeBase
 from thomas_ragx.kb.repository import Connection
 from thomas_ragx.kb.service import require_org
-from thomas_ragx.kb.upload import field_error
 from thomas_ragx.platform.constants import HTTP_STATUS_SERVER_ERROR
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
+from thomas_ragx.platform.pagination import decode_time_cursor, encode_time_cursor, page_params, split_page
 from thomas_ragx.platform.tracing import ATTR_SPAN_KIND, ATTR_TOOL, SPAN_KIND_TOOL
 from thomas_ragx.retrieval import tool_repository as tools
 from thomas_ragx.retrieval.search_service import SearchAnswer, SearchFilters, SearchService
@@ -156,25 +155,20 @@ class KbToolService:
         cursor: str | None,
         limit: int | None,
     ) -> tuple[list[DictRow], str | None, int]:
-        size = self._page_default if limit is None else limit
-        if size < 1 or size > self._page_max:
-            raise field_error("limit", CODE_OUT_OF_RANGE)
+        params = page_params(cursor, limit, default=self._page_default, maximum=self._page_max)
 
         async def run() -> tuple[list[DictRow], str | None, int]:
             kb = await self._kb(caller)
-            after = decode_cursor(cursor) if cursor else None
+            after = decode_time_cursor(params.cursor) if params.cursor else None
             # Stored names are NFC (kb.upload.normalize_file_name), so an NFD query must match them.
             stored_name = unicodedata.normalize("NFC", name_contains) if name_contains is not None else None
             suffix = SUFFIX_SEPARATOR + doc_type.lower() if doc_type else None
             async with self._pool.connection() as conn:
                 rows = await tools.list_documents(
-                    conn, caller.org_id, kb.id, stored_name, suffix, after, size + 1
+                    conn, caller.org_id, kb.id, stored_name, suffix, after, params.fetch_limit
                 )
-            page = rows[:size]
-            return (
-                page,
-                (encode_cursor_values(page[-1]["created_at"], page[-1]["id"]) if len(rows) > size else None),
-                size,
-            )
+            page, more = split_page(rows, params.limit)
+            next_cursor = encode_time_cursor(page[-1]["created_at"], page[-1]["id"]) if more else None
+            return page, next_cursor, params.limit
 
         return await self._bounded(tool, run())

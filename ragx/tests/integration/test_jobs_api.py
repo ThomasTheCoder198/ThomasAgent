@@ -253,27 +253,37 @@ async def test_discard_deletes_without_replaying(pool: Pool, redis: Redis, redis
     assert await redis.xrange(STREAM) == [] and await redis.xrange(STREAM + DEAD_LETTER_SUFFIX) == []
 
 
-async def test_list_defaults_to_both_streams_and_caps_each_page(
+async def test_list_pages_newest_first_across_streams_with_a_cursor(
     pool: Pool, redis: Redis, redis_url: str
 ) -> None:
     async with api_client(pool, redis_url=redis_url, jobs_dead_letter_page_limit=2) as (client, _):
+        ids = []
         for index in range(3):
-            await _add_dead_letter(
-                redis,
-                STREAM,
-                "org-a",
-                f"file-a-{index}",
-                f"req_00000000-0000-0000-0000-{index + 1:012d}",
+            ids.append(
+                await _add_dead_letter(
+                    redis,
+                    STREAM,
+                    "org-a",
+                    f"file-a-{index}",
+                    f"req_00000000-0000-0000-0000-{index + 1:012d}",
+                )
             )
-        other_id = await _add_dead_letter(
-            redis, OTHER_STREAM, "org-a", "file-purge", "req_00000000-0000-0000-0000-000000000004"
+        ids.append(
+            await _add_dead_letter(
+                redis, OTHER_STREAM, "org-a", "file-purge", "req_00000000-0000-0000-0000-000000000004"
+            )
         )
-        response = await client.get("/v1/jobs/dead-letters?limit=100", headers=bearer("org-a", "jobs:admin"))
-    assert response.status_code == 200, response.text
-    entries = response.json()["data"]
-    counts = {stream: sum(item["stream"] == stream for item in entries) for stream in (STREAM, OTHER_STREAM)}
-    assert counts == {STREAM: 2, OTHER_STREAM: 1}
-    assert any(item["entryId"] == other_id for item in entries)
+        headers = bearer("org-a", "jobs:admin")
+        too_big = await client.get("/v1/jobs/dead-letters?limit=3", headers=headers)
+        first = await client.get("/v1/jobs/dead-letters?limit=2", headers=headers)
+        cursor = first.json()["meta"]["page"]["cursor"]
+        second = await client.get(f"/v1/jobs/dead-letters?limit=2&cursor={cursor}", headers=headers)
+    assert too_big.status_code == 400
+    assert first.status_code == 200 and second.status_code == 200, second.text
+    seen = [item["entryId"] for item in first.json()["data"] + second.json()["data"]]
+    assert len(seen) == 4 and set(seen) == set(ids)
+    assert second.json()["meta"]["page"]["cursor"] is None
+    assert seen == sorted(seen, key=lambda entry: tuple(map(int, entry.split("-"))), reverse=True)
 
 
 async def test_payload_is_reduced_to_ids(pool: Pool, redis: Redis, redis_url: str) -> None:

@@ -32,7 +32,8 @@ type ApprovalRepo interface {
 	// ExpireForRun expires the run's pending approvals whose time is up; a not-yet-due row is left alone.
 	ExpireForRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID) ([]approvalmodel.Approval, error)
 	// ExpiryCandidates is a plain cross-tenant read with no row lock: one row per run that has a due approval, oldest
-	// first. The close that follows is guarded by the run lock (R4).
+	// first. The close that follows is guarded by the run lock (R4). A conversation without a user (widget) is skipped:
+	// the close needs its owner, and a widget has no tools to approve.
 	ExpiryCandidates(ctx context.Context, db postgres.DBTX, limit int) ([]approvalmodel.ExpiryCandidate, error)
 }
 
@@ -123,7 +124,7 @@ func (approvalRepo) ExpireForRun(ctx context.Context, db postgres.DBTX, runID uu
 func (approvalRepo) ExpiryCandidates(ctx context.Context, db postgres.DBTX, limit int) ([]approvalmodel.ExpiryCandidate, error) {
 	rows, err := db.Query(ctx, `SELECT a.tenant_id, c.user_id, a.conversation_id, a.run_id
 		FROM approvals a JOIN conversations c ON c.id = a.conversation_id AND c.tenant_id = a.tenant_id
-		WHERE a.status = 'pending' AND a.expires_at <= now()
+		WHERE a.status = 'pending' AND a.expires_at <= now() AND c.user_id IS NOT NULL
 		GROUP BY a.tenant_id, c.user_id, a.conversation_id, a.run_id
 		ORDER BY min(a.expires_at), a.run_id LIMIT $1`, limit)
 	if err != nil {

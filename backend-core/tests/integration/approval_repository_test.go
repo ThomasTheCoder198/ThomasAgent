@@ -182,3 +182,32 @@ func TestApprovalRepo_ExpiryCandidatesIsOneRowPerDueRunAcrossTenants(t *testing.
 	require.NoError(t, err)
 	require.Len(t, limited, 1)
 }
+
+// A widget conversation has no user (M7 R2), so the cross-tenant expiry read must neither crash on its NULL user_id nor
+// offer it for closing: the close needs the conversation owner.
+func TestApprovalRepo_ExpiryCandidatesSkipsAWidgetConversationWithoutAUser(t *testing.T) {
+	ctx := context.Background()
+	pool := pgtest.Start(t)
+	repo := approvalrepository.NewApprovalRepo()
+	runApp, convApp := seedRun(t, pool, "org-a", "awaiting_approval")
+	agent := seedAgent(t, pool, "org-a", "widget-agent").String()
+	require.NoError(t, insertWidget(t, ctx, pool, widgetID, "org-a", agent, "wk_a"))
+	require.NoError(t, insertVisitor(t, ctx, pool, visitorID, "org-a", widgetID))
+	convWidget, runWidget := uuid.New(), uuid.New()
+	_, err := pool.Exec(ctx, `INSERT INTO conversations (id, tenant_id, agent_id, channel, widget_id, visitor_id) VALUES ($1, 'org-a', $2, 'widget', $3, $4)`,
+		convWidget, agent, widgetID, visitorID)
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO runs (id, tenant_id, conversation_id, assistant_message_id, status, deadline_at, request_id)
+		VALUES ($1, 'org-a', $2, 'm-w', 'awaiting_approval', now() + interval '5 minutes', 'req_abcdefgh')`, runWidget, convWidget)
+	require.NoError(t, err)
+	require.NoError(t, repo.InsertAll(orgContext("org-a"), pool, []approvalmodel.Approval{
+		pendingApproval(runApp, convApp, "appr_app", "call_1", time.Now().Add(-overdueFor)),
+		pendingApproval(runWidget, convWidget, "appr_w", "call_1", time.Now().Add(-overdueFor)),
+	}))
+
+	got, err := repo.ExpiryCandidates(context.Background(), pool, 10)
+
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	require.Equal(t, runApp, got[0].RunID)
+}

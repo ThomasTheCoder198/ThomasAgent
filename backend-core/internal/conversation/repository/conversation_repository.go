@@ -130,7 +130,7 @@ func (conversationRepo) ListPage(ctx context.Context, db postgres.DBTX, afterUpd
 		return nil, err
 	}
 	rows, err := db.Query(ctx, `SELECT `+conversationColumns+` FROM conversations
-		WHERE tenant_id = $1 AND user_id = $2 AND ($3::timestamptz IS NULL OR (updated_at, id) < ($3, $4))
+		WHERE tenant_id = $1 AND channel = 'app' AND user_id = $2 AND ($3::timestamptz IS NULL OR (updated_at, id) < ($3, $4))
 		ORDER BY updated_at DESC, id DESC LIMIT $5`, tenantID, userID, afterUpdated, afterID, limit+1)
 	if err != nil {
 		return nil, fmt.Errorf("list conversations: %w", err)

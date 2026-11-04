@@ -1,0 +1,22 @@
+data: {"type":"start","messageId":"answer","messageMetadata":{"runId":"run-1"}}
+
+data: {"type":"data-status","data":{"label":"Đang tìm…"}}
+
+data: {"type":"tool-input-available","toolCallId":"call-1","toolName":"Tra cứu","dynamic":true}
+
+data: {"type":"tool-output-available","toolCallId":"call-1","dynamic":true}
+
+data: {"type":"source-document","sourceId":"S1","title":"Policy","mediaType":"application/pdf","providerMetadata":{"thomas":{"n":1,"title":"Policy","fileName":"policy.pdf","section":[],"pageStart":1,"pageEnd":1,"snippet":"Seven days."}}}
+
+data: {"type":"text-start","id":"t1"}
+
+data: {"type":"text-delta","id":"t1","delta":"Xin chào "}
+
+data: {"type":"text-delta","id":"t1","delta":"[1]."}
+
+data: {"type":"text-end","id":"t1"}
+
+data: {"type":"finish"}
+
+data: [DONE]
+

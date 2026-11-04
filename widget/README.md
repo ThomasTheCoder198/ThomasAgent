@@ -4,7 +4,8 @@
 
 Build the small, cookie-free widget loader and same-origin frame assets. This package
 owns the browser bundle and its size gates; core owns HTTP serving, CSP and the
-origin allowlist. Chat transport and frame UI arrive in tasks 7.6-2 and 7.6-3.
+origin allowlist. The hand-written chat transport is included; frame UI arrives in
+task 7.6-3.
 
 ## Entry points
 
@@ -13,6 +14,8 @@ origin allowlist. Chat transport and frame UI arrive in tasks 7.6-2 and 7.6-3.
 - `build.mjs`: minified ES2020 build and gzip/no-dynamic-code gates.
 - `src/types.ts`: type-only aliases of `frontend/lib/core/api.gen.ts`, the existing
   `task gen` output. No copied API contract or runtime frontend dependency.
+- `src/frame/client/`: cookie-free visitor sessions, public API and SSE chat client.
+  Frame exports include the client factories so bundle checks measure the transport.
 
 ## Dependencies
 
@@ -46,6 +49,23 @@ task widget:build
 - Loader messages require both the widget origin and the exact frame window.
   Inline styles affect only injected elements; no stylesheet is added to the host.
   Reduced motion shortens the colour transition and introduces no travel.
+- Create the session with `createSession({ ...readFrameMeta(), locale })`, then
+  `new WidgetApi(key, session, fetch, locale)` and `createChatClient(api)`. The
+  `thomas-widget` meta supplies the checked embedding origin. `onChange` supplies
+  snapshots and returns an unsubscribe function; `state.requiresIdentity` asks the
+  UI to show its identity form. Call `session.dispose()` when the frame unmounts.
+- Only `{visitorId, credential}` is persisted under `thomas-widget:<key>`; tokens
+  stay in memory. Blocked storage falls back to memory for this frame load. Refresh
+  runs 60 seconds before expiry and is also checked on requests (for suspended
+  frames); a public API 401 triggers one refresh/retry. Invalid stored credentials
+  create a fresh visitor. Requests omit cookies and carry fresh request IDs.
+- SSE uses `TextDecoderStream` or a `TextDecoder` byte loop. A missing terminal
+  event marks the reply interrupted and reloads the stored conversation after
+  `CHAT_RELOAD_DELAY_MS`. There is no stream resume request. If the response has
+  no conversation ID, public list/read routes locate the conversation by its
+  message IDs; a response ID header or start metadata can avoid these reads.
+- Error text is selected locally from catalog codes (VI/EN), never from raw
+  provider messages. HTTP `Retry-After` / `retryAfterSeconds` drives rate-limit text.
 
 ## Common failures
 

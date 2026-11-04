@@ -1,0 +1,10 @@
+data: {"type":"start","messageId":"answer","messageMetadata":{"runId":"run-1"}}
+
+data: {"type":"text-start","id":"t1"}
+
+data: {"type":"text-delta","id":"t1","delta":"Đang trả lời"}
+
+data: {"type":"error","errorText":"PROVIDER_UNAVAILABLE"}
+
+data: [DONE]
+

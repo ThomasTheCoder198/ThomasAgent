@@ -15,6 +15,8 @@ import (
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
 	agentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/repository"
+	convrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
@@ -22,6 +24,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres/pgtest"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 	widgetcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/controller"
+	widgetmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
 	widgetrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/repository"
 	widgetservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/service"
 )
@@ -72,6 +75,15 @@ func newWidgetAPIFixture(t *testing.T) *widgetAPIFixture {
 	router.PUT("/api/v1/orgs/:orgId/agents/:agentId/widget", c.HandlePutWidget)
 	router.DELETE("/api/v1/orgs/:orgId/agents/:agentId/widget", c.HandleDeleteWidget)
 	router.POST("/api/v1/orgs/:orgId/agents/:agentId/widget/rotate-key", c.HandleRotateKey)
+	vc := widgetcontroller.NewVisitorController(widgetservice.NewVisitorService(widgetservice.VisitorServiceParams{
+		DB: pool, Tx: postgres.NewTransactor(pool), Widgets: widgetrepository.NewWidgetRepo(), Visitors: widgetrepository.NewVisitorRepo(),
+		Audit: audit.NewWriter(), PageSize: 2,
+		Messages: convrepository.NewMessageRepo(),
+	}))
+	router.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors", vc.HandleListVisitors)
+	router.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId/conversations", vc.HandleVisitorConversations)
+	router.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId/conversations/:conversationId", vc.HandleVisitorTranscript)
+	router.DELETE("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId", vc.HandleEraseVisitor)
 	f.router = router
 	return f
 }
@@ -345,4 +357,110 @@ func TestWidgetAPI_TheAgentDeleteCascadesToItsWidget(t *testing.T) {
 	_, err := f.pool.Exec(context.Background(), `DELETE FROM agents WHERE id = $1`, f.agentA)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusNotFound, send(f.router, http.MethodGet, widgetPathFor("org-a", f.agentA, ""), "", nil).Code)
+}
+
+func TestWidgetAPI_VisitorsPagingAndWidgetIsolation(t *testing.T) {
+	f := newWidgetAPIFixture(t)
+	ctx := tenant.WithID(context.Background(), "org-a")
+	path := widgetPathFor("org-a", f.agentA, "")
+	created := dataOf(t, send(f.router, http.MethodPut, path, widgetBody(""), nil))
+	other := dataOf(t, send(f.router, http.MethodPut, widgetPathFor("org-a", f.agentA2, ""), widgetBody(""), nil))
+	repo := widgetrepository.NewVisitorRepo()
+	for _, id := range []string{"vis_0000000000000000000001", "vis_0000000000000000000002", "vis_0000000000000000000003"} {
+		_, err := repo.Insert(ctx, f.pool, widgetmodel.Visitor{ID: id, WidgetID: uuid.MustParse(created["id"].(string))}, []byte{0})
+		require.NoError(t, err)
+	}
+	_, err := repo.Insert(ctx, f.pool, widgetmodel.Visitor{ID: "vis_0000000000000000000004", WidgetID: uuid.MustParse(other["id"].(string))}, []byte{0})
+	require.NoError(t, err)
+	// Identical timestamps prove the id tie-breaker is stable across pages.
+	_, err = f.pool.Exec(ctx, `UPDATE widget_visitors SET last_seen_at='2026-11-04T00:00:00Z'`)
+	require.NoError(t, err)
+	first := dataOf(t, send(f.router, http.MethodGet, path+"/visitors", "", nil))
+	require.Len(t, first["items"], 2)
+	cursor := first["nextCursor"].(string)
+	second := dataOf(t, send(f.router, http.MethodGet, path+"/visitors?cursor="+cursor, "", nil))
+	require.Len(t, second["items"], 1)
+	require.Nil(t, second["nextCursor"])
+	require.Equal(t, "vis_0000000000000000000001", second["items"].([]any)[0].(map[string]any)["id"])
+	require.Equal(t, http.StatusBadRequest, send(f.router, http.MethodGet, path+"/visitors?cursor=bad", "", nil).Code)
+	for _, suffix := range []string{"/visitors", "/visitors/vis_0000000000000000000001/conversations"} {
+		require.Equal(t, http.StatusNotFound, send(f.router, http.MethodGet, widgetPathFor("org-b", f.agentA, "")+suffix, "", nil).Code)
+	}
+	require.Equal(t, http.StatusNotFound, send(f.router, http.MethodDelete, widgetPathFor("org-a", f.agentA2, "")+"/visitors/vis_0000000000000000000001", "", nil).Code)
+}
+
+func TestWidgetAPI_VisitorsTranscriptErase(t *testing.T) {
+	f := newWidgetAPIFixture(t)
+	ctx := tenant.WithID(context.Background(), "org-a")
+	path := widgetPathFor("org-a", f.agentA, "")
+	created := dataOf(t, send(f.router, http.MethodPut, path, widgetBody(""), nil))
+	const visitor = "vis_0123456789abcdefghijkl"
+	_, err := f.pool.Exec(ctx, `INSERT INTO widget_visitors(id,tenant_id,widget_id,credential_hash,name,email) VALUES ($1,'org-a',$2,'\x00','E2E-M7 name','erase@example.test')`, visitor, created["id"])
+	require.NoError(t, err)
+	conversation := uuid.New()
+	_, err = f.pool.Exec(ctx, `INSERT INTO conversations(id,tenant_id,agent_id,channel,widget_id,visitor_id,title) VALUES ($1,'org-a',$2,'widget',$3,$4,'E2E-M7')`, conversation, f.agentA, created["id"], visitor)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `INSERT INTO messages(conversation_id,id,tenant_id,seq,role,parts) VALUES ($1,'answer','org-a',1,'assistant','[{"type":"reasoning","text":"operator only"}]')`, conversation)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `INSERT INTO llm_usage(call_key,tenant_id,provider,model_ref,role,cost_usd,cost_source,outcome,widget_id,visitor_id) VALUES ('erase-ledger','org-a','p','m','chat.default',0.25,'provider','success',$1,$2)`, created["id"], visitor)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `INSERT INTO llm_usage(call_key,tenant_id,provider,model_ref,role,cost_usd,cost_source,outcome,visitor_id) VALUES ('erase-unattributed','org-a','p','m','chat.default',0.5,'provider','success',$1)`, visitor)
+	require.NoError(t, err)
+	res := send(f.router, http.MethodGet, path+"/visitors", "", nil)
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	items := dataOf(t, res)["items"].([]any)
+	require.Len(t, items, 1)
+	require.EqualValues(t, 1, items[0].(map[string]any)["conversationCount"])
+	require.EqualValues(t, 0.25, items[0].(map[string]any)["spendUsd"])
+	suffix := "/visitors/" + visitor + "/conversations"
+	res = send(f.router, http.MethodGet, path+suffix+"/"+conversation.String(), "", nil)
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	require.Contains(t, res.Body.String(), "operator only")
+	for _, wrong := range []string{widgetPathFor("org-b", f.agentA, "") + suffix, path + "/visitors/vis_abcdefghijkl0123456789/conversations"} {
+		require.Equal(t, http.StatusNotFound, send(f.router, http.MethodGet, wrong+"/"+conversation.String(), "", nil).Code)
+	}
+	res = send(f.router, http.MethodDelete, path+"/visitors/"+visitor, "", nil)
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	var n int
+	for _, table := range []string{"widget_visitors", "conversations", "messages"} {
+		require.NoError(t, f.pool.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&n))
+		require.Zero(t, n, table)
+	}
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT count(*) FROM llm_usage WHERE call_key='erase-ledger' AND visitor_id IS NULL AND cost_usd=0.25`).Scan(&n))
+	require.Equal(t, 1, n)
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT count(*) FROM llm_usage WHERE call_key='erase-unattributed' AND visitor_id IS NULL AND cost_usd=0.5`).Scan(&n))
+	require.Equal(t, 1, n)
+	var metadata, target, actor string
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT metadata::text,target_id,actor FROM audit_events WHERE action='widget.visitor.erased'`).Scan(&metadata, &target, &actor))
+	require.Equal(t, "operator", actor)
+	require.Contains(t, metadata, "vidHash")
+	for _, pii := range []string{visitor, "erase@example.test", "E2E-M7 name"} {
+		require.NotContains(t, metadata+target, pii)
+	}
+}
+
+type widgetRejectAudit struct{}
+
+func (widgetRejectAudit) Record(context.Context, postgres.DBTX, audit.Event) error {
+	return errors.ErrInternalError
+}
+
+func TestWidgetAPI_VisitorEraseAuditFailureRollsBack(t *testing.T) {
+	f := newWidgetAPIFixture(t)
+	ctx := tenant.WithID(context.Background(), "org-a")
+	path := widgetPathFor("org-a", f.agentA, "")
+	created := dataOf(t, send(f.router, http.MethodPut, path, widgetBody(""), nil))
+	const visitor = "vis_0000000000000000000001"
+	repo := widgetrepository.NewVisitorRepo()
+	_, err := repo.Insert(ctx, f.pool, widgetmodel.Visitor{ID: visitor, WidgetID: uuid.MustParse(created["id"].(string))}, []byte{0})
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `INSERT INTO llm_usage(call_key,tenant_id,provider,model_ref,role,cost_usd,cost_source,outcome,visitor_id) VALUES ('rollback-ledger','org-a','p','m','chat.default',1,'provider','success',$1)`, visitor)
+	require.NoError(t, err)
+	svc := widgetservice.NewVisitorService(widgetservice.VisitorServiceParams{DB: f.pool, Tx: postgres.NewTransactor(f.pool), Widgets: widgetrepository.NewWidgetRepo(), Visitors: repo, Audit: widgetRejectAudit{}})
+	require.Error(t, svc.Erase(ctx, f.agentA, visitor))
+	_, err = repo.Get(ctx, f.pool, uuid.MustParse(created["id"].(string)), visitor, false)
+	require.NoError(t, err, "the visitor delete rolled back")
+	var id string
+	require.NoError(t, f.pool.QueryRow(ctx, `SELECT visitor_id FROM llm_usage WHERE call_key='rollback-ledger'`).Scan(&id))
+	require.Equal(t, visitor, id, "the ledger update rolled back")
 }

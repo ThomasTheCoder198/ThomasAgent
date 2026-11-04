@@ -106,10 +106,7 @@ func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId", c.AgentController.HandleGetAgent)
 	orgScoped.PATCH("/api/v1/orgs/:orgId/agents/:agentId", c.AgentController.HandleUpdateAgent)
 	orgScoped.DELETE("/api/v1/orgs/:orgId/agents/:agentId", c.AgentController.HandleDeleteAgent)
-	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/widget", c.WidgetController.HandleGetWidget)
-	orgScoped.PUT("/api/v1/orgs/:orgId/agents/:agentId/widget", c.WidgetController.HandlePutWidget)
-	orgScoped.DELETE("/api/v1/orgs/:orgId/agents/:agentId/widget", c.WidgetController.HandleDeleteWidget)
-	orgScoped.POST("/api/v1/orgs/:orgId/agents/:agentId/widget/rotate-key", c.WidgetController.HandleRotateKey)
+	registerWidgetRoutes(orgScoped, c)
 	orgScoped.POST("/api/v1/orgs/:orgId/runs/:runId/stop", c.ChatController.HandleStopRun)
 	orgScoped.POST("/api/v1/orgs/:orgId/runs/:runId/steer", c.SteerController.HandleSteer)
 	orgScoped.GET(inspectorcontroller.RoutePath, c.InspectorController.HandleInspectRun)
@@ -135,6 +132,17 @@ func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleGetConversation)
 	orgScoped.PATCH("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleRenameConversation)
 	orgScoped.DELETE("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleDeleteConversation)
+}
+
+func registerWidgetRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
+	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/widget", c.WidgetController.HandleGetWidget)
+	orgScoped.PUT("/api/v1/orgs/:orgId/agents/:agentId/widget", c.WidgetController.HandlePutWidget)
+	orgScoped.DELETE("/api/v1/orgs/:orgId/agents/:agentId/widget", c.WidgetController.HandleDeleteWidget)
+	orgScoped.POST("/api/v1/orgs/:orgId/agents/:agentId/widget/rotate-key", c.WidgetController.HandleRotateKey)
+	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors", c.VisitorController.HandleListVisitors)
+	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId/conversations", c.VisitorController.HandleVisitorConversations)
+	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId/conversations/:conversationId", c.VisitorController.HandleVisitorTranscript)
+	orgScoped.DELETE("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId", c.VisitorController.HandleEraseVisitor)
 }
 
 // registerComposioRoutes mounts the org's Composio connection (M3b): one per org, so no id is in the path.

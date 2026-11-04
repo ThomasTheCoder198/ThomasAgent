@@ -1,5 +1,7 @@
 # Widget model
 
+`visitor.go` defines `Visitor`, `VisitorPage`, `VisitorConversation`, and `VisitorTranscript`. Transcript messages retain stored parts and metadata for the operator view; JSON mapping lives in `dto`.
+
 ## Purpose
 Domain types and rules of the widget registry. No I/O.
 

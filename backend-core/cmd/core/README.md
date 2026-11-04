@@ -1,5 +1,7 @@
 # Core command
 
+M7 7.2-2: `registerWidgetRoutes` mounts the registry and operator visitor list/conversation/transcript/erase handlers inside `RequireOrg`. `newVisitorService` injects the widget/visitor repositories, transactor, audit writer, existing Redis chat control bus, conversation page default and chat finish timeout.
+
 ## Purpose
 
 `cmd/core` is the entrypoint that assembles configuration, logging, telemetry and

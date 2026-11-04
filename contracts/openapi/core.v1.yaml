@@ -1811,6 +1811,17 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/WidgetInput" }
+            example:
+              enabled: true
+              allowedOrigins: ["http://127.0.0.1:8300"]
+              citationVisibility: snippet
+              identityForm: optional
+              greeting: "Hello"
+              locale: en
+              accentColor: null
+              dailyUsd: null
+              visitorDailyUsd: null
+              retentionDays: 90
       responses:
         "200": { $ref: "#/components/responses/Widget" }
         "400": { $ref: "#/components/responses/Error" }
@@ -1864,11 +1875,9 @@ paths:
     get:
       tags: [Widgets]
       operationId: listWidgetVisitors
-      x-status: planned
       summary: The widget's visitors, most recently seen first
       parameters:
         - { name: cursor, in: query, required: false, description: "Opaque cursor from the previous page.", schema: { type: string } }
-        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1 } }
       responses:
         "200":
           description: One page of visitors.
@@ -1878,10 +1887,14 @@ paths:
                 allOf:
                   - { $ref: "#/components/schemas/SuccessResponse" }
                   - type: object
-                    required: [meta]
                     properties:
-                      data: { type: array, items: { $ref: "#/components/schemas/WidgetVisitor" } }
-                      meta: { $ref: "#/components/schemas/PageMeta" }
+                      data:
+                        type: object
+                        required: [items, nextCursor]
+                        properties:
+                          items: { type: array, items: { $ref: "#/components/schemas/WidgetVisitor" } }
+                          nextCursor: { type: [string, "null"] }
+        "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/Error" }
   /api/v1/orgs/{orgId}/agents/{agentId}/widget/visitors/{visitorId}:
@@ -1892,11 +1905,14 @@ paths:
     delete:
       tags: [Widgets]
       operationId: eraseWidgetVisitor
-      x-status: planned
       summary: Erase a visitor with their conversations
       description: Deletes the visitor, their conversations and messages, and detaches the visitor from usage rows (cost rows stay).
       responses:
-        "204": { description: Erased }
+        "200":
+          description: Erased; usage ledger rows are retained with visitor_id set to NULL.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuccessResponse" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Error" }
@@ -1908,7 +1924,6 @@ paths:
     get:
       tags: [Widgets]
       operationId: listWidgetVisitorConversations
-      x-status: planned
       summary: A visitor's conversations, newest first
       responses:
         "200":
@@ -1918,7 +1933,13 @@ paths:
               schema:
                 allOf:
                   - { $ref: "#/components/schemas/SuccessResponse" }
-                  - { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/WidgetConversation" } } } }
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [items]
+                        properties:
+                          items: { type: array, items: { $ref: "#/components/schemas/WidgetConversation" } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/Error" }
   /api/v1/orgs/{orgId}/agents/{agentId}/widget/visitors/{visitorId}/conversations/{conversationId}:
@@ -1930,7 +1951,6 @@ paths:
     get:
       tags: [Widgets]
       operationId: getWidgetVisitorConversation
-      x-status: planned
       summary: A visitor's full transcript (operator view, stored parts unfiltered)
       responses:
         "200":
@@ -2058,6 +2078,13 @@ paths:
               properties:
                 conversationId: { type: [string, "null"], format: uuid, description: "Null or absent starts a conversation." }
                 message: { $ref: "#/components/schemas/UIMessage" }
+            example:
+              conversationId: null
+              message:
+                id: "widget-example-message"
+                role: user
+                parts: [{ type: text, text: "Hello" }]
+                metadata: {}
       responses:
         "200":
           description: A text/event-stream of UI-message chunks.
@@ -2074,7 +2101,7 @@ paths:
   /public/v1/widgets/{key}/runs/{runId}/stop:
     parameters:
       - { name: key, in: path, required: true, schema: { type: string }, example: "wk_000000000000000000000000" }
-      - { name: runId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: runId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{runId}}" }
     post:
       tags: [Widget public]
       operationId: stopWidgetRun
@@ -2110,7 +2137,7 @@ paths:
   /public/v1/widgets/{key}/conversations/{id}:
     parameters:
       - { name: key, in: path, required: true, schema: { type: string }, example: "wk_000000000000000000000000" }
-      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid }, example: "{{conversationId}}" }
     get:
       tags: [Widget public]
       operationId: getVisitorConversation
@@ -2132,8 +2159,8 @@ paths:
   /public/v1/widgets/{key}/conversations/{id}/sources/{n}/preview:
     parameters:
       - { name: key, in: path, required: true, schema: { type: string }, example: "wk_000000000000000000000000" }
-      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
-      - { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid }, example: "{{conversationId}}" }
+      - { name: n, in: path, required: true, schema: { type: integer, minimum: 1 }, example: 1 }
     get:
       tags: [Widget public]
       operationId: getVisitorSourcePreview
@@ -3479,12 +3506,13 @@ components:
     WidgetVisitor:
       type: object
       additionalProperties: false
-      required: [id, name, email, conversationCount, createdAt, lastSeenAt]
+      required: [id, conversationCount, spendUsd, createdAt, lastSeenAt]
       properties:
         id: { type: string }
         name: { type: [string, "null"] }
         email: { type: [string, "null"] }
         conversationCount: { type: integer, minimum: 0 }
+        spendUsd: { type: number, minimum: 0, description: "Lifetime spend for this visitor in this widget." }
         createdAt: { type: string, format: date-time }
         lastSeenAt: { type: string, format: date-time }
     WidgetCitationLocator:
@@ -3524,6 +3552,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         title: { type: string }
+        createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         messages:
           type: array

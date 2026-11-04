@@ -1,5 +1,7 @@
 # Widget service
 
+`VisitorService` / `VisitorServiceImpl` / `NewVisitorService(VisitorServiceParams)` implements operator `List`, `Conversations`, `Transcript`, `Erase`. Page size is injected from conversation config. Cursors encode last-seen timestamp and visitor id; malformed cursors are field errors. Erase locks ownership, signals running runs via injected `VisitorRunStopper` (the existing chat control bus with deadline + finish timeout), clears ledger visitor attribution, deletes and audits in one transaction. A failed stop prevents deletion; a failed delete or audit rolls database changes back. The audit target is the widget, and only a SHA-256 prefix identifies the erased visitor.
+
 ## Purpose
 Business rules and transactions of the operator widget registry.
 

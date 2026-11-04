@@ -1587,6 +1587,7 @@ export interface paths {
             path: {
                 /** @example wk_000000000000000000000000 */
                 key: string;
+                /** @example {{runId}} */
                 runId: string;
             };
             cookie?: never;
@@ -1628,6 +1629,7 @@ export interface paths {
             path: {
                 /** @example wk_000000000000000000000000 */
                 key: string;
+                /** @example {{conversationId}} */
                 id: string;
             };
             cookie?: never;
@@ -1649,7 +1651,9 @@ export interface paths {
             path: {
                 /** @example wk_000000000000000000000000 */
                 key: string;
+                /** @example {{conversationId}} */
                 id: string;
+                /** @example 1 */
                 n: number;
             };
             cookie?: never;
@@ -2779,9 +2783,11 @@ export interface components {
         };
         WidgetVisitor: {
             id: string;
-            name: string | null;
-            email: string | null;
+            name?: string | null;
+            email?: string | null;
             conversationCount: number;
+            /** @description Lifetime spend for this visitor in this widget. */
+            spendUsd: number;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -2815,6 +2821,8 @@ export interface components {
             /** Format: uuid */
             id: string;
             title: string;
+            /** Format: date-time */
+            createdAt?: string;
             /** Format: date-time */
             updatedAt: string;
             /** @description Present on a single read. The operator transcript carries stored parts; the public read applies the widget part filter. */
@@ -5618,6 +5626,22 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "enabled": true,
+                 *       "allowedOrigins": [
+                 *         "http://127.0.0.1:8300"
+                 *       ],
+                 *       "citationVisibility": "snippet",
+                 *       "identityForm": "optional",
+                 *       "greeting": "Hello",
+                 *       "locale": "en",
+                 *       "accentColor": null,
+                 *       "dailyUsd": null,
+                 *       "visitorDailyUsd": null,
+                 *       "retentionDays": 90
+                 *     }
+                 */
                 "application/json": components["schemas"]["WidgetInput"];
             };
         };
@@ -5688,7 +5712,6 @@ export interface operations {
             query?: {
                 /** @description Opaque cursor from the previous page. */
                 cursor?: string;
-                limit?: number;
             };
             header?: never;
             path: {
@@ -5708,11 +5731,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuccessResponse"] & {
-                        data?: components["schemas"]["WidgetVisitor"][];
-                        meta: components["schemas"]["PageMeta"];
+                        data?: {
+                            items: components["schemas"]["WidgetVisitor"][];
+                            nextCursor: string | null;
+                        };
                     };
                 };
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["Error"];
         };
@@ -5733,12 +5759,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Erased */
-            204: {
+            /** @description Erased; usage ledger rows are retained with visitor_id set to NULL. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"];
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -5768,7 +5796,9 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuccessResponse"] & {
-                        data?: components["schemas"]["WidgetConversation"][];
+                        data?: {
+                            items: components["schemas"]["WidgetConversation"][];
+                        };
                     };
                 };
             };
@@ -5941,6 +5971,22 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "conversationId": null,
+                 *       "message": {
+                 *         "id": "widget-example-message",
+                 *         "role": "user",
+                 *         "parts": [
+                 *           {
+                 *             "type": "text",
+                 *             "text": "Hello"
+                 *           }
+                 *         ],
+                 *         "metadata": {}
+                 *       }
+                 *     }
+                 */
                 "application/json": {
                     /**
                      * Format: uuid
@@ -5978,6 +6024,7 @@ export interface operations {
             path: {
                 /** @example wk_000000000000000000000000 */
                 key: string;
+                /** @example {{runId}} */
                 runId: string;
             };
             cookie?: never;
@@ -6031,6 +6078,7 @@ export interface operations {
             path: {
                 /** @example wk_000000000000000000000000 */
                 key: string;
+                /** @example {{conversationId}} */
                 id: string;
             };
             cookie?: never;
@@ -6060,7 +6108,9 @@ export interface operations {
             path: {
                 /** @example wk_000000000000000000000000 */
                 key: string;
+                /** @example {{conversationId}} */
                 id: string;
+                /** @example 1 */
                 n: number;
             };
             cookie?: never;

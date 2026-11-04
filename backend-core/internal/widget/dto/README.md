@@ -1,5 +1,7 @@
 # Widget dto
 
+`visitor_dto.go` maps visitor pages to `{items,nextCursor}`, conversations to `{items}`, and transcripts to conversation dates/title plus messages with verbatim parts and metadata. Visitor names/emails are optional; credentials and their hashes never enter a DTO.
+
 ## Purpose
 JSON request and response types of the operator widget API and their conversion to and from `widget/model`.
 

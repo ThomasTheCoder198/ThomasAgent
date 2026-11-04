@@ -1,5 +1,7 @@
 # Widget controller
 
+`VisitorController` / `NewVisitorController` handles `GET .../widget/visitors?cursor=`, `GET .../visitors/{visitorId}/conversations`, `GET .../conversations/{conversationId}` and `DELETE .../visitors/{visitorId}`. It runs behind the existing session, CSRF, tenant and HTTP observability middleware. Services enforce ownership and return named not-found errors.
+
 ## Purpose
 HTTP handlers of the operator widget API: read the request, call one service, write a DTO.
 

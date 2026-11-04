@@ -2199,7 +2199,7 @@
             "method": "PUT",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"enabled\": false,\n  \"allowedOrigins\": [\n    \"string\",\n    \"string\"\n  ],\n  \"citationVisibility\": \"viewer\",\n  \"identityForm\": \"off\",\n  \"greeting\": \"string\",\n  \"locale\": \"vi\",\n  \"accentColor\": \"#a1a6ec\",\n  \"dailyUsd\": null,\n  \"visitorDailyUsd\": 56335892.15278525,\n  \"retentionDays\": 1405\n}",
+              "raw": "{\n  \"enabled\": true,\n  \"allowedOrigins\": [\n    \"http://127.0.0.1:8300\"\n  ],\n  \"citationVisibility\": \"snippet\",\n  \"identityForm\": \"optional\",\n  \"greeting\": \"Hello\",\n  \"locale\": \"en\",\n  \"accentColor\": null,\n  \"dailyUsd\": null,\n  \"visitorDailyUsd\": null,\n  \"retentionDays\": 90\n}",
               "options": {
                 "raw": {
                   "headerFamily": "json",
@@ -2371,15 +2371,6 @@
                     "type": "text/plain"
                   },
                   "key": "cursor",
-                  "value": ""
-                },
-                {
-                  "disabled": true,
-                  "description": {
-                    "content": "",
-                    "type": "text/plain"
-                  },
-                  "key": "limit",
                   "value": ""
                 }
               ],
@@ -2932,7 +2923,7 @@
             "method": "POST",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"message\": {\n    \"id\": \"string\",\n    \"role\": \"user\",\n    \"parts\": [\n      {\n        \"key_0\": 2338,\n        \"key_1\": \"string\",\n        \"key_2\": \"string\"\n      },\n      {\n        \"key_0\": \"string\",\n        \"key_1\": 6533.351773869112\n      }\n    ],\n    \"metadata\": {\n      \"key_0\": true,\n      \"key_1\": \"string\",\n      \"key_2\": 4991.281629636184\n    }\n  },\n  \"conversationId\": null\n}",
+              "raw": "{\n  \"conversationId\": null,\n  \"message\": {\n    \"id\": \"widget-example-message\",\n    \"role\": \"user\",\n    \"parts\": [\n      {\n        \"type\": \"text\",\n        \"text\": \"Hello\"\n      }\n    ],\n    \"metadata\": {}\n  }\n}",
               "options": {
                 "raw": {
                   "headerFamily": "json",
@@ -2982,7 +2973,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "27275c78-9596-a9e0-eccb-30a4e3b07f7c",
+                  "value": "{{runId}}",
                   "key": "runId",
                   "disabled": false,
                   "description": {
@@ -3089,7 +3080,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "27275c78-9596-a9e0-eccb-30a4e3b07f7c",
+                  "value": "{{conversationId}}",
                   "key": "id",
                   "disabled": false,
                   "description": {
@@ -3154,7 +3145,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "27275c78-9596-a9e0-eccb-30a4e3b07f7c",
+                  "value": "{{conversationId}}",
                   "key": "id",
                   "disabled": false,
                   "description": {
@@ -3164,7 +3155,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "6118",
+                  "value": "1",
                   "key": "n",
                   "disabled": false,
                   "description": {

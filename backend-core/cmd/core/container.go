@@ -283,6 +283,7 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 type ServiceContainer struct {
 	AgentService        agentservice.AgentService
 	WidgetService       widgetservice.WidgetService
+	VisitorService      widgetservice.VisitorService
 	ConversationService convservice.ConversationService
 	RetentionService    convservice.RetentionService
 	// ChatStore is the persistence port of the chat run; RunService is its loop and pre-run checks (`core worker` runs
@@ -439,8 +440,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	organizationService := orgservice.NewOrganizationService(pool, repositories.OrganizationRepo, clients.Ragx, provisionPolicy, uuid.NewString)
 	agentService := agentservice.NewAgentService(pool, repositories.AgentRepo, clients.Ragx, resolveService, rt.log)
 	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, repositories.CustomToolRepo, rt.cfg.Chat.FinishTimeout, rt.log)
-	ledger := newLedgerService(pool, repositories)
-	budgetService := rt.newBudgetService(pool, repositories)
+	ledger, budgetService := newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories)
 	runService, err := rt.newRunService(chatStore, agentService, resolveService, ledger, budgetService, clients, nil, nil, nil, nil) // the API only runs the pre-run checks
 	if err != nil {
 		return ServiceContainer{}, err
@@ -448,8 +448,9 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	mcpServerService, mcpSyncService, mcpOAuthService := rt.newMCPServices(pool, redisClient, cipher, clients, repositories)
 	chatService := rt.newChatService(pool, redisClient, chatStore, runService)
 	return ServiceContainer{
-		AgentService:  agentService,
-		WidgetService: rt.newWidgetService(pool, repositories),
+		AgentService:   agentService,
+		WidgetService:  rt.newWidgetService(pool, repositories),
+		VisitorService: rt.newVisitorService(pool, redisClient, repositories),
 		ConversationService: convservice.NewConversationService(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo,
 			repositories.AgentRepo, clients.Ragx, rt.cfg.Conversation, rt.log),
 		RetentionService:  convservice.NewRetentionService(pool, repositories.ConversationRepo, rt.cfg.Conversation, time.Now),
@@ -484,6 +485,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 type ControllerContainer struct {
 	AgentController        *agentcontroller.AgentController
 	WidgetController       *widgetcontroller.WidgetController
+	VisitorController      *widgetcontroller.VisitorController
 	ChatController         *chatcontroller.ChatController
 	SteerController        *chatcontroller.SteerController
 	ConversationController *convcontroller.ConversationController
@@ -517,6 +519,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 	return ControllerContainer{
 		AgentController:        agentcontroller.NewAgentController(services.AgentService, maxBodyBytes),
 		WidgetController:       widgetcontroller.NewWidgetController(services.WidgetService, maxBodyBytes),
+		VisitorController:      widgetcontroller.NewVisitorController(services.VisitorService),
 		ChatController:         chatcontroller.NewChatController(services.ChatService, rt.cfg.HTTP, maxBodyBytes),
 		SteerController:        chatcontroller.NewSteerController(services.SteerService, maxBodyBytes),
 		ConversationController: convcontroller.NewConversationController(services.ConversationService, rt.cfg.Conversation, maxBodyBytes),
@@ -556,5 +559,14 @@ func (rt *coreRuntime) newWidgetService(pool *pgxpool.Pool, repositories Reposit
 		DB: pool, Tx: postgres.NewTransactor(pool), Widgets: repositories.WidgetRepo,
 		Agents: agentLookup{pool: pool, repo: repositories.AgentRepo}, Audit: audit.NewWriter(),
 		Cfg: rt.cfg.Widget, Random: rand.Reader, Now: time.Now,
+	})
+}
+
+func (rt *coreRuntime) newVisitorService(pool *pgxpool.Pool, redisClient *redis.Client, repositories RepositoryContainer) widgetservice.VisitorService {
+	return widgetservice.NewVisitorService(widgetservice.VisitorServiceParams{
+		DB: pool, Tx: postgres.NewTransactor(pool), Widgets: repositories.WidgetRepo,
+		Visitors: widgetrepository.NewVisitorRepo(), Audit: audit.NewWriter(), Stopper: control.NewBus(redisClient),
+		Messages: repositories.MessageRepo,
+		PageSize: rt.cfg.Conversation.PageDefaultLimit, FinishTimeout: rt.cfg.Chat.FinishTimeout,
 	})
 }

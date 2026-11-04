@@ -1,7 +1,10 @@
 # Widget
 
+## Operator visitors (M7 7.2-2)
+`VisitorService` and `VisitorController` add visitor listing, conversation listing, full stored transcripts and erase under the Agent widget route. Lists use `(last_seen_at DESC, id DESC)` keyset cursors and `CORE_CONVERSATION_PAGE_DEFAULT_LIMIT`; spend is the visitor's lifetime ledger sum. Every read pins tenant, widget and visitor. Erase locks the visitor, signals running runs through the same Redis control bus as chat Stop, nulls ledger visitor ids, cascades the visitor, and writes `widget.visitor.erased` in one transaction. Audit contains actor `operator` and a 16-character SHA-256 prefix `vidHash`, never visitor ids or identity fields. No UI surface is changed by this backend task.
+
 ## Purpose
-The public chat widget of an Agent (M7). This task (7.2-1) ships the operator registry: create or update the Agent's widget, read it with its embed snippet and today's spend, rotate its public key, delete it. Visitors, the public API, the frame and the run channel arrive in later M7 tasks. An Agent has at most one widget (`widgets.agent_id` is unique). Every operation takes the org from trusted context (`RequireOrg`); the platform tenant `default` never owns a widget.
+The public chat widget of an Agent (M7). The operator registry creates or updates the Agent's widget, reads its embed snippet and today's spend, rotates its public key, and deletes it. Operator visitor listing, transcripts and erase are implemented; public sessions, the frame and the run channel arrive in later M7 tasks. An Agent has at most one widget (`widgets.agent_id` is unique). Every operation takes the org from trusted context (`RequireOrg`); the platform tenant `default` never owns a widget.
 
 ## Entry points
 | Folder | Holds | Example |

@@ -1,5 +1,7 @@
 # Widget repository
 
+`VisitorRepo` / `NewVisitorRepo` provides tenant- and widget-scoped visitor insert, lock/read, stable keyset pages, conversation summaries, full transcripts, running run discovery, and erase SQL. `Erase` must run in a service transaction after ownership is checked: it nulls `llm_usage.visitor_id` for the tenant's visitor (including rows without widget attribution) and deletes the visitor. Existing composite foreign keys cascade conversations, messages, runs, steps and approvals; ledger rows have no cascade and remain intact.
+
 ## Purpose
 SQL for the `widgets` table (and the two reads the registry needs from `conversations` and `llm_usage`). Every method scopes by the tenant in ctx.
 

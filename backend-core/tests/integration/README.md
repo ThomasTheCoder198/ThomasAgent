@@ -1,5 +1,7 @@
 # Integration tests
 
+M7 7.2-2: `go test ./tests/integration -run TestWidgetAPI -count=1 -p 1` covers stable visitor paging including tied timestamps, malformed cursors, cross-org/widget/visitor denial, full operator transcript parts, visitor cascade erase, retained cost rows with NULL visitor ids, and PII-free erase audit. `VisitorRepo.Insert` seeds anonymous visitors before public sessions are implemented.
+
 ## Purpose
 HTTP tests that cross layers and domains: real login, session, CSRF, rate limiting, event streams, the provider API organization provisioning and the app proxy.
 

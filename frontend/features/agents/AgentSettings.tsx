@@ -15,6 +15,7 @@ import { KnowledgeTab } from "./components/KnowledgeTab";
 import { InstructionsTab, OverviewTab, type TabProps } from "./components/tabs";
 import type { AgentDraft } from "./draft";
 import { ToolsTab } from "./components/ToolsTab";
+import { WidgetTab } from "@/features/widget/components/WidgetTab";
 import type { AgentPageData } from "./server";
 import { useAgentEditor } from "./useAgentEditor";
 import { useToolSourceNavigation } from "./useToolSourceNavigation";
@@ -25,6 +26,7 @@ const tabKey = {
   knowledge: "tabKnowledge",
   tools: "tabTools",
   models: "tabModels",
+  widget: "tabWidget",
 } as const;
 
 type Props = AgentPageData & { initialTab: AgentTab };
@@ -61,7 +63,10 @@ function headerFacts(input: HeaderInput) {
 }
 
 type BodyProps = TabProps &
-  Pick<Props, "knowledgeBases" | "models" | "roles" | "apps" | "toolSources" | "mcpServers" | "composio"> & {
+  Pick<
+    Props,
+    "knowledgeBases" | "models" | "roles" | "apps" | "toolSources" | "mcpServers" | "composio" | "widget"
+  > & {
     tab: AgentTab;
     onStateChange: (dirty: boolean, saving: boolean) => void;
   };
@@ -75,6 +80,7 @@ function TabBody({
   mcpServers,
   composio,
   toolSources,
+  widget,
   onStateChange,
   ...tabProps
 }: BodyProps) {
@@ -88,6 +94,15 @@ function TabBody({
         mcpServers={mcpServers}
         composio={composio}
         toolSources={toolSources}
+        onStateChange={onStateChange}
+      />
+    );
+  if (tab === "widget")
+    return (
+      <WidgetTab
+        orgId={tabProps.orgId}
+        agentId={tabProps.agent.id}
+        widget={widget}
         onStateChange={onStateChange}
       />
     );
@@ -106,6 +121,7 @@ export function AgentSettings({
   mcpServers,
   composio,
   toolSources,
+  widget,
   initialTab,
 }: Props) {
   const t = useTranslations("agents");
@@ -138,6 +154,7 @@ export function AgentSettings({
           mcpServers,
           composio,
           toolSources,
+          widget,
         })}
       />
       <div className="bg-background sticky top-0 z-10">
@@ -172,6 +189,7 @@ export function AgentSettings({
             mcpServers={mcpServers}
             composio={composio}
             toolSources={toolSources}
+            widget={widget}
             onStateChange={navigation.onStateChange}
           />
         </fieldset>

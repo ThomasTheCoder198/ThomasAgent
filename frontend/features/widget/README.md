@@ -1,0 +1,48 @@
+# features/widget
+
+## Purpose
+
+The operator's Widget tab on an Agent (`/agents/{id}?tab=widget`): create the Agent's one widget, switch it on, manage the allowed
+sites, appearance, source and identity options, spend caps and retention, copy the embed snippet, rotate the public key and delete
+the widget. It does not own the visitor-facing chat (that is the `widget/` package served by core) and, until 7.7-2, not the
+visitors and transcripts view.
+
+Core's registry API is `GET/PUT/DELETE /api/v1/orgs/{orgId}/agents/{agentId}/widget` and `POST …/widget/rotate-key`; types come
+from `lib/core/api.gen.ts` (`Widget`, `WidgetInput`). No widget yet is `WIDGET_NOT_FOUND`, which the tab treats as the empty state.
+
+## Entry points
+
+- `server.ts` — `getAgentWidget(orgId, agentId)`: `Loaded<Widget | null>`; `null` is "no widget yet", any other failure is carried to the tab with its request id.
+- `components/WidgetTab.tsx` — the tab: empty state (one click creates the widget off, no origins, caps empty, the UI language), load-failure state with Retry, or the editor. Reports dirty/saving to the page so leaving the tab is guarded.
+- `components/WidgetForm.tsx` — the settings rows (availability, appearance, visitors, limits). `components/OriginsField.tsx` — the allowlist: add field with inline validation, per-row remove, row-level message from core's `details.origin`.
+- `components/EmbedSection.tsx` — the snippet, copy, and key rotation behind a confirm that says existing embeds stop working.
+- `useWidgetDraft.ts` — draft, validation, one PUT with toast and refresh; `draft.ts` — pure state/validation/payload mapping and core error mapping; `origin.ts` — `validateOrigin`, mirroring core's R3 normalisation.
+- `api.ts`, `contract.ts` — requests and the limits mirrored from core (`WIDGET_MAX_ORIGINS`, greeting runes, retention bounds, dev http hosts). Core stays the authority.
+
+## Dependencies
+
+- Uses: `features/budget/usd-input` (cap parsing: `,` or `.`, empty = no cap), `features/agents/components/SaveBar`, `features/knowledge-bases/components/ConfirmDelete`, shadcn controls in `components/ui`.
+- Used by: `features/agents/AgentSettings.tsx` (tab `widget`), `features/agents/server.ts` (`getAgentPage` loads the widget).
+
+## Run & test
+
+```bash
+cd frontend
+bunx vitest run features/widget
+bun run lint && bunx tsc --noEmit
+```
+
+## Conventions
+
+- A widget cannot be on without an origin: the switch is disabled with none, and removing the last origin switches it off.
+- Caps are sent as numbers (core rounds to four decimals); an empty field is `null` (no cap). Zero blocks all spend; the maximum is 99999999.9999, matching core's numeric(12,4) bound.
+- Origins are stored normalised (`validateOrigin`), so the list shows what core stores; a trailing slash is forgiven, any longer path is refused before URL parsing can repair it. Empty ports, port zero, backslashes and embedded whitespace are refused.
+- A failed load never mounts editable state; Retry mounts it from the recovered response rather than treating an existing widget as absent.
+- The tab has its own Save bar (the Agent draft's bar stays for the other tabs); a key rotation updates only the key and snippet, never the unsaved fields.
+- Saving disables settings, key rotation and deletion together so a PUT cannot race a destructive operation.
+
+## Common failures
+
+- Origin row shows "Core refused this site address" → core's `WIDGET_ORIGIN_INVALID` for that index (e.g. IDN it cannot encode) → edit or remove the row.
+- Snippet shows `localhost:8085` → `CORE_WIDGET_PUBLIC_ORIGIN` is the dev value → set it in the core deployment config.
+- Tab says it could not load the widget → core down or the widget feature disabled → Retry; the request id is shown.

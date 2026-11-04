@@ -50,3 +50,6 @@ export type DeadLetterSourceList = Schemas["DeadLetterSourceList"];
 export type DeadLetterReplay = Schemas["DeadLetterReplay"];
 export type DeadLetterReplayed = Schemas["DeadLetterReplayed"];
 export type IngestSummary = Schemas["IngestSummary"];
+
+export type Widget = Schemas["Widget"];
+export type WidgetInput = Schemas["WidgetInput"];

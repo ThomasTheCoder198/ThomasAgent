@@ -1,0 +1,199 @@
+"use client";
+
+import { Trash2 } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+
+import { Button } from "@/components/ui/Button";
+import { InlineAlert } from "@/components/ui/InlineAlert";
+import { SettingsSection } from "@/components/ui/SettingsSection";
+import { SaveBar } from "@/features/agents/components/SaveBar";
+import { ConfirmDelete } from "@/features/knowledge-bases/components/ConfirmDelete";
+import type { Locale } from "@/i18n/config";
+import type { Loaded } from "@/lib/api/loaded";
+import type { Widget } from "@/lib/core/types";
+import { useNotify } from "@/lib/useNotify";
+
+import { deleteWidget, putWidget } from "../api";
+import { defaultInput } from "../draft";
+import { useWidgetDraft } from "../useWidgetDraft";
+import { EmbedSection } from "./EmbedSection";
+import { WidgetForm } from "./WidgetForm";
+
+type Props = {
+  orgId: string;
+  agentId: string;
+  /** `data: null` is an Agent without a widget. */
+  widget: Loaded<Widget | null>;
+  /** Lets the page guard navigation while settings are unsaved. */
+  onStateChange?: (dirty: boolean, saving: boolean) => void;
+};
+
+function EmptyState({
+  onCreated,
+  orgId,
+  agentId,
+}: {
+  orgId: string;
+  agentId: string;
+  onCreated: (w: Widget) => void;
+}) {
+  const t = useTranslations("widget");
+  const locale = useLocale() as Locale;
+  const notify = useNotify();
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+
+  async function create() {
+    setPending(true);
+    try {
+      onCreated(await putWidget(orgId, agentId, defaultInput(locale), locale));
+      notify.success(t("created"));
+      router.refresh();
+    } catch (err) {
+      notify.error(err);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <SettingsSection title={t("emptyTitle")} hint={t("emptyBody")}>
+      <Button pending={pending} onClick={() => void create()}>
+        {t("emptyAction")}
+      </Button>
+    </SettingsSection>
+  );
+}
+
+function LoadFailed({ message, requestId }: { message: string; requestId?: string }) {
+  const t = useTranslations("widget");
+  const common = useTranslations("common");
+  const router = useRouter();
+  return (
+    <SettingsSection title={t("tabLabel")}>
+      <div className="flex flex-col gap-3">
+        <InlineAlert title={t("loadFailed")} detail={message}>
+          {requestId && (
+            <p className="tabular text-muted-foreground mt-0.5 text-xs break-all">
+              {common("requestIdLabel")}: <span>{requestId}</span>
+            </p>
+          )}
+        </InlineAlert>
+        <Button variant="outline" className="self-start" onClick={() => router.refresh()}>
+          {common("retry")}
+        </Button>
+      </div>
+    </SettingsSection>
+  );
+}
+
+function DeleteSection({
+  orgId,
+  agentId,
+  onDeleted,
+}: {
+  orgId: string;
+  agentId: string;
+  onDeleted: () => void;
+}) {
+  const t = useTranslations("widget");
+  const locale = useLocale() as Locale;
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  return (
+    <SettingsSection index={6} title={t("deleteTitle")} hint={t("deleteHint")}>
+      <Button variant="destructive" onClick={() => setOpen(true)}>
+        <Trash2 aria-hidden />
+        {t("delete")}
+      </Button>
+      {open && (
+        <ConfirmDelete
+          onOpenChange={setOpen}
+          title={t("deleteConfirmTitle")}
+          body={t("deleteConfirmBody")}
+          successMessage={t("deleted")}
+          onConfirm={async () => {
+            await deleteWidget(orgId, agentId, locale);
+            onDeleted();
+            router.refresh();
+          }}
+        />
+      )}
+    </SettingsSection>
+  );
+}
+
+function WidgetEditor({
+  orgId,
+  agentId,
+  initial,
+  onDeleted,
+  onStateChange,
+}: {
+  orgId: string;
+  agentId: string;
+  initial: Widget;
+  onDeleted: () => void;
+  onStateChange?: Props["onStateChange"];
+}) {
+  const draft = useWidgetDraft(orgId, agentId, initial);
+  useEffect(() => {
+    onStateChange?.(draft.dirty, draft.saving);
+    return () => onStateChange?.(false, false);
+  }, [draft.dirty, draft.saving, onStateChange]);
+  return (
+    <>
+      <fieldset disabled={draft.saving} className="contents">
+        <WidgetForm draft={draft} todaySpendUsd={draft.saved.todaySpendUsd} />
+        <EmbedSection
+          orgId={orgId}
+          agentId={agentId}
+          snippet={draft.saved.embedSnippet}
+          live={draft.saved.enabled && draft.saved.allowedOrigins.length > 0}
+          onRotated={draft.adoptKey}
+          index={5}
+        />
+        <DeleteSection orgId={orgId} agentId={agentId} onDeleted={onDeleted} />
+      </fieldset>
+      {/* The page pads its content by the bar's own gutters; cancel them so the bar spans the same column. */}
+      <div className="-mx-4 md:-mx-6 lg:-mx-8">
+        <SaveBar
+          dirty={draft.dirty}
+          canSave={draft.valid}
+          errors={{}}
+          saving={draft.saving}
+          onSave={() => void draft.save()}
+          onDiscard={draft.discard}
+        />
+      </div>
+    </>
+  );
+}
+
+function LoadedWidgetTab({
+  orgId,
+  agentId,
+  initial,
+  onStateChange,
+}: Omit<Props, "widget"> & { initial: Widget | null }) {
+  const [widget, setWidget] = useState(initial);
+  if (!widget) return <EmptyState orgId={orgId} agentId={agentId} onCreated={setWidget} />;
+  return (
+    <WidgetEditor
+      key={widget.id}
+      orgId={orgId}
+      agentId={agentId}
+      initial={widget}
+      onDeleted={() => setWidget(null)}
+      onStateChange={onStateChange}
+    />
+  );
+}
+
+/** Mount the editable state only after a successful load, including a recovered Retry. */
+export function WidgetTab({ widget, ...props }: Props) {
+  if (!widget.ok) return <LoadFailed message={widget.message} requestId={widget.requestId} />;
+  return <LoadedWidgetTab {...props} initial={widget.data} />;
+}

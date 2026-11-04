@@ -182,7 +182,11 @@
     "deleted": "App deleted",
     "missing": "App not found",
     "missingBody": "This App may have been removed from the selected organization.",
-    "policies": { "auto": "Automatic", "ask": "Ask first", "off": "Off" },
+    "policies": {
+      "auto": "Automatic",
+      "ask": "Ask first",
+      "off": "Off"
+    },
     "statuses": {
       "success": "Succeeded",
       "error": "Failed",
@@ -394,6 +398,7 @@
     "tabKnowledge": "Knowledge",
     "tabTools": "Tools",
     "tabModels": "Models",
+    "tabWidget": "Widget",
     "name": "Name",
     "description": "Description",
     "agentId": "Agent ID",
@@ -935,5 +940,105 @@
       "empty": "No files yet.",
       "loadFailed": "Could not load the ingest status"
     }
+  },
+  "widget": {
+    "tabLabel": "Widget",
+    "loadFailed": "Could not load this Agent's widget.",
+    "emptyTitle": "Turn on the widget for this Agent",
+    "emptyBody": "A chat bubble you paste into your own site. Visitors ask the Agent questions and get answers from its Knowledge Base. It stays off until you allow at least one site.",
+    "emptyAction": "Set up widget",
+    "created": "Widget created. Add a site to turn it on.",
+    "saved": "Widget saved",
+    "statusTitle": "Availability",
+    "statusHint": "Switch the widget on or off without losing its settings.",
+    "enabledLabel": "Widget is on",
+    "enabledHint": "Visitors on allowed sites see the chat bubble.",
+    "enabledNeedsOrigin": "Add at least one site below before turning it on.",
+    "spendToday": "Spent today: {amount} (resets at 00:00 UTC)",
+    "originsTitle": "Allowed sites",
+    "originsHint": "The widget only loads on these sites. A browser on any other site is refused.",
+    "originsEmpty": "No sites yet, so the widget cannot be embedded anywhere.",
+    "originLabel": "Add a site",
+    "originHint": "Scheme and host, for example https://www.example.com. No path or wildcard.",
+    "originPlaceholder": "https://www.example.com",
+    "originAdd": "Add",
+    "originRemove": "Remove {origin}",
+    "originErrors": {
+      "required": "Enter a site address.",
+      "invalid": "Use only scheme and host, like https://www.example.com (no path, query or wildcard).",
+      "insecure": "Use https. Plain http is only accepted for localhost.",
+      "duplicate": "This site is already in the list.",
+      "tooMany": "Too many sites. Remove some before saving.",
+      "server": "Core refused this site address."
+    },
+    "appearanceTitle": "Appearance",
+    "appearanceHint": "What visitors see when they open the chat.",
+    "greetingLabel": "Greeting",
+    "greetingHint": "The first message in the chat. Leave empty for the default.",
+    "greetingTooLong": "Use at most 280 characters.",
+    "accentLabel": "Accent colour",
+    "accentHint": "A hex colour such as #2f5d50. Leave empty for the default.",
+    "accentInvalid": "Use a six-digit hex colour like #2f5d50.",
+    "localeLabel": "Widget language",
+    "locales": {
+      "vi": "Tiếng Việt",
+      "en": "English"
+    },
+    "visitorsTitle": "Visitors",
+    "visitorsHint": "How sources are shown and what you ask a visitor for.",
+    "citationLegend": "Sources",
+    "citation": {
+      "snippet": "Snippet",
+      "viewer": "Viewer"
+    },
+    "citationHint": {
+      "snippet": "Each source shows the cited text and its place in the document.",
+      "viewer": "Each source also opens the document at the cited passage."
+    },
+    "identityLegend": "Name and email",
+    "identity": {
+      "off": "Off",
+      "optional": "Optional",
+      "required": "Required"
+    },
+    "identityHint": {
+      "off": "Visitors chat anonymously.",
+      "optional": "Visitors may give a name and email before chatting.",
+      "required": "Visitors must give a name and email before chatting."
+    },
+    "limitsTitle": "Limits",
+    "limitsHint": "Spend caps per UTC day and how long conversations are kept.",
+    "dailyLabel": "Daily cap for the widget (USD)",
+    "dailyHint": "All visitors together. When it is reached the widget apologises until tomorrow.",
+    "visitorLabel": "Daily cap per visitor (USD)",
+    "visitorHint": "One visitor's share of that day.",
+    "noCap": "No cap",
+    "capErrors": {
+      "invalid": "Enter an amount from 0 to 99999999.9999, or leave empty for no cap.",
+      "tooSmall": "Use zero or more, or leave empty for no cap.",
+      "serverRejected": "Core refused this amount."
+    },
+    "retentionLabel": "Keep conversations (days)",
+    "retentionHint": "Older widget conversations are deleted. 1 to 3650.",
+    "retentionErrors": {
+      "range": "Enter a whole number of days from 1 to 3650."
+    },
+    "embedTitle": "Embed on your site",
+    "embedHint": "Paste this tag into the pages of every allowed site.",
+    "embedOff": "The widget is off or has no allowed site, so this tag shows nothing yet.",
+    "embedCopy": "Copy snippet",
+    "embedCopied": "Snippet copied",
+    "embedCopyFailed": "Could not copy. Select the snippet and copy it by hand.",
+    "rotate": "Change key",
+    "rotateConfirmTitle": "Change the widget key?",
+    "rotateConfirmBody": "Every site that already embeds the widget stops working until you paste the new snippet. This cannot be undone.",
+    "rotateConfirmAction": "Change key",
+    "rotated": "Key changed. Update the snippet on your sites.",
+    "deleteTitle": "Delete widget",
+    "deleteHint": "Removes the widget and everything visitors said through it.",
+    "delete": "Delete widget",
+    "deleteConfirmTitle": "Delete this widget?",
+    "deleteConfirmBody": "The widget stops working at once, and its visitors and all of their conversations are erased. This cannot be undone.",
+    "deleted": "Widget deleted"
   }
 }

@@ -32,7 +32,10 @@ export function AgentHeader({ name, description, ...meta }: Props) {
           </Link>
         </Button>
       </div>
-      <h1 className="mt-2 truncate font-serif text-[clamp(1.75rem,3vw,2rem)] leading-[1.2] font-medium tracking-[-0.01em]">
+      <h1
+        title={name}
+        className="mt-2 truncate font-serif text-[clamp(1.75rem,3vw,2rem)] leading-[1.2] font-medium tracking-[-0.01em]"
+      >
         {name}
       </h1>
       {description && <p className="text-muted-foreground mt-2 line-clamp-2 max-w-[70ch]">{description}</p>}

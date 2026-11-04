@@ -43,3 +43,7 @@ bunx playwright test e2e/budget-usage.spec.ts   # against `bun run dev:mock`
 
 - The page shows the 30-day default for a custom address → the range was refused (over 92 days, backwards, half given) → ask for a narrower range.
 - "chưa rõ chi phí" next to a model → its calls had no provider cost and no price row → set the model's price (Settings).
+
+
+## FB-1b collections
+Usage fetchers (`details.ts` `collectUsage`) follow the `/usage` cursor: core keeps complete totals in every response and pages each breakdown array independently, so the fetcher concatenates the arrays across pages for the existing charts.

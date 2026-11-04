@@ -1,8 +1,19 @@
-import { render, screen } from "@testing-library/react";
+import { render as plainRender, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
 import { MessageSquarePlus } from "lucide-react";
 import { describe, expect, it } from "vitest";
 
+import messages from "@/messages/vi.json";
+
 import { Sidebar } from "./Sidebar";
+
+const render = (ui: ReactElement) =>
+  plainRender(
+    <NextIntlClientProvider locale="vi" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
 
 const labels = {
   newChat: "Hội thoại mới",

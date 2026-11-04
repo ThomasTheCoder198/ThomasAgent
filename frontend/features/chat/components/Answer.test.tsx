@@ -28,4 +28,11 @@ describe("Answer citations", () => {
     await userEvent.click(screen.getByRole("button", { name: /Source 2/ }));
     expect(onCite).toHaveBeenCalledWith(2, undefined);
   });
+
+  it("draws a label-style marker after its sentence", () => {
+    const { container } = renderAnswer("**[1]** – Refund in 14 days.", vi.fn());
+    const group = container.querySelector("span.whitespace-nowrap");
+    expect(group?.textContent).toBe("days.1");
+    expect(container.textContent?.startsWith("Refund")).toBe(true);
+  });
 });

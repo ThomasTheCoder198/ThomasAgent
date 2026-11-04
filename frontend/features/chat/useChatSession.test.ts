@@ -97,6 +97,15 @@ const storedConversationWithClosedApproval = {
   ],
 };
 
+/** Core serves a conversation's messages as their own newest-first pages; the detail carries metadata only. */
+function messagesStub(conversation: { messages: unknown[] }): Stub {
+  return {
+    url: "/conversations/c1/messages",
+    status: 200,
+    body: { data: [...conversation.messages].reverse(), meta: { page: { cursor: null, limit: 20 } } },
+  };
+}
+
 describe("useChatSession approvals", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -133,6 +142,7 @@ describe("useChatSession approvals", () => {
         status: 409,
         body: { error: { code: "RUN_NOT_ACTIVE", message: "x", requestId: "req_stop" } },
       },
+      messagesStub(storedConversationWithClosedApproval),
       { url: "/conversations/c1", status: 200, body: { data: storedConversationWithClosedApproval } },
     ]);
     const { result } = renderHook(() =>
@@ -186,6 +196,7 @@ describe("useChatSession approvals", () => {
           error: { code: "NOT_FOUND", message: "raw code must not be shown", requestId: "req_missing_stop" },
         },
       },
+      messagesStub(storedConversationWithClosedApproval),
       { url: "/conversations/c1", status: 200, body: { data: storedConversationWithClosedApproval } },
     ]);
     const { result } = renderHook(() =>
@@ -225,6 +236,7 @@ describe("useChatSession approvals", () => {
         status: 409,
         body: { error: { code: "TOOL_APPROVAL_CLOSED", message: "x", requestId: "req_12345678" } },
       },
+      messagesStub(storedConversationWithClosedApproval),
       {
         url: "/api/v1/orgs/o1/conversations/c1",
         status: 200,
@@ -254,6 +266,7 @@ describe("useChatSession approvals", () => {
         status: 404,
         body: { error: { code: "TOOL_APPROVAL_NOT_FOUND", message: "x", requestId: "req_2" } },
       },
+      messagesStub(storedConversationWithClosedApproval),
       {
         url: "/api/v1/orgs/o1/conversations/c1",
         status: 200,
@@ -418,7 +431,10 @@ describe("useChatSession Stop answered 202 for a run that is already resumed (D2
       ...storedConversationWithClosedApproval,
       lastRun: { id: "run_2", status: "completed", errorCode: "", requestId: "req_2" },
     };
-    const fetchMock = stubFetch([{ url: "/conversations/c1", status: 200, body: { data: stored } }]);
+    const fetchMock = stubFetch([
+      messagesStub(stored),
+      { url: "/conversations/c1", status: 200, body: { data: stored } },
+    ]);
     const normalFetch = globalThis.fetch;
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) =>
       String(input).includes("/stop")

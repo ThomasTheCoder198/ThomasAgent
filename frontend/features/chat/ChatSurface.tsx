@@ -266,6 +266,7 @@ function EvidenceDock({
       onTab={evidence.setTab}
       onClose={evidence.close}
       citations={view?.citations ?? []}
+      cited={view?.cited ?? []}
       selected={evidence.n}
       selectedBlock={evidence.block}
       onSelect={evidence.selectInMessage}

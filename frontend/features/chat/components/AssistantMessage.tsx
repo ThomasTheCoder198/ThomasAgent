@@ -1,10 +1,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { TriangleAlert } from "lucide-react";
+import { ChevronDown, TriangleAlert } from "lucide-react";
 import { Fragment, useId, useMemo, useState } from "react";
 
 import type { Line } from "@/components/lines";
+import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import type { RunSummary } from "@/lib/core/types";
 
@@ -91,8 +92,72 @@ type StepsProps = {
   /** Draw the thinking row after the last station: the model is working and nothing else is live. */
   thinking: boolean;
   streaming: boolean;
+  /** The run is streaming: show only this segment's newest step behind a "Details" toggle. */
+  collapseLive: boolean;
   onDecide: (decision: ApprovalDecision) => void;
 };
+
+/** One step has nothing to unfold, so the toggle starts at two. */
+const MIN_FOLDABLE_STEPS = 2;
+
+/** While a run streams, only its newest step shows; the full trail opens behind this toggle. */
+function LiveSteps({
+  segment,
+  liveId,
+  thinking,
+  onDecide,
+}: Pick<StepsProps, "segment" | "liveId" | "thinking" | "onDecide">) {
+  const t = useTranslations("chat");
+  const [expanded, setExpanded] = useState(false);
+  const trailId = useId();
+  const count = segment.stations.length;
+  // A pending approval must stay in view, so the run line is never folded while a tool waits for the owner.
+  const paused = isAwaitingApproval(segment.stations);
+  if (count < MIN_FOLDABLE_STEPS || paused) {
+    return (
+      <RunLine stations={segment.stations} liveId={liveId} thinking={thinking} onDecide={onDecide} deciding />
+    );
+  }
+  const newest = thinking ? [] : segment.stations.slice(-1);
+  return (
+    <div>
+      <div id={trailId}>
+        {expanded ? (
+          <RunLine
+            stations={segment.stations}
+            liveId={liveId}
+            thinking={thinking}
+            onDecide={onDecide}
+            deciding
+          />
+        ) : (
+          <RunLine
+            // A new newest step remounts the line so it rises in like any new station.
+            key={newest.at(-1)?.id ?? "thinking"}
+            stations={newest}
+            liveId={liveId}
+            thinking={thinking}
+            clampLive
+            onDecide={onDecide}
+            deciding
+          />
+        )}
+      </div>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => setExpanded((v) => !v)}
+        aria-expanded={expanded}
+        aria-controls={trailId}
+        className="text-muted-foreground hover:text-foreground mb-4 max-w-full rounded-full text-[0.8125rem] font-medium max-md:min-h-11"
+      >
+        <span className="truncate">{expanded ? t("hideDetails") : t("details")}</span>
+        <span className="tabular text-xs">{t("stepCount", { count })}</span>
+        <ChevronDown aria-hidden className={cn("transition-transform", expanded && "rotate-180")} />
+      </Button>
+    </div>
+  );
+}
 
 function Steps({
   segment,
@@ -102,6 +167,7 @@ function Steps({
   liveId,
   thinking,
   streaming,
+  collapseLive,
   onDecide,
 }: StepsProps) {
   const [expanded, setExpanded] = useState(false);
@@ -110,6 +176,9 @@ function Steps({
     (station) => station.kind === "status" && isSourceUnavailable(station.key),
   );
   const details = segment.stations.filter((station) => !warnings.includes(station));
+  if (!fold && collapseLive) {
+    return <LiveSteps segment={segment} liveId={liveId} thinking={thinking} onDecide={onDecide} />;
+  }
   if (!fold) {
     return (
       <RunLine
@@ -159,6 +228,8 @@ function shapeOf(view: RunView, segments: Segment[], streaming: boolean) {
   const thinking = isThinking(segments, streaming);
   return {
     liveId: liveStationId(segments, streaming, thinking),
+    // While a run streams every steps segment (also the ones the answer text has moved past) folds to its newest step.
+    collapseSteps: streaming,
     thinking,
     hasText,
     // Once the answer exists the opening stations fold into the summary row; later tool stations stay in place.
@@ -224,6 +295,7 @@ export function AssistantMessage({
             liveId={shape.liveId}
             thinking={shape.thinking && index === segments.length - 1}
             streaming={streaming}
+            collapseLive={shape.collapseSteps}
             onDecide={onDecide}
           />
         ),

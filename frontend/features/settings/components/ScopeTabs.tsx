@@ -16,8 +16,10 @@ export function ScopeTabs({ orgName, overrides }: { orgName: string | undefined;
         <TabsList aria-label={t("scopeLabel")}>
           <TabsTrigger value="platform">{t("tabPlatform")}</TabsTrigger>
           <TabsTrigger value="org">
-            {orgName ?? t("tabOrgFallback")}
-            {overrides > 0 && <Badge>{t("overrideCount", { count: overrides })}</Badge>}
+            <span className="max-w-[16ch] truncate sm:max-w-[28ch]" title={orgName}>
+              {orgName ?? t("tabOrgFallback")}
+            </span>
+            {overrides > 0 && <Badge className="shrink-0">{t("overrideCount", { count: overrides })}</Badge>}
           </TabsTrigger>
         </TabsList>
       </div>

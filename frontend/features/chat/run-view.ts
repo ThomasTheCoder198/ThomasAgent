@@ -69,6 +69,8 @@ export type Citation = {
 export type RunView = {
   segments: Segment[];
   citations: Citation[];
+  /** Citation numbers the answer text (and its regenerated version) points at, in order of first appearance. */
+  cited: number[];
   /** O4 flags by citation number; a number with flags draws a warning ring on its roundels. */
   flags: Map<number, CitationFlag[]>;
   /** O1: older turns were summarized before this run. */
@@ -271,6 +273,7 @@ export function toRunView(message: ChatMessage, context: RunViewContext = {}): R
   const view: RunView = {
     segments: [],
     citations: [],
+    cited: [],
     flags: new Map(),
     compaction: undefined,
     regenerated: undefined,
@@ -288,6 +291,9 @@ export function toRunView(message: ChatMessage, context: RunViewContext = {}): R
     pushStation(view.segments, station);
     view.stations.push(station);
   });
+  const texts = view.segments.flatMap((s) => (s.kind === "text" ? [s.text] : []));
+  if (view.regenerated) texts.push(view.regenerated.text);
+  view.cited = citedNumbers(texts, new Set(view.citations.map((c) => c.n)));
   return view;
 }
 
@@ -360,4 +366,60 @@ export function totalDurationMs(stations: readonly Station[]): number {
 /** The line colours a run touched, in order, for the collapsed mini line; steer notes are not stations of a line. */
 export function runLines(stations: readonly Station[]): Array<ToolLine | "model"> {
   return stations.flatMap((s) => (s.kind === "steer" ? [] : [s.kind === "tool" ? s.line : "model"]));
+}
+
+const CITE_MARKER = /\[(\d+)(?:\.\d+)?\]/g;
+
+/**
+ * The source numbers the answer actually points at, in order of first appearance. Only numbers of known sources
+ * count, so a stray `[9]` or a file name in brackets cites nothing.
+ */
+export function citedNumbers(texts: readonly string[], known: ReadonlySet<number>): number[] {
+  const seen = new Set<number>();
+  for (const text of texts) {
+    for (const match of text.matchAll(CITE_MARKER)) {
+      const n = Number(match[1]);
+      if (known.has(n)) seen.add(n);
+    }
+  }
+  return [...seen];
+}
+
+/** One file's sources, under the file name as heading. */
+export type SourceGroup = { key: string; fileName: string; items: Citation[] };
+
+export type GroupedSources = {
+  /** Sources the answer cited, grouped by file; files and rows in order of first citation. */
+  cited: SourceGroup[];
+  /** Retrieved but not cited, deduped by file and section, grouped by file in retrieval order. */
+  other: SourceGroup[];
+  otherCount: number;
+};
+
+const fileKey = (c: Citation) => c.locator?.fileId ?? c.fileName;
+const sectionKey = (c: Citation) => `${fileKey(c)}|${c.locator?.section.join("›") ?? c.title}`;
+
+function groupBy(items: readonly Citation[]): SourceGroup[] {
+  const groups = new Map<string, SourceGroup>();
+  for (const c of items) {
+    const key = fileKey(c);
+    const group = groups.get(key) ?? { key, fileName: c.fileName, items: [] };
+    group.items.push(c);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+export function groupSources(citations: readonly Citation[], cited: readonly number[]): GroupedSources {
+  const byNumber = new Map(citations.map((c) => [c.n, c]));
+  const citedItems = cited.flatMap((n) => byNumber.get(n) ?? []);
+  const citedSet = new Set(cited);
+  const citedSections = new Set(citedItems.map(sectionKey));
+  const seen = new Set<string>();
+  const others = citations.filter((c) => {
+    if (citedSet.has(c.n) || citedSections.has(sectionKey(c)) || seen.has(sectionKey(c))) return false;
+    seen.add(sectionKey(c));
+    return true;
+  });
+  return { cited: groupBy(citedItems), other: groupBy(others), otherCount: others.length };
 }

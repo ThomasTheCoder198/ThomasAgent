@@ -190,3 +190,6 @@ Chips and pills are used for statuses such as AUDITING, HIGH, and OK. These shou
 - Don't round every component equally; keep cards crisp and buttons slightly friendlier.
 - Don't overuse the primary violet outside of CTAs, active states, and focal highlights.
 - Don't make the layout overly dense; the design depends on measured whitespace to feel trustworthy.
+- Do load long lists the way the task needs: infinite scroll (`useCursorList`, 20 rows; the org switcher 5) for pickers, menus, sidebars and the Agents / Knowledge Base lists; paged lists with the `Pager` (5 rows) for the Tools surfaces. Never render an unbounded list.
+- Do truncate user-controlled text: a `min-w-0` parent, `truncate` (or `line-clamp-2` for titles) and `title={full}`. A name inside a delete confirmation wraps instead, so the user reads what they delete.
+- Do keep the mobile nav drawer frameless (no OsWindow chrome): its close button is a normal child of the sidebar header, never positioned against the sheet.

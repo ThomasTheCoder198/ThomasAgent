@@ -1,15 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { components, operations } from "../lib/core/api.gen.ts";
+import type { components } from "../lib/core/api.gen.ts";
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
-import { readJson, sendData, sendError, sendFieldError, sendNoContent } from "./http.ts";
-import {
-  COMPOSIO_MAX_TOOLKITS,
-  COMPOSIO_TOOLKIT_PATTERN,
-  validComposioKey,
-} from "../features/tools/composio/validation.ts";
-type Settings = components["schemas"]["ComposioSettings"];
+import { readJson, sendPage, sendData, sendError, sendFieldError, sendNoContent } from "./http.ts";
+import { COMPOSIO_MAX_TOOLKITS, COMPOSIO_TOOLKIT_PATTERN } from "../features/tools/composio/validation.ts";
+type Settings = components["schemas"]["ComposioSettings"] & { tools?: components["schemas"]["Tool"][] };
 type Tool = components["schemas"]["Tool"];
+let platformConfigured = true;
 const connections = new Map<string, Settings>();
 const accountStatuses = new Map<string, string>();
 const policies: Record<string, Tool["policy"]> = {
@@ -21,6 +18,7 @@ const policies: Record<string, Tool["policy"]> = {
   COMPOSIO_REMOTE_WORKBENCH: "off",
 };
 export function resetComposio(orgId?: string, status?: string) {
+  platformConfigured = status !== "unconfigured";
   if (!orgId) {
     connections.clear();
     accountStatuses.clear();
@@ -52,9 +50,17 @@ export function resetComposio(orgId?: string, status?: string) {
 function settingsOf(orgId: string): Settings {
   let settings = connections.get(orgId);
   if (!settings) {
-    settings = { configured: false, hasKey: false, toolkits: [], status: "unknown", lastErrorCode: "" };
+    settings = {
+      configured: platformConfigured,
+      hasKey: platformConfigured,
+      toolkits: [],
+      status: "unknown",
+      lastErrorCode: "",
+    };
     connections.set(orgId, settings);
   }
+  settings.configured = platformConfigured;
+  settings.hasKey = platformConfigured;
   return settings;
 }
 export function composioTool(orgId: string, id: string) {
@@ -95,19 +101,6 @@ function discover(settings: Settings) {
   settings.status = "ok";
   settings.lastErrorCode = "";
 }
-async function putKey(req: IncomingMessage, res: ServerResponse, settings: Settings) {
-  const input =
-    await readJson<operations["putComposioKey"]["requestBody"]["content"]["application/json"]>(req);
-  if (!input || typeof input.value !== "string" || !validComposioKey(input.value))
-    return sendFieldError(req, res, ErrorCode.VALIDATION_FAILED, [{ field: "value", code: "INVALID" }]);
-  // Retain only the presence bit, never the synthetic credential.
-  settings.hasKey = true;
-  settings.sourceId ??= randomUUID();
-  settings.configured = settings.toolkits.length > 0;
-  settings.status = "unknown";
-  settings.lastErrorCode = "";
-  return sendNoContent(res);
-}
 async function putToolkits(req: IncomingMessage, res: ServerResponse, settings: Settings) {
   const input = await readJson<components["schemas"]["ComposioSettingsUpdate"]>(req);
   if (
@@ -119,10 +112,11 @@ async function putToolkits(req: IncomingMessage, res: ServerResponse, settings: 
   if (!settings.hasKey) return sendError(req, res, ErrorCode.COMPOSIO_NOT_CONFIGURED);
   // The real core drops repeats and keeps order instead of refusing them.
   settings.toolkits = [...new Set(input.toolkits)];
-  settings.configured = settings.hasKey && settings.toolkits.length > 0;
+  settings.sourceId ??= randomUUID();
+  settings.configured = settings.hasKey;
   settings.status = "unknown";
   settings.lastErrorCode = "";
-  return sendData(res, settings);
+  return sendData(res, { ...settings, tools: undefined });
 }
 function sessionAction(
   req: IncomingMessage,
@@ -140,24 +134,32 @@ function sessionAction(
     );
   if (action === "refresh") {
     discover(settings);
-    return sendData(res, settings);
+    return sendData(res, { ...settings, tools: undefined });
   }
   const accounts: components["schemas"]["ComposioAccount"][] = settings.toolkits.map((toolkit) => ({
     toolkit,
     status: accountStatuses.get(orgId) ?? "ACTIVE",
     createdAt: "2026-11-02T00:00:00Z",
   }));
-  return sendData(res, accounts);
+  return sendPage(req, res, accounts);
 }
 export function composioRoute(req: IncomingMessage, res: ServerResponse, orgId: string, action?: string) {
+  if (action === "tools")
+    return sendPage(
+      req,
+      res,
+      (settingsOf(orgId).tools ?? [])
+        .slice()
+        .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+    );
   const settings = settingsOf(orgId);
   if (req.method === "DELETE") {
     connections.delete(orgId);
     accountStatuses.delete(orgId);
     return sendNoContent(res);
   }
-  if (action === "key") return putKey(req, res, settings);
+  if (action === "key") return sendError(req, res, ErrorCode.NOT_FOUND);
   if (req.method === "PUT") return putToolkits(req, res, settings);
   if (action === "refresh" || action === "accounts") return sessionAction(req, res, settings, action, orgId);
-  return sendData(res, settings);
+  return sendData(res, { ...settings, tools: undefined });
 }

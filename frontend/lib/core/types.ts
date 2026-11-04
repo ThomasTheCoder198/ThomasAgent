@@ -4,7 +4,9 @@ import type { components } from "./api.gen";
 type Schemas = components["schemas"];
 
 export type AppSummary = Schemas["AppSummary"];
-export type AppDetail = Schemas["AppDetail"];
+export type AppDetailMetadata = Schemas["AppDetail"];
+/** Existing detail-screen view, assembled from the metadata and paged generated collection types. */
+export type AppDetail = AppDetailMetadata & { tools: Schemas["Tool"][]; versions: Schemas["AppVersion"][] };
 export type AppVersion = Schemas["AppVersion"];
 export type AppTool = Schemas["Tool"];
 export type UpdateToolRequest = Schemas["UpdateToolRequest"];
@@ -36,7 +38,13 @@ export type BudgetLimits = Schemas["BudgetLimits"];
 export type BudgetRaise = Schemas["BudgetRaise"];
 export type OrgBudgetStatus = Schemas["OrgBudgetStatus"];
 export type OrgBudgetLimits = Schemas["OrgBudgetLimits"];
-export type UsageSummary = Schemas["UsageSummary"];
+export type UsageTotals = Schemas["UsageSummary"];
+export type UsageSummary = UsageTotals & {
+  byDay: Schemas["UsageDay"][];
+  byModel: Schemas["UsageModel"][];
+  byRole: Schemas["UsageRole"][];
+  toolErrorRate: Schemas["UsageTool"][];
+};
 
 export type RunInspection = Schemas["RunInspection"];
 export type InspectedRun = Schemas["InspectedRun"];

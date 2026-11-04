@@ -212,13 +212,23 @@ describe("UsageFailed", () => {
 
 describe("getUsage", () => {
   it("asks core for the range with the org when given", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(
-        new Response(JSON.stringify({ data: summary, meta: { requestId: "r" } }), { status: 200 }),
+    const fetchMock = vi.fn(async (url: string) => {
+      const cursor = new URL(url, "http://core").searchParams.get("cursor");
+      const first = cursor === null;
+      const data = first
+        ? { ...summary, byDay: summary.byDay.slice(0, 1), byModel: [], byRole: [], toolErrorRate: [] }
+        : { ...summary, byDay: summary.byDay.slice(1) };
+      return new Response(
+        JSON.stringify({
+          data,
+          meta: { requestId: "r", page: { cursor: first ? "next" : null, limit: 100 } },
+        }),
+        { status: 200 },
       );
+    });
     vi.stubGlobal("fetch", fetchMock);
     await expect(getUsage(range, "org-1", "en")).resolves.toEqual(summary);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
       "/api/v1/usage?from=2026-10-22T00%3A00%3A00Z&to=2026-10-25T00%3A00%3A00Z&orgId=org-1",
     );

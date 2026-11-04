@@ -50,7 +50,7 @@ for (const theme of ["light", "dark"] as const) {
       cleanup.add(() => page.request.delete(`${prefix}/mcp-servers/${server.id}`, { headers }));
       const refreshed = await page.request.post(`${prefix}/mcp-servers/${server.id}/refresh`, { headers });
       expect(refreshed.ok()).toBe(true);
-      const tools = (await refreshed.json()).data.tools;
+      const tools = (await (await page.request.get(`${prefix}/mcp-servers/${server.id}/tools`)).json()).data;
       await page.goto(`/tools/mcp/${server.id}`);
       await expect(page.getByText(tools[0].modelName, { exact: true })).toBeVisible();
       await expect(page.getByText("Thời gian chờ", { exact: true })).toHaveCount(0);

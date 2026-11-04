@@ -1,11 +1,14 @@
 import {
   PROVIDER_PATHS,
+  REGISTRY_PATHS,
+  type Model,
   type Capability,
   type Provider,
   type ProviderInput,
 } from "@/features/registry/types";
 import type { Locale } from "@/i18n/config";
-import { apiFetch } from "@/lib/api/client";
+import { apiFetch, apiFetchPage } from "@/lib/api/client";
+import { pageQuery, type FetchPage } from "@/lib/pagination";
 import type { ModelTestResult } from "@/lib/core/types";
 
 import type { SaveRequest } from "./useRoleDraft";
@@ -46,3 +49,16 @@ export const updateCapabilities = (id: string, capabilities: Capability[], local
     body: JSON.stringify({ capabilities }),
     locale,
   });
+
+/** One page of a provider's models, 20 at a time; `q` is matched by core on the display name and the model ref. */
+export const listModelsPage =
+  (locale: Locale, providerId: string | undefined): FetchPage<Model> =>
+  async (cursor, limit, q, signal) => {
+    const params = new URLSearchParams(pageQuery(limit, cursor, q));
+    if (providerId) params.set("providerId", providerId);
+    const { data, page } = await apiFetchPage<Model[]>(`${REGISTRY_PATHS.models}?${params.toString()}`, {
+      locale,
+      signal,
+    });
+    return { data, page };
+  };

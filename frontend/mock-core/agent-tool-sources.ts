@@ -4,7 +4,7 @@ import { listAgentsOf } from "./agents.ts";
 import { appSourcesOf } from "./tools.ts";
 import { mcpSourcesOf } from "./mcp.ts";
 import { composioSourcesOf } from "./composio.ts";
-import { readJson, sendData, sendError, sendFieldError } from "./http.ts";
+import { readJson, sendPage, sendData, sendError, sendFieldError } from "./http.ts";
 import { KB_TOOL_NAMES } from "../features/chat/contract.ts";
 
 const MAX_TOOLS = 40;
@@ -44,5 +44,9 @@ export async function agentToolSources(
     selections.set(keyOf(orgId, agentId), ids);
   }
   ids = ids.filter((id) => available.some((app) => app.sourceId === id));
+  if (req.method === "GET")
+    return sendPage(req, res, ids.slice().sort(), {
+      mapData: (sourceIds) => ({ sourceIds, toolCount: count(ids), maxTools: MAX_TOOLS }),
+    });
   sendData(res, { sourceIds: ids, toolCount: count(ids), maxTools: MAX_TOOLS });
 }

@@ -14,6 +14,7 @@ import {
   sendError,
   sendFieldError,
   sendNoContent,
+  sendPage,
   sendUnavailable,
 } from "./http.ts";
 import { DEMO_ORG_ID, DOWN_SUFFIX, findOrg } from "./orgs.ts";
@@ -321,7 +322,7 @@ const ragxRoutes: RagxRoute[] = [
   {
     method: "GET",
     pattern: new RegExp(`^${KB}$`),
-    handler: (c) => sendData(c.res, listedKnowledgeBases(c.data)),
+    handler: (c) => sendPage(c.req, c.res, listedKnowledgeBases(c.data)),
   },
   { method: "POST", pattern: new RegExp(`^${KB}$`), handler: ragxCreateKb },
   {

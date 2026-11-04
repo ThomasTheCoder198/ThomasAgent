@@ -1,3 +1,4 @@
+import { collectCursorPages, cursorPath } from "@/lib/pagination";
 import { defaultLocale, type Locale } from "@/i18n/config";
 import { ErrorCode, errorDefinitions } from "@/lib/errors/codes.gen";
 
@@ -153,4 +154,9 @@ export function describeApiError(
 ): string {
   if (!(err instanceof ApiError)) return fallback;
   return err.requestId ? `${err.message} ${formatRequestId(err.requestId)}` : err.message;
+}
+
+/** Assemble a collection for existing detail views; each HTTP request remains bounded by core's typed defaults. */
+export function apiFetchAll<T>(path: string, options?: Parameters<typeof apiFetchPage>[1]): Promise<T[]> {
+  return collectCursorPages((cursor) => apiFetchPage<T[]>(cursorPath(path, cursor), options));
 }

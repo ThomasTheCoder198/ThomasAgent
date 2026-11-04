@@ -77,7 +77,27 @@ npm run e2e -- e2e/chat.spec.ts
 - `ChatHeader` shows the Agent's name (Bot icon); the Composer's KB pill reads "KB deleted" in destructive text when `scope.kb.missing`, and shows a localized Knowledge Base fallback with an unavailable-name title when `scope.kb.name` is empty. The new-chat Agent picker applies the same fallback to an empty KB name. The run still works without the KB (R8).
 - An empty stored conversation uses `shell.untitled` for the header title. The Agent picker's Manage agents row is at least 44px tall on phones.
 - When models exist but none is chosen (the org has no `chat.default`), the composer waits for an explicit pick.
-- `[n]` and `[n.k]` (block k of source n, R10) markers become roundels of source `n` only when a source numbered `n` exists in the same message; `k` rides along as `block` and the viewer does not use it yet.
+- `[n]` and `[n.k]` (block k of source n, R10) markers become 16px raised chips of source `n` only when a source
+  numbered `n` exists in the same message; `k` rides along as `block` and the viewer does not use it yet. FB-3b:
+  `citation-normalize.ts` runs in `Answer` before Markdown (so stored history is fixed without a migration) and puts
+  each marker cluster right after the final punctuation of its sentence (`[1].` and `. [1]` become `.[1]`, a bold or
+  list label `**[1]** –` moves to the end of its line, duplicates collapse); unknown numbers, `[S9-x.md]` and code
+  stay as written. `remark-citations.ts` wraps word + punctuation + the whole chip cluster in one no-wrap span, so a
+  chip never starts a line. The system prompt (`backend-core/internal/chat/service/prompt.go`) asks for the same
+  placement with an example; the normaliser is the safety net for models that ignore it.
+- Evidence list (FB-3b): `run-view.ts` `citedNumbers` (first-occurrence order over the answer and its regenerated
+  text, known sources only) feeds `RunView.cited`; `groupSources` gives `SourceList` the cited sources grouped by
+  file (file name heading, rows = section, page, score, chip = the answer's number) and the rest, deduped by file +
+  section, behind a collapsed "Nguồn khác (N)" (open when nothing was cited). Long names truncate with "…" and a
+  `title`.
+- Streaming (FB-3b): `hooks/useSmoothText.ts` reveals streamed answer text at `max(REVEAL_MIN_CHARS, 12% of the
+backlog)` per animation frame, stops at word ends, never ends inside an open `[…]` marker, drains within
+  `REVEAL_DRAIN_MS` once the stream ends, shows a mounted-finished message whole and is a passthrough under
+  `prefers-reduced-motion`.
+- Live thinking (FB-3b): while a run streams, its newest steps segment shows only the newest step (live reasoning text
+  clamps to two lines) plus a "Chi tiết · N bước" toggle (`aria-expanded`/`aria-controls`) that opens the full trail;
+  a pending approval is never folded. Finished messages keep the `SummaryRow` fold. The old step is not animated out
+  (the new one rises in via its remount); a reduced-motion user sees the swap at once.
 - Steer and Stop address the run of the thread's last message only when that message is the assistant's (`useRunControls`): until `start` adds it, the previous assistant message belongs to a finished run. A finished message drops a trailing status-only segment (`settledSegments`), such as the citation check's "checking citations…".
 - Tool colours come only from `components/lines.ts`; an approval card uses its own station's line colour and icon.
 - `ChatHeader` renders the shell's menu button only when `pageOwnsHeader(pathname)` says chat owns the mobile bar, so phones never get two bars.
@@ -102,3 +122,7 @@ The evidence RunInspector delegates completed runs to the shared waterfall; rout
 - Console: "Encountered two children with the same key, `r1`" → a message holds the parked turn and its continuation, both numbered from `r1` by core → `toRunView` makes the ids unique; never key a station by `part.id` anywhere else.
 - A Stop in a second tab shows a toast and the final state, not "Stopped" → core answered 202 `resumed`/`completed` because the first tab already settled the run: expected (Stop is idempotent in core).
 - Header says "Hội thoại mới" and Recent lacks the conversation after the first answer → `useConversationTitle` did not fire: the stream ended in `error`, the conversation was never stored, or the list read failed.
+
+
+## FB-1b collections
+FB-1b history transport: conversation metadata carries a bounded preview; server/client loaders read `/messages` pages newest-first and reverse the assembled history into chronological order. Fetch-all is the compatibility path allowed by the brief; incremental load-older UI is deferred to FB-5. No streaming/citation implementation is changed.

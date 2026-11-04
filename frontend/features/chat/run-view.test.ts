@@ -3,6 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { ChatMessage, ChatPart } from "./contract";
 import {
   citationNumber,
+  citedNumbers,
+  groupSources,
+  type Citation,
   isThinking,
   runLines,
   settledSegments,
@@ -512,5 +515,38 @@ describe("ids across a parked turn and its continuation", () => {
     };
     const ids = toRunView(streaming).stations.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+describe("citedNumbers / groupSources", () => {
+  const cite = (n: number, fileId: string, section: string): Citation => ({
+    n,
+    sourceId: `S${n}`,
+    title: section,
+    fileName: `${fileId}.pdf`,
+    locator: { fileId, section: [section], score: 0.5 } as unknown as Citation["locator"],
+  });
+  const all = [cite(1, "a", "x"), cite(2, "b", "y"), cite(3, "a", "z"), cite(4, "a", "z"), cite(5, "c", "w")];
+
+  it("lists numbers by first occurrence, only known ones, block markers counting for their source", () => {
+    const known = new Set([1, 2, 3]);
+    expect(citedNumbers(["B[3.2] A[1][3] C[9] [S1-a.md]", "D[2]"], known)).toEqual([3, 1, 2]);
+  });
+
+  it("groups cited sources by file in citation order and dedupes the rest behind other", () => {
+    const grouped = groupSources(all, [3, 2]);
+    expect(grouped.cited.map((g) => [g.fileName, g.items.map((c) => c.n)])).toEqual([
+      ["a.pdf", [3]],
+      ["b.pdf", [2]],
+    ]);
+    // S4 repeats cited S3's file+section; S1 and S5 stay.
+    expect(grouped.other.flatMap((g) => g.items.map((c) => c.n))).toEqual([1, 5]);
+    expect(grouped.otherCount).toBe(2);
+  });
+
+  it("puts everything in other when nothing is cited", () => {
+    const grouped = groupSources(all, []);
+    expect(grouped.cited).toEqual([]);
+    expect(grouped.otherCount).toBe(4);
   });
 });

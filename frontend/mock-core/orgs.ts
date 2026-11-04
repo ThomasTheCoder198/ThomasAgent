@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { Organization, OrganizationInput } from "../features/orgs/contract.ts";
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
-import { readJson, requestLocale, sendData, sendError } from "./http.ts";
+import { readJson, requestLocale, sendData, sendError, sendPage } from "./http.ts";
 
 const HTTP_CREATED = 201;
 const HTTP_CONFLICT = 409;
@@ -80,8 +80,8 @@ function sendErrorMessage(req: IncomingMessage): string {
     : "Đã có tổ chức trùng tên.";
 }
 
-export function listOrgs(_req: IncomingMessage, res: ServerResponse) {
-  sendData(res, store);
+export function listOrgs(req: IncomingMessage, res: ServerResponse) {
+  sendPage(req, res, store, { searchText: (org) => org.name });
 }
 
 export function getOrg(req: IncomingMessage, res: ServerResponse, id: string) {

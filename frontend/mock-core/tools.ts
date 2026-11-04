@@ -4,16 +4,22 @@ import type {
   AppDetail,
   AppSummary,
   AppTool,
+  ToolCall,
   UpdateToolRequest,
   UploadAppRequest,
 } from "../lib/core/types.ts";
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
 import { mcpTool } from "./mcp.ts";
 import { composioTool } from "./composio.ts";
-import { readJson, sendData, sendError, sendFieldError, sendNoContent } from "./http.ts";
+import { readJson, sendPage, sendData, sendError, sendFieldError, sendNoContent } from "./http.ts";
 type Stored = { orgId: string; detail: AppDetail; manifests: Map<string, string> };
 const apps = new Map<string, Stored>();
+const calls = new Map<string, ToolCall[]>();
 const CREATED = 201;
+const CALL_SPACING_MS = 60000;
+const FAILING_CALL_EVERY = 3;
+const FIRST_FAILING_OFFSET = 2;
+const CALL_BASE_DURATION_MS = 40;
 const MANIFEST_MAX_BYTES = 262144;
 const DEFAULT_TIMEOUT_MS = 10000;
 /** Source metadata for Agent enablement; off and inactive definitions never count as offered tools. */
@@ -27,12 +33,13 @@ export function appSourcesOf(orgId: string) {
 }
 export function resetTools() {
   apps.clear();
+  calls.clear();
 }
 function found(orgId: string, id: string) {
   const app = apps.get(id);
   return app?.orgId === orgId ? app : undefined;
 }
-export function listApps(_req: IncomingMessage, res: ServerResponse, orgId: string) {
+export function listApps(req: IncomingMessage, res: ServerResponse, orgId: string) {
   const rows: AppSummary[] = [...apps.values()]
     .filter((row) => row.orgId === orgId)
     .map(({ detail }) => ({
@@ -40,12 +47,15 @@ export function listApps(_req: IncomingMessage, res: ServerResponse, orgId: stri
       sourceId: detail.sourceId,
       activeVersion: detail.versions.find((version) => version.active)?.version ?? "",
       toolCount: detail.tools.filter((tool) => tool.inActiveVersion).length,
-    }));
-  sendData(res, rows);
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  sendPage(req, res, rows);
 }
 export function getApp(req: IncomingMessage, res: ServerResponse, orgId: string, id: string) {
   const row = found(orgId, id);
-  return row ? sendData(res, row.detail) : sendError(req, res, ErrorCode.APP_NOT_FOUND);
+  return row
+    ? sendData(res, { ...row.detail, tools: undefined, versions: undefined })
+    : sendError(req, res, ErrorCode.APP_NOT_FOUND);
 }
 // The fake accepts the synthetic scalar/block YAML used by the browser fixtures; core owns full YAML/schema validation.
 function scalar(yaml: string, key: string) {
@@ -141,7 +151,11 @@ export async function uploadApp(req: IncomingMessage, res: ServerResponse, orgId
   if (problem) return sendFieldError(req, res, ErrorCode.VALIDATION_FAILED, [problem]);
   const stored = storeManifest(orgId, manifest, body?.activate === true);
   if (!stored) return sendError(req, res, ErrorCode.APP_VERSION_EXISTS);
-  sendData(res, stored.row.detail, stored.existed ? undefined : CREATED);
+  sendData(
+    res,
+    { ...stored.row.detail, tools: undefined, versions: undefined },
+    stored.existed ? undefined : CREATED,
+  );
 }
 function storeManifest(orgId: string, manifest: string, shouldActivate: boolean) {
   const slug = scalar(manifest, "id"),
@@ -189,7 +203,7 @@ export function activateVersion(
   if (!row.detail.versions.some((v) => v.id === versionId))
     return sendError(req, res, ErrorCode.APP_VERSION_NOT_FOUND);
   activate(row, versionId);
-  sendData(res, row.detail);
+  sendData(res, { ...row.detail, tools: undefined, versions: undefined });
 }
 export function deleteApp(req: IncomingMessage, res: ServerResponse, orgId: string, id: string) {
   if (!found(orgId, id)) return sendError(req, res, ErrorCode.APP_NOT_FOUND);
@@ -235,6 +249,54 @@ export function signingKeys(_req: IncomingMessage, res: ServerResponse) {
     ],
   });
 }
-export function toolCalls(_req: IncomingMessage, res: ServerResponse) {
-  sendData(res, []);
+/** Test hook: seeds `count` calls for an App so the call history pager has pages (newest first). */
+export function seedToolCalls(appId: string, count: number) {
+  const base = Date.parse("2026-11-04T10:00:00Z");
+  calls.set(
+    appId,
+    Array.from({ length: count }, (_, i) => ({
+      id: randomUUID(),
+      at: new Date(base - i * CALL_SPACING_MS).toISOString(),
+      tool: `app_seeded_tool_${i + 1}`,
+      status: i % FAILING_CALL_EVERY === FIRST_FAILING_OFFSET ? "error" : "success",
+      errorCode: i % FAILING_CALL_EVERY === FIRST_FAILING_OFFSET ? "APP_UNAVAILABLE" : "",
+      source: "app",
+      appVersion: "1.0.0",
+      approvalId: "",
+      channel: "app",
+      durationMs: CALL_BASE_DURATION_MS + i,
+      runId: null,
+    })),
+  );
+}
+export function appIdBySlug(orgId: string, slug: string) {
+  return [...apps.values()].find((row) => row.orgId === orgId && row.detail.app.slug === slug)?.detail.app.id;
+}
+export function toolCalls(req: IncomingMessage, res: ServerResponse) {
+  const appId = new URL(req.url ?? "/", "http://mock-core").searchParams.get("appId");
+  sendPage(req, res, appId ? (calls.get(appId) ?? []) : []);
+}
+
+export function appCollection(
+  req: IncomingMessage,
+  res: ServerResponse,
+  orgId: string,
+  id: string,
+  collection: string,
+) {
+  const row = apps.get(id);
+  if (!row || row.orgId !== orgId) return sendError(req, res, ErrorCode.APP_NOT_FOUND);
+  if (collection === "tools")
+    return sendPage(
+      req,
+      res,
+      row.detail.tools.slice().sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+    );
+  return sendPage(
+    req,
+    res,
+    row.detail.versions
+      .slice()
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)),
+  );
 }

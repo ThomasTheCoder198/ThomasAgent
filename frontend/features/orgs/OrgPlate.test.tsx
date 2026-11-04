@@ -1,9 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { stubIntersectionObserver } from "@/hooks/intersection-stub";
 import messages from "@/messages/en.json";
+import type { FetchPage } from "@/lib/pagination";
 
 import type { Organization } from "./contract";
 import { OrgPlate } from "./OrgPlate";
@@ -13,7 +15,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   usePathname: () => nav.pathname,
 }));
+const listPage = vi.hoisted(() => vi.fn());
 vi.mock("./api", () => ({
+  listOrganizationsPage: () => listPage,
   createOrganization: vi.fn(),
   retryOrganization: vi.fn(),
   updateOrganization: vi.fn(),
@@ -42,6 +46,70 @@ function plate() {
 describe("OrgPlate", () => {
   beforeEach(() => {
     nav.pathname = "/chat";
+    listPage.mockReset();
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("shows the first page and loads the next one when the end of the menu scrolls into view", async () => {
+    const io = stubIntersectionObserver();
+    const first = ["Org 1", "Org 2", "Org 3", "Org 4", "Org 5"].map((name, i) => ({
+      ...demo,
+      id: `p${i}`,
+      name,
+    }));
+    const sixth = { ...demo, id: "p5", name: "Org 6" };
+    (listPage as ReturnType<typeof vi.fn<FetchPage<Organization>>>).mockResolvedValue({
+      data: [sixth],
+      page: { cursor: null, limit: 5 },
+    });
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <OrgPlate orgs={first} nextCursor="cur5" current={first[0] ?? null} />
+      </NextIntlClientProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Organization: Org 1/ }));
+    expect(await screen.findAllByRole("menuitem")).toHaveLength(5 + 2);
+    expect(screen.getByRole("searchbox", { name: "Search organizations" })).toBeInTheDocument();
+    act(() => io.show());
+    expect(await screen.findByRole("menuitem", { name: /Org 6/ })).toBeInTheDocument();
+    expect(listPage).toHaveBeenCalledWith("cur5", 5, "", expect.any(AbortSignal));
+  });
+
+  it("sends the search text to the server", async () => {
+    stubIntersectionObserver();
+    listPage.mockResolvedValue({
+      data: [{ ...demo, id: "z", name: "Zeta" }],
+      page: { cursor: null, limit: 5 },
+    });
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <OrgPlate orgs={[demo]} nextCursor="more" current={demo} />
+      </NextIntlClientProvider>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Organization: Công ty Demo/ }));
+    await userEvent.type(await screen.findByRole("searchbox"), "ze");
+    await waitFor(() => expect(listPage).toHaveBeenCalledWith(null, 5, "ze", expect.any(AbortSignal)));
+    expect(await screen.findByRole("menuitem", { name: /Zeta/ })).toBeInTheDocument();
+  });
+
+  it("offers no search when everything fits on one page", async () => {
+    render(plate());
+    await userEvent.click(screen.getByRole("button", { name: /Organization: Công ty Demo/ }));
+    await screen.findAllByRole("menuitem");
+    expect(screen.queryByRole("searchbox")).toBeNull();
+  });
+
+  it("truncates a 120-character org name and keeps the full name in the title", () => {
+    const long = { ...demo, name: "N".repeat(120) };
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <OrgPlate orgs={[long]} current={long} />
+      </NextIntlClientProvider>,
+    );
+    const name = screen.getByText(long.name);
+    expect(name.className).toMatch(/truncate/);
+    expect(name).toHaveAttribute("title", long.name);
   });
 
   it("follows the org in the URL when the server-rendered layout is stale", () => {

@@ -32,6 +32,7 @@ describe("chat server loaders", () => {
       "/api/v1/orgs/o1/conversations": ok([
         { id: "c1", title: "T", agentId: "a1", lines: ["kb"], updatedAt: "x" },
       ]),
+      "/api/v1/orgs/o1/conversations/c1/messages?limit=20": ok([]),
       "/api/v1/orgs/o1/conversations/c1": ok({
         id: "c1",
         title: "T",
@@ -43,7 +44,11 @@ describe("chat server loaders", () => {
     const { getConversation, listRecents } = await import("./server");
     expect(await listRecents("o1")).toHaveLength(1);
     expect((await getConversation("o1", "c1"))?.id).toBe("c1");
-    expect(seen).toEqual(["/api/v1/orgs/o1/conversations", "/api/v1/orgs/o1/conversations/c1"]);
+    expect(seen).toEqual([
+      "/api/v1/orgs/o1/conversations",
+      "/api/v1/orgs/o1/conversations/c1",
+      "/api/v1/orgs/o1/conversations/c1/messages?limit=20",
+    ]);
   });
 
   it("answers null for a conversation the org does not have", async () => {

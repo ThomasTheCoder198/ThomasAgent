@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Agent, AgentCreate, AgentPatch } from "../lib/core/types.ts";
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
 import { agentSeeds } from "./fixtures/agents.ts";
-import { readJson, sendData, sendError, sendFieldError, sendNoContent } from "./http.ts";
+import { readJson, sendData, sendError, sendFieldError, sendNoContent, sendPage } from "./http.ts";
 import { knowledgeBasesOf } from "./knowledge-bases.ts";
 
 const HOUR_MS = 3_600_000;
@@ -79,8 +79,8 @@ export function listAgentsOf(orgId: string): Agent[] {
     .map((a) => withKb(orgId, a));
 }
 
-export function listAgents(_req: IncomingMessage, res: ServerResponse, orgId: string) {
-  sendData(res, listAgentsOf(orgId));
+export function listAgents(req: IncomingMessage, res: ServerResponse, orgId: string) {
+  sendPage(req, res, listAgentsOf(orgId), { searchText: (a) => a.name });
 }
 
 export function getAgent(req: IncomingMessage, res: ServerResponse, orgId: string, id: string) {

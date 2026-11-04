@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import type { SessionUser } from "@/features/auth/types";
 import { cn } from "@/lib/cn";
 
+import { DrawerClose } from "./DrawerClose";
 import { NavGroup } from "./NavGroup";
 import { NavLink, type OrgScope } from "./NavLink";
 import { RecentsList } from "./RecentsList";
@@ -42,6 +43,9 @@ export type SidebarLabels = {
 type Props = {
   items: NavItem[];
   recents: RecentItem[];
+  /** Org of `recents` and the cursor of its next page; the list scrolls on from there. */
+  recentsOrgId?: string;
+  recentsNext?: string | null;
   user: SessionUser;
   labels: SidebarLabels;
   activeHref: string;
@@ -110,23 +114,36 @@ function OwnerPlate({ user, labels, footer }: Pick<Props, "user" | "labels" | "f
 }
 
 /** Brand, org switcher, new chat, navigation, recents and the owner plate on the sidebar surface. */
-export function Sidebar({ items, recents, user, labels, activeHref, footer, org, toggle, className }: Props) {
+export function Sidebar({
+  items,
+  recents,
+  recentsOrgId,
+  recentsNext,
+  user,
+  labels,
+  activeHref,
+  footer,
+  org,
+  toggle,
+  className,
+}: Props) {
   return (
     <aside
       className={cn(
-        "bg-sidebar text-sidebar-foreground border-sidebar-border ease-out-expo flex h-full w-64 shrink-0 flex-col border-r px-3 pb-3 transition-[width] duration-300",
+        "bg-sidebar text-sidebar-foreground border-sidebar-border ease-out-expo flex h-full w-64 shrink-0 flex-col border-r px-3 pb-3 transition-[width] duration-300 max-md:w-full",
         "md:group-data-[collapsed=true]/shell:w-16",
         className,
       )}
     >
       <div
         className={cn(
-          "flex h-14 shrink-0 items-center justify-between gap-2 px-3 max-md:pr-14",
+          "flex h-14 shrink-0 items-center justify-between gap-2 px-3",
           "md:group-data-[collapsed=true]/shell:h-auto md:group-data-[collapsed=true]/shell:flex-col md:group-data-[collapsed=true]/shell:px-0 md:group-data-[collapsed=true]/shell:py-3",
         )}
       >
         <BrandMark label="ThomasAgent" labelClassName={RAIL_TEXT} />
         {toggle}
+        <DrawerClose />
       </div>
       {org}
       <PrimaryActions labels={labels} />
@@ -158,7 +175,13 @@ export function Sidebar({ items, recents, user, labels, activeHref, footer, org,
         </NavGroup>
       </nav>
       <div className={cn("flex min-h-0 flex-1 flex-col", RAIL_GONE)}>
-        <RecentsList recents={recents} labels={labels} activeHref={activeHref} />
+        <RecentsList
+          recents={recents}
+          orgId={recentsOrgId}
+          next={recentsNext}
+          labels={labels}
+          activeHref={activeHref}
+        />
       </div>
       <OwnerPlate user={user} labels={labels} footer={footer} />
     </aside>

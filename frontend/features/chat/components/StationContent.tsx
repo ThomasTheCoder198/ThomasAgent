@@ -31,12 +31,13 @@ export function Caret() {
   );
 }
 
-export function ReasoningBody({ station }: { station: ReasoningStation }) {
+export function ReasoningBody({ station, clamp = false }: { station: ReasoningStation; clamp?: boolean }) {
   return (
     <p
       className={cn(
         "mt-1 max-w-prose text-sm leading-relaxed",
         station.live ? "text-foreground" : "text-muted-foreground",
+        clamp && "line-clamp-2",
       )}
     >
       {station.text}

@@ -42,3 +42,9 @@ npx vitest run components lib
 ## Conventions
 
 New controls take an accessible name. Colours come from tokens in `app/globals.css` (shadcn names: `bg-background`, `text-muted-foreground`, `border-border`, ...). Shadows: `shadow-sticker` only on the primary button and the composer; `shadow-lift` on floating layers. Tailwind inlines shadow values, so dark-theme shadows are driven by `--lift-ink`, not by redefining `--shadow-lift`. Motion uses the shared keyframes there (`animate-rise | fade | pop | stem | hit`, plus `caret`), `tw-animate-css` for overlays, and the `ease-out-expo` curve. Entrances stagger with `lib/stagger.ts` (CSS, first 10 rows). Reduced motion is gentle, not off: transitions, hover/press, fades and orbs keep running; `--rise-y` drops to 0 (fade only), decorative keyframes run shorter, and a sheet fades in place instead of sliding.
+
+## Lists (FB-5b)
+
+- `Pager.tsx` — Prev/Next with `aria-live` page label; hidden for a single page; `pagerKeyHandler` for arrow keys.
+- `ListStates.tsx` — skeleton rows, inline retry row with the request id, the sentinel; pairs with `hooks/useCursorList`.
+- `ui/Sheet.tsx` — `chrome="none"` for frameless edge drawers.

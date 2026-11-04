@@ -1,14 +1,13 @@
 "use client";
 
-import { X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 
 import { BrandMark } from "@/components/BrandMark";
-import { Button } from "@/components/ui/Button";
-import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/Sheet";
+import { Sheet, SheetContent, SHEET_CHROME_NONE, SheetTitle } from "@/components/ui/Sheet";
 import { useIsBelowMd } from "@/hooks/useMediaQuery";
 
+import { DrawerCloseContext } from "./DrawerClose";
 import { MenuButton } from "./MenuButton";
 import { pageOwnsHeader, ShellMenuContext, type ShellMenu } from "./shell-menu";
 import { useSidebarRail } from "./useSidebarRail";
@@ -63,24 +62,14 @@ export function ShellFrame({ sidebar, initialCollapsed, labels, children }: Prop
         <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
           <SheetContent
             side="left"
+            chrome={SHEET_CHROME_NONE}
             showCloseButton={false}
             aria-describedby={undefined}
             onClick={closeOnLink}
-            className="bg-sidebar text-sidebar-foreground w-64 gap-0 border-r-0 p-0 md:hidden"
+            className="bg-sidebar text-sidebar-foreground gap-0 border-r md:hidden"
           >
             <SheetTitle className="sr-only">{labels.drawerTitle}</SheetTitle>
-            {sidebar}
-            <SheetClose asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={labels.closeMenu}
-                title={labels.closeMenu}
-                className="absolute top-1.5 right-3"
-              >
-                <X aria-hidden />
-              </Button>
-            </SheetClose>
+            <DrawerCloseContext.Provider value={labels.closeMenu}>{sidebar}</DrawerCloseContext.Provider>
           </SheetContent>
         </Sheet>
         <div className="flex min-w-0 flex-1 flex-col">

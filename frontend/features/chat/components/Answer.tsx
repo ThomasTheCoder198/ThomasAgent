@@ -5,6 +5,8 @@ import { createContext, memo, useContext, useMemo } from "react";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { normalizeCitations } from "../citation-normalize";
+import { useSmoothText } from "../hooks/useSmoothText";
 import { CITE_TAG, remarkCitations } from "../remark-citations";
 import { CitationRoundel } from "./CitationRoundel";
 import { Caret } from "./StationContent";
@@ -45,7 +47,8 @@ function CiteRef({ n, block }: { n: string | number; block?: string | number }) 
       flagged={flagged.has(value)}
       flagLabel={t("citationFlagged")}
       onSelect={(picked) => onCite(picked, blockNumber)}
-      className="animate-pop"
+      size="inline"
+      className="animate-pop top-px align-super"
     />
   );
 }
@@ -90,14 +93,16 @@ export const Answer = memo(function Answer({
 }: Props) {
   const known = useMemo(() => new Set(citationNumbers), [citationNumbers]);
   const plugins = useMemo<Options["remarkPlugins"]>(() => [remarkGfm, [remarkCitations, { known }]], [known]);
+  const revealed = useSmoothText(text, streaming);
+  const body = useMemo(() => normalizeCitations(revealed, known), [revealed, known]);
   const cite = useMemo(() => ({ selected, flagged, onCite }), [selected, flagged, onCite]);
   return (
     <CiteContext.Provider value={cite}>
       <div className="animate-fade text-base leading-[1.7]">
         <ReactMarkdown remarkPlugins={plugins} components={components}>
-          {text}
+          {body}
         </ReactMarkdown>
-        {streaming && <Caret />}
+        {(streaming || revealed.length < text.length) && <Caret />}
       </div>
     </CiteContext.Provider>
   );

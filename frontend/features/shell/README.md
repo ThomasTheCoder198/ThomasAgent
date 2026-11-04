@@ -41,3 +41,8 @@ Tools list, App detail and MCP detail supply their own PageHeader and therefore 
 - A menu is clipped in the rail -> never add `overflow-hidden` to the sidebar `aside`; labels already turn `sr-only`.
 - The drawer shows the full sidebar even when the rail is folded -> expected: the Sheet portals out of `group/shell`, so the rail variants do not apply there.
 - Two menu buttons on a phone -> a page header with its own `MenuButton` must be listed in `pageOwnsHeader()`, otherwise the shell bar adds one.
+
+## FB-5b changes
+
+- The nav drawer is frameless (`SheetContent chrome="none"`, `min(85vw, 20rem)`); `DrawerClose` renders the X in the sidebar header only inside the drawer (context set by `ShellFrame`).
+- `RecentsList` loads 20 at a time (`recents-server.ts` first page, `fetchRecentsPage`); `PageHeader` clamps titles to two lines with a `title`.

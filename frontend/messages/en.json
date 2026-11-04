@@ -1,16 +1,9 @@
 {
   "composio": {
+    "platformConfigured": "Composio is configured for the platform.",
     "accountsFailed": "Could not load connected accounts. Retry refresh.",
     "requestId": "Request ID: {id}",
-    "addKey": "Add Composio API key",
-    "replaceKey": "Replace API key",
-    "apiKey": "API key",
-    "keyHint": "The key belongs to this organization. It is stored securely and never returned. Entering a replacement clears the current session.",
-    "keySet": "API key set",
-    "unconfigured": "Add an API key, then choose toolkits to configure Composio for this organization.",
-    "invalidKey": "Enter a non-empty API key, at most 4096 UTF-8 bytes, without control characters other than tab.",
-    "saveKey": "Save key",
-    "keySaved": "API key saved",
+    "unconfigured": "Composio is not configured for the platform. Contact an administrator.",
     "cancel": "Cancel",
     "toolkits": "Toolkits",
     "toolkitSlug": "Toolkit slug",
@@ -22,7 +15,7 @@
     "status": {
       "unknown": "Not checked",
       "ok": "Connected",
-      "rejected": "Key or request rejected — check the key and toolkits",
+      "rejected": "Request rejected — check the toolkits or contact an administrator",
       "unavailable": "Composio is unavailable — retry refresh"
     },
     "metaTools": "Meta tools",
@@ -38,7 +31,7 @@
     "since": "Since {date}",
     "unknownDate": "date unavailable",
     "removeComposio": "Remove Composio",
-    "removeHint": "Remove this organization’s key, session and tools. Agents using this source will lose access. Connected accounts at Composio are not revoked.",
+    "removeHint": "Remove this organization’s session and tools. Agents using this source will lose access. The platform key and connected accounts at Composio are retained.",
     "remove": "Remove",
     "removed": "Composio removed"
   },
@@ -76,7 +69,6 @@
       "error": "Connection error"
     },
     "back": "Back to Tools",
-    "connection": "Connection",
     "secret": "Secret",
     "secretSet": "Set",
     "secretUnset": "Not set",
@@ -95,7 +87,6 @@
     "tools": "Tools",
     "noTools": "No current tools. Test the connection and refresh tools.",
     "reviewHint": "Changed tools are unavailable until reviewed. A policy change also confirms review.",
-    "missing": "Missing tools ({count})",
     "connect": "Connect",
     "reconnect": "Reconnect",
     "oauthOk": "MCP server connected",
@@ -104,8 +95,11 @@
     "deleteTitle": "Delete {name}?",
     "deleteHint": "This removes the server and its tools from every Agent using this source. Agents will lose access to these tools.",
     "deleted": "MCP server deleted",
-    "apps": "Apps",
-    "composioPending": "Composio setup will be available after live configuration."
+    "open": "Open ›",
+    "tabs": {
+      "tools": "Tools",
+      "connection": "Connection"
+    }
   },
   "tools": {
     "needsReview": "Needs review",
@@ -130,10 +124,8 @@
     "contract": "App developer contract",
     "empty": "No Apps yet",
     "emptyBody": "Prepare a manifest to connect your service's tools.",
-    "activeVersion": "Active version",
     "noActive": "No active version",
     "toolCount": "{count} tools",
-    "lastCall": "Last call",
     "unavailable": "Unavailable",
     "back": "Back to Tools",
     "versions": "Versions",
@@ -144,7 +136,7 @@
     "policy": "Policy",
     "public": "Public (widget)",
     "publicHint": "The app's manifest does not allow public use.",
-    "widgetHint": "Widget use requires manifest permission, Public enabled, and Automatic policy. Off tools are not offered.",
+    "widgetHint": "Needs the manifest to allow it and the Auto policy.",
     "inactiveTool": "Not in the active version",
     "saved": "Tool settings saved",
     "readOnly": "Read-only",
@@ -155,7 +147,6 @@
     "abort": "Abort",
     "yes": "Yes",
     "no": "No",
-    "connection": "Connection",
     "audience": "Audience",
     "jwks": "JWKS URL",
     "currentKey": "Current public key",
@@ -173,9 +164,6 @@
     "approval": "Approval",
     "errorCode": "Error code",
     "none": "None",
-    "loadMore": "Load more",
-    "retry": "Retry",
-    "loadFailed": "Could not load this section.",
     "delete": "Delete",
     "deleteTitle": "Delete {name}?",
     "deleteBody": "This removes the App's Agent enablement and callable tools.",
@@ -210,6 +198,25 @@
       "NOT_PUBLIC_IN_MANIFEST": "The app's manifest does not allow public use.",
       "TOO_MANY_TOOLS": "Turn an App off to stay within the tool limit.",
       "UNKNOWN": "Check this value and try again."
+    },
+    "appsList": "Apps list",
+    "inactive": "Not activated",
+    "open": "Open ›",
+    "details": "Details",
+    "collapse": "Collapse",
+    "publicBadge": "Public",
+    "noVersions": "No versions yet.",
+    "noTools": "This App has no tools.",
+    "tabs": {
+      "tools": "Tools",
+      "versions": "Versions",
+      "connection": "Connection",
+      "calls": "Call history"
+    },
+    "sourceTabs": {
+      "apps": "Apps",
+      "mcp": "MCP servers",
+      "composio": "Composio"
     }
   },
   "common": {
@@ -303,6 +310,9 @@
     "summaryShort": "{tools, plural, =0 {Thought} one {Thought · # tool} other {Thought · # tools}}",
     "approvedNote": "You allowed this",
     "openLink": "Open in {source}",
+    "details": "Details",
+    "hideDetails": "Hide details",
+    "stepCount": "{count, plural, one {# step} other {# steps}}",
     "showSteps": "Show steps",
     "hideSteps": "Hide steps",
     "chunks": "{chunks, plural, one {# passage} other {# passages}} from {docs, plural, one {# document} other {# documents}}",
@@ -456,7 +466,11 @@
     "delete": "Delete agent",
     "deleteConfirmTitle": "Delete {name}?",
     "deleteConfirmBody": "The agent and all its conversations are deleted for good.",
-    "deleted": "Deleted agent {name}."
+    "deleted": "Deleted agent {name}.",
+    "searchLabel": "Search Agents",
+    "searchPlaceholder": "Search Agents by name…",
+    "noMatch": "No Agent matches",
+    "searchKb": "Search Knowledge Bases…"
   },
   "evidence": {
     "region": "Evidence",
@@ -464,6 +478,8 @@
     "tabSources": "Sources",
     "tabInspector": "Inspector",
     "close": "Close panel",
+    "otherSources": "Other sources ({count})",
+    "citedCount": "{count, plural, one {# cited source} other {# cited sources}}",
     "pageShort": "p.{page}",
     "score": "Match score",
     "pickCitation": "Pick a citation roundel to see the exact source passage.",
@@ -612,7 +628,11 @@
     },
     "noOrgTitle": "No organization yet",
     "noOrgBody": "Create an organization first, then add agents and chat inside it.",
-    "noOrgAction": "Open organizations"
+    "noOrgAction": "Open organizations",
+    "searchLabel": "Search organizations",
+    "searchPlaceholder": "Search organizations…",
+    "noMatch": "No organization matches",
+    "listFailed": "Could not load organizations"
   },
   "settings": {
     "title": "Model settings",
@@ -1067,5 +1087,21 @@
       "eraseConfirmBody": "The visitor, their conversations and messages are deleted and cannot be restored. Their spend stays in the usage totals without their identity.",
       "erased": "Visitor data erased"
     }
+  },
+  "list": {
+    "loadFailed": "Could not load",
+    "requestId": "Request ID {id}",
+    "retry": "Retry",
+    "loading": "Loading list",
+    "loadingMore": "Loading more",
+    "empty": "Nothing here yet"
+  },
+  "pager": {
+    "label": "Pagination",
+    "prev": "Previous page",
+    "next": "Next page",
+    "page": "Page {page}",
+    "pageOf": "Page {page} of {total}",
+    "range": "{from}–{to} of {total}"
   }
 }

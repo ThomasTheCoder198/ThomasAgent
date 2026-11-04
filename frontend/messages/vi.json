@@ -1,16 +1,9 @@
 {
   "composio": {
+    "platformConfigured": "Nền tảng đã cấu hình Composio.",
     "accountsFailed": "Không tải được tài khoản đã kết nối. Hãy thử làm mới.",
     "requestId": "Mã yêu cầu: {id}",
-    "addKey": "Thêm API key Composio",
-    "replaceKey": "Thay API key",
-    "apiKey": "API key",
-    "keyHint": "Key thuộc tổ chức này, được lưu bảo mật và không bao giờ trả về. Thay key sẽ xoá phiên hiện tại.",
-    "keySet": "Đã đặt API key",
-    "unconfigured": "Thêm API key, rồi chọn toolkit để cấu hình Composio cho tổ chức này.",
-    "invalidKey": "Nhập API key không rỗng, tối đa 4096 byte UTF-8 và không chứa ký tự điều khiển ngoài tab.",
-    "saveKey": "Lưu key",
-    "keySaved": "Đã lưu API key",
+    "unconfigured": "Composio chưa được cấu hình cho nền tảng. Liên hệ quản trị viên.",
     "cancel": "Huỷ",
     "toolkits": "Toolkit",
     "toolkitSlug": "Slug toolkit",
@@ -22,7 +15,7 @@
     "status": {
       "unknown": "Chưa kiểm tra",
       "ok": "Đã kết nối",
-      "rejected": "Key hoặc yêu cầu bị từ chối — kiểm tra key và toolkit",
+      "rejected": "Yêu cầu bị từ chối — kiểm tra toolkit hoặc liên hệ quản trị viên",
       "unavailable": "Composio không khả dụng — hãy thử làm mới"
     },
     "metaTools": "Công cụ điều phối",
@@ -38,7 +31,7 @@
     "since": "Từ {date}",
     "unknownDate": "chưa rõ ngày",
     "removeComposio": "Xoá Composio",
-    "removeHint": "Xoá key, phiên và công cụ của tổ chức này. Agent đang dùng nguồn này sẽ mất quyền truy cập. Tài khoản tại Composio không bị thu hồi.",
+    "removeHint": "Xoá phiên và công cụ của tổ chức này. Agent đang dùng nguồn này sẽ mất quyền truy cập. Key nền tảng và tài khoản tại Composio được giữ lại.",
     "remove": "Xoá",
     "removed": "Đã xoá Composio"
   },
@@ -76,7 +69,6 @@
       "error": "Lỗi kết nối"
     },
     "back": "Về Công cụ",
-    "connection": "Kết nối",
     "secret": "Thông tin xác thực",
     "secretSet": "Đã đặt",
     "secretUnset": "Chưa đặt",
@@ -95,7 +87,6 @@
     "tools": "Công cụ",
     "noTools": "Chưa có công cụ hiện tại. Hãy thử kết nối và làm mới công cụ.",
     "reviewHint": "Công cụ thay đổi chưa khả dụng cho đến khi được xem lại. Đổi chính sách cũng xác nhận việc xem lại.",
-    "missing": "Công cụ không còn trên máy chủ ({count})",
     "connect": "Kết nối",
     "reconnect": "Kết nối lại",
     "oauthOk": "Đã kết nối máy chủ MCP",
@@ -104,8 +95,11 @@
     "deleteTitle": "Xoá {name}?",
     "deleteHint": "Máy chủ và công cụ sẽ bị gỡ khỏi mọi Agent đang dùng nguồn này. Các Agent sẽ mất quyền truy cập những công cụ này.",
     "deleted": "Đã xoá máy chủ MCP",
-    "apps": "Apps",
-    "composioPending": "Thiết lập Composio sẽ có sau khi cấu hình trực tiếp."
+    "open": "Mở ›",
+    "tabs": {
+      "tools": "Công cụ",
+      "connection": "Kết nối"
+    }
   },
   "tools": {
     "needsReview": "Cần xem lại",
@@ -130,10 +124,8 @@
     "contract": "Hợp đồng phát triển App",
     "empty": "Chưa có App",
     "emptyBody": "Chuẩn bị manifest để kết nối công cụ của dịch vụ.",
-    "activeVersion": "Phiên bản hoạt động",
     "noActive": "Chưa có phiên bản hoạt động",
     "toolCount": "{count} công cụ",
-    "lastCall": "Lần gọi gần nhất",
     "unavailable": "Chưa có thông tin",
     "back": "Về Công cụ",
     "versions": "Phiên bản",
@@ -144,7 +136,7 @@
     "policy": "Chính sách",
     "public": "Công khai (widget)",
     "publicHint": "Manifest của App không cho phép sử dụng công khai.",
-    "widgetHint": "Widget cần manifest cho phép, bật Công khai và chính sách Tự động. Công cụ Tắt không được cung cấp.",
+    "widgetHint": "Cần manifest cho phép và chính sách Tự động.",
     "inactiveTool": "Không có trong phiên bản hoạt động",
     "saved": "Đã lưu cài đặt công cụ",
     "readOnly": "Chỉ đọc",
@@ -155,7 +147,6 @@
     "abort": "Dừng",
     "yes": "Có",
     "no": "Không",
-    "connection": "Kết nối",
     "audience": "Audience",
     "jwks": "URL JWKS",
     "currentKey": "Khoá công khai hiện tại",
@@ -173,9 +164,6 @@
     "approval": "Phê duyệt",
     "errorCode": "Mã lỗi",
     "none": "Không có",
-    "loadMore": "Tải thêm",
-    "retry": "Thử lại",
-    "loadFailed": "Không tải được mục này.",
     "delete": "Xoá",
     "deleteTitle": "Xoá {name}?",
     "deleteBody": "Thao tác này xoá liên kết Agent và các công cụ có thể gọi của App.",
@@ -210,6 +198,25 @@
       "NOT_PUBLIC_IN_MANIFEST": "Manifest của App không cho phép sử dụng công khai.",
       "TOO_MANY_TOOLS": "Tắt một App để không vượt giới hạn công cụ.",
       "UNKNOWN": "Kiểm tra giá trị này và thử lại."
+    },
+    "appsList": "Danh sách App",
+    "inactive": "Chưa kích hoạt",
+    "open": "Mở ›",
+    "details": "Chi tiết",
+    "collapse": "Thu gọn",
+    "publicBadge": "Công khai",
+    "noVersions": "Chưa có phiên bản.",
+    "noTools": "App này chưa có công cụ.",
+    "tabs": {
+      "tools": "Công cụ",
+      "versions": "Phiên bản",
+      "connection": "Kết nối",
+      "calls": "Lịch sử gọi"
+    },
+    "sourceTabs": {
+      "apps": "Apps",
+      "mcp": "Máy chủ MCP",
+      "composio": "Composio"
     }
   },
   "common": {
@@ -303,6 +310,9 @@
     "summaryShort": "{tools, plural, =0 {Suy nghĩ} other {Suy nghĩ · # công cụ}}",
     "approvedNote": "Bạn đã cho phép",
     "openLink": "Mở trong {source}",
+    "details": "Chi tiết",
+    "hideDetails": "Ẩn chi tiết",
+    "stepCount": "{count, plural, other {# bước}}",
     "showSteps": "Hiện các bước",
     "hideSteps": "Ẩn các bước",
     "chunks": "{chunks, plural, other {# đoạn}} từ {docs, plural, other {# tài liệu}}",
@@ -456,7 +466,11 @@
     "delete": "Xoá agent",
     "deleteConfirmTitle": "Xoá {name}?",
     "deleteConfirmBody": "Agent và mọi hội thoại của nó sẽ bị xoá vĩnh viễn.",
-    "deleted": "Đã xoá agent {name}."
+    "deleted": "Đã xoá agent {name}.",
+    "searchLabel": "Tìm Agent",
+    "searchPlaceholder": "Tìm Agent theo tên…",
+    "noMatch": "Không có Agent khớp",
+    "searchKb": "Tìm Knowledge Base…"
   },
   "evidence": {
     "region": "Bằng chứng",
@@ -464,6 +478,8 @@
     "tabSources": "Nguồn",
     "tabInspector": "Inspector",
     "close": "Đóng panel",
+    "otherSources": "Nguồn khác ({count})",
+    "citedCount": "{count, plural, other {# nguồn trích}}",
     "pageShort": "tr.{page}",
     "score": "Điểm khớp",
     "pickCitation": "Chọn một roundel trích dẫn để xem đúng đoạn nguồn.",
@@ -612,7 +628,11 @@
     },
     "noOrgTitle": "Chưa có tổ chức",
     "noOrgBody": "Tạo một tổ chức trước, rồi tạo agent và trò chuyện trong đó.",
-    "noOrgAction": "Mở danh sách tổ chức"
+    "noOrgAction": "Mở danh sách tổ chức",
+    "searchLabel": "Tìm tổ chức",
+    "searchPlaceholder": "Tìm tổ chức…",
+    "noMatch": "Không có tổ chức khớp",
+    "listFailed": "Không tải được danh sách tổ chức"
   },
   "settings": {
     "title": "Cài đặt model",
@@ -1067,5 +1087,21 @@
       "eraseConfirmBody": "Khách, các cuộc trò chuyện và tin nhắn của họ sẽ bị xoá và không khôi phục được. Chi phí vẫn nằm trong tổng sử dụng nhưng không còn danh tính.",
       "erased": "Đã xoá dữ liệu khách"
     }
+  },
+  "list": {
+    "loadFailed": "Không tải được",
+    "requestId": "Mã yêu cầu {id}",
+    "retry": "Thử lại",
+    "loading": "Đang tải danh sách",
+    "loadingMore": "Đang tải thêm",
+    "empty": "Chưa có mục nào"
+  },
+  "pager": {
+    "label": "Phân trang",
+    "prev": "Trang trước",
+    "next": "Trang sau",
+    "page": "Trang {page}",
+    "pageOf": "Trang {page} / {total}",
+    "range": "{from}–{to} trong {total}"
   }
 }

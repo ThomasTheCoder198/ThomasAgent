@@ -1,9 +1,13 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render as plainRender, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("./NavLink", () => ({
   NavLink: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
 }));
+
+import messages from "@/messages/vi.json";
 
 import { RecentsList } from "./RecentsList";
 import { announceRecent, mergeRecents, withAnnounced, type RecentItem } from "./recents";
@@ -14,6 +18,12 @@ const labels = {
   recentsRetention: "Tự xoá sau 30 ngày",
   untitled: "Chưa đặt tên",
 };
+const render = (ui: ReactElement) =>
+  plainRender(
+    <NextIntlClientProvider locale="vi" messages={messages}>
+      {ui}
+    </NextIntlClientProvider>,
+  );
 const row = (id: string, title: string): RecentItem => ({ id, title, lines: [] });
 
 describe("RecentsList", () => {

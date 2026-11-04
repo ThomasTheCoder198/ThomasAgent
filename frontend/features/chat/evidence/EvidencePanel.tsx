@@ -37,6 +37,8 @@ type Props = {
   onTab: (tab: EvidenceTab) => void;
   onClose: () => void;
   citations: Citation[];
+  /** Citation numbers the answer points at, in order of first appearance. */
+  cited: readonly number[];
   selected: number | undefined;
   /** Block k of the selected source (R10); every block of it when absent. */
   selectedBlock?: number | undefined;
@@ -47,6 +49,12 @@ type Props = {
   /** The panel's run is the one streaming right now (not a settled one the owner picked). */
   live: boolean;
 };
+
+/** The first cited sources (the first retrieved when the answer cited none) for the strip under the preview. */
+function footerSources(citations: Citation[], cited: readonly number[]): Citation[] {
+  const picked = cited.flatMap((n) => citations.find((c) => c.n === n) ?? []);
+  return (picked.length > 0 ? picked : citations).slice(0, FOOTER_SOURCES);
+}
 
 /** The file is the panel's heading; the KB name plate rides in the meta row with page and section. */
 function PanelHeader({
@@ -163,6 +171,7 @@ function PanelTabs({
   tab,
   onTab,
   citations,
+  cited,
   selected,
   selectedBlock,
   onSelect,
@@ -179,7 +188,7 @@ function PanelTabs({
       onValueChange={(next) => isEvidenceTab(next) && onTab(next)}
       className="min-h-0 flex-1 gap-0"
     >
-      <EvidenceTabList sourceCount={citations.length} />
+      <EvidenceTabList sourceCount={cited.length || citations.length} />
       {/* The cited document stays light paper in both themes: it stands for the source file, not the UI. */}
       <TabsContent value="evidence" className="bg-pageview min-h-0 flex-1 overflow-y-auto">
         <EvidenceBody
@@ -192,7 +201,7 @@ function PanelTabs({
         />
       </TabsContent>
       <TabsContent value="sources" className="min-h-0 flex-1 overflow-y-auto">
-        <SourceList citations={citations} selected={selected} onSelect={onSelect} />
+        <SourceList citations={citations} cited={cited} selected={selected} onSelect={onSelect} />
       </TabsContent>
       <TabsContent value="inspector" className="min-h-0 flex-1 overflow-y-auto">
         <RunInspector
@@ -207,7 +216,8 @@ function PanelTabs({
       {tab === "evidence" && citations.length > 0 && (
         <div className="border-border hidden border-t md:block">
           <SourceList
-            citations={citations.slice(0, FOOTER_SOURCES)}
+            citations={footerSources(citations, cited)}
+            cited={cited}
             selected={selected}
             onSelect={onSelect}
             compact

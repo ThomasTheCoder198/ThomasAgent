@@ -25,3 +25,12 @@ export type AgentRole = (typeof agentRoles)[number];
 export type AgentRow = { agent: Agent; chatModel: string };
 
 export const agentPage = (id: string) => `/agents/${enc(id)}`;
+
+/** What a row needs to name the model an Agent chats with: the chat models by id and the role's default. */
+export type ChatModelNames = { names: Record<string, string>; defaultModelId: string | undefined };
+
+export function toAgentRow(agent: Agent, models: ChatModelNames): AgentRow {
+  const id =
+    (agent.modelOverrides as Record<string, string> | undefined)?.["chat.default"] ?? models.defaultModelId;
+  return { agent, chatModel: (id && models.names[id]) || "" };
+}

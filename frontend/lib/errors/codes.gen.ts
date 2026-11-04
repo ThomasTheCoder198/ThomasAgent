@@ -105,7 +105,7 @@ export const errorDefinitions: Record<ErrorCode, { httpStatus: number; retryable
   AUTH_SESSION_EXPIRED: { httpStatus: 401, retryable: false, message: { vi: "Phiên đăng nhập đã hết hạn.", en: "Your session has expired." } },
   BUDGET_DAILY_EXCEEDED: { httpStatus: 402, retryable: false, message: { vi: "Đã dùng hết ngân sách hôm nay.", en: "Today's budget is used up." } },
   CLIENT_NETWORK_ERROR: { httpStatus: 503, retryable: true, message: { vi: "Không kết nối được tới máy chủ.", en: "Could not reach the server." } },
-  COMPOSIO_NOT_CONFIGURED: { httpStatus: 409, retryable: false, message: { vi: "Tổ chức chưa kết nối Composio.", en: "Composio is not connected for this organization." } },
+  COMPOSIO_NOT_CONFIGURED: { httpStatus: 409, retryable: false, message: { vi: "Composio chưa được cấu hình cho nền tảng hoặc tổ chức chưa chọn bộ công cụ.", en: "Composio is not configured for the platform or this organization has not selected toolkits." } },
   COMPOSIO_REJECTED: { httpStatus: 400, retryable: false, message: { vi: "Composio từ chối yêu cầu.", en: "Composio rejected the request." } },
   COMPOSIO_UNAVAILABLE: { httpStatus: 502, retryable: false, message: { vi: "Không kết nối được Composio.", en: "Composio cannot be reached." } },
   CONFLICT: { httpStatus: 409, retryable: false, message: { vi: "Dữ liệu bị xung đột với trạng thái hiện tại.", en: "The request conflicts with the current state." } },

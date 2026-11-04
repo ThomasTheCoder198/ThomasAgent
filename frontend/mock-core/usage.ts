@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { UsageSummary } from "../lib/core/types.ts";
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
-import { sendData, sendFieldError } from "./http.ts";
+import { sendPage, sendFieldError } from "./http.ts";
 import { findOrg } from "./orgs.ts";
 
 const MS_PER_DAY = 86_400_000;
@@ -140,7 +140,7 @@ function parseRange(params: URLSearchParams, now: number): Range | { field: stri
 }
 
 /** `GET /api/v1/usage?from=&to=&orgId=`: synthetic, deterministic cost by day, model and role. */
-export function getUsage(req: IncomingMessage, res: ServerResponse) {
+export function getUsage(req: IncomingMessage, res: ServerResponse, group?: string) {
   const params = new URL(req.url ?? "/", "http://mock-core").searchParams;
   const range = parseRange(params, Date.now());
   if ("field" in range) {
@@ -149,5 +149,34 @@ export function getUsage(req: IncomingMessage, res: ServerResponse) {
   }
   const orgId = params.get("orgId");
   const share = !orgId ? 1 : findOrg(orgId) ? ORG_SHARE : 0;
-  sendData(res, summaryOf(range.fromMs, range.toMs, share, Date.now()));
+  const summary = summaryOf(range.fromMs, range.toMs, share, Date.now());
+  if (group === "days") return sendPage(req, res, summary.byDay);
+  if (group === "models") return sendPage(req, res, summary.byModel);
+  if (group === "roles") return sendPage(req, res, summary.byRole);
+  if (group === "tools") return sendPage(req, res, summary.toolErrorRate);
+  // Core pages every breakdown in the same response; the mock steps them by one shared offset.
+  const longest = Math.max(
+    summary.byDay.length,
+    summary.byModel.length,
+    summary.byRole.length,
+    summary.toolErrorRate.length,
+  );
+  const offsets = Array.from({ length: longest }, (_, index) => index);
+  sendPage(req, res, offsets, {
+    mapData: (page) => {
+      const start = page[0] ?? 0;
+      const end = (page.at(-1) ?? -1) + 1;
+      const slice = <T>(rows: readonly T[]) => rows.slice(start, end);
+      return {
+        from: summary.from,
+        to: summary.to,
+        totalCostUsd: summary.totalCostUsd,
+        unpricedCalls: summary.unpricedCalls,
+        byDay: slice(summary.byDay),
+        byModel: slice(summary.byModel),
+        byRole: slice(summary.byRole),
+        toolErrorRate: slice(summary.toolErrorRate),
+      };
+    },
+  });
 }

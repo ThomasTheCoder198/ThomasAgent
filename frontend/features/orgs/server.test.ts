@@ -24,17 +24,30 @@ const org = (id: string) => ({
   updatedAt: "2026-10-17T00:00:00Z",
 });
 
-function core(orgs: unknown[] | null) {
+/** `orgs` is what core knows; the list answers a first page of `pageSize`, GET /orgs/{id} answers any of them. */
+function core(orgs: { id: string }[] | null, pageSize = 100) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () =>
-      orgs
-        ? new Response(JSON.stringify({ data: orgs, meta: { requestId: "r" } }), { status: 200 })
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input), "http://core.test");
+      const id = /\/orgs\/([^/]+)$/.exec(url.pathname)?.[1];
+      if (orgs && id) {
+        const found = orgs.find((candidate) => candidate.id === id);
+        return found
+          ? new Response(JSON.stringify({ data: found, meta: { requestId: "r" } }), { status: 200 })
+          : new Response(JSON.stringify({ error: { code: "NOT_FOUND", message: "x", requestId: "r" } }), {
+              status: 404,
+            });
+      }
+      return orgs
+        ? new Response(JSON.stringify({ data: orgs.slice(0, pageSize), meta: { requestId: "r" } }), {
+            status: 200,
+          })
         : new Response(
             JSON.stringify({ error: { code: "INTERNAL_ERROR", message: "x", requestId: "req_down" } }),
             { status: 500 },
-          ),
-    ),
+          );
+    }),
   );
 }
 
@@ -57,12 +70,22 @@ describe("getCurrentOrg", () => {
     expect((await getCurrentOrg()).org?.id).toBe("a");
   });
 
+  it("finds the path org by id even when it is past the first page of the list", async () => {
+    core([org("a"), org("b"), org("c")], 1);
+    const { getCurrentOrg } = await import("./server");
+    pathname = "/orgs/c/knowledge-bases";
+    const current = await getCurrentOrg();
+    expect(current.org?.id).toBe("c");
+    expect(current.orgs.map((o) => o.id)).toEqual(["a"]);
+  });
+
   it("reports a failed org list instead of pretending there is no org", async () => {
     core(null);
     const { getCurrentOrg } = await import("./server");
     await expect(getCurrentOrg()).resolves.toEqual({
       org: null,
       orgs: [],
+      orgsNext: null,
       failed: true,
       requestId: "req_down",
     });

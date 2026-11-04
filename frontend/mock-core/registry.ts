@@ -21,7 +21,7 @@ import {
   setOrgRole,
   setRole,
 } from "./catalog.ts";
-import { readJson, sendData, sendError, sendFieldError, sendNoContent } from "./http.ts";
+import { readJson, sendData, sendError, sendFieldError, sendNoContent, sendPage } from "./http.ts";
 import { findOrg } from "./orgs.ts";
 
 const HTTP_CREATED = 201;
@@ -46,13 +46,15 @@ export function listModels(req: IncomingMessage, res: ServerResponse) {
   const params = new URL(req.url ?? "/", "http://mock-core").searchParams;
   const capability = params.get("capability");
   const provider = params.get("providerId");
-  sendData(
+  sendPage(
+    req,
     res,
     models.filter(
       (m) =>
         (!capability || m.capabilities.includes(capability as Capability)) &&
         (!provider || m.providerId === provider),
     ),
+    { searchText: (m) => `${m.modelRef} ${m.displayName}` },
   );
 }
 

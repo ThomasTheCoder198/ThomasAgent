@@ -140,3 +140,16 @@ func toolBlock(t *testing.T, set Toolset) toolBlockView {
 	}
 	return view
 }
+
+// The citation rule must say where the marker goes and show it: the bad habit (a marker as a bullet label, or in
+// front of the full stop) is the model's, so the prompt carries the example (FB-3b).
+func TestPrompt_CitationRuleStatesPlacementWithAnExample(t *testing.T) {
+	prompt := cacheTestRun(cacheTestAgent(), convmodel.History{}).baseSystemPrompt()
+
+	require.Contains(t, prompt, "CUỐI câu")
+	require.Contains(t, prompt, "ngay sau dấu chấm câu")
+	require.Contains(t, prompt, "[1][2]")
+	require.Contains(t, prompt, "Ví dụ đúng")
+	require.Contains(t, prompt, "Ví dụ sai")
+	require.Contains(t, prompt, "kb_search", "the other rules stay")
+}

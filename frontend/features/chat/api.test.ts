@@ -61,7 +61,10 @@ describe("stopRun", () => {
 describe("fetchConversation", () => {
   it("reads the stored conversation with its last run", async () => {
     const detail = { id: "c1", messages: [], lastRun: { id: "r1", status: "running", errorCode: "" } };
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: detail, meta: {} })));
+    const fetchMock = vi.fn(
+      async (url: string) =>
+        new Response(JSON.stringify({ data: url.includes("/messages") ? [] : detail, meta: {} })),
+    );
     vi.stubGlobal("fetch", fetchMock);
     await expect(fetchConversation("o1", "c1", "vi")).resolves.toEqual(detail);
     expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe("/api/v1/orgs/o1/conversations/c1");

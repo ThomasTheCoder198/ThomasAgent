@@ -50,3 +50,7 @@ bun run lint && bunx tsc --noEmit
 - Origin row shows "Core refused this site address" → core's `WIDGET_ORIGIN_INVALID` for that index (e.g. IDN it cannot encode) → edit or remove the row.
 - Snippet shows `localhost:8085` → `CORE_WIDGET_PUBLIC_ORIGIN` is the dev value → set it in the core deployment config.
 - Tab says it could not load the widget → core down or the widget feature disabled → Retry; the request id is shown.
+
+
+## FB-1b collections
+Operator transcript fetchers follow all `/messages` pages and render chronological history; each request is bounded. Public widget transport loads one newest message page instead of relying on inline full history.

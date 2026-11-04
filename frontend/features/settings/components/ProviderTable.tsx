@@ -69,7 +69,9 @@ function ProviderRow({
             aria-hidden
             className={`size-2 shrink-0 rounded-full ${ready ? "bg-success" : "bg-warning"}`}
           />
-          <span className="truncate">{provider.name}</span>
+          <span className="truncate" title={provider.name}>
+            {provider.name}
+          </span>
           <span className="sr-only">{ready ? t("statusReady") : t("statusNoKey")}</span>
         </p>
         <p className="text-muted-foreground mt-0.5 text-sm md:hidden">

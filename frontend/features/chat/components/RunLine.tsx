@@ -80,14 +80,17 @@ type StationBodyProps = {
   live: boolean;
   onDecide: (decision: ApprovalDecision) => void;
   deciding?: boolean;
+  clampLive?: boolean;
 };
 
-function StationBody({ station, live, onDecide, deciding }: StationBodyProps) {
+function StationBody({ station, live, onDecide, deciding, clampLive }: StationBodyProps) {
   if (station.kind === "steer") return <SteerNote text={station.text} />;
   return (
     <>
       <StationHeading station={station} live={live} />
-      {station.kind === "reasoning" && station.text && <ReasoningBody station={{ ...station, live }} />}
+      {station.kind === "reasoning" && station.text && (
+        <ReasoningBody station={{ ...station, live }} clamp={clampLive && live} />
+      )}
       {station.kind === "tool" && hasSign(station) && (
         <ApprovalSign station={station} onDecide={onDecide} disabled={deciding} />
       )}
@@ -123,6 +126,8 @@ type RunLineProps = {
   thinking?: boolean;
   onDecide: (decision: ApprovalDecision) => void;
   deciding?: boolean;
+  /** Live reasoning text clamps to two lines (the folded live view); the full trail shows it whole. */
+  clampLive?: boolean;
 };
 
 function isLive(station: Station, liveId: string | undefined) {
@@ -135,7 +140,7 @@ function isLive(station: Station, liveId: string | undefined) {
  * part. Each station is its own two-column grid (marker + stem | content), so the stem always reaches the
  * next marker however tall the content grows.
  */
-export function RunLine({ stations, liveId, thinking = false, onDecide, deciding }: RunLineProps) {
+export function RunLine({ stations, liveId, thinking = false, onDecide, deciding, clampLive }: RunLineProps) {
   return (
     <ol className="mb-4">
       {stations.map((station, index) => {
@@ -157,7 +162,13 @@ export function RunLine({ stations, liveId, thinking = false, onDecide, deciding
               )}
             </div>
             <div className={cn("min-w-0", !last && "pb-4")}>
-              <StationBody station={station} live={live} onDecide={onDecide} deciding={deciding} />
+              <StationBody
+                station={station}
+                live={live}
+                onDecide={onDecide}
+                deciding={deciding}
+                clampLive={clampLive}
+              />
             </div>
           </li>
         );

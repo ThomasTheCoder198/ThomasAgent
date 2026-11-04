@@ -1,5 +1,6 @@
 import type { Locale } from "@/i18n/config";
 import { apiFetch, apiFetchPage, type Page } from "@/lib/api/client";
+import { pageQuery, type FetchPage } from "@/lib/pagination";
 import type { KbFile, KnowledgeBase, KnowledgeBaseRename, KnowledgeBaseWrite } from "@/lib/ragx/types";
 
 import { FILE_PAGE_LIMIT, RAGX_PATHS } from "./contract";
@@ -45,3 +46,14 @@ export function retryFile(orgId: string, kbId: string, fileId: string, locale: L
 export function deleteFile(orgId: string, kbId: string, fileId: string, locale: Locale) {
   return apiFetch<undefined>(RAGX_PATHS.file(orgId, kbId, fileId), { method: "DELETE", locale });
 }
+
+/** One page of the org's Knowledge Bases (ragx pages by cursor; it has no search). */
+export const listKnowledgeBasesPage =
+  (orgId: string, locale: Locale): FetchPage<KnowledgeBase> =>
+  async (cursor, limit, _q, signal) => {
+    const { data, page } = await apiFetchPage<KnowledgeBase[]>(
+      `${RAGX_PATHS.knowledgeBases(orgId)}?${pageQuery(limit, cursor)}`,
+      { locale, signal },
+    );
+    return { data, page };
+  };

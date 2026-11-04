@@ -21,7 +21,7 @@ import { chat, resetRuns, steerMock, stopRun } from "./chat/handler.ts";
 import { mockConfig } from "./config.ts";
 import { getObjectResponse, postObject, preflight } from "./fake-s3.ts";
 import { getConversation, listConversations, resetConversations } from "./conversations.ts";
-import { sendData, sendError } from "./http.ts";
+import { sendData, sendError, sendPage } from "./http.ts";
 import { getInspector, resetInspector } from "./inspector.ts";
 import {
   discardDeadLetter,
@@ -53,19 +53,40 @@ type Route = { method: string; pattern: RegExp; handler: Handler; public?: boole
 const PROXY_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] as const;
 const RAGX_PROXY_PATTERN = /^\/api\/v1\/orgs\/([^/]+)\/apps\/ragx\/(.+)$/;
 const ORG = "/api/v1/orgs/([^/]+)";
+/** Core pages conversations 30 at a time (max 100). */
+const CONVERSATION_PAGE_LIMIT = 30;
+const CONVERSATION_MAX_LIMIT = 100;
 const orgOf = (raw: string | undefined) => decodeURIComponent(raw ?? "");
 const idOf = (raw: string | undefined) => decodeURIComponent(raw ?? "");
 
 const routes: Route[] = [
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/apps/([^/]+)/(tools|versions)$`),
+    handler: (q, r, [o, id, collection]) => tools.appCollection(q, r, orgOf(o), idOf(id), collection ?? ""),
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/conversations/([^/]+)/messages$`),
+    handler: (q, r, [o, id]) => {
+      const found = getConversation(orgOf(o), idOf(id));
+      return found
+        ? sendPage(q, r, found.messages.slice().reverse(), {
+            defaultLimit: CONVERSATION_PAGE_LIMIT,
+            maxLimit: CONVERSATION_MAX_LIMIT,
+          })
+        : sendError(q, r, ErrorCode.CONVERSATION_NOT_FOUND);
+    },
+  },
   ...["GET", "PUT", "POST", "DELETE"].map((method) => ({
     method,
-    pattern: new RegExp(`^${ORG}/composio(?:/(key|refresh|accounts))?$`),
+    pattern: new RegExp(`^${ORG}/composio(?:/(key|refresh|accounts|tools))?$`),
     handler: (q: IncomingMessage, r: ServerResponse, [o, action]: string[]) =>
       composioRoute(q, r, orgOf(o), action),
   })),
   ...(["GET", "POST", "PUT", "DELETE"] as const).map((method) => ({
     method,
-    pattern: new RegExp(`^${ORG}/mcp-servers(?:/([^/]+)(?:/(test|refresh|secret|oauth/start))?)?$`),
+    pattern: new RegExp(`^${ORG}/mcp-servers(?:/([^/]+)(?:/(test|refresh|secret|oauth/start|tools))?)?$`),
     handler: (q: IncomingMessage, r: ServerResponse, [o, id, action]: string[]) =>
       mcpRoute(q, r, orgOf(o), id ? idOf(id) : undefined, action),
   })),
@@ -141,6 +162,17 @@ const routes: Route[] = [
   },
   {
     method: "POST",
+    pattern: /^\/__mock\/tool-calls-seed$/,
+    handler: (req, res) => {
+      const params = new URL(req.url ?? "/", "http://mock-core").searchParams;
+      const appId = tools.appIdBySlug(params.get("orgId") ?? "", params.get("slug") ?? "");
+      if (appId) tools.seedToolCalls(appId, Number(params.get("count") ?? 1));
+      sendData(res, { status: appId ? "seeded" : "no-app" });
+    },
+    public: true,
+  },
+  {
+    method: "POST",
     pattern: /^\/__mock\/composio-reset$/,
     handler: (req, res) => {
       const params = new URL(req.url ?? "/", "http://mock-core").searchParams;
@@ -164,7 +196,11 @@ const routes: Route[] = [
   { method: "GET", pattern: /^\/api\/v1\/budget$/, handler: getBudget },
   { method: "PUT", pattern: /^\/api\/v1\/budget$/, handler: putBudget },
   { method: "POST", pattern: /^\/api\/v1\/budget\/raise-today$/, handler: raiseToday },
-  { method: "GET", pattern: /^\/api\/v1\/usage$/, handler: getUsage },
+  {
+    method: "GET",
+    pattern: /^\/api\/v1\/usage(?:\/(days|models|roles|tools))?$/,
+    handler: (q, r, [group]) => getUsage(q, r, group),
+  },
   { method: "GET", pattern: /^\/api\/v1\/models$/, handler: listModels },
   {
     method: "PATCH",
@@ -267,14 +303,20 @@ const routes: Route[] = [
   {
     method: "GET",
     pattern: new RegExp(`^${ORG}/conversations$`),
-    handler: (_q, r, [o]) => sendData(r, listConversations(orgOf(o))),
+    handler: (q, r, [o]) =>
+      sendPage(q, r, listConversations(orgOf(o)), {
+        defaultLimit: CONVERSATION_PAGE_LIMIT,
+        maxLimit: CONVERSATION_MAX_LIMIT,
+      }),
   },
   {
     method: "GET",
     pattern: new RegExp(`^${ORG}/conversations/([^/]+)$`),
     handler: (q, r, [o, id]) => {
       const found = getConversation(orgOf(o), idOf(id));
-      return found ? sendData(r, found) : sendError(q, r, ErrorCode.CONVERSATION_NOT_FOUND);
+      return found
+        ? sendData(r, { ...found, messages: found.messages.slice(-CONVERSATION_PAGE_LIMIT) })
+        : sendError(q, r, ErrorCode.CONVERSATION_NOT_FOUND);
     },
   },
   { method: "POST", pattern: new RegExp(`^${ORG}/chat$`), handler: (q, r, [o]) => chat(q, r, orgOf(o)) },

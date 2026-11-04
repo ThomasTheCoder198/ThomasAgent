@@ -1,5 +1,6 @@
+import { collectCursorPages, cursorPath, PAGE_SIZE } from "@/lib/pagination";
 import type { Locale } from "@/i18n/config";
-import { apiFetch, apiFetchStatus } from "@/lib/api/client";
+import { apiFetch, apiFetchPage, apiFetchStatus } from "@/lib/api/client";
 import type { RunStopAccepted, SteerRequest } from "@/lib/core/types";
 
 import { CHAT_PATHS, type ConversationDetail, type ConversationSummary } from "./contract";
@@ -30,12 +31,17 @@ export async function stopRun(orgId: string, runId: string, locale: Locale): Pro
 }
 
 /** The stored conversation again: used to pick up an answer that finished somewhere else or past a dropped stream. */
-export function fetchConversation(
+export async function fetchConversation(
   orgId: string,
   chatId: string,
   locale: Locale,
 ): Promise<ConversationDetail> {
-  return apiFetch<ConversationDetail>(CHAT_PATHS.conversation(orgId, chatId), { locale });
+  const path = CHAT_PATHS.conversation(orgId, chatId);
+  const detail = await apiFetch<ConversationDetail>(path, { locale });
+  const messages = await collectCursorPages<ConversationDetail["messages"][number]>((cursor) =>
+    apiFetchPage(cursorPath(`${path}/messages`, cursor, PAGE_SIZE.recents), { locale }),
+  );
+  return { ...detail, messages: messages.reverse() };
 }
 
 /** The org's conversation list (the sidebar's Recent rows): the cheapest read of one conversation's stored title. */

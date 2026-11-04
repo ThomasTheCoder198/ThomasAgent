@@ -1,4 +1,7 @@
-import type { ToolLine } from "@/components/lines";
+import { isToolLine, type ToolLine } from "@/components/lines";
+import type { Locale } from "@/i18n/config";
+import { apiFetchPage } from "@/lib/api/client";
+import { pageQuery, type FetchPage } from "@/lib/pagination";
 
 export type RecentItem = { id: string; title: string; lines: ToolLine[] };
 
@@ -23,3 +26,15 @@ export function mergeRecents(server: RecentItem[], announced: RecentItem[]): Rec
 export function withAnnounced(announced: RecentItem[], item: RecentItem): RecentItem[] {
   return [item, ...announced.filter((r) => r.id !== item.id)];
 }
+
+/** One page of the org's conversations for the sidebar (core pages 30 by default; the sidebar asks for its own size). */
+export const fetchRecentsPage =
+  (orgId: string, locale: Locale): FetchPage<RecentItem> =>
+  async (cursor, limit, _q, signal) => {
+    const path = `/api/v1/orgs/${encodeURIComponent(orgId)}/conversations?${pageQuery(limit, cursor)}`;
+    const { data, page } = await apiFetchPage<{ id: string; title: string; lines: string[] }[]>(path, {
+      locale,
+      signal,
+    });
+    return { data: data.map((c) => ({ id: c.id, title: c.title, lines: c.lines.filter(isToolLine) })), page };
+  };

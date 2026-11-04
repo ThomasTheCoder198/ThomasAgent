@@ -46,8 +46,15 @@ const SIDE_CLASSES = {
 
 export type SheetSide = keyof typeof SIDE_CLASSES;
 
+/** `chrome="none"` skips the OsWindow frame and its padding: for an edge drawer that carries its own header (the nav drawer). */
+export const SHEET_CHROME_NONE = "none";
+const SHEET_CHROME_OS = "os";
+/** A frameless drawer is as wide as its content wants, never more than 20rem or 85% of the screen. */
+const FRAMELESS_WIDTH = "w-[min(85vw,20rem)] max-w-none";
+
 type ContentProps = ComponentProps<typeof SheetPrimitive.Content> & {
   side?: SheetSide;
+  chrome?: typeof SHEET_CHROME_OS | typeof SHEET_CHROME_NONE;
   showCloseButton?: boolean;
   returnFocusRef?: RefObject<HTMLElement | null>;
 };
@@ -56,12 +63,14 @@ export function SheetContent({
   className,
   children,
   side = "right",
+  chrome = SHEET_CHROME_OS,
   showCloseButton = true,
   returnFocusRef,
   ...props
 }: ContentProps) {
   const t = useTranslations("common");
   const layer = useModalLayer(returnFocusRef);
+  const frameless = chrome === SHEET_CHROME_NONE;
   return (
     <SheetPrimitive.Portal>
       <SheetOverlay />
@@ -71,22 +80,27 @@ export function SheetContent({
         {...layer}
         className={cn(
           "data-[state=closed]:animate-out data-[state=open]:animate-in fixed z-50 flex flex-col ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-300",
-          SIDE_CLASSES[side],
+          frameless ? SIDE_CLASSES[side].replace("os-sheet-edge", "") : SIDE_CLASSES[side],
+          frameless && FRAMELESS_WIDTH,
           className,
         )}
       >
-        <OsWindow>
-          <OsTitlebar
-            closeControl={
-              showCloseButton ? (
-                <SheetPrimitive.Close asChild>
-                  <OsWindowClose aria-label={t("close")} />
-                </SheetPrimitive.Close>
-              ) : undefined
-            }
-          />
-          <OsWindowBody className="flex flex-col gap-4">{children}</OsWindowBody>
-        </OsWindow>
+        {frameless ? (
+          children
+        ) : (
+          <OsWindow>
+            <OsTitlebar
+              closeControl={
+                showCloseButton ? (
+                  <SheetPrimitive.Close asChild>
+                    <OsWindowClose aria-label={t("close")} />
+                  </SheetPrimitive.Close>
+                ) : undefined
+              }
+            />
+            <OsWindowBody className="flex flex-col gap-4">{children}</OsWindowBody>
+          </OsWindow>
+        )}
       </SheetPrimitive.Content>
     </SheetPrimitive.Portal>
   );

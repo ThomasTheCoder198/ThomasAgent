@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { components } from "../lib/core/api.gen.ts";
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
-import { readJson, sendData, sendError, sendFieldError, sendNoContent } from "./http.ts";
-type MCPServer = components["schemas"]["MCPServer"];
+import { readJson, sendPage, sendData, sendError, sendFieldError, sendNoContent } from "./http.ts";
+type MCPServer = components["schemas"]["MCPServer"] & { tools?: components["schemas"]["Tool"][] };
 type Tool = components["schemas"]["Tool"];
 type Stored = { orgId: string; server: MCPServer; refreshes: number };
 const servers = new Map<string, Stored>();
@@ -111,7 +111,7 @@ function refresh(req: IncomingMessage, res: ServerResponse, row: Stored) {
         : { ...tool, inActiveVersion: false, missing: true },
     );
   server.toolCount = (server.tools ?? []).filter((tool) => !tool.missing).length;
-  sendData(res, server);
+  sendData(res, { ...server, tools: undefined });
 }
 export async function mcpRoute(
   req: IncomingMessage,
@@ -122,11 +122,13 @@ export async function mcpRoute(
 ) {
   if (!id) {
     if (req.method === "POST") return create(req, res, orgId);
-    return sendData(
+    return sendPage(
+      req,
       res,
       [...servers.values()]
         .filter((row) => row.orgId === orgId)
-        .map(({ server }) => ({ ...server, tools: undefined })),
+        .map(({ server }) => ({ ...server, tools: undefined }))
+        .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
     );
   }
   const row = find(orgId, id);
@@ -134,6 +136,14 @@ export async function mcpRoute(
   return serverAction(req, res, row, action);
 }
 function serverAction(req: IncomingMessage, res: ServerResponse, row: Stored, action?: string) {
+  if (action === "tools")
+    return sendPage(
+      req,
+      res,
+      (row.server.tools ?? [])
+        .slice()
+        .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+    );
   if (action === "secret") return putSecret(req, res, row.server);
   if (action === "oauth/start")
     return sendData(res, { authorizationUrl: "https://auth.example/authorize?state=" + randomUUID() });
@@ -143,7 +153,7 @@ function serverAction(req: IncomingMessage, res: ServerResponse, row: Stored, ac
     servers.delete(row.server.id);
     return sendNoContent(res);
   }
-  return sendData(res, row.server);
+  return sendData(res, { ...row.server, tools: undefined });
 }
 function newTool(server: MCPServer, name: string, readOnly: boolean): Tool {
   return {

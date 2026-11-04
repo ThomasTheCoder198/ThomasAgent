@@ -34,7 +34,7 @@ export function SummaryRow({ stations, pendingLine, expanded, onToggle, controls
       aria-expanded={expanded}
       aria-controls={controls}
       aria-label={`${t("summary", { tools })} · ${t("seconds", { seconds })}`}
-      title={expanded ? t("hideSteps") : t("showSteps")}
+      title={expanded ? t("hideDetails") : t("details")}
       className="text-muted-foreground hover:text-foreground mb-4 max-w-full rounded-full text-[0.8125rem] font-medium"
     >
       <MiniLine lines={runLines(stations)} pending={pendingLine} />

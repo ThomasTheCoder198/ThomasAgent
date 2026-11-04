@@ -1,5 +1,6 @@
 import type { Locale } from "@/i18n/config";
-import { apiFetch } from "@/lib/api/client";
+import { apiFetch, apiFetchPage } from "@/lib/api/client";
+import { pageQuery, type FetchPage } from "@/lib/pagination";
 
 import { ORG_PATHS, type Organization, type OrganizationInput } from "./contract";
 
@@ -19,3 +20,17 @@ export function updateOrganization(
 export function retryOrganization(id: string, locale: Locale): Promise<Organization> {
   return apiFetch(ORG_PATHS.provision(id), { method: "POST", locale });
 }
+
+/** One page of the org switcher; `q` searches by name. */
+export const listOrganizationsPage =
+  (locale: Locale): FetchPage<Organization> =>
+  async (cursor, limit, q, signal) => {
+    const { data, page } = await apiFetchPage<Organization[]>(
+      `${ORG_PATHS.orgs}?${pageQuery(limit, cursor, q)}`,
+      {
+        locale,
+        signal,
+      },
+    );
+    return { data, page };
+  };

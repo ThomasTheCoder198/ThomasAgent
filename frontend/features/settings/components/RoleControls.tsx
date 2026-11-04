@@ -67,6 +67,7 @@ export function RoleControls({
             control={control}
             role={role}
             roleLabel={roleLabel}
+            providerId={providerId}
             models={models.filter((m) => m.providerId === providerId)}
             value={value}
             onChange={onPick}

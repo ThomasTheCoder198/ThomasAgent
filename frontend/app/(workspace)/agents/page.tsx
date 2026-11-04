@@ -3,8 +3,7 @@ import { notFound } from "next/navigation";
 
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { AgentList } from "@/features/agents/AgentList";
-import type { AgentRow } from "@/features/agents/contract";
-import { listAgents } from "@/features/agents/server";
+import { listAgentsFirstPage } from "@/features/agents/server";
 import { getModelChoice } from "@/features/chat/server";
 import { NewAgentButton } from "@/features/agents/components/NewAgentDialog";
 import { listKnowledgeBases, type KbLoad } from "@/features/knowledge-bases/server";
@@ -25,22 +24,16 @@ export default async function AgentsPage() {
   if (!org) return <NoOrgState />;
   const [t, agents, choice, kbs] = await Promise.all([
     getTranslations("agents"),
-    listAgents(org.id),
+    listAgentsFirstPage(org.id),
     getModelChoice(org.id),
     listKnowledgeBases(org.id),
   ]);
   const kbError = kbRouteError(kbs);
   if (kbError) return kbError;
-  const name = (id: string | undefined) => choice.models.find((m) => m.id === id)?.displayName ?? "";
-  const rows: AgentRow[] = agents.ok
-    ? agents.data.map((agent) => ({
-        agent,
-        chatModel: name(
-          (agent.modelOverrides as Record<string, string> | undefined)?.["chat.default"] ??
-            choice.defaultModelId,
-        ),
-      }))
-    : [];
+  const models = {
+    names: Object.fromEntries(choice.models.map((m) => [m.id, m.displayName])),
+    defaultModelId: choice.defaultModelId,
+  };
   return (
     <div className="h-full overflow-y-auto">
       <PageHeader
@@ -52,7 +45,7 @@ export default async function AgentsPage() {
         {!kbs.ok ? (
           <LoadFailure message={kbs.message} requestId={kbs.requestId} />
         ) : agents.ok ? (
-          <AgentList rows={rows} />
+          <AgentList orgId={org.id} agents={agents.data.agents} next={agents.data.next} models={models} />
         ) : (
           <InlineAlert title={t("loadFailed")} detail={agents.message} />
         )}

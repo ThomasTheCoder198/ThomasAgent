@@ -1,0 +1,30 @@
+# hooks
+
+## Purpose
+
+Shared React hooks. Owns list loading (cursor and paged) and media queries; feature state stays in its feature.
+
+## Entry points
+
+- `useCursorList.ts` — infinite list over a cursor API (`meta.page`): one request in flight, dedupe by id, debounced `q` (250 ms) that restarts from page one and aborts the stale request, inline error with retry that keeps loaded rows, `sentinelRef` (IntersectionObserver on the nearest scroll container, `loadMarginPx`). Render states with `components/ListStates`.
+- `usePagedList.ts` — page mode over a cursor stack for `components/Pager`; sources `cursorSource` (API) and `arraySource` (inline arrays, FB-5c). A failed page keeps the one on screen.
+- `useMediaQuery.ts` — `useIsBelowMd`.
+- `intersection-stub.ts` — test helper that stubs IntersectionObserver.
+
+Page sizes and constants live in `lib/pagination.ts` (`PAGE_SIZE`, `LIST_SEARCH_DEBOUNCE_MS`).
+
+## Dependencies
+
+- Uses: `lib/api/client`, `lib/pagination`.
+- Used by: org switcher, sidebar recents, model combobox, Agents and Knowledge Base lists.
+
+## Run & test
+
+```bash
+cd frontend
+npx vitest run hooks components/Pager.test.tsx
+```
+
+## Common failures
+
+- A list that loads everything at once: the scroll container is taller than the rows and `loadMarginPx` is large; use a bounded `max-h` or margin 0.

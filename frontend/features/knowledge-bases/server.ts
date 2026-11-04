@@ -5,6 +5,8 @@ import { serverFetch, serverFetchPage } from "@/lib/api/server";
 import { ErrorCode } from "@/lib/errors/codes.gen";
 import type { KbFile, KnowledgeBase } from "@/lib/ragx/types";
 
+import { PAGE_SIZE, pageQuery } from "@/lib/pagination";
+
 import { FILE_PAGE_LIMIT, RAGX_PATHS } from "./contract";
 
 /** A page can tell "not there" (404 page) from "ragx or core is down" (retryable error with the request id). */
@@ -41,6 +43,16 @@ async function load<T>(fetcher: () => Promise<T>): Promise<KbLoad<T>> {
 
 export function listKnowledgeBases(orgId: string) {
   return load(() => serverFetch<KnowledgeBase[]>(RAGX_PATHS.knowledgeBases(orgId)));
+}
+
+/** The KB list's first page (20) and the cursor of the rest, which the list loads as it scrolls. */
+export function listKnowledgeBasesFirstPage(orgId: string) {
+  return load(async () => {
+    const { data, page } = await serverFetchPage<KnowledgeBase[]>(
+      `${RAGX_PATHS.knowledgeBases(orgId)}?${pageQuery(PAGE_SIZE.knowledgeBases, null)}`,
+    );
+    return { items: data, next: page.cursor };
+  });
 }
 
 export function getKnowledgeBasePage(orgId: string, kbId: string) {

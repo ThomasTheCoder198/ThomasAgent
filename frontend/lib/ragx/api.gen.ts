@@ -130,7 +130,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the org's Knowledge Bases (scope kb:read) */
+        /** List the org's Knowledge Bases (scope kb:read); one page of at most 100, default 100 */
         get: operations["listKnowledgeBases"];
         put?: never;
         /** Create a Knowledge Base (scope kb:write) */
@@ -756,6 +756,7 @@ export interface operations {
             query?: {
                 stream?: "thomas.ingest.requested" | "thomas.kb.purge.requested";
                 limit?: number;
+                cursor?: string;
             };
             header?: {
                 "X-Request-Id"?: components["parameters"]["RequestId"];
@@ -765,7 +766,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Dead letters, newest first, limited per stream */
+            /** @description One page of dead letters, newest first across streams */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -773,7 +774,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["DeadLetter"][];
-                        meta: components["schemas"]["Meta"];
+                        meta: components["schemas"]["PageMeta"];
                     };
                 };
             };
@@ -933,7 +934,10 @@ export interface operations {
     };
     listKnowledgeBases: {
         parameters: {
-            query?: never;
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
             header?: {
                 "X-Request-Id"?: components["parameters"]["RequestId"];
             };
@@ -942,7 +946,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Knowledge Bases, default first, then by name */
+            /** @description One page of Knowledge Bases, default first, then by name */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -950,7 +954,7 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["KnowledgeBase"][];
-                        meta: components["schemas"]["Meta"];
+                        meta: components["schemas"]["PageMeta"];
                     };
                 };
             };

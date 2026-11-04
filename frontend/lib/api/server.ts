@@ -1,3 +1,4 @@
+import { collectCursorPages, cursorPath } from "@/lib/pagination";
 import "server-only";
 
 import { cookies, headers } from "next/headers";
@@ -79,4 +80,8 @@ export async function serverFetchOptional<T>(path: string, fallback: T): Promise
     if (err instanceof ApiError && MISSING_CODES.has(err.code)) return fallback;
     throw err;
   }
+}
+
+export function serverFetchAll<T>(path: string): Promise<T[]> {
+  return collectCursorPages((cursor) => serverFetchPage<T[]>(cursorPath(path, cursor)));
 }

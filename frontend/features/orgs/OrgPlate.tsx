@@ -1,9 +1,8 @@
 "use client";
 
-import { Check, ChevronsUpDown, Plus, Settings2 } from "lucide-react";
-import Link from "next/link";
+import { ChevronsUpDown, Plus, Settings2 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   DropdownMenu,
@@ -15,15 +14,21 @@ import {
 } from "@/components/ui/DropdownMenu";
 import { cn } from "@/lib/cn";
 
-import { orgHome, type Organization } from "./contract";
+import type { Organization } from "./contract";
+import { knownOrg, rememberOrgs } from "./known-orgs";
+import { OrgMenuList } from "./OrgMenuList";
 import { OrgDialog } from "./OrgDialog";
 import { OrgStatusDot } from "./OrgStatusDot";
+import { PAGE_SIZE } from "@/lib/pagination";
 import { useLiveOrgId } from "./useLiveOrgId";
 
 const RAIL_TEXT = "md:group-data-[collapsed=true]/shell:sr-only";
 
 type Props = {
+  /** The first page of orgs; the menu loads the rest as it scrolls. */
   orgs: Organization[];
+  /** Cursor of the page after `orgs`, null when there is none. */
+  nextCursor?: string | null;
   current: Organization | null;
   failed?: boolean;
 };
@@ -31,22 +36,29 @@ type Props = {
 /** First code point, not UTF-16 unit: slice(0, 1) would split a surrogate pair into a broken glyph. */
 const initialOf = (name: string) => ([...name][0] ?? "").toUpperCase();
 
+const plateName = (
+  current: Organization | null,
+  failed: boolean | undefined,
+  t: (key: "unavailable" | "none") => string,
+) => current?.name ?? (failed ? t("unavailable") : t("none"));
+
 function useLiveCurrentOrg(orgs: Organization[], serverCurrent: Organization | null): Organization | null {
   const liveId = useLiveOrgId(
     orgs.map((org) => org.id),
     serverCurrent?.id ?? null,
   );
-  return orgs.find((org) => org.id === liveId) ?? serverCurrent;
+  return orgs.find((org) => org.id === liveId) ?? (liveId ? knownOrg(liveId) : undefined) ?? serverCurrent;
 }
 
 /** The org the operator is working in, on the sign under the brand; switching is a link, not a client state. */
-export function OrgPlate({ orgs, current: serverCurrent, failed }: Props) {
+export function OrgPlate({ orgs, nextCursor = null, current: serverCurrent, failed }: Props) {
   const t = useTranslations("orgs");
+  useEffect(() => rememberOrgs(serverCurrent ? [...orgs, serverCurrent] : orgs), [orgs, serverCurrent]);
   const current = useLiveCurrentOrg(orgs, serverCurrent);
   const [dialog, setDialog] = useState<"create" | "edit" | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const close = (open: boolean) => !open && setDialog(null);
-  const name = current?.name ?? (failed ? t("unavailable") : t("none"));
+  const name = plateName(current, failed, t);
   return (
     <>
       <DropdownMenu>
@@ -65,7 +77,9 @@ export function OrgPlate({ orgs, current: serverCurrent, failed }: Props) {
             {initialOf(name)}
           </span>
           <span className={cn("min-w-0 flex-1", RAIL_TEXT)}>
-            <span className="block truncate text-sm font-semibold">{name}</span>
+            <span className="block truncate text-sm font-semibold" title={name}>
+              {name}
+            </span>
             {current && (
               <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
                 <OrgStatusDot status={current.ragxStatus} label={t(`status.${current.ragxStatus}`)} />
@@ -75,17 +89,15 @@ export function OrgPlate({ orgs, current: serverCurrent, failed }: Props) {
           </span>
           <ChevronsUpDown aria-hidden className={cn("text-muted-foreground size-4 shrink-0", RAIL_TEXT)} />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
+        <DropdownMenuContent
+          align="start"
+          className="w-(--radix-dropdown-menu-trigger-width) max-w-[calc(100vw-2rem)] min-w-56"
+        >
           <DropdownMenuLabel>{t("menuLabel")}</DropdownMenuLabel>
-          {orgs.map((org) => (
-            <DropdownMenuItem key={org.id} asChild>
-              <Link href={orgHome(org.id)} aria-current={org.id === current?.id ? "true" : undefined}>
-                <OrgStatusDot status={org.ragxStatus} label={t(`status.${org.ragxStatus}`)} />
-                <span className="min-w-0 flex-1 truncate">{org.name}</span>
-                {org.id === current?.id && <Check aria-hidden className="size-4" />}
-              </Link>
-            </DropdownMenuItem>
-          ))}
+          <OrgMenuList
+            initial={{ items: orgs, page: { cursor: nextCursor, limit: PAGE_SIZE.orgSwitcher } }}
+            currentId={current?.id}
+          />
           <DropdownMenuSeparator />
           {current && (
             <DropdownMenuItem onSelect={() => setDialog("edit")}>

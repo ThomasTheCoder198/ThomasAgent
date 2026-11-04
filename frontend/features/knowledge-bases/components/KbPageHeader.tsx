@@ -36,7 +36,10 @@ export function KbPageHeader({ title, back, meta, actions }: Props) {
       </div>
       <div className="mt-2 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         <div className="min-w-0">
-          <h1 className="font-serif text-[clamp(1.75rem,3vw,2rem)] leading-tight font-medium tracking-tight [overflow-wrap:anywhere]">
+          <h1
+            title={title}
+            className="line-clamp-2 font-serif text-[clamp(1.75rem,3vw,2rem)] leading-tight font-medium tracking-tight [overflow-wrap:anywhere]"
+          >
             {title}
           </h1>
           {meta && <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">{meta}</div>}

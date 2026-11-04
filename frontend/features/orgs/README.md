@@ -54,3 +54,7 @@ npm run dev:mock   # Công ty Demo (ready), Beta (failed), Gamma (stuck pending)
 ## Common failures
 
 - The plate says "Organizations unavailable" -> core's `GET /api/v1/orgs` failed; the rest of the shell still renders.
+
+## Org switcher paging (FB-5b)
+
+`getCurrentOrg` returns the first 5 orgs and `orgsNext`; `OrgMenuList` continues with `useCursorList` as the menu scrolls (list `max-h-40`, no early margin) and shows a `q` search box once there is a second page. `known-orgs.ts` remembers orgs seen so `useLiveOrgId` and the plate accept an org past the first page.

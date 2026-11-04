@@ -113,6 +113,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Providers by name, one cursor page at a time. */
         get: operations["listLLMProviders"];
         put?: never;
         post: operations["createLLMProvider"];
@@ -186,6 +187,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Models by display name, one cursor page at a time; `q` also matches the model ref. */
         get: operations["listLLMModels"];
         put?: never;
         post: operations["createLLMModel"];
@@ -339,6 +341,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Organizations by name, one cursor page at a time. */
         get: operations["listOrganizations"];
         put?: never;
         /** @description Creates the organization, then provisions it in ragx synchronously. Always 201 once the row exists; ragxStatus is ready, or failed with ragxErrorCode when ragx refused or was unreachable. */
@@ -442,6 +445,7 @@ export interface paths {
             };
             cookie?: never;
         };
+        /** @description Agents in creation order (the first is the chat default), one cursor page at a time. */
         get: operations["listAgents"];
         put?: never;
         post: operations["createAgent"];
@@ -706,6 +710,8 @@ export interface paths {
         /**
          * List the org's failed background jobs (dead letters), one list per source
          * @description Three sources, always in this order: `core:chat.runs`, `ragx:thomas.ingest.requested` and `ragx:thomas.kb.purge.requested`. Each source lists the org's own entries, newest first, at most CORE_JOBS_DEAD_LETTER_PAGE_LIMIT. When ragx cannot be read (down, timeout, 5xx) the answer is still 200: the core source is `ok` with its entries and each ragx source is `unavailable` with no entries and the `requestId` to look the failure up by. Entries carry catalog `errorCode`s and the ids their job named, never the job's payload or the stored error text. `failedAt` is the time the job moved to the dead letter queue. Core `chat.runs` entries have `replayable: false`: a run is never re-executed, so such an entry can only be discarded.
+         *
+         *     Paging: without `source` every source answers its first page (`limit` entries, default and maximum CORE_JOBS_DEAD_LETTER_PAGE_LIMIT) and each list carries its own `nextCursor`. With `source` only that source is listed, from `cursor`, and meta.page.cursor is its next cursor. A `cursor` without `source`, a cursor of another source, or an unknown source is 400 VALIDATION_FAILED. Core cursors are opaque (entry id based); ragx cursors are ragx's own, passed through.
          */
         get: operations["listDeadLetters"];
         put?: never;
@@ -868,7 +874,7 @@ export interface paths {
         };
         /**
          * List the org's Custom Apps
-         * @description Live apps by slug, each with its active version and the number of tools that version declares.
+         * @description Live apps by slug, each with its active version and the number of tools that version declares, one cursor page at a time.
          */
         get: operations["listApps"];
         put?: never;
@@ -1025,7 +1031,7 @@ export interface paths {
         };
         /**
          * List the org's MCP servers
-         * @description Live servers by slug with their status and tool counts.
+         * @description Live servers by slug with their status and tool counts, one cursor page at a time.
          */
         get: operations["listMCPServers"];
         put?: never;
@@ -1205,43 +1211,20 @@ export interface paths {
         };
         /**
          * The org's Composio settings
-         * @description Toolkits, whether a key is stored, whether a session can be opened (configured: a key and at least one toolkit) and the connection status; never the key. An org that never stored a key gets configured=false and no sourceId.
+         * @description Org toolkits and connection status, with configured and hasKey reporting platform CORE_COMPOSIO_API_KEY presence; never the key. An org without a connection has no sourceId, independently of platform configuration.
          */
         get: operations["getComposio"];
         /**
          * Set the org's Composio toolkits
-         * @description Each toolkit matches ^[a-z0-9_]{1,64}$ (repeats are dropped), at most CORE_COMPOSIO_MAX_TOOLKITS. The stored session is dropped, so the next use opens a new Tool Router session for the new toolkits. Needs a stored key: an org without one gets COMPOSIO_NOT_CONFIGURED (409).
+         * @description Each toolkit matches ^[a-z0-9_]{1,64}$ (repeats are dropped), at most CORE_COMPOSIO_MAX_TOOLKITS. The stored session is dropped, so the next use opens a new Tool Router session for the new toolkits. The first update creates the org connection. A missing platform CORE_COMPOSIO_API_KEY returns COMPOSIO_NOT_CONFIGURED (409).
          */
         put: operations["putComposio"];
         post?: never;
         /**
          * Disconnect Composio from the org
-         * @description Removes the key, the connection, the source with its tools and the source from every Agent. Deleting nothing is also 204.
+         * @description Removes the org connection and source with its tools and Agent enablements. The platform key and remote connected accounts are retained. Deleting nothing is also 204.
          */
         delete: operations["deleteComposio"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/orgs/{orgId}/composio/key": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @example {{orgId}} */
-                orgId: string;
-            };
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Set the org's Composio API key (write-only)
-         * @description Stored in the vault under the org; never returned. The first call creates the org's Composio tool source and connection (Composio user thomas-org-<orgId>); a replacement keeps them and drops the stored session.
-         */
-        put: operations["putComposioKey"];
-        post?: never;
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1286,7 +1269,7 @@ export interface paths {
         };
         /**
          * The org's connected Composio accounts (live)
-         * @description Listed from Composio at request time, not stored. While toolkits are set it first opens (or reuses) the Tool Router session, which records the connection status; this is interim until the Tools page uses POST /composio/refresh. No key: COMPOSIO_NOT_CONFIGURED (409). Composio refusing the key: COMPOSIO_REJECTED (400); unreachable: COMPOSIO_UNAVAILABLE (502).
+         * @description Listed from Composio at request time, not stored. While toolkits are set it first opens (or reuses) the Tool Router session, which records the connection status; this is interim until the Tools page uses POST /composio/refresh. No key: COMPOSIO_NOT_CONFIGURED (409). Composio refusing the key: COMPOSIO_REJECTED (400); unreachable: COMPOSIO_UNAVAILABLE (502). Pages with Composio's own cursor: `limit` is the page size asked of Composio and meta.page.cursor is Composio's `next_cursor`, passed through untouched (at most 512 characters).
          */
         get: operations["listComposioAccounts"];
         put?: never;
@@ -1622,7 +1605,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/public/v1/widgets/{key}/conversations/{id}": {
+    "/public/v1/widgets/{key}/conversations/{conversationId}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1630,7 +1613,7 @@ export interface paths {
                 /** @example wk_000000000000000000000000 */
                 key: string;
                 /** @example {{conversationId}} */
-                id: string;
+                conversationId: string;
             };
             cookie?: never;
         };
@@ -1725,6 +1708,215 @@ export interface paths {
         };
         /** A built frame asset (hashed names are immutable) */
         get: operations["getWidgetAsset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/conversations/{conversationId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        /** Stored messages newest first by sequence and id */
+        get: operations["listConversationMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/agents/{agentId}/widget/visitors/{visitorId}/conversations/{conversationId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                agentId: string;
+                visitorId: string;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        /** Operator transcript messages newest first */
+        get: operations["listOperatorVisitorMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/v1/widgets/{key}/conversations/{conversationId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        /** Visitor-owned text messages newest first */
+        get: operations["listPublicVisitorMessages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/apps/{appId}/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                appId: string;
+            };
+            cookie?: never;
+        };
+        /** One page ordered by name and id */
+        get: operations["listAppTools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/apps/{appId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                appId: string;
+            };
+            cookie?: never;
+        };
+        /** One page newest first by creation time and id */
+        get: operations["listAppVersions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/mcp-servers/{serverId}/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        /** Stored MCP tools by name and id */
+        get: operations["listMCPTools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/composio/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        /** Stored Composio tools by name and id */
+        get: operations["listComposioTools"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usage/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage days over the same half-open range as the summary */
+        get: operations["listUsageDays"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usage/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage models over the same half-open range as the summary */
+        get: operations["listUsageModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usage/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage roles over the same half-open range as the summary */
+        get: operations["listUsageRoles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usage/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Usage tools over the same half-open range as the summary */
+        get: operations["listUsageTools"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1839,6 +2031,7 @@ export interface components {
             /** Format: uuid */
             agentId: string;
             scope: components["schemas"]["ChatScope"];
+            /** @description At most CORE_CONVERSATION_PAGE_DEFAULT_LIMIT newest messages in chronological order. Use /messages to page the complete history newest-first. */
             messages: components["schemas"]["UIMessage"][];
             /** @description The conversation's latest run; null when it has none. A frontend uses it to offer a retry after a run that stopped early. */
             lastRun: components["schemas"]["RunSummary"] | null;
@@ -1902,6 +2095,8 @@ export interface components {
             requestId?: string;
             /** @description The org's entries of this source, newest first. */
             entries: components["schemas"]["DeadLetter"][];
+            /** @description Cursor of this source's next page (send it back with `source`); null on its last page. */
+            nextCursor?: string | null;
         };
         DeadLetterReplay: {
             source: components["schemas"]["DeadLetterSource"];
@@ -2265,16 +2460,16 @@ export interface components {
             outputPricePerMTok?: number;
         };
         UsageSummary: {
+            byDay?: components["schemas"]["UsageDay"][];
+            byModel?: components["schemas"]["UsageModel"][];
+            byRole?: components["schemas"]["UsageRole"][];
+            toolErrorRate?: components["schemas"]["UsageTool"][];
             /** Format: date-time */
             from: string;
             /** Format: date-time */
             to: string;
             totalCostUsd: number;
             unpricedCalls: number;
-            byDay: components["schemas"]["UsageDay"][];
-            byModel: components["schemas"]["UsageModel"][];
-            byRole: components["schemas"]["UsageRole"][];
-            toolErrorRate: components["schemas"]["UsageTool"][];
         };
         UsageDay: {
             /** Format: date-time */
@@ -2500,10 +2695,6 @@ export interface components {
         };
         AppDetail: {
             app: components["schemas"]["App"];
-            /** @description Newest first. */
-            versions: components["schemas"]["AppVersion"][];
-            /** @description Active version's tools in manifest order, then the dropped ones by name. */
-            tools: components["schemas"]["Tool"][];
             /**
              * Format: uuid
              * @description The aud the App must accept; equals app.id.
@@ -2553,8 +2744,6 @@ export interface components {
             /** Format: date-time */
             lastCheckedAt: string | null;
             toolCount: number;
-            /** @description Only on the single-server read. */
-            tools?: components["schemas"]["Tool"][];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -2603,11 +2792,11 @@ export interface components {
             authorizationUrl: string;
         };
         ComposioSettings: {
-            /** @description True when a key is stored and at least one toolkit is enabled. */
+            /** @description True when the platform CORE_COMPOSIO_API_KEY is present, independently of org toolkit selection. */
             configured: boolean;
             /**
              * Format: uuid
-             * @description The tool source an Agent enables; absent until configured.
+             * @description The org tool source an Agent enables; absent until the org saves toolkits.
              */
             sourceId?: string;
             hasKey: boolean;
@@ -2619,8 +2808,6 @@ export interface components {
              */
             status: "unknown" | "ok" | "rejected" | "unavailable";
             lastErrorCode: string;
-            /** @description The meta tools the last refresh stored, by name, under Composio's own names (modelName equals name); empty before the first refresh. Same Tool shape as an MCP server's tools. */
-            tools?: components["schemas"]["Tool"][];
         };
         ComposioSettingsUpdate: {
             toolkits: string[];
@@ -2826,7 +3013,7 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt: string;
-            /** @description Present on a single read. The operator transcript carries stored parts; the public read applies the widget part filter. */
+            /** @description At most CORE_CONVERSATION_PAGE_DEFAULT_LIMIT newest messages, chronological within the bounded preview. Use the /messages subresource for older history. Operator parts are stored verbatim; public reads expose text only and empty metadata. */
             messages?: components["schemas"]["UIMessage"][];
         };
     };
@@ -2872,6 +3059,8 @@ export interface components {
             content: {
                 "application/json": components["schemas"]["SuccessResponse"] & {
                     data?: components["schemas"]["MCPServer"][];
+                } & {
+                    meta: components["schemas"]["PageMeta"];
                 };
             };
         };
@@ -2949,6 +3138,8 @@ export interface components {
             content: {
                 "application/json": components["schemas"]["SuccessResponse"] & {
                     data?: components["schemas"]["AppSummary"][];
+                } & {
+                    meta: components["schemas"]["PageMeta"];
                 };
             };
         };
@@ -3023,6 +3214,8 @@ export interface components {
             content: {
                 "application/json": components["schemas"]["SuccessResponse"] & {
                     data?: components["schemas"]["UsageSummary"];
+                } & {
+                    meta: components["schemas"]["PageMeta"];
                 };
             };
         };
@@ -3125,6 +3318,8 @@ export interface components {
             content: {
                 "application/json": components["schemas"]["SuccessResponse"] & {
                     data?: components["schemas"]["Provider"][];
+                } & {
+                    meta: components["schemas"]["PageMeta"];
                 };
             };
         };
@@ -3147,6 +3342,8 @@ export interface components {
             content: {
                 "application/json": components["schemas"]["SuccessResponse"] & {
                     data?: components["schemas"]["Model"][];
+                } & {
+                    meta: components["schemas"]["PageMeta"];
                 };
             };
         };
@@ -3169,11 +3366,20 @@ export interface components {
             content: {
                 "application/json": components["schemas"]["SuccessResponse"] & {
                     data?: components["schemas"]["Organization"][];
+                } & {
+                    meta: components["schemas"]["PageMeta"];
                 };
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+        Cursor: string;
+        /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+        Limit: number;
+        /** @description Case-insensitive 'name contains' filter. */
+        Search: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -3312,7 +3518,12 @@ export interface operations {
     };
     listLLMProviders: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3320,6 +3531,7 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["ProviderList"];
+            400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
         };
     };
@@ -3461,6 +3673,12 @@ export interface operations {
     listLLMModels: {
         parameters: {
             query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Case-insensitive 'name contains' filter. */
+                q?: components["parameters"]["Search"];
                 providerId?: string;
                 capability?: components["schemas"]["Capability"];
             };
@@ -3665,6 +3883,10 @@ export interface operations {
     getUsageSummary: {
         parameters: {
             query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
                 /** @description Inclusive UTC start. Omit both bounds to use CORE_USAGE_DEFAULT_RANGE_DAYS; supplying only one bound is VALIDATION_FAILED. */
                 from?: string;
                 /** @description Exclusive UTC end. Omit both bounds to use CORE_USAGE_DEFAULT_RANGE_DAYS; supplying only one bound is VALIDATION_FAILED. The range is capped by CORE_USAGE_MAX_RANGE_DAYS. */
@@ -3749,7 +3971,14 @@ export interface operations {
     };
     listOrganizations: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Case-insensitive 'name contains' filter. */
+                q?: components["parameters"]["Search"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3757,6 +3986,7 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["OrganizationList"];
+            400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
         };
     };
@@ -3946,7 +4176,14 @@ export interface operations {
     };
     listAgents: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Case-insensitive 'name contains' filter. */
+                q?: components["parameters"]["Search"];
+            };
             header?: never;
             path: {
                 /** @example {{orgId}} */
@@ -3956,7 +4193,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Agents in creation order. */
+            /** @description One page of agents. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3964,9 +4201,12 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SuccessResponse"] & {
                         data?: components["schemas"]["Agent"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
                     };
                 };
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
@@ -4401,10 +4641,10 @@ export interface operations {
     listEvalCandidates: {
         parameters: {
             query?: {
-                /** @description Opaque cursor from the previous page. */
-                cursor?: string;
-                /** @description Page size, 1 to 100; the default is CORE_CONVERSATION_PAGE_DEFAULT_LIMIT (30). */
-                limit?: number;
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
             };
             header?: never;
             path: {
@@ -4460,7 +4700,14 @@ export interface operations {
     };
     listDeadLetters: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description List only this source (e.g. `core:chat.runs`). */
+                source?: components["schemas"]["DeadLetterSource"];
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
             header?: never;
             path: {
                 /** @example {{orgId}} */
@@ -4470,7 +4717,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description One list per source. */
+            /** @description One list per source (or the one asked for). */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -4478,9 +4725,12 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SuccessResponse"] & {
                         data?: components["schemas"]["DeadLetterSourceList"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
                     };
                 };
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Error"];
@@ -4592,10 +4842,10 @@ export interface operations {
     listConversations: {
         parameters: {
             query?: {
-                /** @description Opaque cursor from the previous page. */
-                cursor?: string;
-                /** @description Page size, 1 to 100; the default is CORE_CONVERSATION_PAGE_DEFAULT_LIMIT (30). */
-                limit?: number;
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
             };
             header?: never;
             path: {
@@ -4736,7 +4986,12 @@ export interface operations {
     };
     listApps: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
             header?: never;
             path: {
                 /** @example {{orgId}} */
@@ -4747,6 +5002,7 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["AppList"];
+            400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
@@ -4899,7 +5155,12 @@ export interface operations {
     };
     getAgentToolSources: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
             header?: never;
             path: {
                 /** @example {{orgId}} */
@@ -4911,7 +5172,20 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["AgentToolSources"];
+            /** @description Enabled source ids ordered by source name and id; counts cover the full selection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["AgentToolSources"];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
@@ -4954,10 +5228,10 @@ export interface operations {
             query?: {
                 /** @description Only the calls of this app. */
                 appId?: string;
-                /** @description Opaque cursor from the previous page. */
-                cursor?: string;
-                /** @description Page size from 1; the default is CORE_CUSTOM_APP_TOOL_CALLS_PAGE_LIMIT (50), larger values are capped at CORE_CUSTOM_APP_TOOL_CALLS_PAGE_MAX (200). */
-                limit?: number;
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
             };
             header?: never;
             path: {
@@ -4988,7 +5262,12 @@ export interface operations {
     };
     listMCPServers: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
             header?: never;
             path: {
                 /** @example {{orgId}} */
@@ -4999,6 +5278,7 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["MCPServerList"];
+            400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["Error"];
         };
@@ -5323,41 +5603,6 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
-    putComposioKey: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @example {{orgId}} */
-                orgId: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                /**
-                 * @example {
-                 *       "value": "<api key>"
-                 *     }
-                 */
-                "application/json": components["schemas"]["MCPServerSecret"];
-            };
-        };
-        responses: {
-            /** @description Stored. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: components["responses"]["Error"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Error"];
-            415: components["responses"]["UnsupportedMediaType"];
-        };
-    };
     refreshComposio: {
         parameters: {
             query?: never;
@@ -5381,7 +5626,12 @@ export interface operations {
     };
     listComposioAccounts: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
             header?: never;
             path: {
                 /** @example {{orgId}} */
@@ -5391,7 +5641,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Connected accounts. */
+            /** @description One page of connected accounts. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5399,9 +5649,12 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SuccessResponse"] & {
                         data?: components["schemas"]["ComposioAccount"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
                     };
                 };
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
@@ -5711,8 +5964,10 @@ export interface operations {
     listWidgetVisitors: {
         parameters: {
             query?: {
-                /** @description Opaque cursor from the previous page. */
-                cursor?: string;
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
             };
             header?: never;
             path: {
@@ -5732,10 +5987,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuccessResponse"] & {
-                        data?: {
-                            items: components["schemas"]["WidgetVisitor"][];
-                            nextCursor: string | null;
-                        };
+                        data?: components["schemas"]["WidgetVisitor"][];
+                        meta: components["schemas"]["PageMeta"];
                     };
                 };
             };
@@ -5776,7 +6029,12 @@ export interface operations {
     };
     listWidgetVisitorConversations: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
             header?: never;
             path: {
                 /** @example {{orgId}} */
@@ -5790,19 +6048,19 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The visitor's conversations. */
+            /** @description One page of the visitor's conversations. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["SuccessResponse"] & {
-                        data?: {
-                            items: components["schemas"]["WidgetConversation"][];
-                        };
+                        data?: components["schemas"]["WidgetConversation"][];
+                        meta: components["schemas"]["PageMeta"];
                     };
                 };
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["Error"];
         };
@@ -6045,7 +6303,12 @@ export interface operations {
     };
     listVisitorConversations: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
             header?: never;
             path: {
                 /** @example wk_000000000000000000000000 */
@@ -6063,9 +6326,12 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SuccessResponse"] & {
                         data?: components["schemas"]["WidgetConversation"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
                     };
                 };
             };
+            400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
@@ -6079,7 +6345,7 @@ export interface operations {
                 /** @example wk_000000000000000000000000 */
                 key: string;
                 /** @example {{conversationId}} */
-                id: string;
+                conversationId: string;
             };
             cookie?: never;
         };
@@ -6217,6 +6483,392 @@ export interface operations {
             };
             404: components["responses"]["Error"];
             503: components["responses"]["Error"];
+        };
+    };
+    listConversationMessages: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                orgId: string;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One cursor page. A null meta.page.cursor ends the collection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["UIMessage"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listOperatorVisitorMessages: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                orgId: string;
+                agentId: string;
+                visitorId: string;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One cursor page. A null meta.page.cursor ends the collection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["UIMessage"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listPublicVisitorMessages: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                key: string;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One cursor page. A null meta.page.cursor ends the collection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["UIMessage"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listAppTools: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                orgId: string;
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One cursor page. A null meta.page.cursor ends the collection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["Tool"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listAppVersions: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                orgId: string;
+                appId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One cursor page. A null meta.page.cursor ends the collection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["AppVersion"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listMCPTools: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                orgId: string;
+                serverId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One cursor page. A null meta.page.cursor ends the collection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["Tool"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listComposioTools: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One cursor page. A null meta.page.cursor ends the collection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["Tool"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listUsageDays: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+                from?: string;
+                to?: string;
+                orgId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One cursor page. A null meta.page.cursor ends the collection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["UsageDay"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listUsageModels: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+                from?: string;
+                to?: string;
+                orgId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One cursor page. A null meta.page.cursor ends the collection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["UsageModel"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listUsageRoles: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+                from?: string;
+                to?: string;
+                orgId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One cursor page. A null meta.page.cursor ends the collection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["UsageRole"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listUsageTools: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+                from?: string;
+                to?: string;
+                orgId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One cursor page. A null meta.page.cursor ends the collection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["UsageTool"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
         };
     };
 }

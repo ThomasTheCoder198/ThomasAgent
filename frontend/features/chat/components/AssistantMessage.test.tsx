@@ -267,4 +267,67 @@ describe("HeroSources", () => {
     const list = screen.getByRole("list", { name: "Tool sources" });
     expect(list).toHaveTextContent(/Model.*KB.*MCP.*Composio.*Apps/);
   });
+
+  describe("live thinking trail", () => {
+    const live: ChatMessage = {
+      id: "live",
+      role: "assistant",
+      parts: [
+        { type: "reasoning", id: "r1", text: "first idea", state: "done" },
+        {
+          type: "dynamic-tool",
+          toolName: "kb_search",
+          toolCallId: "k1",
+          state: "output-available",
+          input: { query: "leave policy" },
+          output: { results: [] },
+          toolMetadata: { line: "kb", source: "Policy" },
+        },
+        { type: "reasoning", id: "r2", text: "second idea", state: "streaming" },
+      ],
+    };
+
+    it("shows only the newest step while streaming and opens the full trail behind Details", async () => {
+      renderIntl(<AssistantMessage message={live} streaming {...handlers} />);
+      expect(screen.getByText(/second idea/)).toBeVisible();
+      expect(screen.queryByText(/first idea/)).toBeNull();
+      const toggle = screen.getByRole("button", { name: /Details/ });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      expect(toggle).toHaveTextContent("3 steps");
+      await userEvent.click(toggle);
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect(screen.getByText(/first idea/)).toBeVisible();
+      expect(screen.getByRole("button", { name: /Hide details/ })).toBeVisible();
+    });
+
+    it("keeps the trail folded once the answer text starts streaming", () => {
+      const answering: ChatMessage = {
+        ...live,
+        parts: [
+          ...live.parts.slice(0, 2),
+          { type: "reasoning", id: "r2", text: "second idea", state: "done" },
+          { type: "text", text: "Partial answer", state: "streaming" },
+        ],
+      };
+      renderIntl(<AssistantMessage message={answering} streaming {...handlers} />);
+      expect(screen.queryByText(/first idea/)).toBeNull();
+      expect(screen.getByRole("button", { name: /Details/ })).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("has no toggle for a single step", () => {
+      const single = { ...live, parts: live.parts.slice(0, 1) };
+      renderIntl(<AssistantMessage message={single} streaming {...handlers} />);
+      expect(screen.queryByRole("button", { name: /Details/ })).toBeNull();
+    });
+
+    it("leaves a finished history message as it was (folded summary, nothing live)", () => {
+      const done: ChatMessage = {
+        ...live,
+        parts: [...live.parts.slice(0, 2), { type: "text", text: "Answer.", state: "done" }],
+      };
+      renderIntl(<AssistantMessage message={done} streaming={false} {...handlers} />);
+      expect(screen.queryByRole("button", { name: /^Details/ })).toBeNull();
+      expect(screen.getByText("Answer.")).toBeVisible();
+    });
+  });
 });

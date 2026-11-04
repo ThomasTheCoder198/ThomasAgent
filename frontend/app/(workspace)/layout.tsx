@@ -3,13 +3,12 @@ import { cookies, headers } from "next/headers";
 import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 
-import { isToolLine } from "@/components/lines";
 import { requireUser } from "@/features/auth/session";
-import { listRecents } from "@/features/chat/server";
 import { orgHome } from "@/features/orgs/contract";
 import { OrgPlate } from "@/features/orgs/OrgPlate";
 import { getCurrentOrg } from "@/features/orgs/server";
 import { SETTINGS_ROUTE } from "@/features/settings/contract";
+import { listRecentsPage } from "@/features/shell/recents-server";
 import { CollapseButton } from "@/features/shell/CollapseButton";
 import { ShellFrame } from "@/features/shell/ShellFrame";
 import { Sidebar, type NavItem } from "@/features/shell/Sidebar";
@@ -21,10 +20,10 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
   const path = pathFromHeaders(await headers());
   const user = await requireUser(path);
   const [t, jar, currentOrg] = await Promise.all([getTranslations(), cookies(), getCurrentOrg()]);
-  const { org: current, orgs, failed } = currentOrg;
-  const recents = current
-    ? (await listRecents(current.id)).map((c) => ({ ...c, lines: c.lines.filter(isToolLine) }))
-    : [];
+  const { org: current, orgs, orgsNext, failed } = currentOrg;
+  const { recents, next: recentsNext } = current
+    ? await listRecentsPage(current.id)
+    : { recents: [], next: null };
   const items: NavItem[] = [
     { href: "/agents", label: t("shell.agents"), icon: Bot },
     {
@@ -53,10 +52,12 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
         <Sidebar
           items={items}
           recents={recents}
+          recentsOrgId={current?.id}
+          recentsNext={recentsNext}
           user={user}
           activeHref={path}
           footer={<UserMenu />}
-          org={<OrgPlate orgs={orgs} current={current} failed={failed} />}
+          org={<OrgPlate orgs={orgs} nextCursor={orgsNext} current={current} failed={failed} />}
           toggle={<CollapseButton />}
           labels={{
             newChat: t("shell.newChat"),

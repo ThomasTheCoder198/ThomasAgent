@@ -1353,7 +1353,10 @@ export interface paths {
          */
         put: operations["putAgentWidget"];
         post?: never;
-        /** Delete the Agent's widget with its visitors and conversations */
+        /**
+         * Delete the Agent's widget with its visitors and conversations
+         * @description Answers how many widget conversations were removed with it.
+         */
         delete: operations["deleteAgentWidget"];
         options?: never;
         head?: never;
@@ -2711,6 +2714,8 @@ export interface components {
             retentionDays: number;
             /** @description The one-line script tag to paste into the site. */
             embedSnippet: string;
+            /** @description Cost in USD of the widget's LLM calls since 00:00 UTC today; 0 before any visitor chat. */
+            todaySpendUsd: number;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -2718,7 +2723,7 @@ export interface components {
         };
         WidgetInput: {
             enabled: boolean;
-            /** @description At most CORE_WIDGET_MAX_ORIGINS; each normalized by core. */
+            /** @description At most CORE_WIDGET_MAX_ORIGINS; each normalized by core, including IDN hosts to ASCII punycode. */
             allowedOrigins: string[];
             /** @enum {string} */
             citationVisibility: "snippet" | "viewer";
@@ -2729,9 +2734,12 @@ export interface components {
             accentColor?: string | null;
             /** @enum {string} */
             locale: "vi" | "en";
+            /** @description Rounded to four decimal places, ties away from zero; omitted or null means no cap. */
             dailyUsd?: number | null;
+            /** @description Rounded to four decimal places, ties away from zero; omitted or null means no cap. */
             visitorDailyUsd?: number | null;
-            retentionDays: number;
+            /** @description Omitted uses the configured default on create and keeps the stored value on update. */
+            retentionDays?: number;
         };
         /** @description The visitor-visible subset of a widget; it carries no id, origins, caps or retention. */
         WidgetConfigPublic: {
@@ -5637,12 +5645,18 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Deleted */
-            204: {
+            /** @description Deleted. */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: {
+                            removedConversations: number;
+                        };
+                    };
+                };
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

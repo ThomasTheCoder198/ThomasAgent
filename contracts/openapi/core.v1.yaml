@@ -1792,7 +1792,6 @@ paths:
     get:
       tags: [Widgets]
       operationId: getAgentWidget
-      x-status: planned
       summary: The Agent's widget
       description: A widget of another org or Agent is WIDGET_NOT_FOUND. An Agent has at most one widget.
       responses:
@@ -1802,7 +1801,6 @@ paths:
     put:
       tags: [Widgets]
       operationId: putAgentWidget
-      x-status: planned
       summary: Create or update the Agent's widget
       description: >-
         Creates the widget with a new public key, or replaces its settings (the key is kept). Every allowed origin is
@@ -1824,10 +1822,24 @@ paths:
     delete:
       tags: [Widgets]
       operationId: deleteAgentWidget
-      x-status: planned
       summary: Delete the Agent's widget with its visitors and conversations
+      description: Answers how many widget conversations were removed with it.
       responses:
-        "204": { description: Deleted }
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        additionalProperties: false
+                        required: [removedConversations]
+                        properties:
+                          removedConversations: { type: integer, minimum: 0 }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Error" }
@@ -1838,7 +1850,6 @@ paths:
     post:
       tags: [Widgets]
       operationId: rotateAgentWidgetKey
-      x-status: planned
       summary: Replace the widget's public key
       description: The old key stops working at once; open frames get WIDGET_NOT_FOUND on their next token refresh.
       responses:
@@ -3394,7 +3405,7 @@ components:
     Widget:
       type: object
       additionalProperties: false
-      required: [id, agentId, publicKey, enabled, allowedOrigins, citationVisibility, identityForm, greeting, accentColor, locale, dailyUsd, visitorDailyUsd, retentionDays, embedSnippet, createdAt, updatedAt]
+      required: [id, agentId, publicKey, enabled, allowedOrigins, citationVisibility, identityForm, greeting, accentColor, locale, dailyUsd, visitorDailyUsd, retentionDays, embedSnippet, todaySpendUsd, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         agentId: { type: string, format: uuid }
@@ -3410,23 +3421,24 @@ components:
         visitorDailyUsd: { type: [number, "null"], description: "Per-visitor daily spend cap in USD; null = no cap." }
         retentionDays: { type: integer, minimum: 1, maximum: 3650 }
         embedSnippet: { type: string, description: "The one-line script tag to paste into the site." }
+        todaySpendUsd: { type: number, minimum: 0, description: "Cost in USD of the widget's LLM calls since 00:00 UTC today; 0 before any visitor chat." }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     WidgetInput:
       type: object
       additionalProperties: false
-      required: [enabled, allowedOrigins, citationVisibility, identityForm, greeting, locale, retentionDays]
+      required: [enabled, allowedOrigins, citationVisibility, identityForm, greeting, locale]
       properties:
         enabled: { type: boolean }
-        allowedOrigins: { type: array, items: { type: string }, maxItems: 20, description: "At most CORE_WIDGET_MAX_ORIGINS; each normalized by core." }
+        allowedOrigins: { type: array, items: { type: string }, maxItems: 20, description: "At most CORE_WIDGET_MAX_ORIGINS; each normalized by core, including IDN hosts to ASCII punycode." }
         citationVisibility: { type: string, enum: [snippet, viewer] }
         identityForm: { type: string, enum: ["off", optional, required] }
         greeting: { type: string, maxLength: 280, description: "At most CORE_WIDGET_MAX_GREETING_RUNES runes." }
         accentColor: { type: [string, "null"], pattern: "^#[0-9a-f]{6}$" }
         locale: { type: string, enum: [vi, en] }
-        dailyUsd: { type: [number, "null"], minimum: 0 }
-        visitorDailyUsd: { type: [number, "null"], minimum: 0 }
-        retentionDays: { type: integer, minimum: 1, maximum: 3650 }
+        dailyUsd: { type: [number, "null"], minimum: 0, maximum: 99999999.9999, description: "Rounded to four decimal places, ties away from zero; omitted or null means no cap." }
+        visitorDailyUsd: { type: [number, "null"], minimum: 0, maximum: 99999999.9999, description: "Rounded to four decimal places, ties away from zero; omitted or null means no cap." }
+        retentionDays: { type: integer, minimum: 1, maximum: 3650, description: "Omitted uses the configured default on create and keeps the stored value on update." }
     WidgetConfigPublic:
       type: object
       description: The visitor-visible subset of a widget; it carries no id, origins, caps or retention.

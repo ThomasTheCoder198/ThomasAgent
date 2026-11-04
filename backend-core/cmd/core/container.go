@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"fmt"
 	"log/slog"
 	"net"
@@ -77,6 +78,9 @@ import (
 	usagecontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/controller"
 	usagerepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/repository"
 	usageservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/service"
+	widgetcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/controller"
+	widgetrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/repository"
+	widgetservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/service"
 )
 
 // The containers below are the composition root, one per layer, built in this order:
@@ -223,6 +227,7 @@ func kbToolCount(manifest *ragx.KBManifest) func() int {
 
 type RepositoryContainer struct {
 	AgentRepo        agentrepository.AgentRepo
+	WidgetRepo       widgetrepository.WidgetRepo
 	ApprovalRepo     approvalrepository.ApprovalRepo
 	ConversationRepo convrepository.ConversationRepo
 	MessageRepo      convrepository.MessageRepo
@@ -250,6 +255,7 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 	providerRepo := llmrepository.NewProviderRepo()
 	return RepositoryContainer{
 		AgentRepo:        agentrepository.NewAgentRepo(),
+		WidgetRepo:       widgetrepository.NewWidgetRepo(),
 		ApprovalRepo:     approvalrepository.NewApprovalRepo(),
 		ConversationRepo: convrepository.NewConversationRepo(),
 		MessageRepo:      convrepository.NewMessageRepo(),
@@ -276,6 +282,7 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 
 type ServiceContainer struct {
 	AgentService        agentservice.AgentService
+	WidgetService       widgetservice.WidgetService
 	ConversationService convservice.ConversationService
 	RetentionService    convservice.RetentionService
 	// ChatStore is the persistence port of the chat run; RunService is its loop and pre-run checks (`core worker` runs
@@ -441,7 +448,8 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	mcpServerService, mcpSyncService, mcpOAuthService := rt.newMCPServices(pool, redisClient, cipher, clients, repositories)
 	chatService := rt.newChatService(pool, redisClient, chatStore, runService)
 	return ServiceContainer{
-		AgentService: agentService,
+		AgentService:  agentService,
+		WidgetService: rt.newWidgetService(pool, repositories),
 		ConversationService: convservice.NewConversationService(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo,
 			repositories.AgentRepo, clients.Ragx, rt.cfg.Conversation, rt.log),
 		RetentionService:  convservice.NewRetentionService(pool, repositories.ConversationRepo, rt.cfg.Conversation, time.Now),
@@ -475,6 +483,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 
 type ControllerContainer struct {
 	AgentController        *agentcontroller.AgentController
+	WidgetController       *widgetcontroller.WidgetController
 	ChatController         *chatcontroller.ChatController
 	SteerController        *chatcontroller.SteerController
 	ConversationController *convcontroller.ConversationController
@@ -507,6 +516,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 	maxBodyBytes := rt.cfg.HTTP.MaxBodyBytes
 	return ControllerContainer{
 		AgentController:        agentcontroller.NewAgentController(services.AgentService, maxBodyBytes),
+		WidgetController:       widgetcontroller.NewWidgetController(services.WidgetService, maxBodyBytes),
 		ChatController:         chatcontroller.NewChatController(services.ChatService, rt.cfg.HTTP, maxBodyBytes),
 		SteerController:        chatcontroller.NewSteerController(services.SteerService, maxBodyBytes),
 		ConversationController: convcontroller.NewConversationController(services.ConversationService, rt.cfg.Conversation, maxBodyBytes),
@@ -537,4 +547,14 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes),
 		AppProxyController:     proxycontroller.NewAppProxyController(services.AppProxyService, maxBodyBytes),
 	}, nil
+}
+
+// newWidgetService is the operator's widget registry. The Agent check reads the agent repository directly (no ragx KB
+// lookup), like the Custom App service's.
+func (rt *coreRuntime) newWidgetService(pool *pgxpool.Pool, repositories RepositoryContainer) widgetservice.WidgetService {
+	return widgetservice.NewWidgetService(widgetservice.WidgetServiceParams{
+		DB: pool, Tx: postgres.NewTransactor(pool), Widgets: repositories.WidgetRepo,
+		Agents: agentLookup{pool: pool, repo: repositories.AgentRepo}, Audit: audit.NewWriter(),
+		Cfg: rt.cfg.Widget, Random: rand.Reader, Now: time.Now,
+	})
 }

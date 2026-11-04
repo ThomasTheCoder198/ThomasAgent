@@ -2199,7 +2199,7 @@
             "method": "PUT",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"enabled\": true,\n  \"allowedOrigins\": [\n    \"string\",\n    \"string\"\n  ],\n  \"citationVisibility\": \"viewer\",\n  \"identityForm\": \"off\",\n  \"greeting\": \"string\",\n  \"locale\": \"en\",\n  \"retentionDays\": 2015,\n  \"accentColor\": \"#224a42\",\n  \"dailyUsd\": 1880.7197736990356,\n  \"visitorDailyUsd\": 9955.81226775319\n}",
+              "raw": "{\n  \"enabled\": false,\n  \"allowedOrigins\": [\n    \"string\",\n    \"string\"\n  ],\n  \"citationVisibility\": \"viewer\",\n  \"identityForm\": \"off\",\n  \"greeting\": \"string\",\n  \"locale\": \"vi\",\n  \"accentColor\": \"#a1a6ec\",\n  \"dailyUsd\": null,\n  \"visitorDailyUsd\": 56335892.15278525,\n  \"retentionDays\": 1405\n}",
               "options": {
                 "raw": {
                   "headerFamily": "json",
@@ -2221,7 +2221,10 @@
           "name": "Delete the Agent's widget with its visitors and conversations",
           "request": {
             "name": "Delete the Agent's widget with its visitors and conversations",
-            "description": {},
+            "description": {
+              "content": "Answers how many widget conversations were removed with it.",
+              "type": "text/plain"
+            },
             "url": {
               "path": [
                 "api",
@@ -2929,7 +2932,7 @@
             "method": "POST",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"message\": {\n    \"id\": \"string\",\n    \"role\": \"assistant\",\n    \"parts\": [\n      {\n        \"key_0\": \"string\",\n        \"key_1\": false\n      },\n      {\n        \"key_0\": 5444\n      }\n    ],\n    \"metadata\": {\n      \"key_0\": false,\n      \"key_1\": \"string\",\n      \"key_2\": 3413.197108293817\n    }\n  },\n  \"conversationId\": null\n}",
+              "raw": "{\n  \"message\": {\n    \"id\": \"string\",\n    \"role\": \"user\",\n    \"parts\": [\n      {\n        \"key_0\": 2338,\n        \"key_1\": \"string\",\n        \"key_2\": \"string\"\n      },\n      {\n        \"key_0\": \"string\",\n        \"key_1\": 6533.351773869112\n      }\n    ],\n    \"metadata\": {\n      \"key_0\": true,\n      \"key_1\": \"string\",\n      \"key_2\": 4991.281629636184\n    }\n  },\n  \"conversationId\": null\n}",
               "options": {
                 "raw": {
                   "headerFamily": "json",
@@ -2979,7 +2982,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "9fcb6d24-4a27-c7fa-ecd1-08cf60f917ef",
+                  "value": "27275c78-9596-a9e0-eccb-30a4e3b07f7c",
                   "key": "runId",
                   "disabled": false,
                   "description": {
@@ -3086,7 +3089,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "9fcb6d24-4a27-c7fa-ecd1-08cf60f917ef",
+                  "value": "27275c78-9596-a9e0-eccb-30a4e3b07f7c",
                   "key": "id",
                   "disabled": false,
                   "description": {
@@ -3151,7 +3154,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "9fcb6d24-4a27-c7fa-ecd1-08cf60f917ef",
+                  "value": "27275c78-9596-a9e0-eccb-30a4e3b07f7c",
                   "key": "id",
                   "disabled": false,
                   "description": {
@@ -3161,7 +3164,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "6166",
+                  "value": "6118",
                   "key": "n",
                   "disabled": false,
                   "description": {

@@ -51,3 +51,9 @@ Unit tests belong next to their code; only tests that need several layers wired 
 The Custom App repository regression also checks that an upsert conflict cannot change another tenant's tool, with a successful same-tenant update as a positive control. Audit rows are compared in deterministic action order; the service tests verify the order in which events are written.
 
 roles_cleanup_test.go verifies removed-role API validation, rejected agent overrides, and the core role cleanup migration up/down/up on disposable Postgres. org_roles_test.go expects the four core roles, including vision.
+
+- `widget_api_test.go` (`TestWidgetAPI_*`, M7 7.2-1): operator widget CRUD, key rotation, origin and field validation, audit content, today's spend, cascade on delete, org B isolation.
+
+## Widget registry regression coverage
+
+`TestWidgetAPI_CanonicalOriginsAndDecimalCapsRoundTrip` checks Unicode/punycode de-duplication and decimal tie rounding through PUT, SQL numeric storage, GET and repeated PUT.

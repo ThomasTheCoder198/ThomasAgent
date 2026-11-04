@@ -15,10 +15,12 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 const putWidget = vi.fn();
 const rotateWidgetKey = vi.fn();
 const deleteWidget = vi.fn();
+const listVisitors = vi.fn().mockResolvedValue({ items: [], nextCursor: null });
 vi.mock("./api", () => ({
   putWidget: (...a: unknown[]) => putWidget(...a),
   rotateWidgetKey: (...a: unknown[]) => rotateWidgetKey(...a),
   deleteWidget: (...a: unknown[]) => deleteWidget(...a),
+  listVisitors: (...a: unknown[]) => listVisitors(...a),
 }));
 const notify = { success: vi.fn(), error: vi.fn() };
 vi.mock("@/lib/useNotify", () => ({ useNotify: () => notify }));

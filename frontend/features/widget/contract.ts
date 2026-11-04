@@ -5,6 +5,14 @@ export const WIDGET_PATHS = {
   widget: (orgId: string, agentId: string) => `/api/v1/orgs/${enc(orgId)}/agents/${enc(agentId)}/widget`,
   rotateKey: (orgId: string, agentId: string) =>
     `/api/v1/orgs/${enc(orgId)}/agents/${enc(agentId)}/widget/rotate-key`,
+  visitors: (orgId: string, agentId: string, cursor?: string) =>
+    `/api/v1/orgs/${enc(orgId)}/agents/${enc(agentId)}/widget/visitors${cursor ? `?cursor=${enc(cursor)}` : ""}`,
+  visitor: (orgId: string, agentId: string, visitorId: string) =>
+    `/api/v1/orgs/${enc(orgId)}/agents/${enc(agentId)}/widget/visitors/${enc(visitorId)}`,
+  visitorConversations: (orgId: string, agentId: string, visitorId: string) =>
+    `/api/v1/orgs/${enc(orgId)}/agents/${enc(agentId)}/widget/visitors/${enc(visitorId)}/conversations`,
+  visitorConversation: (orgId: string, agentId: string, visitorId: string, conversationId: string) =>
+    `/api/v1/orgs/${enc(orgId)}/agents/${enc(agentId)}/widget/visitors/${enc(visitorId)}/conversations/${enc(conversationId)}`,
 } as const;
 
 /** Mirror core's CORE_WIDGET_* defaults and the widgets table CHECKs so the form refuses early; core stays the authority. */
@@ -22,3 +30,6 @@ export const WIDGET_ACCENT_PATTERN = /^#[0-9a-f]{6}$/i;
 export const WIDGET_CITATION_VALUES = ["snippet", "viewer"] as const;
 export const WIDGET_IDENTITY_VALUES = ["off", "optional", "required"] as const;
 export const WIDGET_LOCALE_VALUES = ["vi", "en"] as const;
+
+/** A visitor with no name or email is shown by the start of their id (`vis_` plus a few characters). */
+export const VISITOR_SHORT_ID_LENGTH = 10;

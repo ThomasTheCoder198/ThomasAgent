@@ -15,7 +15,8 @@ const COPIED_RESET_MS = 1600;
 type Props = {
   text: string;
   usage: RunUsage | undefined;
-  onInspect: () => void;
+  /** Absent in a read-only transcript, where there is no Inspector to open. */
+  onInspect?: () => void;
   /** Only the newest answer can be asked again. */
   onRegenerate?: () => void;
 };
@@ -59,15 +60,17 @@ export function MessageFoot({ text, usage, onInspect, onRegenerate }: Props) {
           <RotateCcw aria-hidden />
         </Button>
       )}
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={t("inspect")}
-        title={t("inspect")}
-        onClick={onInspect}
-      >
-        <ScanSearch aria-hidden />
-      </Button>
+      {onInspect && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("inspect")}
+          title={t("inspect")}
+          onClick={onInspect}
+        >
+          <ScanSearch aria-hidden />
+        </Button>
+      )}
       {usage && (
         <p className="tabular ml-2 flex flex-wrap gap-x-4 text-xs">
           <span>{usage.runId}</span>

@@ -4,8 +4,7 @@
 
 The operator's Widget tab on an Agent (`/agents/{id}?tab=widget`): create the Agent's one widget, switch it on, manage the allowed
 sites, appearance, source and identity options, spend caps and retention, copy the embed snippet, rotate the public key and delete
-the widget. It does not own the visitor-facing chat (that is the `widget/` package served by core) and, until 7.7-2, not the
-visitors and transcripts view.
+the widget. It also lists the widget's visitors and opens their read-only transcripts (and erases a visitor). It does not own the visitor-facing chat (that is the `widget/` package served by core).
 
 Core's registry API is `GET/PUT/DELETE /api/v1/orgs/{orgId}/agents/{agentId}/widget` and `POST …/widget/rotate-key`; types come
 from `lib/core/api.gen.ts` (`Widget`, `WidgetInput`). No widget yet is `WIDGET_NOT_FOUND`, which the tab treats as the empty state.
@@ -17,6 +16,7 @@ from `lib/core/api.gen.ts` (`Widget`, `WidgetInput`). No widget yet is `WIDGET_N
 - `components/WidgetForm.tsx` — the settings rows (availability, appearance, visitors, limits). `components/OriginsField.tsx` — the allowlist: add field with inline validation, per-row remove, row-level message from core's `details.origin`.
 - `components/EmbedSection.tsx` — the snippet, copy, and key rotation behind a confirm that says existing embeds stop working.
 - `useWidgetDraft.ts` — draft, validation, one PUT with toast and refresh; `draft.ts` — pure state/validation/payload mapping and core error mapping; `origin.ts` — `validateOrigin`, mirroring core's R3 normalisation.
+- `visitors/` — `VisitorsSection` (list → visitor → conversation → transcript, drilled in place), `VisitorList` (table, cursor paging, skeleton/error via `RemoteBoundary`), `VisitorDetail` (conversations, erase behind `ConfirmDelete`), `Transcript` (the chat's `UserMessage`/`AssistantMessage`, `historical`, no composer or Inspector), `useVisitorPages`/`useRemote` (loading derived, stale answers dropped).
 - `api.ts`, `contract.ts` — requests and the limits mirrored from core (`WIDGET_MAX_ORIGINS`, greeting runes, retention bounds, dev http hosts). Core stays the authority.
 
 ## Dependencies
@@ -40,6 +40,10 @@ bun run lint && bunx tsc --noEmit
 - A failed load never mounts editable state; Retry mounts it from the recovered response rather than treating an existing widget as absent.
 - The tab has its own Save bar (the Agent draft's bar stays for the other tabs); a key rotation updates only the key and snippet, never the unsaved fields.
 - Saving disables settings, key rotation and deletion together so a PUT cannot race a destructive operation.
+
+- Visitor label is name, else email, else the first 10 characters of the id. Erase removes the visitor, conversations and messages; core keeps `llm_usage` rows with `visitor_id` NULL, so spend totals stay.
+- Erasing all loaded visitors keeps Load more available while a next-page cursor exists; a failed later page preserves the loaded rows and retries the same cursor.
+- The transcript is the operator view (stored parts unfiltered, citations not clickable); `MessageFoot` hides the Inspector button when no `onInspect` is given.
 
 ## Common failures
 

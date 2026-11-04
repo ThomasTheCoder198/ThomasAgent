@@ -1039,6 +1039,33 @@
     "delete": "Delete widget",
     "deleteConfirmTitle": "Delete this widget?",
     "deleteConfirmBody": "The widget stops working at once, and its visitors and all of their conversations are erased. This cannot be undone.",
-    "deleted": "Widget deleted"
+    "deleted": "Widget deleted",
+    "visitors": {
+      "title": "Visitor conversations",
+      "hint": "People who chatted with the widget, most recently seen first. Open one to read their conversations.",
+      "loading": "Loading visitors",
+      "loadFailed": "Could not load the visitors.",
+      "empty": "No visitors yet. They appear when someone opens the widget.",
+      "loadMore": "Load more",
+      "open": "Open {visitor}",
+      "colVisitor": "Visitor",
+      "colConversations": "Conversations",
+      "colSpend": "Spend",
+      "colLastSeen": "Last seen",
+      "backToVisitors": "All visitors",
+      "backToConversations": "Conversations",
+      "conversationsTitle": "Conversations",
+      "conversationsFailed": "Could not load the conversations.",
+      "transcriptFailed": "Could not load this conversation.",
+      "noConversations": "This visitor has no conversations left.",
+      "noMessages": "This conversation has no messages.",
+      "lastSeen": "Last seen {when}",
+      "spend": "Spent {amount}",
+      "eraseHint": "Removes this visitor, their conversations and messages. Spend stays in the usage ledger, no longer linked to them.",
+      "erase": "Erase this visitor's data",
+      "eraseConfirmTitle": "Erase this visitor's data?",
+      "eraseConfirmBody": "The visitor, their conversations and messages are deleted and cannot be restored. Their spend stays in the usage totals without their identity.",
+      "erased": "Visitor data erased"
+    }
   }
 }

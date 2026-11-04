@@ -18,6 +18,7 @@ import { useNotify } from "@/lib/useNotify";
 import { deleteWidget, putWidget } from "../api";
 import { defaultInput } from "../draft";
 import { useWidgetDraft } from "../useWidgetDraft";
+import { VisitorsSection } from "../visitors/VisitorsSection";
 import { EmbedSection } from "./EmbedSection";
 import { WidgetForm } from "./WidgetForm";
 
@@ -103,7 +104,7 @@ function DeleteSection({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   return (
-    <SettingsSection index={6} title={t("deleteTitle")} hint={t("deleteHint")}>
+    <SettingsSection index={7} title={t("deleteTitle")} hint={t("deleteHint")}>
       <Button variant="destructive" onClick={() => setOpen(true)}>
         <Trash2 aria-hidden />
         {t("delete")}
@@ -155,6 +156,7 @@ function WidgetEditor({
           onRotated={draft.adoptKey}
           index={5}
         />
+        <VisitorsSection orgId={orgId} agentId={agentId} index={6} />
         <DeleteSection orgId={orgId} agentId={agentId} onDeleted={onDeleted} />
       </fieldset>
       {/* The page pads its content by the bar's own gutters; cancel them so the bar spans the same column. */}

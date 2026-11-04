@@ -1039,6 +1039,33 @@
     "delete": "Xoá widget",
     "deleteConfirmTitle": "Xoá widget này?",
     "deleteConfirmBody": "Widget ngừng hoạt động ngay, khách và toàn bộ hội thoại của họ bị xoá. Không thể hoàn tác.",
-    "deleted": "Đã xoá widget"
+    "deleted": "Đã xoá widget",
+    "visitors": {
+      "title": "Cuộc trò chuyện của khách",
+      "hint": "Những người đã trò chuyện với widget, người mới xuất hiện gần nhất ở trên. Mở một khách để đọc các cuộc trò chuyện của họ.",
+      "loading": "Đang tải danh sách khách",
+      "loadFailed": "Không tải được danh sách khách.",
+      "empty": "Chưa có khách nào. Khách xuất hiện khi ai đó mở widget.",
+      "loadMore": "Tải thêm",
+      "open": "Mở {visitor}",
+      "colVisitor": "Khách",
+      "colConversations": "Cuộc trò chuyện",
+      "colSpend": "Chi phí",
+      "colLastSeen": "Lần cuối",
+      "backToVisitors": "Tất cả khách",
+      "backToConversations": "Cuộc trò chuyện",
+      "conversationsTitle": "Cuộc trò chuyện",
+      "conversationsFailed": "Không tải được các cuộc trò chuyện.",
+      "transcriptFailed": "Không tải được cuộc trò chuyện này.",
+      "noConversations": "Khách này không còn cuộc trò chuyện nào.",
+      "noMessages": "Cuộc trò chuyện này chưa có tin nhắn.",
+      "lastSeen": "Lần cuối {when}",
+      "spend": "Đã chi {amount}",
+      "eraseHint": "Xoá khách này cùng các cuộc trò chuyện và tin nhắn của họ. Chi phí vẫn nằm trong sổ sử dụng, không còn gắn với họ.",
+      "erase": "Xoá dữ liệu khách này",
+      "eraseConfirmTitle": "Xoá dữ liệu khách này?",
+      "eraseConfirmBody": "Khách, các cuộc trò chuyện và tin nhắn của họ sẽ bị xoá và không khôi phục được. Chi phí vẫn nằm trong tổng sử dụng nhưng không còn danh tính.",
+      "erased": "Đã xoá dữ liệu khách"
+    }
   }
 }

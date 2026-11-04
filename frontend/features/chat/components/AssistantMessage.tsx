@@ -34,7 +34,7 @@ type Props = {
   selectedCitation?: number;
   onCite: (n: number, block?: number) => void;
   onDecide: (decision: ApprovalDecision) => void;
-  onInspect: () => void;
+  onInspect?: () => void;
   /** Present only on the newest finished answer. */
   onRegenerate?: () => void;
   /** How the run behind this message ended, when this tab knows: an answered approval of an ended run reads as interrupted. */

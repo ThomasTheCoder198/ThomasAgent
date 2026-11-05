@@ -137,3 +137,83 @@ describe("useCursorList in React Strict Mode", () => {
     expect(result.current.status).toBe("end");
   });
 });
+
+describe("search refresh", () => {
+  it("keeps rows, ignores out-of-order responses, and replaces with empty results", async () => {
+    const pending: { resolve: (value: ReturnType<typeof page>) => void; signal: AbortSignal }[] = [];
+    const fetchPage = vi.fn<FetchPage<Row>>(
+      (_cursor, _limit, _q, signal) => new Promise((resolve) => pending.push({ resolve, signal })),
+    );
+    const { result, rerender } = renderHook(
+      ({ q }) =>
+        useCursorList(fetchPage, {
+          limit: 2,
+          getId,
+          q,
+          initial: { items: rows("old"), page: { cursor: null, limit: 2 } },
+        }),
+      { initialProps: { q: "" } },
+    );
+    rerender({ q: "a" });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    expect(result.current.status).toBe("refreshing");
+    expect(result.current.items).toEqual(rows("old"));
+    rerender({ q: "b" });
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(pending[0]!.signal.aborted).toBe(true);
+    await act(async () => pending[1]!.resolve(page([], null)));
+    expect(result.current.items).toEqual([]);
+    expect(result.current.status).toBe("end");
+    await act(async () => pending[0]!.resolve(page(rows("stale"), null)));
+    expect(result.current.items).toEqual([]);
+  });
+
+  it("normalizes queries and does not refetch for whitespace-only edits", async () => {
+    const fetchPage = vi.fn<FetchPage<Row>>().mockResolvedValue(page(rows("match"), null));
+    const { rerender } = renderHook(
+      ({ q }) =>
+        useCursorList(fetchPage, {
+          limit: 2,
+          getId,
+          q,
+          initial: { items: rows("old"), page: { cursor: null, limit: 2 } },
+        }),
+      { initialProps: { q: "" } },
+    );
+    rerender({ q: "   " });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, LIST_SEARCH_DEBOUNCE_MS * 2));
+    });
+    expect(fetchPage).not.toHaveBeenCalled();
+    rerender({ q: " match " });
+    await waitFor(() => expect(fetchPage).toHaveBeenCalledWith(null, 2, "match", expect.any(AbortSignal)));
+    rerender({ q: "match  " });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, LIST_SEARCH_DEBOUNCE_MS * 2));
+    });
+    expect(fetchPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a failed search from page one while retaining old rows", async () => {
+    const fetchPage = vi
+      .fn<FetchPage<Row>>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(page(rows("new"), null));
+    const { result, rerender } = renderHook(
+      ({ q }) =>
+        useCursorList(fetchPage, {
+          limit: 2,
+          getId,
+          q,
+          initial: { items: rows("old"), page: { cursor: "old-cursor", limit: 2 } },
+        }),
+      { initialProps: { q: "" } },
+    );
+    rerender({ q: "new" });
+    await waitFor(() => expect(result.current.status).toBe("error"));
+    expect(result.current.items).toEqual(rows("old"));
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.items).toEqual(rows("new")));
+    expect(fetchPage).toHaveBeenLastCalledWith(null, 2, "new", expect.any(AbortSignal));
+  });
+});

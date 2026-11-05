@@ -18,7 +18,7 @@ import {
   type PageMeta,
 } from "@/lib/pagination";
 
-export type CursorListStatus = "idle" | "loading" | "loadingMore" | "error" | "end";
+export type CursorListStatus = "idle" | "loading" | "loadingMore" | "refreshing" | "error" | "end";
 
 type Options<T> = {
   limit: number;
@@ -153,11 +153,51 @@ function useAbortOnUnmount<T>(
       abortRef.current.abort();
       abortRef.current = null;
       if (live.current.state.items.length === 0) started.current = false;
-      else setState((s) => (s.status === "loadingMore" ? { ...s, status: "idle" } : s));
+      else setState((s) => (["loadingMore", "refreshing"].includes(s.status) ? { ...s, status: "idle" } : s));
     },
     // The refs and the setter are stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
+  );
+}
+
+function loadingStatus(fresh: boolean, hasLoaded: boolean): CursorListStatus {
+  if (!fresh) return "loadingMore";
+  return hasLoaded ? "refreshing" : "loading";
+}
+
+function usePageLoader<T>(
+  live: MutableRefObject<{ fetchPage: FetchPage<T>; getId: (item: T) => string; state: State<T>; q: string }>,
+  abortRef: MutableRefObject<AbortController | null>,
+  loadedRef: MutableRefObject<boolean>,
+  retryFreshRef: MutableRefObject<boolean>,
+  setState: Dispatch<SetStateAction<State<T>>>,
+  limit: number,
+) {
+  return useCallback(
+    async (fresh: boolean) => {
+      const base = fresh ? emptyState<T>() : live.current.state;
+      if (!fresh && (base.done || abortRef.current !== null)) return;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      retryFreshRef.current = fresh;
+      setState({
+        ...live.current.state,
+        status: loadingStatus(fresh, loadedRef.current),
+      });
+      const { fetchPage: fetcher, getId: idOf, q: text } = live.current;
+      const next = await fetchNext(fetcher, base, { limit, q: text, signal: controller.signal, getId: idOf });
+      if (controller.signal.aborted || abortRef.current !== controller) return;
+      abortRef.current = null;
+      if (next.status !== "error") loadedRef.current = true;
+      setState(
+        next.status === "error"
+          ? { ...live.current.state, status: "error", requestId: next.requestId }
+          : next,
+      );
+    },
+    [limit, live, abortRef, loadedRef, retryFreshRef, setState],
   );
 }
 
@@ -167,31 +207,19 @@ function useAbortOnUnmount<T>(
  */
 export function useCursorList<T>(fetchPage: FetchPage<T>, options: Options<T>): CursorList<T> {
   const { limit, q = "", initial, getId, enabled = true, loadMarginPx = LIST_LOAD_MARGIN_PX } = options;
-  const debouncedQ = useDebounced(q);
+  const normalizedQ = q.trim();
+  const debouncedQ = useDebounced(normalizedQ);
   const [state, setState] = useState<State<T>>(() => initialState(initial));
-  const live = useRef({ fetchPage, getId, state, q: q });
+  const live = useRef({ fetchPage, getId, state, q: normalizedQ });
   const abortRef = useRef<AbortController | null>(null);
   const started = useRef(Boolean(initial));
+  const loadedRef = useRef(Boolean(initial));
+  const retryFreshRef = useRef(false);
   useEffect(() => {
     live.current = { fetchPage, getId, state, q: live.current.q };
   });
 
-  const load = useCallback(
-    async (fresh: boolean) => {
-      const base = fresh ? emptyState<T>() : live.current.state;
-      if (!fresh && (base.done || abortRef.current !== null)) return;
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
-      setState({ ...base, status: base.items.length === 0 ? "loading" : "loadingMore" });
-      const { fetchPage: fetcher, getId: idOf, q: text } = live.current;
-      const next = await fetchNext(fetcher, base, { limit, q: text, signal: controller.signal, getId: idOf });
-      if (controller.signal.aborted) return;
-      abortRef.current = null;
-      setState(next);
-    },
-    [limit],
-  );
+  const load = usePageLoader(live, abortRef, loadedRef, retryFreshRef, setState, limit);
 
   // A new query restarts from page one; the first mount fetches unless the server handed over a page.
   useEffect(() => {
@@ -204,7 +232,7 @@ export function useCursorList<T>(fetchPage: FetchPage<T>, options: Options<T>): 
   useAbortOnUnmount(abortRef, started, live, setState);
 
   const loadMore = useCallback(() => void load(false), [load]);
-  const retry = useCallback(() => void load(live.current.state.items.length === 0), [load]);
+  const retry = useCallback(() => void load(retryFreshRef.current), [load]);
   const reset = useCallback(() => void load(true), [load]);
   const canLoad = useCallback(() => !live.current.state.done && live.current.state.status === "idle", []);
   const sentinelRef = useSentinel(state.status, canLoad, loadMore, loadMarginPx);

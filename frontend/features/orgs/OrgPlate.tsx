@@ -55,13 +55,18 @@ export function OrgPlate({ orgs, nextCursor = null, current: serverCurrent, fail
   const t = useTranslations("orgs");
   useEffect(() => rememberOrgs(serverCurrent ? [...orgs, serverCurrent] : orgs), [orgs, serverCurrent]);
   const current = useLiveCurrentOrg(orgs, serverCurrent);
+  const [q, setQ] = useState("");
   const [dialog, setDialog] = useState<"create" | "edit" | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const close = (open: boolean) => !open && setDialog(null);
   const name = plateName(current, failed, t);
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu
+        onOpenChange={(open) => {
+          if (!open) setQ("");
+        }}
+      >
         <DropdownMenuTrigger
           ref={triggerRef}
           className={cn(
@@ -90,11 +95,18 @@ export function OrgPlate({ orgs, nextCursor = null, current: serverCurrent, fail
           <ChevronsUpDown aria-hidden className={cn("text-muted-foreground size-4 shrink-0", RAIL_TEXT)} />
         </DropdownMenuTrigger>
         <DropdownMenuContent
+          onEscapeKeyDown={(event) => {
+            if (!q) return;
+            event.preventDefault();
+            setQ("");
+          }}
           align="start"
           className="w-(--radix-dropdown-menu-trigger-width) max-w-(--layer-max-width) min-w-56"
         >
           <DropdownMenuLabel>{t("menuLabel")}</DropdownMenuLabel>
           <OrgMenuList
+            q={q}
+            onQueryChange={setQ}
             initial={{ items: orgs, page: { cursor: nextCursor, limit: PAGE_SIZE.orgSwitcher } }}
             currentId={current?.id}
           />

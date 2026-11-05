@@ -18,11 +18,18 @@ type Props = {
   empty?: ReactNode;
   /** A placeholder shaped like one row; defaults to a 40px bar. */
   skeleton?: ReactNode;
+  /** Menus can show pagination progress in their search field instead. */
+  showMoreSkeleton?: boolean;
   /** The sentinel callback ref from `useCursorList`; put it after the last row. */
   sentinelRef?: (node: Element | null) => void;
 };
 
 const defaultRow = <Skeleton className="h-10 w-full" />;
+
+function skeletonRows(status: CursorListStatus, showMoreSkeleton: boolean): number {
+  if (status === "loading") return LIST_SKELETON_ROWS.first;
+  return status === "loadingMore" && showMoreSkeleton ? LIST_SKELETON_ROWS.more : 0;
+}
 
 /**
  * What follows the rows of a `useCursorList`: skeleton rows while loading (5 for the first page, 2 for more), an
@@ -35,11 +42,11 @@ export function ListStates({
   onRetry,
   empty,
   skeleton = defaultRow,
+  showMoreSkeleton = true,
   sentinelRef,
 }: Props) {
   const t = useTranslations("list");
-  const rows =
-    status === "loading" ? LIST_SKELETON_ROWS.first : status === "loadingMore" ? LIST_SKELETON_ROWS.more : 0;
+  const rows = skeletonRows(status, showMoreSkeleton);
   return (
     <>
       {status === "end" && count === 0 && empty}

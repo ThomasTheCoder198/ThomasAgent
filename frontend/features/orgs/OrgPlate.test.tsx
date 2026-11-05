@@ -93,6 +93,39 @@ describe("OrgPlate", () => {
     expect(await screen.findByRole("menuitem", { name: /Zeta/ })).toBeInTheDocument();
   });
 
+  it("keeps rows busy during search, clears with Escape or button, and navigates with arrows", async () => {
+    stubIntersectionObserver();
+    listPage.mockImplementation(() => new Promise(() => undefined));
+    render(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <OrgPlate orgs={[demo]} nextCursor="more" current={demo} />
+      </NextIntlClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Organization:/ }));
+    const input = await screen.findByRole("searchbox");
+    await user.type(input, "zzz");
+    await waitFor(() => expect(listPage).toHaveBeenCalled());
+    const row = screen.getByRole("menuitem", { name: new RegExp(demo.name) });
+    expect(row.parentElement).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByRole("status")).toBeNull();
+    await user.keyboard("{ArrowDown}");
+    expect(row).toHaveFocus();
+    await user.click(input);
+    await user.keyboard("{ArrowUp}");
+    expect(row).toHaveFocus();
+    await user.click(input);
+    await user.keyboard("{Escape}");
+    expect(input).toHaveValue("");
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    await user.type(input, "a");
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(input).toHaveValue("");
+    expect(input).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
   it("offers no search when everything fits on one page", async () => {
     render(plate());
     await userEvent.click(screen.getByRole("button", { name: /Organization: Công ty Demo/ }));

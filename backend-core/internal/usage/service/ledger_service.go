@@ -44,6 +44,9 @@ type LedgerCall struct {
 	KeyOwnerTenantID   string
 	Outcome, ErrorCode string
 	Duration, TTFT     time.Duration
+	// WidgetID and VisitorID are set on the calls of a widget run (R14).
+	WidgetID  *uuid.UUID
+	VisitorID string
 }
 
 // PriceLookup is declared here, where it is consumed.
@@ -85,7 +88,7 @@ func (s *LedgerServiceImpl) Record(ctx context.Context, call LedgerCall) (model.
 		CachedTokens: call.Usage.CachedTokens, ReasoningTokens: call.Usage.ReasoningTokens,
 		Attempts: max(call.Attempts, 1), CostUSD: cost, CostSource: source, Outcome: outcomeOf(call.ErrorCode), ErrorCode: call.ErrorCode,
 		DurationMS: call.Duration.Milliseconds(), TTFTMS: call.TTFT.Milliseconds(),
-		RequestID: requestid.FromContext(ctx), CreatedAt: s.now(),
+		RequestID: requestid.FromContext(ctx), CreatedAt: s.now(), WidgetID: call.WidgetID, VisitorID: call.VisitorID,
 	}
 	// A repeat of the same call_key adds no row but the call is on the ledger, so it is not an error (R4).
 	if _, err := s.repo.InsertEntry(ctx, s.db, entry); err != nil {

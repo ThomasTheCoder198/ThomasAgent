@@ -60,6 +60,8 @@ type chatHTTPFixture struct {
 	llm    *genkitxtest.OpenAIServer
 	ragx   *fakeRagx
 	models *chatModels
+	// chat is the API side of the run, so a test can put another route (the widget's) in front of it.
+	chatSvc chatservice.ChatService
 }
 
 type chatHTTPOptions struct {
@@ -128,6 +130,7 @@ func newChatHTTPFixture(t *testing.T, options chatHTTPOptions) *chatHTTPFixture 
 				return row.Status, err
 			}},
 	})
+	f.chatSvc = chat
 	router := httpx.NewRouter(httpx.NewSlogErrorLogger(logger(t, f.logs)), httpx.LogAccess(logger(t, f.logs)))
 	router.Use(f.identity)
 	controller := chatcontroller.NewChatController(chat, config.HTTPConfig{

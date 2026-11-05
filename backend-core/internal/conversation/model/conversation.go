@@ -20,10 +20,20 @@ const (
 	LineKB = "kb"
 )
 
+// Channels a conversation can live on (conversations.channel); chat/model.Channel carries the same strings.
+const (
+	ChannelApp    = "app"
+	ChannelWidget = "widget"
+)
+
+// Conversation has exactly one owner: UserID for the app channel, VisitorID (with WidgetID) for the widget channel.
 type Conversation struct {
 	ID                uuid.UUID
 	AgentID           uuid.UUID
 	UserID            uuid.UUID
+	Channel           string
+	WidgetID          *uuid.UUID
+	VisitorID         string
 	Title             string
 	Summary           string
 	SummaryThroughSeq int64

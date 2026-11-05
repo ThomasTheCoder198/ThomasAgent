@@ -9,8 +9,8 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
 
-// Channel is where a run was started. M3a runs are all ChannelApp; the widget channel exists for the toolset filter and
-// the App token claim `ch` (the widget route arrives in M7).
+// Channel is where a run was started: the signed-in app, or the public widget. It filters the toolset, rides in the App
+// token claim `ch` and the audit row, and widens the prompt (R15).
 type Channel string
 
 const (
@@ -51,11 +51,19 @@ type ChatRequest struct {
 	ModelID      *uuid.UUID
 	UserID       uuid.UUID
 	Lang         errors.Lang
+	// Channel is ChannelApp (the zero value counts as app) unless the widget service sets it. WidgetID and VisitorID
+	// come from the verified visitor token, never from a body; UserID is empty then and ConversationID may be nil (a new
+	// conversation gets a server-made id).
+	Channel   Channel
+	WidgetID  *uuid.UUID
+	VisitorID string
 }
 
 // StartedRun is what the chat endpoint learns when a run has begun: enough to relay its stream and to end the relay
 // without a terminal event (RelayEnd). DeadlineAt is the run's deadline; the relay window adds the finish timeout.
 type StartedRun struct {
+	// ConversationID is the conversation the run belongs to; a widget request may not have known it.
+	ConversationID     uuid.UUID
 	RunID              uuid.UUID
 	AssistantMessageID string
 	DeadlineAt         time.Time

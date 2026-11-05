@@ -95,10 +95,13 @@ const (
 const StreamChatRuns = "chat.runs"
 
 // ChatRunJob is the payload of a chat.runs job. Tenant and request id travel in the outbox columns.
+// A run has one owner: UserID (app) or VisitorID with WidgetID (widget), never both.
 type ChatRunJob struct {
 	RunID          uuid.UUID `json:"runId"`
 	ConversationID uuid.UUID `json:"conversationId"`
-	UserID         uuid.UUID `json:"userId"`
+	UserID         uuid.UUID `json:"userId,omitempty"`
+	VisitorID      string    `json:"visitorId,omitempty"`
+	WidgetID       uuid.UUID `json:"widgetId,omitempty"`
 }
 
 // BeginRunInput starts a run in one transaction. Tenant, user and request id come from ctx, never from here.

@@ -27,3 +27,5 @@ DTOs carry no tenant id. Shapes follow `contracts/openapi/core.v1.yaml` (`Widget
 
 
 Public transcripts use the shared model FilterPart projection, including snippet/viewer locators and reduced tool state; only runId survives message metadata. Operator responses remain verbatim.
+
+`chat_dto.go`: `ChatRequest{conversationId?, message}` of the public chat route (no widget, Agent, visitor, tenant or model field; unknown fields are refused); `UserMessage` reuses the app's `chat/dto` parsing, so a user message is stored the same way on both channels.

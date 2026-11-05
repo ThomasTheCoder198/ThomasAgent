@@ -14,11 +14,17 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
 )
 
-const conversationColumns = `id, agent_id, user_id, title, summary, summary_through_seq, created_at, updated_at`
+const conversationColumns = `id, agent_id, user_id, channel, widget_id, visitor_id, title, summary, summary_through_seq, created_at, updated_at`
 
-// ConversationRepo stores an org's conversations; every method scopes by tenant and authenticated user in ctx.
+// ownerPredicate matches the one owner a conversation has, with the owner key as $3: a user id or a visitor id (they can
+// never be equal: `vis_…` is not a uuid). Every owner-scoped statement uses it, so a visitor reaches only their own rows.
+const ownerPredicate = `(user_id::text = $3 OR visitor_id = $3)`
+
+// ConversationRepo stores an org's conversations; every method scopes by tenant and the owner in ctx: the signed-in
+// user or, on a widget run, the visitor (visitorctx).
 type ConversationRepo interface {
 	InsertConversation(ctx context.Context, db postgres.DBTX, c model.Conversation) (model.Conversation, error)
 	InsertConversationIfAbsent(ctx context.Context, db postgres.DBTX, c model.Conversation) (bool, error)
@@ -40,15 +46,55 @@ func NewConversationRepo() ConversationRepo { return conversationRepo{} }
 
 func scanConversation(row pgx.Row) (model.Conversation, error) {
 	var c model.Conversation
-	err := row.Scan(&c.ID, &c.AgentID, &c.UserID, &c.Title, &c.Summary, &c.SummaryThroughSeq, &c.CreatedAt, &c.UpdatedAt)
+	var user *uuid.UUID
+	var visitor *string
+	err := row.Scan(&c.ID, &c.AgentID, &user, &c.Channel, &c.WidgetID, &visitor, &c.Title, &c.Summary, &c.SummaryThroughSeq, &c.CreatedAt, &c.UpdatedAt)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return model.Conversation{}, errors.ErrConversationNotFound
 	}
 	if err != nil {
 		return model.Conversation{}, fmt.Errorf("scan conversation: %w", err)
 	}
+	if user != nil {
+		c.UserID = *user
+	}
+	if visitor != nil {
+		c.VisitorID = *visitor
+	}
 	return c, nil
 }
+
+// conversationOwner is who owns the conversations ctx may touch: the visitor on a widget run, else the signed-in user.
+// ctx naming neither is reported as not found.
+type conversationOwner struct {
+	key       string
+	userID    *uuid.UUID
+	visitorID *string
+	widgetID  *uuid.UUID
+	channel   string
+}
+
+func ownerOf(ctx context.Context) (conversationOwner, error) {
+	if visitor, ok := visitorctx.From(ctx); ok {
+		return conversationOwner{key: visitor.ID, visitorID: &visitor.ID, widgetID: &visitor.WidgetID, channel: model.ChannelWidget}, nil
+	}
+	userID, err := authenticatedUserID(ctx)
+	if err != nil {
+		return conversationOwner{}, err
+	}
+	return conversationOwner{key: userID.String(), userID: &userID, channel: model.ChannelApp}, nil
+}
+
+// allows reports whether c names no owner or the one in ctx; the owner always comes from ctx, never from c.
+func (o conversationOwner) allows(c model.Conversation) bool {
+	if o.userID != nil {
+		return c.UserID == uuid.Nil || c.UserID == *o.userID
+	}
+	return c.VisitorID == "" || c.VisitorID == *o.visitorID
+}
+
+const insertConversationSQL = `INSERT INTO conversations (id, tenant_id, agent_id, user_id, title, channel, widget_id, visitor_id)
+		SELECT $1, a.tenant_id, a.id, $4, $5, $6, $7, $8 FROM agents a WHERE a.id = $3 AND a.tenant_id = $2`
 
 // InsertConversation binds the owner to ctx and proves the agent belongs to its tenant.
 func (conversationRepo) InsertConversation(ctx context.Context, db postgres.DBTX, c model.Conversation) (model.Conversation, error) {
@@ -56,16 +102,15 @@ func (conversationRepo) InsertConversation(ctx context.Context, db postgres.DBTX
 	if err != nil {
 		return model.Conversation{}, err
 	}
-	userID, err := authenticatedUserID(ctx)
+	o, err := ownerOf(ctx)
 	if err != nil {
 		return model.Conversation{}, err
 	}
-	if c.UserID != uuid.Nil && c.UserID != userID {
+	if !o.allows(c) {
 		return model.Conversation{}, errors.ErrConversationNotFound
 	}
-	inserted, err := scanConversation(db.QueryRow(ctx, `INSERT INTO conversations (id, tenant_id, agent_id, user_id, title)
-		SELECT $1, a.tenant_id, a.id, $4, $5 FROM agents a WHERE a.id = $3 AND a.tenant_id = $2
-		RETURNING `+conversationColumns, c.ID, tenantID, c.AgentID, userID, c.Title))
+	inserted, err := scanConversation(db.QueryRow(ctx, insertConversationSQL+` RETURNING `+conversationColumns,
+		c.ID, tenantID, c.AgentID, o.userID, c.Title, o.channel, o.widgetID, o.visitorID))
 	if stderrors.Is(err, errors.ErrConversationNotFound) {
 		return model.Conversation{}, errors.ErrAgentNotFound
 	}
@@ -78,17 +123,16 @@ func (conversationRepo) InsertConversationIfAbsent(ctx context.Context, db postg
 	if err != nil {
 		return false, err
 	}
-	userID, err := authenticatedUserID(ctx)
+	o, err := ownerOf(ctx)
 	if err != nil {
 		return false, err
 	}
-	if c.UserID != uuid.Nil && c.UserID != userID {
+	if !o.allows(c) {
 		return false, errors.ErrConversationNotFound
 	}
 	var insertedID uuid.UUID
-	err = db.QueryRow(ctx, `INSERT INTO conversations (id, tenant_id, agent_id, user_id, title)
-		SELECT $1, a.tenant_id, a.id, $4, $5 FROM agents a WHERE a.id = $3 AND a.tenant_id = $2
-		ON CONFLICT (id) DO NOTHING RETURNING id`, c.ID, tenantID, c.AgentID, userID, c.Title).Scan(&insertedID)
+	err = db.QueryRow(ctx, insertConversationSQL+` ON CONFLICT (id) DO NOTHING RETURNING id`,
+		c.ID, tenantID, c.AgentID, o.userID, c.Title, o.channel, o.widgetID, o.visitorID).Scan(&insertedID)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -96,28 +140,24 @@ func (conversationRepo) InsertConversationIfAbsent(ctx context.Context, db postg
 }
 
 func (conversationRepo) GetConversation(ctx context.Context, db postgres.DBTX, id uuid.UUID) (model.Conversation, error) {
-	tenantID, err := tenant.ID(ctx)
-	if err != nil {
-		return model.Conversation{}, err
-	}
-	userID, err := authenticatedUserID(ctx)
-	if err != nil {
-		return model.Conversation{}, err
-	}
-	return scanConversation(db.QueryRow(ctx, `SELECT `+conversationColumns+` FROM conversations WHERE id = $1 AND tenant_id = $2 AND user_id = $3`, id, tenantID, userID))
+	return getOwned(ctx, db, id, "")
 }
 
 // GetConversationForUpdate serializes writers of one conversation (message seq, runs, regenerate).
 func (conversationRepo) GetConversationForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (model.Conversation, error) {
+	return getOwned(ctx, db, id, ` FOR UPDATE`)
+}
+
+func getOwned(ctx context.Context, db postgres.DBTX, id uuid.UUID, lock string) (model.Conversation, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
 		return model.Conversation{}, err
 	}
-	userID, err := authenticatedUserID(ctx)
+	o, err := ownerOf(ctx)
 	if err != nil {
 		return model.Conversation{}, err
 	}
-	return scanConversation(db.QueryRow(ctx, `SELECT `+conversationColumns+` FROM conversations WHERE id = $1 AND tenant_id = $2 AND user_id = $3 FOR UPDATE`, id, tenantID, userID))
+	return scanConversation(db.QueryRow(ctx, `SELECT `+conversationColumns+` FROM conversations WHERE id = $1 AND tenant_id = $2 AND `+ownerPredicate+lock, id, tenantID, o.key))
 }
 
 // ListPage reads exactly limit rows; the caller asks for pagination.Params.Fetch() to learn whether a next page exists.
@@ -149,25 +189,25 @@ func (conversationRepo) ListPage(ctx context.Context, db postgres.DBTX, afterUpd
 }
 
 func (conversationRepo) SetTitle(ctx context.Context, db postgres.DBTX, id uuid.UUID, title string) error {
-	return execOne(ctx, db, `UPDATE conversations SET title = $4, updated_at = now() WHERE id = $1 AND tenant_id = $2 AND user_id = $3`, id, title)
+	return execOne(ctx, db, `UPDATE conversations SET title = $4, updated_at = now() WHERE id = $1 AND tenant_id = $2 AND `+ownerPredicate, id, title)
 }
 
 // SetTitleIfUntitled reports ErrConversationNotFound both for a missing conversation and for one already titled.
 func (conversationRepo) SetTitleIfUntitled(ctx context.Context, db postgres.DBTX, id uuid.UUID, title string) error {
-	return execOne(ctx, db, `UPDATE conversations SET title = $4, updated_at = now() WHERE id = $1 AND tenant_id = $2 AND user_id = $3 AND title = ''`, id, title)
+	return execOne(ctx, db, `UPDATE conversations SET title = $4, updated_at = now() WHERE id = $1 AND tenant_id = $2 AND `+ownerPredicate+` AND title = ''`, id, title)
 }
 
 func (conversationRepo) SaveSummary(ctx context.Context, db postgres.DBTX, id uuid.UUID, summary string, throughSeq int64) error {
-	return execOne(ctx, db, `UPDATE conversations SET summary = $4, summary_through_seq = $5 WHERE id = $1 AND tenant_id = $2 AND user_id = $3`, id, summary, throughSeq)
+	return execOne(ctx, db, `UPDATE conversations SET summary = $4, summary_through_seq = $5 WHERE id = $1 AND tenant_id = $2 AND `+ownerPredicate, id, summary, throughSeq)
 }
 
 // Touch moves the conversation to the top of recents.
 func (conversationRepo) Touch(ctx context.Context, db postgres.DBTX, id uuid.UUID) error {
-	return execOne(ctx, db, `UPDATE conversations SET updated_at = now() WHERE id = $1 AND tenant_id = $2 AND user_id = $3`, id)
+	return execOne(ctx, db, `UPDATE conversations SET updated_at = now() WHERE id = $1 AND tenant_id = $2 AND `+ownerPredicate, id)
 }
 
 func (conversationRepo) DeleteConversation(ctx context.Context, db postgres.DBTX, id uuid.UUID) error {
-	return execOne(ctx, db, `DELETE FROM conversations WHERE id = $1 AND tenant_id = $2 AND user_id = $3`, id)
+	return execOne(ctx, db, `DELETE FROM conversations WHERE id = $1 AND tenant_id = $2 AND `+ownerPredicate, id)
 }
 
 // PurgeInactiveAcrossTenants is reserved for the system job; request paths remain tenant and user scoped.
@@ -188,11 +228,11 @@ func execOne(ctx context.Context, db postgres.DBTX, sql string, id uuid.UUID, ar
 	if err != nil {
 		return err
 	}
-	userID, err := authenticatedUserID(ctx)
+	o, err := ownerOf(ctx)
 	if err != nil {
 		return err
 	}
-	tag, err := db.Exec(ctx, sql, append([]any{id, tenantID, userID}, args...)...)
+	tag, err := db.Exec(ctx, sql, append([]any{id, tenantID, o.key}, args...)...)
 	if err != nil {
 		return fmt.Errorf("conversation write: %w", err)
 	}

@@ -153,3 +153,6 @@ builds must supply these contexts too (see `deploy/core/README.md`).
 
 ## Widget retention worker
 When `CORE_WIDGET_ENABLED` is true, `widget-conversations.purge` runs under the periodic Redis lock at `CORE_WIDGET_PURGE_INTERVAL` (24h), with `CORE_WIDGET_PURGE_BATCH` (500) and the conversation purge timeout. It logs conversation and visitor counts; the periodic runner supplies job request ids and RED metrics. The generic conversation purge skips widget conversations.
+
+## Public chat routes (M7 7.4-1)
+`registerWidgetListenerRoutes` mounts `POST /public/v1/widgets/{key}/runs/{runId}/stop` with the short authed routes and `POST …/chat` in its own group outside `LimitRequestDuration`, behind `TraceRequests` (+ `TraceAttribute thomas.channel=widget`) and `VisitorAuth`. `PublicChatService` and `PublicChatController` are built only when `CORE_WIDGET_ENABLED`.

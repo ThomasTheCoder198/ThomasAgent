@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	widgetcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/controller"
@@ -23,7 +24,15 @@ type widgetListenerDeps struct {
 	// publicOrigin is CORE_WIDGET_PUBLIC_ORIGIN: the only origin the public API accepts calls from (R7c).
 	publicOrigin  string
 	authenticator widgetmiddleware.VisitorAuthenticator
+	// tracer opens the chat route's server span (B2-4); nil leaves the route untraced.
+	tracer trace.Tracer
 }
+
+const (
+	// attrChannel and channelWidget mark the public chat route's server span, next to the run's own channel attribute.
+	attrChannel   = "thomas.channel"
+	channelWidget = "widget"
+)
 
 // registerWidgetListenerRoutes mounts the public widget surface. It lives on its own engine: that engine has no
 // session, CSRF or /api/v1 route, so an operator cookie that reaches the widget host (cookies ignore ports) opens
@@ -43,6 +52,11 @@ func registerWidgetListenerRoutes(engine *gin.Engine, c ControllerContainer, dep
 	authed.GET("/conversations", c.VisitorController.HandlePublicConversations)
 	authed.GET("/conversations/:conversationId", c.VisitorController.HandlePublicTranscript)
 	authed.GET("/conversations/:conversationId/messages", c.VisitorController.HandlePublicMessages)
+	authed.POST("/runs/:runId/stop", c.PublicChatController.HandleStop)
+	// The chat stream lives as long as a run, so like the app's chat group it sits outside the request-duration limit; it
+	// is traced like the app chat route (chat.run root span), with the channel on the server span.
+	stream := public.Group("", httpx.TraceRequests(deps.tracer), httpx.TraceAttribute(attrChannel, channelWidget), widgetmiddleware.VisitorAuth(deps.authenticator))
+	stream.POST("/chat", c.PublicChatController.HandleChat)
 }
 
 // widgetEngine builds the widget listener's engine, or nil when the widget is off. It shares the main listener's
@@ -55,6 +69,7 @@ func (rt *coreRuntime) widgetEngine(controllers ControllerContainer, services Se
 	controllers.FrameController = widgetcontroller.NewFrameController(services.PublicWidgetService, widgetstatic.Assets(), rt.log)
 	registerWidgetListenerRoutes(engine, controllers, widgetListenerDeps{
 		requestTimeout: rt.cfg.HTTP.RequestTimeout, publicOrigin: rt.cfg.Widget.PublicOrigin, authenticator: services.PublicWidgetService,
+		tracer: rt.tracer(),
 	})
 	return engine
 }

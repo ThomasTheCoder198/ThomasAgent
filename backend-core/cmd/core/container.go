@@ -284,12 +284,14 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 	}
 }
 
-// WidgetServices groups the three widget services: the operator's registry, the operator's visitor views, and the
-// visitor-facing public side. The public one is nil unless CORE_WIDGET_ENABLED: it needs the widget secrets.
+// WidgetServices groups the widget services: the operator's registry, the operator's visitor views, and the
+// visitor-facing public side (registry and chat). The public ones are nil unless CORE_WIDGET_ENABLED: they need the
+// widget secrets.
 type WidgetServices struct {
 	WidgetService       widgetservice.WidgetService
 	VisitorService      widgetservice.VisitorService
 	PublicWidgetService widgetservice.PublicWidgetService
+	PublicChatService   widgetservice.PublicChatService
 }
 
 type ServiceContainer struct {
@@ -466,7 +468,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	customAppService := rt.newCustomAppService(pool, repositories, clients)
 	return ServiceContainer{
 		AgentService:   agentService,
-		WidgetServices: rt.newWidgetServices(pool, redisClient, repositories),
+		WidgetServices: rt.newWidgetServices(pool, redisClient, repositories, chatService),
 		ConversationService: convservice.NewConversationService(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo,
 			repositories.AgentRepo, clients.Ragx, rt.cfg.Conversation, rt.log),
 		RetentionService:  convservice.NewRetentionService(pool, repositories.ConversationRepo, rt.cfg.Conversation, time.Now),
@@ -506,6 +508,8 @@ type ControllerContainer struct {
 	VisitorController    *widgetcontroller.VisitorController
 	// PublicWidgetController is nil unless CORE_WIDGET_ENABLED.
 	PublicWidgetController *widgetcontroller.PublicWidgetController
+	// PublicChatController is nil unless CORE_WIDGET_ENABLED.
+	PublicChatController   *widgetcontroller.PublicChatController
 	FrameController        *widgetcontroller.FrameController
 	ChatController         *chatcontroller.ChatController
 	SteerController        *chatcontroller.SteerController
@@ -540,14 +544,18 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 	listLimits := pagination.Limits{Default: rt.cfg.Pagination.DefaultLimit, Max: rt.cfg.Pagination.MaxLimit}
 	toolCallLimits := pagination.Limits{Default: rt.cfg.CustomApp.ToolCallsPageLimit, Max: rt.cfg.CustomApp.ToolCallsPageMax}
 	var publicWidget *widgetcontroller.PublicWidgetController
+	var publicChat *widgetcontroller.PublicChatController
 	if services.PublicWidgetService != nil {
-		publicWidget = widgetcontroller.NewPublicWidgetController(services.PublicWidgetService, httpx.NewClientIPResolver(rt.cfg.Auth.TrustedProxyHeader, proxyNetworks), maxBodyBytes)
+		clientIPs := httpx.NewClientIPResolver(rt.cfg.Auth.TrustedProxyHeader, proxyNetworks)
+		publicWidget = widgetcontroller.NewPublicWidgetController(services.PublicWidgetService, clientIPs, maxBodyBytes)
+		publicChat = widgetcontroller.NewPublicChatController(services.PublicChatService, clientIPs, rt.cfg.HTTP, maxBodyBytes)
 	}
 	return ControllerContainer{
 		CollectionController: appcontroller.NewCollectionController(services.CollectionService, listLimits), AgentController: agentcontroller.NewAgentController(services.AgentService, maxBodyBytes, listLimits),
 		WidgetController:       widgetcontroller.NewWidgetController(services.WidgetService, maxBodyBytes),
 		VisitorController:      widgetcontroller.NewVisitorController(services.VisitorService, listLimits, pagination.Limits{Default: rt.cfg.Conversation.PageDefaultLimit, Max: rt.cfg.Conversation.PageMaxLimit}, pagination.Limits{Default: rt.cfg.Widget.ConversationsListLimit, Max: rt.cfg.Widget.ConversationsListLimit}),
 		PublicWidgetController: publicWidget,
+		PublicChatController:   publicChat,
 		ChatController:         chatcontroller.NewChatController(services.ChatService, rt.cfg.HTTP, maxBodyBytes),
 		SteerController:        chatcontroller.NewSteerController(services.SteerService, maxBodyBytes),
 		ConversationController: convcontroller.NewConversationController(services.ConversationService, rt.cfg.Conversation, maxBodyBytes),
@@ -600,12 +608,26 @@ func (rt *coreRuntime) newVisitorService(pool *pgxpool.Pool, redisClient *redis.
 	})
 }
 
-func (rt *coreRuntime) newWidgetServices(pool *pgxpool.Pool, redisClient *redis.Client, repositories RepositoryContainer) WidgetServices {
+func (rt *coreRuntime) newWidgetServices(pool *pgxpool.Pool, redisClient *redis.Client, repositories RepositoryContainer, chat chatservice.ChatService) WidgetServices {
 	visitors := rt.newVisitorService(pool, redisClient, repositories)
 	return WidgetServices{
 		WidgetService: rt.newWidgetService(pool, repositories), VisitorService: visitors,
 		PublicWidgetService: rt.newPublicWidgetService(pool, redisClient, repositories, visitors),
+		PublicChatService:   rt.newPublicChatService(pool, redisClient, repositories, chat),
 	}
+}
+
+// newPublicChatService is the visitor's chat: the same chat service as the app, behind identity and rate limits. Like
+// the public registry it needs the widget secrets, so a disabled widget builds nothing.
+func (rt *coreRuntime) newPublicChatService(pool *pgxpool.Pool, redisClient *redis.Client, repositories RepositoryContainer, chat chatservice.ChatService) widgetservice.PublicChatService {
+	if !rt.cfg.Widget.Enabled {
+		return nil
+	}
+	return widgetservice.NewPublicChatService(widgetservice.PublicChatParams{
+		DB: pool, Widgets: repositories.WidgetRepo, Visitors: widgetrepository.NewVisitorRepo(), Chat: chat,
+		Limiter: ratelimit.NewRedisLimiter(redisClient, widgetRedisKeyPrefix, []byte(rt.cfg.Widget.LimiterKey)),
+		Metrics: rt.metrics, Cfg: rt.cfg.Widget,
+	})
 }
 
 // widgetRedisKeyPrefix starts every public-widget limiter key in Redis.

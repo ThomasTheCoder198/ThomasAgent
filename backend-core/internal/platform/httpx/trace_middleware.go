@@ -21,6 +21,15 @@ const (
 	spanNameSeparator  = " "
 )
 
+// TraceAttribute adds a constant attribute to the span TraceRequests opened, so a route can say which channel it serves.
+// Without a span (no tracer) it does nothing.
+func TraceAttribute(key, value string) Middleware {
+	return func(c *gin.Context) {
+		trace.SpanFromContext(c.Request.Context()).SetAttributes(attribute.String(key, value))
+		c.Next()
+	}
+}
+
 // TraceRequests opens the server span of the routes that mount it (plan M2b B2-4: only the chat route). The span is
 // named by method and contract route, never by the raw path. A nil tracer passes through.
 func TraceRequests(tracer trace.Tracer) Middleware {

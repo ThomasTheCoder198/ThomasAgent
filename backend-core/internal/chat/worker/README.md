@@ -60,3 +60,6 @@ and `TESTCONTAINERS_RYUK_DISABLED=true`.
   took over) → whoever holds the row writes the terminal event; check that worker's log for the same `run_id`.
 - A run stuck `running` long after its deadline → no worker consumed the job → check `core worker` readiness
   (`/readyz` fails without the `chat.runs` group) and the `chat.runs` pending list.
+
+## Owner (M7 7.4-1)
+A `chat.runs` job names exactly one owner: `userId` (app) or `visitorId` with `widgetId` (widget). `decodeJob` refuses anything else (`CHAT_RUN_JOB_INVALID`), and `ownerContext` puts the matching owner in the run's context (`auth/middleware.WithUser` or `platform/visitorctx`), which is what scopes the claim and every store call of the run.

@@ -38,3 +38,6 @@ Transcript previews use `ListLatest` with injected `HistoryLimit`; `TranscriptMe
 
 
 Public message pages authorize tenant/widget/visitor/conversation before reading, then apply model.FilterMessages with the stored citation visibility. Public transcript results carry that visibility for the DTO projection.
+
+## Public chat (M7 7.4-1)
+`PublicChatService` / `NewPublicChatService(PublicChatParams)` (`public_chat_service.go`): `Begin`, `Follow`, `Stop` around the one `chat/service.ChatService` (consumer-declared `ChatRunner`). `Begin` puts the token's tenant and visitor in the context, re-reads the widget (by Agent) and the visitor so a rotated key, a disabled widget or an erased visitor ends the token at once (`VISITOR_TOKEN_INVALID`), answers `409 VISITOR_IDENTITY_REQUIRED` when the widget wants an identity the visitor has not given (before any limit is spent), then spends the R8 limits in order: per visitor per minute, per visitor per day, per IP per minute (`LimitMessage*` names are the `limit` metric label; the limiter fails closed; 429 carries `retryAfterSeconds`). The one running run per visitor (`409 VISITOR_RUN_IN_PROGRESS`) is checked inside `BeginRun`'s transaction under the visitor row lock. The body never names the widget, Agent, visitor, tenant or model. `spendLimit` is shared with the session limiter.

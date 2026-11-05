@@ -136,3 +136,20 @@ func TestWithTraceParent_PutsTheRequestSpanContextIntoCtx(t *testing.T) {
 	require.False(t, trace.SpanContextFromContext(withTraceParent(context.Background(), "")).IsValid(), "no traceparent, no parent")
 	require.False(t, trace.SpanContextFromContext(withTraceParent(context.Background(), "garbage")).IsValid())
 }
+
+func TestDecodeJob_AWidgetJobNeedsBothVisitorAndWidgetAndNeverAUserToo(t *testing.T) {
+	run, widget, user := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	base := `"runId":"` + run + `","conversationId":"` + uuid.NewString() + `"`
+	job, err := decodeJob([]byte(`{` + base + `,"visitorId":"vis_x","widgetId":"` + widget + `"}`))
+	require.NoError(t, err)
+	require.Equal(t, "vis_x", job.VisitorID)
+	for name, payload := range map[string]string{
+		"visitor without widget": `{` + base + `,"visitorId":"vis_x"}`,
+		"widget without visitor": `{` + base + `,"widgetId":"` + widget + `"}`,
+		"user and visitor":       `{` + base + `,"userId":"` + user + `","visitorId":"vis_x","widgetId":"` + widget + `"}`,
+		"user and stray widget":  `{` + base + `,"userId":"` + user + `","widgetId":"` + widget + `"}`,
+	} {
+		_, err := decodeJob([]byte(payload))
+		require.ErrorIs(t, err, errors.ErrChatRunJobInvalid, name)
+	}
+}

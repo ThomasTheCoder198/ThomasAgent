@@ -40,6 +40,7 @@ var (
 	ErrRunExecutorPanic        = stderrors.New("chat run executor panicked")
 	ErrRunExecutorNoTerminal   = stderrors.New("chat run executor returned no terminal event")
 	ErrConsumerGroupMissing    = stderrors.New("redis consumer group does not exist on the stream")
+	ErrWidgetRequestIncomplete = stderrors.New("widget chat request without widget, agent or visitor")
 	ErrChatRunJobInvalid       = stderrors.New("chat run job payload is not a run id and a user id")
 	ErrUIStreamUnknownToolCall = stderrors.New("ui stream: tool result for a call that has no input event")
 	ErrUIStreamUnknownEvent    = stderrors.New("ui stream: unknown chat event type")

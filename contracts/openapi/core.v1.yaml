@@ -2183,7 +2183,6 @@ paths:
     post:
       tags: [Widget public]
       operationId: widgetChat
-      x-status: planned
       summary: Send a message; the answer streams as filtered UI-message SSE
       description: >-
         The visitor, widget and Agent come from the token, never from the body. The stream carries only start, text,
@@ -2230,7 +2229,6 @@ paths:
     post:
       tags: [Widget public]
       operationId: stopWidgetRun
-      x-status: planned
       summary: Stop the visitor's own running run
       security: [{ visitorToken: [] }]
       responses:

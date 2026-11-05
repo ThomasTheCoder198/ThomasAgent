@@ -34,3 +34,8 @@ Every insert selects its parent row under the tenant in ctx, so a child can neve
 
 ## Retention
 The generic cross-tenant purge selects only `channel=app`. `NewWidgetRetentionRepo` deletes inactive widget conversations under the context tenant and widget id in bounded batches, skipping running conversations.
+
+## Owners (M7 7.4-1)
+A conversation has one owner: a user (`user_id`) or a widget visitor (`visitor_id`, channel `widget`). `ownerOf(ctx)` picks the visitor when `platform/visitorctx` has one, else the signed-in user; every owner-scoped statement (`GetConversation`, `GetConversationForUpdate`, title, summary, touch, delete, `ClaimRun`) uses `ownerPredicate` with the owner key as `$3`, so neither owner can reach the other's rows. Inserts take the owner from ctx, never from the row. `ListPage` stays app-only. `RunRepo.CountVisitorRuns` locks the visitor row and counts the visitor's live runs (R8, one running run).
+
+The visitor row lock and live-run count use separate SQL statements in the BeginRun transaction, so a request waiting for the lock counts from a fresh snapshot after the preceding run commits.

@@ -65,6 +65,8 @@ type chatFakes struct {
 	events    []model.Event
 	outcome   runstream.Outcome
 	followCtx func(ctx context.Context)
+	// visitorSeen, when set, gets the context BeginRun received (a widget run carries its visitor there).
+	visitorSeen func(ctx context.Context)
 }
 
 func (f *chatFakes) record(step string) {
@@ -147,8 +149,11 @@ func (f *chatFakes) CancelParkedRun(_ context.Context, runID uuid.UUID) (convmod
 	return convmodel.Run{ID: runID, Status: convmodel.RunStatusCancelled}, nil
 }
 
-func (f *chatFakes) BeginRun(_ context.Context, in convmodel.BeginRunInput) (convmodel.Run, string, error) {
+func (f *chatFakes) BeginRun(ctx context.Context, in convmodel.BeginRunInput) (convmodel.Run, string, error) {
 	f.record(stepBegin)
+	if f.visitorSeen != nil {
+		f.visitorSeen(ctx)
+	}
 	f.begun = in
 	if f.beginErr != nil {
 		return convmodel.Run{}, "", f.beginErr

@@ -58,3 +58,5 @@ Never edit generated `errors.go` manually or log here; log once at the caller's 
 - A custom 5xx message must remain private: serialize via `httpx.WriteError`.
 
 UNSUPPORTED_MEDIA_TYPE maps strict JSON content-type failures to HTTP 415. Cancellation while waiting for password-hash capacity uses retryable DEPENDENCY_TIMEOUT; retry cancellation uses PROVIDER_UNAVAILABLE and retains the context cause.
+
+`ErrWidgetRequestIncomplete` is the internal cause for a malformed core-created widget chat request.

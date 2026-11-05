@@ -43,3 +43,6 @@ Public history routes: `/public/v1/widgets/{key}/conversations`, `.../{id}`, and
 
 
 Public conversation lists use CORE_WIDGET_CONVERSATIONS_LIST_LIMIT as both default and maximum through the shared pagination helper (20 by default); operator and message paging keep their existing limits.
+
+## Public chat (M7 7.4-1)
+`PublicChatController` / `NewPublicChatController(service, clientIPResolver, httpConfig, maxBodyBytes)` (`public_chat_controller.go`): `HandleChat` (`POST …/chat`: JSON errors until the run begins, then the shared `chat/controller.RunStreamer`, with `X-Conversation-Id`) and `HandleStop` (`POST …/runs/{runId}/stop`, 204; another visitor's run is 404). The chat route is registered outside the request-duration limit, behind `TraceRequests` (channel attribute `thomas.channel=widget`) and `VisitorAuth`. A 429 sets `Retry-After`.

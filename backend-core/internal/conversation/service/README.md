@@ -50,3 +50,6 @@ Message history is newest-first `(seq,id)` keyset paging through `ReadMessagePag
 
 ## Channel retention
 The generic retention service uses its injected clock and app retention window; its repository only deletes app conversations. Widget retention is owned by `widget/service` and uses each widget policy.
+
+## Widget owner (M7 7.4-1)
+`BeginRun` runs for a user or a visitor (`runCaller`): the job carries `userId` or `visitorId`+`widgetId`, a visitor's run first takes the visitor row lock and refuses `VISITOR_RUN_IN_PROGRESS` while another run of the visitor is live, and a first message creates the widget conversation in the same transaction. `EnsureConversation` for a visitor never creates (a missing id is not found). Parked-approval audit rows take their channel from the conversation, with `vidHash` for a visitor.

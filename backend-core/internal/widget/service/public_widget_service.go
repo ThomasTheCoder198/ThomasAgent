@@ -164,15 +164,21 @@ func (s *PublicWidgetServiceImpl) createSession(ctx context.Context, in model.Se
 }
 
 func (s *PublicWidgetServiceImpl) limitSession(ctx context.Context, ip string) error {
-	decision, err := s.Limiter.Allow(ctx, ratelimit.Limit{Name: LimitSessionPerIP, Max: s.Cfg.SessionPerIPPerMinute, Window: limitWindowMinute}, ip)
+	return spendLimit(ctx, s.Limiter, s.Metrics, ratelimit.Limit{Name: LimitSessionPerIP, Max: s.Cfg.SessionPerIPPerMinute, Window: limitWindowMinute}, ip)
+}
+
+// spendLimit takes one hit of limit for identity, or refuses with RATE_LIMITED and how long to wait (R8). The refusal
+// counts in core_widget_rate_limited_total by the limit's name.
+func spendLimit(ctx context.Context, limiter ratelimit.Limiter, metrics PublicMetrics, limit ratelimit.Limit, identity string) error {
+	decision, err := limiter.Allow(ctx, limit, identity)
 	if err != nil {
 		// An unavailable counter cannot grant a fresh budget. Use the whole window as the conservative retry delay.
-		decision = ratelimit.Decision{RetryAfter: limitWindowMinute}
+		decision = ratelimit.Decision{RetryAfter: limit.Window}
 	}
 	if decision.Allowed {
 		return nil
 	}
-	s.Metrics.ObserveWidgetRateLimited(LimitSessionPerIP)
+	metrics.ObserveWidgetRateLimited(limit.Name)
 	seconds := max(int64(math.Ceil(decision.RetryAfter.Seconds())), 1)
 	return errors.ErrRateLimited.WithDetails(map[string]any{RetryAfterSecondsDetail: seconds})
 }

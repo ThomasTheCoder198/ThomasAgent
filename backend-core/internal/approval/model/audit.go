@@ -20,13 +20,15 @@ const (
 	AuditStatusRejected = "rejected"
 
 	// Keys of the audit metadata of a tool call.
-	AuditMetaSource      = "source"
-	AuditMetaAppID       = "appId"
-	AuditMetaAppVersion  = "appVersion"
-	AuditMetaServerID    = "serverId"
-	AuditMetaServerSlug  = "serverSlug"
-	AuditMetaToolkits    = "toolkits"
-	AuditMetaChannel     = "channel"
+	AuditMetaSource     = "source"
+	AuditMetaAppID      = "appId"
+	AuditMetaAppVersion = "appVersion"
+	AuditMetaServerID   = "serverId"
+	AuditMetaServerSlug = "serverSlug"
+	AuditMetaToolkits   = "toolkits"
+	AuditMetaChannel    = "channel"
+	// AuditMetaVisitorHash is the short hash of the widget visitor of a tool call (R13); never the visitor id.
+	AuditMetaVisitorHash = "vidHash"
 	AuditMetaTool        = "tool"
 	AuditMetaInputSHA256 = "inputSha256"
 	AuditMetaStatus      = "status"

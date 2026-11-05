@@ -9,6 +9,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/canonicaljson"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
 )
 
 const (
@@ -48,6 +49,7 @@ const (
 	metaApprovalID  = approvalmodel.AuditMetaApprovalID
 	metaApproverID  = "approverUserId"
 	metaChannel     = approvalmodel.AuditMetaChannel
+	metaVisitorHash = approvalmodel.AuditMetaVisitorHash
 	metaRunID       = approvalmodel.AuditMetaRunID
 	metaToolCallID  = approvalmodel.AuditMetaToolCallID
 	metaServerID    = approvalmodel.AuditMetaServerID
@@ -145,6 +147,9 @@ func (a toolAudit) metadata(r *run) map[string]any {
 	meta := map[string]any{
 		metaStatus: a.Status, metaDurationMS: a.Duration.Milliseconds(), metaChannel: string(r.channel),
 		metaRunID: r.in.Run.ID.String(), metaToolCallID: a.CallID,
+	}
+	if r.visitor != "" {
+		meta[metaVisitorHash] = visitorctx.Hash(r.visitor) // R13: never the visitor id
 	}
 	for key, value := range map[string]string{
 		metaSource: a.Source, metaAppID: a.AppID, metaAppVersion: a.AppVersion, metaTool: a.Tool, metaInputSHA256: a.InputSHA,

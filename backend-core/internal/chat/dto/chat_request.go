@@ -121,11 +121,17 @@ func (r ChatRequest) ToModel(userID uuid.UUID, lang errors.Lang) (model.ChatRequ
 
 // userMessage is the newest user message of a submit: its text parts joined and stored as one plain text part.
 func (r ChatRequest) userMessage() (model.UserMessage, error) {
-	if r.Message == nil || r.Message.Role != roleUser {
+	return r.Message.UserMessage()
+}
+
+// UserMessage reads the user message of a submit (the widget body carries the same UIMessage): a nil message or another
+// role is invalid, and every part must be text.
+func (m *UIMessage) UserMessage() (model.UserMessage, error) {
+	if m == nil || m.Role != roleUser {
 		return model.UserMessage{}, errors.FieldError(fieldMessage, errors.FieldCodeInvalid)
 	}
 	var text strings.Builder
-	for _, part := range r.Message.Parts {
+	for _, part := range m.Parts {
 		if part.Type != partTypeText {
 			return model.UserMessage{}, errors.FieldError(fieldParts, errors.FieldCodeInvalid)
 		}
@@ -135,7 +141,7 @@ func (r ChatRequest) userMessage() (model.UserMessage, error) {
 	if err != nil {
 		return model.UserMessage{}, errors.ErrInternalError.WithCause(err)
 	}
-	return model.UserMessage{ID: r.Message.ID, Text: text.String(), Parts: parts}, nil
+	return model.UserMessage{ID: m.ID, Text: text.String(), Parts: parts}, nil
 }
 
 // continuation reads the decisions of an assistant message the browser posts back (R3): the tool parts in state

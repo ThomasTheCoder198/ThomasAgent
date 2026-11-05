@@ -20,3 +20,5 @@ go test ./internal/widget/middleware -count=1
 
 ## Conventions
 `SameOrigin` is first on the group, so a cross-site call is refused before the token or the rate limit is touched. A non-browser client sends neither header and passes: it can lie about anything, which is what the rate limits and spend caps bound.
+
+`VisitorAuth` also puts the verified visitor in the context (`platform/visitorctx`), so every conversation and run query behind a public route is scoped to that visitor.

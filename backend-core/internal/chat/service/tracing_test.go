@@ -208,3 +208,22 @@ func TestTrace_ToolSpanCarriesSourceAndPolicy(t *testing.T) {
 		require.NotContains(t, kv.Value.String(), "{}", "tool payloads never go on a span")
 	}
 }
+
+func TestTracing_RunCarriesItsStoredChannel(t *testing.T) {
+	for _, channel := range []string{"app", "widget"} {
+		t.Run(channel, func(t *testing.T) {
+			exporter := tracetest.NewInMemoryExporter()
+			options := []func(*harness){withTracing(exporter, false)}
+			if channel == "widget" {
+				options = append(options, asWidgetRun)
+			}
+			h := newHarness(t, options...)
+			h.server.Push(genkitxtest.Turn{Text: "ok"})
+			_, err := h.execute(t, tenantContext(), "hello")
+			require.NoError(t, err)
+			runs := spansNamed(exporter.GetSpans(), "chat.run")
+			require.Len(t, runs, 1)
+			require.Equal(t, channel, attrs(runs[0])["thomas.channel"].AsString())
+		})
+	}
+}

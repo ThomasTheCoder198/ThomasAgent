@@ -13,6 +13,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
 )
 
@@ -86,4 +87,16 @@ func TestVisitorAuth_AnInfrastructureFailureIsNotA401(t *testing.T) {
 	var org string
 	rec := get(authRouter(&fakeAuth{err: errors.ErrInternalError}, &seen, &org), "Bearer a.b.c")
 	require.Equal(t, http.StatusInternalServerError, rec.Code)
+}
+
+func TestVisitorAuth_PutsTheVisitorOwnerInTheContext(t *testing.T) {
+	claims := model.VisitorClaims{TenantID: "org-a", WidgetID: uuid.New(), AgentID: uuid.New(), VisitorID: "vis_x"}
+	router := httpx.NewRouter(nil)
+	var seen visitorctx.Visitor
+	router.GET("/public/v1/widgets/:key/visitor", VisitorAuth(&fakeAuth{claims: claims}), func(c *gin.Context) {
+		seen, _ = visitorctx.From(c.Request.Context())
+		c.Status(http.StatusNoContent)
+	})
+	require.Equal(t, http.StatusNoContent, get(router, "Bearer tok.en.value").Code)
+	require.Equal(t, visitorctx.Visitor{ID: "vis_x", WidgetID: claims.WidgetID}, seen)
 }

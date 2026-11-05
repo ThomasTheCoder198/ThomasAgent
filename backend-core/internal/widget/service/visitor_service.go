@@ -2,8 +2,6 @@ package service
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"regexp"
 	"time"
 
@@ -15,6 +13,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/repository"
 )
@@ -22,7 +21,6 @@ import (
 var visitorIDRe = regexp.MustCompile(visitorIDPattern)
 
 const (
-	visitorHashBytes         = 8
 	visitorIDPattern         = `^vis_[0-9A-Za-z]{22}$`
 	auditActorOperator       = "operator"
 	auditActorVisitor        = "visitor"
@@ -172,8 +170,7 @@ func (s *VisitorServiceImpl) erase(ctx context.Context, widgetID uuid.UUID, id, 
 		if err := s.Visitors.Erase(ctx, tx, widgetID, id); err != nil {
 			return err
 		}
-		hash := sha256.Sum256([]byte(id))
-		return s.Audit.Record(ctx, tx, audit.Event{Actor: actor, Action: auditActionVisitorErased, TargetType: auditTargetWidget, TargetID: widgetID.String(), Metadata: map[string]any{auditFieldActor: actor, auditFieldVisitorHash: hex.EncodeToString(hash[:visitorHashBytes])}})
+		return s.Audit.Record(ctx, tx, audit.Event{Actor: actor, Action: auditActionVisitorErased, TargetType: auditTargetWidget, TargetID: widgetID.String(), Metadata: map[string]any{auditFieldActor: actor, auditFieldVisitorHash: visitorctx.Hash(id)}})
 	})
 	return errors.Normalize(err)
 }

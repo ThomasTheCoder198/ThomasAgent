@@ -22,6 +22,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
 )
 
 const (
@@ -103,7 +104,7 @@ func (h *Handler) Handle(ctx context.Context, msg jobs.Message) error {
 	if err != nil {
 		return err
 	}
-	ctx = authmiddleware.WithUser(ctx, authmodel.User{ID: job.UserID})
+	ctx = ownerContext(ctx, job)
 	ctx = withTraceParent(ctx, msg.TraceParent)
 
 	run, lease, result, err := h.Store.ClaimRun(ctx, job.RunID, h.Owner, h.Cfg.RunLease)
@@ -135,10 +136,20 @@ func decodeJob(payload []byte) (convmodel.ChatRunJob, error) {
 	if err := json.Unmarshal(payload, &job); err != nil {
 		return job, fmt.Errorf("%w: %w", errors.ErrChatRunJobInvalid, err)
 	}
-	if job.RunID == uuid.Nil || job.UserID == uuid.Nil {
+	// A run has exactly one owner: a user, or a widget visitor with its widget.
+	user, visitor := job.UserID != uuid.Nil, job.VisitorID != "" && job.WidgetID != uuid.Nil
+	if job.RunID == uuid.Nil || user == visitor || (!visitor && (job.VisitorID != "" || job.WidgetID != uuid.Nil)) {
 		return job, errors.ErrChatRunJobInvalid
 	}
 	return job, nil
+}
+
+// ownerContext puts the run's owner into ctx, where the conversation repositories scope every read to it.
+func ownerContext(ctx context.Context, job convmodel.ChatRunJob) context.Context {
+	if job.VisitorID != "" {
+		return visitorctx.With(ctx, visitorctx.Visitor{ID: job.VisitorID, WidgetID: job.WidgetID})
+	}
+	return authmiddleware.WithUser(ctx, authmodel.User{ID: job.UserID})
 }
 
 // withTraceParent puts the HTTP request's span context into ctx (amendment W9). The handler opens no span of its own:

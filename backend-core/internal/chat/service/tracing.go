@@ -40,6 +40,7 @@ const (
 	attrRunID        = "run_id"
 	attrRole         = "thomas.role"
 	attrRoute        = "thomas.route"
+	attrChannel      = "thomas.channel"
 	attrRunStatus    = "thomas.run_status"
 	attrErrorCode    = "error_code"
 )

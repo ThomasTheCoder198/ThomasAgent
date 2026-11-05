@@ -64,3 +64,8 @@ roles_cleanup_test.go verifies removed-role API validation, rejected agent overr
 
 `widget_public_test.go` (M7 7.3-1): the public config, session, identity and self-erase routes against Postgres and Redis testcontainers: new visitor / resume / wrong credential, origin refusal, cross-site refusal, per-IP session limit with hashed Redis keys, token bound to its widget and key (tenancy), key rotation, identity-required flow, self-erase keeping the cost rows.
 Public widget regression coverage includes real Redis script rejection (429 plus Retry-After and no visitor insert) and access-log metadata/redaction across config, sessions, identity and erase.
+
+## Widget chat (M7 7.4-1)
+`widget_chat_test.go` (`TestWidgetChat_*`, `TestWidgetUsage_*`): the real public chat route (`PublicChatService` over the real `ChatService`, relay and worker) on the chat HTTP fixture, with a token stub for the visitor. It covers a streamed and stored widget run (`channel='widget'`, `user_id` NULL, ledger rows with `widget_id`/`visitor_id`), another visitor's or an unknown conversation (404, nothing created), one running run per visitor and a visitor-owned stop, the per-visitor 429 with `Retry-After`, an app session that cannot reach a visitor's conversation, and a ledger write after an erase (NULL visitor). Run: `TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run 'TestWidgetChat_|TestWidgetUsage_' -p 1 -count=1`.
+
+Concurrency regressions hold the visitor row lock until both Begin requests wait, then assert exactly one run. A usage insert concurrent with erase must retain the cost with a NULL visitor. These checks use disposable testcontainers only.

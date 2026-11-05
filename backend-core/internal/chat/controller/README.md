@@ -53,3 +53,6 @@ On Windows set `DOCKER_HOST=npipe:////./pipe/docker_engine` and `TESTCONTAINERS_
 - `RUN_INTERRUPTED` with no worker log → no `core worker` consumed `chat.runs` → check worker readiness and the stream.
 - The chat route answers `RUN_ALREADY_ACTIVE` after a crash → the conversation still has a running row → it is freed at
   `deadline_at + CORE_CHAT_FINISH_TIMEOUT` by the next `BeginRun` (R6).
+
+## Shared stream writer (M7 7.4-1)
+`RunStreamer` / `NewRunStreamer(chat, httpConfig)` (`run_stream.go`) opens the SSE response, relays a started run through `uistream.Encoder` and ends with `[DONE]`; `DecodeBoundedBody` is the body read with the plain request timeout. `ChatController` and the widget's `PublicChatController` both use them, so the app and the public route can never frame a stream differently. `Stream(ctx, started, headers)` sets extra response headers (the widget route sends `X-Conversation-Id`) before the status is committed and takes them back when the open fails. `RunFollower` is the consumer-declared port (`Follow`, `Stop`).

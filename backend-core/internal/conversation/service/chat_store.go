@@ -23,12 +23,12 @@ import (
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	apprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/repository"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/apptoken"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
 )
 
 const (
@@ -147,6 +147,7 @@ func (s *ChatStoreImpl) EnsureConversation(ctx context.Context, id, agentID uuid
 	if err := checkConversationUser(ctx, userID); err != nil {
 		return model.Conversation{}, false, err
 	}
+	_, isVisitor := visitorctx.From(ctx)
 	existing, err := s.conversations.GetConversation(ctx, s.pool, id)
 	if err == nil {
 		if err := checkConversationAgent(existing, agentID); err != nil {
@@ -156,6 +157,10 @@ func (s *ChatStoreImpl) EnsureConversation(ctx context.Context, id, agentID uuid
 	}
 	if errors.CodeOf(err) != errors.CodeConversationNotFound {
 		return model.Conversation{}, false, errors.Normalize(err)
+	}
+	if isVisitor {
+		// A visitor never creates a conversation under an id they chose: another owner's id looks exactly like a free one.
+		return model.Conversation{}, false, errors.ErrConversationNotFound
 	}
 	if agentID == uuid.Nil {
 		return model.Conversation{}, false, errors.FieldError(fieldAgentID, errors.FieldCodeRequired)
@@ -186,6 +191,9 @@ func (s *ChatStoreImpl) existingAfterConflict(ctx context.Context, id, agentID u
 }
 
 func checkConversationUser(ctx context.Context, userID uuid.UUID) error {
+	if _, ok := visitorctx.From(ctx); ok {
+		return nil // the visitor is the owner; the repository scopes every read to them
+	}
 	user, ok := authmiddleware.UserFromContext(ctx)
 	if !ok || user.ID == uuid.Nil {
 		return errors.ErrUnauthenticated
@@ -231,9 +239,9 @@ func (s *ChatStoreImpl) BeginRun(ctx context.Context, in model.BeginRunInput) (m
 	if err := validateBeginRun(in); err != nil {
 		return model.Run{}, "", err
 	}
-	user, ok := authmiddleware.UserFromContext(ctx)
-	if !ok || user.ID == uuid.Nil {
-		return model.Run{}, "", errors.ErrConversationNotFound
+	caller, err := callerOf(ctx)
+	if err != nil {
+		return model.Run{}, "", err
 	}
 	// The outbox row and the run row must agree, so a missing id is settled here rather than in each of them.
 	if !requestid.IsValid(requestid.FromContext(ctx)) {
@@ -243,9 +251,9 @@ func (s *ChatStoreImpl) BeginRun(ctx context.Context, in model.BeginRunInput) (m
 		Status: model.RunStatusRunning, DeadlineAt: in.Deadline, RequestID: requestid.FromContext(ctx),
 		RequestedModelID: in.RequestedModelID, Locale: cmp.Or(in.Locale, model.LocaleVI)}
 	var outboxID string
-	err := postgres.WithTransaction(ctx, s.pool, func(tx pgx.Tx) error {
+	err = postgres.WithTransaction(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		outboxID, err = s.writeBeginRun(ctx, tx, in, run, user.ID)
+		outboxID, err = s.writeBeginRun(ctx, tx, in, run, caller)
 		return err
 	})
 	if err != nil {
@@ -254,8 +262,11 @@ func (s *ChatStoreImpl) BeginRun(ctx context.Context, in model.BeginRunInput) (m
 	return run, outboxID, nil
 }
 
-func (s *ChatStoreImpl) writeBeginRun(ctx context.Context, tx pgx.Tx, in model.BeginRunInput, run model.Run, userID uuid.UUID) (string, error) {
-	conversation, err := s.conversationForBegin(ctx, tx, in, userID)
+func (s *ChatStoreImpl) writeBeginRun(ctx context.Context, tx pgx.Tx, in model.BeginRunInput, run model.Run, caller runCaller) (string, error) {
+	if err := s.checkVisitorIdle(ctx, tx, caller); err != nil {
+		return "", err
+	}
+	conversation, err := s.conversationForBegin(ctx, tx, in, caller.userID)
 	if err != nil {
 		return "", err
 	}
@@ -276,7 +287,44 @@ func (s *ChatStoreImpl) writeBeginRun(ctx context.Context, tx pgx.Tx, in model.B
 	if err := s.runs.InsertRun(ctx, tx, run); err != nil {
 		return "", err
 	}
-	return jobs.EnqueueOutbox(ctx, tx, model.StreamChatRuns, model.ChatRunJob{RunID: run.ID, ConversationID: in.ConversationID, UserID: userID})
+	return jobs.EnqueueOutbox(ctx, tx, model.StreamChatRuns, caller.job(run.ID, in.ConversationID))
+}
+
+// runCaller is who starts a run: a signed-in user or a widget visitor (exactly one).
+type runCaller struct {
+	userID  uuid.UUID
+	visitor visitorctx.Visitor
+}
+
+func callerOf(ctx context.Context) (runCaller, error) {
+	if visitor, ok := visitorctx.From(ctx); ok {
+		return runCaller{visitor: visitor}, nil
+	}
+	user, ok := authmiddleware.UserFromContext(ctx)
+	if !ok || user.ID == uuid.Nil {
+		return runCaller{}, errors.ErrConversationNotFound
+	}
+	return runCaller{userID: user.ID}, nil
+}
+
+func (c runCaller) job(runID, conversationID uuid.UUID) model.ChatRunJob {
+	return model.ChatRunJob{RunID: runID, ConversationID: conversationID, UserID: c.userID, VisitorID: c.visitor.ID, WidgetID: c.visitor.WidgetID}
+}
+
+// checkVisitorIdle is R8's one running run per visitor. It takes the visitor's row lock first, so the conversation lock
+// that follows keeps the visitor-then-conversation order of the erase and two concurrent messages cannot both pass.
+func (s *ChatStoreImpl) checkVisitorIdle(ctx context.Context, tx pgx.Tx, caller runCaller) error {
+	if caller.visitor.ID == "" {
+		return nil
+	}
+	live, err := s.runs.CountVisitorRuns(ctx, tx, caller.visitor.ID)
+	if err != nil {
+		return err
+	}
+	if live > 0 {
+		return errors.ErrVisitorRunInProgress
+	}
+	return nil
 }
 
 func (s *ChatStoreImpl) conversationForBegin(ctx context.Context, tx pgx.Tx, in model.BeginRunInput, userID uuid.UUID) (model.Conversation, error) {
@@ -297,7 +345,7 @@ func (s *ChatStoreImpl) conversationForBegin(ctx context.Context, tx pgx.Tx, in 
 		return model.Conversation{}, errors.Normalize(err)
 	}
 	if created {
-		return model.Conversation{ID: in.ConversationID, AgentID: in.AgentID, UserID: userID}, nil
+		return s.conversations.GetConversationForUpdate(ctx, tx, in.ConversationID)
 	}
 	// A concurrent creator committed first. The new snapshot may see it only for this tenant and user.
 	return s.conversations.GetConversationForUpdate(ctx, tx, in.ConversationID)
@@ -463,7 +511,11 @@ func (s *ChatStoreImpl) auditClosed(ctx context.Context, tx pgx.Tx, conversation
 		approvalmodel.AuditMetaStatus: string(approval.Status), approvalmodel.AuditMetaSource: auditSourceFor(approval.ToolName),
 		approvalmodel.AuditMetaTool: approval.ToolName, approvalmodel.AuditMetaApprovalID: approval.ID,
 		approvalmodel.AuditMetaRunID: runID.String(), approvalmodel.AuditMetaToolCallID: approval.ToolCallID,
-		approvalmodel.AuditMetaInputSHA256: approval.InputSHA256, approvalmodel.AuditMetaChannel: apptoken.ChannelApp,
+		approvalmodel.AuditMetaInputSHA256: approval.InputSHA256,
+		approvalmodel.AuditMetaChannel:     cmp.Or(conversation.Channel, model.ChannelApp),
+	}
+	if conversation.VisitorID != "" {
+		meta[approvalmodel.AuditMetaVisitorHash] = visitorctx.Hash(conversation.VisitorID)
 	}
 	if err := s.addToolSourceMeta(ctx, tx, approval, meta); err != nil {
 		return err

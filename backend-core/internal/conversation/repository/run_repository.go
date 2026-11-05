@@ -38,6 +38,10 @@ type RunRepo interface {
 	LatestRun(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID) (model.Run, bool, error)
 	// ClaimRun takes the lease of a running, unclaimed run before its deadline; ok=false when the row did not change.
 	ClaimRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID, lease model.Lease, d time.Duration) (model.Run, bool, error)
+	// CountVisitorRuns locks the visitor's row for the transaction, then counts the visitor's runs that are still live
+	// (running, before their deadline), so two concurrent messages of one visitor cannot both start (R8). A visitor that
+	// no longer exists is ErrVisitorNotFound.
+	CountVisitorRuns(ctx context.Context, db postgres.DBTX, visitorID string) (int, error)
 	// ClaimState explains a refused claim from one read (amendment W5).
 	ClaimState(ctx context.Context, db postgres.DBTX, runID uuid.UUID) (ClaimState, error)
 	// RenewLease extends a live lease; ok=false when the token no longer holds one.
@@ -226,7 +230,7 @@ func (runRepo) ClaimRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID, 
 	if err != nil {
 		return model.Run{}, false, err
 	}
-	userID, err := authenticatedUserID(ctx)
+	o, err := ownerOf(ctx)
 	if err != nil {
 		return model.Run{}, false, err
 	}
@@ -234,9 +238,9 @@ func (runRepo) ClaimRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID, 
 	var queuedSeconds float64
 	err = db.QueryRow(ctx, `UPDATE runs SET lease_owner = $4, lease_token = $5, lease_until = now() + make_interval(secs => $6::float8)
 		WHERE id = $1 AND tenant_id = $2 AND status = 'running' AND lease_token IS NULL AND deadline_at > now()
-			AND EXISTS (SELECT 1 FROM conversations c WHERE c.id = runs.conversation_id AND c.tenant_id = $2 AND c.user_id = $3)
+			AND EXISTS (SELECT 1 FROM conversations c WHERE c.id = runs.conversation_id AND c.tenant_id = $2 AND (c.user_id::text = $3 OR c.visitor_id = $3))
 		RETURNING `+runColumns+`, EXTRACT(EPOCH FROM now() - started_at)::float8`,
-		runID, tenantID, userID, lease.Owner, lease.Token, d.Seconds()).Scan(
+		runID, tenantID, o.key, lease.Owner, lease.Token, d.Seconds()).Scan(
 		&run.ID, &run.ConversationID, &run.AssistantMessageID, &run.Status, &run.Route, &run.ModelRef, &run.ErrorCode,
 		&run.InputTokens, &run.OutputTokens, &run.DeadlineAt, &run.StartedAt, &run.FinishedAt, &run.RequestID, &run.RequestedModelID, &run.Locale, &run.CostUSD, &run.ResumedFromRunID, &queuedSeconds)
 	if stderrors.Is(err, pgx.ErrNoRows) {
@@ -542,4 +546,28 @@ func (runRepo) LatestRun(ctx context.Context, db postgres.DBTX, conversationID u
 		return model.Run{}, false, fmt.Errorf("latest run: %w", err)
 	}
 	return run, true, nil
+}
+
+func (runRepo) CountVisitorRuns(ctx context.Context, db postgres.DBTX, visitorID string) (int, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return 0, err
+	}
+	// Acquire the lock in its own statement: a count in the locking statement would retain the snapshot from before
+	// a concurrent BeginRun committed, even after waiting for its visitor lock.
+	var locked string
+	err = db.QueryRow(ctx, `SELECT id FROM widget_visitors WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, visitorID, tenantID).Scan(&locked)
+	if stderrors.Is(err, pgx.ErrNoRows) {
+		return 0, errors.ErrVisitorNotFound
+	}
+	if err != nil {
+		return 0, fmt.Errorf("lock visitor for run: %w", err)
+	}
+	var live int
+	err = db.QueryRow(ctx, `SELECT count(*) FROM runs r JOIN conversations c ON c.id = r.conversation_id
+		WHERE c.tenant_id = $2 AND c.visitor_id = $1 AND r.status = 'running' AND r.deadline_at > now()`, visitorID, tenantID).Scan(&live)
+	if err != nil {
+		return 0, fmt.Errorf("count visitor runs: %w", err)
+	}
+	return live, nil
 }

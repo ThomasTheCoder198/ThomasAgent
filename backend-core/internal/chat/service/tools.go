@@ -268,7 +268,7 @@ func (r *run) callApp(ctx context.Context, tool OfferedTool, input json.RawMessa
 		return appclient.AppResult{}, err
 	}
 	return r.svc.deps.Apps.Call(ctx, appclient.AppCall{
-		App: *tool.App, Input: input, OrgID: orgID, AgentID: r.agent.ID, Channel: r.channel,
+		App: *tool.App, Input: input, OrgID: orgID, AgentID: r.agent.ID, Channel: r.channel, VisitorID: r.visitor,
 		IdempotencyKey: appclient.IdempotencyKey(r.originRunID(), callID),
 	})
 }

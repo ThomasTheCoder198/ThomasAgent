@@ -10,6 +10,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
 )
 
@@ -53,7 +54,10 @@ func VisitorAuth(authenticator VisitorAuthenticator) gin.HandlerFunc {
 			httpx.Fail(c, err)
 			return
 		}
+		// The visitor in ctx is the owner every conversation query is scoped to (visitorctx), so a route that reads or stops
+		// a run reaches only this visitor's own rows.
 		ctx := tenant.WithID(WithClaims(c.Request.Context(), claims), claims.TenantID)
+		ctx = visitorctx.With(ctx, visitorctx.Visitor{ID: claims.VisitorID, WidgetID: claims.WidgetID})
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
 )
 
 const (
@@ -72,6 +73,10 @@ func NewChatService(deps ChatDeps) ChatService {
 }
 
 func (s *ChatServiceImpl) Begin(ctx context.Context, req model.ChatRequest) (model.StartedRun, error) {
+	ctx, err := widgetContext(ctx, req)
+	if err != nil {
+		return model.StartedRun{}, err
+	}
 	if err := s.deps.Checks.Validate(req); err != nil {
 		return model.StartedRun{}, err
 	}
@@ -88,7 +93,7 @@ func (s *ChatServiceImpl) Begin(ctx context.Context, req model.ChatRequest) (mod
 		return model.StartedRun{}, err
 	}
 	in := convmodel.BeginRunInput{
-		ConversationID: req.ConversationID, AgentID: target.agentID, Trigger: string(req.Trigger),
+		ConversationID: target.conversationID, AgentID: target.agentID, Trigger: string(req.Trigger),
 		CreateConversation: target.createConversation,
 		AssistantMessageID: target.assistantID, Deadline: s.deps.Now().Add(s.deps.Config.RunDeadline),
 		RequestedModelID: req.ModelID, Locale: string(req.Lang),
@@ -103,7 +108,18 @@ func (s *ChatServiceImpl) Begin(ctx context.Context, req model.ChatRequest) (mod
 		return model.StartedRun{}, err
 	}
 	s.publish(ctx, run, outboxID)
-	return model.StartedRun{RunID: run.ID, AssistantMessageID: run.AssistantMessageID, DeadlineAt: run.DeadlineAt}, nil
+	return model.StartedRun{ConversationID: target.conversationID, RunID: run.ID, AssistantMessageID: run.AssistantMessageID, DeadlineAt: run.DeadlineAt}, nil
+}
+
+// widgetContext puts a widget request's visitor into ctx; any other request passes unchanged.
+func widgetContext(ctx context.Context, req model.ChatRequest) (context.Context, error) {
+	if req.Channel != model.ChannelWidget {
+		return ctx, nil
+	}
+	if req.WidgetID == nil || req.AgentID == nil || req.VisitorID == "" {
+		return ctx, errors.ErrInternalError.WithCause(errors.ErrWidgetRequestIncomplete)
+	}
+	return WithVisitor(ctx, *req.WidgetID, req.VisitorID), nil
 }
 
 // beginContinuation resumes a parked run from the owner's decisions (M3a R1, R3). Every refusal comes before anything is
@@ -126,11 +142,12 @@ func (s *ChatServiceImpl) beginContinuation(ctx context.Context, req model.ChatR
 		return model.StartedRun{}, err
 	}
 	s.publish(ctx, run, outboxID)
-	return model.StartedRun{RunID: run.ID, AssistantMessageID: run.AssistantMessageID, DeadlineAt: run.DeadlineAt}, nil
+	return model.StartedRun{ConversationID: req.ConversationID, RunID: run.ID, AssistantMessageID: run.AssistantMessageID, DeadlineAt: run.DeadlineAt}, nil
 }
 
 // runTarget is what the pre-run checks settle: the Agent that answers and the id the answer will have.
 type runTarget struct {
+	conversationID     uuid.UUID
 	agentID            uuid.UUID
 	assistantID        string
 	createConversation bool
@@ -139,6 +156,15 @@ type runTarget struct {
 // prepare runs the model check and settles the conversation. A new conversation is checked first, so a model the Agent
 // may not use never leaves an empty conversation behind (finding F2b4-1).
 func (s *ChatServiceImpl) prepare(ctx context.Context, req model.ChatRequest) (runTarget, error) {
+	if req.Channel == model.ChannelWidget {
+		return s.prepareWidget(ctx, req)
+	}
+	target, err := s.prepareApp(ctx, req)
+	target.conversationID = req.ConversationID
+	return target, err
+}
+
+func (s *ChatServiceImpl) prepareApp(ctx context.Context, req model.ChatRequest) (runTarget, error) {
 	if req.Trigger == model.TriggerRegenerate {
 		return s.prepareRegenerate(ctx, req)
 	}
@@ -156,6 +182,35 @@ func (s *ChatServiceImpl) prepare(ctx context.Context, req model.ChatRequest) (r
 		return runTarget{}, err
 	}
 	return runTarget{agentID: conversation.AgentID, assistantID: uuid.NewString()}, nil
+}
+
+// prepareWidget settles a visitor's message: no conversation id starts a conversation under an id made here with the
+// widget's Agent; a given id must already be the visitor's (the store scopes the lookup to them), else it is not found,
+// whether it is missing or another owner's. The visitor never names the Agent or the model.
+func (s *ChatServiceImpl) prepareWidget(ctx context.Context, req model.ChatRequest) (runTarget, error) {
+	agentID := *req.AgentID
+	if req.ConversationID == uuid.Nil {
+		if err := s.deps.Checks.CheckModel(ctx, agentID, nil); err != nil {
+			return runTarget{}, err
+		}
+		return runTarget{conversationID: uuid.New(), agentID: agentID, assistantID: uuid.NewString(), createConversation: true}, nil
+	}
+	conversation, _, err := s.deps.Store.EnsureConversation(ctx, req.ConversationID, uuid.Nil, uuid.Nil)
+	if err != nil {
+		return runTarget{}, err
+	}
+	if conversation.AgentID != agentID || conversation.Channel != convmodel.ChannelWidget {
+		return runTarget{}, errors.ErrConversationNotFound
+	}
+	if err := s.deps.Checks.CheckModel(ctx, agentID, nil); err != nil {
+		return runTarget{}, err
+	}
+	return runTarget{conversationID: req.ConversationID, agentID: agentID, assistantID: uuid.NewString()}, nil
+}
+
+// WithVisitor puts the widget visitor into ctx, where the conversation repositories read the owner of every query.
+func WithVisitor(ctx context.Context, widgetID uuid.UUID, visitorID string) context.Context {
+	return visitorctx.With(ctx, visitorctx.Visitor{ID: visitorID, WidgetID: widgetID})
 }
 
 // prepareRegenerate keeps the dropped answer's id for the new answer (R6). When the last message is the user's (the

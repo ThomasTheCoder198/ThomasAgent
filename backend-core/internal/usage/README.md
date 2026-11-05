@@ -59,3 +59,8 @@ The ledger `role` is free text. `eval_judge` (`llmmodel.RoleEvalJudge`, M6 6.1-5
 
 ## FB-1b collections
 `GET /usage` is totals/range metadata. Row collections are `/usage/days`, `/usage/models`, `/usage/roles`, `/usage/tools`, each with the same range/org filter and shared cursor/limit/meta contract. `BreakdownService` pages the completed aggregate rows using stable semantic keys; the internal transactional summary reader remains unchanged. The frontend assembles these pages for existing charts.
+
+## Widget runs (M7 7.4-1)
+`LedgerCall` and `Entry` carry `WidgetID` and `VisitorID` for the calls of a widget run. The insert stores `visitor_id` through a lookup in `widget_visitors`, so a run that finishes after its visitor was erased writes NULL instead of the erased id (R13); `llm_usage` has no foreign key to the visitor, so an erase or purge never deletes a cost row.
+
+The visitor lookup takes `FOR KEY SHARE`, serializing the usage insert with the erase service's visitor `FOR UPDATE` lock. An insert either commits before erase clears the visitor or stores NULL after deletion, including concurrent writes.

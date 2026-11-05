@@ -45,4 +45,8 @@ type Entry struct {
 	TTFTMS          int64
 	RequestID       string
 	CreatedAt       time.Time
+	// WidgetID and VisitorID mark the calls of a widget run (R14). The ledger has no foreign key to the visitor, so an
+	// erase or purge never deletes a cost row; the insert stores a NULL visitor when the visitor is already gone.
+	WidgetID  *uuid.UUID
+	VisitorID string
 }

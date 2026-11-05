@@ -62,6 +62,7 @@ func testControllers() ControllerContainer {
 		OrganizationController: orgcontroller.NewOrganizationController(nil, 1, pagination.Limits{}),
 		AppProxyController:     appcontroller.NewAppProxyController(nil, 1),
 		PublicWidgetController: widgetcontroller.NewPublicWidgetController(nil, httpx.NewClientIPResolver("", nil), 1),
+		PublicChatController:   widgetcontroller.NewPublicChatController(nil, httpx.NewClientIPResolver("", nil), config.HTTPConfig{}, 1),
 		FrameController:        widgetcontroller.NewFrameController(nil, fstest.MapFS{}, slog.New(slog.NewJSONHandler(io.Discard, nil))),
 	}
 }

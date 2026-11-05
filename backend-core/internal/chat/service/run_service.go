@@ -113,6 +113,13 @@ func NewRunService(deps RunDeps) (RunService, error) {
 
 // Validate checks the shape of a chat request. Failures are VALIDATION_FAILED with the offending field.
 func (s *RunServiceImpl) Validate(req model.ChatRequest) error {
+	if !widgetShapeAllowed(req) {
+		return errors.FieldError(fieldTrigger, errors.FieldCodeInvalid)
+	}
+	return s.validateShape(req)
+}
+
+func (s *RunServiceImpl) validateShape(req model.ChatRequest) error {
 	if req.Continuation != nil {
 		return validateContinuation(req)
 	}
@@ -134,6 +141,12 @@ func (s *RunServiceImpl) Validate(req model.ChatRequest) error {
 		return errors.FieldError(fieldTrigger, errors.FieldCodeInvalid)
 	}
 	return nil
+}
+
+// widgetShapeAllowed: the public route offers only a plain submit with the Agent's own model, so no steer, approval,
+// regenerate or model pick reaches a widget run. Every other channel is unrestricted here.
+func widgetShapeAllowed(req model.ChatRequest) bool {
+	return req.Channel != model.ChannelWidget || (req.Continuation == nil && req.Trigger == model.TriggerSubmit && req.ModelID == nil)
 }
 
 // validateContinuation checks the shape of an approval continuation: the DTO already read and paired the decisions, and

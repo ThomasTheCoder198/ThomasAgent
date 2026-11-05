@@ -1,6 +1,6 @@
 :root {
-  --os-bg: var(--background);
-  --os-surface: var(--card);
+  --os-bg: #ece4d6;
+  --os-surface: #fffdf8;
   --os-ink: var(--outline);
   --os-stripe: color-mix(in srgb, var(--brand) 50%, transparent);
   --os-bevel: #cbbfa5;

@@ -5,22 +5,22 @@
 
 /* Editorial Trust tokens (DESIGN.md). Light on :root, dark on [data-theme="dark"]; components never branch on theme. */
 :root {
-  /* Layering (light): sandy page, cream cards. Card vs page is only 1.19:1, so containers must keep their ink
-     border (--border); rows inside them use the lighter --divider. */
-  --background: #f3e8d4;
+  /* Light surfaces retain the warm sidebar and light main area; ink borders frame containers while
+     the lighter --divider separates their rows. */
+  --background: #fffdf8;
   --foreground: #1d1a15;
-  --card: #fffdf8;
-  /* Form controls stay white on the cream card. */
+  --card: #ffffff;
+  /* Form controls retain their white fill. */
   --field: #ffffff;
   --card-foreground: var(--foreground);
-  --popover: #fffdf8;
+  --popover: #ffffff;
   --popover-foreground: var(--foreground);
   --primary: #5558e6;
   --primary-hover: #4f46e5;
   --primary-foreground: #ffffff;
   --secondary: #f5eee1;
   --secondary-foreground: var(--foreground);
-  --muted: #ebdfc8;
+  --muted: #f3e8d4;
   --muted-foreground: #6b6050;
   /* Decorative or large meta only (3.97:1 on the page): never body text. */
   --subtle-foreground: #8a7d67;
@@ -41,9 +41,9 @@
   --ring: var(--brand);
   /* Links on paper use the darker primary: #5558e6 is 4.41:1 on the sandy page, #4f46e5 clears 5:1. */
   --link: var(--primary-hover);
-  --sidebar: #fffdf8;
+  --sidebar: #f3e8d4;
   --sidebar-foreground: var(--foreground);
-  --sidebar-accent: #e9e3ff;
+  --sidebar-accent: #eadcc2;
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   /* Tool-source lines: colour is data, used only through components/lines.ts. */

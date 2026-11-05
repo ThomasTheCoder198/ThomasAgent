@@ -6,7 +6,8 @@ import { useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
 import type { FilePreview, PreviewBlock } from "@/lib/ragx/types";
 
-import { CitationRoundel } from "../components/CitationRoundel";
+import { citedSource } from "../citation-source";
+import { CitationPill } from "../components/CitationPill";
 import type { Citation } from "../run-view";
 
 type Props = {
@@ -32,7 +33,6 @@ function blocksToHighlight(picked: Citation | undefined, k: number | undefined) 
 /** Render the source in block order; page images with bbox overlays wait for M5. */
 export function PreviewView({ preview, citations, selected, selectedBlock, onSelect }: Props) {
   const t = useTranslations("evidence");
-  const tChat = useTranslations("chat");
   const firstHit = useRef<HTMLDivElement>(null);
   // A version mismatch can preserve positional ids but change their content, so it never highlights.
   const sameVersion = (c: Citation) =>
@@ -71,15 +71,15 @@ export function PreviewView({ preview, citations, selected, selectedBlock, onSel
             )}
           >
             {tags.length > 0 && (
-              <span className="absolute top-0 -left-8 flex flex-col gap-1">
+              // In the flow above the block, not in a gutter: a pill is as wide as its text, so no margin fits it.
+              <span className="mb-1 flex flex-wrap gap-1">
                 {tags.map((c) => (
-                  <CitationRoundel
+                  <CitationPill
                     key={c.n}
-                    n={c.n}
-                    label={tChat("citation", { n: c.n })}
+                    variant="compact"
+                    source={citedSource(c)}
                     selected={c.n === selected}
                     onSelect={onSelect}
-                    className="mx-0"
                   />
                 ))}
               </span>

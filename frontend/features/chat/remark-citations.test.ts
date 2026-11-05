@@ -12,6 +12,25 @@ function inline(tree: { children: TestNode[] }): TestNode[] {
   return tree.children[0]?.children ?? [];
 }
 
+describe("remarkCitations clusters", () => {
+  const sectionOf = (n: number) => (n === 3 ? "Làm thêm giờ" : "Nghỉ phép năm");
+
+  it("folds repeats of one section in a cluster into the first pill's `more`", () => {
+    const tree = paragraph("Ngày phép.[1][2.3][3]");
+    remarkCitations({ known: new Set([1, 2, 3]), sectionOf })(tree);
+    const refs = inline(tree)[1]?.children?.filter((c) => c.type === "citeRef");
+    expect(refs).toHaveLength(2);
+    expect(refs?.[0]?.data).toMatchObject({ hProperties: { n: 1, more: "2.3" } });
+    expect(refs?.[1]?.data).toMatchObject({ hProperties: { n: 3 } });
+  });
+
+  it("never folds across a sentence", () => {
+    const tree = paragraph("Một.[1] Hai.[2]");
+    remarkCitations({ known: new Set([1, 2]), sectionOf })(tree);
+    expect(inline(tree).filter((c) => c.type === "citeGroup")).toHaveLength(2);
+  });
+});
+
 describe("remarkCitations", () => {
   it("turns known markers into cite-ref nodes inside no-wrap groups", () => {
     const tree = paragraph("Thời hạn 14 ngày.[1] Phí 5%.[4]");
@@ -21,7 +40,7 @@ describe("remarkCitations", () => {
     expect(children[1]?.children?.[1]).toMatchObject({ data: { hName: "cite-ref", hProperties: { n: 1 } } });
   });
 
-  it("keeps the last word with its punctuation and the chip together", () => {
+  it("keeps the last word with its punctuation and the pill together", () => {
     const tree = paragraph("không phụ thuộc thời hạn.[5]");
     remarkCitations({ known: new Set([5]) })(tree);
     const [free, grouped] = inline(tree);

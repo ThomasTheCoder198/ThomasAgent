@@ -256,7 +256,6 @@ export function AssistantMessage({
     [message, lastRunStatus, historical],
   );
   const flagged = useMemo(() => new Set(view.flags.keys()), [view]);
-  const citationNumbers = useMemo(() => view.citations.map((c) => c.n), [view]);
   const segments = settledSegments(view.segments, streaming);
   const shape = shapeOf(view, segments, streaming);
   if (segments.length === 0 && streaming) return <PendingReply />;
@@ -270,7 +269,7 @@ export function AssistantMessage({
             <Answer
               text={segment.text}
               streaming={segment.streaming && streaming}
-              citationNumbers={citationNumbers}
+              citations={view.citations}
               flagged={flagged}
               selected={selectedCitation}
               onCite={onCite}
@@ -279,7 +278,7 @@ export function AssistantMessage({
             {segment.id === shape.lastTextId && !streaming && view.regenerated && (
               <RegeneratedAnswer
                 text={view.regenerated.text}
-                citationNumbers={citationNumbers}
+                citations={view.citations}
                 selected={selectedCitation}
                 onCite={onCite}
               />

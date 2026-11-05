@@ -22,7 +22,13 @@ test("streams a run, waits for approval, then cites its evidence", async ({ page
   await expect(page.getByRole("button", { name: /Đã suy nghĩ và dùng 3 công cụ/ })).toBeVisible({
     timeout: RUN_TIMEOUT,
   });
-  await page.getByRole("button", { name: "Nguồn 1" }).first().click();
+  await page
+    .getByRole("button", { name: /^Nguồn 1: / })
+    .first()
+    .click();
+  // A touch press shows the source in a sheet first; its button opens it in Evidence.
+  if (testInfo.project.name === "mobile")
+    await page.getByRole("button", { name: "Mở trong Bằng chứng" }).click();
   // From xl the evidence is a docked column (complementary); below it a modal sheet.
   const evidence = page.getByRole(testInfo.project.name === "mobile" ? "dialog" : "complementary", {
     name: "Bằng chứng",
@@ -175,14 +181,31 @@ test("Stop ends the run, keeps the partial answer and offers to retry", async ({
   await expect(page.getByRole("button", { name: "Gửi", exact: true })).toBeVisible();
 });
 
+const STORED_CHAT_TEST_TIMEOUT_MS = 60_000;
+
 test("a stored conversation rings the flagged citation and counts it", async ({ page }, testInfo) => {
+  // Several stopped chats can sit above the finished one, and each costs a navigation.
+  test.setTimeout(STORED_CHAT_TEST_TIMEOUT_MS);
   await signIn(page);
-  if (testInfo.project.name === "mobile") await page.getByRole("button", { name: "Mở menu" }).click();
-  await page.getByRole("link", { name: "Chính sách hoàn tiền 2026", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Nguồn 3. Trích dẫn này có thể không khớp nguồn" }).first(),
-  ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Nguồn 1", exact: true }).first()).toBeVisible();
+  const openMenu = async () => {
+    if (testInfo.project.name === "mobile") await page.getByRole("button", { name: "Mở menu" }).click();
+  };
+  await openMenu();
+  // Earlier tests leave stopped and parked chats at the top of the list; open the first that finished its citations.
+  const chats = page.getByRole("link", { name: /^Chính sách hoàn tiền 2026/ });
+  const flagged = page
+    .getByRole("button", { name: /^Nguồn 3: .*Trích dẫn này có thể không khớp nguồn/ })
+    .first();
+  await expect(chats.first()).toBeVisible();
+  // On a phone the drawer unmounts its list once a link is taken, so count the chats before the first click.
+  const total = await chats.count();
+  for (let i = 0; i < total && !(await flagged.isVisible()); i++) {
+    if (i > 0) await openMenu();
+    await chats.nth(i).click();
+    await flagged.waitFor({ timeout: 2000 }).catch(() => undefined);
+  }
+  await expect(flagged).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Nguồn 1: / }).first()).toBeVisible();
   await expect(page.getByText("1 trích dẫn có thể không khớp nguồn")).toBeVisible();
 });
 

@@ -6,7 +6,8 @@ import { useId, useState } from "react";
 
 import { cn } from "@/lib/cn";
 
-import { CitationRoundel } from "../components/CitationRoundel";
+import { citedSource } from "../citation-source";
+import { CitationPill } from "../components/CitationPill";
 import { groupSources, type Citation, type SourceGroup } from "../run-view";
 
 const SCORE_DIGITS = 2;
@@ -40,7 +41,6 @@ function Row({
   withFile = false,
 }: { citation: Citation; chip: boolean; withFile?: boolean } & Pick2) {
   const t = useTranslations("evidence");
-  const tChat = useTranslations("chat");
   const section = rowLabel(c, withFile);
   const page = c.locator?.pageStart ? t("pageShort", { page: c.locator.pageStart }) : null;
   return (
@@ -51,7 +51,7 @@ function Row({
         aria-current={c.n === selected ? "true" : undefined}
         className={cn(rowClass, chip ? "grid-cols-[auto_1fr_auto]" : "grid-cols-[1fr_auto]")}
       >
-        {chip && <CitationRoundel n={c.n} size="inline" label={tChat("citation", { n: c.n })} />}
+        {chip && <CitationPill variant="compact" source={citedSource(c)} />}
         <span className="min-w-0 truncate" title={section}>
           {section}
           {page && <small className="text-muted-foreground ml-2 text-xs">{page}</small>}

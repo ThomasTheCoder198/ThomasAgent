@@ -1,6 +1,5 @@
 "use client";
 
-import { useTranslations } from "next-intl";
 import { createContext, memo, useContext, useMemo } from "react";
 import ReactMarkdown, { type Components, type Options } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -8,13 +7,15 @@ import remarkGfm from "remark-gfm";
 import { normalizeCitations } from "../citation-normalize";
 import { useSmoothText } from "../hooks/useSmoothText";
 import { CITE_TAG, remarkCitations } from "../remark-citations";
-import { CitationRoundel } from "./CitationRoundel";
+import { citedSource, type CitedSource } from "../citation-source";
+import type { Citation } from "../run-view";
+import { CitationPill } from "./CitationPill";
 import { Caret } from "./StationContent";
 
 type Props = {
   text: string;
   streaming: boolean;
-  citationNumbers: readonly number[];
+  citations: readonly Citation[];
   /** Citation numbers the check flagged. */
   flagged: ReadonlySet<number>;
   selected?: number;
@@ -23,6 +24,7 @@ type Props = {
 };
 
 type CiteState = {
+  sources: ReadonlyMap<number, CitedSource>;
   selected?: number;
   flagged: ReadonlySet<number>;
   onCite: (n: number, block?: number) => void;
@@ -32,23 +34,29 @@ type CiteState = {
  * Selection travels by context so the Markdown `components` map below stays a module constant: a map
  * rebuilt per render would give React a new component type on every streamed delta and remount each roundel.
  */
-const CiteContext = createContext<CiteState>({ flagged: new Set(), onCite: () => undefined });
+const CiteContext = createContext<CiteState>({
+  sources: new Map(),
+  flagged: new Set(),
+  onCite: () => undefined,
+});
 
-function CiteRef({ n, block }: { n: string | number; block?: string | number }) {
-  const t = useTranslations("chat");
-  const { selected, flagged, onCite } = useContext(CiteContext);
-  const value = Number(n);
-  const blockNumber = block === undefined ? undefined : Number(block);
+/** `more` lists the markers of the same section the pill collapsed (e.g. "1.2,3"); the first one is `n`/`block`. */
+function CiteRef({ n, block, more }: { n: string | number; block?: string | number; more?: string }) {
+  const { sources, selected, flagged, onCite } = useContext(CiteContext);
+  const first = Number(n);
+  const source = sources.get(first);
+  if (!source) return null;
+  const others = more ? more.split(",").map((token) => Number.parseInt(token, 10)) : [];
+  const numbers = [first, ...others];
   return (
-    <CitationRoundel
-      n={value}
-      label={t("citation", { n: value })}
-      selected={selected === value}
-      flagged={flagged.has(value)}
-      flagLabel={t("citationFlagged")}
-      onSelect={(picked) => onCite(picked, blockNumber)}
-      size="inline"
-      className="animate-pop top-px align-super"
+    <CitationPill
+      source={source}
+      block={block === undefined ? undefined : Number(block)}
+      count={numbers.length}
+      selected={numbers.some((c) => c === selected)}
+      flagged={numbers.some((c) => flagged.has(c))}
+      onSelect={onCite}
+      className="animate-pop ml-1"
     />
   );
 }
@@ -82,20 +90,17 @@ const components = {
   [CITE_TAG]: CiteRef,
 } as Components;
 
-/** The answer as Markdown, its `[n]` markers drawn as roundels that open the cited block. */
-export const Answer = memo(function Answer({
-  text,
-  streaming,
-  citationNumbers,
-  flagged,
-  selected,
-  onCite,
-}: Props) {
-  const known = useMemo(() => new Set(citationNumbers), [citationNumbers]);
-  const plugins = useMemo<Options["remarkPlugins"]>(() => [remarkGfm, [remarkCitations, { known }]], [known]);
+/** The answer as Markdown, its `[n]` markers drawn as bracket text that open the cited block. */
+export const Answer = memo(function Answer({ text, streaming, citations, flagged, selected, onCite }: Props) {
+  const sources = useMemo(() => new Map(citations.map((c) => [c.n, citedSource(c)])), [citations]);
+  const known = useMemo(() => new Set(sources.keys()), [sources]);
+  const plugins = useMemo<Options["remarkPlugins"]>(
+    () => [remarkGfm, [remarkCitations, { known, sectionOf: (n: number) => sources.get(n)?.section }]],
+    [known, sources],
+  );
   const revealed = useSmoothText(text, streaming);
   const body = useMemo(() => normalizeCitations(revealed, known), [revealed, known]);
-  const cite = useMemo(() => ({ selected, flagged, onCite }), [selected, flagged, onCite]);
+  const cite = useMemo(() => ({ sources, selected, flagged, onCite }), [sources, selected, flagged, onCite]);
   return (
     <CiteContext.Provider value={cite}>
       <div className="animate-fade leading-answer text-base">

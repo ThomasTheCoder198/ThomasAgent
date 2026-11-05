@@ -162,7 +162,7 @@ describe("AssistantMessage citations, flags and compaction", () => {
     ],
   });
 
-  it("rings flagged roundels and counts them under the answer", () => {
+  it("marks flagged pills and counts them under the answer", () => {
     renderIntl(
       <AssistantMessage
         message={cited([
@@ -176,11 +176,11 @@ describe("AssistantMessage citations, flags and compaction", () => {
         {...handlers}
       />,
     );
-    expect(screen.getByRole("button", { name: /Source 1\. .*may not match/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Source 1: .*may not match/ })).toBeVisible();
     expect(screen.getByText(/1 citation may not match/)).toBeVisible();
   });
 
-  // The roundel splits an answer's text node, so a paragraph is found by its whole text.
+  // The pill splits an answer's text node, so a paragraph is found by its whole text.
   const paragraph = (text: string) =>
     screen.queryByText((_, element) => element?.tagName === "P" && element.textContent.startsWith(text));
 
@@ -214,9 +214,9 @@ describe("AssistantMessage citations, flags and compaction", () => {
     expect(paragraph("Giá 500k")).toBeVisible();
   });
 
-  it("draws an unflagged roundel plainly and says nothing about flags", () => {
+  it("draws an unflagged pill plainly and says nothing about flags", () => {
     renderIntl(<AssistantMessage message={cited()} streaming={false} {...handlers} />);
-    expect(screen.getByRole("button", { name: "Source 1" })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Source 1: / })).not.toHaveAccessibleName(/may not match/);
     expect(screen.queryByText(/may not match/)).toBeNull();
   });
 

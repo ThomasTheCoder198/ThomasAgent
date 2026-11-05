@@ -7,11 +7,12 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 
+import type { Citation } from "../run-view";
 import { Answer } from "./Answer";
 
 type Props = {
   text: string;
-  citationNumbers: readonly number[];
+  citations: readonly Citation[];
   selected?: number;
   onCite: (n: number, block?: number) => void;
 };
@@ -20,7 +21,7 @@ type Props = {
  * M6 measure 4: when the citation check flagged claims, core writes the answer once more. The flagged answer stays
  * above, whole; this folded block holds the second version so the reader can compare instead of losing the first.
  */
-export function RegeneratedAnswer({ text, citationNumbers, selected, onCite }: Props) {
+export function RegeneratedAnswer({ text, citations, selected, onCite }: Props) {
   const t = useTranslations("chat");
   const [expanded, setExpanded] = useState(false);
   const bodyId = useId();
@@ -43,7 +44,7 @@ export function RegeneratedAnswer({ text, citationNumbers, selected, onCite }: P
           <Answer
             text={text}
             streaming={false}
-            citationNumbers={citationNumbers}
+            citations={citations}
             flagged={new Set()}
             selected={selected}
             onCite={onCite}

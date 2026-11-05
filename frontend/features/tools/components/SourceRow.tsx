@@ -10,7 +10,7 @@ type Props = {
   name: string;
   /** Mono sub-line: slug, version, transport. */
   meta: string;
-  /** Right side: tool count, status, "Mở". Wraps under the name on phones. */
+  /** Right side: tool count, status. Wraps under the name on phones. */
   children: ReactNode;
 };
 
@@ -23,6 +23,7 @@ export function SourceRow({ href, line, name, meta, children }: Props) {
     <li>
       <Link
         href={href}
+        aria-label={name}
         className="hover:bg-accent focus-visible:ring-ring grid min-h-11 min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-2 py-3 focus-visible:ring-2 md:grid-cols-[auto_minmax(0,1fr)_auto]"
       >
         <span aria-hidden className={cn("w-1 self-stretch rounded-full", lineBg[line])} />

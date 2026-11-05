@@ -103,3 +103,5 @@ npm run e2e -- e2e/knowledge-bases.spec.ts
 - Confirm says `MISSING` → the bytes never reached storage; Retry posts them again.
 
 KB rename uses the generated name-only KnowledgeBaseRename transport type; create accepts the optional describeImages snapshot while existing name-only forms use the server default.
+
+KbPageHeader uses the shared shell Breadcrumb for its index ancestor.

@@ -11,6 +11,7 @@ import messages from "@/messages/en.json";
 
 import {
   AUTO_DISMISS_MS,
+  ERROR_DISMISS_MS,
   describeError,
   notifyError,
   notifyInfo,
@@ -67,6 +68,7 @@ describe("describeError", () => {
 
 describe("notify", () => {
   it("confirms and informs with a 4s auto-dismiss", () => {
+    expect(AUTO_DISMISS_MS).toBe(4000);
     const success = vi.spyOn(toast, "success");
     const info = vi.spyOn(toast, "info");
     notifySuccess("Saved", "Details");
@@ -75,10 +77,13 @@ describe("notify", () => {
     expect(info).toHaveBeenCalledWith("FYI", { description: undefined, duration: AUTO_DISMISS_MS });
   });
 
-  it("keeps an error until it is dismissed", () => {
+  it("dismisses errors after 8s while keeping manual dismissal", () => {
     const error = vi.spyOn(toast, "error");
     notifyProblem("a.md");
-    expect(error.mock.calls[0]?.[1]).toMatchObject({ duration: Infinity, dismissible: true });
+    expect(ERROR_DISMISS_MS).toBe(8000);
+    expect(error.mock.calls[0]?.[1]).toMatchObject({ duration: ERROR_DISMISS_MS, dismissible: true });
+    notifyError(internal, EN);
+    expect(error.mock.calls[1]?.[1]).toMatchObject({ duration: ERROR_DISMISS_MS, dismissible: true });
   });
 
   it("announces an error as an alert with the localized catalog message", async () => {

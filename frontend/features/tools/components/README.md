@@ -10,7 +10,7 @@ Compose the Tools index/detail with existing workspace and shadcn primitives, fo
 
 ## Dependencies
 
-`DetailHeader` keeps the small Back to Tools link immediately above the title on App and MCP details, with a 44px mobile target. Tool detail toggles also keep 44px mobile targets.
+Tool detail toggles keep 44px mobile targets.
 
 Paged list errors retain the current rows, expose the API request ID when supplied, and retry the failed cursor.
 
@@ -19,3 +19,5 @@ Uses the parent feature API, generated DTO aliases, next-intl, shared notificati
 ## Run & test
 
 `bun run test -- features/tools/components`; `bun run e2e -- tools.spec.ts` exercises desktop/mobile upload, paging of tools/Apps/calls, one-tap policy, the detail panel, activation, delete and screenshots. Names and descriptions truncate with `title`; the full text is in the panel.
+
+`DetailHeader` uses the shared shell Breadcrumb: Tools then the source tab, both navigable. Source rows keep count/status without a repeated Open action.

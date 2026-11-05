@@ -46,3 +46,5 @@ Tools list, App detail and MCP detail supply their own PageHeader and therefore 
 
 - The nav drawer is frameless (`SheetContent chrome="none"`, `min(85vw, 20rem)`); `DrawerClose` renders the X in the sidebar header only inside the drawer (context set by `ShellFrame`).
 - `RecentsList` loads 20 at a time (`recents-server.ts` first page, `fetchRecentsPage`); `PageHeader` clamps titles to two lines with a `title`.
+
+Shared `Breadcrumb` renders muted caption ancestor links with ChevronRight separators, focus rings and 44px mobile targets. Tools, Agent and KB detail headers use it.

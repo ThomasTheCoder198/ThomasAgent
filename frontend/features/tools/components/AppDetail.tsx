@@ -35,7 +35,7 @@ export function AppDetail({ orgId, detail, keys, publicCoreUrl, renderKey }: Pro
   return (
     <div className="h-full overflow-y-auto">
       <DetailHeader
-        back={t("back")}
+        tab="apps"
         title={app.name}
         body={`${app.slug} · ${t(app.activeVersionId ? "active" : "inactive")}`}
         actions={

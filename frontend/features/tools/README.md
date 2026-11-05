@@ -36,3 +36,5 @@ Metadata and mutation responses carry no collection arrays. The Tools pages page
 ## FB-5c lists
 
 Every list is `components/PagedList` (the shared `usePagedList` + `Pager`; arrow keys page). Lists reload by remounting: the server pages pass a fresh `renderKey` on every render, so `router.refresh()` after an upload, activation, refresh or delete restarts them from page one. A tool policy save does not refresh (the row keeps its saved value). Note for FB-7: the source-row stem is `w-1` (4px) in the line colour, the nearest default to the mocked 3px; no new token was added.
+
+Source rows link with the source name as their accessible name; trailing Open labels are omitted. Detail breadcrumbs link to Tools and the matching index tab.

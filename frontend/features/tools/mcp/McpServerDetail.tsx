@@ -45,7 +45,7 @@ export function McpServerDetail({
   return (
     <div className="h-full overflow-y-auto">
       <DetailHeader
-        back={t("back")}
+        tab="mcp"
         title={server.name}
         body={server.slug}
         actions={<DeleteMcpServerDialog orgId={orgId} server={server} />}

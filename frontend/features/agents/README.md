@@ -81,3 +81,5 @@ An Agent whose KB is deleted advertises no tools (`AgentMeta` shows 0 and no too
 Knowledge-tab test KB fixtures include the required describeImages response snapshot (false by default).
 
 The Agents route tests stub `listAgentsFirstPage` with `{ agents, next }`, matching the paged server result while testing KB failure handling.
+
+AgentHeader uses the shared shell Breadcrumb for the Agents ancestor.

@@ -30,7 +30,6 @@ export function McpServerList({ orgId }: { orgId: string }) {
         >
           <span className="text-muted-foreground">{t("toolCount", { count: server.toolCount })}</span>
           <McpStatus status={server.status} />
-          <span className="text-link font-medium">{t("open")}</span>
         </SourceRow>
       )}
     />

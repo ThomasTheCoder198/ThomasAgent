@@ -1,5 +1,4 @@
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
+import { Breadcrumb } from "@/features/shell/Breadcrumb";
 import type { ReactNode } from "react";
 
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -26,13 +25,7 @@ export function KbPageHeader({ title, back, meta, actions }: Props) {
     <header className={cn(PAGE_COLUMN, "pt-4 pb-6 md:pt-8")}>
       <div className="flex items-center gap-2">
         <MenuButton />
-        <Link
-          href={back.href}
-          className="text-muted-foreground hover:text-foreground inline-flex min-h-11 items-center gap-1.5 text-sm font-medium transition-colors md:min-h-8"
-        >
-          <ArrowLeft aria-hidden className="size-4" />
-          {back.label}
-        </Link>
+        <Breadcrumb items={[back]} />
       </div>
       <div className="mt-2 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
         <div className="min-w-0">

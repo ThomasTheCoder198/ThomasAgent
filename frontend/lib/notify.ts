@@ -5,8 +5,12 @@ import type { Locale } from "@/i18n/config";
 import { ApiError, networkError } from "@/lib/api/client";
 import { ErrorCode, errorDefinitions } from "@/lib/errors/codes.gen";
 
-/** Confirmations leave on their own; an error stays until dismissed, because reading it must not race a timer. */
+/**
+ * Every toast leaves on its own (Sonner pauses the timer while hovered or focused, and the close button stays):
+ * confirmations quickly, errors after a longer read. No toast here carries a required action, so none is sticky.
+ */
 export const AUTO_DISMISS_MS = 4000;
+export const ERROR_DISMISS_MS = 8000;
 const HTTP_SERVER_ERROR = 500;
 
 export type ErrorContext = {
@@ -60,7 +64,7 @@ export function notifyProblem(title: string, detail?: ReactNode): string | numbe
       ? createElement("span", { className: "text-muted-foreground text-[0.8125rem] font-normal" }, detail)
       : null,
   );
-  return toast.error(notice, { duration: Infinity, dismissible: true });
+  return toast.error(notice, { duration: ERROR_DISMISS_MS, dismissible: true });
 }
 
 export function notifyError(error: unknown, { locale, requestIdLabel }: ErrorContext): string | number {

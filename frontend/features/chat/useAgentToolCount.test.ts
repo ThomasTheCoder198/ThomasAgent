@@ -2,13 +2,33 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { useAgentToolCount } from "./useAgentToolCount";
+import { toast } from "sonner";
 
 vi.mock("next-intl", () => ({ useLocale: () => "vi" }));
-const onError = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/useNotify", () => ({ useNotify: () => ({ error: onError }) }));
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  vi.restoreAllMocks();
+});
+
+it("clears a stale total on failure and recovers on focus without a toast", async () => {
+  const notifyError = vi.spyOn(toast, "error");
+  const fetchMock = vi.fn().mockResolvedValue(Response.json({ data: { toolCount: 6 } }));
+  vi.stubGlobal("fetch", fetchMock);
+  const { result } = renderHook(() => useAgentToolCount("o1", "a1"));
+  await waitFor(() => expect(result.current).toBe(6));
+  fetchMock.mockResolvedValue(
+    Response.json(
+      { error: { code: "MCP_DESTINATION_REJECTED", message: "x", requestId: "req_blocked" } },
+      { status: 400 },
+    ),
+  );
+  act(() => window.dispatchEvent(new Event("focus")));
+  await waitFor(() => expect(result.current).toMatchObject({ requestId: "req_blocked" }));
+  fetchMock.mockResolvedValue(Response.json({ data: { toolCount: 5 } }));
+  act(() => window.dispatchEvent(new Event("focus")));
+  await waitFor(() => expect(result.current).toBe(5));
+  expect(notifyError).not.toHaveBeenCalled();
 });
 
 it("uses the Agent Tools total across all source kinds, and follows the selected Agent", async () => {
@@ -52,7 +72,8 @@ it("ignores a previous Agent's late count", async () => {
   await waitFor(() => expect(result.current).toBe(7));
 });
 
-it("reports count load failures with the request id and never substitutes a guessed count", async () => {
+it("marks a failed count load unavailable for inline display, with no toast and no guessed count", async () => {
+  const notifyError = vi.spyOn(toast, "error");
   vi.stubGlobal("fetch", async () =>
     Response.json(
       { error: { code: "INTERNAL_ERROR", message: "x", requestId: "req_count" } },
@@ -60,10 +81,8 @@ it("reports count load failures with the request id and never substitutes a gues
     ),
   );
   const { result } = renderHook(() => useAgentToolCount("o1", "a1"));
-  await waitFor(() =>
-    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ requestId: "req_count" })),
-  );
-  expect(result.current).toBeUndefined();
+  await waitFor(() => expect(result.current).toMatchObject({ requestId: "req_count" }));
+  expect(notifyError).not.toHaveBeenCalled();
 });
 
 it("refreshes on focus and returning to a visible tab, without polling or listening after unmount", async () => {

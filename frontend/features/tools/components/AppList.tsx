@@ -41,7 +41,6 @@ export function AppList({ orgId }: { orgId: string }) {
           <Badge variant={app.activeVersion ? "success" : "default"}>
             {t(app.activeVersion ? "active" : "inactive")}
           </Badge>
-          <span className="text-link font-medium">{t("open")}</span>
         </SourceRow>
       )}
     />

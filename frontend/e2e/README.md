@@ -8,6 +8,8 @@ next to their code.
 
 ## Entry points
 
+- `chat-notifications.spec.ts`: background tool-source failures on mount/focus/visibility stay inline with catalog text and request ID, recover without a toast, and do not block sending. User-triggered failures retain closeable, auto-dismissing error toasts. Set `FB12_SCREENSHOT_DIR` for 1280/390 light/dark captures.
+
 - `connect-refresh.spec.ts`: isolated org pending-to-ACTIVE account simulation through a stubbed connect popup,
   source-aware Composio/MCP failures, button replacement without a new message, polling termination and
   stored conversation reload. Both themes at 390/1280, with console/network assertions and screenshots in
@@ -81,3 +83,5 @@ rerun, so run the full suite as `npx playwright test --workers=2`.
 `chat.spec.ts` verifies the live newest-step view, the Details toggle and its expanded trail, and removal of thinking status when approval pauses the run. It does not depend on observing a brief inter-step status alongside a hidden completed step.
 
 The stored-conversation case scrolls the recents sentinel until the seeded conversation is loaded, so chats created by earlier specs can push it beyond the first page. The Composio removal case checks the organization-scoped button, confirmation wording and success notice; the platform key stays configured.
+
+Tools source rows are selected by source name; Tools/App and MCP detail navigation is verified through the shared Breadcrumb nav. MCP returns directly to the MCP index tab. FB-11 screenshots use `FB5C_SHOTS` to stay under the task evidence directory.

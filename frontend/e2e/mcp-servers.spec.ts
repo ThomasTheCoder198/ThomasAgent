@@ -110,7 +110,10 @@ test("add, authenticate, test, refresh, set policy, review and delete MCP server
   await expect(page.getByText("Cần xem lại", { exact: true })).toHaveCount(0);
   await page.reload();
   await expect(policy.getByRole("radio", { name: "Hỏi trước" })).toBeChecked();
-  await page.getByRole("link", { name: "Về Công cụ", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Breadcrumb" })
+    .getByRole("link", { name: "Máy chủ MCP", exact: true })
+    .click();
   await tab("Máy chủ MCP").click();
   const serverLink = page.getByRole("link", { name: new RegExp(name) });
   await expect(serverLink).toContainText("Đã kết nối");

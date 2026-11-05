@@ -1,9 +1,7 @@
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 import type { ToolLine } from "@/components/lines";
-import { Button } from "@/components/ui/Button";
+import { Breadcrumb } from "@/features/shell/Breadcrumb";
 import { MenuButton } from "@/features/shell/MenuButton";
 
 import { AgentMeta } from "./AgentMeta";
@@ -25,12 +23,7 @@ export function AgentHeader({ name, description, ...meta }: Props) {
     <header className="mx-auto w-full max-w-5xl px-4 pt-4 pb-6 md:px-6 md:pt-6 lg:px-8">
       <div className="flex items-center gap-2">
         <MenuButton />
-        <Button asChild variant="ghost" size="sm" className="text-muted-foreground -ml-3">
-          <Link href="/agents">
-            <ArrowLeft aria-hidden />
-            {t("back")}
-          </Link>
-        </Button>
+        <Breadcrumb items={[{ href: "/agents", label: t("title") }]} />
       </div>
       <h1 title={name} className="text-page-title mt-2 truncate font-serif font-medium">
         {name}

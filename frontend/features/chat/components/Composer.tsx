@@ -14,6 +14,7 @@ import { cn } from "@/lib/cn";
 import { formatPercent, PERCENT } from "@/lib/format";
 
 import { MESSAGE_MAX_RUNES, STEER_MAX_RUNES, type ChatScope } from "../contract";
+import type { ToolCount } from "../useAgentToolCount";
 import { ModelPicker } from "./ModelPicker";
 
 type Props = {
@@ -33,7 +34,7 @@ type Props = {
   modelId: string | undefined;
   onModelChange: (id: string) => void;
   scope: ChatScope | null;
-  toolCount?: number;
+  toolCount?: ToolCount;
   contextRatio: number;
   /** A tool is waiting for the owner's answer: the field stays open, and says what a new message does to it. */
   approvalPending?: boolean;
@@ -48,7 +49,18 @@ type Props = {
 /** The composer's pills share one 32px height; the Select trigger and the badges must line up. */
 const PILL = "h-8 px-3 text-caption font-normal";
 
-function ScopePills({ scope, toolCount }: { scope: ChatScope; toolCount: number | undefined }) {
+function ToolProblem({ count }: { count: ToolCount }) {
+  const t = useTranslations("chat");
+  if (typeof count !== "object") return null;
+  return (
+    <p role="status" className="text-destructive text-caption px-4 pb-2 break-words">
+      {t("toolScopeUnavailable")}: {count.title}
+      {count.requestId && <span className="tabular block">{count.requestId}</span>}
+    </p>
+  );
+}
+
+function ScopePills({ scope, toolCount }: { scope: ChatScope; toolCount: ToolCount }) {
   const t = useTranslations("chat");
   const kbName = scope.kb.missing ? t("kbDeletedShort") : scope.kb.name || t("kbNameUnavailable");
   const kbTitle = scope.kb.missing ? t("kbDeletedShort") : scope.kb.name || t("kbNameUnavailableTitle");
@@ -65,7 +77,7 @@ function ScopePills({ scope, toolCount }: { scope: ChatScope; toolCount: number 
         />
         <span className="truncate">{kbName}</span>
       </Badge>
-      {toolCount !== undefined && (
+      {typeof toolCount === "number" && (
         <Badge
           variant="outline"
           className={cn(PILL, "hidden md:inline-flex")}
@@ -286,6 +298,7 @@ export function Composer({
           {t("approvalPendingHint")}
         </p>
       )}
+      <ToolProblem count={toolCount} />
       <div className="flex items-center gap-2 px-3 pb-3">
         <Button variant="ghost" size="icon" aria-label={t("attachSoon")} title={t("attachSoon")} disabled>
           <Paperclip aria-hidden />

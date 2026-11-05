@@ -32,6 +32,17 @@ function renderComposer(overrides: Partial<React.ComponentProps<typeof Composer>
 }
 
 describe("Composer", () => {
+  it("shows tool-load failures inline with the request id without blocking chat", async () => {
+    const { onSend } = renderComposer({
+      toolCount: { title: "The MCP server's address is not allowed.", requestId: "req_blocked" },
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Tools unavailable: The MCP server's address is not allowed.",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("req_blocked");
+    await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "hello{Enter}");
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("hello");
+  });
   it("sends the trimmed text on Enter and clears the field", async () => {
     const { onSend } = renderComposer();
     const field = screen.getByRole("textbox", { name: "Message" });

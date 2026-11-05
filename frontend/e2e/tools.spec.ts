@@ -54,6 +54,8 @@ test("uploads an App, pages its tools, saves a policy, activates a version and d
   await expect(page.getByRole("tab", { name: "Apps", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("tab", { name: "Máy chủ MCP", exact: true })).toBeVisible();
   const row = page.getByRole("link", { name: new RegExp(name) });
+  await expect(row).toHaveAccessibleName(name);
+  await expect(row).not.toContainText("Mở ›");
   await expect(row).toContainText(`${slug} · v1.0.0`);
   await expect(row).toContainText("Đang hoạt động");
   await assertNoOverflow(page);
@@ -61,6 +63,15 @@ test("uploads an App, pages its tools, saves a policy, activates a version and d
 
   await row.click();
   await expect(page.getByRole("heading", { name, level: 1 })).toBeVisible();
+  const breadcrumb = page.getByRole("navigation", { name: "Breadcrumb" });
+  await expect(breadcrumb.getByRole("link", { name: "Apps", exact: true })).toHaveAttribute(
+    "href",
+    "/tools?tab=apps",
+  );
+  await expect(breadcrumb.getByRole("link", { name: "Công cụ", exact: true })).toHaveAttribute(
+    "href",
+    "/tools",
+  );
   for (const tab of ["Công cụ", "Phiên bản", "Kết nối", "Lịch sử gọi"])
     await expect(page.getByRole("tab", { name: tab, exact: true })).toBeVisible();
 

@@ -29,7 +29,7 @@ function Progress({ item }: { item: QueueItem }) {
         aria-valuenow={Math.round(ratio * PERCENT)}
         className="bg-border h-1 min-w-24 flex-1 overflow-hidden rounded-full"
       >
-        <span className="bg-primary block h-full rounded-full" style={{ width: `${ratio * PERCENT}%` }} />
+        <span className="bg-brand block h-full rounded-full" style={{ width: `${ratio * PERCENT}%` }} />
       </span>
       <span className="tabular text-muted-foreground w-10 shrink-0 text-right text-xs">
         {formatPercent(ratio, locale)}%
@@ -55,7 +55,7 @@ function Failure({ item }: { item: QueueItem }) {
   const apiText = useApiFailureText(item);
   if (item.problem) return <InlineAlert title={t(`problem.${item.problem}`)} />;
   return (
-    <p className="flex gap-2 text-[0.8125rem]">
+    <p className="text-caption flex gap-2">
       <TriangleAlert aria-hidden className="text-destructive mt-0.5 size-4 shrink-0" />
       <span className="min-w-0">
         {item.error instanceof StorageUploadError ? storageText(item.error) : apiText}
@@ -69,17 +69,17 @@ export function UploadRow({ item, onCancel, onRetry, onDismiss }: Props) {
   const t = useTranslations("kb");
   const locale = useLocale();
   const phase = {
-    queued: <span className="text-muted-foreground text-[0.8125rem]">{t("queued")}</span>,
-    preparing: <span className="text-muted-foreground text-[0.8125rem]">{t("preparing")}</span>,
+    queued: <span className="text-muted-foreground text-caption">{t("queued")}</span>,
+    preparing: <span className="text-muted-foreground text-caption">{t("preparing")}</span>,
     uploading: <Progress item={item} />,
-    confirming: <span className="text-muted-foreground text-[0.8125rem]">{t("confirming")}</span>,
+    confirming: <span className="text-muted-foreground text-caption">{t("confirming")}</span>,
     failed: null,
   }[item.state];
   const failed = item.state === "failed";
   return (
-    <li className="border-border grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b px-3 py-3">
+    <li className="border-divider grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b px-3 py-3">
       <span className="flex min-w-0 items-baseline gap-2">
-        <span className="truncate text-[0.9375rem] font-semibold" title={item.file.name}>
+        <span className="text-body truncate font-semibold" title={item.file.name}>
           {item.file.name}
         </span>
         <span className="tabular text-muted-foreground shrink-0 text-xs">

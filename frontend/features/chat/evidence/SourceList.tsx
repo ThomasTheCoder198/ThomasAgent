@@ -99,7 +99,7 @@ function OtherSources({
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((v) => !v)}
-        className="border-border text-muted-foreground hover:text-foreground flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-dashed px-3 text-[0.8125rem]"
+        className="border-border text-muted-foreground hover:text-foreground text-caption flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-dashed px-3"
       >
         <span className="truncate">{t("otherSources", { count: total })}</span>
         <ChevronDown

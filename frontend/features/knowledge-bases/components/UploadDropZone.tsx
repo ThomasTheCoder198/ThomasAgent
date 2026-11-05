@@ -87,7 +87,7 @@ export function UploadDropZone({ onFiles }: { onFiles: (files: File[]) => void }
       <Upload aria-hidden className="text-muted-foreground size-6" />
       <div>
         <p className="text-sm font-medium">{dragging ? t("dropHere") : t("dropTitle")}</p>
-        <p className="text-muted-foreground mt-1 text-[0.8125rem]">{t("dropHint")}</p>
+        <p className="text-muted-foreground text-caption mt-1">{t("dropHint")}</p>
       </div>
       <Button variant="outline" onClick={() => input.current?.click()}>
         {t("chooseFiles")}

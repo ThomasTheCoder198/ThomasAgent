@@ -44,12 +44,12 @@ export function OriginsField({ origins, onChange, canAdd, rejectedIndex, tooMany
       {origins.length === 0 && <p className="text-muted-foreground text-sm">{t("originsEmpty")}</p>}
       <ul
         aria-label={t("originsTitle")}
-        className="divide-border border-border divide-y border-y empty:hidden"
+        className="divide-divider border-divider divide-y border-y empty:hidden"
       >
         {origins.map((origin, index) => (
           <li key={origin} className="flex min-w-0 flex-col py-1">
             <div className="flex min-w-0 items-center justify-between gap-3">
-              <code className="tabular min-w-0 text-[13px] break-all">{origin}</code>
+              <code className="tabular text-caption min-w-0 break-all">{origin}</code>
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -60,7 +60,7 @@ export function OriginsField({ origins, onChange, canAdd, rejectedIndex, tooMany
               </Button>
             </div>
             {index === rejectedIndex && (
-              <p role="alert" className="text-destructive pb-2 text-[0.8125rem] font-medium">
+              <p role="alert" className="text-destructive text-caption pb-2 font-medium">
                 {t("originErrors.server")}
               </p>
             )}

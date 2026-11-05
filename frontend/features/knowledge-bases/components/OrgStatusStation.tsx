@@ -89,7 +89,7 @@ export function OrgStatusStation({ org }: { org: Organization }) {
         className="mx-auto flex w-full max-w-md flex-col items-center gap-3 px-4 py-12 text-center md:py-24"
       >
         <StatusMark failed={failed} live={!failed && !stalled} />
-        <h1 className="text-lg leading-snug font-semibold tracking-[-0.01em]">
+        <h1 className="tracking-heading text-lg leading-snug font-semibold">
           {failed ? t("orgFailed") : t("orgPending")}
         </h1>
         <p className="text-muted-foreground font-medium">{org.name}</p>

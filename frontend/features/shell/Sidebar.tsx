@@ -93,7 +93,7 @@ function OwnerPlate({ user, labels, footer }: Pick<Props, "user" | "labels" | "f
   return (
     <div
       className={cn(
-        "border-sidebar-border mt-auto flex items-center gap-3 border-t pt-3",
+        "border-divider mt-auto flex items-center gap-3 border-t pt-3",
         "md:group-data-[collapsed=true]/shell:flex-col md:group-data-[collapsed=true]/shell:gap-2",
       )}
     >

@@ -45,7 +45,7 @@ export function ApprovalSign({ station, onDecide, disabled }: Props) {
       aria-label={closed ? t(`approvalClosed.${closed}`) : t("approvalTitle")}
       className="border-border bg-card animate-rise relative mt-2 max-w-xl overflow-hidden rounded-sm border py-4 pr-4 pl-5"
     >
-      <span aria-hidden className={cn("absolute inset-y-0 left-0 w-[3px]", lineBg[station.line])} />
+      <span aria-hidden className={cn("w-rail absolute inset-y-0 left-0", lineBg[station.line])} />
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <SourceBadge line={station.line} icon={lineIcons[station.line]}>
           {station.source}

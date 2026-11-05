@@ -70,7 +70,7 @@ function AppSources({
             <h3 className="mb-2 font-semibold">
               <LineBadge line={line}>{t(sourceTitle[line])}</LineBadge>
             </h3>
-            <div className="divide-border border-border divide-y border-y">
+            <div className="divide-divider border-divider divide-y border-y">
               {apps
                 .filter((app) => app.line === line)
                 .map((app) => (
@@ -84,7 +84,7 @@ function AppSources({
                       </Label>
                       <Link
                         href={app.href}
-                        className="text-primary inline-flex min-h-11 items-center text-sm underline underline-offset-4"
+                        className="text-link inline-flex min-h-11 items-center text-sm underline underline-offset-4"
                       >
                         {t(sourceSettings[app.line])}
                       </Link>
@@ -214,7 +214,7 @@ export function ToolsTab(props: Props) {
             // R8: a run of this Agent has no kb_* tools, so the tab does not offer them.
             <p className="text-muted-foreground text-sm">{t("toolsNeedKb")}</p>
           ) : (
-            <ul className="border-border divide-border divide-y rounded-sm border">
+            <ul className="border-border divide-divider divide-y rounded-sm border">
               {KB_TOOL_NAMES.map((name) => (
                 <li key={name} className="flex min-h-11 items-center justify-between gap-4 px-3 py-3 text-sm">
                   <span className="min-w-0">

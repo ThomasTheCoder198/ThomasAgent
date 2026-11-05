@@ -16,8 +16,8 @@ type Props = {
 };
 
 const sizeClass = {
-  roundel: "size-5 text-[0.6875rem]",
-  inline: "h-4 min-w-4 rounded-full px-1 text-[0.625rem]",
+  roundel: "size-5 text-overline",
+  inline: "h-4 min-w-4 rounded-full px-1 text-micro",
 } as const;
 
 /** A numbered roundel or chip in its source line's colour; selecting it opens the exact cited block. */
@@ -58,7 +58,7 @@ export function CitationRoundel({
       className={cn(
         look,
         // The glyph stays small; below md an invisible halo brings the hit area to the 44px touch floor.
-        "ease-out-expo aria-pressed:ring-primary/35 focus-visible:ring-ring/40 relative transition-transform duration-200 hover:scale-110 focus-visible:scale-110 focus-visible:ring-[3px] focus-visible:outline-none aria-pressed:ring-[3px] max-md:after:absolute max-md:after:content-['']",
+        "ease-out-expo aria-pressed:ring-brand/35 focus-visible:ring-ring/40 relative transition-transform duration-200 hover:scale-110 focus-visible:scale-110 focus-visible:ring-[3px] focus-visible:outline-none aria-pressed:ring-[3px] max-md:after:absolute max-md:after:content-['']",
         size === "inline"
           ? "ml-0.5 max-md:after:-inset-3.5"
           : "mx-0.5 -translate-y-px align-middle max-md:after:-inset-3",

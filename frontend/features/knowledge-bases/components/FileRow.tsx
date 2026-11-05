@@ -166,9 +166,9 @@ export function FileRow(props: Props) {
   /** The menu closes with its item, so the dialog must hand focus back to the menu's button; inline it finds its opener. */
   const returnFocus = useRef<HTMLElement | null>(null);
   return (
-    <li className="border-border grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b px-3 py-3 md:grid-cols-[minmax(0,1fr)_14rem_5rem_11rem_7.5rem] md:gap-x-6">
+    <li className="border-divider grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b px-3 py-3 md:grid-cols-[minmax(0,1fr)_14rem_5rem_11rem_7.5rem] md:gap-x-6">
       <span className="flex min-w-0 items-baseline gap-2">
-        <span className="truncate text-[0.9375rem] font-semibold" title={file.name}>
+        <span className="text-body truncate font-semibold" title={file.name}>
           {file.name}
         </span>
         <span

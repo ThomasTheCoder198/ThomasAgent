@@ -12,7 +12,7 @@ const FILE_ROWS = 4;
 
 function RowSkeleton() {
   return (
-    <li className="border-border flex min-h-14 items-center justify-between gap-6 border-b px-3 py-3">
+    <li className="border-divider flex min-h-14 items-center justify-between gap-6 border-b px-3 py-3">
       <Skeleton className="h-4 w-48 max-w-1/2" />
       <Skeleton className="h-4 w-24" />
     </li>
@@ -52,7 +52,7 @@ export function KnowledgeBaseListSkeleton() {
     <LoadingStatus>
       <ListHeaderSkeleton />
       <div aria-hidden className={PAGE_COLUMN}>
-        <ul className="border-border border-t">
+        <ul className="border-divider border-t">
           {Array.from({ length: LIST_ROWS }, (_, index) => (
             <RowSkeleton key={index} />
           ))}
@@ -69,7 +69,7 @@ export function KnowledgeBasePageSkeleton() {
       <KbPageHeaderSkeleton />
       <div aria-hidden className={PAGE_COLUMN}>
         <Skeleton className="h-40 w-full" />
-        <ul className="border-border mt-6 border-t">
+        <ul className="border-divider mt-6 border-t">
           {Array.from({ length: FILE_ROWS }, (_, index) => (
             <RowSkeleton key={index} />
           ))}

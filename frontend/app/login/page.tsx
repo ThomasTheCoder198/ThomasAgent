@@ -18,9 +18,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       </header>
       {/* The bottom padding offsets the header, so the form sits on the optical centre of the viewport. */}
       <section className="animate-rise mx-auto flex w-full max-w-sm flex-1 flex-col justify-center px-4 pt-8 pb-16 md:pb-20">
-        <h1 className="font-serif text-[clamp(2rem,4vw,2.75rem)] leading-[1.15] font-medium tracking-[-0.01em]">
-          {t("title")}
-        </h1>
+        <h1 className="text-hero font-serif font-medium">{t("title")}</h1>
         <p className="text-muted-foreground mt-3 mb-8">{t("subtitle")}</p>
         <OsWindow>
           <OsTitlebar title={t("windowTitle")} />

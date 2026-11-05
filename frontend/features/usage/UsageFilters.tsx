@@ -63,7 +63,7 @@ export function UsageFilters({ range, today, org, orgId, onNavigate }: FilterPro
           />
         )}
       </div>
-      <p className="text-muted-foreground text-[0.8125rem]">
+      <p className="text-muted-foreground text-caption">
         {t("rangeShown", { from: day(range.from), to: day(lastDayOf(range)) })}
       </p>
     </div>

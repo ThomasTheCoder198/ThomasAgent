@@ -29,7 +29,7 @@ export const lineColorFallback: Record<Line, string> = {
   kb: "#1a7f3c",
   mcp: "#0072ce",
   cmp: "#d96f00",
-  app: "#c5352b",
+  app: "#b8302a",
   model: "#5558e6",
 };
 

@@ -97,7 +97,7 @@ export function VisitorDetail({ orgId, agentId, visitor, onBack, onErased }: Pro
         {visitor.name && visitor.email && (
           <p className="text-muted-foreground text-sm break-all">{visitor.email}</p>
         )}
-        <p className="text-muted-foreground tabular mt-1 text-[0.8125rem]">
+        <p className="text-muted-foreground tabular text-caption mt-1">
           {t("lastSeen", { when: formatDateTime(visitor.lastSeenAt, locale) })} ·{" "}
           {t("spend", { amount: formatCost(visitor.spendUsd, locale) })}
         </p>
@@ -107,16 +107,16 @@ export function VisitorDetail({ orgId, agentId, visitor, onBack, onErased }: Pro
           items.length === 0 ? (
             <p className="text-muted-foreground text-sm">{t("noConversations")}</p>
           ) : (
-            <ul aria-label={t("conversationsTitle")} className="border-border border-t">
+            <ul aria-label={t("conversationsTitle")} className="border-divider border-t">
               {items.map((c) => (
-                <li key={c.id} className="border-border border-b">
+                <li key={c.id} className="border-divider border-b">
                   <Button
                     variant="ghost"
                     onClick={() => setOpen(c)}
                     className="hover:bg-muted h-auto min-h-11 w-full items-baseline justify-between gap-4 rounded-none px-1 py-3 text-left whitespace-normal"
                   >
                     <span className="min-w-0 text-sm font-medium break-words">{c.title}</span>
-                    <span className="text-muted-foreground shrink-0 text-[0.8125rem]">
+                    <span className="text-muted-foreground text-caption shrink-0">
                       {formatDateTime(c.updatedAt, locale)}
                     </span>
                   </Button>
@@ -126,7 +126,7 @@ export function VisitorDetail({ orgId, agentId, visitor, onBack, onErased }: Pro
           )
         }
       </RemoteBoundary>
-      <div className="border-border border-t pt-4">
+      <div className="border-divider border-t pt-4">
         <p className="text-muted-foreground mb-3 text-sm">{t("eraseHint")}</p>
         <Button variant="destructive" onClick={() => setConfirming(true)}>
           <Trash2 aria-hidden />

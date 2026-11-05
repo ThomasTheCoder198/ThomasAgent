@@ -36,12 +36,12 @@ export function SheetOverlay({ className, ...props }: ComponentProps<typeof Shee
 
 /** A bottom sheet rounds only its top corners (18px). */
 const SIDE_CLASSES = {
-  left: "os-sheet-edge inset-y-0 left-0 h-full w-72 max-w-[85vw] data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
+  left: "os-sheet-edge inset-y-0 left-0 h-full w-72 max-w-(--layer-width) data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
   right:
-    "os-sheet-edge inset-y-0 right-0 h-full w-96 max-w-[85vw] data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
+    "os-sheet-edge inset-y-0 right-0 h-full w-96 max-w-(--layer-width) data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
   top: "os-sheet-edge inset-x-0 top-0 h-auto data-[state=closed]:slide-out-to-top data-[state=open]:slide-in-from-top",
   bottom:
-    "os-sheet-bottom inset-x-0 bottom-0 h-auto max-h-[85dvh] data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+    "os-sheet-bottom inset-x-0 bottom-0 h-auto max-h-(--layer-height) data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
 } as const;
 
 export type SheetSide = keyof typeof SIDE_CLASSES;
@@ -50,7 +50,7 @@ export type SheetSide = keyof typeof SIDE_CLASSES;
 export const SHEET_CHROME_NONE = "none";
 const SHEET_CHROME_OS = "os";
 /** A frameless drawer is as wide as its content wants, never more than 20rem or 85% of the screen. */
-const FRAMELESS_WIDTH = "w-[min(85vw,20rem)] max-w-none";
+const FRAMELESS_WIDTH = "w-(--layer-drawer-width) max-w-none";
 
 type ContentProps = ComponentProps<typeof SheetPrimitive.Content> & {
   side?: SheetSide;

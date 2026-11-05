@@ -52,21 +52,19 @@ export function VisitorList({ state, onOpen, onMore, onRetry }: Props) {
                 <TableCell className="min-w-0">
                   <Button
                     variant="link"
-                    className="h-auto min-h-11 max-w-[28ch] justify-start p-0 text-left break-all whitespace-normal md:min-h-0"
+                    className="max-w-name h-auto min-h-11 justify-start p-0 text-left break-all whitespace-normal md:min-h-0"
                     aria-label={t("open", { visitor: label })}
                     onClick={() => onOpen(v)}
                   >
                     <span className={v.name || v.email ? "font-medium" : "tabular"}>{label}</span>
                   </Button>
                   {secondary && (
-                    <span className="text-muted-foreground block text-[0.8125rem] break-all">
-                      {secondary}
-                    </span>
+                    <span className="text-muted-foreground text-caption block break-all">{secondary}</span>
                   )}
                 </TableCell>
                 <TableCell className="tabular text-right">{v.conversationCount}</TableCell>
                 <TableCell className="tabular text-right">{formatCost(v.spendUsd, locale)}</TableCell>
-                <TableCell className="text-muted-foreground hidden text-right text-[0.8125rem] sm:table-cell">
+                <TableCell className="text-muted-foreground text-caption hidden text-right sm:table-cell">
                   {formatDateTime(v.lastSeenAt, locale)}
                 </TableCell>
               </TableRow>

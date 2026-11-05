@@ -74,7 +74,7 @@ export function ShellFrame({ sidebar, initialCollapsed, labels, children }: Prop
         </Sheet>
         <div className="flex min-w-0 flex-1 flex-col">
           {!pageOwnsHeader(pathname) && (
-            <header className="bg-sidebar border-border flex h-14 shrink-0 items-center gap-2 border-b px-2 md:hidden">
+            <header className="bg-sidebar border-divider flex h-14 shrink-0 items-center gap-2 border-b px-2 md:hidden">
               <MenuButton />
               <BrandMark label="ThomasAgent" />
             </header>

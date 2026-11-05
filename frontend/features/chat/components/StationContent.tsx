@@ -55,16 +55,16 @@ function KbSearchBody({ station }: { station: ToolStation }) {
   return (
     <div className="mt-1 text-sm">
       {input.query && (
-        <span className="bg-kb-tint text-foreground inline-block rounded-sm px-2 py-1 text-[0.8125rem]">
+        <span className="bg-kb-tint text-foreground text-caption inline-block rounded-sm px-2 py-1">
           “{input.query}”
         </span>
       )}
       {output &&
         known &&
         (output.insufficientEvidence || output.results.length === 0 ? (
-          <p className="text-muted-foreground mt-2 text-[0.8125rem]">{t("noEvidence")}</p>
+          <p className="text-muted-foreground text-caption mt-2">{t("noEvidence")}</p>
         ) : (
-          <div className="text-muted-foreground mt-2 flex flex-wrap items-center gap-2 text-[0.8125rem]">
+          <div className="text-muted-foreground text-caption mt-2 flex flex-wrap items-center gap-2">
             {t("chunks", { chunks: output.results.length, docs: files.length })}
             {files.map((file) => (
               <span
@@ -114,7 +114,7 @@ function ToolOutcome({ station }: { station: ToolStation }) {
           href={link}
           target="_blank"
           rel="noopener noreferrer nofollow"
-          className="text-primary inline-flex items-center gap-1 hover:underline"
+          className="text-link inline-flex items-center gap-1 hover:underline"
         >
           {t("openLink", { source: station.source })}
           <ExternalLink aria-hidden className="size-3.5" />

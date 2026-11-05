@@ -44,12 +44,12 @@ export function Field({ label, hideLabel, hint, error, footer, className, childr
         "aria-invalid": error ? true : undefined,
       })}
       {hint && (
-        <p id={hintId} className="text-muted-foreground text-[0.8125rem] leading-snug">
+        <p id={hintId} className="text-muted-foreground text-caption leading-snug">
           {hint}
         </p>
       )}
       {error && (
-        <p id={errorId} className="text-destructive animate-rise text-[0.8125rem] leading-snug font-medium">
+        <p id={errorId} className="text-destructive animate-rise text-caption leading-snug font-medium">
           {error}
         </p>
       )}
@@ -79,7 +79,7 @@ export function SwitchField({
       <div className="flex flex-col gap-0.5">
         <Label htmlFor={id}>{label}</Label>
         {hint && (
-          <p id={hintId} className="text-muted-foreground text-[0.8125rem] leading-snug">
+          <p id={hintId} className="text-muted-foreground text-caption leading-snug">
             {hint}
           </p>
         )}

@@ -58,7 +58,7 @@ function EntryRow({
   const locale = useLocale() as Locale;
   const rowId = useId();
   return (
-    <li className="border-border flex flex-col gap-3 border-t py-3 first:border-t-0 md:flex-row md:items-center md:gap-6">
+    <li className="border-divider flex flex-col gap-3 border-t py-3 first:border-t-0 md:flex-row md:items-center md:gap-6">
       <div id={rowId} className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
           <span className="tabular font-medium">{entry.errorCode}</span>
@@ -176,9 +176,9 @@ export function DeadLetterTable({ list, pending, onReplay, onReplayAll, onDiscar
   const headingId = useId();
   const showCoreNote = list.status === "ok" && list.entries.some((entry) => !entry.replayable);
   return (
-    <section aria-labelledby={headingId} className="border-border border-b py-6 first:pt-0 last:border-b-0">
+    <section aria-labelledby={headingId} className="border-divider border-b py-6 first:pt-0 last:border-b-0">
       <SourceHeader list={list} pending={pending} onReplayAll={onReplayAll} headingId={headingId} />
-      {showCoreNote && <p className="text-muted-foreground mb-3 max-w-[70ch] text-sm">{t("coreNote")}</p>}
+      {showCoreNote && <p className="text-muted-foreground max-w-copy mb-3 text-sm">{t("coreNote")}</p>}
       <SourceBody
         list={list}
         busyEntry={pending?.kind === "entry" ? pending.entryId : undefined}

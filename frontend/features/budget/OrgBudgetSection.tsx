@@ -48,12 +48,12 @@ function OrgBudgetFacts({ status }: { status: OrgBudgetStatus }) {
         {reset}
       </p>
       {status.todayOverrideUsd !== null && (
-        <p className="text-muted-foreground text-[0.8125rem]">
+        <p className="text-muted-foreground text-caption">
           {t("statusRaised", { amount: formatCost(status.todayOverrideUsd, locale) })}
         </p>
       )}
       {status.unpricedCallsToday > 0 && (
-        <p className="text-muted-foreground text-[0.8125rem]">
+        <p className="text-muted-foreground text-caption">
           {t("statusUnpriced", { count: status.unpricedCallsToday })}
         </p>
       )}

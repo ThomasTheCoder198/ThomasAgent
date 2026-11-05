@@ -14,7 +14,7 @@ export function Transcript({ conversation }: { conversation: WidgetConversation 
   // The wire carries AI SDK messages in exactly the stored shape.
   const messages = (conversation.messages ?? []) as ChatMessage[];
   return (
-    <div className="border-border border-t pt-6">
+    <div className="border-divider border-t pt-6">
       {messages.map((message) =>
         message.role === "user" ? (
           <UserMessage key={message.id} message={message} />

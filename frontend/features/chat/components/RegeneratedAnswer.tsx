@@ -32,14 +32,14 @@ export function RegeneratedAnswer({ text, citationNumbers, selected, onCite }: P
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
         aria-controls={bodyId}
-        className="text-muted-foreground hover:text-foreground max-w-full rounded-full text-[0.8125rem] font-medium"
+        className="text-muted-foreground hover:text-foreground text-caption max-w-full rounded-full font-medium"
       >
         <span className="truncate">{t("regeneratedTitle")}</span>
         <ChevronDown aria-hidden className={cn("transition-transform", expanded && "rotate-180")} />
       </Button>
       {expanded && (
         <div id={bodyId} className="border-border mt-3 border-l-2 pl-4">
-          <p className="text-muted-foreground mb-3 text-[0.8125rem]">{t("regeneratedNote")}</p>
+          <p className="text-muted-foreground text-caption mb-3">{t("regeneratedNote")}</p>
           <Answer
             text={text}
             streaming={false}

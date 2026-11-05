@@ -49,12 +49,12 @@ function ByModel({ rows, unpricedCalls }: { rows: UsageSummary["byModel"]; unpri
             <TableRow key={`${row.provider}/${row.modelRef}`}>
               <TableCell className="min-w-0">
                 <span
-                  className="tabular block max-w-[28ch] truncate text-[0.8125rem] font-medium"
+                  className="tabular max-w-name text-caption block truncate font-medium"
                   title={row.modelRef}
                 >
                   {row.modelRef}
                 </span>
-                <span className="text-muted-foreground text-[0.8125rem]">{row.provider}</span>
+                <span className="text-muted-foreground text-caption">{row.provider}</span>
               </TableCell>
               <TableCell className={NUMBER_CELL}>{cost(row)}</TableCell>
               <TableCell className={NUMBER_CELL}>{formatTokens(row.calls, locale)}</TableCell>
@@ -89,7 +89,7 @@ function ByRole({ rows, unpricedCalls }: { rows: UsageSummary["byRole"]; unprice
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.role}>
-              <TableCell className="tabular text-[0.8125rem] font-medium">{row.role}</TableCell>
+              <TableCell className="tabular text-caption font-medium">{row.role}</TableCell>
               <TableCell className={NUMBER_CELL}>{cost(row)}</TableCell>
               <TableCell className={NUMBER_CELL}>{formatTokens(row.calls, locale)}</TableCell>
             </TableRow>
@@ -117,7 +117,7 @@ function ByTool({ rows }: { rows: UsageSummary["toolErrorRate"] }) {
         <TableBody>
           {rows.map((row) => (
             <TableRow key={row.tool}>
-              <TableCell className="tabular text-[0.8125rem] font-medium">{row.tool}</TableCell>
+              <TableCell className="tabular text-caption font-medium">{row.tool}</TableCell>
               <TableCell className={NUMBER_CELL}>{formatTokens(row.calls, locale)}</TableCell>
               <TableCell className={NUMBER_CELL}>{formatTokens(row.errors, locale)}</TableCell>
               <TableCell className={NUMBER_CELL}>

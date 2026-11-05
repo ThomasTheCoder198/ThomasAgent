@@ -91,7 +91,7 @@ export function OrgPlate({ orgs, nextCursor = null, current: serverCurrent, fail
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
-          className="w-(--radix-dropdown-menu-trigger-width) max-w-[calc(100vw-2rem)] min-w-56"
+          className="w-(--radix-dropdown-menu-trigger-width) max-w-(--layer-max-width) min-w-56"
         >
           <DropdownMenuLabel>{t("menuLabel")}</DropdownMenuLabel>
           <OrgMenuList

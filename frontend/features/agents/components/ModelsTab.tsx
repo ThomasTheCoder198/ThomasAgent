@@ -40,7 +40,7 @@ export function ModelsTab({ draft, update, models: loadedModels, roles: loadedRo
   const roles = loadedRoles.data;
   return (
     <>
-      <p className="text-muted-foreground max-w-[70ch] text-sm">{t("modelsHint")}</p>
+      <p className="text-muted-foreground max-w-copy text-sm">{t("modelsHint")}</p>
       {agentRoles.map((role, index) => {
         const keys = roleKeys[role];
         const inheritedRole = roles.find((r) => r.role === role);

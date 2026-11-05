@@ -19,7 +19,7 @@ export function DetailHeader({
       <div className="mx-auto w-full max-w-5xl px-4 pt-6 md:px-6 md:pt-10 lg:px-8">
         <Link
           href="/tools"
-          className="text-primary inline-flex min-h-11 items-center text-sm underline md:min-h-0"
+          className="text-link inline-flex min-h-11 items-center text-sm underline md:min-h-0"
         >
           {back}
         </Link>

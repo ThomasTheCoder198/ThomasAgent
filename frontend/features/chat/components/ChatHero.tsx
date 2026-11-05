@@ -32,13 +32,13 @@ export function HeroIntro({ className }: { className?: string }) {
       </div>
       <h2
         style={heroStyle(heroStep.title)}
-        className="animate-rise max-w-[24ch] font-serif text-[clamp(2rem,4vw,2.75rem)] leading-[1.15] font-medium tracking-[-0.01em] text-balance"
+        className="animate-rise max-w-title text-hero font-serif font-medium text-balance"
       >
         {t("newTitle")}
       </h2>
       <p
         style={heroStyle(heroStep.body)}
-        className="text-muted-foreground animate-rise max-w-[56ch] text-[0.9375rem] text-pretty"
+        className="text-muted-foreground animate-rise max-w-lede text-body text-pretty"
       >
         {t("newBody")}
       </p>
@@ -50,7 +50,7 @@ function SourceChip({ line, name }: { line: Line; name: string }) {
   const Icon = line === "model" ? Brain : lineIcons[line];
   return (
     <li>
-      <Badge className="h-7 px-3 text-[0.8125rem] [&>svg]:size-4">
+      <Badge className="text-caption h-7 px-3 [&>svg]:size-4">
         <Icon aria-hidden className={lineText[line]} />
         {name}
       </Badge>

@@ -35,7 +35,7 @@ export function EmptyState({
         <Icon className="size-8" strokeWidth={1.5} />
       </span>
       <Heading className="text-lg font-semibold tracking-tight">{title}</Heading>
-      <p className="text-muted-foreground max-w-[56ch]">{body}</p>
+      <p className="text-muted-foreground max-w-lede">{body}</p>
       {children}
     </section>
   );

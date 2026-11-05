@@ -56,7 +56,7 @@ export function OverviewTab({ orgId, agent, draft, update, errors }: TabProps) {
         </Field>
       </SettingsSection>
       <SettingsSection index={2} title={t("agentId")}>
-        <code className="tabular text-muted-foreground bg-card border-border rounded-md border px-2.5 py-1.5 text-[13px]">
+        <code className="tabular text-muted-foreground bg-card border-border text-caption rounded-md border px-2.5 py-1.5">
           {agent.id}
         </code>
       </SettingsSection>

@@ -45,7 +45,7 @@ export function TabsList({ className, ...props }: ComponentProps<typeof TabsPrim
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
-      className={cn("border-border flex w-full items-center gap-1 overflow-x-auto border-b", className)}
+      className={cn("border-divider flex w-full items-center gap-1 overflow-x-auto border-b", className)}
       {...props}
     />
   );

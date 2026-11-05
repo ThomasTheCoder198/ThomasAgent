@@ -25,7 +25,7 @@ export function SpendMeter({ spentUsd, limitUsd }: { spentUsd: number; limitUsd:
       className="bg-border h-1.5 w-full overflow-hidden rounded-full"
     >
       <span
-        className={`block h-full rounded-full ${ratio >= FULL ? "bg-destructive" : "bg-foreground"}`}
+        className={`block h-full rounded-full ${ratio >= FULL ? "bg-error-solid" : "bg-foreground"}`}
         style={{ width: `${Math.min(ratio, FULL) * PERCENT}%` }}
       />
     </div>

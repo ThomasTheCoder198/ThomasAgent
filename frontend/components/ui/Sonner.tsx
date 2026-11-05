@@ -29,7 +29,7 @@ const TOAST_VARS = {
 const CLASS_NAMES = {
   toast: "os-toast font-sans! text-sm! gap-3!",
   title: "os-toast-title text-sm! leading-snug!",
-  description: "text-muted-foreground! text-[0.8125rem]!",
+  description: "text-muted-foreground! text-caption!",
   closeButton: "text-muted-foreground! hover:text-foreground!",
   success: "[&_[data-icon]]:text-success",
   error: "[&_[data-icon]]:text-destructive",

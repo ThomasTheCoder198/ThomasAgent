@@ -68,7 +68,7 @@ export function AgentList({ orgId, agents, next, models }: Props) {
             <li key={agent.id} style={staggerStyle(index)} className="animate-rise">
               <Link
                 href={agentPage(agent.id)}
-                className="group border-border hover:bg-accent/50 flex min-h-11 items-center gap-4 border-b px-3 py-3 transition-colors md:py-4"
+                className="group border-divider hover:bg-accent/50 flex min-h-11 items-center gap-4 border-b px-3 py-3 transition-colors md:py-4"
               >
                 <span className="flex min-w-0 flex-1 flex-col gap-2 md:flex-row md:items-center md:gap-6">
                   <span className="min-w-0 md:flex-1">

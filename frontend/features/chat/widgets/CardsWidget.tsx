@@ -7,7 +7,7 @@ export function CardsWidget({ widget }: { widget: WidgetOf<"cards"> }) {
   const t = useTranslations("chat.widgets");
   return (
     <div>
-      <ul aria-label={t("cards")} className="divide-border divide-y">
+      <ul aria-label={t("cards")} className="divide-divider divide-y">
         {widget.items.map((item, index) => (
           <li key={index} className="flex gap-3 py-3 first:pt-0 last:pb-0">
             {item.image && (
@@ -29,7 +29,7 @@ export function CardsWidget({ widget }: { widget: WidgetOf<"cards"> }) {
                   href={item.url}
                   target="_blank"
                   rel={WIDGET_LINK_REL}
-                  className="text-primary inline-flex min-h-11 items-center font-medium hover:underline md:min-h-0"
+                  className="text-link inline-flex min-h-11 items-center font-medium hover:underline md:min-h-0"
                 >
                   {item.title}
                 </a>

@@ -229,7 +229,7 @@ function ProvisioningState({
     }
   }, [org, pending]);
   return (
-    <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t pt-4 text-sm">
+    <div className="border-divider flex flex-wrap items-center justify-between gap-3 border-t pt-4 text-sm">
       <p ref={statusRef} role="status" tabIndex={-1} className="outline-none">
         <span className="font-medium">{t(`status.${org.ragxStatus}`)}</span>
         {!org.settingsSynced && org.ragxStatus === "ready" && (

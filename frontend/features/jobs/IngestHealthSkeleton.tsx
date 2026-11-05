@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 export function IngestHealthSkeleton() {
   const t = useTranslations("jobs.ingest");
   return (
-    <section role="status" aria-busy className="border-border border-t pt-6">
+    <section role="status" aria-busy className="border-divider border-t pt-6">
       <span className="sr-only">{t("loading")}</span>
       <div aria-hidden>
         <Skeleton className="h-6 w-40" />

@@ -32,7 +32,7 @@ export function ChatHeader({ title, agentName, choice, runId, onInspect }: Props
   const shell = useTranslations("shell");
   const ownsMobileBar = pageOwnsHeader(usePathname() ?? "");
   return (
-    <header className="border-border bg-background flex h-14 shrink-0 items-center gap-3 border-b px-4 md:px-6">
+    <header className="border-divider bg-background flex h-14 shrink-0 items-center gap-3 border-b px-4 md:px-6">
       {ownsMobileBar && <MenuButton />}
       <h1 className="min-w-0 truncate text-base leading-snug font-semibold md:text-lg">
         {title.trim() || shell("untitled")}

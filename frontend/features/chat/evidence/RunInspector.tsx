@@ -59,7 +59,7 @@ function StationTable({ stations, usage, runId }: TableProps) {
         </thead>
         <tbody>
           {stations.map((station) => (
-            <tr key={station.id} className="border-border border-t">
+            <tr key={station.id} className="border-divider border-t">
               <td className="py-2 pr-4">{stationName(station, tChat)}</td>
               <td className="tabular text-muted-foreground py-2 text-right text-xs">
                 {seconds(
@@ -70,7 +70,7 @@ function StationTable({ stations, usage, runId }: TableProps) {
           ))}
         </tbody>
         <tfoot className="tabular text-xs">
-          <tr className="border-border border-t font-semibold">
+          <tr className="border-divider border-t font-semibold">
             <td className="pt-3">{t("total")}</td>
             <td className="pt-3 text-right">{seconds(usage?.durationMs ?? totalDurationMs(stations))}</td>
           </tr>
@@ -97,7 +97,7 @@ function LoadFailed({ error, onRetry }: { error: unknown; onRetry: () => void })
   const locale = useLocale() as Locale;
   const requestId = error instanceof ApiError ? error.requestId : undefined;
   return (
-    <div className="border-border flex flex-col items-start gap-3 border-b p-4">
+    <div className="border-divider flex flex-col items-start gap-3 border-b p-4">
       <InlineAlert title={t("loadFailed")} detail={describeError(error, locale).title}>
         {requestId && (
           <p className="tabular text-muted-foreground mt-0.5 text-xs break-all">

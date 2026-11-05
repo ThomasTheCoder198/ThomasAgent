@@ -3,10 +3,10 @@ import { useTranslations } from "next-intl";
 import type { MCPServer } from "./types";
 const statusColour: Record<MCPServer["status"], string> = {
   ok: "bg-success",
-  unreachable: "bg-destructive",
+  unreachable: "bg-error-solid",
   auth_required: "bg-warning",
   unknown: "bg-muted-foreground",
-  error: "bg-destructive",
+  error: "bg-error-solid",
 };
 export function McpStatus({ status }: { status: MCPServer["status"] }) {
   const t = useTranslations("mcp");

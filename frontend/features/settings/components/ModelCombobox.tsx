@@ -144,7 +144,7 @@ function ModelOptions({ role, roleLabel, providerId, value, onPick, onSync }: Op
           />
         </CommandList>
       </Command>
-      <div className="border-border text-muted-foreground flex items-center justify-between gap-3 border-t px-3 py-2 text-[0.8125rem]">
+      <div className="border-divider text-muted-foreground text-caption flex items-center justify-between gap-3 border-t px-3 py-2">
         <span className="tabular">{list.hasMore ? "" : t("modelCount", { count: list.items.length })}</span>
         {sync && <SyncButton onSync={sync} />}
       </div>
@@ -186,7 +186,7 @@ export function ModelCombobox({
           title={selected?.displayName}
           className={cn(
             fieldFocus,
-            "border-input bg-card text-foreground aria-invalid:border-destructive flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-sm border px-3 text-start text-sm transition-[color,border-color,box-shadow] duration-150 disabled:cursor-not-allowed disabled:opacity-60 max-md:min-h-11",
+            "border-input bg-field text-foreground aria-invalid:border-destructive flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-sm border px-3 text-start text-sm transition-[color,border-color,box-shadow] duration-150 disabled:cursor-not-allowed disabled:opacity-60 max-md:min-h-11",
           )}
         >
           <span className={cn("truncate", !selected && "text-muted-foreground")}>
@@ -197,7 +197,7 @@ export function ModelCombobox({
       </PopoverTrigger>
       <PopoverContent
         id={panelId}
-        className="w-[min(26rem,var(--radix-popover-content-available-width))] min-w-(--radix-popover-trigger-width) p-0"
+        className="w-(--layer-popover-width) min-w-(--radix-popover-trigger-width) p-0"
       >
         <ModelOptions
           role={role}

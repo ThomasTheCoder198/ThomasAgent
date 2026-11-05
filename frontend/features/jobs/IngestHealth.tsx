@@ -49,7 +49,7 @@ export function IngestHealth({ summary, orgName }: Props) {
   const t = useTranslations("jobs.ingest");
   const errors = useTranslations("errors");
   return (
-    <section aria-labelledby="ingest-health" className="border-border border-t pt-6">
+    <section aria-labelledby="ingest-health" className="border-divider border-t pt-6">
       <h2 id="ingest-health" className="text-lg font-semibold tracking-tight">
         {t("title")}
       </h2>

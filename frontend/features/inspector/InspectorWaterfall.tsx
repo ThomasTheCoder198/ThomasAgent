@@ -166,7 +166,7 @@ function RunSummary({
   const { run, unpricedCalls } = inspection;
   const duration = run.finishedAt ? Date.parse(run.finishedAt) - Date.parse(run.startedAt) : undefined;
   return (
-    <div className="border-border flex flex-col gap-3 border-b pb-4">
+    <div className="border-divider flex flex-col gap-3 border-b pb-4">
       <div className="flex items-center gap-2">
         <Badge variant={STATUS_VARIANT[run.status]}>{t(`status.${run.status}`)}</Badge>
         <span className="tabular text-muted-foreground min-w-0 flex-1 truncate text-xs" title={run.modelRef}>

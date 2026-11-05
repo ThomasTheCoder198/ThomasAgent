@@ -12,13 +12,10 @@ export function PageHeader({ title, body, actions }: { title: string; body?: str
       <MenuButton />
       <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h1
-            title={title}
-            className="line-clamp-2 font-serif text-[clamp(1.75rem,3vw,2rem)] leading-tight font-medium tracking-tight break-words"
-          >
+          <h1 title={title} className="text-page-title line-clamp-2 font-serif font-medium break-words">
             {title}
           </h1>
-          {body && <p className="text-muted-foreground mt-2 max-w-[60ch]">{body}</p>}
+          {body && <p className="text-muted-foreground max-w-lede mt-2">{body}</p>}
         </div>
         {actions && <div className="shrink-0">{actions}</div>}
       </div>

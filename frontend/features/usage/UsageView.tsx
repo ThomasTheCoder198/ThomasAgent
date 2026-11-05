@@ -38,13 +38,11 @@ function Figures({ summary }: { summary: UsageSummary }) {
     common("costUnknown"),
   );
   return (
-    <div className="border-border border-b pb-6">
+    <div className="border-divider border-b pb-6">
       <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-[auto_1fr_1fr]">
         <div>
           <dt className="text-muted-foreground text-sm">{t("totalLabel")}</dt>
-          <dd className="mt-1 text-[clamp(2.25rem,5vw,3rem)] leading-none font-semibold tracking-tight">
-            {total}
-          </dd>
+          <dd className="text-stat mt-1 leading-none font-semibold tracking-tight">{total}</dd>
         </div>
         <div>
           <dt className="text-muted-foreground text-sm">{t("callsLabel")}</dt>
@@ -58,7 +56,7 @@ function Figures({ summary }: { summary: UsageSummary }) {
         </div>
       </dl>
       {summary.unpricedCalls > 0 && (
-        <p className="text-muted-foreground mt-4 max-w-[70ch] text-sm">
+        <p className="text-muted-foreground max-w-copy mt-4 text-sm">
           {t("unpricedNote", { count: summary.unpricedCalls })}
         </p>
       )}

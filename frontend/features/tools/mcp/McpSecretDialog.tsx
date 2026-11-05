@@ -67,7 +67,7 @@ export function McpSecretDialog({ orgId, server }: { orgId: string; server: MCPS
       <DialogTrigger asChild>
         <Button variant="outline">{t(server.hasSecret ? "replaceSecret" : "setSecret")}</Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto">
+      <DialogContent className="max-h-(--layer-height) overflow-y-auto">
         <DialogTitle>{t(server.hasSecret ? "replaceSecret" : "setSecret")}</DialogTitle>
         <DialogDescription>{t("secretHint")}</DialogDescription>
         <form onSubmit={(event) => void submit(event)} className="grid gap-4">

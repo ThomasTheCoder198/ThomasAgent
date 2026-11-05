@@ -35,7 +35,7 @@ export function SummaryRow({ stations, pendingLine, expanded, onToggle, controls
       aria-controls={controls}
       aria-label={`${t("summary", { tools })} · ${t("seconds", { seconds })}`}
       title={expanded ? t("hideDetails") : t("details")}
-      className="text-muted-foreground hover:text-foreground mb-4 max-w-full rounded-full text-[0.8125rem] font-medium"
+      className="text-muted-foreground hover:text-foreground text-caption mb-4 max-w-full rounded-full font-medium"
     >
       <MiniLine lines={runLines(stations)} pending={pendingLine} />
       <span className="hidden truncate sm:inline">{t("summary", { tools })}</span>

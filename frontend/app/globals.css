@@ -5,34 +5,45 @@
 
 /* Editorial Trust tokens (DESIGN.md). Light on :root, dark on [data-theme="dark"]; components never branch on theme. */
 :root {
-  --background: #fffdf8;
+  /* Layering (light): sandy page, cream cards. Card vs page is only 1.19:1, so containers must keep their ink
+     border (--border); rows inside them use the lighter --divider. */
+  --background: #f3e8d4;
   --foreground: #1d1a15;
-  --card: #ffffff;
+  --card: #fffdf8;
+  /* Form controls stay white on the cream card. */
+  --field: #ffffff;
   --card-foreground: var(--foreground);
-  --popover: #ffffff;
+  --popover: #fffdf8;
   --popover-foreground: var(--foreground);
   --primary: #5558e6;
   --primary-hover: #4f46e5;
   --primary-foreground: #ffffff;
   --secondary: #f5eee1;
   --secondary-foreground: var(--foreground);
-  --muted: #f3e8d4;
+  --muted: #ebdfc8;
   --muted-foreground: #6b6050;
   /* Decorative or large meta only (3.97:1 on the page): never body text. */
   --subtle-foreground: #8a7d67;
   --accent: #e9e3ff;
   --accent-foreground: #1d1a15;
-  --destructive: #c5352b;
+  --destructive: #b8302a;
   --destructive-foreground: #ffffff;
   --success: #1c9c4a;
   --warning: #f4b400;
-  --border: #e4d8c2;
-  --input: #cdbfa6;
+  --border: #1d1a15;
+  --divider: color-mix(in srgb, #1d1a15 18%, transparent);
+  --input: #1d1a15;
   --outline: #1d1a15;
-  --ring: #6366f1;
-  --sidebar: #f3e8d4;
+  /* Brand violet and error red as pure paint: rings, focus borders, dots, bars, the os stripe. Never text or a
+     fill that carries text (white on #6366f1 is 4.47:1, #d93b30 on paper 3.75:1): those keep --primary / --destructive. */
+  --brand: #6366f1;
+  --error-solid: #d93b30;
+  --ring: var(--brand);
+  /* Links on paper use the darker primary: #5558e6 is 4.41:1 on the sandy page, #4f46e5 clears 5:1. */
+  --link: var(--primary-hover);
+  --sidebar: #fffdf8;
   --sidebar-foreground: var(--foreground);
-  --sidebar-accent: #eadcc2;
+  --sidebar-accent: #e9e3ff;
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: var(--border);
   /* Tool-source lines: colour is data, used only through components/lines.ts. */
@@ -61,7 +72,7 @@
   --lift-ink: rgb(29 26 21 / 0.35);
   --lift-ink-sm: rgb(29 26 21 / 0.08);
   /* The soft halo around a focused field or the composer: the border turns violet and this ring blooms outside it. */
-  --halo: color-mix(in srgb, var(--primary) 15%, transparent);
+  --halo: color-mix(in srgb, var(--brand) 15%, transparent);
   /* Vertical travel of an entrance (`rise`); reduced motion keeps the fade and drops the travel. */
   --rise-y: 8px;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -79,6 +90,7 @@
   --background: #15130f;
   --foreground: #f3e8d4;
   --card: #1d1a15;
+  --field: #1d1a15;
   --popover: #221f19;
   --primary: #8b8ff9;
   --primary-hover: #a5a8fb;
@@ -94,9 +106,13 @@
   --success: #4cc27a;
   --warning: #f6c343;
   --border: #332e25;
+  --divider: #332e25;
   --input: #4a4337;
   --outline: #a89a80;
-  --ring: #8b8ff9;
+  --brand: #8b8ff9;
+  --error-solid: #ff6b5e;
+  --ring: var(--brand);
+  --link: var(--primary);
   --sidebar: #1a1713;
   --sidebar-accent: #2a2620;
   --kb: #4cc27a;
@@ -115,11 +131,40 @@
   --scrim: rgb(0 0 0 / 0.6);
   --lift-ink: rgb(0 0 0 / 0.7);
   --lift-ink-sm: rgb(0 0 0 / 0.4);
-  --halo: color-mix(in srgb, var(--primary) 25%, transparent);
+  --halo: color-mix(in srgb, var(--brand) 25%, transparent);
   color-scheme: dark;
 }
 
 @theme {
+  /* Type, measure and geometry scale: components use these names instead of arbitrary values. */
+  --text-caption: 0.8125rem;
+  --text-body: 0.9375rem;
+  --text-overline: 0.6875rem;
+  --text-micro: 0.625rem;
+  --text-page-title: clamp(1.75rem, 3vw, 2rem);
+  --text-page-title--line-height: 1.2;
+  --text-page-title--letter-spacing: -0.01em;
+  --text-hero: clamp(2rem, 4vw, 2.75rem);
+  --text-hero--line-height: 1.15;
+  --text-hero--letter-spacing: -0.01em;
+  --text-stat: clamp(2.25rem, 5vw, 3rem);
+  --tracking-heading: -0.01em;
+  --leading-answer: 1.7;
+  --container-copy: 70ch;
+  --container-lede: 56ch;
+  --container-title: 24ch;
+  --container-name: 28ch;
+  --container-name-sm: 16ch;
+  --spacing-rail: 3px;
+  /* Overlays keep a margin to the viewport edge; layer-* name those margins. */
+  --layer-width: 85vw;
+  --layer-height: 85dvh;
+  --layer-max-height: calc(100dvh - 2rem);
+  --layer-max-width: calc(100vw - 2rem);
+  --layer-fit-width: calc(100% - 2rem);
+  --layer-drawer-width: min(85vw, 20rem);
+  --layer-panel-width: clamp(22rem, 30vw, 30rem);
+  --layer-popover-width: min(26rem, var(--radix-popover-content-available-width));
   --radius-sm: 4px;
   --radius-md: 10px;
   --radius-lg: 14px;
@@ -153,9 +198,14 @@
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-border: var(--border);
+  --color-divider: var(--divider);
+  --color-field: var(--field);
   --color-input: var(--input);
   --color-outline: var(--outline);
   --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-error-solid: var(--error-solid);
+  --color-link: var(--link);
   --color-halo: var(--halo);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);

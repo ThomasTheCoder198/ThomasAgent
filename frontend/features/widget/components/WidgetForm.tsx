@@ -138,7 +138,7 @@ function Visitors({ draft }: SectionProps) {
             options={citation}
             onChange={(value) => edit({ citation: value })}
           />
-          <p className="text-muted-foreground text-[0.8125rem]">{citationHint[fields.citation]}</p>
+          <p className="text-muted-foreground text-caption">{citationHint[fields.citation]}</p>
         </div>
         <div className="flex flex-col gap-2">
           <SegmentedChoice
@@ -147,7 +147,7 @@ function Visitors({ draft }: SectionProps) {
             options={identity}
             onChange={(value) => edit({ identity: value })}
           />
-          <p className="text-muted-foreground text-[0.8125rem]">{identityHint[fields.identity]}</p>
+          <p className="text-muted-foreground text-caption">{identityHint[fields.identity]}</p>
         </div>
       </div>
     </SettingsSection>

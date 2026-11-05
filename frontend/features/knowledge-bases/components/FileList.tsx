@@ -70,7 +70,7 @@ export function FileList({ orgId, kbId, initialFiles, initialCursor }: Props) {
         </div>
       )}
       {queue.items.length > 0 && (
-        <ul aria-label={t("uploadsLabel")} className="border-border mt-6 border-t">
+        <ul aria-label={t("uploadsLabel")} className="border-divider mt-6 border-t">
           {queue.items.map((item) => (
             <UploadRow
               key={item.id}
@@ -86,7 +86,7 @@ export function FileList({ orgId, kbId, initialFiles, initialCursor }: Props) {
         <EmptyState line="kb" level="h2" title={t("emptyTitle")} body={t("emptyBody")} />
       ) : (
         list.files.length > 0 && (
-          <ul aria-label={t("fileListLabel")} className="border-border mt-6 border-t">
+          <ul aria-label={t("fileListLabel")} className="border-divider mt-6 border-t">
             {list.files.map((file) => (
               <FileRow
                 key={file.id}

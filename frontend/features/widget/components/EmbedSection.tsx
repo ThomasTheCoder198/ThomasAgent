@@ -65,10 +65,10 @@ export function EmbedSection({ orgId, agentId, snippet, live, onRotated, index }
   return (
     <SettingsSection index={index} title={t("embedTitle")} hint={t("embedHint")}>
       <div className="flex flex-col gap-3">
-        <pre className="bg-card border-border tabular overflow-x-auto rounded-md border p-3 text-[13px] leading-relaxed break-all whitespace-pre-wrap">
+        <pre className="bg-card border-border tabular text-caption overflow-x-auto rounded-md border p-3 leading-relaxed break-all whitespace-pre-wrap">
           <code>{snippet}</code>
         </pre>
-        {!live && <p className="text-muted-foreground text-[0.8125rem]">{t("embedOff")}</p>}
+        {!live && <p className="text-muted-foreground text-caption">{t("embedOff")}</p>}
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => void copy()}>
             <Copy aria-hidden />

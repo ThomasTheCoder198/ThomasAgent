@@ -80,7 +80,7 @@ export function AgentPicker({ agents, agentId, onChange }: Props) {
         <span className="truncate">{current?.name}</span>
         <ChevronDown aria-hidden className="text-muted-foreground size-3.5 shrink-0" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-80 max-w-[calc(100vw-2rem)]" aria-label={t("agent")}>
+      <DropdownMenuContent align="start" className="w-80 max-w-(--layer-max-width)" aria-label={t("agent")}>
         {agents.map((agent) => (
           <DropdownMenuItem
             key={agent.id}

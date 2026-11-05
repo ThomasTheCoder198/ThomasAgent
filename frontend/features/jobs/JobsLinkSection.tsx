@@ -42,7 +42,7 @@ export function JobsLinkSection({ deadLetters, index }: Props) {
         <p className="tabular text-muted-foreground text-sm">
           {deadLetters.ok ? t("count", { count }) : t("failed")}
         </p>
-        {partial && <p className="text-muted-foreground text-[0.8125rem]">{t("partial")}</p>}
+        {partial && <p className="text-muted-foreground text-caption">{t("partial")}</p>}
       </div>
     </SettingsSection>
   );

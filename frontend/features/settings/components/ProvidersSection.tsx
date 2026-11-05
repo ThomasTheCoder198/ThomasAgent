@@ -22,11 +22,11 @@ export function ProvidersSection({
       aria-labelledby="providers-title"
       className="mx-auto w-full max-w-5xl flex-1 px-4 pt-2 pb-28 md:px-6 lg:px-8"
     >
-      <div className="border-border mb-4 border-t pt-8">
+      <div className="border-divider mb-4 border-t pt-8">
         <h2 id="providers-title" className="text-lg font-semibold tracking-tight">
           {t("providers")}
         </h2>
-        <p className="text-muted-foreground mt-1 max-w-[70ch] text-sm">{t("providersHint")}</p>
+        <p className="text-muted-foreground max-w-copy mt-1 text-sm">{t("providersHint")}</p>
       </div>
       {providers.ok ? (
         <ProviderTable providers={providers.data} models={models.ok ? models.data : []} />

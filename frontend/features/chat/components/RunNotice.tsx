@@ -21,7 +21,7 @@ function RequestId({ id }: { id: string | undefined }) {
   const t = useTranslations("common");
   if (!id) return null;
   return (
-    <span className="text-muted-foreground text-[0.8125rem]">
+    <span className="text-muted-foreground text-caption">
       {t("requestIdLabel")}: <span className="tabular">{id}</span>
     </span>
   );
@@ -50,7 +50,7 @@ function RunCapNotice({ requestId, onRetry }: { requestId: string | undefined; o
       <InlineAlert
         title={cap === undefined ? t("runStoppedNoCap") : t("runStopped", { cap: formatCost(cap, locale) })}
       >
-        <p className="text-muted-foreground mt-0.5 max-w-[60ch]">{t("runStoppedBody")}</p>
+        <p className="text-muted-foreground max-w-lede mt-0.5">{t("runStoppedBody")}</p>
       </InlineAlert>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Retry onRetry={onRetry} />

@@ -30,7 +30,7 @@ export function ConnectionFacts({
   ];
   return (
     <>
-      <dl className="divide-border divide-y">
+      <dl className="divide-divider divide-y">
         {rows.map((row) => (
           <div key={row.label} className="grid min-w-0 gap-4 py-5 lg:grid-cols-[1fr_2fr] lg:gap-8">
             <dt className="font-medium">{row.label}</dt>

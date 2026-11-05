@@ -57,7 +57,7 @@ export function EvalCandidateButton({ orgId, runId }: Props) {
           {t("trigger")}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-4 p-4">
+      <PopoverContent className="flex w-80 max-w-(--layer-max-width) flex-col gap-4 p-4">
         <SegmentedChoice
           legend={t("labelLegend")}
           value={label}

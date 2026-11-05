@@ -89,7 +89,7 @@ function Tooltip({ point, left, unpricedCalls }: { point: DayPoint; left: number
   return (
     <ChartTooltip left={left} width={TIP_WIDTH}>
       <p className="tabular text-sm font-semibold">{cost(point)}</p>
-      <p className="text-muted-foreground text-[0.8125rem]">{dayLabel(point.date, "long")}</p>
+      <p className="text-muted-foreground text-caption">{dayLabel(point.date, "long")}</p>
       <p className="text-muted-foreground tabular text-xs">
         {t("chartTip", { calls: point.calls })} · {formatTokens(point.inputTokens, locale)} /{" "}
         {formatTokens(point.outputTokens, locale)}

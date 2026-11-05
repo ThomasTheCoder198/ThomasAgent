@@ -77,7 +77,7 @@ export function PagedList<T>({ source, row, getId, empty, label, skeleton = defa
       )}
       {!list.loading && !list.failed && first && empty}
       {!first && (
-        <ul className={"divide-border divide-y border-y " + (list.loading ? "opacity-60" : "")}>
+        <ul className={"divide-divider divide-y border-y " + (list.loading ? "opacity-60" : "")}>
           {list.items.map((item) => (
             <Fragment key={getId(item)}>{row(item)}</Fragment>
           ))}

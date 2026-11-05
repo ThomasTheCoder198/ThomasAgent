@@ -66,7 +66,7 @@ function plainText(segments: Segment[]) {
 
 function CompactionNote({ turns }: { turns: number }) {
   const t = useTranslations("chat");
-  return <p className="text-muted-foreground mb-3 text-[0.8125rem]">{t("compacted", { count: turns })}</p>;
+  return <p className="text-muted-foreground text-caption mb-3">{t("compacted", { count: turns })}</p>;
 }
 
 /** O4: flags only mark; the count says how many claims to double-check, and the text stays whole. */
@@ -74,7 +74,7 @@ function FlagSummary({ count }: { count: number }) {
   const t = useTranslations("chat");
   if (count === 0) return null;
   return (
-    <p className="text-muted-foreground mt-2 flex items-center gap-2 text-[0.8125rem]">
+    <p className="text-muted-foreground text-caption mt-2 flex items-center gap-2">
       <TriangleAlert aria-hidden className="text-warning size-3.5" />
       {t("flaggedSummary", { count })}
     </p>
@@ -149,7 +149,7 @@ function LiveSteps({
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
         aria-controls={trailId}
-        className="text-muted-foreground hover:text-foreground mb-4 max-w-full rounded-full text-[0.8125rem] font-medium max-md:min-h-11"
+        className="text-muted-foreground hover:text-foreground text-caption mb-4 max-w-full rounded-full font-medium max-md:min-h-11"
       >
         <span className="truncate">{expanded ? t("hideDetails") : t("details")}</span>
         <span className="tabular text-xs">{t("stepCount", { count })}</span>
@@ -316,7 +316,7 @@ export function AssistantMessage({
 function WritingNote() {
   const t = useTranslations("chat");
   return (
-    <OrbNote state="composing" size={20} className="mt-2 text-[0.8125rem]">
+    <OrbNote state="composing" size={20} className="text-caption mt-2">
       {t("writingLive")}
     </OrbNote>
   );
@@ -326,7 +326,7 @@ export function UserMessage({ message }: { message: ChatMessage }) {
   const text = message.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n");
   return (
     <div className="animate-rise mb-8 flex justify-end">
-      <p className="border-border bg-card max-w-[80%] rounded-lg rounded-br-sm border px-4 py-3 text-[0.9375rem] break-words whitespace-pre-wrap">
+      <p className="border-border bg-card text-body max-w-[80%] rounded-lg rounded-br-sm border px-4 py-3 break-words whitespace-pre-wrap">
         {text}
       </p>
     </div>

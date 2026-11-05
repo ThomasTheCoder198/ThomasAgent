@@ -41,7 +41,7 @@ function NavIndicator() {
     <motion.span
       aria-hidden
       layoutId="nav-indicator"
-      className="bg-primary absolute inset-y-2 left-0 w-[3px] rounded-full"
+      className="bg-brand w-rail absolute inset-y-2 left-0 rounded-full"
     />
   );
 }

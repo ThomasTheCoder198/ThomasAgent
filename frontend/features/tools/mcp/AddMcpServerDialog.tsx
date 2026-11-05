@@ -86,7 +86,7 @@ export function AddMcpServerDialog({ orgId }: { orgId: string }) {
       <DialogTrigger asChild>
         <Button variant="outline">{t("add")}</Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto">
+      <DialogContent className="max-h-(--layer-height) overflow-y-auto">
         <DialogTitle>{t("add")}</DialogTitle>
         <DialogDescription>{t("addHint")}</DialogDescription>
         <form onSubmit={(event) => void submit(event)} noValidate className="flex min-w-0 flex-col gap-4">

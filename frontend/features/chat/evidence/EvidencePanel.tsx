@@ -69,7 +69,7 @@ function PanelHeader({
   const t = useTranslations("evidence");
   const locator = citation?.locator;
   return (
-    <header className="border-border border-b px-4 py-3">
+    <header className="border-divider border-b px-4 py-3">
       <div className="flex items-center gap-2">
         <Heading className="min-w-0 flex-1 truncate text-base font-semibold">
           {citation?.fileName ?? t("region")}
@@ -214,7 +214,7 @@ function PanelTabs({
         />
       </TabsContent>
       {tab === "evidence" && citations.length > 0 && (
-        <div className="border-border hidden border-t md:block">
+        <div className="border-divider hidden border-t md:block">
           <SourceList
             citations={footerSources(citations, cited)}
             cited={cited}
@@ -245,7 +245,7 @@ export function EvidencePanel(props: Props) {
     return (
       <aside
         aria-label={t("region")}
-        className="bg-card border-border animate-in slide-in-from-right-8 flex min-h-0 w-[clamp(22rem,30vw,30rem)] shrink-0 flex-col border-l duration-300"
+        className="bg-card border-border animate-in slide-in-from-right-8 flex min-h-0 w-(--layer-panel-width) shrink-0 flex-col border-l duration-300"
       >
         <PanelHeader citation={citation} onClose={onClose} Heading="h2" />
         <PanelTabs {...props} />
@@ -258,7 +258,10 @@ export function EvidencePanel(props: Props) {
         side={phone ? "bottom" : "right"}
         showCloseButton={false}
         aria-describedby={undefined}
-        className={cn("min-h-0 gap-0 p-0", phone ? "h-[85dvh]" : "w-[clamp(22rem,30vw,30rem)] max-w-[85vw]")}
+        className={cn(
+          "min-h-0 gap-0 p-0",
+          phone ? "h-(--layer-height)" : "w-(--layer-panel-width) max-w-(--layer-width)",
+        )}
       >
         <SheetTitle className="sr-only">{t("region")}</SheetTitle>
         <SheetDescription className="sr-only">{t("pickCitation")}</SheetDescription>

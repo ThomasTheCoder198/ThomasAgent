@@ -54,13 +54,13 @@ function CiteRef({ n, block }: { n: string | number; block?: string | number }) 
 }
 
 const components = {
-  p: ({ children }) => <p className="mb-4 max-w-[70ch] text-pretty last:mb-0">{children}</p>,
+  p: ({ children }) => <p className="max-w-copy mb-4 text-pretty last:mb-0">{children}</p>,
   strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
   h3: ({ children }) => <h3 className="mt-6 mb-2 text-lg leading-snug font-semibold">{children}</h3>,
-  ul: ({ children }) => <ul className="mb-4 ml-6 max-w-[70ch] list-disc space-y-1">{children}</ul>,
-  ol: ({ children }) => <ol className="mb-4 ml-6 max-w-[70ch] list-decimal space-y-1">{children}</ol>,
+  ul: ({ children }) => <ul className="max-w-copy mb-4 ml-6 list-disc space-y-1">{children}</ul>,
+  ol: ({ children }) => <ol className="max-w-copy mb-4 ml-6 list-decimal space-y-1">{children}</ol>,
   a: ({ children, href }) => (
-    <a href={href} target="_blank" rel="noreferrer" className="text-primary underline">
+    <a href={href} target="_blank" rel="noreferrer" className="text-link underline">
       {children}
     </a>
   ),
@@ -70,12 +70,12 @@ const components = {
     </div>
   ),
   th: ({ children }) => (
-    <th className="border-border bg-muted text-foreground border-b px-3 py-2 text-left text-[0.8125rem] font-semibold">
+    <th className="border-divider bg-muted text-foreground text-caption border-b px-3 py-2 text-left font-semibold">
       {children}
     </th>
   ),
   td: ({ children }) => (
-    <td className="border-border border-b px-3 py-2 align-top first:w-[30%] first:font-semibold [tr:last-child_&]:border-b-0">
+    <td className="border-divider border-b px-3 py-2 align-top first:w-[30%] first:font-semibold [tr:last-child_&]:border-b-0">
       {children}
     </td>
   ),
@@ -98,7 +98,7 @@ export const Answer = memo(function Answer({
   const cite = useMemo(() => ({ selected, flagged, onCite }), [selected, flagged, onCite]);
   return (
     <CiteContext.Provider value={cite}>
-      <div className="animate-fade text-base leading-[1.7]">
+      <div className="animate-fade leading-answer text-base">
         <ReactMarkdown remarkPlugins={plugins} components={components}>
           {body}
         </ReactMarkdown>

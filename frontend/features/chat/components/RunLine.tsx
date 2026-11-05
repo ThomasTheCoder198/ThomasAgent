@@ -21,9 +21,7 @@ function stationLine(station: Station): Line {
 function SteerNote({ text }: { text: string }) {
   const t = useTranslations("chat");
   return (
-    <p className="text-muted-foreground flex min-h-7 items-center text-[0.8125rem]">
-      {t("steerNote", { text })}
-    </p>
+    <p className="text-muted-foreground text-caption flex min-h-7 items-center">{t("steerNote", { text })}</p>
   );
 }
 
@@ -157,7 +155,7 @@ export function RunLine({ stations, liveId, thinking = false, onDecide, deciding
                 // The stem grows down to the next station when that station arrives; the negative margins tuck
                 // it under this roundel and into the next slot so the line reads as one.
                 <span
-                  className={cn("animate-stem -my-1 w-[3px] flex-1 origin-top rounded-sm", lineBg[line])}
+                  className={cn("animate-stem w-rail -my-1 flex-1 origin-top rounded-sm", lineBg[line])}
                 />
               )}
             </div>

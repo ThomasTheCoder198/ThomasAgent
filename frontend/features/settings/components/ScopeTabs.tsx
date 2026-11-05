@@ -16,7 +16,7 @@ export function ScopeTabs({ orgName, overrides }: { orgName: string | undefined;
         <TabsList aria-label={t("scopeLabel")}>
           <TabsTrigger value="platform">{t("tabPlatform")}</TabsTrigger>
           <TabsTrigger value="org">
-            <span className="max-w-[16ch] truncate sm:max-w-[28ch]" title={orgName}>
+            <span className="max-w-name-sm sm:max-w-name truncate" title={orgName}>
               {orgName ?? t("tabOrgFallback")}
             </span>
             {overrides > 0 && <Badge className="shrink-0">{t("overrideCount", { count: overrides })}</Badge>}
@@ -32,11 +32,11 @@ export function ScopeHints({ tab }: { tab: SettingsTab }) {
   const t = useTranslations("settings");
   return (
     <>
-      <p className="text-muted-foreground mb-6 max-w-[70ch] text-sm">
+      <p className="text-muted-foreground max-w-copy mb-6 text-sm">
         {tab === "platform" ? t("platformScopeHint") : t("orgScopeHint")}
       </p>
       {tab === "org" && (
-        <p className="text-muted-foreground -mt-4 mb-6 max-w-[70ch] text-sm">{t("orgSwitchHint")}</p>
+        <p className="text-muted-foreground max-w-copy -mt-4 mb-6 text-sm">{t("orgSwitchHint")}</p>
       )}
     </>
   );

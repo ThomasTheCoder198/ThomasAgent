@@ -139,7 +139,7 @@ export function JobsView({ orgId, initial }: Props) {
   return (
     <div className="mx-auto w-full max-w-5xl px-4 pb-12 md:px-6 lg:px-8">
       <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="text-muted-foreground max-w-[60ch] text-sm">{t("limitNote")}</p>
+        <p className="text-muted-foreground max-w-lede text-sm">{t("limitNote")}</p>
         <Button
           variant="outline"
           size="sm"

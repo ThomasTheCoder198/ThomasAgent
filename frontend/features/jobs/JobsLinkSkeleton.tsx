@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 export function JobsLinkSkeleton() {
   const t = useTranslations("jobs.settings");
   return (
-    <div role="status" aria-busy className="border-border border-b py-6">
+    <div role="status" aria-busy className="border-divider border-b py-6">
       <span className="sr-only">{t("loading")}</span>
       <div aria-hidden>
         <Skeleton className="h-5 w-32" />

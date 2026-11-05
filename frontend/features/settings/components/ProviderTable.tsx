@@ -61,7 +61,7 @@ function ProviderRow({
   return (
     <li
       style={staggerStyle(index)}
-      className={`animate-rise border-border grid items-center gap-x-4 border-b py-3 max-md:min-h-14 ${COLUMNS}`}
+      className={`animate-rise border-divider grid items-center gap-x-4 border-b py-3 max-md:min-h-14 ${COLUMNS}`}
     >
       <div className="min-w-0">
         <p className="flex items-center gap-2 font-medium">
@@ -129,7 +129,7 @@ export function ProviderTable({ providers, models }: { providers: Provider[]; mo
     <ul aria-label={t("providers")}>
       <li
         aria-hidden
-        className={`text-muted-foreground border-border hidden gap-x-4 border-b pb-2 text-[0.8125rem] md:grid ${COLUMNS}`}
+        className={`text-muted-foreground border-divider text-caption hidden gap-x-4 border-b pb-2 md:grid ${COLUMNS}`}
       >
         <span>{t("colName")}</span>
         <span>{t("colKind")}</span>

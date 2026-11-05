@@ -7,7 +7,7 @@ export function AgentListSkeleton() {
   return (
     <ul className="-mx-3" aria-hidden>
       {Array.from({ length: ROWS }, (_, row) => (
-        <li key={row} className="border-border flex min-h-11 items-center gap-4 border-b px-3 py-3 md:py-4">
+        <li key={row} className="border-divider flex min-h-11 items-center gap-4 border-b px-3 py-3 md:py-4">
           <div className="flex min-w-0 flex-1 flex-col gap-2 md:flex-row md:items-center md:gap-6">
             <div className="flex min-w-0 flex-col gap-2 md:flex-1">
               <Skeleton className="h-5 w-40" />

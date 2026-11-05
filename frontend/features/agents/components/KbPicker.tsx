@@ -92,7 +92,7 @@ export function KbPicker({ control, orgId, value, onChange }: Props) {
           title={value?.name}
           className={cn(
             fieldFocus,
-            "border-input bg-card text-foreground flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-sm border px-3 text-start text-sm transition-[color,border-color,box-shadow] duration-150 max-md:min-h-11",
+            "border-input bg-field text-foreground flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-sm border px-3 text-start text-sm transition-[color,border-color,box-shadow] duration-150 max-md:min-h-11",
           )}
         >
           <span className="truncate">{value?.name}</span>

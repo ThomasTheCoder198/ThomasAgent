@@ -12,7 +12,7 @@ export function Input({ className, type, ...props }: ComponentProps<"input">) {
       data-slot="input"
       className={cn(
         fieldFocus,
-        "border-input bg-card text-foreground placeholder:text-muted-foreground aria-invalid:border-destructive file:text-foreground h-10 w-full min-w-0 rounded-sm border px-3 py-2 text-base transition-[color,border-color,box-shadow] duration-150 file:inline-flex file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:cursor-not-allowed disabled:opacity-60 max-md:min-h-11 md:text-[0.9375rem]",
+        "border-input bg-field text-foreground placeholder:text-muted-foreground aria-invalid:border-destructive file:text-foreground md:text-body h-10 w-full min-w-0 rounded-sm border px-3 py-2 text-base transition-[color,border-color,box-shadow] duration-150 file:inline-flex file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:cursor-not-allowed disabled:opacity-60 max-md:min-h-11",
         className,
       )}
       {...props}

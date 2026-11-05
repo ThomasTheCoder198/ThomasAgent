@@ -57,10 +57,10 @@ function RecentsRows({ recents, labels, activeHref, orgId, next = null }: Props)
   const rows = mergeRecents(list.items, announced);
   return (
     <>
-      <h2 className="text-muted-foreground px-3 pt-6 pb-2 text-[0.8125rem] font-medium">{labels.recents}</h2>
+      <h2 className="text-muted-foreground text-caption px-3 pt-6 pb-2 font-medium">{labels.recents}</h2>
       <ul className="scroll-quiet flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         {rows.length === 0 && (
-          <li className="text-muted-foreground px-3 text-[0.8125rem] leading-snug">{labels.recentsEmpty}</li>
+          <li className="text-muted-foreground text-caption px-3 leading-snug">{labels.recentsEmpty}</li>
         )}
         {rows.map((r) => {
           const href = `/chat/${r.id}`;

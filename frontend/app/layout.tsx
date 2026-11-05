@@ -34,7 +34,7 @@ export const metadata: Metadata = { title: "ThomasAgent", description: "ThomasAg
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#FFFDF8" },
+    { media: "(prefers-color-scheme: light)", color: "#F3E8D4" },
     { media: "(prefers-color-scheme: dark)", color: "#15130F" },
   ],
 };

@@ -54,8 +54,8 @@ export function PreviewView({ preview, citations, selected, selectedBlock, onSel
   }, [selected, selectedBlock, preview.fileId]);
 
   return (
-    <div className="bg-page text-page-ink shadow-page relative rounded-sm px-6 pt-6 pb-8 text-[0.8125rem] leading-relaxed">
-      {changed && <p className="text-muted-foreground mb-4 text-[0.8125rem]">{t("changed")}</p>}
+    <div className="bg-page text-page-ink shadow-page text-caption relative rounded-sm px-6 pt-6 pb-8 leading-relaxed">
+      {changed && <p className="text-muted-foreground text-caption mb-4">{t("changed")}</p>}
       {preview.blocks.map((block) => {
         const tags = current.filter((c) => c.locator?.blockIds.includes(block.blockId));
         const hit = selectedBlocks.has(block.blockId);

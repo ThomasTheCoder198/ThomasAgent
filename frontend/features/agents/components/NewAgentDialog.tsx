@@ -121,7 +121,7 @@ export function NewAgentDialog({ orgId, knowledgeBases, onOpenChange }: Props) {
           ) : (
             // `InlineAlert.detail` takes a string only, so the link sits in its children.
             <InlineAlert title={t("needKb")}>
-              <Link href={orgHome(orgId)} className="text-primary mt-1 inline-block underline">
+              <Link href={orgHome(orgId)} className="text-link mt-1 inline-block underline">
                 {t("needKbAction")}
               </Link>
             </InlineAlert>

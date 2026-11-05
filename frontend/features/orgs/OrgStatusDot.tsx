@@ -12,7 +12,7 @@ export function OrgStatusDot({ status, label }: { status: RagxStatus; label: str
         "inline-block size-2.5 shrink-0 rounded-full",
         status === "ready" && "bg-success",
         status === "pending" && "border-muted-foreground border-2",
-        status === "failed" && "bg-destructive",
+        status === "failed" && "bg-error-solid",
       )}
     />
   );

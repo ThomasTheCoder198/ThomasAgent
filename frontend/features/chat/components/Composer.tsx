@@ -41,7 +41,7 @@ type Props = {
 };
 
 /** The composer's pills share one 32px height; the Select trigger and the badges must line up. */
-const PILL = "h-8 px-3 text-[0.8125rem] font-normal";
+const PILL = "h-8 px-3 text-caption font-normal";
 
 function ModelPicker({
   models,
@@ -85,7 +85,7 @@ function ScopePills({ scope, toolCount }: { scope: ChatScope; toolCount: number 
         title={kbTitle}
       >
         <span
-          className={cn("size-2 shrink-0 rounded-full", scope.kb.missing ? "bg-destructive" : "bg-kb")}
+          className={cn("size-2 shrink-0 rounded-full", scope.kb.missing ? "bg-error-solid" : "bg-kb")}
           aria-hidden
         />
         <span className="truncate">{kbName}</span>
@@ -300,12 +300,12 @@ export function Composer({
         className="max-h-48 min-h-12 resize-none rounded-none border-0 bg-transparent px-4 pt-4 pb-2 focus-visible:ring-0"
       />
       {draft.tooLong && (
-        <p id={limitId} className="text-destructive px-4 pb-2 text-[0.8125rem]">
+        <p id={limitId} className="text-destructive text-caption px-4 pb-2">
           {t("tooLong")}
         </p>
       )}
       {approvalPending && (
-        <p id={pendingId} className="text-muted-foreground px-4 pb-2 text-[0.8125rem]">
+        <p id={pendingId} className="text-muted-foreground text-caption px-4 pb-2">
           {t("approvalPendingHint")}
         </p>
       )}

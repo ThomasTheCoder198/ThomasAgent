@@ -21,7 +21,7 @@ export function SettingsSection({ id, title, hint, children, className, index = 
       id={id}
       style={staggerStyle(index)}
       className={cn(
-        "animate-rise border-border grid scroll-mt-16 gap-4 border-b py-6 first:pt-0 last:border-b-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-8",
+        "animate-rise border-divider grid scroll-mt-16 gap-4 border-b py-6 first:pt-0 last:border-b-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-8",
         className,
       )}
     >

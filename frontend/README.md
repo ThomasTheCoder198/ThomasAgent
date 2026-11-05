@@ -16,7 +16,7 @@ no business data; everything comes from Go core through the same-origin `/api/v1
 - `app/(workspace)/usage` — the Usage page: cost by UTC day, model and role, with the range and org filter in the URL (`features/usage`). `app/(workspace)/tools` and `tools/[appId]` manage Custom Apps (`features/tools`). Optional `WEB_CORE_PUBLIC_URL` supplies the public core origin for JWKS; its path is not covered by the frontend API rewrite.
 - `app/(workspace)/template.tsx` — route-change fade; the sidebar rail state comes from the `thomas_sidebar` cookie.
 - `proxy.ts` — redirects to `/login` without a `thomas_session` cookie; forwards the path as `x-pathname`.
-- `app/globals.css` — Editorial Trust tokens (shadcn names) for light (warm paper) and dark, mapped into Tailwind with `@theme inline`; root font 16px so the 4pt grid is Tailwind step x 4px. Fonts (Inter, Newsreader, IBM Plex Mono, each with the `vietnamese` subset) load in `app/layout.tsx`, which also mounts the Sonner `Toaster` and `TooltipProvider`.
+- `app/globals.css` — Editorial Trust tokens (shadcn names) for light (sandy page, cream cards, ink `--border` for containers, `--divider` for rows, `--field` for inputs, `--brand`/`--error-solid` for paint-only violet and red, `--link` for links) and dark, plus the type/measure/geometry scale (`text-caption`, `text-body`, `text-page-title`, `text-hero`, `max-w-copy`, `w-rail`, `--layer-*`), mapped into Tailwind with `@theme inline`; root font 16px so the 4pt grid is Tailwind step x 4px. Fonts (Inter, Newsreader, IBM Plex Mono, each with the `vietnamese` subset) load in `app/layout.tsx`, which also mounts the Sonner `Toaster` and `TooltipProvider`.
 
 ## Dependencies
 

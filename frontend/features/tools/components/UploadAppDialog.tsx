@@ -124,7 +124,7 @@ export function UploadAppDialog(props: Props) {
     >
       <DialogContent className="max-w-xl overflow-y-auto">
         <DialogHeading title={t("uploadManifest")} description={t("uploadBody")} />
-        <a href={APP_CONTRACT_URL} target="_blank" rel="noreferrer" className="text-primary underline">
+        <a href={APP_CONTRACT_URL} target="_blank" rel="noreferrer" className="text-link underline">
           {t("contract")}
         </a>
         <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4" noValidate>

@@ -38,7 +38,7 @@ export function KbPageHeader({ title, back, meta, actions }: Props) {
         <div className="min-w-0">
           <h1
             title={title}
-            className="line-clamp-2 font-serif text-[clamp(1.75rem,3vw,2rem)] leading-tight font-medium tracking-tight [overflow-wrap:anywhere]"
+            className="text-page-title line-clamp-2 font-serif font-medium [overflow-wrap:anywhere]"
           >
             {title}
           </h1>

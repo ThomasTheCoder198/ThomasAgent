@@ -1,10 +1,11 @@
 :root {
-  --os-bg: #ece4d6;
-  --os-surface: #fffdf8;
+  --os-bg: var(--background);
+  --os-surface: var(--card);
   --os-ink: var(--outline);
-  --os-stripe: rgb(99 102 241 / 0.5);
+  --os-stripe: color-mix(in srgb, var(--brand) 50%, transparent);
   --os-bevel: #cbbfa5;
-  --os-shadow: 0 18px 50px rgb(29 26 21 / 0.2), 4px 4px 0 rgb(29 26 21 / 0.85);
+  --os-glow: color-mix(in srgb, var(--outline) 20%, transparent);
+  --os-shadow: 0 18px 50px var(--os-glow), 4px 4px 0 var(--os-ink);
   --os-backdrop: rgb(29 26 21 / 0.35);
 }
 
@@ -12,9 +13,10 @@
   --os-bg: var(--background);
   --os-surface: var(--card);
   --os-ink: var(--outline);
-  --os-stripe: color-mix(in srgb, var(--primary) 50%, transparent);
+  --os-stripe: color-mix(in srgb, var(--brand) 50%, transparent);
   --os-bevel: var(--input);
-  --os-shadow: 0 18px 50px rgb(0 0 0 / 0.5), 4px 4px 0 var(--outline);
+  --os-glow: rgb(0 0 0 / 0.5);
+  --os-shadow: 0 18px 50px var(--os-glow), 4px 4px 0 var(--os-ink);
   --os-backdrop: rgb(0 0 0 / 0.5);
 }
 
@@ -162,7 +164,7 @@
 .os-sheet-bottom .os-window {
   max-height: 85dvh;
   border-radius: 18px 18px 0 0;
-  box-shadow: 0 -18px 50px rgb(29 26 21 / 0.2);
+  box-shadow: 0 -18px 50px var(--os-glow);
 }
 .os-sheet-bottom .os-titlebar {
   height: 40px;
@@ -188,7 +190,7 @@
   border: 2px solid var(--os-ink) !important;
   border-radius: 4px !important;
   box-shadow:
-    0 8px 26px rgb(29 26 21 / 0.14),
+    0 8px 26px var(--lift-ink-sm),
     3px 3px 0 var(--os-ink) !important;
 }
 .os-toast-title {

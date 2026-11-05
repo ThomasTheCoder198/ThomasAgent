@@ -22,12 +22,12 @@ export function Command({ className, ...props }: ComponentProps<typeof CommandPr
 /** The search field sits on a hairline above the list; 16px text on phones so iOS does not zoom. */
 export function CommandInput({ className, ...props }: ComponentProps<typeof CommandPrimitive.Input>) {
   return (
-    <div data-slot="command-input-wrapper" className="border-border flex items-center gap-2 border-b px-3">
+    <div data-slot="command-input-wrapper" className="border-divider flex items-center gap-2 border-b px-3">
       <SearchIcon aria-hidden className="text-muted-foreground size-4 shrink-0" />
       <CommandPrimitive.Input
         data-slot="command-input"
         className={cn(
-          "placeholder:text-muted-foreground h-11 w-full bg-transparent text-base outline-hidden disabled:cursor-not-allowed disabled:opacity-60 md:h-10 md:text-[0.9375rem]",
+          "placeholder:text-muted-foreground md:text-body h-11 w-full bg-transparent text-base outline-hidden disabled:cursor-not-allowed disabled:opacity-60 md:h-10",
           className,
         )}
         {...props}
@@ -61,7 +61,7 @@ export function CommandGroup({ className, ...props }: ComponentProps<typeof Comm
     <CommandPrimitive.Group
       data-slot="command-group"
       className={cn(
-        "text-foreground [&_[cmdk-group-heading]]:text-muted-foreground p-1 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[0.8125rem]",
+        "text-foreground [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group-heading]]:text-caption p-1 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1",
         className,
       )}
       {...props}

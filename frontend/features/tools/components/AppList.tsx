@@ -24,7 +24,7 @@ export function AppList({ orgId }: { orgId: string }) {
       skeleton={<Skeleton className="h-14 w-full" />}
       empty={
         <EmptyState title={t("empty")} body={t("emptyBody")} line="app" level="h2">
-          <a href={APP_CONTRACT_URL} className="text-primary underline">
+          <a href={APP_CONTRACT_URL} className="text-link underline">
             {t("contract")}
           </a>
           <UploadAppButton orgId={orgId} />
@@ -41,7 +41,7 @@ export function AppList({ orgId }: { orgId: string }) {
           <Badge variant={app.activeVersion ? "success" : "default"}>
             {t(app.activeVersion ? "active" : "inactive")}
           </Badge>
-          <span className="text-primary font-medium">{t("open")}</span>
+          <span className="text-link font-medium">{t("open")}</span>
         </SourceRow>
       )}
     />

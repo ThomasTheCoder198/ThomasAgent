@@ -181,6 +181,12 @@ Cards use the warm `#FFFDF8` surface with a dark border and minimal radius, keep
 
 Chips and pills are used for statuses such as AUDITING, HIGH, and OK. These should be compact, rounded, and color-coded: error for risk, success for good states, and a softer blue-violet or neutral treatment for neutral process states. Lists inside cards should remain highly structured, with simple dividers, compact iconography, and strong alignment rather than decorative nesting.
 
+## App adaptation (core frontend, owner 2026-11-05)
+Light theme follows the layering above: page `--background` #F3E8D4, cards, popovers and the sidebar #FFFDF8, form fields white through `--field`. Card vs page is only 1.19:1, so a container always keeps its ink `--border`; rows inside it are separated by the lighter `--divider` (ink at 18%). Dark theme keeps its own values and gets a dark `--divider`.
+Brand violet `--brand` (#6366F1) and `--error-solid` (#D93B30) paint rings, focus borders, dots, bars and the os-window stripe only. Text and fills that carry text keep the AA values `--primary` / `--destructive` (#B8302A, darkened from #C5352B so it clears 4.5:1 on the sandy page); links on paper use `--link` (the darker primary).
+Type, measure and geometry are theme tokens in `app/globals.css` (`text-caption` 13px, `text-body` 15px, `text-overline`, `text-page-title`, `text-hero`, `text-stat`, `max-w-copy/lede/title/name`, `w-rail`, `--layer-*`); components use these names, never arbitrary values.
+Kept from the app's own rules, not adopted from this file: sentence-case chips (no uppercase mono), the sticker shadow on the primary button and composer only, 400 body weight, and a plain page without the dotted pattern.
+
 ## Do's and Don'ts
 - Do keep the palette warm and high-contrast, with violet as the only dominant accent.
 - Do use Inter for interface clarity and reserve Newsreader for editorial or trust-building headlines.

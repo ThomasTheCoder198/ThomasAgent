@@ -79,3 +79,5 @@ An Agent whose KB is deleted advertises no tools (`AgentMeta` shows 0 and no too
 - "Không tải được danh sách …" on the Knowledge or Models tab → core returned 404/5xx for that list; it is reported, not hidden.
 
 Knowledge-tab test KB fixtures include the required describeImages response snapshot (false by default).
+
+The Agents route tests stub `listAgentsFirstPage` with `{ agents, next }`, matching the paged server result while testing KB failure handling.

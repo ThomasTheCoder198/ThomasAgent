@@ -114,19 +114,23 @@ test("steers a running run and shows the note on its line", async ({ page }) => 
   await expect(page.getByText("Bạn đã nhắc: Chỉ cần bảng giá")).toBeVisible();
 });
 
-test("shows a thinking row while the model works between steps, then drops it", async ({ page }) => {
-  await ask(page, "Chính sách hoàn tiền 2026 thay đổi gì?");
-  const thinking = "Đang suy nghĩ…";
-  // Before the first part there is only the pending line; the run line does not exist yet.
-  await expect(page.getByRole("status").filter({ hasText: thinking })).toBeVisible();
-  // The mock goes quiet after the KB search returns: the row sits on the run line, then the next step replaces it.
-  const row = page.locator('article ol [role="status"]').filter({ hasText: thinking });
-  await expect(page.getByText(/\d+ đoạn từ \d+ tài liệu/).first()).toBeVisible({ timeout: RUN_TIMEOUT });
-  await expect(row).toBeVisible({ timeout: RUN_TIMEOUT });
-  await expect(row).toHaveCount(0, { timeout: RUN_TIMEOUT });
-  // Once the run pauses at the approval nothing is working any more.
+test("folds live steps behind Details and drops thinking when approval pauses the run", async ({ page }) => {
+  await ask(page, "Test live steps");
+  const details = page.getByRole("button", { name: /^Chi tiết/ }).first();
+  await expect(details).toBeVisible({ timeout: RUN_TIMEOUT });
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+  const trail = page.locator(`[id="${await details.getAttribute("aria-controls")}"]`);
+  // FB-3b shows only the newest station or thinking row until the owner expands the trail.
+  await expect(trail.locator("ol > li")).toHaveCount(1);
+  await details.click();
+  const expanded = page.getByRole("button", { name: /^Ẩn chi tiết/ }).first();
+  await expect(expanded).toHaveAttribute("aria-expanded", "true");
+  await expect(trail.locator("ol > li").nth(1)).toBeVisible();
+  await expanded.click();
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+  await expect(trail.locator("ol > li")).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Cần bạn duyệt" })).toBeVisible({ timeout: RUN_TIMEOUT });
-  await expect(page.getByRole("status").filter({ hasText: thinking })).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Đang suy nghĩ…" })).toHaveCount(0);
 });
 
 test("steer to a finished run is refused with RUN_NOT_ACTIVE", async ({ page }) => {

@@ -51,6 +51,8 @@ bun run lint && bunx tsc --noEmit
 - Snippet shows `localhost:8085` → `CORE_WIDGET_PUBLIC_ORIGIN` is the dev value → set it in the core deployment config.
 - Tab says it could not load the widget → core down or the widget feature disabled → Retry; the request id is shown.
 
-
 ## FB-1b collections
+
 Operator transcript fetchers follow all `/messages` pages and render chronological history; each request is bounded. Public widget transport loads one newest message page instead of relying on inline full history.
+
+Visitor API tests use a typed fetch mock and verify cursor query forwarding and the shared pagination response.

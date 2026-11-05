@@ -77,3 +77,5 @@ rerun, so run the full suite as `npx playwright test --workers=2`.
 - Login stays on `/login` → `CORE_AUTH_OWNER_EMAIL` / `CORE_AUTH_OWNER_PASSWORD` are not the mock owner's → use the values above.
 - A switch is "not checked" after a reload → another spec saved the same Agent's tools → give the test its own Agent (`createTestAgent`).
 - A parked Stop shows no "Stopped" → it was sent before the run parked → `expectParked` first.
+
+`chat.spec.ts` verifies the live newest-step view, the Details toggle and its expanded trail, and removal of thinking status when approval pauses the run. It does not depend on observing a brief inter-step status alongside a hidden completed step.

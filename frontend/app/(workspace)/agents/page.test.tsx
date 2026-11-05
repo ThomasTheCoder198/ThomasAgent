@@ -10,7 +10,9 @@ vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) 
 vi.mock("@/features/orgs/server", () => ({
   getCurrentOrg: async () => ({ org: { id: "org-a" }, failed: false }),
 }));
-vi.mock("@/features/agents/server", () => ({ listAgents: async () => ({ ok: true, data: [] }) }));
+vi.mock("@/features/agents/server", () => ({
+  listAgentsFirstPage: async () => ({ ok: true, data: { agents: [], next: null } }),
+}));
 vi.mock("@/features/chat/server", () => ({ getModelChoice: async () => ({ models: [] }) }));
 
 const listKnowledgeBases = vi.fn();

@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { listVisitorConversations, listVisitors } from "./api";
 
 function core(data: unknown, cursor: string | null) {
-  const fetchMock = vi.fn(
-    async (_input: RequestInfo | URL) =>
+  const fetchMock = vi.fn<typeof fetch>(
+    async () =>
       new Response(JSON.stringify({ data, meta: { requestId: "r", page: { cursor, limit: 100 } } }), {
         status: 200,
       }),

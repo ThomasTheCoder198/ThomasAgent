@@ -32,3 +32,9 @@ The Agent check runs before the transaction; the widget row is locked `FOR UPDAT
 
 ## FB-1b collections
 Transcript previews use `ListLatest` with injected `HistoryLimit`; `TranscriptMessages` and `PublicMessages` check the conversation/visitor/widget mapping before the shared message keyset reader. Public index paging uses `(updated_at DESC,id DESC)` under the token visitor.
+
+## Retention
+`NewRetentionService` runs per-widget retention with an injected clock. It discovers widgets across tenants, then runs bounded conversation and orphan visitor batches in each widget tenant. Visitor row locks, ledger anonymization, and visitor deletion share a service transaction. Running conversations are kept. Errors are returned to the periodic boundary; successful runs log counts and duration.
+
+
+Public message pages authorize tenant/widget/visitor/conversation before reading, then apply model.FilterMessages with the stored citation visibility. Public transcript results carry that visibility for the DTO projection.

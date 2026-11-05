@@ -2248,7 +2248,10 @@ paths:
       security: [{ visitorToken: [] }]
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
-        - { $ref: "#/components/parameters/Limit" }
+        - name: limit
+          in: query
+          description: Maximum and default are CORE_WIDGET_CONVERSATIONS_LIST_LIMIT (20 by default).
+          schema: { type: integer, minimum: 1, maximum: 20, default: 20 }
       responses:
         "200":
           description: The visitor's conversations.
@@ -2364,7 +2367,7 @@ paths:
     get:
       tags: [Widget public]
       operationId: listPublicVisitorMessages
-      summary: Visitor-owned text messages newest first
+      summary: Visitor-owned filtered messages newest first
       security: [{ visitorToken: [] }]
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
@@ -3929,5 +3932,5 @@ components:
         updatedAt: { type: string, format: date-time }
         messages:
           type: array
-          description: At most CORE_CONVERSATION_PAGE_DEFAULT_LIMIT newest messages, chronological within the bounded preview. Use the /messages subresource for older history. Operator parts are stored verbatim; public reads expose text only and empty metadata.
+          description: At most CORE_CONVERSATION_PAGE_DEFAULT_LIMIT newest messages, chronological within the bounded preview. Use the /messages subresource for older history. Operator parts are stored verbatim; public reads expose text, snippet citations and tools reduced to toolCallId, toolName and state. Only metadata.runId is retained; reasoning, usage, tool inputs/outputs and approval details are omitted.
           items: { $ref: "#/components/schemas/UIMessage" }

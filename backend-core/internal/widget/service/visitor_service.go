@@ -195,8 +195,26 @@ func (s *VisitorServiceImpl) PublicConversations(ctx context.Context, claims mod
 	return s.Conversations(ctx, claims.AgentID, claims.VisitorID, params)
 }
 func (s *VisitorServiceImpl) PublicTranscript(ctx context.Context, claims model.VisitorClaims, id uuid.UUID) (model.VisitorTranscript, error) {
-	return s.Transcript(ctx, claims.AgentID, claims.VisitorID, id)
+	widget, err := s.widget(ctx, claims.AgentID)
+	if err != nil {
+		return model.VisitorTranscript{}, err
+	}
+	if widget.ID != claims.WidgetID {
+		return model.VisitorTranscript{}, errors.ErrConversationNotFound
+	}
+	transcript, err := s.Transcript(ctx, claims.AgentID, claims.VisitorID, id)
+	transcript.CitationVisibility = widget.CitationVisibility
+	return transcript, err
 }
 func (s *VisitorServiceImpl) PublicMessages(ctx context.Context, claims model.VisitorClaims, id uuid.UUID, params pagination.Params) (pagination.Page[convmodel.Message], error) {
-	return s.readMessages(ctx, claims.WidgetID, claims.VisitorID, id, params)
+	widget, err := s.widget(ctx, claims.AgentID)
+	if err != nil {
+		return pagination.Page[convmodel.Message]{}, err
+	}
+	if widget.ID != claims.WidgetID {
+		return pagination.Page[convmodel.Message]{}, errors.ErrConversationNotFound
+	}
+	page, err := s.readMessages(ctx, claims.WidgetID, claims.VisitorID, id, params)
+	page.Items = model.FilterMessages(page.Items, widget.CitationVisibility)
+	return page, err
 }

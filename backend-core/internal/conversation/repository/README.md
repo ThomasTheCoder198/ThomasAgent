@@ -31,3 +31,6 @@ Every insert selects its parent row under the tenant in ctx, so a child can neve
 
 ## FB-1b collections
 `MessageRepo.ListPage` reads limit+1 requested rows by `(seq DESC,id DESC)`, bounded in SQL and scoped to the context tenant. Callers prove conversation user/visitor ownership before reading. Runtime history readers are unchanged.
+
+## Retention
+The generic cross-tenant purge selects only `channel=app`. `NewWidgetRetentionRepo` deletes inactive widget conversations under the context tenant and widget id in bounded batches, skipping running conversations.

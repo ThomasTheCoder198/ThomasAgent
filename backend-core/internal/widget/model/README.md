@@ -31,3 +31,6 @@ IDN hosts are lower-cased and converted to ASCII punycode, matching browser orig
 ## Request logging metadata
 
 `request_widget.go` keeps a server-resolved widget id in request-local atomic storage for the access log. It grants no authority; tenant and visitor claims remain separate.
+
+
+`FilterPart(uistream.Part, CitationVisibility)` is the shared R9 allowlist for encoder chunks and stored parts. `FilterMessages` projects copies, preserving only runId metadata. Snippet citations omit fileId/blockIds; viewer citations retain them. Unknown parts and approval states fail closed. Run `go test ./internal/widget/model`.

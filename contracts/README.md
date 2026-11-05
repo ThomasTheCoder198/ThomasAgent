@@ -89,3 +89,6 @@ An operation in `openapi/core.v1.yaml` marked `x-status: planned` is documented 
 
 ## Selectable model caching
 Core `/models` documents provider-filtered Redis snapshots of persisted selectable models, DB-only refills and Redis-error fallback. Provider sync refreshes after DB commit; provider Test changes neither persisted models nor the cache. The response and cursor envelope remain the shared `ModelList` / `PageMeta` contract.
+
+
+Public widget history preserves text, snippet/viewer citation locators, reduced tool state and metadata.runId under R9. Conversation lists default to and are bounded by CORE_WIDGET_CONVERSATIONS_LIST_LIMIT (20).

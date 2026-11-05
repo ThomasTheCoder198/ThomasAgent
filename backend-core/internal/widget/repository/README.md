@@ -25,3 +25,6 @@ Caps are stored as SQL `numeric(12,4)` after decimal rounding in the model and r
 
 ## Public lookups (M7 7.3-1)
 `WidgetRepo.GetByKey` is the one widget read that takes no tenant from the context (a visitor's request has only the key); the caller scopes everything after it to the widget's own tenant. `VisitorRepo` adds `GetWithCredential` (with the stored hash, optional row lock), `Touch` and `SetIdentity`.
+
+## Retention
+`NewRetentionRepo` reads widget retention policies across tenants for the worker only. Conversation deletion delegates to the conversation repository. Orphan visitor selection is tenant/widget scoped, locks rows, and clears ledger attribution before deletion; the caller must supply a transaction.

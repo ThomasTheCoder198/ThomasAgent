@@ -47,3 +47,6 @@ M3b 3b.5-3: `SourceOfTool` knows the Composio connection, so the audit row of a 
 
 ## FB-1b collections
 Message history is newest-first `(seq,id)` keyset paging through `ReadMessagePage` after the conversation ownership check. Conversation details carry only the newest configured default page, chronological within that preview. Internal runtime `ListLatest`, `ListRange` and `ListAll` contracts remain available.
+
+## Channel retention
+The generic retention service uses its injected clock and app retention window; its repository only deletes app conversations. Widget retention is owned by `widget/service` and uses each widget policy.

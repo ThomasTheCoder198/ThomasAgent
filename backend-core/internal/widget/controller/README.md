@@ -40,3 +40,6 @@ A malformed agent id is `AGENT_NOT_FOUND` on PUT and `WIDGET_NOT_FOUND` on the o
 
 ## FB-1b collections
 Public history routes: `/public/v1/widgets/{key}/conversations`, `.../{id}`, and `.../{id}/messages`. The existing `VisitorController` uses signed claims through `VisitorAuth`, with separate typed conversation limits for messages. Operator `.../conversations/{id}/messages` preserves full stored visibility.
+
+
+Public conversation lists use CORE_WIDGET_CONVERSATIONS_LIST_LIMIT as both default and maximum through the shared pagination helper (20 by default); operator and message paging keep their existing limits.

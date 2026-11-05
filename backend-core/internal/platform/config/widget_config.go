@@ -30,6 +30,7 @@ type WidgetConfig struct {
 	RetentionDefault            time.Duration `env:"RETENTION_DEFAULT"`
 	PurgeInterval               time.Duration `env:"PURGE_INTERVAL"`
 	PurgeBatch                  int           `env:"PURGE_BATCH"`
+	ConversationsListLimit      int           `env:"CONVERSATIONS_LIST_LIMIT"`
 	MaxGreetingRunes            int           `env:"MAX_GREETING_RUNES"`
 }
 
@@ -57,6 +58,7 @@ func (c WidgetConfig) validate() []error {
 func (c WidgetConfig) validatePositive() []error {
 	var errs []error
 	for key, value := range map[string]int{
+		"CONVERSATIONS_LIST_LIMIT":        c.ConversationsListLimit,
 		"MAX_ORIGINS":                     c.MaxOrigins,
 		"SESSION_PER_IP_PER_MINUTE":       c.SessionPerIPPerMinute,
 		"MESSAGES_PER_VISITOR_PER_MINUTE": c.MessagesPerVisitorPerMinute,

@@ -24,6 +24,7 @@ type VisitorConversation struct {
 }
 
 type VisitorTranscript struct {
-	Conversation VisitorConversation
-	Messages     []convmodel.Message
+	CitationVisibility CitationVisibility
+	Conversation       VisitorConversation
+	Messages           []convmodel.Message
 }

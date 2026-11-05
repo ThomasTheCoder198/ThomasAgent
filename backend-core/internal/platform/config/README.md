@@ -92,3 +92,6 @@ The platform key replaces per-org vault credentials (FB-4b). Configuration and m
 
 ## Selectable model cache
 `CORE_LLM_MODEL_CACHE_TTL` (`LLM.ModelCacheTTL`) defaults to `1h` in the embedded `config.yaml`. Environment/dotenv precedence is unchanged; values below `1ms` are rejected because Redis uses millisecond expirations. Both versioned snapshot and current pointer use this TTL. Core reuses `CORE_PAGINATION_MAX_LIMIT` for DB refill batch size. No deployment tuning default is duplicated in `.env.example` or Compose.
+
+
+CORE_WIDGET_CONVERSATIONS_LIST_LIMIT defaults to 20 and must be positive. It sets both the default and maximum public conversation list page size.

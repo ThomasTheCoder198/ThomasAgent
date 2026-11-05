@@ -1760,7 +1760,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Visitor-owned text messages newest first */
+        /** Visitor-owned filtered messages newest first */
         get: operations["listPublicVisitorMessages"];
         put?: never;
         post?: never;
@@ -3005,7 +3005,7 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt: string;
-            /** @description At most CORE_CONVERSATION_PAGE_DEFAULT_LIMIT newest messages, chronological within the bounded preview. Use the /messages subresource for older history. Operator parts are stored verbatim; public reads expose text only and empty metadata. */
+            /** @description At most CORE_CONVERSATION_PAGE_DEFAULT_LIMIT newest messages, chronological within the bounded preview. Use the /messages subresource for older history. Operator parts are stored verbatim; public reads expose text, snippet citations and tools reduced to toolCallId, toolName and state. Only metadata.runId is retained; reasoning, usage, tool inputs/outputs and approval details are omitted. */
             messages?: components["schemas"]["UIMessage"][];
         };
     };
@@ -6431,8 +6431,8 @@ export interface operations {
             query?: {
                 /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
                 cursor?: components["parameters"]["Cursor"];
-                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
-                limit?: components["parameters"]["Limit"];
+                /** @description Maximum and default are CORE_WIDGET_CONVERSATIONS_LIST_LIMIT (20 by default). */
+                limit?: number;
             };
             header?: never;
             path: {

@@ -19,7 +19,7 @@ func (c *VisitorController) HandlePublicConversations(ctx *gin.Context) {
 		httpx.Fail(ctx, errors.ErrVisitorTokenInvalid)
 		return
 	}
-	params, err := pagination.FromQuery(ctx, c.limits)
+	params, err := pagination.FromQuery(ctx, c.publicConversationLimits)
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -60,5 +60,5 @@ func (c *VisitorController) HandlePublicMessages(ctx *gin.Context) {
 		return
 	}
 	page, err := c.visitors.PublicMessages(ctx.Request.Context(), claims, id, params)
-	httpx.RespondPage(ctx, http.StatusOK, dto.NewPublicMessageResponses(page.Items), page.Info(params), err)
+	httpx.RespondPage(ctx, http.StatusOK, dto.NewVisitorMessageResponses(page.Items), page.Info(params), err)
 }

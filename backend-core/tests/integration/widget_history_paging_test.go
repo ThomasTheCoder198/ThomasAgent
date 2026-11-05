@@ -49,16 +49,19 @@ func TestWidgetHistoryHTTP_PublicAndOperatorPagesStayOwned(t *testing.T) {
 		_, err := f.pool.Exec(t.Context(), `INSERT INTO conversations(id,tenant_id,agent_id,channel,widget_id,visitor_id,title) VALUES ($1,'org-a',$2,'widget',$3,$4,'History')`, conversation, f.agentA, widgetID, firstVisitor)
 		require.NoError(t, err)
 		for seq := 1; seq <= 5; seq++ {
-			_, err = f.pool.Exec(t.Context(), `INSERT INTO messages(conversation_id,id,tenant_id,seq,role,parts,metadata) VALUES ($1,$2,'org-a',$3,'assistant','[{"type":"text","text":"Visible"},{"type":"reasoning","text":"private reasoning"}]','{"private":"metadata"}')`, conversation, fmt.Sprintf("message-%d", seq), seq)
+			_, err = f.pool.Exec(t.Context(), `INSERT INTO messages(conversation_id,id,tenant_id,seq,role,parts,metadata) VALUES ($1,$2,'org-a',$3,'assistant','[{"type":"text","text":"Visible"},{"type":"reasoning","text":"private reasoning"},{"type":"data-usage","data":{"private":true}},{"type":"dynamic-tool","toolCallId":"call","toolName":"Search","state":"output-available","input":{"private":true},"output":{"private":true}},{"type":"source-document","sourceId":"1","providerMetadata":{"thomas":{"n":1,"title":"Guide","fileName":"g.txt","section":"Intro","pageStart":1,"pageEnd":2,"snippet":"Visible excerpt","fileId":"private-file","blockIds":["private-block"]}}}]','{"private":"metadata"}')`, conversation, fmt.Sprintf("message-%d", seq), seq)
 			require.NoError(t, err)
 		}
 	}
 	svc := widgetservice.NewVisitorService(widgetservice.VisitorServiceParams{DB: f.pool, Tx: postgres.NewTransactor(f.pool), Widgets: widgetrepository.NewWidgetRepo(), Visitors: widgetrepository.NewVisitorRepo(), Messages: convrepository.NewMessageRepo(), HistoryLimit: 2})
-	controller := widgetcontroller.NewVisitorController(svc, pagination.Limits{Default: 2, Max: 100})
+	controller := widgetcontroller.NewVisitorController(svc, pagination.Limits{Default: 2, Max: 100}, pagination.Limits{Default: 2, Max: 100}, pagination.Limits{Default: 2, Max: 2})
 	claims := widgetmodel.VisitorClaims{TenantID: "org-a", WidgetID: widgetID, AgentID: f.agentA, VisitorID: firstVisitor}
 	second := claims
 	second.VisitorID = secondVisitor
-	public := f.router.Group("/public/v1/widgets/:key", widgetmiddleware.VisitorAuth(historyAuthenticator{claims: map[string]widgetmodel.VisitorClaims{"first": claims, "second": second}}))
+	otherOrg := claims
+	otherOrg.TenantID = "org-b"
+	otherOrg.AgentID = f.agentB
+	public := f.router.Group("/public/v1/widgets/:key", widgetmiddleware.VisitorAuth(historyAuthenticator{claims: map[string]widgetmodel.VisitorClaims{"first": claims, "second": second, "other-org": otherOrg}}))
 	public.GET("/conversations", controller.HandlePublicConversations)
 	public.GET("/conversations/:conversationId", controller.HandlePublicTranscript)
 	public.GET("/conversations/:conversationId/messages", controller.HandlePublicMessages)
@@ -67,12 +70,16 @@ func TestWidgetHistoryHTTP_PublicAndOperatorPagesStayOwned(t *testing.T) {
 	}
 	const publicPath = "/public/v1/widgets/test/conversations"
 	require.Len(t, walkCollection(t, get, publicPath), 5)
+	require.Len(t, decodeData[[]map[string]any](t, get(publicPath)), 2)
+	require.Equal(t, http.StatusBadRequest, get(publicPath+"?limit=3").Code)
 	path := publicPath + "/" + conversation.String() + "/messages"
 	rows := walkCollection(t, get, path)
 	require.Len(t, rows, 5)
 	for index, row := range rows {
 		require.Equal(t, fmt.Sprintf("message-%d", 5-index), row["id"])
 		require.NotContains(t, fmt.Sprint(row), "private")
+		require.Contains(t, fmt.Sprint(row), "Visible excerpt")
+		require.Contains(t, fmt.Sprint(row), "output-available")
 	}
 	preview := decodeData[map[string]any](t, get(publicPath+"/"+conversation.String()))
 	require.Len(t, preview["messages"], 2)
@@ -82,7 +89,11 @@ func TestWidgetHistoryHTTP_PublicAndOperatorPagesStayOwned(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, get(collection+"?cursor=!!!").Code)
 		require.Equal(t, http.StatusBadRequest, get(collection+"?limit=0").Code)
 	}
-	require.Equal(t, http.StatusNotFound, send(f.router, http.MethodGet, path, "", map[string]string{"Authorization": "Bearer second"}).Code)
+	for _, token := range []string{"second", "other-org"} {
+		for _, suffix := range []string{"", "/messages"} {
+			require.Equal(t, http.StatusNotFound, send(f.router, http.MethodGet, publicPath+"/"+conversation.String()+suffix, "", map[string]string{"Authorization": "Bearer " + token}).Code)
+		}
+	}
 	operator := widgetPath + "/visitors/" + firstVisitor + "/conversations/" + conversation.String() + "/messages"
 	operatorGet := func(path string) *httptest.ResponseRecorder { return send(f.router, http.MethodGet, path, "", nil) }
 	operatorRows := walkCollection(t, operatorGet, operator)

@@ -3891,7 +3891,7 @@
                 {
                   "disabled": true,
                   "description": {
-                    "content": "Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`.",
+                    "content": "Maximum and default are CORE_WIDGET_CONVERSATIONS_LIST_LIMIT (20 by default).",
                     "type": "text/plain"
                   },
                   "key": "limit",
@@ -4064,9 +4064,9 @@
           }
         },
         {
-          "name": "Visitor-owned text messages newest first",
+          "name": "Visitor-owned filtered messages newest first",
           "request": {
-            "name": "Visitor-owned text messages newest first",
+            "name": "Visitor-owned filtered messages newest first",
             "description": {},
             "url": {
               "path": [

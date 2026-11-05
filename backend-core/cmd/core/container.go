@@ -546,7 +546,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 	return ControllerContainer{
 		CollectionController: appcontroller.NewCollectionController(services.CollectionService, listLimits), AgentController: agentcontroller.NewAgentController(services.AgentService, maxBodyBytes, listLimits),
 		WidgetController:       widgetcontroller.NewWidgetController(services.WidgetService, maxBodyBytes),
-		VisitorController:      widgetcontroller.NewVisitorController(services.VisitorService, listLimits, pagination.Limits{Default: rt.cfg.Conversation.PageDefaultLimit, Max: rt.cfg.Conversation.PageMaxLimit}),
+		VisitorController:      widgetcontroller.NewVisitorController(services.VisitorService, listLimits, pagination.Limits{Default: rt.cfg.Conversation.PageDefaultLimit, Max: rt.cfg.Conversation.PageMaxLimit}, pagination.Limits{Default: rt.cfg.Widget.ConversationsListLimit, Max: rt.cfg.Widget.ConversationsListLimit}),
 		PublicWidgetController: publicWidget,
 		ChatController:         chatcontroller.NewChatController(services.ChatService, rt.cfg.HTTP, maxBodyBytes),
 		SteerController:        chatcontroller.NewSteerController(services.SteerService, maxBodyBytes),

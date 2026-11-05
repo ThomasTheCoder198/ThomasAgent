@@ -24,3 +24,6 @@ DTOs carry no tenant id. Shapes follow `contracts/openapi/core.v1.yaml` (`Widget
 
 ## Public DTOs (M7 7.3-1)
 `public_dto.go`: `PublicConfigResponse` (the visitor subset: `agentName`, `greeting`, `accentColor`, `locale`, `identityForm`, `citationVisibility`), `SessionRequest`, `SessionResponse` (`credential` only for a new visitor), `IdentityRequest`.
+
+
+Public transcripts use the shared model FilterPart projection, including snippet/viewer locators and reduced tool state; only runId survives message metadata. Operator responses remain verbatim.

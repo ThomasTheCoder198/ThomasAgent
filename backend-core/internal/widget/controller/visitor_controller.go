@@ -18,15 +18,19 @@ const (
 )
 
 type VisitorController struct {
-	visitors      service.VisitorService
-	limits        pagination.Limits
-	messageLimits pagination.Limits
+	visitors                 service.VisitorService
+	limits                   pagination.Limits
+	messageLimits            pagination.Limits
+	publicConversationLimits pagination.Limits
 }
 
 func NewVisitorController(visitors service.VisitorService, limits pagination.Limits, messageLimits ...pagination.Limits) *VisitorController {
-	controller := &VisitorController{visitors: visitors, limits: limits, messageLimits: limits}
+	controller := &VisitorController{visitors: visitors, limits: limits, messageLimits: limits, publicConversationLimits: limits}
 	if len(messageLimits) > 0 {
 		controller.messageLimits = messageLimits[0]
+	}
+	if len(messageLimits) > 1 {
+		controller.publicConversationLimits = messageLimits[1]
 	}
 	return controller
 }

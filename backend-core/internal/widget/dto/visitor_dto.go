@@ -73,25 +73,13 @@ func NewVisitorMessageResponses(messages []convmodel.Message) []VisitorMessageRe
 	}
 	return result
 }
-func NewPublicMessageResponses(messages []convmodel.Message) []VisitorMessageResponse {
-	result := NewVisitorMessageResponses(messages)
-	for i := range result {
-		var parts []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		}
-		_ = json.Unmarshal(result[i].Parts, &parts)
-		safe := make([]map[string]string, 0, len(parts))
-		for _, part := range parts {
-			if part.Type == "text" {
-				safe = append(safe, map[string]string{"type": "text", "text": part.Text})
-			}
-		}
-		result[i].Parts, _ = json.Marshal(safe)
-		result[i].Metadata = json.RawMessage(`{}`)
+func NewPublicMessageResponses(messages []convmodel.Message, visibility ...model.CitationVisibility) []VisitorMessageResponse {
+	mode := model.CitationSnippet
+	if len(visibility) > 0 {
+		mode = visibility[0]
 	}
-	return result
+	return NewVisitorMessageResponses(model.FilterMessages(messages, mode))
 }
 func NewPublicTranscriptResponse(transcript model.VisitorTranscript) VisitorTranscriptResponse {
-	return VisitorTranscriptResponse{VisitorConversationResponse: newVisitorConversationResponse(transcript.Conversation), Messages: NewPublicMessageResponses(transcript.Messages)}
+	return VisitorTranscriptResponse{VisitorConversationResponse: newVisitorConversationResponse(transcript.Conversation), Messages: NewPublicMessageResponses(transcript.Messages, transcript.CitationVisibility)}
 }

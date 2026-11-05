@@ -32,6 +32,7 @@ func TestLoad_WidgetDefaults(t *testing.T) {
 	require.Equal(t, "thomas-core-widget", w.TokenIssuer)
 	require.Equal(t, 15*time.Minute, w.TokenTTL)
 	require.Equal(t, []string{"localhost", "127.0.0.1"}, w.DevHTTPHosts)
+	require.Equal(t, 20, w.ConversationsListLimit)
 	require.Equal(t, 20, w.MaxOrigins)
 	require.Equal(t, 10, w.SessionPerIPPerMinute)
 	require.Equal(t, 6, w.MessagesPerVisitorPerMinute)
@@ -49,10 +50,12 @@ func TestLoad_WidgetEnvOverrides(t *testing.T) {
 	enableWidget(t)
 	t.Setenv("CORE_WIDGET_PUBLIC_ORIGIN", "https://widget.example.com")
 	t.Setenv("CORE_WIDGET_LISTEN_ADDR", ":9999")
+	t.Setenv("CORE_WIDGET_CONVERSATIONS_LIST_LIMIT", "7")
 	t.Setenv("CORE_WIDGET_MESSAGES_PER_IP_PER_MINUTE", "5")
 	t.Setenv("CORE_WIDGET_DEV_HTTP_HOSTS", "localhost")
 	cfg, err := Load()
 	require.NoError(t, err)
+	require.Equal(t, 7, cfg.Widget.ConversationsListLimit)
 	require.True(t, cfg.Widget.Enabled)
 	require.Equal(t, "https://widget.example.com", cfg.Widget.PublicOrigin)
 	require.Equal(t, ":9999", cfg.Widget.ListenAddr)
@@ -108,7 +111,7 @@ func TestLoad_WidgetRejectsBadPublicOrigin(t *testing.T) {
 
 func TestLoad_WidgetRejectsNonPositiveLimits(t *testing.T) {
 	for _, key := range []string{
-		"MAX_ORIGINS", "SESSION_PER_IP_PER_MINUTE", "MESSAGES_PER_VISITOR_PER_MINUTE", "MESSAGES_PER_VISITOR_PER_DAY",
+		"CONVERSATIONS_LIST_LIMIT", "MAX_ORIGINS", "SESSION_PER_IP_PER_MINUTE", "MESSAGES_PER_VISITOR_PER_MINUTE", "MESSAGES_PER_VISITOR_PER_DAY",
 		"MESSAGES_PER_IP_PER_MINUTE", "TOOL_CALLS_PER_VISITOR_PER_HOUR", "SNIPPET_MAX_RUNES", "PURGE_BATCH",
 		"MAX_GREETING_RUNES", "TOKEN_TTL", "RETENTION_DEFAULT", "PURGE_INTERVAL",
 	} {

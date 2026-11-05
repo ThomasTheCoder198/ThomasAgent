@@ -40,6 +40,8 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/redisx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/vault"
+	widgetrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/repository"
+	widgetservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/service"
 )
 
 const (
@@ -98,11 +100,16 @@ func (rt *coreRuntime) workerJobs(pool *pgxpool.Pool, refresh *mcpservice.MCPRef
 	retention := convservice.NewRetentionService(pool, convrepository.NewConversationRepo(), rt.cfg.Conversation, time.Now)
 	approvals := approvalservice.NewApprovalService(approvalrepository.NewApprovalRepo(), pool, rt.newChatStore(pool), rt.log)
 	auditRetention := audit.NewRetention(pool, rt.cfg.Audit, time.Now, rt.log)
-	return []periodic.Job{rt.sessionPurgeJob(auth), rt.conversationPurgeJob(retention), rt.approvalSweepJob(approvals), {
+	jobs := []periodic.Job{rt.sessionPurgeJob(auth), rt.conversationPurgeJob(retention), rt.approvalSweepJob(approvals), {
 		Name: audit.ToolCallPurgeJob, Interval: rt.cfg.Audit.RetentionInterval, Timeout: rt.cfg.Audit.RetentionTimeout, Run: auditRetention.PurgeToolCalls,
 	}, {
 		Name: mcpservice.MCPRefreshJobName, Interval: rt.cfg.MCP.RefreshInterval, Timeout: rt.cfg.MCP.RefreshInterval, Run: refresh.Run,
 	}}
+	if rt.cfg.Widget.Enabled {
+		widgetRetention := widgetservice.NewRetentionService(pool, postgres.NewTransactor(pool), widgetrepository.NewRetentionRepo(), rt.cfg.Widget, time.Now, rt.log)
+		jobs = append(jobs, rt.widgetPurgeJob(widgetRetention))
+	}
+	return jobs
 }
 
 func (rt *coreRuntime) newMCPRefreshJob(pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher) (*mcpservice.MCPRefreshJob, error) {

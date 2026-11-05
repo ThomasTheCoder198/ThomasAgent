@@ -128,3 +128,5 @@ The evidence RunInspector delegates completed runs to the shared waterfall; rout
 ## FB-1b collections
 
 FB-1b history transport: conversation metadata carries a bounded preview; server/client loaders read `/messages` pages newest-first and reverse the assembled history into chronological order. Fetch-all is the compatibility path allowed by the brief; incremental load-older UI is deferred to FB-5. No streaming/citation implementation is changed.
+
+Citation previews load only when the hover/focus card or touch sheet opens. Run-view preserves matching `kb_search` result blocks (source number, file and version); those blocks and stored snippets avoid any fetch. Otherwise `CitationPassage` uses the conversation org and the shared Evidence preview cache (org/KB/file/version). The cited blocks are highlighted and clamped to four lines; `[n.k]` selects block k. Loading shows skeleton lines; failed, missing or changed-version previews retain the Evidence fallback.

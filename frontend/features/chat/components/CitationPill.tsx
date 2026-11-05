@@ -10,6 +10,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { cn } from "@/lib/cn";
 
 import type { CitedSource } from "../citation-source";
+import { CitationPassage } from "./CitationPassage";
 
 const CARD_OPEN_DELAY_MS = 250;
 const CARD_CLOSE_DELAY_MS = 100;
@@ -32,18 +33,22 @@ type Props = {
 };
 
 /** The passage, or where to read it, under the file › section header; shared by the hover card and the touch sheet. */
-function CitationDetail({ source, flagged }: { source: CitedSource; flagged: boolean }) {
+function CitationDetail({
+  source,
+  flagged,
+  block,
+}: {
+  source: CitedSource;
+  flagged: boolean;
+  block?: number;
+}) {
   const t = useTranslations("chat");
   return (
     <div className="flex flex-col gap-2 text-sm">
       <p className="text-muted-foreground tabular text-xs tracking-wide break-words uppercase">
         {source.full}
       </p>
-      {source.snippet ? (
-        <p className="leading-relaxed">{source.snippet}</p>
-      ) : (
-        <p className="text-muted-foreground">{t("citationPassageInEvidence")}</p>
-      )}
+      <CitationPassage source={source} block={block} />
       {source.pageStart !== null && (
         <p className="text-muted-foreground tabular text-xs">
           {t("citationPage", { page: source.pageStart })}
@@ -121,10 +126,12 @@ function StaticPill({
 function CitationSheet({
   source,
   flagged,
+  block,
   onClose,
   onOpenEvidence,
 }: {
   source: CitedSource;
+  block?: number;
   flagged: boolean;
   onClose: () => void;
   onOpenEvidence: () => void;
@@ -138,7 +145,7 @@ function CitationSheet({
           <SheetDescription className="sr-only">{source.full}</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-4 px-4 pb-6">
-          <CitationDetail source={source} flagged={flagged} />
+          <CitationDetail source={source} flagged={flagged} block={block} />
           <Button onClick={onOpenEvidence}>{t("citationOpenEvidence")}</Button>
         </div>
       </SheetContent>
@@ -149,9 +156,11 @@ function CitationSheet({
 function CitationCard({
   source,
   flagged,
+  block,
   children,
 }: {
   source: CitedSource;
+  block?: number;
   flagged: boolean;
   children: ReactNode;
 }) {
@@ -173,7 +182,7 @@ function CitationCard({
           collisionPadding={16}
           className="bg-popover text-popover-foreground border-border shadow-lift z-50 w-80 max-w-(--radix-hover-card-content-available-width) rounded-lg border p-3"
         >
-          <CitationDetail source={source} flagged={flagged} />
+          <CitationDetail source={source} flagged={flagged} block={block} />
         </HoverCard.Content>
       </HoverCard.Portal>
     </HoverCard.Root>
@@ -219,12 +228,13 @@ export function CitationPill({
   if (compact) return button;
   return (
     <>
-      <CitationCard source={source} flagged={flagged}>
+      <CitationCard source={source} flagged={flagged} block={block}>
         {button}
       </CitationCard>
       {sheetOpen && (
         <CitationSheet
           source={source}
+          block={block}
           flagged={flagged}
           onClose={() => setSheetOpen(false)}
           onOpenEvidence={() => {

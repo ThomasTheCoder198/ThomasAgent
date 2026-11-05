@@ -8,8 +8,10 @@ export type CitedSource = {
   /** `file › section › …`, as in the tooltip and the card header. */
   full: string;
   pageStart: number | null;
-  /** The cited blocks' text when core stored it (widget runs); a core chat has none, and the card says where to read it. */
+  /** A stored passage from source metadata, when available. */
   snippet: string | undefined;
+  locator?: Citation["locator"];
+  blocks?: Citation["blocks"];
 };
 
 const EXTENSION = /\.[^./\\]+$/;
@@ -23,5 +25,7 @@ export function citedSource(c: Citation): CitedSource {
     full: [c.fileName, ...path].join(" › "),
     pageStart: c.locator?.pageStart ?? null,
     snippet: c.locator?.snippet,
+    locator: c.locator,
+    blocks: c.blocks,
   };
 }

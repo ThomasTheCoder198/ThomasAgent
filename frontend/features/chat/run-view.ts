@@ -5,6 +5,7 @@
 import { toolLineOf, type ToolLine } from "@/components/lines";
 import type { RunSummary } from "@/lib/core/types";
 import { isSourceUnavailable } from "./status";
+import { citationBlocks } from "./citation-passages";
 
 import {
   APPROVAL_REASON,
@@ -64,6 +65,7 @@ export type Citation = {
   title: string;
   fileName: string;
   locator: CitationLocator | undefined;
+  blocks?: { blockId: string; text: string }[];
 };
 
 export type RunView = {
@@ -291,6 +293,10 @@ export function toRunView(message: ChatMessage, context: RunViewContext = {}): R
     pushStation(view.segments, station);
     view.stations.push(station);
   });
+  view.citations = view.citations.map((citation) => ({
+    ...citation,
+    blocks: citationBlocks(message.parts, citation),
+  }));
   const texts = view.segments.flatMap((s) => (s.kind === "text" ? [s.text] : []));
   if (view.regenerated) texts.push(view.regenerated.text);
   view.cited = citedNumbers(texts, new Set(view.citations.map((c) => c.n)));

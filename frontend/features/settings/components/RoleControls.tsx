@@ -42,6 +42,7 @@ export function RoleControls({
   onSyncProvider,
 }: Props) {
   const t = useTranslations("settings");
+  const providerNames = Object.fromEntries(providers.map((p) => [p.id, p.name]));
   const sync = providerId && onSyncProvider ? () => onSyncProvider(providerId) : undefined;
   return (
     <div className="grid gap-3 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_auto] sm:items-end">
@@ -68,6 +69,7 @@ export function RoleControls({
             role={role}
             roleLabel={roleLabel}
             providerId={providerId}
+            providerNames={providerNames}
             models={models.filter((m) => m.providerId === providerId)}
             value={value}
             onChange={onPick}

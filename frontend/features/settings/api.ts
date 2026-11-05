@@ -52,10 +52,11 @@ export const updateCapabilities = (id: string, capabilities: Capability[], local
 
 /** One page of a provider's models, 20 at a time; `q` is matched by core on the display name and the model ref. */
 export const listModelsPage =
-  (locale: Locale, providerId: string | undefined): FetchPage<Model> =>
+  (locale: Locale, providerId: string | undefined, capability?: Capability): FetchPage<Model> =>
   async (cursor, limit, q, signal) => {
     const params = new URLSearchParams(pageQuery(limit, cursor, q));
     if (providerId) params.set("providerId", providerId);
+    if (capability) params.set("capability", capability);
     const { data, page } = await apiFetchPage<Model[]>(`${REGISTRY_PATHS.models}?${params.toString()}`, {
       locale,
       signal,

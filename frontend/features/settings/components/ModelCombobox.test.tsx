@@ -37,6 +37,7 @@ describe("ModelCombobox", () => {
           control={{ id: "x" } as never}
           role="chat.default"
           providerId="p1"
+          providerNames={{ p1: "Acme" }}
           models={[]}
           value={undefined}
           onChange={vi.fn()}

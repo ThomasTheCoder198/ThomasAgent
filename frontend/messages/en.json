@@ -13,7 +13,7 @@
     "invalidToolkit": "Use 1–64 lowercase letters, digits or underscores; no duplicates and at most 10 toolkits. If saving failed, check the toolkit and retry.",
     "toolkitsSaved": "Toolkits saved",
     "status": {
-      "unknown": "Not checked",
+      "unknown": "Configured on the platform",
       "ok": "Connected",
       "rejected": "Request rejected — check the toolkits or contact an administrator",
       "unavailable": "Composio is unavailable — retry refresh"
@@ -30,10 +30,10 @@
     "noAccounts": "No connected accounts. Connect a toolkit when the agent offers a connection link in chat.",
     "since": "Since {date}",
     "unknownDate": "date unavailable",
-    "removeComposio": "Remove Composio",
-    "removeHint": "Remove this organization’s session and tools. Agents using this source will lose access. The platform key and connected accounts at Composio are retained.",
+    "removeComposio": "Remove Composio from this organization",
+    "removeHint": "This clears only this organization’s Composio toolkits, connection and tools; agents using this source lose access. The platform key is not touched and other organizations are unaffected.",
     "remove": "Remove",
-    "removed": "Composio removed"
+    "removed": "Composio removed from this organization"
   },
   "mcp": {
     "title": "MCP servers",
@@ -343,6 +343,8 @@
     "ttft": "TTFT {seconds}s",
     "seconds": "{seconds}s",
     "chooseModel": "Choose a model to send",
+    "searchModel": "Search models…",
+    "noModel": "No model matches.",
     "agent": "Agent",
     "kbDeletedShort": "KB deleted",
     "kbNameUnavailable": "Knowledge Base",

@@ -62,30 +62,48 @@ describe("chat server loaders", () => {
     await expect(getConversation("o1", "other")).resolves.toBeNull();
   });
 
-  it("uses the org's effective chat.default role as the default model", async () => {
+  it("resolves the org's effective chat.default by paging chat models, with provider names", async () => {
     core({
-      "/api/v1/models?capability=chat": ok([
+      "/api/v1/models?limit=1&capability=chat": ok([
         { id: "m1", displayName: "One", capabilities: ["chat"], contextWindow: 1 },
-        { id: "m2", displayName: "Two", capabilities: ["chat"], contextWindow: 1 },
       ]),
+      "/api/v1/models?limit=200&capability=chat": {
+        status: 200,
+        body: {
+          data: [
+            { id: "m1", displayName: "One", capabilities: ["chat"], contextWindow: 1 },
+            { id: "m2", displayName: "Two", capabilities: ["chat"], contextWindow: 1 },
+          ],
+          meta: { requestId: "r", page: { cursor: null, limit: 200 } },
+        },
+      },
+      "/api/v1/providers": ok([{ id: "p1", name: "Acme" }]),
       "/api/v1/orgs/o1/model-roles": ok([
         { role: "chat.default", modelId: null, effectiveModelId: "m2", source: "platform" },
       ]),
     });
     const { getModelChoice } = await import("./server");
-    expect((await getModelChoice("o1")).defaultModelId).toBe("m2");
+    const choice = await getModelChoice("o1");
+    expect(choice.defaultModelId).toBe("m2");
+    expect(choice.models.map((m) => m.id)).toEqual(["m2"]);
+    expect(choice.providerNames).toEqual({ p1: "Acme" });
+    expect(choice.hasModels).toBe(true);
   });
 
   it("leaves the default unset when chat.default is not assigned, never the first listed model", async () => {
     core({
-      "/api/v1/models?capability=chat": ok([
+      "/api/v1/models?limit=1&capability=chat": ok([
         { id: "m1", displayName: "One", capabilities: ["chat"], contextWindow: 1 },
       ]),
+      "/api/v1/providers": ok([]),
       "/api/v1/orgs/o1/model-roles": ok([
         { role: "chat.default", modelId: null, effectiveModelId: null, source: "none" },
       ]),
     });
     const { getModelChoice } = await import("./server");
-    expect((await getModelChoice("o1")).defaultModelId).toBeUndefined();
+    const choice = await getModelChoice("o1");
+    expect(choice.defaultModelId).toBeUndefined();
+    expect(choice.models).toEqual([]);
+    expect(choice.hasModels).toBe(true);
   });
 });

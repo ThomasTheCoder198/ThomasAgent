@@ -44,6 +44,27 @@ describe("normalizeCitations", () => {
     expect(fix("Dùng `a [1].` và\n```\n[1] x [2].\n```")).toBe("Dùng `a [1].` và\n```\n[1] x [2].\n```");
   });
 
+  it("drops a trailing marker-only line that repeats cited markers", () => {
+    expect(fix("Có 12 ngày.[1] Cộng thêm.[2]\n\n[2][1]")).toBe("Có 12 ngày.[1] Cộng thêm.[2]");
+    expect(fix("Có 12 ngày.[1]\n[1]")).toBe("Có 12 ngày.[1]");
+  });
+
+  it("attaches only the unseen markers of a marker-only line to the sentence before it", () => {
+    expect(fix("Có 12 ngày.[1]\n\n[3][1]")).toBe("Có 12 ngày.[1][3]\n");
+  });
+
+  it("keeps a marker-only line when nothing precedes it, and ignores code fences", () => {
+    expect(fix("[1]")).toBe("[1]");
+    expect(fix("```\n[1]\n[1]\n```")).toBe("```\n[1]\n[1]\n```");
+  });
+
+  it("puts a space after a cluster glued to the next sentence", () => {
+    expect(fix("Cộng thêm.[1]Nhân viên gửi đơn.")).toBe("Cộng thêm.[1] Nhân viên gửi đơn.");
+    expect(fix("Cộng thêm.[1][2]Nhân viên.")).toBe("Cộng thêm.[1][2] Nhân viên.");
+    expect(fix("Cộng thêm.[1] Nhân viên.")).toBe("Cộng thêm.[1] Nhân viên.");
+    expect(fix("Xem [1](http://x) nhé.")).toBe("Xem [1](http://x) nhé.");
+  });
+
   it("does nothing without known sources", () => {
     expect(normalizeCitations("A [1].", new Set())).toBe("A [1].");
   });

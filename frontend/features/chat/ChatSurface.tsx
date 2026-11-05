@@ -165,6 +165,8 @@ function ChatBody({ orgId, session, evidence, lastView, scope, modelChoice }: Bo
           onSteer={(text) => void session.steer(text)}
           canSteer={session.canSteer}
           models={modelChoice.models}
+          providerNames={modelChoice.providerNames}
+          hasModels={modelChoice.hasModels}
           modelId={session.modelId}
           onModelChange={session.setModelId}
           scope={scope}

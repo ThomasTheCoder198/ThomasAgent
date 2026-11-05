@@ -17,6 +17,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { fieldFocus } from "@/components/ui/focus";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import type { FieldControlProps } from "@/components/ui/Field";
+import { ModelRowText } from "@/features/registry/components/ModelRowText";
 import type { Model } from "@/features/registry/types";
 import { useCursorList } from "@/hooks/useCursorList";
 import type { Locale } from "@/i18n/config";
@@ -32,6 +33,8 @@ type Props = {
   role: SettingsRole;
   /** The chosen provider; the list pages from the server (`GET /models?providerId=&q=`). */
   providerId: string | undefined;
+  /** Provider id -> name, shown under each model so same-named models of different providers differ. */
+  providerNames: Readonly<Record<string, string>>;
   /** Models the page already holds: used to name the current value without a fetch. */
   models: Model[];
   value: string | undefined;
@@ -70,12 +73,15 @@ function SyncButton({ onSync }: { onSync: () => Promise<void> }) {
 
 const getId = (m: Model) => m.id;
 
-type OptionsProps = Pick<Props, "role" | "roleLabel" | "providerId" | "value" | "onSync"> & {
+type OptionsProps = Pick<
+  Props,
+  "role" | "roleLabel" | "providerId" | "providerNames" | "value" | "onSync"
+> & {
   onPick: (model: Model) => void;
 };
 
 /** The open popover's list: 20 models per page loaded as it scrolls, search sent to the server as `q`. */
-function ModelOptions({ role, roleLabel, providerId, value, onPick, onSync }: OptionsProps) {
+function ModelOptions({ role, roleLabel, providerId, providerNames, value, onPick, onSync }: OptionsProps) {
   const t = useTranslations("settings");
   const locale = useLocale() as Locale;
   const listId = useId();
@@ -105,10 +111,7 @@ function ModelOptions({ role, roleLabel, providerId, value, onPick, onSync }: Op
           <CommandGroup>
             {fit.map((m) => (
               <CommandItem key={m.id} value={m.id} title={m.displayName} onSelect={() => onPick(m)}>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate">{m.displayName}</span>
-                  <span className="tabular text-muted-foreground block truncate text-xs">{m.modelRef}</span>
-                </span>
+                <ModelRowText model={m} providerNames={providerNames} />
                 <span className="tabular text-muted-foreground shrink-0 text-xs">{modelFacts(m)}</span>
                 <Check
                   aria-hidden
@@ -161,6 +164,7 @@ export function ModelCombobox({
   control,
   role,
   providerId,
+  providerNames,
   models,
   value,
   onChange,
@@ -203,6 +207,7 @@ export function ModelCombobox({
           role={role}
           roleLabel={roleLabel}
           providerId={providerId}
+          providerNames={providerNames}
           value={value}
           onSync={onSync}
           onPick={(model) => {

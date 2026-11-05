@@ -20,8 +20,18 @@ export type Model = {
 
 export type RoleAssignment = { role: Role; modelId: string };
 
-/** Chat-capable models plus the one the `chat.default` role points at. */
-export type ModelChoice = { models: Model[]; defaultModelId: string | undefined };
+/**
+ * The chat composer's starting point. `models` holds only what the server had to resolve (the default model): the
+ * picker pages the rest from `GET /models?capability=chat` as it scrolls (FB-6 D1).
+ */
+export type ModelChoice = {
+  models: Model[];
+  defaultModelId: string | undefined;
+  /** Provider id -> name; the picker shows it under a model's name. */
+  providerNames: Record<string, string>;
+  /** Whether the org has any chat-capable model at all. */
+  hasModels: boolean;
+};
 
 export const REGISTRY_PATHS = {
   models: "/api/v1/models",

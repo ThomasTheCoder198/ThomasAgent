@@ -7,7 +7,6 @@ import { useId, useState, type FormEvent, type KeyboardEvent, type Ref } from "r
 import { isToolLine, lineBg } from "@/components/lines";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/Select";
 import { useIsBelowMd } from "@/hooks/useMediaQuery";
 import { Textarea } from "@/components/ui/Textarea";
 import type { Model } from "@/features/registry/types";
@@ -15,6 +14,7 @@ import { cn } from "@/lib/cn";
 import { formatPercent, PERCENT } from "@/lib/format";
 
 import { MESSAGE_MAX_RUNES, STEER_MAX_RUNES, type ChatScope } from "../contract";
+import { ModelPicker } from "./ModelPicker";
 
 type Props = {
   busy: boolean;
@@ -24,7 +24,12 @@ type Props = {
   onSteer: (text: string) => void;
   /** False until the run id has streamed; there is nothing to address before it. */
   canSteer: boolean;
+  /** Models the server already resolved (the default one); the picker pages the rest. */
   models: Model[];
+  /** Provider id -> name, to tell same-named models apart. */
+  providerNames: Readonly<Record<string, string>>;
+  /** Whether the org has any chat model; false hides the picker and lets a send go without a choice. */
+  hasModels: boolean;
   modelId: string | undefined;
   onModelChange: (id: string) => void;
   scope: ChatScope | null;
@@ -42,36 +47,6 @@ type Props = {
 
 /** The composer's pills share one 32px height; the Select trigger and the badges must line up. */
 const PILL = "h-8 px-3 text-caption font-normal";
-
-function ModelPicker({
-  models,
-  modelId,
-  onModelChange,
-}: Pick<Props, "models" | "modelId" | "onModelChange">) {
-  const t = useTranslations("chat");
-  if (models.length === 0) return null;
-  return (
-    <Select value={modelId} onValueChange={onModelChange}>
-      <SelectTrigger
-        size="sm"
-        aria-label={t("model")}
-        className={cn(
-          PILL,
-          "border-border text-muted-foreground max-w-48 min-w-0 rounded-full bg-transparent",
-        )}
-      >
-        <SelectValue placeholder={t("chooseModel")} />
-      </SelectTrigger>
-      <SelectContent>
-        {models.map((m) => (
-          <SelectItem key={m.id} value={m.id}>
-            {m.displayName}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
 
 function ScopePills({ scope, toolCount }: { scope: ChatScope; toolCount: number | undefined }) {
   const t = useTranslations("chat");
@@ -262,6 +237,8 @@ export function Composer({
   onSteer,
   canSteer,
   models,
+  providerNames,
+  hasModels,
   modelId,
   onModelChange,
   scope,
@@ -275,7 +252,7 @@ export function Composer({
   const t = useTranslations("chat");
   const compact = useIsBelowMd();
   // Models exist but none is chosen (no `chat.default` for this org): sending waits for an explicit pick.
-  const needsModel = models.length > 0 && modelId === undefined;
+  const needsModel = hasModels && modelId === undefined;
   const limitId = useId();
   const pendingId = useId();
   const draft = useDraft({ busy, canSteer, needsModel, blocked, restore, onSend, onSteer });
@@ -313,7 +290,14 @@ export function Composer({
         <Button variant="ghost" size="icon" aria-label={t("attachSoon")} title={t("attachSoon")} disabled>
           <Paperclip aria-hidden />
         </Button>
-        <ModelPicker models={models} modelId={modelId} onModelChange={onModelChange} />
+        <ModelPicker
+          hasModels={hasModels}
+          models={models}
+          providerNames={providerNames}
+          modelId={modelId}
+          onModelChange={onModelChange}
+          className={cn(PILL, "border-border text-muted-foreground max-w-48 min-w-0 max-md:min-h-11")}
+        />
         {scope && <ScopePills scope={scope} toolCount={toolCount} />}
         <ContextMeter ratio={contextRatio} />
         <Actions

@@ -13,7 +13,10 @@ vi.mock("@/features/orgs/server", () => ({
 vi.mock("@/features/agents/server", () => ({
   listAgentsFirstPage: async () => ({ ok: true, data: { agents: [], next: null } }),
 }));
-vi.mock("@/features/chat/server", () => ({ getModelChoice: async () => ({ models: [] }) }));
+vi.mock("@/features/chat/server", () => ({
+  getModelChoice: async () => ({ models: [] }),
+  loadChatModels: async () => [],
+}));
 
 const listKnowledgeBases = vi.fn();
 vi.mock("@/features/knowledge-bases/server", () => ({ listKnowledgeBases: () => listKnowledgeBases() }));

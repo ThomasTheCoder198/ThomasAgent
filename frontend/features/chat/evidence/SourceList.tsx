@@ -26,10 +26,22 @@ type Pick2 = Pick<Props, "selected" | "onSelect">;
 const rowClass =
   "hover:bg-accent aria-[current=true]:bg-accent grid min-h-10 w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm max-md:min-h-11";
 
-function Row({ citation: c, selected, onSelect, chip }: { citation: Citation; chip: boolean } & Pick2) {
+/** Section path of a row; two sections of one file must differ where no file heading sits above (FB-6 D5). */
+function rowLabel(c: Citation, withFile: boolean): string {
+  const path = c.locator && c.locator.section.length > 0 ? c.locator.section.join(" › ") : c.title;
+  return withFile ? `${c.fileName} › ${path}` : path;
+}
+
+function Row({
+  citation: c,
+  selected,
+  onSelect,
+  chip,
+  withFile = false,
+}: { citation: Citation; chip: boolean; withFile?: boolean } & Pick2) {
   const t = useTranslations("evidence");
   const tChat = useTranslations("chat");
-  const section = c.locator && c.locator.section.length > 0 ? c.locator.section.join(" › ") : c.title;
+  const section = rowLabel(c, withFile);
   const page = c.locator?.pageStart ? t("pageShort", { page: c.locator.pageStart }) : null;
   return (
     <li>
@@ -118,20 +130,37 @@ function OtherSources({
   );
 }
 
+/** The strip under the page preview: the cited rows in citation order (all when none was cited), the rest folded. */
+function CompactSources({ citations, cited, selected, onSelect }: Omit<Props, "compact">) {
+  const first = cited.flatMap((n) => citations.find((c) => c.n === n) ?? []);
+  const rows = first.length > 0 ? first : citations;
+  const rest = citations.filter((c) => !rows.includes(c));
+  const folded = groupSources(rest, []);
+  return (
+    <div className="px-3 py-2">
+      <ul className="flex flex-col gap-1">
+        {rows.map((c) => (
+          <Row key={c.n} citation={c} chip withFile selected={selected} onSelect={onSelect} />
+        ))}
+      </ul>
+      <OtherSources
+        groups={folded.other}
+        total={folded.otherCount}
+        defaultOpen={false}
+        selected={selected}
+        onSelect={onSelect}
+      />
+    </div>
+  );
+}
+
 /**
  * Sources of the answer: the ones it cited first, grouped by file under the file name and numbered like its chips;
  * what was retrieved but not cited sits folded under "other sources" (open when nothing was cited, so none vanish).
  */
 export function SourceList({ citations, cited, selected, onSelect, compact }: Props) {
-  if (compact) {
-    return (
-      <ul className="flex flex-col gap-1 px-3 py-2">
-        {citations.map((c) => (
-          <Row key={c.n} citation={c} chip selected={selected} onSelect={onSelect} />
-        ))}
-      </ul>
-    );
-  }
+  if (compact)
+    return <CompactSources citations={citations} cited={cited} selected={selected} onSelect={onSelect} />;
   const grouped = groupSources(citations, cited);
   return (
     <div className="p-3">

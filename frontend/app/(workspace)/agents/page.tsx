@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { AgentList } from "@/features/agents/AgentList";
 import { listAgentsFirstPage } from "@/features/agents/server";
-import { getModelChoice } from "@/features/chat/server";
+import { getModelChoice, loadChatModels } from "@/features/chat/server";
 import { NewAgentButton } from "@/features/agents/components/NewAgentDialog";
 import { listKnowledgeBases, type KbLoad } from "@/features/knowledge-bases/server";
 import { LoadFailure, ServiceUnavailable } from "@/features/knowledge-bases/components/LoadFailure";
@@ -22,16 +22,17 @@ export default async function AgentsPage() {
   const { org, failed, requestId } = await getCurrentOrg();
   if (failed) return <ServiceUnavailable requestId={requestId} />; // a 5xx is not "no organization" (frontend rule 9)
   if (!org) return <NoOrgState />;
-  const [t, agents, choice, kbs] = await Promise.all([
+  const [t, agents, choice, chatModels, kbs] = await Promise.all([
     getTranslations("agents"),
     listAgentsFirstPage(org.id),
     getModelChoice(org.id),
+    loadChatModels(),
     listKnowledgeBases(org.id),
   ]);
   const kbError = kbRouteError(kbs);
   if (kbError) return kbError;
   const models = {
-    names: Object.fromEntries(choice.models.map((m) => [m.id, m.displayName])),
+    names: Object.fromEntries(chatModels.map((m) => [m.id, m.displayName])),
     defaultModelId: choice.defaultModelId,
   };
   return (

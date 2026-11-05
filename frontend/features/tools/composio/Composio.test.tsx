@@ -116,7 +116,7 @@ it("shows the platform notice and toolkits, with no key input", () => {
 it("confirms removal and keeps the dialog open on failure", async () => {
   mocks.remove.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined);
   show(ready);
-  await userEvent.click(screen.getByRole("button", { name: "Remove Composio" }));
+  await userEvent.click(screen.getByRole("button", { name: messages.composio.removeComposio }));
   await userEvent.click(screen.getByRole("button", { name: "Remove" }));
   await waitFor(() => expect(mocks.error).toHaveBeenCalled());
   expect(screen.getByRole("alertdialog")).toBeInTheDocument();

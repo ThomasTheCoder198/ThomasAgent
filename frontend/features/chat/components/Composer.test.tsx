@@ -15,6 +15,8 @@ function renderComposer(overrides: Partial<React.ComponentProps<typeof Composer>
     onSteer: vi.fn(),
     canSteer: false,
     models: [],
+    providerNames: {},
+    hasModels: false,
     modelId: undefined,
     onModelChange: vi.fn(),
     scope: null,
@@ -76,6 +78,7 @@ describe("Composer", () => {
 
   it("waits for an explicit model when the org has no default", async () => {
     const { onSend } = renderComposer({
+      hasModels: true,
       models: [
         {
           id: "m1",

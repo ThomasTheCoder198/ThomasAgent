@@ -13,7 +13,7 @@
     "invalidToolkit": "Dùng 1–64 chữ thường, chữ số hoặc dấu gạch dưới; không trùng và tối đa 10 toolkit. Nếu lưu thất bại, kiểm tra toolkit rồi thử lại.",
     "toolkitsSaved": "Đã lưu toolkit",
     "status": {
-      "unknown": "Chưa kiểm tra",
+      "unknown": "Đã cấu hình ở nền tảng",
       "ok": "Đã kết nối",
       "rejected": "Yêu cầu bị từ chối — kiểm tra toolkit hoặc liên hệ quản trị viên",
       "unavailable": "Composio không khả dụng — hãy thử làm mới"
@@ -30,10 +30,10 @@
     "noAccounts": "Chưa có tài khoản kết nối. Kết nối toolkit khi agent đưa liên kết trong cuộc trò chuyện.",
     "since": "Từ {date}",
     "unknownDate": "chưa rõ ngày",
-    "removeComposio": "Xoá Composio",
-    "removeHint": "Xoá phiên và công cụ của tổ chức này. Agent đang dùng nguồn này sẽ mất quyền truy cập. Key nền tảng và tài khoản tại Composio được giữ lại.",
+    "removeComposio": "Gỡ Composio khỏi tổ chức",
+    "removeHint": "Chỉ xoá toolkit, kết nối và công cụ Composio của tổ chức này; agent đang dùng nguồn này sẽ mất quyền truy cập. Key nền tảng không bị ảnh hưởng và các tổ chức khác vẫn giữ nguyên.",
     "remove": "Xoá",
-    "removed": "Đã xoá Composio"
+    "removed": "Đã gỡ Composio khỏi tổ chức"
   },
   "mcp": {
     "title": "Máy chủ MCP",
@@ -343,6 +343,8 @@
     "ttft": "TTFT {seconds}s",
     "seconds": "{seconds}s",
     "chooseModel": "Chọn model để gửi",
+    "searchModel": "Tìm model…",
+    "noModel": "Không có model nào khớp.",
     "agent": "Agent",
     "kbDeletedShort": "KB đã bị xoá",
     "kbNameUnavailable": "Kho tri thức",

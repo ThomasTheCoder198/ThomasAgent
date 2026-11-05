@@ -14,6 +14,11 @@ const LABEL =
   /^(\s*(?:[-*+]\s+|\d+[.)]\s+)?)(?:\*\*|__)?((?:\[[^\]\n]+\]\s*)+)(?:\*\*|__)?\s*[–—:-]*\s*(\S.*)$/;
 const PUNCT_AFTER = new RegExp(`[ \\t]*((?:${MARKER})+)(${SENTENCE_END}+)`, "g");
 const SPACE_BEFORE = new RegExp(`(${SENTENCE_END})[ \\t]+((?:${MARKER})+)`, "g");
+/** A cluster the model glued to the next sentence ("thêm.[1]Nhân"): the chip needs a space after it. */
+const GLUED = new RegExp(`((?:${MARKER})+)(?=[\\p{L}\\p{N}])`, "gu");
+/** A line that holds nothing but known markers. */
+const MARKER_ONLY = new RegExp(`^\\s*((?:${MARKER})+)\\s*$`);
+const FENCE = /^\s*```/;
 const CODE_SPAN = /(```[\s\S]*?```|`[^`\n]*`)/;
 
 /** `String.split` with a capture group alternates prose (even) and the captured code span (odd). */
@@ -49,7 +54,65 @@ function settleCluster(line: string, known: Known): string {
     .replace(SPACE_BEFORE, (whole, punct: string, cluster: string) =>
       allKnown(cluster, known) ? `${punct}${cluster}` : whole,
     )
-    .replace(CLUSTER, (cluster) => (allKnown(cluster, known) ? dedupe(cluster) : cluster));
+    .replace(CLUSTER, (cluster) => (allKnown(cluster, known) ? dedupe(cluster) : cluster))
+    .replace(GLUED, (cluster) => (allKnown(cluster, known) ? `${cluster} ` : cluster));
+}
+
+/**
+ * A marker-only line repeats what the answer already cited (models like to close with a "[2][1]" summary line):
+ * it is dropped when every number was cited earlier, otherwise only the unseen ones join the end of the sentence
+ * before it, so no cluster stands alone on its own line (FB-6 D2).
+ */
+const isBlank = (line: string | undefined) => (line ?? "").trim() === "";
+
+function popBlanks(out: string[]): string[] {
+  const blanks: string[] = [];
+  while (out.length > 0 && isBlank(out.at(-1))) blanks.push(out.pop() ?? "");
+  return blanks;
+}
+
+/** Appends the unseen markers of a marker-only line to the sentence before it, keeping the gap that separated them. */
+function attachToPrevious(out: string[], fresh: string[], line: string) {
+  const blanks = popBlanks(out);
+  if (out.length === 0) {
+    out.push(...blanks, line);
+    return;
+  }
+  out[out.length - 1] += fresh.join("");
+  out.push(...blanks);
+}
+
+/** The cluster's markers whose source number no earlier line has cited. */
+function unseenMarkers(cluster: string, seen: ReadonlySet<number>): string[] {
+  const markers = [...new Set(cluster.match(MARKER_ONE) ?? [])];
+  return markers.filter((m) => !seen.has(numbersIn(m)[0] ?? 0));
+}
+
+/**
+ * A marker-only line repeats what the answer already cited (models like to close with a "[2][1]" summary line):
+ * it is dropped when every number was cited earlier, otherwise only the unseen ones join the end of the sentence
+ * before it, so no cluster stands alone on its own line (FB-6 D2).
+ */
+function foldMarkerOnlyLines(text: string, known: Known): string {
+  const out: string[] = [];
+  const seen = new Set<number>();
+  let inFence = false;
+  const lines = text.split("\n");
+  lines.forEach((line, index) => {
+    if (FENCE.test(line)) inFence = !inFence;
+    const only = inFence ? undefined : MARKER_ONLY.exec(line)?.[1];
+    if (only === undefined || !allKnown(only, known)) {
+      numbersIn(line).forEach((n) => seen.add(n));
+      out.push(line);
+      return;
+    }
+    const fresh = unseenMarkers(only, seen);
+    if (fresh.length > 0) attachToPrevious(out, fresh, line);
+    // Nothing follows a dropped closing line: the gap before it goes too.
+    else if (index === lines.length - 1) popBlanks(out);
+    fresh.forEach((m) => seen.add(numbersIn(m)[0] ?? 0));
+  });
+  return out.join("\n");
 }
 
 function normalizeProse(prose: string, known: Known, atLineStart: boolean): string {
@@ -67,7 +130,7 @@ export function normalizeCitations(text: string, known: Known): string {
   if (known.size === 0 || !text.includes("[")) return text;
   const parts = text.split(CODE_SPAN);
   let atLineStart = true;
-  return parts
+  const joined = parts
     .map((part, index) => {
       const isCode = index % SPLIT_PERIOD === 1;
       const out = isCode ? part : normalizeProse(part, known, atLineStart);
@@ -75,4 +138,5 @@ export function normalizeCitations(text: string, known: Known): string {
       return out;
     })
     .join("");
+  return foldMarkerOnlyLines(joined, known);
 }

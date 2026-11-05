@@ -23,9 +23,6 @@ import { useFilePreview } from "./useFilePreview";
 
 export type EvidenceTab = "evidence" | "sources" | "inspector";
 
-/** Sources listed under the page preview; the Sources tab shows them all. */
-const FOOTER_SOURCES = 3;
-
 /** Where Tailwind's `xl` starts (16px root font): from here the panel is a column, below it a sheet. */
 const XL_MIN_WIDTH_PX = 1280;
 const DOCKED_QUERY = `(min-width: ${XL_MIN_WIDTH_PX}px)`;
@@ -49,12 +46,6 @@ type Props = {
   /** The panel's run is the one streaming right now (not a settled one the owner picked). */
   live: boolean;
 };
-
-/** The first cited sources (the first retrieved when the answer cited none) for the strip under the preview. */
-function footerSources(citations: Citation[], cited: readonly number[]): Citation[] {
-  const picked = cited.flatMap((n) => citations.find((c) => c.n === n) ?? []);
-  return (picked.length > 0 ? picked : citations).slice(0, FOOTER_SOURCES);
-}
 
 /** The file is the panel's heading; the KB name plate rides in the meta row with page and section. */
 function PanelHeader({
@@ -97,17 +88,20 @@ function EvidenceBody({
   orgId,
   citation,
   citations,
+  cited,
   selected,
   selectedBlock,
   onSelect,
 }: { orgId: string; citation: Citation | undefined } & Pick<
   Props,
-  "citations" | "selected" | "selectedBlock" | "onSelect"
+  "citations" | "cited" | "selected" | "selectedBlock" | "onSelect"
 >) {
   const t = useTranslations("evidence");
   const locator = citation?.locator;
   if (!locator) return <p className="text-muted-foreground p-4 text-sm">{t("pickCitation")}</p>;
-  const ofFile = citations.filter((c) => c.locator?.fileId === locator.fileId);
+  // Only the passages the answer cited are marked on the page; with none cited the retrieved ones are.
+  const shown = cited.length > 0 ? cited.flatMap((n) => citations.find((c) => c.n === n) ?? []) : citations;
+  const ofFile = shown.filter((c) => c.locator?.fileId === locator.fileId);
   return (
     <LoadedPreview
       key={`${locator.fileId}@${locator.fileVersion ?? ""}`}
@@ -195,6 +189,7 @@ function PanelTabs({
           orgId={orgId}
           citation={citation}
           citations={citations}
+          cited={cited}
           selected={selected}
           selectedBlock={selectedBlock}
           onSelect={onSelect}
@@ -214,14 +209,8 @@ function PanelTabs({
         />
       </TabsContent>
       {tab === "evidence" && citations.length > 0 && (
-        <div className="border-divider hidden border-t md:block">
-          <SourceList
-            citations={footerSources(citations, cited)}
-            cited={cited}
-            selected={selected}
-            onSelect={onSelect}
-            compact
-          />
+        <div className="border-divider hidden max-h-48 overflow-y-auto border-t md:block">
+          <SourceList citations={citations} cited={cited} selected={selected} onSelect={onSelect} compact />
         </div>
       )}
     </Tabs>

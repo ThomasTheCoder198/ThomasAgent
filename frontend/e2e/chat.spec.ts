@@ -38,7 +38,17 @@ test("streams a run, waits for approval, then cites its evidence", async ({ page
 test("opens a stored conversation from recents", async ({ page }, testInfo) => {
   await signIn(page);
   if (testInfo.project.name === "mobile") await page.getByRole("button", { name: "Mở menu" }).click();
-  await page.getByRole("link", { name: "Chính sách hoàn tiền 2026", exact: true }).click();
+  const conversation = page.getByRole("link", { name: "Chính sách hoàn tiền 2026", exact: true });
+  const recents = page.locator('ul:has(a[href^="/chat/"])');
+  // Earlier chat specs can push the seeded conversation beyond the first page.
+  await expect
+    .poll(async () => {
+      if (await conversation.count()) return true;
+      await recents.locator("li").last().scrollIntoViewIfNeeded();
+      return false;
+    })
+    .toBe(true);
+  await conversation.click();
   await expect(page.getByRole("heading", { level: 1, name: "Chính sách hoàn tiền 2026" })).toBeVisible();
   await expect(page.getByRole("table")).toContainText("14 ngày");
 });

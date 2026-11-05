@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -378,13 +379,13 @@ func TestWidgetAPI_VisitorsPagingAndWidgetIsolation(t *testing.T) {
 	// Identical timestamps prove the id tie-breaker is stable across pages.
 	_, err = f.pool.Exec(ctx, `UPDATE widget_visitors SET last_seen_at='2026-11-04T00:00:00Z'`)
 	require.NoError(t, err)
-	first := dataOf(t, send(f.router, http.MethodGet, path+"/visitors", "", nil))
-	require.Len(t, first["items"], 2)
-	cursor := first["nextCursor"].(string)
-	second := dataOf(t, send(f.router, http.MethodGet, path+"/visitors?cursor="+cursor, "", nil))
-	require.Len(t, second["items"], 1)
-	require.Nil(t, second["nextCursor"])
-	require.Equal(t, "vis_0000000000000000000001", second["items"].([]any)[0].(map[string]any)["id"])
+	visitors := walkCollection(t, func(query string) *httptest.ResponseRecorder {
+		return send(f.router, http.MethodGet, query, "", nil)
+	}, path+"/visitors")
+	require.Len(t, visitors, 3)
+	require.Equal(t, "vis_0000000000000000000003", visitors[0]["id"])
+	require.Equal(t, "vis_0000000000000000000002", visitors[1]["id"])
+	require.Equal(t, "vis_0000000000000000000001", visitors[2]["id"])
 	require.Equal(t, http.StatusBadRequest, send(f.router, http.MethodGet, path+"/visitors?cursor=bad", "", nil).Code)
 	for _, suffix := range []string{"/visitors", "/visitors/vis_0000000000000000000001/conversations"} {
 		require.Equal(t, http.StatusNotFound, send(f.router, http.MethodGet, widgetPathFor("org-b", f.agentA, "")+suffix, "", nil).Code)

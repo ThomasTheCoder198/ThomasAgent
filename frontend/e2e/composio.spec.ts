@@ -72,10 +72,15 @@ test("platform configuration, toolkits, refresh, policies, accounts and org remo
     await page.screenshot({ path: `${SHOTS}/composio-${info.project.name}-${width}.png`, fullPage: true });
   }
   await panel.getByRole("button", { name: "Bỏ toolkit github" }).click();
-  await panel.getByRole("button", { name: "Xoá Composio" }).click();
+  await panel.getByRole("button", { name: "Gỡ Composio khỏi tổ chức", exact: true }).click();
   const confirmation = page.getByRole("alertdialog");
+  await expect(confirmation.getByRole("heading", { name: "Gỡ Composio khỏi tổ chức" })).toBeVisible();
+  await expect(confirmation).toContainText(
+    "Key nền tảng không bị ảnh hưởng và các tổ chức khác vẫn giữ nguyên.",
+  );
   await expect(confirmation.getByRole("button", { name: "Huỷ", exact: true })).toBeFocused();
   await confirmation.getByRole("button", { name: "Xoá", exact: true }).click();
+  await expect(page.getByText("Đã gỡ Composio khỏi tổ chức", { exact: true }).last()).toBeVisible();
   await expect(panel.getByLabel("Slug toolkit")).toBeVisible();
   await expect(panel.locator('input[type="password"]')).toHaveCount(0);
   expect(errors).toEqual([]);

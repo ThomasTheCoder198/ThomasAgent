@@ -79,3 +79,5 @@ rerun, so run the full suite as `npx playwright test --workers=2`.
 - A parked Stop shows no "Stopped" → it was sent before the run parked → `expectParked` first.
 
 `chat.spec.ts` verifies the live newest-step view, the Details toggle and its expanded trail, and removal of thinking status when approval pauses the run. It does not depend on observing a brief inter-step status alongside a hidden completed step.
+
+The stored-conversation case scrolls the recents sentinel until the seeded conversation is loaded, so chats created by earlier specs can push it beyond the first page. The Composio removal case checks the organization-scoped button, confirmation wording and success notice; the platform key stays configured.

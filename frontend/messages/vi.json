@@ -106,7 +106,7 @@
     "review": "Xem lại",
     "missingTool": "Không còn trong danh sách công cụ mới nhất của máy chủ",
     "title": "Công cụ",
-    "subtitle": "Quản lý Custom App cho tổ chức đang chọn.",
+    "subtitle": "Quản lý Apps, máy chủ MCP và Composio cho tổ chức đang chọn.",
     "uploadManifest": "Tải manifest",
     "upload": "Tải lên",
     "uploadBody": "Dán YAML hoặc chọn tệp manifest. Các phiên bản không thể sửa đổi.",

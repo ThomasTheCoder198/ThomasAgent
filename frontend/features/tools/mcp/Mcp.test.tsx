@@ -30,6 +30,8 @@ vi.mock("./api", () => ({
   refreshMcpServer: mocks.discover,
   startMcpOAuth: mocks.oauth,
 }));
+const toolPages = vi.hoisted(() => ({ source: vi.fn() }));
+vi.mock("../pages", () => ({ mcpToolsSource: () => toolPages.source }));
 const server: MCPServer = {
   id: "s1",
   sourceId: "src1",
@@ -55,21 +57,29 @@ function show(child: React.ReactNode) {
     </NextIntlClientProvider>,
   );
 }
+/** The detail page opens on Tools; the connection controls sit on the Connection tab. */
+async function showConnection(patch: Partial<MCPServer> = {}, oauth?: string) {
+  show(<McpServerDetail orgId="o1" server={{ ...server, ...patch }} oauth={oauth} renderKey="k" />);
+  await userEvent.click(screen.getByRole("tab", { name: "Connection" }));
+}
 describe("MCP controls", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    toolPages.source.mockResolvedValue({ items: [], next: null });
+  });
   it.each([
     ["auth_required", "Reconnect"],
     ["ok", "Reconnect"],
     ["unknown", "Connect"],
-  ] as const)("labels OAuth %s using auth kind and status when hasSecret is false", (status, label) => {
-    show(<McpServerDetail orgId="o1" server={{ ...server, authKind: "oauth", hasSecret: false, status }} />);
+  ] as const)("labels OAuth %s using auth kind and status when hasSecret is false", async (status, label) => {
+    await showConnection({ authKind: "oauth", hasSecret: false, status });
     expect(screen.getByRole("button", { name: label })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Replace secret" })).not.toBeInTheDocument();
   });
   it("tests connection and refreshes definitions with separate feedback", async () => {
     mocks.test.mockResolvedValue({ ok: true, toolCount: 2 });
     mocks.discover.mockResolvedValue(server);
-    show(<McpServerDetail orgId="o1" server={server} />);
+    await showConnection();
     await userEvent.click(screen.getByRole("button", { name: "Test connection" }));
     await waitFor(() => expect(mocks.test).toHaveBeenCalledWith("o1", "s1", "en"));
     expect(mocks.success).toHaveBeenCalledWith("Connection successful · 2 tools available");
@@ -79,7 +89,7 @@ describe("MCP controls", () => {
   });
   it("reports a failed connection without a success toast", async () => {
     mocks.test.mockResolvedValue({ ok: false, toolCount: 0, errorCode: "MCP_AUTH_REQUIRED" });
-    show(<McpServerDetail orgId="o1" server={server} />);
+    await showConnection();
     await userEvent.click(screen.getByRole("button", { name: "Test connection" }));
     await waitFor(() =>
       expect(mocks.error).toHaveBeenCalledWith(expect.objectContaining({ code: "MCP_AUTH_REQUIRED" })),
@@ -128,7 +138,7 @@ describe("MCP controls", () => {
     expect(screen.queryByText("throwaway-secret")).not.toBeInTheDocument();
   });
   it.each(["ok", "error"] as const)("announces OAuth return %s", async (oauth) => {
-    show(<McpServerDetail orgId="o1" server={{ ...server, authKind: "oauth" }} oauth={oauth} />);
+    await showConnection({ authKind: "oauth" }, oauth);
     await waitFor(() => expect(oauth === "ok" ? mocks.success : mocks.error).toHaveBeenCalled());
   });
   it("suggests a slug but preserves a manual slug and validates the URL", async () => {
@@ -144,5 +154,35 @@ describe("MCP controls", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add server" }));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(mocks.create).not.toHaveBeenCalled();
+  });
+  it("pages a server's tools five at a time with Next and Previous", async () => {
+    const row = (n: number) => ({
+      id: `t${n}`,
+      name: `tool${n}`,
+      modelName: `mcp_notes_tool${n}`,
+      description: `Tool ${n}`,
+      policy: "ask",
+      public: false,
+      manifestPublic: false,
+      readOnly: false,
+      idempotent: false,
+      timeoutMs: 0,
+      failureMode: "skip",
+      inActiveVersion: true,
+      source: "mcp",
+    });
+    toolPages.source
+      .mockResolvedValueOnce({ items: [1, 2, 3, 4, 5].map(row), next: "5" })
+      .mockResolvedValueOnce({ items: [6, 7].map(row), next: null })
+      .mockResolvedValueOnce({ items: [1, 2, 3, 4, 5].map(row), next: "5" });
+    show(<McpServerDetail orgId="o1" server={server} renderKey="k" />);
+    expect(await screen.findByText("mcp_notes_tool5")).toBeInTheDocument();
+    expect(screen.queryByText("mcp_notes_tool6")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByText("mcp_notes_tool7")).toBeInTheDocument();
+    expect(screen.queryByText("mcp_notes_tool1")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(await screen.findByText("mcp_notes_tool1")).toBeInTheDocument();
+    expect(toolPages.source.mock.calls.map((call) => call[0])).toEqual([null, "5", null]);
   });
 });

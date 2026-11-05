@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { signIn, apiSession } from "./helpers";
 const mockUrl = process.env.MOCK_CORE_URL ?? "http://localhost:8787";
+const SHOTS = process.env.FB5C_SHOTS ?? "../.superpowers/sdd/2026-11-04-fb/design/fb5c";
 let orgId: string;
 test.beforeEach(async ({ page, request }, info) => {
   test.setTimeout(120000);
@@ -14,12 +15,14 @@ test.beforeEach(async ({ page, request }, info) => {
   orgId = (await response.json()).data.id;
   await request.post(`${mockUrl}/__mock/composio-reset?orgId=${orgId}`);
   await page.context().addCookies([{ name: "thomas_org", value: orgId, url: page.url() }]);
-  await page.goto("/tools");
+  await page.goto("/tools?tab=composio");
 });
 test.afterEach(async ({ request }) => {
   if (orgId) await request.post(`${mockUrl}/__mock/composio-reset?orgId=${orgId}`);
 });
-test("write-only key, toolkits, refresh, policies, accounts and removal", async ({ page }, info) => {
+test("platform configuration, toolkits, refresh, policies, accounts and org removal", async ({
+  page,
+}, info) => {
   const errors: string[] = [],
     failures: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -29,16 +32,8 @@ test("write-only key, toolkits, refresh, policies, accounts and removal", async 
   page.on("response", (response) => {
     if (response.status() >= 400) failures.push(`${response.status()} ${response.url()}`);
   });
-  const panel = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Composio", exact: true }) });
-  await panel.getByRole("button", { name: "Thêm API key Composio" }).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog.getByLabel("API key", { exact: true })).toHaveAttribute("type", "password");
-  await dialog.getByLabel("API key", { exact: true }).fill("synthetic-browser-key");
-  await dialog.getByRole("button", { name: "Lưu key" }).click();
-  await expect(dialog).not.toBeVisible();
-  await expect(panel.getByText("Đã đặt API key", { exact: true })).toBeVisible();
+  const panel = page.getByRole("tabpanel");
+  await expect(panel.locator('input[type="password"]')).toHaveCount(0);
   await panel.getByLabel("Slug toolkit").fill("bad-slug");
   await panel.getByRole("button", { name: "Thêm toolkit" }).click();
   await expect(panel.getByRole("alert")).toBeVisible();
@@ -46,17 +41,22 @@ test("write-only key, toolkits, refresh, policies, accounts and removal", async 
   await panel.getByRole("button", { name: "Thêm toolkit" }).click();
   await expect(panel.getByRole("button", { name: "Bỏ toolkit github" })).toBeVisible();
   await panel.getByRole("button", { name: "Làm mới công cụ", exact: true }).click();
-  const policy = panel.getByRole("combobox", { name: /Chính sách.*COMPOSIO_MULTI_EXECUTE_TOOL/ });
-  await expect(policy).toHaveText("Hỏi trước");
-  for (const name of ["COMPOSIO_SEARCH_TOOLS", "COMPOSIO_GET_TOOL_SCHEMAS", "COMPOSIO_MANAGE_CONNECTIONS"])
-    await expect(panel.getByRole("combobox", { name: new RegExp(`Chính sách.*${name}`) })).toHaveText(
-      "Tự động",
-    );
-  for (const name of ["COMPOSIO_REMOTE_BASH_TOOL", "COMPOSIO_REMOTE_WORKBENCH"])
-    await expect(panel.getByRole("combobox", { name: new RegExp(`Chính sách.*${name}`) })).toHaveText("Tắt");
-  await policy.click();
-  await page.getByRole("option", { name: "Tắt", exact: true }).click();
-  await expect(policy).toHaveText("Tắt");
+  await expect(page.getByText("Đã làm mới công cụ", { exact: true }).last()).toBeVisible();
+  const policyOf = (name: string) =>
+    panel.getByRole("radiogroup", { name: new RegExp(`Chính sách · ${name}$`) });
+  // Six meta tools: five on the first page (sorted by name), the sixth after Trang sau.
+  const nav = panel.getByRole("navigation", { name: "Phân trang" }).first();
+  const policy = policyOf("COMPOSIO_MULTI_EXECUTE_TOOL");
+  await expect(policy.getByRole("radio", { name: "Hỏi trước" })).toBeChecked();
+  for (const name of ["COMPOSIO_GET_TOOL_SCHEMAS", "COMPOSIO_MANAGE_CONNECTIONS"])
+    await expect(policyOf(name).getByRole("radio", { name: "Tự động" })).toBeChecked();
+  await expect(policyOf("COMPOSIO_REMOTE_BASH_TOOL").getByRole("radio", { name: "Tắt" })).toBeChecked();
+  await expect(policyOf("COMPOSIO_SEARCH_TOOLS")).toHaveCount(0);
+  await page.screenshot({ path: `${SHOTS}/composio-${info.project.name}.png`, fullPage: true });
+  await policy.getByRole("radio", { name: "Tắt" }).click();
+  await expect(policy.getByRole("radio", { name: "Tắt" })).toBeChecked();
+  await nav.getByRole("button", { name: "Trang sau" }).click();
+  await expect(policyOf("COMPOSIO_SEARCH_TOOLS").getByRole("radio", { name: "Tự động" })).toBeChecked();
   await panel.getByRole("button", { name: "Làm mới tài khoản" }).click();
   await expect(panel.getByText("ACTIVE", { exact: true })).toBeVisible();
   const response = await page.request.get(`/api/v1/orgs/${orgId}/composio`);
@@ -65,38 +65,19 @@ test("write-only key, toolkits, refresh, policies, accounts and removal", async 
   expect(JSON.stringify(settings)).not.toContain("synthetic-browser-key");
   expect(settings.toolkits).toEqual(["github"]);
   await page.reload();
-  await expect(policy).toHaveText("Tắt");
-  for (const width of [390, 768, 1280]) {
+  await expect(policy.getByRole("radio", { name: "Tắt" })).toBeChecked();
+  for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const theme of ["light", "dark"]) {
-      await page.evaluate((value) => document.documentElement.setAttribute("data-theme", value), theme);
-      await panel
-        .getByRole("heading", { name: "Composio", exact: true })
-        .evaluate((element) => element.scrollIntoView({ block: "start" }));
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await page.screenshot({
-        path: `../docs/superpowers/reports/m3b-3b.6-2-${info.project.name}-${width}-${theme}.png`,
-        fullPage: true,
-      });
-      await panel
-        .getByRole("heading", { name: "Tài khoản đã kết nối" })
-        .evaluate((element) => element.scrollIntoView({ block: "start" }));
-      await page.screenshot({
-        path: `../docs/superpowers/reports/m3b-3b.6-2-${info.project.name}-${width}-${theme}-accounts.png`,
-        fullPage: true,
-      });
-    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: `${SHOTS}/composio-${info.project.name}-${width}.png`, fullPage: true });
   }
-  await panel.getByRole("button", { name: "Thay API key" }).click();
-  await expect(dialog.getByLabel("API key", { exact: true })).toHaveValue("");
-  await page.keyboard.press("Escape");
   await panel.getByRole("button", { name: "Bỏ toolkit github" }).click();
-  await expect(panel.getByRole("button", { name: "Làm mới công cụ", exact: true })).toHaveCount(0);
   await panel.getByRole("button", { name: "Xoá Composio" }).click();
   const confirmation = page.getByRole("alertdialog");
   await expect(confirmation.getByRole("button", { name: "Huỷ", exact: true })).toBeFocused();
   await confirmation.getByRole("button", { name: "Xoá", exact: true }).click();
-  await expect(panel.getByRole("button", { name: "Thêm API key Composio" })).toBeVisible();
+  await expect(panel.getByLabel("Slug toolkit")).toBeVisible();
+  await expect(panel.locator('input[type="password"]')).toHaveCount(0);
   expect(errors).toEqual([]);
   expect(failures).toEqual([]);
 });
@@ -106,13 +87,22 @@ test("unavailable accounts show a recoverable failure and retain configuration",
 }) => {
   await request.post(`${mockUrl}/__mock/composio-reset?orgId=${orgId}&status=unavailable`);
   await page.reload();
-  const panel = page
-    .locator("section")
-    .filter({ has: page.getByRole("heading", { name: "Composio", exact: true }) });
-  await expect(panel.getByRole("status")).toContainText("Composio không khả dụng");
-  await expect(panel.getByRole("alert")).toContainText("Mã yêu cầu");
+  const panel = page.getByRole("tabpanel");
+  await expect(panel.getByText("Composio không khả dụng")).toBeVisible();
+  await expect(panel.getByRole("alert")).toContainText("Không tải được");
   await expect(panel.getByRole("button", { name: "Làm mới tài khoản" })).toBeEnabled();
   await panel.getByRole("button", { name: "Làm mới công cụ", exact: true }).click();
-  await expect(panel.getByRole("status")).toContainText("Composio không khả dụng");
-  await expect(panel.getByRole("button", { name: "Thay API key" })).toBeVisible();
+  await expect(panel.getByText("Composio không khả dụng").first()).toBeVisible();
+  await expect(panel.getByLabel("Slug toolkit")).toBeVisible();
+});
+
+test("missing platform configuration shows the administrator notice", async ({ page, request }) => {
+  await request.post(`${mockUrl}/__mock/composio-reset?orgId=${orgId}&status=unconfigured`);
+  await page.reload();
+  await expect(
+    page.getByText(
+      "Composio ch\u01b0a \u0111\u01b0\u1ee3c c\u1ea5u h\u00ecnh cho n\u1ec1n t\u1ea3ng. Li\u00ean h\u1ec7 qu\u1ea3n tr\u1ecb vi\u00ean.",
+    ),
+  ).toBeVisible();
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
 });

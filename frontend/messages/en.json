@@ -106,7 +106,7 @@
     "review": "Review",
     "missingTool": "Missing from the server's latest tools",
     "title": "Tools",
-    "subtitle": "Manage Custom Apps for the selected organization.",
+    "subtitle": "Manage Apps, MCP servers and Composio for the selected organization.",
     "uploadManifest": "Upload manifest",
     "upload": "Upload",
     "uploadBody": "Paste YAML or choose a manifest file. Versions are immutable.",

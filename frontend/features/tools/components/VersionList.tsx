@@ -1,21 +1,18 @@
 "use client";
+
 import { useState } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
+
 import { Button } from "@/components/ui/Button";
 import type { Locale } from "@/i18n/config";
-import type { AppVersion } from "@/lib/core/types";
 import { useNotify } from "@/lib/useNotify";
 import { activateVersion } from "../api";
-export function VersionList({
-  orgId,
-  appId,
-  versions,
-}: {
-  orgId: string;
-  appId: string;
-  versions: AppVersion[];
-}) {
+import { appVersionsSource } from "../pages";
+import { PagedList } from "./PagedList";
+
+/** Versions newest first, five per page. Activating one reloads the page (the server re-renders the lists). */
+export function VersionList({ orgId, appId }: { orgId: string; appId: string }) {
   const t = useTranslations("tools"),
     locale = useLocale() as Locale,
     format = useFormatter(),
@@ -37,16 +34,19 @@ export function VersionList({
   }
   return (
     <>
-      <p className="text-muted-foreground py-4 text-sm">{t("activationHint")}</p>
-      <ul className="divide-border divide-y">
-        {versions.map((version) => (
-          <li key={version.id} className="flex flex-wrap items-center justify-between gap-4 py-4">
+      <p className="text-muted-foreground pb-3 text-sm">{t("activationHint")}</p>
+      <PagedList
+        label={t("versions")}
+        source={appVersionsSource(orgId, appId, locale)}
+        getId={(version) => version.id}
+        empty={<p className="text-muted-foreground py-6">{t("noVersions")}</p>}
+        row={(version) => (
+          <li className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
             <div className="min-w-0">
-              <span className="font-mono break-all">{version.version}</span>
-              <time
-                dateTime={version.createdAt}
-                className="text-muted-foreground mt-1 block font-mono text-xs"
-              >
+              <span className="block truncate font-mono" title={version.version}>
+                {version.version}
+              </span>
+              <time dateTime={version.createdAt} className="text-muted-foreground block font-mono text-xs">
                 {format.dateTime(new Date(version.createdAt), { dateStyle: "medium", timeStyle: "short" })}
               </time>
             </div>
@@ -64,8 +64,8 @@ export function VersionList({
               </Button>
             )}
           </li>
-        ))}
-      </ul>
+        )}
+      />
     </>
   );
 }

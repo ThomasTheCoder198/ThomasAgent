@@ -29,20 +29,16 @@ for (const theme of ["light", "dark"] as const) {
     await page.context().addCookies([{ name: "thomas_org", value: orgId, url: page.url() }]);
     try {
       expect(
-        (
-          await page.request.put(`${prefix}/composio/key`, {
-            headers,
-            data: { value: "synthetic-source-test-key" },
-          })
-        ).ok(),
-      ).toBe(true);
-      expect(
         (await page.request.put(`${prefix}/composio`, { headers, data: { toolkits: ["github"] } })).ok(),
       ).toBe(true);
       const refreshed = await page.request.post(`${prefix}/composio/refresh`, { headers });
       expect(refreshed.ok()).toBe(true);
+      // The meta tools are a paged sub-resource, not part of the settings.
       const settings = (await refreshed.json()).data;
-      expect(settings.tools[0].modelName).toBe("COMPOSIO_SEARCH_TOOLS");
+      const metaTools = (await (await page.request.get(`${prefix}/composio/tools`)).json()).data;
+      expect(metaTools.map((tool: { modelName: string }) => tool.modelName)).toContain(
+        "COMPOSIO_SEARCH_TOOLS",
+      );
       const agent = (await (await page.request.get(`${prefix}/agents`)).json()).data[0];
       const endpoint = `${prefix}/agents/${agent.id}/tool-sources`;
       const baseline = (await (await page.request.get(endpoint)).json()).data;

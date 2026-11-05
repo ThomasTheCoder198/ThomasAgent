@@ -89,8 +89,7 @@ export function McpConnection({ orgId, server }: { orgId: string; server: MCPSer
   const t = useTranslations("mcp"),
     { pending, run } = useMcpActions(orgId, server);
   return (
-    <section className="border-border border-t py-6">
-      <h2 className="mb-4 text-lg font-semibold">{t("connection")}</h2>
+    <section className="py-2">
       <McpStatus status={server.status} />
       <McpFacts server={server} />
       {server.lastErrorCode && <p className="mt-4 font-mono text-sm break-all">{server.lastErrorCode}</p>}

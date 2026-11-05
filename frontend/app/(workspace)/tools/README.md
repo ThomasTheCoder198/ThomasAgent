@@ -6,7 +6,7 @@ Server-rendered selected-org Tools index and Custom Apps/MCP detail. Loading ske
 
 ## Entry points
 
-`page.tsx` independently loads the org's Apps, MCP servers and Composio settings. Composio controls include write-only key setup, toolkit editing, meta tools and live accounts. `[appId]/page.tsx` awaits dynamic params and loads detail, keys and calls. `[appId]/not-found.tsx` offers Back to Tools. `mcp/[serverId]` owns MCP detail. Feature modules own controls and mutations.
+`page.tsx` reads `?tab=` (Apps by default) and renders only that tab; only the Composio tab loads data on the server (its status). Lists are client pages of five. `[appId]/page.tsx` awaits dynamic params and loads metadata and keys; the tab lists load themselves. `[appId]/not-found.tsx` offers Back to Tools. `mcp/[serverId]` owns MCP detail. Feature modules own controls and mutations.
 
 ## Dependencies
 

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
-const { fetch, result, page, notFound } = vi.hoisted(() => ({
+const { fetch, all, result, page, notFound } = vi.hoisted(() => ({
   fetch: vi.fn(),
+  all: vi.fn(),
   result: vi.fn(),
   page: vi.fn(),
   notFound: vi.fn(() => {
@@ -10,9 +11,17 @@ const { fetch, result, page, notFound } = vi.hoisted(() => ({
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ notFound }));
-vi.mock("@/lib/api/server", () => ({ serverFetch: fetch, serverFetchResult: result, serverFetchPage: page }));
+vi.mock("@/lib/api/server", () => ({
+  serverFetch: fetch,
+  serverFetchAll: all,
+  serverFetchResult: result,
+  serverFetchPage: page,
+}));
 import { getAppPage } from "./server";
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  all.mockResolvedValue([]);
+});
 describe("App detail loading", () => {
   it("renders notFound only for APP_NOT_FOUND with 404", async () => {
     fetch.mockRejectedValue(new ApiError("APP_NOT_FOUND", "missing", 404));
@@ -28,19 +37,17 @@ describe("App detail loading", () => {
     });
     expect(notFound).not.toHaveBeenCalled();
   });
-  it("isolates signing-key and call failures from the usable app detail", async () => {
-    fetch.mockResolvedValue({ app: { id: "a1" }, tools: [] });
+  it("isolates a signing-key failure from the usable app detail and does not fetch tools or versions", async () => {
+    fetch.mockResolvedValue({ app: { id: "a1" } });
     result.mockResolvedValue({ ok: false, message: "keys unavailable" });
-    page.mockRejectedValue(
-      new ApiError("INTERNAL_ERROR", "calls unavailable", 503, undefined, "req_calls123"),
-    );
     expect(await getAppPage("o1", "a1")).toMatchObject({
       ok: true,
       data: {
         detail: { app: { id: "a1" } },
         keys: { ok: false },
-        history: { ok: false, requestId: "req_calls123" },
       },
     });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(all).not.toHaveBeenCalled();
   });
 });

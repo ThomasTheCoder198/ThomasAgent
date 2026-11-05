@@ -1,3 +1,5 @@
+import { PAGE_SIZE } from "@/lib/pagination";
+
 export const MANIFEST_MAX_BYTES = 262144;
 export const TOOL_POLICIES = ["auto", "ask", "off"] as const;
 export const APP_CONTRACT_URL = "/app-contract.md";
@@ -31,3 +33,15 @@ export const TOOLS_PATHS = {
 };
 export const appPage = (id: string) => `/tools/${encodeURIComponent(id)}`;
 export const mcpPage = (id: string) => `/tools/mcp/${encodeURIComponent(id)}`;
+
+/** Rows per page of every Tools list (Apps, servers, accounts, tools, versions, calls). */
+export const TOOLS_PAGE_SIZE = PAGE_SIZE.tools;
+/** The index tabs, in display order; `?tab=` carries one and anything else falls back to the first. */
+export const TOOLS_TABS = ["apps", "mcp", "composio"] as const;
+export type ToolsTab = (typeof TOOLS_TABS)[number];
+export const TOOLS_TAB_PARAM = "tab";
+export const toolsTabOf = (raw: string | undefined): ToolsTab =>
+  TOOLS_TABS.find((tab) => tab === raw) ?? TOOLS_TABS[0];
+/** Tabs of an App detail page and of an MCP server detail page. */
+export const APP_DETAIL_TABS = ["tools", "versions", "connection", "calls"] as const;
+export const MCP_DETAIL_TABS = ["tools", "connection"] as const;

@@ -1,7 +1,7 @@
 import type { Locale } from "@/i18n/config";
 import { apiFetch, apiFetchPage } from "@/lib/api/client";
 import type {
-  AppDetail,
+  AppDetailMetadata,
   AppTool,
   UpdateToolRequest,
   UploadAppRequest,
@@ -9,16 +9,27 @@ import type {
   ToolCall,
 } from "@/lib/core/types";
 import { TOOLS_PATHS, type ToolCallQuery } from "./contract";
-export function uploadApp(orgId: string, input: UploadAppRequest, locale: Locale): Promise<AppDetail> {
-  return apiFetch(TOOLS_PATHS.apps(orgId), { method: "POST", body: JSON.stringify(input), locale });
+export async function uploadApp(
+  orgId: string,
+  input: UploadAppRequest,
+  locale: Locale,
+): Promise<AppDetailMetadata> {
+  return apiFetch<AppDetailMetadata>(TOOLS_PATHS.apps(orgId), {
+    method: "POST",
+    body: JSON.stringify(input),
+    locale,
+  });
 }
-export function activateVersion(
+export async function activateVersion(
   orgId: string,
   appId: string,
   versionId: string,
   locale: Locale,
-): Promise<AppDetail> {
-  return apiFetch(TOOLS_PATHS.activate(orgId, appId, versionId), { method: "POST", locale });
+): Promise<AppDetailMetadata> {
+  return apiFetch<AppDetailMetadata>(TOOLS_PATHS.activate(orgId, appId, versionId), {
+    method: "POST",
+    locale,
+  });
 }
 export async function deleteApp(orgId: string, appId: string, locale: Locale): Promise<void> {
   await apiFetch(TOOLS_PATHS.app(orgId, appId), { method: "DELETE", locale });

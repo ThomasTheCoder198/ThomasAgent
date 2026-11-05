@@ -7,7 +7,7 @@ Manage the selected org's MCP registry using the generated core schema aliases i
 ## Entry points
 
 - `McpServerList`, `AddMcpServerDialog`: ruled index and registration.
-- `McpServerDetail`: facts, write-only credentials, OAuth, test/refresh, policies and review.
+- `McpServerDetail`: header and tabs Công cụ (paged, 5 per page, `/mcp-servers/{id}/tools`) and Kết nối (facts, write-only credentials, OAuth, test/refresh). MCP has no versions or call-history tabs: the contract has neither.
 - `api.ts`, `server.ts`: shared browser and server API clients.
 - `validation.ts`: core-compatible slug/name/header/secret bounds; core checks its deployment allowlist.
 - `format.ts`: explicit UTC check times keep server rendering and browser hydration consistent across time zones. `McpConnection`, `McpToolList`, and `McpServerFields` separate facts, actions, tool rows and form controls.
@@ -22,7 +22,7 @@ Uses shadcn controls, shared ToolRow, line colours, next-intl and useNotify. No 
 
 ## Conventions and failures
 
-Test reads live availability; Refresh stores definitions. Changed definitions need review; absent tools remain collapsed with disabled controls. MCP has no widget-public switch. OAuth return consumes only the oauth query parameter. The API has no affected-Agent count, so deletion uses the generic Agent warning.
+Test reads live availability; Refresh stores definitions. Changed definitions need review; absent tools stay in the list, muted, with a disabled policy group. MCP has no widget-public switch. OAuth return consumes only the oauth query parameter. The API has no affected-Agent count, so deletion uses the generic Agent warning.
 
 OAuth actions use `authKind` and `status`: `auth_required` and `ok` show Reconnect even when `hasSecret`
 is false, because OAuth tokens are separate from the header secret. Unchecked servers show Connect.

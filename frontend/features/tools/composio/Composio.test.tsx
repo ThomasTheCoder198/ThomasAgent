@@ -6,10 +6,10 @@ import messages from "@/messages/en.json";
 import { ComposioPanel } from "./ComposioPanel";
 import type { ComposioSettings } from "./types";
 const mocks = vi.hoisted(() => ({
-  key: vi.fn(),
   update: vi.fn(),
   discover: vi.fn(),
   accounts: vi.fn(),
+  tools: vi.fn(),
   remove: vi.fn(),
   refresh: vi.fn(),
   success: vi.fn(),
@@ -18,11 +18,13 @@ const mocks = vi.hoisted(() => ({
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock("@/lib/useNotify", () => ({ useNotify: () => ({ success: mocks.success, error: mocks.error }) }));
 vi.mock("./api", () => ({
-  putComposioKey: mocks.key,
   updateComposio: mocks.update,
   refreshComposio: mocks.discover,
-  listComposioAccounts: mocks.accounts,
   deleteComposio: mocks.remove,
+}));
+vi.mock("../pages", () => ({
+  composioAccountsSource: () => mocks.accounts,
+  composioToolsSource: () => mocks.tools,
 }));
 const empty: ComposioSettings = {
   configured: false,
@@ -41,28 +43,24 @@ const ready: ComposioSettings = {
 function show(settings = empty) {
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <ComposioPanel orgId="o1" settings={settings} />
+      <ComposioPanel orgId="o1" settings={settings} renderKey="k" />
     </NextIntlClientProvider>,
   );
 }
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.accounts.mockResolvedValue([]);
+  mocks.accounts.mockResolvedValue({ items: [], next: null });
+  mocks.tools.mockResolvedValue({ items: [], next: null });
 });
-it("stores a write-only key, clears it on close, and never echoes it", async () => {
+it("shows the platform notice and no key input when unconfigured", () => {
   show();
-  await userEvent.click(screen.getByRole("button", { name: "Add Composio API key" }));
-  const input = screen.getByLabelText("API key");
-  expect(input).toHaveAttribute("type", "password");
-  await userEvent.type(input, "synthetic-test-key");
-  await userEvent.click(screen.getByRole("button", { name: "Save key" }));
-  await waitFor(() => expect(mocks.key).toHaveBeenCalledWith("o1", { value: "synthetic-test-key" }, "en"));
-  expect(screen.queryByDisplayValue("synthetic-test-key")).not.toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Add Composio API key" }));
-  expect(screen.getByLabelText("API key")).toHaveValue("");
+  expect(screen.getByText(messages.composio.unconfigured)).toBeInTheDocument();
+  expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Toolkit slug")).not.toBeInTheDocument();
+  expect(mocks.accounts).not.toHaveBeenCalled();
 });
 it("allows toolkits after storing a key even before configured", async () => {
-  show({ ...empty, hasKey: true });
+  show({ ...empty, configured: true, hasKey: true });
   await userEvent.type(screen.getByLabelText("Toolkit slug"), "bad-slug");
   await userEvent.click(screen.getByRole("button", { name: "Add toolkit" }));
   expect(screen.getByRole("alert")).toHaveTextContent("lowercase");
@@ -90,21 +88,30 @@ it.each(["ok", "unavailable", "rejected", "unknown"] as const)(
   "shows %s status and can refresh tools",
   async (status) => {
     show({ ...ready, status });
-    expect(screen.getByRole("status")).toHaveTextContent(messages.composio.status[status]);
+    expect(screen.getByText(messages.composio.status[status])).toHaveAttribute("role", "status");
     await userEvent.click(screen.getByRole("button", { name: "Refresh tools" }));
     await waitFor(() => expect(mocks.discover).toHaveBeenCalledWith("o1", "en"));
   },
 );
-it("loads live accounts, reports errors and retries without stale account rows", async () => {
+it("pages live accounts, retries a failed page and reloads on Refresh accounts", async () => {
+  const account = (toolkit: string) => ({ toolkit, status: "ACTIVE", createdAt: "2026-11-02T00:00:00Z" });
   mocks.accounts
     .mockRejectedValueOnce(new Error("offline"))
-    .mockResolvedValue([{ toolkit: "github", status: "ACTIVE", createdAt: "2026-11-02T00:00:00Z" }]);
+    .mockResolvedValueOnce({ items: ["a", "b", "c", "d", "e"].map(account), next: "5" })
+    .mockResolvedValueOnce({ items: [account("f")], next: null });
   show(ready);
-  await waitFor(() => expect(screen.getByRole("button", { name: "Refresh accounts" })).toBeEnabled());
-  expect(screen.getByRole("alert")).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Refresh accounts" }));
-  await screen.findByText("ACTIVE");
-  expect(mocks.accounts).toHaveBeenCalledTimes(2);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not load");
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findAllByText("ACTIVE")).toHaveLength(5);
+  await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(await screen.findByText("f")).toBeInTheDocument();
+  expect(mocks.accounts.mock.calls.map((call) => call[0])).toEqual([null, null, "5"]);
+});
+it("shows the platform notice and toolkits, with no key input", () => {
+  show(ready);
+  expect(screen.getByText(messages.composio.platformConfigured)).toBeInTheDocument();
+  expect(screen.queryByLabelText("API key")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Toolkit slug")).toBeInTheDocument();
 });
 it("confirms removal and keeps the dialog open on failure", async () => {
   mocks.remove.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined);

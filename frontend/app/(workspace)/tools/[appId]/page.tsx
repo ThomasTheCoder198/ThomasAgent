@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { getCurrentOrg } from "@/features/orgs/server";
 import { NoOrgState } from "@/features/orgs/NoOrgState";
 import { ServiceUnavailable } from "@/features/knowledge-bases/components/LoadFailure";
@@ -11,5 +12,12 @@ export default async function AppPage({ params }: { params: Promise<{ appId: str
   const { appId } = await params,
     loaded = await getAppPage(org.id, appId);
   if (!loaded.ok) return <ServiceUnavailable requestId={loaded.requestId} />;
-  return <AppDetail orgId={org.id} {...loaded.data} publicCoreUrl={env.WEB_CORE_PUBLIC_URL} />;
+  return (
+    <AppDetail
+      orgId={org.id}
+      {...loaded.data}
+      publicCoreUrl={env.WEB_CORE_PUBLIC_URL}
+      renderKey={randomUUID()}
+    />
+  );
 }

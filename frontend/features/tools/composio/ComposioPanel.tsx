@@ -1,28 +1,36 @@
 "use client";
+
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { Button } from "@/components/ui/Button";
+
 import {
   AlertDialog,
-  AlertDialogTrigger,
+  AlertDialogCancel,
   AlertDialogContent,
-  AlertDialogTitle,
   AlertDialogDescription,
   AlertDialogFooter,
-  AlertDialogCancel,
+  AlertDialogTitle,
+  AlertDialogTrigger,
 } from "@/components/ui/AlertDialog";
-import { lineText } from "@/components/lines";
+import { Button } from "@/components/ui/Button";
 import type { Locale } from "@/i18n/config";
 import { useNotify } from "@/lib/useNotify";
-import { ToolRow } from "../components/ToolRow";
-import { ComposioKeyDialog } from "./ComposioKeyDialog";
-import { ToolkitPicker } from "./ToolkitPicker";
+import { ToolList } from "../components/ToolList";
+import { composioToolsSource } from "../pages";
 import { ConnectedAccounts } from "./ConnectedAccounts";
+import { ToolkitPicker } from "./ToolkitPicker";
 import { deleteComposio, refreshComposio } from "./api";
 import type { ComposioSettings } from "./types";
-const SANDBOX_TOOLS = new Set(["COMPOSIO_REMOTE_BASH_TOOL", "COMPOSIO_REMOTE_WORKBENCH"]);
-export function ComposioPanel({ orgId, settings }: { orgId: string; settings: ComposioSettings }) {
+
+type Props = {
+  orgId: string;
+  settings: ComposioSettings;
+  /** Changes on every server render; remounts the tool list after a refresh. */
+  renderKey: string;
+};
+
+function useComposioActions(orgId: string) {
   const t = useTranslations("composio"),
     locale = useLocale() as Locale,
     router = useRouter(),
@@ -38,85 +46,88 @@ export function ComposioPanel({ orgId, settings }: { orgId: string; settings: Co
         setConfirm(false);
       } else await refreshComposio(orgId, locale);
       notify.success(t(remove ? "removed" : "toolsRefreshed"));
-      router.refresh();
     } catch (error) {
       notify.error(error);
-      router.refresh();
     } finally {
       setPending(false);
+      router.refresh();
     }
   }
+  return { pending, confirm, setConfirm, run };
+}
+
+function RemoveComposio({ actions }: { actions: ReturnType<typeof useComposioActions> }) {
+  const t = useTranslations("composio");
+  const { pending, confirm, setConfirm, run } = actions;
+  return (
+    <AlertDialog
+      open={confirm}
+      onOpenChange={(value) => {
+        if (!pending) setConfirm(value);
+      }}
+    >
+      <AlertDialogTrigger asChild>
+        <Button variant="outline">{t("removeComposio")}</Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogTitle>{t("removeComposio")}</AlertDialogTitle>
+        <AlertDialogDescription>{t("removeHint")}</AlertDialogDescription>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>{t("cancel")}</AlertDialogCancel>
+          <Button variant="destructive" pending={pending} onClick={() => void run(true)}>
+            {t("remove")}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/**
+ * The Composio tab. The API key belongs to the platform, so the org only sees whether it is configured, its own
+ * toolkits, the meta tools and the connected accounts (each a paged list).
+ */
+export function ComposioPanel({ orgId, settings, renderKey }: Props) {
+  const t = useTranslations("composio"),
+    locale = useLocale() as Locale;
+  const actions = useComposioActions(orgId);
+  const failed = settings.status === "unavailable" || settings.status === "rejected";
   return (
     <div className="min-w-0 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className={"text-lg font-semibold " + lineText.cmp}>Composio</h2>
-          <p className="text-muted-foreground mt-2 text-sm">
-            {t(settings.hasKey ? "keySet" : "unconfigured")}
-          </p>
+        <div className="min-w-0 flex-1">
+          <p>{t(settings.configured ? "platformConfigured" : "unconfigured")}</p>
           <p
             role="status"
-            className={
-              (settings.status === "unavailable" || settings.status === "rejected"
-                ? "text-destructive"
-                : "text-muted-foreground") + " mt-2 text-sm"
-            }
+            className={(failed ? "text-destructive" : "text-muted-foreground") + " mt-1 font-mono text-xs"}
           >
             {t("status." + settings.status)}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <ComposioKeyDialog orgId={orgId} hasKey={settings.hasKey} />
-          {settings.hasKey && (
-            <AlertDialog
-              open={confirm}
-              onOpenChange={(value) => {
-                if (!pending) setConfirm(value);
-              }}
-            >
-              <AlertDialogTrigger asChild>
-                <Button variant="outline">{t("removeComposio")}</Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogTitle>{t("removeComposio")}</AlertDialogTitle>
-                <AlertDialogDescription>{t("removeHint")}</AlertDialogDescription>
-                <AlertDialogFooter>
-                  <AlertDialogCancel disabled={pending}>{t("cancel")}</AlertDialogCancel>
-                  <Button variant="destructive" pending={pending} onClick={() => void run(true)}>
-                    {t("remove")}
-                  </Button>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          )}
-        </div>
+        {settings.configured && <RemoveComposio actions={actions} />}
       </div>
-      {settings.hasKey && <ToolkitPicker orgId={orgId} toolkits={settings.toolkits} />}
       {settings.configured && (
         <>
-          <div>
+          <ToolkitPicker orgId={orgId} toolkits={settings.toolkits} />
+          <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <h3 className="font-semibold">{t("metaTools")}</h3>
-              <Button variant="outline" pending={pending} onClick={() => void run(false)}>
+              <Button
+                variant="outline"
+                pending={actions.pending}
+                disabled={settings.toolkits.length === 0}
+                onClick={() => void actions.run(false)}
+              >
                 {t("refreshTools")}
               </Button>
             </div>
-            {settings.tools?.length ? (
-              <ul className="divide-border divide-y">
-                {settings.tools.map((tool) => (
-                  <li key={`${tool.id}-${tool.policy}-${tool.needsReview}`} className="min-w-0">
-                    <ul>
-                      <ToolRow orgId={orgId} tool={tool} />
-                    </ul>
-                    {SANDBOX_TOOLS.has(tool.name) && tool.policy === "off" && (
-                      <p className="text-muted-foreground pb-4 text-sm">{t("sandboxOff")}</p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-muted-foreground mt-4 text-sm">{t("noTools")}</p>
-            )}
+            <p className="text-muted-foreground text-sm">{t("sandboxOff")}</p>
+            <ToolList
+              key={renderKey}
+              orgId={orgId}
+              source={composioToolsSource(orgId, locale)}
+              empty={t("noTools")}
+            />
           </div>
           <ConnectedAccounts key={orgId + settings.toolkits.join(",")} orgId={orgId} />
         </>

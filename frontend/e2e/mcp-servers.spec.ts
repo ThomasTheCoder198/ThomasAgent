@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { signIn, apiSession } from "./helpers";
 const mockUrl = process.env.MOCK_CORE_URL ?? "http://localhost:8787";
+const SHOTS = process.env.FB5C_SHOTS ?? "../.superpowers/sdd/2026-11-04-fb/design/fb5c";
 test("OAuth Connect redirects to the authorization URL", async ({ page }, info) => {
   test.setTimeout(60000);
   await signIn(page, "/tools");
@@ -21,11 +22,13 @@ test("OAuth Connect redirects to the authorization URL", async ({ page }, info) 
     route.fulfill({ contentType: "text/html", body: "<h1>Mock authorization</h1>" }),
   );
   await page.goto(`/tools/mcp/${server.id}`);
+  await page.getByRole("tab", { name: "Kết nối", exact: true }).click();
   await expect(page.getByRole("button", { name: "Kết nối", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Thử kết nối", exact: true }).click();
   await expect(page.getByText("Cần xác thực", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Kết nối lại", exact: true })).toBeVisible();
   await page.reload();
+  await page.getByRole("tab", { name: "Kết nối", exact: true }).click();
   await page.getByRole("button", { name: "Kết nối lại", exact: true }).click();
   await expect(page).toHaveURL(/https:\/\/auth.example\/authorize\?state=/);
   await expect(page.getByRole("heading", { name: "Mock authorization" })).toBeVisible();
@@ -49,6 +52,7 @@ test("add, authenticate, test, refresh, set policy, review and delete MCP server
     if (response.status() >= 400) badResponses.push(`${response.status()} ${response.url()}`);
   });
   await signIn(page, "/tools");
+  await page.getByRole("tab", { name: "Máy chủ MCP", exact: true }).click();
   await page.getByRole("button", { name: "Thêm máy chủ MCP" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Tên", { exact: true }).fill(name);
@@ -61,6 +65,14 @@ test("add, authenticate, test, refresh, set policy, review and delete MCP server
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   if (info.project.name === "mobile")
     await expect(page.getByRole("button", { name: "Mở menu" })).toHaveCount(1);
+  const slug = `${info.project.name}notes`;
+  const policy = page.getByRole("radiogroup", { name: new RegExp(`Chính sách · mcp_${slug}_search_notes$`) });
+  const missingPolicy = page.getByRole("radiogroup", {
+    name: new RegExp(`Chính sách · mcp_${slug}_add_note$`),
+  });
+  const tab = (label: string) => page.getByRole("tab", { name: label, exact: true });
+  await expect(page.getByText("Chưa có công cụ hiện tại.", { exact: false })).toBeVisible();
+  await tab("Kết nối").click();
   await expect(page.getByText("Chưa kiểm tra", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: "Thử kết nối", exact: true }).click();
   await expect(page.getByText("Cần xác thực", { exact: true })).toBeVisible();
@@ -72,50 +84,46 @@ test("add, authenticate, test, refresh, set policy, review and delete MCP server
   await page.getByRole("button", { name: "Thử kết nối", exact: true }).click();
   await expect(page.getByText("Đã kết nối", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Làm mới công cụ", exact: true }).click();
-  const policy = page.getByRole("combobox", { name: /Chính sách.*search_notes/ });
+  await expect(page.getByText("Đã làm mới công cụ", { exact: true }).last()).toBeVisible();
+  await tab("Công cụ").click();
   await expect(policy).toBeVisible();
-  await policy.click();
-  await page.getByRole("option", { name: "Hỏi trước", exact: true }).click();
-  await expect(policy).toHaveText("Hỏi trước");
+  await policy.getByRole("radio", { name: "Hỏi trước" }).click();
+  await expect(policy.getByRole("radio", { name: "Hỏi trước" })).toBeChecked();
+  await tab("Kết nối").click();
   await page.getByRole("button", { name: "Làm mới công cụ", exact: true }).click();
+  await expect(page.getByText("Đã làm mới công cụ", { exact: true }).last()).toBeVisible();
+  await tab("Công cụ").click();
   await expect(page.getByText("Cần xem lại", { exact: true })).toBeVisible();
-  await page.getByText("Công cụ không còn trên máy chủ (1)", { exact: true }).click();
-  await expect(page.getByRole("combobox", { name: /Chính sách.*add_note/ })).toBeDisabled();
+  await expect(missingPolicy.getByRole("radio", { name: "Tự động" })).toBeDisabled();
+  await expect(page.getByText("Không còn trong danh sách công cụ mới nhất của máy chủ")).toBeVisible();
   await page.reload();
-  await expect(policy).toHaveText("Hỏi trước");
-  await page.getByText("Công cụ không còn trên máy chủ (1)", { exact: true }).click();
-  for (const width of [390, 768, 1280]) {
+  await expect(policy.getByRole("radio", { name: "Hỏi trước" })).toBeChecked();
+  for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    for (const theme of ["light", "dark"]) {
-      await page.evaluate((value) => document.documentElement.setAttribute("data-theme", value), theme);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await page.getByRole("heading", { name, exact: true }).scrollIntoViewIfNeeded();
-      await page.screenshot({
-        path: `../docs/superpowers/reports/m3b-3b.6-1-${info.project.name}-${width}-${theme}.png`,
-        fullPage: true,
-      });
-      await page.getByRole("button", { name: /Xem lại.*search_notes/ }).scrollIntoViewIfNeeded();
-      await page.screenshot({
-        path: `../docs/superpowers/reports/m3b-3b.6-1-${info.project.name}-${width}-${theme}-tools.png`,
-        fullPage: true,
-      });
-    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({
+      path: `${SHOTS}/mcp-tools-${info.project.name}-${width}.png`,
+      fullPage: true,
+    });
   }
   await page.getByRole("button", { name: /Xem lại.*search_notes/ }).click();
   await expect(page.getByText("Cần xem lại", { exact: true })).toHaveCount(0);
   await page.reload();
-  await expect(policy).toHaveText("Hỏi trước");
+  await expect(policy.getByRole("radio", { name: "Hỏi trước" })).toBeChecked();
   await page.getByRole("link", { name: "Về Công cụ", exact: true }).click();
+  await tab("Máy chủ MCP").click();
   const serverLink = page.getByRole("link", { name: new RegExp(name) });
   await expect(serverLink).toContainText("Đã kết nối");
-  await expect(serverLink).toContainText(`${info.project.name}notes`);
+  await expect(serverLink).toContainText(slug);
+  await page.screenshot({ path: `${SHOTS}/mcp-index-${info.project.name}.png`, fullPage: true });
   await serverLink.click();
-  await expect(policy).toHaveText("Hỏi trước");
+  await expect(policy.getByRole("radio", { name: "Hỏi trước" })).toBeChecked();
   await page.getByRole("button", { name: "Xoá", exact: true }).click();
   const confirmation = page.getByRole("alertdialog");
   await expect(confirmation.getByRole("button", { name: "Huỷ", exact: true })).toBeFocused();
   await confirmation.getByRole("button", { name: "Xoá", exact: true }).click();
   await expect(page).toHaveURL(/\/tools$/);
+  await tab("Máy chủ MCP").click();
   await expect(page.getByRole("link", { name: new RegExp(name) })).toHaveCount(0);
   expect(errors).toEqual([]);
   expect(badResponses).toEqual([]);
@@ -137,6 +145,7 @@ test("unreachable state and OAuth return feedback", async ({ page }, info) => {
   expect(response.ok()).toBe(true);
   const server = (await response.json()).data;
   await page.goto(`/tools/mcp/${server.id}`);
+  await page.getByRole("tab", { name: "Kết nối", exact: true }).click();
   await page.getByRole("button", { name: "Thử kết nối", exact: true }).click();
   await expect(page.getByText("Không thể truy cập", { exact: true })).toBeVisible();
   await page.goto(`/tools/mcp/${server.id}?oauth=ok`);

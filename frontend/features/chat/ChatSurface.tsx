@@ -62,7 +62,7 @@ function Thread({ session, evidence }: { session: Session; evidence: Evidence })
             key={message.id}
             message={message}
             streaming={busy && index === lastIndex}
-            selectedCitation={evidence.messageId === message.id ? evidence.n : undefined}
+            selectedCitation={evidence.selectedFor(message.id)}
             onCite={(n, block) => evidence.cite(message.id, n, block)}
             onDecide={session.decide}
             lastRunStatus={index === lastIndex ? session.lastRunStatus : undefined}

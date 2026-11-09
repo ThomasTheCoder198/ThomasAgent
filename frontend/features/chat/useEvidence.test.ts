@@ -19,3 +19,19 @@ describe("useEvidence block selection (R10)", () => {
     expect(result.current).toMatchObject({ n: 2, block: undefined });
   });
 });
+
+describe("useEvidence pill selection", () => {
+  it("selects a pill only while its source is shown in the open Evidence tab", () => {
+    const { result } = renderHook(() => useEvidence(false));
+    act(() => result.current.cite("m1", 2));
+    expect(result.current.selectedFor("m1")).toBe(2);
+    expect(result.current.selectedFor("m2")).toBeUndefined();
+    act(() => result.current.setTab("inspector"));
+    expect(result.current.selectedFor("m1")).toBeUndefined();
+    act(() => result.current.setTab("evidence"));
+    expect(result.current.selectedFor("m1")).toBe(2);
+    act(() => result.current.close());
+    expect(result.current.selectedFor("m1")).toBeUndefined();
+  });
+});
+

@@ -38,5 +38,11 @@ export function useEvidence(initiallyOpen: boolean) {
     (n: number) => setState((s) => ({ ...s, tab: "evidence", n, block: undefined })),
     [],
   );
-  return { ...state, cite, inspect, setTab, close, selectInMessage };
+  // A pill is ink-filled only while the open Evidence tab shows its source; closing or leaving the tab frees it.
+  const selectedFor = useCallback(
+    (messageId: string) =>
+      state.open && state.tab === "evidence" && state.messageId === messageId ? state.n : undefined,
+    [state],
+  );
+  return { ...state, selectedFor, cite, inspect, setTab, close, selectInMessage };
 }

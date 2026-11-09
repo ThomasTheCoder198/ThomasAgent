@@ -52,6 +52,7 @@ func registerWidgetListenerRoutes(engine *gin.Engine, c ControllerContainer, dep
 	authed.GET("/conversations", c.VisitorController.HandlePublicConversations)
 	authed.GET("/conversations/:conversationId", c.VisitorController.HandlePublicTranscript)
 	authed.GET("/conversations/:conversationId/messages", c.VisitorController.HandlePublicMessages)
+	authed.GET("/conversations/:conversationId/sources/:n/preview", c.VisitorController.HandlePublicSourcePreview)
 	authed.POST("/runs/:runId/stop", c.PublicChatController.HandleStop)
 	// The chat stream lives as long as a run, so like the app's chat group it sits outside the request-duration limit; it
 	// is traced like the app chat route (chat.run root span), with the channel on the server span.

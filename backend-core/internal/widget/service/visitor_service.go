@@ -13,6 +13,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/repository"
@@ -41,6 +42,8 @@ type VisitorService interface {
 	PublicConversations(context.Context, model.VisitorClaims, pagination.Params) (pagination.Page[model.VisitorConversation], error)
 	PublicTranscript(context.Context, model.VisitorClaims, uuid.UUID) (model.VisitorTranscript, error)
 	PublicMessages(context.Context, model.VisitorClaims, uuid.UUID, pagination.Params) (pagination.Page[convmodel.Message], error)
+	// PublicSourcePreview is the viewer widget's evidence preview of source n of the visitor's own conversation (R10).
+	PublicSourcePreview(ctx context.Context, claims model.VisitorClaims, conversationID uuid.UUID, n int) (model.SourcePreview, error)
 	List(ctx context.Context, agent uuid.UUID, params pagination.Params) (pagination.Page[model.Visitor], error)
 	Conversations(ctx context.Context, agent uuid.UUID, visitorID string, params pagination.Params) (pagination.Page[model.VisitorConversation], error)
 	Transcript(context.Context, uuid.UUID, string, uuid.UUID) (model.VisitorTranscript, error)
@@ -56,8 +59,11 @@ type VisitorServiceParams struct {
 	Audit         AuditWriter
 	Stopper       VisitorRunStopper
 	Messages      VisitorMessageReader
+	Previews      SourcePreviewer
 	FinishTimeout time.Duration
 	HistoryLimit  int
+	// ScanLimit bounds how many of a conversation's latest messages the preview searches for the cited source.
+	ScanLimit int
 }
 type VisitorServiceImpl struct{ VisitorServiceParams }
 
@@ -214,4 +220,40 @@ func (s *VisitorServiceImpl) PublicMessages(ctx context.Context, claims model.Vi
 	page, err := s.readMessages(ctx, claims.WidgetID, claims.VisitorID, id, params)
 	page.Items = model.FilterMessages(page.Items, widget.CitationVisibility)
 	return page, err
+}
+
+// SourcePreviewer is the ragx call the viewer's preview needs (the consumer declares it, rule 2); the tenant comes from ctx.
+type SourcePreviewer interface {
+	FilePreview(ctx context.Context, kbID, fileID uuid.UUID) (ragx.FilePreview, error)
+}
+
+// PublicSourcePreview answers 404 for a snippet widget, for a conversation that is not the visitor's, and for a source
+// the conversation never stored. The KB and file come from the stored locator, so the visitor cannot name either.
+func (s *VisitorServiceImpl) PublicSourcePreview(ctx context.Context, claims model.VisitorClaims, id uuid.UUID, n int) (model.SourcePreview, error) {
+	widget, err := s.widget(ctx, claims.AgentID)
+	if err != nil {
+		return model.SourcePreview{}, err
+	}
+	if widget.ID != claims.WidgetID {
+		return model.SourcePreview{}, errors.ErrConversationNotFound
+	}
+	if _, err := s.Visitors.Transcript(ctx, s.DB, claims.WidgetID, claims.VisitorID, id); err != nil {
+		return model.SourcePreview{}, errors.Normalize(err)
+	}
+	if widget.CitationVisibility != model.CitationViewer {
+		return model.SourcePreview{}, errors.ErrNotFound
+	}
+	messages, err := s.Messages.ListLatest(ctx, s.DB, id, s.ScanLimit)
+	if err != nil {
+		return model.SourcePreview{}, errors.Normalize(err)
+	}
+	ref, ok := model.FindSource(messages, n)
+	if !ok {
+		return model.SourcePreview{}, errors.ErrNotFound
+	}
+	preview, err := s.Previews.FilePreview(ctx, ref.KBID, ref.FileID)
+	if err != nil {
+		return model.SourcePreview{}, errors.Normalize(err)
+	}
+	return model.SourcePreview{Preview: preview, BlockIDs: ref.BlockIDs}, nil
 }

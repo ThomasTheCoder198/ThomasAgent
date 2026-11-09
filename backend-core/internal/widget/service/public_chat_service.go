@@ -48,8 +48,9 @@ type PublicChatInput struct {
 // PublicChatService is the visitor's chat: the checks of R8 around the one chat service every channel shares.
 type PublicChatService interface {
 	// Begin makes every pre-run check (identity, rate limits, then the chat service's own: model, budget, one running
-	// run per visitor) and starts the run. Every failure comes before any stream exists.
-	Begin(ctx context.Context, claims model.VisitorClaims, in PublicChatInput) (chatmodel.StartedRun, error)
+	// run per visitor) and starts the run. Every failure comes before any stream exists. The second result is the
+	// widget's citation visibility as it is now, which the live stream filter needs.
+	Begin(ctx context.Context, claims model.VisitorClaims, in PublicChatInput) (chatmodel.StartedRun, model.CitationVisibility, error)
 	Follow(ctx context.Context, run chatmodel.StartedRun, emit func(chatmodel.Event) error)
 	// Stop stops a run of the visitor in ctx; a run of anyone else is NOT_FOUND.
 	Stop(ctx context.Context, runID uuid.UUID) (convmodel.RunStatus, error)
@@ -69,13 +70,14 @@ type PublicChatServiceImpl struct{ PublicChatParams }
 
 func NewPublicChatService(p PublicChatParams) PublicChatService { return &PublicChatServiceImpl{p} }
 
-func (s *PublicChatServiceImpl) Begin(ctx context.Context, c model.VisitorClaims, in PublicChatInput) (chatmodel.StartedRun, error) {
+func (s *PublicChatServiceImpl) Begin(ctx context.Context, c model.VisitorClaims, in PublicChatInput) (chatmodel.StartedRun, model.CitationVisibility, error) {
 	ctx = visitorctx.With(tenant.WithID(ctx, c.TenantID), visitorctx.Visitor{ID: c.VisitorID, WidgetID: c.WidgetID})
-	if err := s.checkIdentity(ctx, c); err != nil {
-		return chatmodel.StartedRun{}, err
+	widget, err := s.checkIdentity(ctx, c)
+	if err != nil {
+		return chatmodel.StartedRun{}, "", err
 	}
 	if err := s.spendLimits(ctx, c, in.ClientIP); err != nil {
-		return chatmodel.StartedRun{}, err
+		return chatmodel.StartedRun{}, "", err
 	}
 	req := chatmodel.ChatRequest{
 		Channel: chatmodel.ChannelWidget, WidgetID: &c.WidgetID, AgentID: &c.AgentID, VisitorID: c.VisitorID,
@@ -84,30 +86,31 @@ func (s *PublicChatServiceImpl) Begin(ctx context.Context, c model.VisitorClaims
 	if in.ConversationID != nil {
 		req.ConversationID = *in.ConversationID
 	}
-	return s.Chat.Begin(ctx, req)
+	started, err := s.Chat.Begin(ctx, req)
+	return started, widget.CitationVisibility, err
 }
 
 // checkIdentity re-reads the widget and the visitor, so a rotated key, a disabled widget or an erased visitor ends the
 // token's life at once (R5, R6), and applies the identity form of the widget as it is now.
-func (s *PublicChatServiceImpl) checkIdentity(ctx context.Context, c model.VisitorClaims) error {
+func (s *PublicChatServiceImpl) checkIdentity(ctx context.Context, c model.VisitorClaims) (model.Widget, error) {
 	w, err := s.Widgets.GetByAgent(ctx, s.DB, c.AgentID)
 	if stderrors.Is(err, errors.ErrWidgetNotFound) || (err == nil && (!w.Enabled || w.ID != c.WidgetID)) {
-		return errors.ErrVisitorTokenInvalid
+		return model.Widget{}, errors.ErrVisitorTokenInvalid
 	}
 	if err != nil {
-		return errors.Normalize(err)
+		return model.Widget{}, errors.Normalize(err)
 	}
 	visitor, err := s.Visitors.Get(ctx, s.DB, c.WidgetID, c.VisitorID, false)
 	if stderrors.Is(err, errors.ErrVisitorNotFound) {
-		return errors.ErrVisitorTokenInvalid
+		return model.Widget{}, errors.ErrVisitorTokenInvalid
 	}
 	if err != nil {
-		return errors.Normalize(err)
+		return model.Widget{}, errors.Normalize(err)
 	}
 	if w.IdentityForm == model.IdentityRequired && !visitor.HasIdentity() {
-		return errors.ErrVisitorIdentityRequired
+		return model.Widget{}, errors.ErrVisitorIdentityRequired
 	}
-	return nil
+	return w, nil
 }
 
 // spendLimits is R8 for one message: per visitor per minute and per day, then per IP per minute. The first refusal ends

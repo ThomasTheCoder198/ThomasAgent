@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
@@ -173,14 +174,18 @@ func (r *run) presentSearch(data json.RawMessage) (json.RawMessage, error) {
 			continue
 		}
 		r.sources.remember(n, blocks)
+		locator := model.CitationLocator{
+			FileID: result.FileId, KBID: r.agent.KBID, FileName: result.FileName, FileVersion: result.FileVersion,
+			KBName:  r.agent.KBName,
+			Section: nonNil(result.Section), PageStart: result.PageStart, PageEnd: result.PageEnd, BlockIDs: blockIDs,
+			Score: float64(result.Score), Locators: locators,
+		}
+		if r.channel == model.ChannelWidget {
+			locator.N, locator.Snippet = n, snippetOf(blocks, r.svc.deps.SnippetMaxRunes)
+		}
 		r.emit(model.SourceDocument{
 			SourceID: sourceIDPrefix + strconv.Itoa(n), Title: sourceTitle(result.Section, result.FileName), FileName: result.FileName,
-			Locator: model.CitationLocator{
-				FileID: result.FileId, KBID: r.agent.KBID, FileName: result.FileName, FileVersion: result.FileVersion,
-				KBName:  r.agent.KBName,
-				Section: nonNil(result.Section), PageStart: result.PageStart, PageEnd: result.PageEnd, BlockIDs: blockIDs,
-				Score: float64(result.Score), Locators: locators,
-			},
+			Locator: locator,
 		})
 	}
 	return json.Marshal(out)
@@ -210,4 +215,34 @@ func sourceTitle(section []string, fileName string) string {
 		return fileName
 	}
 	return strings.Join(section, titleSeparator)
+}
+
+const (
+	snippetEllipsis = "…"
+	snippetJoiner   = " "
+)
+
+// snippetOf is R10's snippet: the cited blocks' text joined and, when over max runes, cut at the last word boundary
+// before max with an ellipsis. A first word longer than max is cut hard. max <= 0 keeps the whole text.
+func snippetOf(blocks []evidenceBlock, max int) string {
+	texts := make([]string, 0, len(blocks))
+	for _, b := range blocks {
+		if text := strings.TrimSpace(b.Text); text != "" {
+			texts = append(texts, text)
+		}
+	}
+	runes := []rune(strings.Join(texts, snippetJoiner))
+	if max <= 0 || len(runes) <= max {
+		return string(runes)
+	}
+	cut := max
+	if !unicode.IsSpace(runes[max]) {
+		for cut > 0 && !unicode.IsSpace(runes[cut-1]) {
+			cut--
+		}
+		if cut == 0 {
+			cut = max
+		}
+	}
+	return strings.TrimRightFunc(string(runes[:cut]), unicode.IsSpace) + snippetEllipsis
 }

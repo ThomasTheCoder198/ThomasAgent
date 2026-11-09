@@ -34,3 +34,5 @@ IDN hosts are lower-cased and converted to ASCII punycode, matching browser orig
 
 
 `FilterPart(uistream.Part, CitationVisibility)` is the shared R9 allowlist for encoder chunks and stored parts. `FilterMessages` projects copies, preserving only runId metadata. Snippet citations omit fileId/blockIds; viewer citations retain them. Unknown parts and approval states fail closed. Run `go test ./internal/widget/model`.
+
+`FilterFrame(frame, visibility)` is the live twin of `FilterMessages`: it decodes one encoded stream chunk, runs `FilterPart`, and drops `[DONE]`, non-JSON and refused parts. The golden `chat/uistream/testdata/kb-run.widget.sse` is `kb-run.sse` after this filter. `FindSource` / `SourceRef` / `SourcePreview` back the viewer preview.

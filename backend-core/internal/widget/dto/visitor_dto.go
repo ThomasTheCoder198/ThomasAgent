@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
 )
 
@@ -82,4 +83,25 @@ func NewPublicMessageResponses(messages []convmodel.Message, visibility ...model
 }
 func NewPublicTranscriptResponse(transcript model.VisitorTranscript) VisitorTranscriptResponse {
 	return VisitorTranscriptResponse{VisitorConversationResponse: newVisitorConversationResponse(transcript.Conversation), Messages: NewPublicMessageResponses(transcript.Messages, transcript.CitationVisibility)}
+}
+
+// SourcePreviewResponse is the viewer's evidence preview: ragx's blocks of the file and the blocks the answer cited.
+type SourcePreviewResponse struct {
+	FileID              uuid.UUID           `json:"fileId"`
+	Version             int                 `json:"version"`
+	PageCount           *int                `json:"pageCount"`
+	Blocks              []ragx.PreviewBlock `json:"blocks"`
+	HighlightedBlockIDs []string            `json:"highlightedBlockIds"`
+}
+
+func NewSourcePreviewResponse(p model.SourcePreview) SourcePreviewResponse {
+	highlighted := p.BlockIDs
+	if highlighted == nil {
+		highlighted = []string{}
+	}
+	blocks := p.Preview.Blocks
+	if blocks == nil {
+		blocks = []ragx.PreviewBlock{}
+	}
+	return SourcePreviewResponse{FileID: p.Preview.FileId, Version: p.Preview.Version, PageCount: p.Preview.PageCount, Blocks: blocks, HighlightedBlockIDs: highlighted}
 }

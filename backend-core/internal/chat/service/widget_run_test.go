@@ -147,3 +147,21 @@ func TestWidgetRun_AppChannelStillGetsMCP(t *testing.T) {
 	require.Contains(t, h.offeredToolNames(0), "mcp_sample_get_time")
 	require.Equal(t, 1, ext.callers)
 }
+
+func TestWidgetRun_SourceLocatorCarriesNumberAndSnippetOnlyOnTheWidgetChannel(t *testing.T) {
+	run := func(t *testing.T, opts ...func(*harness)) model.SourceDocument {
+		h := newHarness(t, append([]func(*harness){func(h *harness) { h.deps.SnippetMaxRunes = 12 }}, opts...)...)
+		h.scriptCall("call_1", "kb_search", `{"query":"x"}`, "ok [1]")
+		h.kbReturnsOneSource()
+		events := h.runAll(t, "x")
+		sources := eventsOf[model.SourceDocument](events)
+		require.Len(t, sources, 1)
+		return sources[0]
+	}
+	widget := run(t, asWidgetRun).Locator
+	require.Equal(t, 1, widget.N)
+	require.Equal(t, "Hoàn tiền…", widget.Snippet, "cut on a word boundary within 12 runes, then an ellipsis")
+	app := run(t).Locator
+	require.Zero(t, app.N)
+	require.Empty(t, app.Snippet)
+}

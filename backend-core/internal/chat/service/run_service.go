@@ -45,11 +45,13 @@ type RunService interface {
 }
 
 type RunDeps struct {
-	Store    RunStore
-	Agents   AgentReader
-	Models   ModelResolver
-	Registry ModelRegistry
-	Tools    ToolCaller
+	// SnippetMaxRunes cuts the snippet a widget run stores in its source locators (CORE_WIDGET_SNIPPET_MAX_RUNES); 0 = no cut.
+	SnippetMaxRunes int
+	Store           RunStore
+	Agents          AgentReader
+	Models          ModelResolver
+	Registry        ModelRegistry
+	Tools           ToolCaller
 	// AppTools supplies the Agent's Custom App tools; nil means the run offers the KB tools alone.
 	AppTools AppToolSource
 	// ExternalTools supplies the Agent's MCP tools; nil means the run offers none.

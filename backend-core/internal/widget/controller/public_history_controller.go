@@ -2,6 +2,7 @@ package controller
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -12,6 +13,8 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/middleware"
 )
+
+const pathSourceNumber = "n"
 
 func (c *VisitorController) HandlePublicConversations(ctx *gin.Context) {
 	claims, ok := middleware.ClaimsFromContext(ctx.Request.Context())
@@ -61,4 +64,26 @@ func (c *VisitorController) HandlePublicMessages(ctx *gin.Context) {
 	}
 	page, err := c.visitors.PublicMessages(ctx.Request.Context(), claims, id, params)
 	httpx.RespondPage(ctx, http.StatusOK, dto.NewVisitorMessageResponses(page.Items), page.Info(params), err)
+}
+
+// HandlePublicSourcePreview is the viewer widget's evidence preview. A source number that is not a positive integer is
+// the same 404 as one the conversation never stored.
+func (c *VisitorController) HandlePublicSourcePreview(ctx *gin.Context) {
+	claims, ok := middleware.ClaimsFromContext(ctx.Request.Context())
+	if !ok {
+		httpx.Fail(ctx, errors.ErrVisitorTokenInvalid)
+		return
+	}
+	id, err := uuid.Parse(ctx.Param(pathConversationID))
+	if err != nil {
+		httpx.Fail(ctx, errors.ErrConversationNotFound)
+		return
+	}
+	n, err := strconv.Atoi(ctx.Param(pathSourceNumber))
+	if err != nil || n < 1 {
+		httpx.Fail(ctx, errors.ErrNotFound)
+		return
+	}
+	preview, err := c.visitors.PublicSourcePreview(ctx.Request.Context(), claims, id, n)
+	httpx.Respond(ctx, http.StatusOK, dto.NewSourcePreviewResponse(preview), err)
 }

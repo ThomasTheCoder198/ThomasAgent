@@ -240,3 +240,13 @@ func (c *Caller) GetManifest(ctx context.Context) (json.RawMessage, error) {
 	// Bound the envelope before decoding: manifest.Parse's size check runs only after the data is buffered.
 	return c.readToolData(res)
 }
+
+const opGetFilePreview = "get_file_preview"
+
+// FilePreview reads a file's parsed blocks under scope kb:read. Unlike the other data calls, ragx streams the typed
+// FilePreview object without a {data, meta} envelope.
+func (c *Caller) FilePreview(ctx context.Context, kbID, fileID uuid.UUID) (FilePreview, error) {
+	return doJSON[FilePreview](c, ctx, opGetFilePreview, apptoken.ScopeKBRead, func(ctx context.Context, editors []RequestEditorFn) (*http.Response, error) {
+		return c.api.GetFilePreview(ctx, kbID, fileID, &GetFilePreviewParams{}, editors...)
+	})
+}

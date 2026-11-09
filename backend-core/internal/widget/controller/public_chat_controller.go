@@ -12,6 +12,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/middleware"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/service"
 )
 
@@ -53,7 +54,7 @@ func (c *PublicChatController) HandleChat(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	started, err := c.chat.Begin(ctx.Request.Context(), claims, service.PublicChatInput{
+	started, visibility, err := c.chat.Begin(ctx.Request.Context(), claims, service.PublicChatInput{
 		ConversationID: body.ConversationID, Message: message, ClientIP: c.clientIPs.Resolve(ctx.Request),
 		Lang: errors.LangFromHeader(ctx.GetHeader(headerAcceptLanguage)),
 	})
@@ -61,7 +62,10 @@ func (c *PublicChatController) HandleChat(ctx *gin.Context) {
 		failWithRetryAfter(ctx, err)
 		return
 	}
-	c.streamer.Stream(ctx, started, map[string]string{HeaderConversationID: started.ConversationID.String()})
+	// Every frame goes through the stored-history filter, so a visitor never sees more live than from history (R9).
+	c.streamer.Stream(ctx, started, map[string]string{HeaderConversationID: started.ConversationID.String()}, func(frame []byte) ([]byte, bool) {
+		return model.FilterFrame(frame, visibility)
+	})
 }
 
 // HandleStop stops the visitor's own run. A run of another visitor, or an unknown one, is the same 404.

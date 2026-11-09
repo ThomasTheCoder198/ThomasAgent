@@ -37,9 +37,13 @@ func NewRunStreamer(chat RunFollower, httpConfig config.HTTPConfig) *RunStreamer
 	return &RunStreamer{chat: chat, httpConfig: httpConfig}
 }
 
+// FrameFilter rewrites one encoded chunk before it is sent; false drops it. The widget route uses it to send a visitor
+// only what stored history would show.
+type FrameFilter func(frame []byte) ([]byte, bool)
+
 // Stream commits the SSE response and relays the run until it ends. headers are set before the status is committed, so
 // a failed open takes them back and answers plain JSON instead.
-func (s *RunStreamer) Stream(ctx *gin.Context, started model.StartedRun, headers map[string]string) {
+func (s *RunStreamer) Stream(ctx *gin.Context, started model.StartedRun, headers map[string]string, filter ...FrameFilter) {
 	requestCtx := ctx.Request.Context()
 	ctx.Writer.Header().Set(uistream.HeaderName, uistream.HeaderValue)
 	for name, value := range headers {
@@ -63,6 +67,15 @@ func (s *RunStreamer) Stream(ctx *gin.Context, started model.StartedRun, headers
 			return err
 		}
 		for _, frame := range frames {
+			for _, keep := range filter {
+				var ok bool
+				if frame, ok = keep(frame); !ok {
+					break
+				}
+			}
+			if frame == nil {
+				continue
+			}
 			if err := stream.Send(frame); err != nil {
 				return err
 			}

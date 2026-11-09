@@ -56,3 +56,5 @@ On Windows set `DOCKER_HOST=npipe:////./pipe/docker_engine` and `TESTCONTAINERS_
 
 ## Shared stream writer (M7 7.4-1)
 `RunStreamer` / `NewRunStreamer(chat, httpConfig)` (`run_stream.go`) opens the SSE response, relays a started run through `uistream.Encoder` and ends with `[DONE]`; `DecodeBoundedBody` is the body read with the plain request timeout. `ChatController` and the widget's `PublicChatController` both use them, so the app and the public route can never frame a stream differently. `Stream(ctx, started, headers)` sets extra response headers (the widget route sends `X-Conversation-Id`) before the status is committed and takes them back when the open fails. `RunFollower` is the consumer-declared port (`Follow`, `Stop`).
+
+`Stream(ctx, started, headers, filters...)` takes optional `FrameFilter`s applied to every encoded chunk before it is sent (false drops it); the widget route uses one to send a visitor only R9 parts. `[DONE]` is written by the streamer itself, outside the filters.

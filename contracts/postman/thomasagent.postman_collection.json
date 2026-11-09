@@ -3993,7 +3993,7 @@
           "request": {
             "name": "Read-only block preview of a cited source (citationVisibility viewer only)",
             "description": {
-              "content": "Answers only for a source cited in that visitor's conversation, else CONVERSATION_NOT_FOUND (404).",
+              "content": "Answers only for a viewer widget and a source stored in that visitor's own conversation; data has fileId, version, pageCount, blocks and highlightedBlockIds. A snippet widget or a source the conversation never stored is NOT_FOUND, another visitor's conversation is CONVERSATION_NOT_FOUND (both 404).",
               "type": "text/plain"
             },
             "url": {
@@ -4003,7 +4003,7 @@
                 "widgets",
                 ":key",
                 "conversations",
-                ":id",
+                ":conversationId",
                 "sources",
                 ":n",
                 "preview"
@@ -4025,13 +4025,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "{{conversationId}}",
-                  "key": "id",
-                  "disabled": false,
-                  "description": {
-                    "content": "(Required) ",
-                    "type": "text/plain"
-                  }
+                  "key": "conversationId"
                 },
                 {
                   "type": "any",
@@ -4042,6 +4036,16 @@
                     "content": "(Required) ",
                     "type": "text/plain"
                   }
+                },
+                {
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  },
+                  "type": "any",
+                  "value": "{{conversationId}}",
+                  "key": "id"
                 }
               ]
             },

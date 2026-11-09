@@ -97,7 +97,7 @@ func chatInput() PublicChatInput {
 
 func TestPublicChat_BeginBuildsAWidgetRequestFromTheTokenOnly(t *testing.T) {
 	f := newChatFixture(t)
-	started, err := f.svc.Begin(context.Background(), f.claims, chatInput())
+	started, _, err := f.svc.Begin(context.Background(), f.claims, chatInput())
 	require.NoError(t, err)
 	require.Equal(t, f.chat.conversion, started.ConversationID)
 	require.Len(t, f.chat.begun, 1)
@@ -124,14 +124,14 @@ func TestPublicChat_ASuppliedConversationIdIsPassedOnForTheStoreToScope(t *testi
 	id := uuid.New()
 	in := chatInput()
 	in.ConversationID = &id
-	_, err := f.svc.Begin(context.Background(), f.claims, in)
+	_, _, err := f.svc.Begin(context.Background(), f.claims, in)
 	require.NoError(t, err)
 	require.Equal(t, id, f.chat.begun[0].ConversationID)
 }
 
 func TestPublicChat_RateLimitsAreSpentPerVisitorMinuteDayAndIP(t *testing.T) {
 	f := newChatFixture(t)
-	_, err := f.svc.Begin(context.Background(), f.claims, chatInput())
+	_, _, err := f.svc.Begin(context.Background(), f.claims, chatInput())
 	require.NoError(t, err)
 	require.Equal(t, []ratelimit.Limit{
 		{Name: LimitMessageVisitorMinute, Max: 6, Window: time.Minute},
@@ -144,7 +144,7 @@ func TestPublicChat_RateLimitsAreSpentPerVisitorMinuteDayAndIP(t *testing.T) {
 func TestPublicChat_OverALimitIsRateLimitedWithRetryAfterAndNoRun(t *testing.T) {
 	f := newChatFixture(t)
 	f.limiter.verdict = ratelimit.Decision{RetryAfter: 41500 * time.Millisecond}
-	_, err := f.svc.Begin(context.Background(), f.claims, chatInput())
+	_, _, err := f.svc.Begin(context.Background(), f.claims, chatInput())
 	require.ErrorIs(t, err, errors.ErrRateLimited)
 	require.Equal(t, int64(42), errors.ToAppError(err).Details[RetryAfterSecondsDetail])
 	require.Empty(t, f.chat.begun, "no run starts over a limit")
@@ -154,14 +154,14 @@ func TestPublicChat_OverALimitIsRateLimitedWithRetryAfterAndNoRun(t *testing.T) 
 func TestPublicChat_AnUnavailableLimiterFailsClosed(t *testing.T) {
 	f := newChatFixture(t)
 	f.limiter.err = context.DeadlineExceeded
-	_, err := f.svc.Begin(context.Background(), f.claims, chatInput())
+	_, _, err := f.svc.Begin(context.Background(), f.claims, chatInput())
 	require.ErrorIs(t, err, errors.ErrRateLimited)
 	require.Empty(t, f.chat.begun)
 }
 
 func TestPublicChat_RequiredIdentityIsAskedForBeforeAnyLimitIsSpent(t *testing.T) {
 	f := newChatFixture(t, func(f *chatFixture, _ *model.Visitor) { f.widget.IdentityForm = model.IdentityRequired })
-	_, err := f.svc.Begin(context.Background(), f.claims, chatInput())
+	_, _, err := f.svc.Begin(context.Background(), f.claims, chatInput())
 	require.ErrorIs(t, err, errors.ErrVisitorIdentityRequired)
 	require.Empty(t, f.chat.begun)
 	require.Empty(t, f.limiter.calls)
@@ -173,13 +173,13 @@ func TestPublicChat_RequiredIdentityOnceGivenPasses(t *testing.T) {
 		f.widget.IdentityForm = model.IdentityRequired
 		v.Name, v.Email = &name, &email
 	})
-	_, err := f.svc.Begin(context.Background(), f.claims, chatInput())
+	_, _, err := f.svc.Begin(context.Background(), f.claims, chatInput())
 	require.NoError(t, err)
 }
 
 func TestPublicChat_OptionalIdentityNeverBlocks(t *testing.T) {
 	f := newChatFixture(t, func(f *chatFixture, _ *model.Visitor) { f.widget.IdentityForm = model.IdentityOptional })
-	_, err := f.svc.Begin(context.Background(), f.claims, chatInput())
+	_, _, err := f.svc.Begin(context.Background(), f.claims, chatInput())
 	require.NoError(t, err)
 }
 
@@ -187,7 +187,7 @@ func TestPublicChat_AnErasedVisitorsTokenIsInvalid(t *testing.T) {
 	f := &chatFixture{chat: &chatSpy{}, limiter: &scriptedLimiter{}, metrics: &countingMetrics{}}
 	w := model.Widget{ID: uuid.New(), AgentID: uuid.New(), TenantID: "org-a", Enabled: true}
 	f.svc = NewPublicChatService(PublicChatParams{Widgets: widgetByAgent{widget: w}, Visitors: visitorGetter{err: errors.ErrVisitorNotFound}, Chat: f.chat, Limiter: f.limiter, Metrics: f.metrics})
-	_, err := f.svc.Begin(context.Background(), model.VisitorClaims{TenantID: "org-a", WidgetID: w.ID, AgentID: w.AgentID, VisitorID: "vis_gone"}, chatInput())
+	_, _, err := f.svc.Begin(context.Background(), model.VisitorClaims{TenantID: "org-a", WidgetID: w.ID, AgentID: w.AgentID, VisitorID: "vis_gone"}, chatInput())
 	require.ErrorIs(t, err, errors.ErrVisitorTokenInvalid)
 	require.Empty(t, f.chat.begun)
 }
@@ -196,11 +196,11 @@ func TestPublicChat_ATokenOfAnotherWidgetOrADisabledWidgetIsInvalid(t *testing.T
 	f := newChatFixture(t)
 	other := f.claims
 	other.WidgetID = uuid.New()
-	_, err := f.svc.Begin(context.Background(), other, chatInput())
+	_, _, err := f.svc.Begin(context.Background(), other, chatInput())
 	require.ErrorIs(t, err, errors.ErrVisitorTokenInvalid)
 
 	disabled := newChatFixture(t, func(f *chatFixture, _ *model.Visitor) { f.widget.Enabled = false })
-	_, err = disabled.svc.Begin(context.Background(), disabled.claims, chatInput())
+	_, _, err = disabled.svc.Begin(context.Background(), disabled.claims, chatInput())
 	require.ErrorIs(t, err, errors.ErrVisitorTokenInvalid)
 	require.Empty(t, disabled.chat.begun)
 }

@@ -4,8 +4,11 @@ import (
 	"context"
 	"net/http"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -28,12 +31,13 @@ type stubChat struct {
 	stopErr  error
 	stopped  uuid.UUID
 	events   []chatmodel.Event
+	vis      model.CitationVisibility
 }
 
-func (s *stubChat) Begin(_ context.Context, _ model.VisitorClaims, in service.PublicChatInput) (chatmodel.StartedRun, error) {
+func (s *stubChat) Begin(_ context.Context, _ model.VisitorClaims, in service.PublicChatInput) (chatmodel.StartedRun, model.CitationVisibility, error) {
 	s.gotCalls++
 	s.got = in
-	return chatmodel.StartedRun{ConversationID: stubConversation, RunID: uuid.New(), DeadlineAt: time.Now().Add(time.Minute)}, s.err
+	return chatmodel.StartedRun{ConversationID: stubConversation, RunID: uuid.New(), DeadlineAt: time.Now().Add(time.Minute)}, s.vis, s.err
 }
 
 func (s *stubChat) Follow(_ context.Context, _ chatmodel.StartedRun, emit func(chatmodel.Event) error) {
@@ -156,5 +160,71 @@ func TestPublicStop_IsA204AndAnotherVisitorsRunIsA404(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, rec.Code)
 
 	rec = call(chatRouter(svc), http.MethodPost, "/public/v1/widgets/wk_x/runs/not-a-uuid/stop", "", nil)
+	require.Equal(t, http.StatusNotFound, rec.Code)
+}
+
+func TestPublicChat_TheLiveStreamIsFilteredLikeStoredHistory(t *testing.T) {
+	cost := 0.01
+	events := []chatmodel.Event{
+		chatmodel.Start{MessageID: "m"}, chatmodel.ReasoningStart{ID: "r"}, chatmodel.ReasoningDelta{ID: "r", Delta: "secret thought"},
+		chatmodel.ToolInputAvailable{CallID: "c1", Tool: "kb_search", Input: []byte(`{"query":"secret input"}`)},
+		chatmodel.ToolOutputAvailable{CallID: "c1", Output: []byte(`{"results":"secret output"}`)},
+		chatmodel.SourceDocument{SourceID: "S1", Title: "T", FileName: "f.pdf", Locator: chatmodel.CitationLocator{
+			N: 1, Snippet: "đoạn trích", FileID: uuid.MustParse("5e4baf6d-0000-4000-8000-0000000000bb"), BlockIDs: []string{"b1"}}},
+		chatmodel.TextStart{ID: "t"}, chatmodel.TextDelta{ID: "t", Delta: "xin chào"}, chatmodel.TextEnd{ID: "t"},
+		chatmodel.Usage{RunUsage: chatmodel.RunUsage{InputTokens: 7, CostUSD: &cost}}, chatmodel.Finish{},
+	}
+	for visibility, wantFile := range map[model.CitationVisibility]bool{model.CitationSnippet: false, model.CitationViewer: true} {
+		svc := &stubChat{events: events, vis: visibility}
+		body := call(chatRouter(svc), http.MethodPost, "/public/v1/widgets/wk_x/chat", chatBody, nil).Body.String()
+		for _, leak := range []string{"reasoning", "secret", "data-usage", "costUsd", "kbId"} {
+			require.NotContains(t, body, leak, visibility)
+		}
+		require.Contains(t, body, "đoạn trích")
+		require.Contains(t, body, "xin chào")
+		require.Contains(t, body, `"type":"finish"`)
+		require.Contains(t, body, "[DONE]")
+		require.Equal(t, wantFile, strings.Contains(body, "fileId"), visibility)
+	}
+}
+
+type previewVisitors struct {
+	service.VisitorService
+	err     error
+	gotN    int
+	gotConv uuid.UUID
+}
+
+func (p *previewVisitors) PublicSourcePreview(_ context.Context, _ model.VisitorClaims, id uuid.UUID, n int) (model.SourcePreview, error) {
+	p.gotN, p.gotConv = n, id
+	return model.SourcePreview{BlockIDs: []string{"b2"}}, p.err
+}
+
+func previewRouter(v *previewVisitors) *gin.Engine {
+	router := httpx.NewRouter(nil)
+	c := NewVisitorController(v, pagination.Limits{Default: 2, Max: 2})
+	router.GET("/c/:conversationId/sources/:n/preview", func(ctx *gin.Context) {
+		ctx.Request = ctx.Request.WithContext(middleware.WithClaims(ctx.Request.Context(), visitorClaims))
+	}, c.HandlePublicSourcePreview)
+	return router
+}
+
+func TestPublicSourcePreview_PassesTheNumberAndShapesTheResponse(t *testing.T) {
+	v := &previewVisitors{}
+	rec := call(previewRouter(v), http.MethodGet, "/c/"+stubConversation.String()+"/sources/2/preview", "", nil)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, 2, v.gotN)
+	require.Equal(t, stubConversation, v.gotConv)
+	require.Contains(t, rec.Body.String(), `"highlightedBlockIds":["b2"]`)
+}
+
+func TestPublicSourcePreview_BadNumbersAndNotFoundAre404(t *testing.T) {
+	for _, n := range []string{"0", "-1", "x", "1.5"} {
+		v := &previewVisitors{}
+		rec := call(previewRouter(v), http.MethodGet, "/c/"+stubConversation.String()+"/sources/"+n+"/preview", "", nil)
+		require.Equal(t, http.StatusNotFound, rec.Code, n)
+		require.Zero(t, v.gotN, n)
+	}
+	rec := call(previewRouter(&previewVisitors{err: errors.ErrNotFound}), http.MethodGet, "/c/"+stubConversation.String()+"/sources/1/preview", "", nil)
 	require.Equal(t, http.StatusNotFound, rec.Code)
 }

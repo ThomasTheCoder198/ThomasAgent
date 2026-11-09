@@ -1,0 +1,27 @@
+data: {"messageId":"msg-golden","messageMetadata":{"runId":"11111111-2222-4333-8444-555555555555"},"type":"start"}
+
+data: {"state":"input-streaming","toolCallId":"call-1","toolName":"kb_search","type":"tool-input-start"}
+
+data: {"state":"input-available","toolCallId":"call-1","toolName":"kb_search","type":"tool-input-available"}
+
+data: {"data":{"label":"Đang tìm trong KB…"},"id":"11111111-2222-4333-8444-555555555555-s1","transient":true,"type":"data-status"}
+
+data: {"state":"output-available","toolCallId":"call-1","type":"tool-output-available"}
+
+data: {"state":"input-streaming","toolCallId":"call-2","toolName":"kb_read_section","type":"tool-input-start"}
+
+data: {"state":"input-available","toolCallId":"call-2","toolName":"kb_read_section","type":"tool-input-available"}
+
+data: {"state":"output-error","toolCallId":"call-2","type":"tool-output-error"}
+
+data: {"filename":"policy.pdf","mediaType":"application/pdf","providerMetadata":{"thomas":{"fileName":"policy.pdf","pageEnd":3,"pageStart":3,"section":["Chính sách","Hoàn tiền"]}},"sourceId":"S1","title":"Chính sách › Hoàn tiền","type":"source-document"}
+
+data: {"id":"t1","type":"text-start"}
+
+data: {"delta":"Khách được hoàn tiền ","id":"t1","type":"text-delta"}
+
+data: {"delta":"trong 7 ngày [1].","id":"t1","type":"text-delta"}
+
+data: {"id":"t1","type":"text-end"}
+
+data: {"type":"finish"}

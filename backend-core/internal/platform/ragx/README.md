@@ -51,3 +51,5 @@ The generated client includes M1.3 `KbSearch`, `KbOutline`, `KbReadSection`, and
 The generated KB contract includes `describeImages` in responses and as an optional write field. Core's generic app proxy forwards the JSON unchanged; the field is owned and enforced by ragx.
 
 `ListDeadLetters(ctx, stream, cursor, limit)` requests one stream page and returns `DeadLetterPage{Items, NextCursor}`. The cursor is ragx-owned and passes through unchanged; a null upstream `meta.page.cursor` ends pagination. Each call retains the jobs scope, tenant claim, request id, logs and RED metrics.
+
+`FilePreview(ctx, kbID, fileID)` reads a file's parsed blocks (`GET …/files/{fileId}/preview`, scope `kb:read`). Ragx returns the `FilePreview` object without a `{data, meta}` envelope, so it uses `doJSON` directly. The widget viewer preview is its caller.

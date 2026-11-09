@@ -46,3 +46,6 @@ Public conversation lists use CORE_WIDGET_CONVERSATIONS_LIST_LIMIT as both defau
 
 ## Public chat (M7 7.4-1)
 `PublicChatController` / `NewPublicChatController(service, clientIPResolver, httpConfig, maxBodyBytes)` (`public_chat_controller.go`): `HandleChat` (`POST …/chat`: JSON errors until the run begins, then the shared `chat/controller.RunStreamer`, with `X-Conversation-Id`) and `HandleStop` (`POST …/runs/{runId}/stop`, 204; another visitor's run is 404). The chat route is registered outside the request-duration limit, behind `TraceRequests` (channel attribute `thomas.channel=widget`) and `VisitorAuth`. A 429 sets `Retry-After`.
+
+## Live filter and source preview (M7 7.4-2)
+`HandleChat` passes `model.FilterFrame` (bound to the widget's citation visibility from `Begin`) to `RunStreamer.Stream`, so the live SSE carries only R9 parts, exactly what stored history shows. `VisitorController.HandlePublicSourcePreview` serves `GET …/conversations/{id}/sources/{n}/preview`: `n` must be a positive integer (else 404), then `VisitorService.PublicSourcePreview`; the body is `dto.SourcePreviewResponse` (`fileId`, `version`, `pageCount`, `blocks`, `highlightedBlockIds`).

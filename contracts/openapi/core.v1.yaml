@@ -2285,7 +2285,7 @@ paths:
         "401": { $ref: "#/components/responses/Error" }
         "403": { $ref: "#/components/responses/Error" }
         "404": { $ref: "#/components/responses/Error" }
-  /public/v1/widgets/{key}/conversations/{id}/sources/{n}/preview:
+  /public/v1/widgets/{key}/conversations/{conversationId}/sources/{n}/preview:
     parameters:
       - { name: key, in: path, required: true, schema: { type: string }, example: "wk_000000000000000000000000" }
       - { name: id, in: path, required: true, schema: { type: string, format: uuid }, example: "{{conversationId}}" }
@@ -2293,9 +2293,8 @@ paths:
     get:
       tags: [Widget public]
       operationId: getVisitorSourcePreview
-      x-status: planned
       summary: Read-only block preview of a cited source (citationVisibility viewer only)
-      description: Answers only for a source cited in that visitor's conversation, else CONVERSATION_NOT_FOUND (404).
+      description: Answers only for a viewer widget and a source stored in that visitor's own conversation; data has fileId, version, pageCount, blocks and highlightedBlockIds. A snippet widget or a source the conversation never stored is NOT_FOUND, another visitor's conversation is CONVERSATION_NOT_FOUND (both 404).
       security: [{ visitorToken: [] }]
       responses:
         "200":

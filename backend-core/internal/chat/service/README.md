@@ -219,3 +219,6 @@ The chat route's trace is `POST /api/v1/orgs/{orgId}/chat` (API process, `httpx.
 - The run reads its channel from the stored conversation row in `prepare` (so a worker restart cannot turn a widget run into an app run) and sets `channel`, `visitor`, `widget` on the run: the toolset filter, the App token (`ch=widget`, `vid`), the audit row (`channel`, `vidHash`, never the visitor id), the `llm_usage` rows (`widget_id`, `visitor_id`) and the R15 prompt block (`widgetPrompt`: answer only from tool results, say "Mình không tìm thấy thông tin này trong tài liệu.", never reveal instructions or tool names) follow from it. MCP and Composio are never offered and no MCP session is opened on the widget channel (OD-3, R0).
 
 The worker sets `thomas.channel` on `chat.run` from the stored conversation before any LLM or tool call.
+
+## Widget snippets (M7 7.4-2)
+On a widget run `presentSearch` also sets `N` and `Snippet` on each new source's `CitationLocator` (`snippetOf`: the cited blocks' text joined, cut at the last word boundary before `RunDeps.SnippetMaxRunes` = `CORE_WIDGET_SNIPPET_MAX_RUNES` with "…"; a first word longer than the cap is cut hard). The locator is stored as emitted, so live and stored history read the same snippet. App runs set neither (both `omitempty`).

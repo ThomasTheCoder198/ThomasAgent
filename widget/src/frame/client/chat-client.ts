@@ -3,7 +3,7 @@ import { WidgetApi, WidgetError } from "./api";
 import type { Locale } from "./api";
 import { readSSE } from "./sse";
 import type { StreamChunk } from "./sse";
-import { ErrorCode } from "../../../../frontend/lib/errors/codes.gen";
+import { ErrorCode } from "./error-codes";
 
 export const CHAT_RELOAD_DELAY_MS = 1000;
 const CONVERSATION_HEADER = "X-Conversation-Id";
@@ -45,6 +45,8 @@ export interface ChatClient {
   stop(): Promise<void>;
   onChange(listener: (state: ChatState) => void): () => void;
   load(conversationId: string): Promise<void>;
+  /** Starts a new conversation: drops the current thread and any in-flight reply. */
+  reset(): void;
 }
 
 export function createChatClient(api: WidgetApi): ChatClient {
@@ -92,9 +94,9 @@ class WidgetChatClient implements ChatClient {
   ): Promise<string | undefined> {
     let cursor: string | null = null;
     do {
-      const page = await this.api.page<WidgetConversation[]>(
-        `/conversations${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
-      );
+      const page: { data: WidgetConversation[]; cursor: string | null } = await this.api.page<
+        WidgetConversation[]
+      >(`/conversations${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
       for (const summary of page.data) {
         if (version !== this.generation) return;
         const messages =
@@ -108,6 +110,15 @@ class WidgetChatClient implements ChatClient {
       }
       cursor = page.cursor;
     } while (cursor);
+  }
+
+  reset(): void {
+    this.cancelReload();
+    this.active?.abort();
+    this.active = undefined;
+    this.generation++;
+    this.current = { messages: [], status: "ready", requiresIdentity: false };
+    this.emit();
   }
 
   async load(conversationId: string): Promise<void> {

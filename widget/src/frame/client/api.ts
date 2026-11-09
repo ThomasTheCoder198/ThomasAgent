@@ -1,5 +1,5 @@
 import type { Session } from "./session";
-import { ErrorCode } from "../../../../frontend/lib/errors/codes.gen";
+import { ErrorCode } from "./error-codes";
 
 export type Locale = "vi" | "en";
 export const HTTP_UNAUTHORIZED = 401;
@@ -89,7 +89,8 @@ export class WidgetApi {
   constructor(
     readonly key: string,
     readonly session: Session,
-    private readonly fetcher: typeof fetch = fetch,
+    // Wrapped, not passed bare: a method call on the instance would invoke fetch with the wrong `this` in browsers.
+    private readonly fetcher: typeof fetch = (input, init) => fetch(input, init),
     readonly locale: Locale = "vi",
   ) {}
 

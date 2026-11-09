@@ -40,6 +40,6 @@ Blocked third-party storage creates a new visitor on the next frame load. A
 truncated stream keeps its partial reply marked `interrupted` until the delayed
 stored read replaces it. Unknown error codes show a generic localized message.
 
-
 ## FB-1b collections
+
 `WidgetApi.page` reads the standard page cursor. Conversation load requests `/conversations/{id}/messages` once and reverses the newest page for display. Recovery walks paged conversation summaries and matches recent message ids. Tokens remain in request headers; no operator endpoints are used.

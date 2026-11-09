@@ -1,7 +1,7 @@
 import type { VisitorSession, VisitorSessionInput } from "../../types";
 import { HTTP_UNAUTHORIZED, requestHeaders, responseError, widgetPath, WidgetError } from "./api";
 import type { Locale } from "./api";
-import { ErrorCode } from "../../../../frontend/lib/errors/codes.gen";
+import { ErrorCode } from "./error-codes";
 
 const MILLISECONDS_PER_SECOND = 1000;
 const TOKEN_REFRESH_SECONDS = 60;

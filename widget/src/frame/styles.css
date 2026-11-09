@@ -1,14 +1,345 @@
 :root {
   color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+  font-family: Lexend, system-ui, sans-serif;
 }
-
-body {
-  margin: 0;
-}
-
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+
+.tw {
+  --accent: #5558e6;
+  --on-accent: #fff;
+  --bg: #fff;
+  --fg: #1b1b1f;
+  --muted: #5f6068;
+  --line: #d9dae0;
+  --user: #eef0ff;
+  --warn: #8a5d00;
+  --err: #b3261e;
+  --scrim: rgba(0, 0, 0, 0.4);
+  --link: color-mix(in srgb, var(--accent) 70%, #000);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 15px;
+  line-height: 1.5;
+}
+@media (prefers-color-scheme: dark) {
+  .tw {
+    --bg: #16171b;
+    --fg: #ececf1;
+    --muted: #a3a4ad;
+    --line: #33353d;
+    --user: #23264a;
+    --warn: #f4b400;
+    --err: #f2867e;
+    --scrim: rgba(0, 0, 0, 0.6);
+    --link: color-mix(in srgb, var(--accent) 60%, #fff);
+  }
+}
+.tw button,
+.tw textarea,
+.tw input {
+  font: inherit;
+  color: inherit;
+}
+.tw :focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+.tw header {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 4px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.tw header b {
+  flex: 1;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tw .ib {
+  width: 44px;
+  height: 44px;
+  background: none;
+  border: 0;
+  font-size: 18px;
+  cursor: pointer;
+}
+.tw .menu {
+  position: absolute;
+  top: 52px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.tw .menu[hidden] {
+  display: none;
+}
+.tw .menu button {
+  min-height: 44px;
+  padding: 0 16px;
+  background: none;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.tw .body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.tw .msgs {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.tw .greet {
+  margin: 0;
+  color: var(--muted);
+}
+.tw .msg {
+  max-width: 92%;
+  overflow-wrap: anywhere;
+}
+.tw .msg > :first-child {
+  margin-top: 0;
+}
+.tw .msg > :last-child {
+  margin-bottom: 0;
+}
+.tw .msg a {
+  color: var(--link);
+}
+.tw .msg[data-role="user"] {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: 8px 12px;
+  background: var(--user);
+  white-space: pre-wrap;
+}
+.tw .pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  margin-left: 4px;
+  padding: 0 8px 0 6px;
+  border: 1px solid var(--fg);
+  border-radius: 11px;
+  background: none;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  vertical-align: 1px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tw .pill svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.tw .pill-name {
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tw .pill:hover {
+  background: var(--user);
+}
+@media (max-width: 480px) {
+  .tw .pill {
+    height: 28px;
+  }
+  /* Halo up to the 44px touch floor without growing the pill. */
+  .tw .pill::after {
+    position: absolute;
+    inset: -8px -4px;
+    content: "";
+  }
+}
+.tw .banner {
+  margin: 0 16px 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--err);
+  font-size: 14px;
+}
+.tw .banner[hidden] {
+  display: none;
+}
+.tw .status {
+  min-height: 0;
+  padding: 0 16px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.tw .status:not(:empty) {
+  padding-bottom: 6px;
+}
+.tw footer {
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--line);
+}
+.tw .in {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+}
+.tw textarea {
+  flex: 1;
+  min-height: 44px;
+  max-height: 140px;
+  padding: 10px 12px;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  field-sizing: content;
+  resize: none;
+}
+.tw .counter {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+}
+.tw .counter.over {
+  color: var(--err);
+  font-weight: 600;
+}
+.tw .send,
+.tw .sheet button,
+.tw form button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  background: var(--accent);
+  border: 0;
+  color: var(--on-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.tw .sheet button.ghost,
+.tw form button.ghost {
+  background: none;
+  border: 1px solid var(--line);
+  color: var(--fg);
+}
+.tw .sheet button.danger {
+  background: var(--err);
+  color: #fff;
+}
+@media (prefers-color-scheme: dark) {
+  .tw .sheet button.danger {
+    color: #16171b;
+  }
+}
+.tw .overlay:empty {
+  display: none;
+}
+.tw .scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+}
+.tw .sheet {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  max-height: 80%;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding: 16px;
+  background: var(--bg);
+  border-top: 2px solid var(--accent);
+}
+.tw .sheet h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.tw .sheet small {
+  color: var(--muted);
+}
+.tw .sheet blockquote {
+  margin: 0;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  font-size: 14px;
+}
+.tw .doc p {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+/* Underline, not just tint, so the cited passage survives colour-blindness. */
+.tw mark {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.tw .row {
+  display: flex;
+  gap: 8px;
+}
+.tw .row > * {
+  flex: 1;
+}
+.tw form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  overflow-y: auto;
+}
+.tw label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.tw input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 0;
+}
+.tw input[aria-invalid="true"] {
+  border-color: var(--err);
+}
+.tw .err {
+  color: var(--err);
+  font-size: 13px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tw .pill,
+  .tw button {
+    transition: background-color 120ms;
+  }
 }

@@ -9,8 +9,7 @@ context. Core embeds the resulting dist; see backend-core/internal/widget/static
 
 Build the small, cookie-free widget loader and same-origin frame assets. This package
 owns the browser bundle and its size gates; core owns HTTP serving, CSP and the
-origin allowlist. The hand-written chat transport is included; frame UI arrives in
-task 7.6-3.
+origin allowlist. The hand-written chat transport and the frame UI (task 7.6-3) are included.
 
 ## Entry points
 
@@ -19,6 +18,9 @@ task 7.6-3.
 - `build.mjs`: minified ES2020 build and gzip/no-dynamic-code gates.
 - `src/types.ts`: type-only aliases of `frontend/lib/core/api.gen.ts`, the existing
   `task gen` output. No copied API contract or runtime frontend dependency.
+- `src/frame/ui/`: `app.ts` (DOM chat UI behind `FrameServices`), `citations.ts` (marker → section
+  pills), `boot.ts` (config, session, parent messages). `src/frame/i18n.ts`: vi/en strings and locale
+  choice (config locale, then `navigator.language`). Design: `.impeccable/surfaces/widget.md`.
 - `src/frame/client/`: cookie-free visitor sessions, public API and SSE chat client.
   Frame exports include the client factories so bundle checks measure the transport.
 
@@ -74,6 +76,9 @@ task widget:build
 
 ## Common failures
 
+- Frame budget is tight (~25.0/25.6 KB): `build.mjs` trims micromark's html/image/definition constructs (same
+  list disabled at runtime in `markdown.ts`) and `client/error-codes.ts` bundles only the codes the
+  frame uses. No font file is shipped (see widget.md). Check `bun run build` before adding UI.
 - Size gate fails: inspect dependency cost; do not raise the budget to hide growth.
 - Type aliases fail: regenerate the shared contracts with `task gen` before linting.
 - Assets missing: run `task widget:build`; the Go embed/Docker stage is owned by 7.3-2.

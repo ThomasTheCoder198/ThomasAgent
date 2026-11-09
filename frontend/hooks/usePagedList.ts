@@ -48,6 +48,45 @@ type Outcome = { key: string; failed: boolean };
 /** The page before the one on screen is the second from the top of the stack. */
 const PREVIOUS_FROM_TOP = 2;
 
+type Setters<T> = {
+  setView: (view: View<T>) => void;
+  setStack: (update: (s: (string | null)[]) => (string | null)[]) => void;
+  setOutcome: (outcome: Outcome) => void;
+};
+
+/**
+ * Requests `target`'s page. The request starts in a microtask: React Strict Mode mounts, cleans up and mounts again
+ * in one synchronous pass, so the first effect is cancelled before it sends anything (no aborted twin request).
+ */
+function usePageRequest<T>(
+  sourceRef: { current: PageSource<T> },
+  target: Target,
+  key: string,
+  { setView, setStack, setOutcome }: Setters<T>,
+) {
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const run = async () => {
+      try {
+        const slice = await sourceRef.current(target.cursor, signal);
+        if (signal.aborted) return;
+        setView(slice);
+        setStack((s) =>
+          target.op === "push" ? [...s, target.cursor] : target.op === "pop" ? s.slice(0, -1) : s,
+        );
+        setOutcome({ key, failed: false });
+      } catch {
+        if (!signal.aborted) setOutcome({ key, failed: true });
+      }
+    };
+    queueMicrotask(() => {
+      if (!signal.aborted) void run();
+    });
+    return () => controller.abort();
+  }, [target, key, sourceRef, setView, setStack, setOutcome]);
+}
+
 /**
  * Page mode over a cursor stack: `stack[i]` is the cursor that produced page i + 1, so Prev pops and Next pushes
  * the cursor the current page handed out. The stack only changes once the requested page has arrived, so a failed
@@ -65,23 +104,7 @@ export function usePagedList<T>(source: PageSource<T>): PagedList<T> {
   });
   const key = `${target.op}:${target.cursor ?? ""}:${attempt}`;
 
-  useEffect(() => {
-    const controller = new AbortController();
-    sourceRef
-      .current(target.cursor, controller.signal)
-      .then((slice) => {
-        if (controller.signal.aborted) return;
-        setView(slice);
-        setStack((s) =>
-          target.op === "push" ? [...s, target.cursor] : target.op === "pop" ? s.slice(0, -1) : s,
-        );
-        setOutcome({ key, failed: false });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setOutcome({ key, failed: true });
-      });
-    return () => controller.abort();
-  }, [target, key]);
+  usePageRequest(sourceRef, target, key, { setView, setStack, setOutcome });
 
   const loading = outcome?.key !== key;
   const next = useCallback(() => {

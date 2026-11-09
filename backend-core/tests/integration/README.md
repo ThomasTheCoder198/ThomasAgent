@@ -44,11 +44,15 @@ HTTP tests that cross layers and domains: real login, session, CSRF, rate limiti
 ## Run & test
 ```bash
 cd backend-core
-TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -count=1
+TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -count=1 -p 1 -timeout 90m
 ```
+
+`task test:core` (also called by `task test`) uses the named `CORE_TEST_TIMEOUT` Taskfile variable, defaulting to 90m per package. The integration package creates fresh Docker fixtures serially and exceeded the former 40m package deadline on Windows. Override the budget with `task test:core CORE_TEST_TIMEOUT=120m` when needed; fixture isolation and assertions stay the same.
 
 ## Conventions
 Unit tests belong next to their code; only tests that need several layers wired together go here.
+
+Chat run-status waits print the actual statuses and captured structured fixture logs on failure, so a timeout can be distinguished from a run that ended in the wrong state without changing the wait or assertion.
 
 The Custom App repository regression also checks that an upsert conflict cannot change another tenant's tool, with a successful same-tenant update as a positive control. Audit rows are compared in deterministic action order; the service tests verify the order in which events are written.
 

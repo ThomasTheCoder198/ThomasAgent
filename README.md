@@ -33,4 +33,5 @@ task test:frontend # unit tests; also included in task test
 ```
 
 Local Go tests omit the race detector; Linux CI runs it.
+Core tests run serially with a 90-minute per-package timeout because integration tests create isolated Docker fixtures. Override it with `task test:core CORE_TEST_TIMEOUT=120m` on slower hosts; `task test` uses the same setting.
 Install frontend dependencies with `npm install` from `frontend/`; see [frontend/README.md](frontend/README.md).

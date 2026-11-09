@@ -92,6 +92,6 @@ Synthetic KnowledgeBase responses include describeImages=false, matching the req
 
 Model-role assignment, clearing and org-role listing use SETTINGS_ROLES (chat.default, chat.fast, vision, decision); other role codes return VALIDATION_FAILED.
 
-
 ## FB-1b collections
+
 FB-1b mock routes expose paged message, app tool/version, MCP/Composio tool and usage breakdown collections; metadata responses omit tool/version/usage arrays. The existing mock page helper also maps source-id pages while preserving full selection counts.

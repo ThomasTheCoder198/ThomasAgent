@@ -16,16 +16,23 @@ const fail = (status: number, code: string, message: string): Reply => ({
 
 /** Stubs core: every request is answered from the route table by path. */
 function core(routes: Record<string, Reply>) {
-  const transport={...routes};
-  for(const [path,reply] of Object.entries(routes)) {
-    const body=reply.body as {data?:{tools?:unknown[];sourceIds?:string[]};meta?:unknown};
-    if(reply.status===200 && body.data?.tools && (path.endsWith("/composio") || /\/mcp-servers\/[^/]+$/.test(path))) {
-      const {tools,...metadata}=body.data;
-      transport[path]=ok(metadata);
-      transport[`${path}/tools`]={status:200,body:{data:tools,meta:{page:{cursor:null,limit:100}}}};
+  const transport = { ...routes };
+  for (const [path, reply] of Object.entries(routes)) {
+    const body = reply.body as { data?: { tools?: unknown[]; sourceIds?: string[] }; meta?: unknown };
+    if (
+      reply.status === 200 &&
+      body.data?.tools &&
+      (path.endsWith("/composio") || /\/mcp-servers\/[^/]+$/.test(path))
+    ) {
+      const { tools, ...metadata } = body.data;
+      transport[path] = ok(metadata);
+      transport[`${path}/tools`] = {
+        status: 200,
+        body: { data: tools, meta: { page: { cursor: null, limit: 100 } } },
+      };
     }
-    if(reply.status===200 && path.endsWith("/tool-sources")) {
-      transport[path]={status:200,body:{...body,meta:{page:{cursor:null,limit:100}}}};
+    if (reply.status === 200 && path.endsWith("/tool-sources")) {
+      transport[path] = { status: 200, body: { ...body, meta: { page: { cursor: null, limit: 100 } } } };
     }
   }
   vi.stubGlobal(

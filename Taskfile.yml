@@ -1,6 +1,8 @@
 version: "3"
 
 vars:
+  # The serial integration package starts fresh Docker fixtures for each test; 40m is insufficient on Windows.
+  CORE_TEST_TIMEOUT: 90m
   COMPOSE: docker compose --env-file deploy/core/.env -f deploy/core/compose.yaml
   # An explicit -f overrides COMPOSE_FILE from the env file, so the files listed there (e.g. compose.dev-ports.yaml,
   # which publishes ragx Postgres/Redis for the MCP servers) become -f flags; without COMPOSE_FILE only compose.yaml.
@@ -117,7 +119,7 @@ tasks:
     cmds: [docker compose -f deploy/core/compose.yaml --profile sample-app up -d --build sample-app]
   test:core:
     dir: backend-core
-    cmds: [go test ./... -count=1 -p 1 -timeout 40m]
+    cmds: ["go test ./... -count=1 -p 1 -timeout {{.CORE_TEST_TIMEOUT}}"]
   test:ragx:
     dir: ragx
     cmds: [uv run pytest -q]

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { realEnv, REAL_RUN_TIMEOUT, RUN_TIMEOUT, signIn } from "./helpers";
+import { capturePage, realEnv, REAL_RUN_TIMEOUT, RUN_TIMEOUT, signIn } from "./helpers";
 
 /** Review captures for the impeccable finish (excluded from the default run by `grepInvert`). */
 const out = "../.impeccable/review";
@@ -23,7 +23,7 @@ async function shot(page: Page, name: string) {
   // The Next dev indicator is not part of the product UI.
   await page.addStyleTag({ content: "nextjs-portal{display:none!important}" });
   await page.waitForTimeout(SETTLE_MS);
-  await page.screenshot({ path: `${out}/${name}.png` });
+  await capturePage(page, { path: `${out}/${name}.png` });
 }
 
 async function openAgent(page: Page, name: string, tab: string) {

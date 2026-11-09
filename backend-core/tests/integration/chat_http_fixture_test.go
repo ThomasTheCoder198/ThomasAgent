@@ -280,6 +280,11 @@ func (f *chatHTTPFixture) runStatuses(t *testing.T) []string {
 
 func (f *chatHTTPFixture) waitForRunStatuses(t *testing.T, want ...string) {
 	t.Helper()
+	defer func() {
+		if t.Failed() {
+			t.Logf("wanted run statuses %v; got %v; fixture logs:\n%s", want, f.runStatuses(t), logText(f.logs))
+		}
+	}()
 	require.Eventually(t, func() bool { return strings.Join(f.runStatuses(t), ",") == strings.Join(want, ",") },
 		chatEventuallyFor, chatEventuallyGap, "run statuses of the conversation")
 }

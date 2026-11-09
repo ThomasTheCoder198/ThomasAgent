@@ -1,5 +1,10 @@
 import { expect, type Page } from "@playwright/test";
 
+/** Playwright's default caret hiding mutates SSR controls and can race React hydration. */
+export async function capturePage(page: Page, options: Parameters<Page["screenshot"]>[0] = {}) {
+  return page.screenshot({ ...options, caret: "initial" });
+}
+
 export const owner = {
   email: process.env.CORE_AUTH_OWNER_EMAIL ?? "",
   password: process.env.CORE_AUTH_OWNER_PASSWORD ?? "",

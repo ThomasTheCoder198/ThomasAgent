@@ -71,8 +71,8 @@ function pageParams(
     : null;
 }
 
-function filterPageItems<T>(items:readonly T[],q:string,searchText?: (item:T)=>string):readonly T[] {
- return q && searchText?items.filter(item=>searchText(item).toLowerCase().includes(q)):items;
+function filterPageItems<T>(items: readonly T[], q: string, searchText?: (item: T) => string): readonly T[] {
+  return q && searchText ? items.filter((item) => searchText(item).toLowerCase().includes(q)) : items;
 }
 
 /** A list answer with core's `meta.page {cursor, limit}`: `cursor`/`limit`/`q` from the query; an unknown cursor or bad limit is a 400. */
@@ -88,7 +88,7 @@ export function sendPage<T>(
   if (!paging) return sendError(req, res, Codes.VALIDATION_FAILED);
   const { limit, offset } = paging;
   const q = (params.get("q") ?? "").trim().toLowerCase();
-  const matching = filterPageItems(items,q,searchText);
+  const matching = filterPageItems(items, q, searchText);
   const end = offset + limit;
   writeJson(res, HTTP_OK, {
     data: mapData ? mapData(matching.slice(offset, end)) : matching.slice(offset, end),

@@ -68,6 +68,8 @@ rerun, so run the full suite as `npx playwright test --workers=2`.
 
 ## Conventions
 
+- Use `capturePage` from `helpers.ts` for captures that may overlap hydration. Playwright's default caret hiding writes inline styles onto every input/textarea, including the Radix Switch checkbox, and can cause false hydration warnings. `widget-hydration.spec.ts` holds Next client scripts during a real Widget-tab capture and verifies unchanged control styles, clean hydration and a working greeting field. Run with `REAL_CORE=1 E2E_ORG_ID=… E2E_WIDGET_AGENT_ID=… npx playwright test e2e/widget-hydration.spec.ts --workers=1` against an existing widget.
+
 - Specs share one fake core and run in parallel, so a spec never relies on state another spec could change. A test that changes an Agent's tool selection creates an Agent of its own (`createTestAgent`) and picks it in the chat (`pickAgent`). A test that needs seeded data back uses the scoped resets (`POST /__mock/reset?agent=…|catalog=1|budget=1|jobs=1`). Do not call the unscoped `POST /__mock/reset` from a spec: it wipes the Agents, conversations and Apps of every spec running at the same time.
 - Everything a test creates (Agents, Apps, extra tabs) is registered with `Cleanup.add` as it is created and removed in `afterEach`, so a failed test leaves nothing that breaks the next one.
 - After a save, wait for the save's own response (`waitForResponse`) before reloading; after a send that parks, wait for the stored run to be `awaiting_approval` (`expectParked`) before pressing Stop.

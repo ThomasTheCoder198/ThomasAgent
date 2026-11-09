@@ -47,6 +47,8 @@ bun run lint && bunx tsc --noEmit
 
 ## Common failures
 
+- Hydration warnings mentioning `caret-color: transparent` during a screenshot indicate Playwright's caret-hiding DOM mutation. Use the E2E `capturePage` helper; do not suppress React hydration warnings. `widget.test.tsx` also verifies SSR-to-client hydration and the hydrated Switch interaction.
+
 - Origin row shows "Core refused this site address" → core's `WIDGET_ORIGIN_INVALID` for that index (e.g. IDN it cannot encode) → edit or remove the row.
 - Snippet shows `localhost:8085` → `CORE_WIDGET_PUBLIC_ORIGIN` is the dev value → set it in the core deployment config.
 - Tab says it could not load the widget → core down or the widget feature disabled → Retry; the request id is shown.

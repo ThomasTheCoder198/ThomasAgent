@@ -1,6 +1,8 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/client";
@@ -66,6 +68,36 @@ const originRows = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+it("hydrates the server-rendered widget controls without attribute mismatches", async () => {
+  const element = (
+    <NextIntlClientProvider locale="en" messages={en}>
+      <WidgetTab orgId="o1" agentId="a1" widget={{ ok: true, data: widget }} />
+    </NextIntlClientProvider>
+  );
+  const container = document.createElement("div");
+  container.innerHTML = renderToString(element);
+  document.body.append(container);
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const recoverableErrors: unknown[] = [];
+  let root: ReturnType<typeof hydrateRoot> | undefined;
+  try {
+    await act(async () => {
+      root = hydrateRoot(container, element, {
+        onRecoverableError: (error) => recoverableErrors.push(error),
+      });
+    });
+    expect(recoverableErrors).toEqual([]);
+    expect(consoleError).not.toHaveBeenCalled();
+    expect(within(container).getByRole("switch")).toBeChecked();
+    await userEvent.click(within(container).getByRole("switch"));
+    expect(within(container).getByRole("switch")).not.toBeChecked();
+  } finally {
+    await act(async () => root?.unmount());
+    container.remove();
+    consoleError.mockRestore();
+  }
 });
 
 describe("WidgetTab empty state", () => {

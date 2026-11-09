@@ -31,4 +31,12 @@ describe("SegmentedChoice", () => {
     await userEvent.keyboard("{ArrowRight}");
     expect(screen.getByRole("radio", { name: "Hai" })).toHaveFocus();
   });
+
+  it("never truncates a segment label: segments size to their text", () => {
+    render(<Harness />);
+    const item = screen.getByRole("radio", { name: "Hai" });
+    expect(item.className).toContain("shrink-0");
+    expect(item.className).not.toContain("truncate");
+    expect(item.querySelector(".truncate")).toBeNull();
+  });
 });

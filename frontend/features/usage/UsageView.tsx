@@ -3,7 +3,7 @@
 import { BarChart3 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useTransition, type ReactNode } from "react";
+import { useTransition } from "react";
 
 import { EmptyState } from "@/features/shell/EmptyState";
 import { PageHeader } from "@/features/shell/PageHeader";
@@ -19,8 +19,6 @@ import { UsageTables } from "./UsageTables";
 
 type Props = Omit<FilterProps, "onNavigate"> & {
   summary: UsageSummary;
-  /** The server-rendered ingest section, streamed independently from the Usage summary. */
-  ingestSection?: ReactNode;
 };
 
 /** The headline number and the two it is made of; no cards, a hairline under the row. */
@@ -85,7 +83,7 @@ const hasNoCalls = (summary: UsageSummary) =>
  * Cost by UTC day, model and role (M4.1). The range and the org filter live in the URL, so a view can be shared
  * and the page is server-rendered; while the next numbers load the old ones stay put, dimmed (no skeleton jump).
  */
-export function UsageView({ summary, range, today, org, orgId, ingestSection = null }: Props) {
+export function UsageView({ summary, range, today, org, selected, orgId }: Props) {
   const t = useTranslations("usage");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -94,7 +92,14 @@ export function UsageView({ summary, range, today, org, orgId, ingestSection = n
     <div className="h-full overflow-y-auto">
       <PageHeader title={t("title")} body={t("subtitle")} />
       <div className="mx-auto w-full max-w-5xl px-4 pb-12 md:px-6 lg:px-8">
-        <UsageFilters range={range} today={today} org={org} orgId={orgId} onNavigate={navigate} />
+        <UsageFilters
+          range={range}
+          today={today}
+          org={org}
+          selected={selected}
+          orgId={orgId}
+          onNavigate={navigate}
+        />
         <div aria-busy={pending} className={cn("transition-opacity duration-150", pending && "opacity-60")}>
           {hasNoCalls(summary) ? (
             <EmptyState
@@ -115,7 +120,6 @@ export function UsageView({ summary, range, today, org, orgId, ingestSection = n
             </div>
           )}
         </div>
-        {org && ingestSection && <div className="mt-8">{ingestSection}</div>}
       </div>
     </div>
   );

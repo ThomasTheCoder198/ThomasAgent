@@ -1,10 +1,4 @@
-import { Suspense } from "react";
-
-import { IngestHealthSkeleton } from "@/features/jobs/IngestHealthSkeleton";
-import { loadIngestSummary } from "@/features/jobs/server";
-import { safeSectionRead } from "@/features/jobs/server-sections";
-import { UsageIngestSection } from "@/features/jobs/server-sections";
-import { getCurrentOrg } from "@/features/orgs/server";
+import { getCurrentOrg, getOrganization } from "@/features/orgs/server";
 import { loadUsage } from "@/features/usage/server";
 import { rangeFromParams, utcToday } from "@/features/usage/usage-range";
 import { UsageFailed } from "@/features/usage/UsageFailed";
@@ -24,30 +18,28 @@ export default async function UsagePage({ searchParams }: { searchParams: Promis
   const today = utcToday(new Date());
   const range = rangeFromParams({ from: single(params.from), to: single(params.to) }, today);
   const { org } = await getCurrentOrg();
-  // Only the org picked in the sidebar switcher can be filtered to; any other id in the address means "every org".
-  const orgId = org && single(params.orgId) === org.id ? org.id : null;
-  const ingestSummary = org ? safeSectionRead(loadIngestSummary(org.id)) : null;
-  const summaryPromise = loadUsage(range, orgId);
-  const summary = await summaryPromise;
-  const ingestSection =
-    org && ingestSummary ? (
-      <Suspense fallback={<IngestHealthSkeleton />}>
-        <UsageIngestSection orgId={org.id} orgName={org.name} summary={ingestSummary} />
-      </Suspense>
-    ) : null;
-  const scope = { range, today, org: org ? { id: org.id, name: org.name } : null, orgId };
+  // Any org can be filtered to; an id core does not know means "every org".
+  const requested = single(params.orgId);
+  const selected =
+    requested && org && requested === org.id ? org : requested ? await getOrganization(requested) : null;
+  const orgId = selected?.id ?? null;
+  const summary = await loadUsage(range, orgId);
+  const scope = {
+    range,
+    today,
+    org: org ? { id: org.id, name: org.name } : null,
+    selected: selected ? { id: selected.id, name: selected.name } : null,
+    orgId,
+  };
   if (!summary.ok) {
     return (
-      <>
-        <UsageFailed
-          message={summary.message}
-          requestId={summary.requestId}
-          refused={summary.refused}
-          {...scope}
-        />
-        {ingestSection}
-      </>
+      <UsageFailed
+        message={summary.message}
+        requestId={summary.requestId}
+        refused={summary.refused}
+        {...scope}
+      />
     );
   }
-  return <UsageView summary={summary.data} ingestSection={ingestSection} {...scope} />;
+  return <UsageView summary={summary.data} {...scope} />;
 }

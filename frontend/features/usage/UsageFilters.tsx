@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
 
+import { OrgFilter } from "./OrgFilter";
 import {
   lastDayOf,
   presetOf,
@@ -23,17 +24,16 @@ export type FilterProps = {
   today: string;
   /** The org picked in the sidebar switcher; null when there is none to filter by. */
   org: Org | null;
-  /** The org the numbers are filtered to, or null for every org. */
+  /** The org the numbers are filtered to (any org, not only the current one), or null for every org. */
+  selected: Org | null;
   orgId: string | null;
   onNavigate: (href: string) => void;
 };
 
 const PRESET_LABEL = { "7d": "preset7", "30d": "preset30", month: "presetMonth" } as const;
-const ALL_ORGS = "all";
-const ONE_ORG = "org";
 
 /** One row of filters above everything they scope (dataviz): the date range first, then the org. */
-export function UsageFilters({ range, today, org, orgId, onNavigate }: FilterProps) {
+export function UsageFilters({ range, today, org, selected, orgId, onNavigate }: FilterProps) {
   const t = useTranslations("usage");
   const locale = useLocale();
   const day = (date: string) =>
@@ -50,18 +50,7 @@ export function UsageFilters({ range, today, org, orgId, onNavigate }: FilterPro
           onChange={(preset) => onNavigate(usageHref(presetRange(preset, today), orgId))}
           className="w-full sm:w-auto"
         />
-        {org && (
-          <SegmentedChoice
-            legend={t("scopeLabel")}
-            value={orgId ? ONE_ORG : ALL_ORGS}
-            options={[
-              { value: ALL_ORGS, label: t("orgAll") },
-              { value: ONE_ORG, label: org.name },
-            ]}
-            onChange={(next) => onNavigate(usageHref(range, next === ONE_ORG ? org.id : null))}
-            className="w-full sm:w-auto"
-          />
-        )}
+        {org && <OrgFilter selected={selected} onChange={(next) => onNavigate(usageHref(range, next))} />}
       </div>
       <p className="text-muted-foreground text-caption">
         {t("rangeShown", { from: day(range.from), to: day(lastDayOf(range)) })}

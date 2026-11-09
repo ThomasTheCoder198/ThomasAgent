@@ -13,6 +13,12 @@ import { UsageView } from "./UsageView";
 
 const push = vi.fn();
 const refresh = vi.fn();
+vi.mock("@/features/orgs/api", () => ({
+  listOrganizationsPage: () => async () => ({
+    data: [{ id: "org-1", name: "Công ty Demo", ragxStatus: "ready" }],
+    page: { cursor: null },
+  }),
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }));
 
 const TODAY = "2026-10-24";
@@ -68,6 +74,7 @@ function show(over: Partial<UsageSummary> = {}, orgId: string | null = null) {
         range={range}
         today={TODAY}
         org={{ id: "org-1", name: "Công ty Demo" }}
+        selected={orgId ? { id: "org-1", name: "Công ty Demo" } : null}
         orgId={orgId}
       />
     </NextIntlClientProvider>,
@@ -133,7 +140,8 @@ describe("UsageView", () => {
     show();
     await userEvent.click(screen.getByRole("radio", { name: en.usage.preset30 }));
     expect(push).toHaveBeenLastCalledWith("/usage?from=2026-09-25&to=2026-10-25");
-    await userEvent.click(screen.getByRole("radio", { name: /Công ty Demo/ }));
+    await userEvent.click(screen.getByRole("button", { name: /All orgs/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Công ty Demo" }));
     expect(push).toHaveBeenLastCalledWith("/usage?from=2026-10-22&to=2026-10-25&orgId=org-1");
   });
 
@@ -186,6 +194,7 @@ describe("UsageFailed", () => {
           range={range}
           today={TODAY}
           org={null}
+          selected={null}
           orgId={null}
         />
       </NextIntlClientProvider>,

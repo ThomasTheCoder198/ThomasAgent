@@ -23,7 +23,7 @@ export function ToggleGroup({ className, ...props }: ComponentProps<typeof Toggl
       <ToggleGroupPrimitive.Root
         data-slot="toggle-group"
         className={cn(
-          "border-border bg-secondary flex w-fit items-center gap-0.5 rounded-md border p-0.5",
+          "border-border bg-secondary flex w-fit max-w-full items-center gap-0.5 overflow-x-auto rounded-md border p-0.5",
           className,
         )}
         {...props}
@@ -44,7 +44,7 @@ export function ToggleGroupItem({
       data-slot="toggle-group-item"
       className={cn(
         pressFocus,
-        "text-muted-foreground hover:text-foreground data-[state=on]:text-foreground relative inline-flex h-8 min-w-0 flex-1 items-center justify-center rounded-sm px-3 text-sm font-medium whitespace-nowrap transition-colors duration-150 disabled:pointer-events-none disabled:opacity-60 data-[state=on]:font-semibold max-md:min-h-11",
+        "text-muted-foreground hover:text-foreground data-[state=on]:text-foreground relative inline-flex h-8 flex-1 shrink-0 items-center justify-center rounded-sm px-3 text-sm font-medium whitespace-nowrap transition-colors duration-150 disabled:pointer-events-none disabled:opacity-60 data-[state=on]:font-semibold max-md:min-h-11",
         className,
       )}
       {...props}

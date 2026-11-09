@@ -1,9 +1,13 @@
 package service_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -14,6 +18,7 @@ import (
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx/genkitxtest"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
 )
 
@@ -164,4 +169,113 @@ func TestWidgetRun_SourceLocatorCarriesNumberAndSnippetOnlyOnTheWidgetChannel(t 
 	app := run(t).Locator
 	require.Zero(t, app.N)
 	require.Empty(t, app.Snippet)
+}
+
+// quotaLimiter admits the first allowed hits of each identity, like the Redis limiter's fixed window.
+type quotaLimiter struct {
+	mu      sync.Mutex
+	allowed int
+	err     error
+	hits    map[string]int
+	limits  []ratelimit.Limit
+}
+
+func (q *quotaLimiter) Allow(_ context.Context, limit ratelimit.Limit, identity string) (ratelimit.Decision, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.hits == nil {
+		q.hits = map[string]int{}
+	}
+	q.limits = append(q.limits, limit)
+	if q.err != nil {
+		return ratelimit.Decision{}, q.err
+	}
+	q.hits[identity]++
+	return ratelimit.Decision{Allowed: q.hits[identity] <= q.allowed, RetryAfter: time.Minute}, nil
+}
+
+type quotaMetrics struct{ limits []string }
+
+func (m *quotaMetrics) ObserveWidgetRateLimited(limit string) { m.limits = append(m.limits, limit) }
+
+func withToolQuota(limiter *quotaLimiter, perHour int, metrics *quotaMetrics) func(*harness) {
+	return func(h *harness) {
+		h.deps.ToolLimiter, h.deps.WidgetToolCallsPerHour = limiter, perHour
+		if metrics != nil { // a nil *quotaMetrics inside the interface would panic
+			h.deps.Metrics = metrics
+		}
+	}
+}
+
+func scriptThreeEchoCalls(h *harness) {
+	for _, id := range []string{"call_1", "call_2", "call_3"} {
+		h.server.Push(genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{{ID: id, Name: "app_sample_echo_time", Arguments: `{}`}}})
+	}
+	h.server.Push(genkitxtest.Turn{Text: "xong"})
+	h.apps.reply(appclient.AppResult{ModelOutput: json.RawMessage(`"midnight"`), UIOutput: json.RawMessage(`{}`), Attempts: 1})
+}
+
+func TestWidgetRun_ToolCallOverTheVisitorQuotaIsRefusedWithoutCallingTheApp(t *testing.T) {
+	limiter, metrics := &quotaLimiter{allowed: 2}, &quotaMetrics{}
+	h := newHarness(t, asWidgetRun, withToolQuota(limiter, 2, metrics))
+	h.appTools.offer(publicApp())
+	scriptThreeEchoCalls(h)
+
+	events := h.runAll(t, "mấy giờ?")
+
+	require.Len(t, h.apps.calls, 2, "the third call never reaches the App")
+	require.Contains(t, h.toolResponseText(t, 3, "call_3"), "tool quota reached for this visitor")
+	require.NotContains(t, h.toolResponseText(t, 3, "call_2"), "quota")
+	failed := eventsOf[model.ToolOutputError](events)
+	require.Len(t, failed, 1, "the station shows an error and the run continues to its answer")
+	require.Equal(t, "call_3", failed[0].CallID)
+	require.NotEmpty(t, eventsOf[model.Finish](events))
+	for _, limit := range limiter.limits {
+		require.Equal(t, 2, limit.Max)
+		require.Equal(t, time.Hour, limit.Window)
+	}
+	require.Equal(t, []string{limiter.limits[0].Name}, metrics.limits, "one refusal, counted by limit name (never by visitor)")
+	require.Equal(t, map[string]int{testVisitorID + "|app_sample_echo_time": 3}, limiter.hits, "identity is vid|toolModelName")
+
+	rows := h.audit.snapshot()
+	require.Len(t, rows, 3)
+	refused := rows[2].Metadata
+	require.Equal(t, "error", refused["status"])
+	require.Equal(t, "RATE_LIMITED", refused["errorCode"])
+	require.Equal(t, "widget", refused["channel"])
+	require.Equal(t, visitorctx.Hash(testVisitorID), refused["vidHash"])
+	require.NotContains(t, fmt.Sprint(rows), testVisitorID)
+}
+
+func TestWidgetRun_QuotaCountsEachToolOfTheVisitorSeparately(t *testing.T) {
+	limiter := &quotaLimiter{allowed: 1}
+	h := newHarness(t, asWidgetRun, withToolQuota(limiter, 1, nil))
+	h.appTools.offer(publicApp())
+	h.scriptCall("call_1", "kb_search", `{"query":"x"}`, "ok")
+	h.kbReturnsOneSource()
+	_, err := h.execute(t, tenantContext(), "x")
+	require.NoError(t, err)
+	require.Equal(t, map[string]int{testVisitorID + "|kb_search": 1}, limiter.hits, "a KB tool call is counted too")
+}
+
+func TestWidgetRun_QuotaFailsClosedWhenTheLimiterErrors(t *testing.T) {
+	h := newHarness(t, asWidgetRun, withToolQuota(&quotaLimiter{err: errors.New("redis down")}, 2, nil))
+	h.appTools.offer(publicApp())
+	h.scriptCall("call_1", "app_sample_echo_time", `{}`, "xong")
+	events := h.runAll(t, "x")
+	require.Empty(t, h.apps.calls)
+	require.Len(t, eventsOf[model.ToolOutputError](events), 1)
+	require.Contains(t, h.toolResponseText(t, 1, "call_1"), "tool quota reached for this visitor")
+}
+
+func TestWidgetRun_AppChannelHasNoToolQuota(t *testing.T) {
+	limiter := &quotaLimiter{allowed: 0}
+	h := newHarness(t, withToolQuota(limiter, 1, nil))
+	h.appTools.offer(publicApp())
+	h.scriptCall("call_1", "app_sample_echo_time", `{}`, "ok")
+	h.apps.reply(appclient.AppResult{ModelOutput: json.RawMessage(`"x"`), UIOutput: json.RawMessage(`{}`), Attempts: 1})
+	_, err := h.execute(t, tenantContext(), "x")
+	require.NoError(t, err)
+	require.Len(t, h.apps.calls, 1)
+	require.Empty(t, limiter.limits)
 }

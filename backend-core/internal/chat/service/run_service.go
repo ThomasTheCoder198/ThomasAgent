@@ -20,6 +20,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 	usageservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/service"
 )
 
@@ -44,7 +45,18 @@ type RunService interface {
 	CheckModel(ctx context.Context, agentID uuid.UUID, requestedModelID *uuid.UUID) error
 }
 
+// RateMetrics counts a refusal by limit name (metrics.Metrics satisfies it); the visitor is never a label.
+type RateMetrics interface {
+	ObserveWidgetRateLimited(limit string)
+}
+
 type RunDeps struct {
+	// ToolLimiter and WidgetToolCallsPerHour meter a visitor's calls per tool on the widget channel
+	// (CORE_WIDGET_TOOL_CALLS_PER_VISITOR_PER_HOUR); a nil limiter or a zero count means no quota.
+	ToolLimiter            ratelimit.Limiter
+	WidgetToolCallsPerHour int
+	// Metrics counts quota refusals; nil counts nothing.
+	Metrics RateMetrics
 	// SnippetMaxRunes cuts the snippet a widget run stores in its source locators (CORE_WIDGET_SNIPPET_MAX_RUNES); 0 = no cut.
 	SnippetMaxRunes int
 	Store           RunStore

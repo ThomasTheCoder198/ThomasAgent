@@ -1062,3 +1062,10 @@ func (h *harness) kbReturnsOneSource() {
 		return searchData(false, chunkSpec{"c-1", 1, "Hoàn tiền trong 7 ngày."}), nil
 	}
 }
+
+// snapshot is every audit row the run wrote, in order.
+func (f *fakeAudit) snapshot() []audit.Event {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]audit.Event(nil), f.events...)
+}

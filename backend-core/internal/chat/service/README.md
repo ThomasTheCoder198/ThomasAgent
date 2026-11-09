@@ -222,3 +222,7 @@ The worker sets `thomas.channel` on `chat.run` from the stored conversation befo
 
 ## Widget snippets (M7 7.4-2)
 On a widget run `presentSearch` also sets `N` and `Snippet` on each new source's `CitationLocator` (`snippetOf`: the cited blocks' text joined, cut at the last word boundary before `RunDeps.SnippetMaxRunes` = `CORE_WIDGET_SNIPPET_MAX_RUNES` with "…"; a first word longer than the cap is cut hard). The locator is stored as emitted, so live and stored history read the same snippet. App runs set neither (both `omitempty`).
+
+## Widget tool quota (M7 7.4-4, addendum §3.5)
+
+Before any tool call of a widget run, `fetchTool` asks `RunDeps.ToolLimiter` (the Redis `ratelimit` limiter, keys HMAC'd with `CORE_WIDGET_LIMITER_KEY`) for one hit of `tool_visitor_hour`: `CORE_WIDGET_TOOL_CALLS_PER_VISITOR_PER_HOUR` per hour, identity `visitorId|toolModelName`, so each tool has its own counter per visitor. Over the quota the App or ragx is not called; the tool part is shown, then fails with `RATE_LIMITED` (`details.tool`, `retryAfterSeconds`), the model reads the hint "tool quota reached for this visitor…", the step and the `tool.call` audit row are written as errors (`channel=widget`, `vidHash`), and the run continues (a failureMode `abort` tool does not abort on it). A limiter error fails closed the same way (one warning log). Refusals count in `core_widget_rate_limited_total{limit="tool_visitor_hour"}`; the visitor is never a label. Only `core worker` wires the limiter; app-channel runs and a nil limiter have no quota.

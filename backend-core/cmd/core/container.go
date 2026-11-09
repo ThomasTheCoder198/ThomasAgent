@@ -350,7 +350,7 @@ func (rt *coreRuntime) newBudgetService(pool *pgxpool.Pool, repositories Reposit
 
 // newRunService is the one place the run loop is assembled, so the API's pre-run checks and the worker's executor use
 // the same model resolution and ragx caller.
-func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, budget budgetservice.BudgetService, clients ClientContainer, appTools chatservice.AppToolSource, externalTools chatservice.ExternalToolSource, externalCalls chatservice.ExternalCallerFactory, auditDB postgres.DBTX) (chatservice.RunService, error) {
+func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, budget budgetservice.BudgetService, clients ClientContainer, appTools chatservice.AppToolSource, externalTools chatservice.ExternalToolSource, externalCalls chatservice.ExternalCallerFactory, auditDB postgres.DBTX, toolQuotaRedis *redis.Client) (chatservice.RunService, error) {
 	// Without a database the auditor stays nil (audits nothing) instead of writing through a nil DBTX.
 	var auditor chatservice.ToolAuditor
 	if auditDB != nil {
@@ -360,13 +360,22 @@ func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentse
 	if err != nil {
 		return nil, err
 	}
-	return chatservice.NewRunService(chatservice.RunDeps{
+	deps := chatservice.RunDeps{
 		KBTools: chatservice.NewManifestKBSource(embedded, clients.KBManifest),
 		Store:   store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, AppTools: appTools, ExternalTools: externalTools, ExternalCalls: externalCalls, Apps: clients.CustomApp,
 		Audit: auditor, AuditDB: auditDB, Calls: clients.CallLog, Ledger: ledger, Budget: budget,
 		Config: rt.cfg.Chat, SnippetMaxRunes: rt.cfg.Widget.SnippetMaxRunes, ToolTimeout: rt.cfg.Ragx.ToolTimeout, ApprovalTTL: rt.cfg.ToolApproval.TTL, DecisionTimeout: rt.cfg.LLM.DecisionTimeout, Log: rt.log,
 		Tracer: rt.tracer(), LogContent: rt.cfg.LLMLog.Content, LogContentMaxBytes: rt.cfg.LLMLog.ContentMaxBytes,
-	})
+	}
+	// Only the worker executes runs, so only it meters a widget visitor's tool calls (addendum §3.5).
+	if toolQuotaRedis != nil {
+		deps.ToolLimiter = ratelimit.NewRedisLimiter(toolQuotaRedis, widgetRedisKeyPrefix, []byte(rt.cfg.Widget.LimiterKey))
+		deps.WidgetToolCallsPerHour = rt.cfg.Widget.ToolCallsPerVisitorPerHour
+		if rt.metrics != nil { // a nil *Metrics inside the interface would panic on the first refusal
+			deps.Metrics = rt.metrics
+		}
+	}
+	return chatservice.NewRunService(deps)
 }
 
 // newChatService wires the API side of a chat run. The relay here only publishes the one job a run just enqueued
@@ -408,7 +417,7 @@ func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, redisClient *red
 	// Only the worker executes runs, so only it reads the Agent's App and MCP tools; `core serve` uses the service for pre-run checks.
 	appService := rt.newCustomAppService(pool, repositories, clients)
 	return rt.newRunService(chatStore, agentService, resolveService, newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories), clients,
-		appService, appService, rt.newExternalCallerFactory(pool, redisClient, cipher, clients, repositories), pool)
+		appService, appService, rt.newExternalCallerFactory(pool, redisClient, cipher, clients, repositories), pool, redisClient)
 }
 
 // runCallerFactory adapts the MCP run caller to the chat's consumer-declared factory interface.
@@ -460,7 +469,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	agentService := agentservice.NewAgentService(pool, repositories.AgentRepo, clients.Ragx, resolveService, rt.log)
 	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, repositories.CustomToolRepo, rt.cfg.Chat.FinishTimeout, rt.log)
 	ledger, budgetService := newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories)
-	runService, err := rt.newRunService(chatStore, agentService, resolveService, ledger, budgetService, clients, nil, nil, nil, nil) // the API only runs the pre-run checks
+	runService, err := rt.newRunService(chatStore, agentService, resolveService, ledger, budgetService, clients, nil, nil, nil, nil, nil) // the API only runs the pre-run checks
 	if err != nil {
 		return ServiceContainer{}, err
 	}

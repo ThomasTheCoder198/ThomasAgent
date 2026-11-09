@@ -25,6 +25,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
@@ -41,6 +42,8 @@ const (
 	hintUnavailable  = "The knowledge base cannot be reached now; answer honestly without KB evidence."
 	hintTooMany      = "Too many tool calls in one step; call fewer tools at once."
 	hintDefault      = "The tool failed; continue without its result."
+	// hintToolQuota is what the model reads when a widget visitor used up this tool's hourly quota (addendum §3.5).
+	hintToolQuota = "tool quota reached for this visitor; answer without this tool and say it is unavailable for now."
 	// hintAppUnavailable and hintAppFailed tell the model what an App failure means for its answer (R19).
 	hintAppUnavailable = "The app cannot be reached now; answer honestly without its result."
 	hintAppFailed      = "The app rejected the call; explain this to the user without inventing a result."
@@ -58,6 +61,12 @@ const (
 
 	// detailCause is the failure that ended a run under failureMode abort (R19); the tool's name is fieldTool.
 	detailCause = "cause"
+	// detailRetryAfterSeconds, toolQuotaIdentitySeparator and logToolQuotaFailed belong to the widget tool quota.
+	detailRetryAfterSeconds    = "retryAfterSeconds"
+	toolQuotaIdentitySeparator = "|"
+	logToolQuotaFailed         = "chat tool quota check failed"
+	// LimitToolVisitorHour is the limit name of the per-(visitor, tool) quota and the `limit` label of core_widget_rate_limited_total.
+	LimitToolVisitorHour = "tool_visitor_hour"
 )
 
 // toolFetch is one tool request after its call and before presentation. done is set when the request failed before
@@ -181,6 +190,9 @@ func (r *run) fetchTool(ctx context.Context, request *ai.ToolRequest) toolFetch 
 	if err != nil {
 		return r.rejectTool(rej)
 	}
+	if err := r.checkToolQuota(ctx, rej.request.Name); err != nil {
+		return r.refuseQuota(rej, input, err)
+	}
 	switch tool.Kind {
 	case ToolKindApp:
 		return r.fetchApp(ctx, rej, input)
@@ -195,6 +207,42 @@ func (r *run) fetchTool(ctx context.Context, request *ai.ToolRequest) toolFetch 
 	}
 	return toolFetch{request: request, tool: tool, callID: callID, step: step, started: started, inputSHA: rej.inputSHA,
 		duration: r.svc.deps.Now().Sub(started).Milliseconds(), data: data, traceID: result.TraceID, err: err}
+}
+
+// checkToolQuota is the per-(visitor, tool) hourly quota of a widget run (addendum §3.5): the counter is keyed by the
+// visitor and the tool's model name, so one noisy tool cannot starve another. It runs before any KB or App call and
+// fails closed when the limiter is unreachable, because a public caller must not get unmetered tool access. App and
+// owner runs have no quota.
+func (r *run) checkToolQuota(ctx context.Context, modelName string) error {
+	deps := r.svc.deps
+	if r.channel != model.ChannelWidget || deps.ToolLimiter == nil || deps.WidgetToolCallsPerHour < 1 {
+		return nil
+	}
+	limit := ratelimit.Limit{Name: LimitToolVisitorHour, Max: deps.WidgetToolCallsPerHour, Window: time.Hour}
+	decision, err := deps.ToolLimiter.Allow(ctx, limit, r.visitor+toolQuotaIdentitySeparator+modelName)
+	if err == nil && decision.Allowed {
+		return nil
+	}
+	if err != nil {
+		deps.Log.WarnContext(ctx, logToolQuotaFailed, logging.FieldRunID, r.in.Run.ID, fieldTool, boundedToolName(modelName), logging.FieldErrorCode, codeOf(err))
+	}
+	if deps.Metrics != nil {
+		deps.Metrics.ObserveWidgetRateLimited(limit.Name)
+	}
+	refusal := errors.ErrRateLimited.WithDetails(map[string]any{fieldTool: boundedToolName(modelName), detailRetryAfterSeconds: int(decision.RetryAfter.Seconds())})
+	if err != nil {
+		return refusal.WithCause(err)
+	}
+	return refusal
+}
+
+// refuseQuota shows a quota refusal: the call is shown and fails like any tool error (presentTool writes the
+// station error, the step and the audit row), and the run goes on.
+func (r *run) refuseQuota(rej rejection, input json.RawMessage, err error) toolFetch {
+	line, source := rej.tool.station()
+	r.emit(model.ToolInputAvailable{CallID: rej.callID, Tool: rej.request.Name, Input: input, Line: line, Source: source})
+	return toolFetch{request: rej.request, tool: rej.tool, callID: rej.callID, step: rej.step, started: rej.started, inputSHA: rej.inputSHA,
+		duration: r.svc.deps.Now().Sub(rej.started).Milliseconds(), err: err}
 }
 
 // fetchApp checks the model's input against the tool's closed schema and calls the App. The schema sees what the model
@@ -406,6 +454,9 @@ func externalModelOutput(text string) json.RawMessage {
 // abortFor is R19: a tool whose failureMode is abort ends the run when it fails on its own account. A call cut short
 // because the run itself ended (Stop, deadline, lost lease) is not the tool's failure.
 func (r *run) abortFor(tool OfferedTool, err error) error {
+	if stderrors.Is(err, errors.ErrRateLimited) { // the visitor's quota, not the tool's failure: the run continues
+		return nil
+	}
 	if tool.failureMode() != appmodel.FailureModeAbort || r.ctx.Err() != nil || stderrors.Is(err, context.Canceled) {
 		return nil
 	}
@@ -538,6 +589,9 @@ func toolError(request *ai.ToolRequest, err error, hint string) *ai.Part {
 // hintFor tells the model what a failure means for its answer. The same timeout reads differently for the KB and for an
 // App, so the tool's kind picks the wording.
 func hintFor(kind ToolKind, err error) string {
+	if stderrors.Is(err, errors.ErrRateLimited) {
+		return hintToolQuota
+	}
 	switch kind {
 	case ToolKindApp:
 		return hintForApp(err)

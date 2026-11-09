@@ -265,7 +265,15 @@ func sseUntil(t *testing.T, reader *bufio.Reader, want string) (string, []string
 
 func (f *chatHTTPFixture) runStatuses(t *testing.T) []string {
 	t.Helper()
-	rows, err := f.pool.Query(context.Background(), `SELECT status FROM runs WHERE conversation_id = $1 ORDER BY started_at`, f.conv)
+	// started_at alone can tie or invert between a parked run and the run resumed from it (both are now() of
+	// their own transaction), so a resumed run is ordered after its parent by chain depth, not by clock.
+	rows, err := f.pool.Query(context.Background(), `
+		WITH RECURSIVE chain AS (
+			SELECT id, status, started_at AS root_started, 0 AS depth FROM runs
+			WHERE conversation_id = $1 AND resumed_from_run_id IS NULL
+			UNION ALL
+			SELECT r.id, r.status, c.root_started, c.depth + 1 FROM runs r JOIN chain c ON r.resumed_from_run_id = c.id)
+		SELECT status FROM chain ORDER BY root_started, depth, id`, f.conv)
 	require.NoError(t, err)
 	defer rows.Close()
 	var statuses []string

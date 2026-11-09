@@ -123,6 +123,11 @@ describe("ToolsTab", () => {
     await userEvent.click(screen.getByRole("switch", { name: "Composio" }));
     expect(screen.getByText("This Agent uses 6 of 40 tools")).toBeVisible();
   });
+  it("names each Manage link by its source: the visible word first, then which source", () => {
+    renderTab(agent, { apps: [app("s1", "Notes", 2), app("s2", "Mail", 3)] });
+    expect(screen.getByRole("link", { name: "Manage: Notes" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Manage: Mail" })).toBeVisible();
+  });
   it.each(["unknown", "unavailable", "rejected"] as const)(
     "disables Composio when %s and retains selection",
     (status) => {
@@ -139,7 +144,7 @@ describe("ToolsTab", () => {
       });
       expect(screen.getByRole("switch", { name: "Composio" })).toBeDisabled();
       expect(screen.getByRole("switch", { name: "Composio" })).toBeChecked();
-      expect(screen.getByRole("link", { name: "Composio settings" })).toHaveAttribute("href", "/tools");
+      expect(screen.getByRole("link", { name: "Manage: Composio" })).toHaveAttribute("href", "/tools");
     },
   );
   it("offers both source types in an empty catalog", () => {
@@ -184,10 +189,7 @@ describe("ToolsTab", () => {
     expect(screen.getByRole("switch", { name: "auth" })).toBeDisabled();
     expect(screen.getByText("Unreachable")).toBeVisible();
     expect(screen.getByText("Authentication required")).toBeVisible();
-    expect(screen.getAllByRole("link", { name: "Server settings" })[0]).toHaveAttribute(
-      "href",
-      "/tools/mcp/ready",
-    );
+    expect(screen.getByRole("link", { name: "Manage: ready" })).toHaveAttribute("href", "/tools/mcp/ready");
     await userEvent.click(screen.getByRole("switch", { name: "ready" }));
     expect(screen.getByText("This Agent uses 8 of 40 tools")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Save tools" }));

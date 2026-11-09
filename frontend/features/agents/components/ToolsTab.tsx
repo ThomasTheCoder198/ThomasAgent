@@ -90,7 +90,7 @@ function AppSources({
                     </div>
                     <Link
                       href={app.href}
-                      aria-label={t(sourceSettings[app.line])}
+                      aria-label={`${t("manage")}: ${app.name}`}
                       className="text-link inline-flex min-h-11 shrink-0 items-center text-sm underline underline-offset-4"
                     >
                       {t("manage")}
@@ -141,7 +141,6 @@ function AppSources({
 }
 
 const sourceTitle = { app: "appsTitle", mcp: "mcpTitle", cmp: "composioTitle" } as const;
-const sourceSettings = { app: "appSettings", mcp: "serverSettings", cmp: "composioSettings" } as const;
 const sourceAdd = { app: "addApp", mcp: "addMcp", cmp: "addComposio" } as const;
 
 function AppsSection({ apps, mcpServers, composio, toolSources, ...props }: Props) {

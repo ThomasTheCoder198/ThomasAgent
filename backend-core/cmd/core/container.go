@@ -71,6 +71,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	platformjobs "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/oncegate"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
@@ -468,7 +469,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	customAppService := rt.newCustomAppService(pool, repositories, clients)
 	return ServiceContainer{
 		AgentService:   agentService,
-		WidgetServices: rt.newWidgetServices(pool, redisClient, repositories, chatService, clients.Ragx),
+		WidgetServices: rt.newWidgetServices(pool, redisClient, repositories, chatService, clients.Ragx, budgetService),
 		ConversationService: convservice.NewConversationService(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo,
 			repositories.AgentRepo, clients.Ragx, rt.cfg.Conversation, rt.log),
 		RetentionService:  convservice.NewRetentionService(pool, repositories.ConversationRepo, rt.cfg.Conversation, time.Now),
@@ -610,24 +611,28 @@ func (rt *coreRuntime) newVisitorService(pool *pgxpool.Pool, redisClient *redis.
 	})
 }
 
-func (rt *coreRuntime) newWidgetServices(pool *pgxpool.Pool, redisClient *redis.Client, repositories RepositoryContainer, chat chatservice.ChatService, previews widgetservice.SourcePreviewer) WidgetServices {
+func (rt *coreRuntime) newWidgetServices(pool *pgxpool.Pool, redisClient *redis.Client, repositories RepositoryContainer, chat chatservice.ChatService, previews widgetservice.SourcePreviewer, budget budgetservice.BudgetService) WidgetServices {
 	visitors := rt.newVisitorService(pool, redisClient, repositories, previews)
 	return WidgetServices{
 		WidgetService: rt.newWidgetService(pool, repositories), VisitorService: visitors,
 		PublicWidgetService: rt.newPublicWidgetService(pool, redisClient, repositories, visitors),
-		PublicChatService:   rt.newPublicChatService(pool, redisClient, repositories, chat),
+		PublicChatService:   rt.newPublicChatService(pool, redisClient, repositories, chat, budget),
 	}
 }
 
 // newPublicChatService is the visitor's chat: the same chat service as the app, behind identity and rate limits. Like
 // the public registry it needs the widget secrets, so a disabled widget builds nothing.
-func (rt *coreRuntime) newPublicChatService(pool *pgxpool.Pool, redisClient *redis.Client, repositories RepositoryContainer, chat chatservice.ChatService) widgetservice.PublicChatService {
+func (rt *coreRuntime) newPublicChatService(pool *pgxpool.Pool, redisClient *redis.Client, repositories RepositoryContainer, chat chatservice.ChatService, budget budgetservice.BudgetService) widgetservice.PublicChatService {
 	if !rt.cfg.Widget.Enabled {
 		return nil
 	}
 	return widgetservice.NewPublicChatService(widgetservice.PublicChatParams{
 		DB: pool, Widgets: repositories.WidgetRepo, Visitors: widgetrepository.NewVisitorRepo(), Chat: chat,
 		Limiter: ratelimit.NewRedisLimiter(redisClient, widgetRedisKeyPrefix, []byte(rt.cfg.Widget.LimiterKey)),
+		Budget: widgetservice.NewWidgetBudget(widgetservice.WidgetBudgetParams{
+			DB: pool, Platform: budget, Widgets: repositories.WidgetRepo, Visitors: widgetrepository.NewVisitorRepo(),
+			Gate: oncegate.New(redisClient, widgetRedisKeyPrefix), Audit: audit.NewWriter(), Metrics: rt.metrics, Log: rt.log, Now: time.Now,
+		}),
 		Metrics: rt.metrics, Cfg: rt.cfg.Widget,
 	})
 }

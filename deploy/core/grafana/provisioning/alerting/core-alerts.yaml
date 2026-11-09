@@ -74,3 +74,28 @@ groups:
               expression: A
               conditions:
                 - evaluator: { type: gt, params: [${GRAFANA_ALERT_DLQ_JOBS}] }
+      - uid: core-widget-budget-blocked
+        title: Widget run blocked by a platform, org or widget spend cap
+        condition: C
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels: { severity: warning }
+        annotations:
+          summary: A widget stopped answering because a daily spend cap was reached; the metric counts the first block per widget, scope and day.
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: sum(increase(core_widget_budget_blocked_total{scope=~"platform|org|widget"}[10m]))
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }

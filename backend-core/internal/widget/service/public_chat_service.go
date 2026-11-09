@@ -47,7 +47,7 @@ type PublicChatInput struct {
 
 // PublicChatService is the visitor's chat: the checks of R8 around the one chat service every channel shares.
 type PublicChatService interface {
-	// Begin makes every pre-run check (identity, rate limits, then the chat service's own: model, budget, one running
+	// Begin makes every pre-run check (identity, rate limits, then the spend caps (R14), then the chat service's own: model, one running
 	// run per visitor) and starts the run. Every failure comes before any stream exists. The second result is the
 	// widget's citation visibility as it is now, which the live stream filter needs.
 	Begin(ctx context.Context, claims model.VisitorClaims, in PublicChatInput) (chatmodel.StartedRun, model.CitationVisibility, error)
@@ -62,6 +62,7 @@ type PublicChatParams struct {
 	Visitors repository.VisitorRepo
 	Chat     ChatRunner
 	Limiter  ratelimit.Limiter
+	Budget   WidgetBudget
 	Metrics  PublicMetrics
 	Cfg      config.WidgetConfig
 }
@@ -77,6 +78,10 @@ func (s *PublicChatServiceImpl) Begin(ctx context.Context, c model.VisitorClaims
 		return chatmodel.StartedRun{}, "", err
 	}
 	if err := s.spendLimits(ctx, c, in.ClientIP); err != nil {
+		return chatmodel.StartedRun{}, "", err
+	}
+	// After the rate limits, so a visitor hammering a capped widget does not turn each message into ledger sums.
+	if err := s.Budget.Check(ctx, widget, c.VisitorID); err != nil {
 		return chatmodel.StartedRun{}, "", err
 	}
 	req := chatmodel.ChatRequest{

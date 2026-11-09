@@ -64,18 +64,31 @@ func (v visitorGetter) Get(context.Context, postgres.DBTX, uuid.UUID, string, bo
 	return v.visitor, v.err
 }
 
+// budgetSpy is the spend gate as the public chat sees it: it records the widget and visitor it was asked about.
+type budgetSpy struct {
+	err      error
+	widgets  []model.Widget
+	visitors []string
+}
+
+func (b *budgetSpy) Check(_ context.Context, w model.Widget, visitorID string) error {
+	b.widgets, b.visitors = append(b.widgets, w), append(b.visitors, visitorID)
+	return b.err
+}
+
 type chatFixture struct {
 	svc     PublicChatService
 	chat    *chatSpy
 	limiter *scriptedLimiter
 	metrics *countingMetrics
+	budget  *budgetSpy
 	widget  model.Widget
 	claims  model.VisitorClaims
 }
 
 func newChatFixture(t *testing.T, mutate ...func(*chatFixture, *model.Visitor)) *chatFixture {
 	t.Helper()
-	f := &chatFixture{chat: &chatSpy{conversion: uuid.New()}, limiter: &scriptedLimiter{}, metrics: &countingMetrics{}}
+	f := &chatFixture{chat: &chatSpy{conversion: uuid.New()}, limiter: &scriptedLimiter{}, metrics: &countingMetrics{}, budget: &budgetSpy{}}
 	f.widget = model.Widget{ID: uuid.New(), AgentID: uuid.New(), TenantID: "org-a", PublicKey: publicKeyA, Enabled: true, IdentityForm: model.IdentityOff}
 	visitor := model.Visitor{ID: "vis_aaaaaaaaaaaaaaaaaaaaaa", TenantID: "org-a", WidgetID: f.widget.ID}
 	for _, m := range mutate {
@@ -84,7 +97,7 @@ func newChatFixture(t *testing.T, mutate ...func(*chatFixture, *model.Visitor)) 
 	f.claims = model.VisitorClaims{TenantID: "org-a", WidgetID: f.widget.ID, AgentID: f.widget.AgentID, VisitorID: visitor.ID, ParentOrigin: allowedHost}
 	f.svc = NewPublicChatService(PublicChatParams{
 		Widgets: widgetByAgent{widget: f.widget}, Visitors: visitorGetter{visitor: visitor}, Chat: f.chat,
-		Limiter: f.limiter, Metrics: f.metrics, Cfg: config.WidgetConfig{
+		Limiter: f.limiter, Metrics: f.metrics, Budget: f.budget, Cfg: config.WidgetConfig{
 			MessagesPerVisitorPerMinute: 6, MessagesPerVisitorPerDay: 200, MessagesPerIPPerMinute: 30,
 		},
 	})
@@ -186,7 +199,7 @@ func TestPublicChat_OptionalIdentityNeverBlocks(t *testing.T) {
 func TestPublicChat_AnErasedVisitorsTokenIsInvalid(t *testing.T) {
 	f := &chatFixture{chat: &chatSpy{}, limiter: &scriptedLimiter{}, metrics: &countingMetrics{}}
 	w := model.Widget{ID: uuid.New(), AgentID: uuid.New(), TenantID: "org-a", Enabled: true}
-	f.svc = NewPublicChatService(PublicChatParams{Widgets: widgetByAgent{widget: w}, Visitors: visitorGetter{err: errors.ErrVisitorNotFound}, Chat: f.chat, Limiter: f.limiter, Metrics: f.metrics})
+	f.svc = NewPublicChatService(PublicChatParams{Widgets: widgetByAgent{widget: w}, Visitors: visitorGetter{err: errors.ErrVisitorNotFound}, Chat: f.chat, Limiter: f.limiter, Metrics: f.metrics, Budget: &budgetSpy{}})
 	_, _, err := f.svc.Begin(context.Background(), model.VisitorClaims{TenantID: "org-a", WidgetID: w.ID, AgentID: w.AgentID, VisitorID: "vis_gone"}, chatInput())
 	require.ErrorIs(t, err, errors.ErrVisitorTokenInvalid)
 	require.Empty(t, f.chat.begun)
@@ -218,4 +231,22 @@ func TestPublicChat_StopAndFollowRunAsTheVisitor(t *testing.T) {
 	f.svc.Follow(ctx, chatmodel.StartedRun{RunID: run}, func(chatmodel.Event) error { return nil })
 	_, ok = visitorctx.From(f.chat.followCtx)
 	require.True(t, ok)
+}
+
+func TestPublicChat_ASpendCapRefusesBeforeTheRunBegins(t *testing.T) {
+	f := newChatFixture(t)
+	f.budget.err = errors.ErrWidgetBudgetExceeded.WithDetails(map[string]any{"scope": model.BudgetScopeWidget})
+	_, _, err := f.svc.Begin(context.Background(), f.claims, chatInput())
+	require.ErrorIs(t, err, errors.ErrWidgetBudgetExceeded)
+	require.Empty(t, f.chat.begun)
+	require.Equal(t, []string{f.claims.VisitorID}, f.budget.visitors)
+	require.Equal(t, f.widget.ID, f.budget.widgets[0].ID)
+}
+
+func TestPublicChat_ARateLimitedMessageNeverReachesTheSpendCheck(t *testing.T) {
+	f := newChatFixture(t)
+	f.limiter.verdict = ratelimit.Decision{RetryAfter: time.Second}
+	_, _, err := f.svc.Begin(context.Background(), f.claims, chatInput())
+	require.ErrorIs(t, err, errors.ErrRateLimited)
+	require.Empty(t, f.budget.visitors)
 }

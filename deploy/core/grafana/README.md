@@ -1,12 +1,12 @@
 # Grafana provisioning
 
 ## Purpose
-Provisions Prometheus and VictoriaLogs datasources, the HTTP RED/LLM/jobs dashboards and three core alert rules.
+Provisions Prometheus and VictoriaLogs datasources, the HTTP RED/LLM/jobs dashboards and four core alert rules.
 
 ## Entry points
 - `provisioning/datasources/datasources.yaml` configures metric/log sources and request/trace links.
 - `provisioning/dashboards/dashboards.yaml` loads `http-red.json`, `llm.json` and `jobs.json` into the Core folder.
-- `provisioning/alerting/core-alerts.yaml` defines the 5xx ratio, p95 latency and DLQ rules.
+- `provisioning/alerting/core-alerts.yaml` defines the 5xx ratio, p95 latency, DLQ and widget-budget rules. The widget rule (`core-widget-budget-blocked`) fires on any increase of `core_widget_budget_blocked_total{scope=~"platform|org|widget"}` (M7 R14); core counts that metric once per widget, scope and day, so one firing is one stopped widget. It has a fixed threshold of 0, no variable.
 - `entrypoint.sh` renders numeric alert thresholds before invoking the image's `/run.sh` entrypoint.
 
 ## Dependencies

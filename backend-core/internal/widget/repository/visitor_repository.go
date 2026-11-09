@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	stderrors "errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -29,6 +30,8 @@ type VisitorRepo interface {
 	Transcript(context.Context, postgres.DBTX, uuid.UUID, string, uuid.UUID) (model.VisitorTranscript, error)
 	Running(context.Context, postgres.DBTX, uuid.UUID, string) ([]convmodel.Run, error)
 	Erase(context.Context, postgres.DBTX, uuid.UUID, string) error
+	// VisitorSpendSince sums the cost of one visitor's ledger rows on a widget created at or after since (R14).
+	VisitorSpendSince(ctx context.Context, db postgres.DBTX, widgetID uuid.UUID, visitorID string, since time.Time) (float64, error)
 }
 type visitorRepo struct{}
 
@@ -215,4 +218,18 @@ func nullableUUID(id string) any {
 		return nil
 	}
 	return id
+}
+
+func (visitorRepo) VisitorSpendSince(ctx context.Context, db postgres.DBTX, widgetID uuid.UUID, visitorID string, since time.Time) (float64, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var spend float64
+	err = db.QueryRow(ctx, `SELECT COALESCE(sum(cost_usd), 0)::float8 FROM llm_usage
+		WHERE tenant_id = $1 AND widget_id = $2 AND visitor_id = $3 AND created_at >= $4`, tenantID, widgetID, visitorID, since).Scan(&spend)
+	if err != nil {
+		return 0, fmt.Errorf("sum visitor spend: %w", err)
+	}
+	return spend, nil
 }

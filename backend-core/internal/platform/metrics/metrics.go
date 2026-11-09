@@ -39,6 +39,7 @@ const (
 	labelApp         = "app"
 	labelTool        = "tool"
 	labelLimit       = "limit"
+	labelScope       = "scope"
 
 	httpRequestsName     = "http_server_requests_total"
 	httpDurationName     = "http_server_request_duration_seconds"
@@ -63,6 +64,7 @@ const (
 	outboxPublishDurName = "outbox_publish_duration_seconds"
 	widgetSessionsName   = "core_widget_sessions_total"
 	widgetLimitedName    = "core_widget_rate_limited_total"
+	widgetBlockedName    = "core_widget_budget_blocked_total"
 )
 
 // Unknown client verbs share one label so arbitrary text cannot add series.
@@ -109,6 +111,7 @@ type Metrics struct {
 	outboxPublishDur   *prometheus.HistogramVec
 	widgetSessions     *prometheus.CounterVec
 	widgetLimited      *prometheus.CounterVec
+	widgetBlocked      *prometheus.CounterVec
 	modelCacheRequests *prometheus.CounterVec
 	modelCacheDuration *prometheus.HistogramVec
 }
@@ -181,7 +184,10 @@ func (m *Metrics) addWidget() {
 	m.widgetLimited = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: widgetLimitedName, Help: "Public widget requests refused by a rate limit, by limit.",
 	}, []string{labelLimit})
-	m.registry.MustRegister(m.widgetSessions, m.widgetLimited)
+	m.widgetBlocked = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: widgetBlockedName, Help: "Widget runs refused by a daily spend cap, by scope (platform, org, widget, visitor).",
+	}, []string{labelScope})
+	m.registry.MustRegister(m.widgetSessions, m.widgetLimited, m.widgetBlocked)
 }
 
 func (m *Metrics) addLLM(buckets []float64) {
@@ -306,6 +312,11 @@ func (m *Metrics) ObserveOutboxPublish(stream, outcome string, elapsed time.Dura
 // ObserveWidgetSession counts a visitor session request; outcome is created, resumed or rejected.
 func (m *Metrics) ObserveWidgetSession(outcome string) {
 	m.widgetSessions.WithLabelValues(outcome).Inc()
+}
+
+// ObserveWidgetBudgetBlocked counts a refusal by the cap of the named scope.
+func (m *Metrics) ObserveWidgetBudgetBlocked(scope string) {
+	m.widgetBlocked.WithLabelValues(scope).Inc()
 }
 
 // ObserveWidgetRateLimited counts a refusal by the named limit.

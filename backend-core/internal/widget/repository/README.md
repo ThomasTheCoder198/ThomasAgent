@@ -28,3 +28,5 @@ Caps are stored as SQL `numeric(12,4)` after decimal rounding in the model and r
 
 ## Retention
 `NewRetentionRepo` reads widget retention policies across tenants for the worker only. Conversation deletion delegates to the conversation repository. Orphan visitor selection is tenant/widget scoped, locks rows, and clears ledger attribution before deletion; the caller must supply a transaction.
+
+`VisitorRepo.VisitorSpendSince` (M7 7.4-3) sums one visitor's `llm_usage` rows on a widget since an instant, for the visitor daily cap; `WidgetRepo.SpendSince` is the widget's own sum.

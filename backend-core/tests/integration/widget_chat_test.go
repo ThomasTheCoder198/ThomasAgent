@@ -4,21 +4,27 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	budgetrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/repository"
+	budgetservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/service"
 	chatmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	chatservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	llmrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/repository"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx/genkitxtest"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/oncegate"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
@@ -52,6 +58,25 @@ func (noopWidgetMetrics) ObserveWidgetRateLimited(string) {}
 type widgetChatFixture struct {
 	*chatHTTPFixture
 	widgetID uuid.UUID
+	blocked  *blockedMetrics
+}
+
+// blockedMetrics records core_widget_budget_blocked_total increments by scope.
+type blockedMetrics struct {
+	mu     sync.Mutex
+	scopes []string
+}
+
+func (m *blockedMetrics) ObserveWidgetBudgetBlocked(scope string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.scopes = append(m.scopes, scope)
+}
+
+func (m *blockedMetrics) seen() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]string(nil), m.scopes...)
 }
 
 func newWidgetChatFixture(t *testing.T) *widgetChatFixture {
@@ -67,7 +92,7 @@ func newWidgetChatFixtureWithOptions(t *testing.T, noWorker bool) *widgetChatFix
 	}})
 	f.models.noFast = true
 	f.models.chat.ProviderTenantID = tenant.PlatformID // only platform-key calls reach the ledger (D6)
-	w := &widgetChatFixture{chatHTTPFixture: f, widgetID: uuid.New()}
+	w := &widgetChatFixture{chatHTTPFixture: f, widgetID: uuid.New(), blocked: &blockedMetrics{}}
 	_, err := f.pool.Exec(t.Context(), `INSERT INTO widgets(id,tenant_id,agent_id,public_key,enabled,retention_days) VALUES ($1,$2,$3,'wk_AAAAAAAAAAAAAAAAAAAAAAAA',true,90)`,
 		w.widgetID, testOrgID, f.agent)
 	require.NoError(t, err)
@@ -79,6 +104,12 @@ func newWidgetChatFixtureWithOptions(t *testing.T, noWorker bool) *widgetChatFix
 	svc := widgetservice.NewPublicChatService(widgetservice.PublicChatParams{
 		DB: f.pool, Widgets: widgetrepository.NewWidgetRepo(), Visitors: widgetrepository.NewVisitorRepo(), Chat: f.chatSvc,
 		Limiter: limiter, Metrics: noopWidgetMetrics{},
+		Budget: widgetservice.NewWidgetBudget(widgetservice.WidgetBudgetParams{
+			DB: f.pool, Platform: budgetservice.NewBudgetService(f.pool, budgetrepository.NewBudgetRepo(), usagerepository.NewUsageRepo(),
+				config.BudgetConfig{DailyUSD: budgetMaxUSD, RunUSD: budgetMaxUSD, MaxUSD: budgetMaxUSD}, time.Now),
+			Widgets: widgetrepository.NewWidgetRepo(), Visitors: widgetrepository.NewVisitorRepo(),
+			Gate: oncegate.New(f.redis, "test:widget"), Audit: audit.NewWriter(), Metrics: w.blocked, Log: slog.New(slog.DiscardHandler), Now: time.Now,
+		}),
 		Cfg: config.WidgetConfig{MessagesPerVisitorPerMinute: widgetMinuteCap, MessagesPerVisitorPerDay: 100, MessagesPerIPPerMinute: 100},
 	})
 	controller := widgetcontroller.NewPublicChatController(svc, httpx.NewClientIPResolver("", nil), config.HTTPConfig{

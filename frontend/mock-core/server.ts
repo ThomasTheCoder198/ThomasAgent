@@ -35,16 +35,19 @@ import { getUsage } from "./usage.ts";
 import { createOrg, getOrg, listOrgs, patchOrg, provisionOrg, resetOrgs } from "./orgs.ts";
 import {
   createProvider,
+  createModel,
   deleteProvider,
   deleteRole,
   listModels,
   listOrgRoles,
   listProviders,
   patchModel,
+  deleteModel,
   patchProvider,
   putRole,
   syncProvider,
   testModel,
+  testProvider,
 } from "./registry.ts";
 
 type Handler = (req: IncomingMessage, res: ServerResponse, params: string[]) => unknown;
@@ -202,10 +205,16 @@ const routes: Route[] = [
     handler: (q, r, [group]) => getUsage(q, r, group),
   },
   { method: "GET", pattern: /^\/api\/v1\/models$/, handler: listModels },
+  { method: "POST", pattern: /^\/api\/v1\/models$/, handler: createModel },
   {
     method: "PATCH",
     pattern: /^\/api\/v1\/models\/([^/]+)$/,
     handler: (q, r, [id]) => patchModel(q, r, idOf(id)),
+  },
+  {
+    method: "DELETE",
+    pattern: /^\/api\/v1\/models\/([^/]+)$/,
+    handler: (q, r, [id]) => deleteModel({ req: q, res: r }, idOf(id)),
   },
   {
     method: "POST",
@@ -228,6 +237,11 @@ const routes: Route[] = [
     method: "POST",
     pattern: /^\/api\/v1\/providers\/([^/]+)\/sync$/,
     handler: (q, r, [id]) => syncProvider({ req: q, res: r }, idOf(id)),
+  },
+  {
+    method: "POST",
+    pattern: /^\/api\/v1\/providers\/([^/]+)\/test$/,
+    handler: (q, r, [id]) => testProvider({ req: q, res: r }, idOf(id)),
   },
   { method: "GET", pattern: /^\/api\/v1\/model-roles$/, handler: (_q, res) => sendData(res, roles) },
   {

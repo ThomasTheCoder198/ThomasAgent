@@ -1,6 +1,8 @@
 package dto
 
 import (
+	"encoding/json"
+
 	"github.com/google/uuid"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
@@ -33,9 +35,38 @@ type LLMModelResponse struct {
 	CapabilitiesEdited bool               `json:"capabilitiesEdited"`
 }
 
-// UpdateModelRequest replaces a model's capabilities.
+// UpdateModelRequest is the operator's partial edit: an absent field keeps the stored value, a null number clears it.
 type UpdateModelRequest struct {
-	Capabilities []model.Capability `json:"capabilities"`
+	DisplayName        *string                `json:"displayName"`
+	Capabilities       []model.Capability     `json:"capabilities"`
+	ContextWindow      optionalField[int]     `json:"contextWindow"`
+	InputPricePerMTok  optionalField[float64] `json:"inputPricePerMTok"`
+	OutputPricePerMTok optionalField[float64] `json:"outputPricePerMTok"`
+}
+
+func (r UpdateModelRequest) ToEdit() model.LLMModelEdit {
+	return model.LLMModelEdit{
+		DisplayName: r.DisplayName, Capabilities: r.Capabilities,
+		ContextWindow: model.Optional[int](r.ContextWindow), InputPricePerMTok: model.Optional[float64](r.InputPricePerMTok),
+		OutputPricePerMTok: model.Optional[float64](r.OutputPricePerMTok),
+	}
+}
+
+// optionalField records that the key was present; encoding/json calls UnmarshalJSON only for keys in the body.
+type optionalField[T any] model.Optional[T]
+
+func (f *optionalField[T]) UnmarshalJSON(data []byte) error {
+	f.Set = true
+	if string(data) == "null" {
+		f.Value = nil
+		return nil
+	}
+	var value T
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	f.Value = &value
+	return nil
 }
 
 func NewLLMModelResponse(llmModel model.LLMModel) LLMModelResponse {

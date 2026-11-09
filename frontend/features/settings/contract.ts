@@ -27,8 +27,8 @@ export const KINDS_NEEDING_BASE_URL: ReadonlySet<ProviderKind> = new Set([
 ]);
 export const KINDS_WITHOUT_KEY: ReadonlySet<ProviderKind> = new Set(["ollama"]);
 export const KINDS_WITH_OPTIONAL_KEY: ReadonlySet<ProviderKind> = new Set(["openai_compatible"]);
-/** Kinds whose models answer core roles; embedding-only vendors (cohere, voyage, jina) are configured in ragx. */
-export const CHAT_PROVIDER_KINDS: readonly ProviderKind[] = [
+/** Every kind accepted by the core provider contract. */
+export const PROVIDER_KINDS: readonly ProviderKind[] = [
   "openrouter",
   "openai",
   "anthropic",
@@ -36,4 +36,10 @@ export const CHAT_PROVIDER_KINDS: readonly ProviderKind[] = [
   "azure",
   "ollama",
   "openai_compatible",
+  "cohere",
+  "voyage",
+  "jina",
+  "typesafe",
 ];
+
+export { PROVIDER_BASE_URLS } from "./provider-defaults";

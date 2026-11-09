@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/Input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/Select";
 import type { ProviderKind } from "@/features/registry/types";
 
-import { CHAT_PROVIDER_KINDS } from "../contract";
+import { PROVIDER_KINDS, PROVIDER_BASE_URLS } from "../contract";
 import {
   keyHint,
   needsBaseUrl,
@@ -30,7 +30,7 @@ type Props = {
   onSyncChange: (sync: boolean) => void;
 };
 
-/** The kind is fixed when editing; the key never shows a stored value; the address only for kinds that need one. */
+/** The kind is fixed when editing; the key never shows a stored value; every kind has an editable address. */
 export function ProviderFormFields({
   fields,
   onChange,
@@ -52,14 +52,16 @@ export function ProviderFormFields({
         {(control) => (
           <Select
             value={kind}
-            onValueChange={(next) => onChange({ kind: next as ProviderKind })}
+            onValueChange={(next) =>
+              onChange({ kind: next as ProviderKind, baseUrl: PROVIDER_BASE_URLS[next as ProviderKind] })
+            }
             disabled={editing}
           >
             <SelectTrigger {...control} className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {(editing ? [kind] : CHAT_PROVIDER_KINDS).map((k) => (
+              {(editing ? [kind] : PROVIDER_KINDS).map((k) => (
                 <SelectItem key={k} value={k}>
                   {PROVIDER_KIND_LABELS[k]}
                 </SelectItem>
@@ -68,6 +70,7 @@ export function ProviderFormFields({
           </Select>
         )}
       </Field>
+      {kind === "azure" && <p className="text-muted-foreground text-caption">{t("azureDeferred")}</p>}
       <Field label={t("providerName")} error={problemText("name")}>
         {(control) => (
           <Input
@@ -79,21 +82,21 @@ export function ProviderFormFields({
           />
         )}
       </Field>
-      {needsBaseUrl(kind) && (
-        <Field label={t("baseUrl")} hint={t("baseUrlHint")} error={problemText("baseUrl")}>
-          {(control) => (
-            <Input
-              {...control}
-              type="url"
-              inputMode="url"
-              value={baseUrl}
-              onChange={(e) => onChange({ baseUrl: e.target.value })}
-              placeholder="http://localhost:8000/v1"
-              required
-            />
-          )}
-        </Field>
-      )}
+      <Field label={t("baseUrl")} hint={t("baseUrlHint")} error={problemText("baseUrl")}>
+        {(control) => (
+          <Input
+            {...control}
+            type="url"
+            inputMode="url"
+            value={baseUrl}
+            onChange={(e) => onChange({ baseUrl: e.target.value })}
+            placeholder={
+              kind === "azure" ? "https://your-resource.openai.azure.com" : PROVIDER_BASE_URLS[kind]
+            }
+            required={editing || needsBaseUrl(kind)}
+          />
+        )}
+      </Field>
       {showsKey(kind) && (
         <Field
           label={t("apiKey")}

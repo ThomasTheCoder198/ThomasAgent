@@ -14,8 +14,9 @@ module only edits them. Embedding and rerank belong to ragx and are not here.
 - `role-view.ts`, `scope-roles.ts` — pure rules: which face a role row shows, and what a role resolves to per scope.
 - `useRoleDraft.ts` — the unsaved edits of one tab and `planSave` (draft → PUT / DELETE requests, in role order).
 - `useSettingsPage.ts` — tab state, the discard prompt, save and sync.
-- `api.ts` — `saveRoles`, `testModel`, provider create / update / delete / sync, `updateCapabilities`.
+- `api.ts` — `saveRoles`, `testModel`, provider create / update / delete / sync / connection test, `updateCapabilities`.
 - `provider-form.ts` — the provider form's fields, validation and request bodies.
+- `model-form.ts`, `components/ManualModelDialog.tsx` — manual model input, validation and creation via the generated `ModelInput` contract.
 - `components/SettingsModels.tsx` also hosts the **Budget guard** row on the platform tab (M4.1, `features/budget`): `getSettingsData` loads `budget` with the rest, `useBudgetDraft` holds the two caps, and one shared `SaveBar` saves whichever of the role draft and the caps changed (`useSharedSaveBar`). `components/ScopeBudget.tsx` picks the row of the tab shown: the platform Budget guard, or on the org tab the **Org budget** row (`features/budget/OrgBudgetSection`, M6 6.2-5; `getSettingsData` loads `orgBudget` for the current org; `useOrgBudgetDraft` sits beside `useBudgetDraft` and `combineCaps` makes both one input to the Save bar and the tab prompt).
 - The **Failed jobs** row (M4.2, `features/jobs/JobsLinkSection`) follows the Budget row on the platform tab and ends the org tab: the page starts the current org's dead-letter read alongside the core Settings reads, then supplies its promise to a Suspense slot in `features/jobs/server-sections.tsx`. `features/jobs/JobsLinkSkeleton.tsx` holds the row's place until that result arrives.
 - `components/` — `SettingsModels` (page), `RoleList` and `RoleRow` (+ `RoleBody`, `RoleControls`, `RoleFacts`),
@@ -23,7 +24,7 @@ module only edits them. Embedding and rerank belong to ragx and are not here.
 
 ## Dependencies
 
-- Uses: core `GET/POST /providers`, `PATCH/DELETE /providers/{id}`, `POST /providers/{id}/sync`, `GET /models`,
+- Uses: core `GET/POST /providers`, `PATCH/DELETE /providers/{id}`, `POST /providers/{id}/sync`, `POST /providers/{id}/test`, `GET/POST /models`,
   `PATCH /models/{id}`, `POST /models/{id}/test`, `GET/PUT/DELETE /model-roles[/{role}]`,
   `GET/PUT/DELETE /orgs/{orgId}/model-roles[/{role}]`; `features/registry/types.ts`; `features/orgs/server.ts`
   (`getCurrentOrg`); the agents `SaveBar`; `components/ui/Popover.tsx` and `Command.tsx` (`cmdk` 1.1.1).
@@ -45,6 +46,9 @@ npm run e2e -- e2e/settings.spec.ts --project=desktop   # needs `npm run dev:moc
 - The Test result ("Đã thử · N ms") lives in component state and disappears on reload (owner gate, answer 5).
 - An org decision role with a fallback source names the fast chat model in that org, even when its fast chat role overrides the platform.
 - Providers and models are platform-wide; only role assignments change with the scope.
+- All eleven provider kinds are selectable. `provider-defaults.ts` supplies editable starting URLs; Azure requires a deployment URL. An address change without a new key drops the stored key in core, and the form explains this.
+- A Test or Sync with `LLM_PROVIDER_SYNC_UNSUPPORTED` offers manual model addition; saving a new provider with this result opens the manual form directly. Manual creation is also available in every provider menu. Model IDs are required, display names default to the ID, and blank context/prices mean unknown; zero prices remain zero. Core role capabilities are offered here; embedding/rerank stay in ragx.
+- Provider Test lists the upstream catalog using the saved provider configuration; save edits before testing from the provider menu. Decision models support OpenRouter only. Azure chat is deferred until deployment/API-version configuration is available.
 
 A failed model Test shows its reason inline in the row. `RoleBody` stores the catalog code and request id; `RoleFacts` translates the code when it renders, so an existing failure follows a language switch.
 
@@ -56,3 +60,5 @@ A failed model Test shows its reason inline in the row. `RoleBody` stores the ca
 - The org tab says there is no organization → core lists none; create one on `/orgs`.
 
 Assignable core roles are chat.default, chat.fast, vision and decision. Vision is retained for M5 chat image attachments when the chat model cannot read images.
+
+- Models: the provider menu "Models" lists its stored models; Edit changes display name, capabilities, context window and prices (blank number = unknown; the model ID is read-only) via `PATCH /api/v1/models/{id}`; Delete confirms and shows `LLM_MODEL_IN_USE` (role assigned or Agent pins it) inline.

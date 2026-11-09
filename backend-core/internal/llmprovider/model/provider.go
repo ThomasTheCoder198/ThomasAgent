@@ -1,6 +1,7 @@
 package model
 
 import (
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -44,6 +45,18 @@ func DefaultBaseURL(kind ProviderKind) string {
 	default:
 		return ""
 	}
+}
+
+const anthropicVersionSegment = "/v1"
+
+// AnthropicRootURL is the host (plus any gateway prefix) the Anthropic API paths hang off: /v1/messages, /v1/models.
+// A stored base URL may or may not end in /v1 (the default does; an Anthropic-compatible gateway usually does not).
+func AnthropicRootURL(base string) string {
+	base = strings.TrimSuffix(base, "/")
+	if base == "" {
+		base = strings.TrimSuffix(DefaultBaseURL(KindAnthropic), "/")
+	}
+	return strings.TrimSuffix(base, anthropicVersionSegment)
 }
 
 func IsValidProviderKind(kind ProviderKind) bool {

@@ -12,6 +12,8 @@ Error responses echo a valid `X-Request-Id` in both the header and `error.reques
 
 ## Entry points
 
+- `registry.ts`: provider create/edit and Test, catalog Sync, and manual `POST /models` using generated `ModelInput`. The synthetic hostname `no-catalog.example` returns `LLM_PROVIDER_SYNC_UNSUPPORTED` for Test/Sync so UI tests can exercise the manual path. Manual additions validate model IDs/numbers, preserve unknown prices and context, and appear in provider-filtered model pickers. No outbound provider calls occur.
+
 - `chat/external-sources.ts`: `[mock:external-sources]` streams MCP followed by Composio; `[mock:composio-unavailable]`
   emits the real `line: "composio"`, `source: "Composio"`, unprefixed meta-tool name and `{label,key}` warning.
   Composio contributes one source and eligible meta-tool counts to the shared Agent tool-sources endpoint.

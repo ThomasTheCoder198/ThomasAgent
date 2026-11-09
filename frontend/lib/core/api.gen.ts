@@ -264,11 +264,12 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
+        /** @description Refused with 409 LLM_MODEL_IN_USE while a role is assigned the model or an Agent pins it in modelOverrides. */
         delete: operations["deleteLLMModel"];
         options?: never;
         head?: never;
-        /** @description Replaces the model's capabilities (the operator's edit, O8). The edit survives later syncs, and one that would break a role still pinned to the model is refused with LLM_MODEL_CAPABILITY_MISMATCH. */
-        patch: operations["updateLLMModelCapabilities"];
+        /** @description Edits the display name, capabilities, context window and prices (the model ref never changes). A capability edit survives later syncs, and one that would break a role still pinned to the model is refused with LLM_MODEL_CAPABILITY_MISMATCH. */
+        patch: operations["updateLLMModel"];
         trace?: never;
     };
     "/api/v1/models/{modelId}/test": {
@@ -2441,8 +2442,13 @@ export interface components {
             source?: "manual" | "sync";
             capabilitiesEdited?: boolean;
         };
+        /** @description Partial edit; an absent field keeps its value and a null number clears it (unknown). */
         LLMModelPatch: {
-            capabilities: components["schemas"]["Capability"][];
+            displayName?: string;
+            capabilities?: components["schemas"]["Capability"][];
+            contextWindow?: number | null;
+            inputPricePerMTok?: number | null;
+            outputPricePerMTok?: number | null;
         };
         ModelInput: {
             /** Format: uuid */
@@ -3874,7 +3880,7 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
-    updateLLMModelCapabilities: {
+    updateLLMModel: {
         parameters: {
             query?: never;
             header?: never;

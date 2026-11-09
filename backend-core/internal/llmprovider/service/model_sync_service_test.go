@@ -236,3 +236,14 @@ func TestSyncGoogleKeepsGenerativeModelsAndSkipsTheRest(t *testing.T) {
 	require.NotContains(t, byRef, "gemini-embedding-001")
 	require.NotContains(t, byRef, "aqa")
 }
+
+func TestSyncAnthropicProviderImportsTheListedModels(t *testing.T) {
+	cat := &fakeCatalog{models: []model.RemoteModel{{ModelRef: "claude-sonnet-4-5", DisplayName: "Claude Sonnet 4.5", Capabilities: []model.Capability{model.CapabilityChat, model.CapabilityTools}}}}
+	s := newTestService(t, cat)
+	ctx := platformContext(context.Background())
+	p, err := s.CreateProvider(ctx, model.ProviderInput{Kind: model.KindAnthropic, Name: "Claude", APIKey: ptr(secretKey)})
+	require.NoError(t, err)
+	res, err := s.SyncModels(ctx, p.ID)
+	require.NoError(t, err)
+	require.Equal(t, model.SyncResult{Added: 1}, res)
+}

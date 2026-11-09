@@ -8,6 +8,8 @@ import {
   createInput,
   editInput,
   keyHint,
+  initialFields,
+  validBaseUrl,
   problemsFromError,
   validateProvider,
   type ProviderFields,
@@ -37,7 +39,9 @@ describe("provider form", () => {
     expect(validateProvider(fields(), false)).toEqual({ apiKey: "required" });
     expect(validateProvider(fields({ kind: "openai_compatible" }), false)).toEqual({ baseUrl: "required" });
     expect(validateProvider(fields({ kind: "ollama", baseUrl: "http://x" }), false)).toEqual({});
-    expect(validateProvider(fields({ apiKey: "" }), true)).toEqual({});
+    expect(validateProvider(fields({ apiKey: "", baseUrl: "https://openrouter.ai/api/v1" }), true)).toEqual(
+      {},
+    );
   });
 
   it("builds a create body without empty fields, naming an unnamed provider after its kind", () => {
@@ -78,5 +82,28 @@ describe("provider form", () => {
     expect(problemsFromError(invalid)).toEqual({ baseUrl: "invalid" });
     expect(problemsFromError(new ApiError(ErrorCode.LLM_NAME_TAKEN, "x", 409))).toEqual({ name: "taken" });
     expect(problemsFromError(new Error("boom"))).toEqual({});
+  });
+});
+
+describe("provider endpoint overrides", () => {
+  it("starts with the default and sends a built-in provider override on create and edit", () => {
+    expect(initialFields(undefined).baseUrl).toBe("https://openrouter.ai/api/v1");
+    const endpoint = "https://token-plan-sgp.xiaomimimo.com/anthropic";
+    const custom = fields({ kind: "anthropic", baseUrl: endpoint, apiKey: "new-key" });
+    expect(createInput(custom)).toMatchObject({ kind: "anthropic", baseUrl: endpoint });
+    expect(editInput({ ...stored, kind: "anthropic" }, custom)).toMatchObject({
+      baseUrl: endpoint,
+      apiKey: "new-key",
+    });
+  });
+  it.each([
+    "not a URL",
+    "ftp://example.com",
+    "https://key@example.com",
+    "https://example.com?key=secret",
+    "https://example.com#x",
+  ])("rejects invalid endpoint %s", (baseUrl) => {
+    expect(validBaseUrl(baseUrl)).toBe(false);
+    expect(validateProvider(fields({ baseUrl }), true)).toEqual({ baseUrl: "invalid" });
   });
 });

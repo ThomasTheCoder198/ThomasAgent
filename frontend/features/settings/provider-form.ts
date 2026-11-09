@@ -2,7 +2,12 @@ import type { Provider, ProviderInput, ProviderKind } from "@/features/registry/
 import { ApiError } from "@/lib/api/client";
 import { ErrorCode } from "@/lib/errors/codes.gen";
 
-import { KINDS_NEEDING_BASE_URL, KINDS_WITHOUT_KEY, KINDS_WITH_OPTIONAL_KEY } from "./contract";
+import {
+  KINDS_NEEDING_BASE_URL,
+  KINDS_WITHOUT_KEY,
+  KINDS_WITH_OPTIONAL_KEY,
+  PROVIDER_BASE_URLS,
+} from "./contract";
 
 export type ProviderFields = {
   kind: ProviderKind;
@@ -32,12 +37,12 @@ export const PROVIDER_KIND_LABELS: Record<ProviderKind, string> = {
 
 const DEFAULT_KIND: ProviderKind = "openrouter";
 
-/** The form starts empty for a new provider, or from the stored one (never with its key). */
+/** New providers start at their default endpoint; stored keys never return to the form. */
 export function initialFields(provider: Provider | undefined): ProviderFields {
   return {
     kind: provider?.kind ?? DEFAULT_KIND,
     name: provider?.name ?? "",
-    baseUrl: provider?.baseUrl ?? "",
+    baseUrl: provider?.baseUrl ?? PROVIDER_BASE_URLS[DEFAULT_KIND],
     apiKey: "",
   };
 }
@@ -49,11 +54,29 @@ export const keyIsOptional = (kind: ProviderKind) => KINDS_WITH_OPTIONAL_KEY.has
 /** Required fields the form can check before asking core (frontend rule 10); core stays the authority. */
 export function validateProvider(fields: ProviderFields, editing: boolean): FieldProblems {
   const problems: FieldProblems = {};
-  if (needsBaseUrl(fields.kind) && fields.baseUrl.trim() === "") problems.baseUrl = "required";
+  if ((editing || needsBaseUrl(fields.kind)) && fields.baseUrl.trim() === "") problems.baseUrl = "required";
   if (!editing && showsKey(fields.kind) && !keyIsOptional(fields.kind) && fields.apiKey === "") {
     problems.apiKey = "required";
   }
+  const address = fields.baseUrl.trim();
+  if (address && !validBaseUrl(address)) problems.baseUrl = "invalid";
   return problems;
+}
+
+export function validBaseUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      ["https:", "http:"].includes(url.protocol) &&
+      !!url.hostname &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** A create body without empty fields; an unnamed provider takes its kind's name. */
@@ -62,7 +85,7 @@ export function createInput(fields: ProviderFields): ProviderInput {
     kind: fields.kind,
     name: fields.name.trim() || PROVIDER_KIND_LABELS[fields.kind],
   };
-  if (needsBaseUrl(fields.kind)) input.baseUrl = fields.baseUrl.trim();
+  if (fields.baseUrl.trim()) input.baseUrl = fields.baseUrl.trim();
   if (showsKey(fields.kind) && fields.apiKey !== "") input.apiKey = fields.apiKey;
   return input;
 }
@@ -72,7 +95,7 @@ export function editInput(provider: Provider, fields: ProviderFields): ProviderI
   const input: ProviderInput = {};
   const name = fields.name.trim();
   if (name !== "" && name !== provider.name) input.name = name;
-  if (needsBaseUrl(provider.kind) && fields.baseUrl.trim() !== provider.baseUrl) {
+  if (fields.baseUrl.trim() !== provider.baseUrl) {
     input.baseUrl = fields.baseUrl.trim();
   }
   if (showsKey(provider.kind) && fields.apiKey !== "") input.apiKey = fields.apiKey;

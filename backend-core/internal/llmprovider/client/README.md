@@ -14,7 +14,10 @@ Calls to provider APIs. Today only the model list, used to test a provider and t
 |---|---|---|
 | openrouter | `GET /models` + `GET /models?output_modalities=decisions` | capabilities, context, prices; decision models get `[decision]` |
 | google | native `GET /models?pageSize=1000` with `x-goog-api-key` | context; `generateContent` → chat, `embedContent` → embedding; no tools flag, no prices |
+| anthropic | `GET {root}/v1/models?limit=1000` with `x-api-key` + `anthropic-version` (no Bearer); `root` drops a trailing `/v1` of the stored base URL, so gateways such as `…/anthropic` work | ids and display names; chat + tools assumed, operator-editable |
 | others | `GET /models` (Bearer) | names only |
+
+A 404 or 405 from any list endpoint (a gateway without `/models`) returns `LLM_PROVIDER_SYNC_UNSUPPORTED` from Test and Sync without retry; the operator then adds models by hand with `POST /api/v1/models`.
 
 ## Dependencies
 - Uses: `platform/outbound`, `platform/retry`, `platform/metrics`, `llmprovider/model`

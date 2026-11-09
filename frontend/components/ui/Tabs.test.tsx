@@ -55,4 +55,13 @@ describe("Tabs keyboard", () => {
     expect(screen.getByRole("tabpanel", { name: "Hai" })).toHaveTextContent("Nội dung hai");
     expect(screen.queryByText("Nội dung một")).toBeNull();
   });
+
+  it("keeps the rail from scrolling vertically: no -mb-px overflow, hairline drawn inside", () => {
+    render(<Harness />);
+    const list = screen.getByRole("tablist");
+    expect(list.className).toContain("overflow-x-auto");
+    expect(list.className).toContain("overflow-y-hidden");
+    expect(list.className).not.toMatch(/(^|\s)border-b(\s|$)/);
+    for (const tab of screen.getAllByRole("tab")) expect(tab.className).not.toContain("-mb-px");
+  });
 });

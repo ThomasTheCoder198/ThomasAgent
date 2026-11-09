@@ -4915,11 +4915,11 @@
           }
         },
         {
-          "name": "update LLM Model Capabilities",
+          "name": "update LLM Model",
           "request": {
-            "name": "update LLM Model Capabilities",
+            "name": "update LLM Model",
             "description": {
-              "content": "Replaces the model's capabilities (the operator's edit, O8). The edit survives later syncs, and one that would break a role still pinned to the model is refused with LLM_MODEL_CAPABILITY_MISMATCH.",
+              "content": "Edits the display name, capabilities, context window and prices (the model ref never changes). A capability edit survives later syncs, and one that would break a role still pinned to the model is refused with LLM_MODEL_CAPABILITY_MISMATCH.",
               "type": "text/plain"
             },
             "url": {
@@ -7680,7 +7680,10 @@
           "name": "delete LLM Model",
           "request": {
             "name": "delete LLM Model",
-            "description": {},
+            "description": {
+              "content": "Refused with 409 LLM_MODEL_IN_USE while a role is assigned the model or an Agent pins it in modelOverrides.",
+              "type": "text/plain"
+            },
             "url": {
               "path": [
                 "api",
@@ -7854,7 +7857,10 @@
           "name": "delete LLM Model (cleanup)",
           "request": {
             "name": "delete LLM Model",
-            "description": {},
+            "description": {
+              "content": "Refused with 409 LLM_MODEL_IN_USE while a role is assigned the model or an Agent pins it in modelOverrides.",
+              "type": "text/plain"
+            },
             "url": {
               "path": [
                 "api",

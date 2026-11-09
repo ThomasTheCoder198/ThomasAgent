@@ -64,7 +64,7 @@ export function EmbedSection({ orgId, agentId, snippet, live, onRotated, index }
 
   return (
     <SettingsSection index={index} title={t("embedTitle")} hint={t("embedHint")}>
-      <div className="flex flex-col gap-3">
+      <div className="flex max-w-2xl flex-col gap-3">
         <pre className="bg-card border-border tabular text-caption overflow-x-auto rounded-md border p-3 leading-relaxed break-all whitespace-pre-wrap">
           <code>{snippet}</code>
         </pre>

@@ -1,6 +1,7 @@
 package client
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"strconv"
@@ -24,6 +25,7 @@ type openRouterModels struct {
 type openRouterModel struct {
 	ID            string `json:"id"`
 	Name          string `json:"name"`
+	DisplayName   string `json:"display_name"` // Anthropic names a model here
 	ContextLength int    `json:"context_length"`
 	Architecture  struct {
 		InputModalities  []string `json:"input_modalities"`
@@ -41,6 +43,17 @@ func toPlainModels(body openRouterModels) []model.RemoteModel {
 	out := make([]model.RemoteModel, 0, len(body.Data))
 	for _, m := range body.Data {
 		out = append(out, model.RemoteModel{ModelRef: m.ID, DisplayName: m.ID})
+	}
+	return out
+}
+
+// toAnthropicModels maps Anthropic's list: ids and display names only. The list does not state capabilities, so
+// chat and tools are assumed (every Claude chat model calls tools) and the operator can edit them (O8 keeps edits).
+func toAnthropicModels(body openRouterModels) []model.RemoteModel {
+	out := make([]model.RemoteModel, 0, len(body.Data))
+	for _, m := range body.Data {
+		out = append(out, model.RemoteModel{ModelRef: m.ID, DisplayName: cmp.Or(m.DisplayName, m.ID),
+			Capabilities: []model.Capability{model.CapabilityChat, model.CapabilityTools}})
 	}
 	return out
 }

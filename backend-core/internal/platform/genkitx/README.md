@@ -7,7 +7,9 @@ Pins Genkit and verifies the provider behavior required by the M2 agent run loop
 ## Entry points
 
 - `NewModelRegistry` (`registry.go`) caches one OpenRouter chat instance per endpoint, or one compatible chat/decision instance per provider and key version.
-- `ChatModel.Options` applies the requested output token cap to both OpenRouter and OpenAI-compatible chat requests.
+- `ChatModel.Options` applies the requested output token cap to every chat kind (OpenRouter, OpenAI-compatible, Anthropic `max_tokens`, Google `maxOutputTokens`).
+- Chat kinds: `openrouter`, `openai`/`openai_compatible`/`ollama` (compat), `anthropic` and `google`. Anthropic uses the Genkit Anthropic plugin; the stored base URL may be `https://api.anthropic.com/v1` or an Anthropic-compatible gateway such as `https://token-plan-sgp.xiaomimimo.com/anthropic`, and `AnthropicEndpoint` drops a trailing `/v1` because the SDK adds `/v1/messages`. Google uses `googlegenai`; `GoogleEndpoint` splits `…/v1beta` into host and API version. Keys come only from the provider row (a missing key is rejected before any request, so no environment variable is ever used), instances are cached per key version, and every plugin uses the guarded outbound HTTP client (the Google SDK has no retry option here, so it makes one attempt). `azure` stays `kind_not_supported`: it needs a deployment name and api-version the provider row does not carry. The `decision` role is OpenRouter-only: `Decision` rejects every other kind.
+- `genkitxtest.NewAnthropicServer` / `NewGoogleServer` — scripted Anthropic Messages and Gemini generateContent fixtures (JSON and SSE, tool calls, usage).
 - `ToAppError` (`errors.go`) maps Genkit and provider failures to catalog errors; `UsageOf` (`usage.go`) extracts tokens and reported cost.
 - `contract_test.go` — checks provider key isolation, streamed tool requests and reasoning, tool response messages, and System One decisions.
 - `genkitxtest.NewOpenAIServer` and `genkitxtest.NewDecisionsServer` — scripted provider fixtures for core tests.

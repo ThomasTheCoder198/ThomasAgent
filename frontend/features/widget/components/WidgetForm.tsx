@@ -23,7 +23,7 @@ function StatusAndOrigins({ draft, todaySpendUsd }: SectionProps & { todaySpendU
   return (
     <>
       <SettingsSection index={0} title={t("statusTitle")} hint={t("statusHint")}>
-        <div className="flex flex-col gap-3">
+        <div className="flex max-w-2xl flex-col gap-3">
           <SwitchField
             label={t("enabledLabel")}
             hint={noOrigins ? t("enabledNeedsOrigin") : t("enabledHint")}
@@ -37,13 +37,15 @@ function StatusAndOrigins({ draft, todaySpendUsd }: SectionProps & { todaySpendU
         </div>
       </SettingsSection>
       <SettingsSection index={1} title={t("originsTitle")} hint={t("originsHint")}>
-        <OriginsField
-          origins={fields.origins}
-          onChange={draft.setOrigins}
-          canAdd={draft.canAddOrigin}
-          rejectedIndex={serverErrors.originIndex}
-          tooMany={serverErrors.fields.has("origins")}
-        />
+        <div className="max-w-2xl">
+          <OriginsField
+            origins={fields.origins}
+            onChange={draft.setOrigins}
+            canAdd={draft.canAddOrigin}
+            rejectedIndex={serverErrors.originIndex}
+            tooMany={serverErrors.fields.has("origins")}
+          />
+        </div>
       </SettingsSection>
     </>
   );
@@ -59,7 +61,7 @@ function Appearance({ draft }: SectionProps) {
   ];
   return (
     <SettingsSection index={2} title={t("appearanceTitle")} hint={t("appearanceHint")}>
-      <div className="flex flex-col gap-5">
+      <div className="flex max-w-2xl flex-col gap-5">
         <Field
           label={t("greetingLabel")}
           hint={t("greetingHint")}
@@ -93,7 +95,7 @@ function Appearance({ draft }: SectionProps) {
               />
               <span
                 aria-hidden
-                className="border-border size-6 shrink-0 rounded-sm border"
+                className="border-border size-10 shrink-0 rounded-sm border"
                 style={{ backgroundColor: WIDGET_ACCENT_PATTERN.test(accent) ? accent : "transparent" }}
               />
             </div>
@@ -104,6 +106,7 @@ function Appearance({ draft }: SectionProps) {
           value={fields.locale}
           options={locales}
           onChange={(locale) => edit({ locale })}
+          className="self-start"
         />
       </div>
     </SettingsSection>
@@ -130,13 +133,14 @@ function Visitors({ draft }: SectionProps) {
   };
   return (
     <SettingsSection index={3} title={t("visitorsTitle")} hint={t("visitorsHint")}>
-      <div className="flex flex-col gap-5">
+      <div className="flex max-w-2xl flex-col gap-5">
         <div className="flex flex-col gap-2">
           <SegmentedChoice
             legend={t("citationLegend")}
             value={fields.citation}
             options={citation}
             onChange={(value) => edit({ citation: value })}
+            className="self-start"
           />
           <p className="text-muted-foreground text-caption">{citationHint[fields.citation]}</p>
         </div>
@@ -146,6 +150,7 @@ function Visitors({ draft }: SectionProps) {
             value={fields.identity}
             options={identity}
             onChange={(value) => edit({ identity: value })}
+            className="self-start"
           />
           <p className="text-muted-foreground text-caption">{identityHint[fields.identity]}</p>
         </div>
@@ -164,7 +169,7 @@ function Limits({ draft }: SectionProps) {
   };
   return (
     <SettingsSection index={4} title={t("limitsTitle")} hint={t("limitsHint")}>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid max-w-2xl items-start gap-4 sm:grid-cols-3">
         <Field
           label={t("dailyLabel")}
           hint={t("dailyHint")}

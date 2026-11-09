@@ -249,7 +249,7 @@ func LookupDefinition(code Code) ErrorDefinition {
 	case CodeLLMModelCapabilityMismatch:
 		return ErrorDefinition{HTTPStatus: 422, Retryable: false, MessageVI: "Model không có khả năng cần cho vai trò này.", MessageEN: "The model lacks a capability this role requires."}
 	case CodeLLMModelInUse:
-		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Model đang được gán cho một vai trò.", MessageEN: "The model is assigned to a role."}
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Model đang được gán cho một vai trò hoặc ghim cho một Agent.", MessageEN: "The model is assigned to a role or pinned by an Agent."}
 	case CodeLLMModelNotFound:
 		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy model.", MessageEN: "Model not found."}
 	case CodeLLMNameTaken:
@@ -259,7 +259,7 @@ func LookupDefinition(code Code) ErrorDefinition {
 	case CodeLLMProviderRejected:
 		return ErrorDefinition{HTTPStatus: 400, Retryable: false, MessageVI: "Provider từ chối key hoặc cấu hình.", MessageEN: "The provider rejected the key or configuration."}
 	case CodeLLMProviderSyncUnsupported:
-		return ErrorDefinition{HTTPStatus: 400, Retryable: false, MessageVI: "Provider này chưa hỗ trợ đồng bộ model.", MessageEN: "Model sync is not supported for this provider."}
+		return ErrorDefinition{HTTPStatus: 400, Retryable: false, MessageVI: "Provider này chưa hỗ trợ đồng bộ model.", MessageEN: "This provider has no model list endpoint; add models by hand."}
 	case CodeLLMRoleNotAssigned:
 		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Vai trò này chưa được gán model.", MessageEN: "No model is assigned to this role."}
 	case CodeMCPAuthRequired:

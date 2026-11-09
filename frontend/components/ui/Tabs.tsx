@@ -45,7 +45,12 @@ export function TabsList({ className, ...props }: ComponentProps<typeof TabsPrim
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
-      className={cn("border-divider flex w-full items-center gap-1 overflow-x-auto border-b", className)}
+      className={cn(
+        // The hairline is an inset shadow, not a border + `-mb-px` triggers: those overflowed the rail by 1px, and
+        // overflow-x:auto then forced a vertical scrollbar. The rail scrolls sideways only, with no visible bar.
+        "flex w-full items-center gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-divider)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        className,
+      )}
       {...props}
     />
   );
@@ -59,7 +64,7 @@ export function TabsTrigger({ className, children, ...props }: ComponentProps<ty
       data-slot="tabs-trigger"
       className={cn(
         pressFocus,
-        "text-muted-foreground hover:text-foreground data-[state=active]:text-foreground relative -mb-px inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-sm px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-150 disabled:pointer-events-none disabled:opacity-60 data-[state=active]:font-semibold max-md:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0",
+        "text-muted-foreground hover:text-foreground data-[state=active]:text-foreground relative inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-sm px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors duration-150 disabled:pointer-events-none disabled:opacity-60 data-[state=active]:font-semibold max-md:min-h-11 [&_svg]:size-4 [&_svg]:shrink-0",
         className,
       )}
       {...props}

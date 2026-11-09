@@ -119,9 +119,9 @@ describe("ToolsTab", () => {
     });
     expect(screen.getByRole("heading", { name: "Composio" })).toBeVisible();
     expect(screen.getAllByRole("switch", { name: "Composio" })).toHaveLength(1);
-    expect(screen.getByText("2 tools")).toBeVisible();
+    expect(screen.getByText("Off · has 2 tools")).toBeVisible();
     await userEvent.click(screen.getByRole("switch", { name: "Composio" }));
-    expect(screen.getByText("6 of 40 tools")).toBeVisible();
+    expect(screen.getByText("This Agent uses 6 of 40 tools")).toBeVisible();
   });
   it.each(["unknown", "unavailable", "rejected"] as const)(
     "disables Composio when %s and retains selection",
@@ -189,7 +189,7 @@ describe("ToolsTab", () => {
       "/tools/mcp/ready",
     );
     await userEvent.click(screen.getByRole("switch", { name: "ready" }));
-    expect(screen.getByText("8 of 40 tools")).toBeVisible();
+    expect(screen.getByText("This Agent uses 8 of 40 tools")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Save tools" }));
     expect(save).toHaveBeenCalledWith(["down", "ready"]);
   });
@@ -200,12 +200,20 @@ describe("ToolsTab", () => {
     });
     expect(screen.getByRole("switch", { name: "Sample" })).toBeChecked();
     expect(screen.getByRole("switch", { name: "CRM" })).not.toBeChecked();
-    expect(screen.getByText("6 of 40 tools")).toBeInTheDocument();
+    expect(screen.getByText("This Agent uses 6 of 40 tools")).toBeInTheDocument();
+  });
+  it("shows a per-source line that says what the switch does, and a warning meter near the cap", async () => {
+    renderTab(agent, { apps: [app("s1", "Big", 30)] });
+    expect(screen.getByText("Off · has 30 tools")).toBeVisible();
+    await userEvent.click(screen.getByRole("switch", { name: "Big" }));
+    expect(screen.getByText("On · adds 30 tools")).toBeVisible();
+    expect(screen.getByRole("meter", { name: "This Agent uses 34 of 40 tools" })).toBeVisible();
+    expect(screen.getByText("Close to the limit of 40 tools per Agent.")).toBeVisible();
   });
   it("previews the count and refuses to save over the cap", async () => {
     renderTab(agent, { apps: [app("s1", "Big", 37)] });
     await userEvent.click(screen.getByRole("switch", { name: "Big" }));
-    expect(screen.getByText("41 of 40 tools: turn an app off to save.")).toBeInTheDocument();
+    expect(screen.getByText("1 tool over the limit of 40: turn a source off to save.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save tools" })).toBeDisabled();
   });
   it("shows the server's TOO_MANY_TOOLS field error and keeps the selection", async () => {

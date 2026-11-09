@@ -76,7 +76,7 @@ func (s *ModelSyncServiceImpl) SyncModels(ctx context.Context, providerID uuid.U
 }
 
 func syncSupported(kind model.ProviderKind) bool {
-	return kind == model.KindOpenRouter || kind == model.KindGoogle
+	return kind == model.KindOpenRouter || kind == model.KindGoogle || kind == model.KindAnthropic
 }
 
 // forCore trims a provider's list to what core roles can use and reports how many models it dropped (ruling

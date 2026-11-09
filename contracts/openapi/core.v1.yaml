@@ -402,10 +402,11 @@ paths:
         }
     patch:
       tags: [LLM models]
-      operationId: updateLLMModelCapabilities
+      operationId: updateLLMModel
       description: >-
-        Replaces the model's capabilities (the operator's edit, O8). The edit survives later syncs, and one that
-        would break a role still pinned to the model is refused with LLM_MODEL_CAPABILITY_MISMATCH.
+        Edits the display name, capabilities, context window and prices (the model ref never changes). A capability
+        edit survives later syncs, and one that would break a role still pinned to the model is refused with
+        LLM_MODEL_CAPABILITY_MISMATCH.
       requestBody:
         required: true
         content:
@@ -423,6 +424,7 @@ paths:
     delete:
       tags: [LLM models]
       operationId: deleteLLMModel
+      description: Refused with 409 LLM_MODEL_IN_USE while a role is assigned the model or an Agent pins it in modelOverrides.
       responses:
         "200": { $ref: "#/components/responses/DeleteResult" }
         "404": { $ref: "#/components/responses/Error" }
@@ -3408,14 +3410,19 @@ components:
     LLMModelPatch:
       type: object
       additionalProperties: false
-      required: [capabilities]
+      minProperties: 1
+      description: Partial edit; an absent field keeps its value and a null number clears it (unknown).
       properties:
+        displayName: { type: string, minLength: 1 }
         capabilities:
           {
             type: array,
             minItems: 1,
             items: { $ref: "#/components/schemas/Capability" },
           }
+        contextWindow: { type: [integer, "null"], minimum: 1 }
+        inputPricePerMTok: { type: [number, "null"], minimum: 0 }
+        outputPricePerMTok: { type: [number, "null"], minimum: 0 }
     ModelInput:
       type: object
       additionalProperties: false

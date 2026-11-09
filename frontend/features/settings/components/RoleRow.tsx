@@ -121,6 +121,9 @@ export function RoleRow(props: Props) {
           className="mb-4 max-w-sm"
         />
       )}
+      {role === "decision" && (
+        <p className="text-muted-foreground mb-3 text-sm">{t("decisionProviderHint")}</p>
+      )}
       {faces[view]}
     </SettingsSection>
   );

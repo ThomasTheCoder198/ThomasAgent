@@ -60,6 +60,8 @@ type OpenAIServer struct {
 	turns    []Turn
 	requests []Request
 	hook     RequestHook
+	// wire writes a scripted turn in another provider's format (Anthropic, Google); nil means OpenAI's.
+	wire func(w http.ResponseWriter, r *http.Request, body map[string]any, turn Turn)
 }
 
 func NewOpenAIServer(t testing.TB, turns ...Turn) *OpenAIServer {
@@ -125,6 +127,10 @@ func (s *OpenAIServer) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	if turn.Status != 0 {
 		writeError(w, turn.Status)
+		return
+	}
+	if s.wire != nil {
+		s.wire(w, r, body, turn)
 		return
 	}
 	model, _ := body["model"].(string)

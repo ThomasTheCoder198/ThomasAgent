@@ -29,6 +29,10 @@ type LLMModelRepo interface {
 	ListModels(ctx context.Context, db postgres.DBTX, filter ModelFilter, after *pagination.Position, limit int) ([]model.LLMModel, error)
 	DeleteModel(ctx context.Context, db postgres.DBTX, id uuid.UUID) error
 	UpdateCapabilities(ctx context.Context, db postgres.DBTX, id uuid.UUID, capabilities []model.Capability) (model.LLMModel, error)
+	// UpdateModel applies an operator's edit; only capabilities mark capabilities_edited.
+	UpdateModel(ctx context.Context, db postgres.DBTX, id uuid.UUID, edit model.LLMModelEdit) (model.LLMModel, error)
+	// PinnedByAgent reports whether any Agent (of any tenant) names the model in model_overrides, which has no foreign key.
+	PinnedByAgent(ctx context.Context, db postgres.DBTX, id uuid.UUID) (bool, error)
 	// PriceFor reads USD per million input/output tokens of one model of the given tenant (the cost ledger passes
 	// tenant.PlatformID); ok=false when the model is missing or either price is NULL.
 	PriceFor(ctx context.Context, db postgres.DBTX, tenantID string, providerID uuid.UUID, modelRef string) (inPerMTok, outPerMTok float64, ok bool, err error)
@@ -233,6 +237,34 @@ func (llmModelRepo) UpdateCapabilities(ctx context.Context, db postgres.DBTX, id
 	}
 	return scanLLMModel(db.QueryRow(ctx, `UPDATE models SET capabilities = $3, capabilities_edited = true, updated_at = now()
 		WHERE id = $1 AND tenant_id = $2 RETURNING `+llmModelColumns, id, tenantID, capabilityStrings(capabilities)))
+}
+
+func (llmModelRepo) UpdateModel(ctx context.Context, db postgres.DBTX, id uuid.UUID, edit model.LLMModelEdit) (model.LLMModel, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return model.LLMModel{}, err
+	}
+	var capabilities []string
+	if edit.Capabilities != nil {
+		capabilities = capabilityStrings(edit.Capabilities)
+	}
+	return scanLLMModel(db.QueryRow(ctx, `UPDATE models SET display_name = COALESCE($3, display_name),
+		capabilities = COALESCE($4::text[], capabilities), capabilities_edited = capabilities_edited OR $4::text[] IS NOT NULL,
+		context_window = CASE WHEN $5::bool THEN $6::int ELSE context_window END,
+		input_price_per_mtok = CASE WHEN $7::bool THEN $8::numeric ELSE input_price_per_mtok END,
+		output_price_per_mtok = CASE WHEN $9::bool THEN $10::numeric ELSE output_price_per_mtok END, updated_at = now()
+		WHERE id = $1 AND tenant_id = $2 RETURNING `+llmModelColumns, id, tenantID, edit.DisplayName, capabilities,
+		edit.ContextWindow.Set, edit.ContextWindow.Value, edit.InputPricePerMTok.Set, edit.InputPricePerMTok.Value,
+		edit.OutputPricePerMTok.Set, edit.OutputPricePerMTok.Value))
+}
+
+func (llmModelRepo) PinnedByAgent(ctx context.Context, db postgres.DBTX, id uuid.UUID) (bool, error) {
+	var pinned bool
+	err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM agents a, jsonb_each_text(a.model_overrides) o WHERE o.value = $1)`, id.String()).Scan(&pinned)
+	if err != nil {
+		return false, fmt.Errorf("check agent model overrides: %w", err)
+	}
+	return pinned, nil
 }
 
 func (llmModelRepo) PriceFor(ctx context.Context, db postgres.DBTX, tenantID string, providerID uuid.UUID, modelRef string) (float64, float64, bool, error) {

@@ -33,6 +33,12 @@ const (
 	catalogOperation    = "provider.list_models"
 	catalogSuccess      = "success"
 	fieldDecisionsList  = "decisions"
+	headerAnthropicKey  = "x-api-key"
+	headerAnthropicVer  = "anthropic-version"
+	anthropicListQuery  = "limit=1000"
+	anthropicModelsPath = "/v1/models"
+	// AnthropicVersion is the API version header every Anthropic request names; the Anthropic SDK sends the same.
+	AnthropicVersion = "2023-06-01"
 )
 
 // ModelCatalog lists the models a provider publishes at its model list endpoint.
@@ -104,8 +110,15 @@ func (c *HTTPModelCatalog) ListModels(ctx context.Context, providerID uuid.UUID,
 		return toGoogleModels(body), nil
 	}
 	var body openRouterModels
-	if err := guarded(bearerRequest(baseURL, "", apiKey), c.decodeData(&body)); err != nil {
+	request := bearerRequest(baseURL, "", apiKey)
+	if kind == model.KindAnthropic {
+		request = anthropicRequest(baseURL, apiKey)
+	}
+	if err := guarded(request, c.decodeData(&body)); err != nil {
 		return nil, err
+	}
+	if kind == model.KindAnthropic {
+		return toAnthropicModels(body), nil
 	}
 	if kind != model.KindOpenRouter {
 		return toPlainModels(body), nil
@@ -142,6 +155,15 @@ func bearerRequest(baseURL, rawQuery, apiKey string) listRequest {
 		header.Set(headerAuthorization, bearerPrefix+apiKey)
 	}
 	return listRequest{url: target, header: header}
+}
+
+func anthropicRequest(baseURL, apiKey string) listRequest {
+	header := http.Header{}
+	header.Set(headerAnthropicVer, AnthropicVersion)
+	if apiKey != "" {
+		header.Set(headerAnthropicKey, apiKey)
+	}
+	return listRequest{url: model.AnthropicRootURL(baseURL) + anthropicModelsPath + "?" + anthropicListQuery, header: header}
 }
 
 func googleRequest(baseURL, apiKey string) listRequest {

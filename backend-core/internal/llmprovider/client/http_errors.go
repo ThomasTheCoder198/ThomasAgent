@@ -49,10 +49,13 @@ func withRetryAfter(err error, value string) error {
 	return err
 }
 
-// errorForStatus: 429 is rate limiting, 5xx is a retryable outage, any other 4xx means the key
+// errorForStatus: 404/405 mean the provider has no list endpoint, 429 is rate limiting, 5xx is a retryable outage, any other 4xx means the key
 // or base URL is wrong.
 func errorForStatus(status int) error {
 	switch {
+	case status == http.StatusNotFound || status == http.StatusMethodNotAllowed:
+		// No list endpoint (a gateway without /models): the operator adds models by hand instead.
+		return errors.ErrLLMProviderSyncUnsupported
 	case status == http.StatusTooManyRequests:
 		return errors.ErrRateLimited
 	case status >= http.StatusInternalServerError:

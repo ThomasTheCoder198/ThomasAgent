@@ -8,9 +8,11 @@ import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/Dialog";
 import type { Provider } from "@/features/registry/types";
 import type { Locale } from "@/i18n/config";
+import { ApiError } from "@/lib/api/client";
+import { ErrorCode } from "@/lib/errors/codes.gen";
 import { useNotify } from "@/lib/useNotify";
 
-import { createProvider, syncProvider, updateProvider } from "../api";
+import { createProvider, syncProvider, testProvider, updateProvider } from "../api";
 import {
   createInput,
   editInput,
@@ -20,6 +22,7 @@ import {
   type FieldProblems,
   type ProviderFields,
 } from "../provider-form";
+import { ManualModelDialog } from "./ManualModelDialog";
 import { ProviderFormFields } from "./ProviderFormFields";
 
 type Props = {
@@ -39,41 +42,60 @@ export function ProviderDialog({ provider, onOpenChange }: Props) {
   const [fields, setFields] = useState<ProviderFields>(() => initialFields(provider));
   const [sync, setSync] = useState(true);
   const [problems, setProblems] = useState<FieldProblems>({});
+  const [manualProvider, setManualProvider] = useState<Provider>();
   const [saving, setSaving] = useState(false);
 
-  async function save() {
+  function offerManual(err: unknown, saved: Provider): boolean {
+    notify.error(err);
+    if (err instanceof ApiError && err.code === ErrorCode.LLM_PROVIDER_SYNC_UNSUPPORTED) {
+      setManualProvider(saved);
+      return true;
+    }
+    return false;
+  }
+
+  async function save(test: boolean) {
     const saved = provider
       ? await updateProvider(provider.id, editInput(provider, fields), locale)
       : await createProvider(createInput(fields), locale);
     notify.success(t("providerSaved", { name: saved.name }));
-    onOpenChange(false);
     router.refresh();
-    if (!provider && sync) {
+    if (test) {
+      try {
+        const result = await testProvider(saved.id, locale);
+        notify.success(t("providerTested", { count: result.modelCount }));
+      } catch (err) {
+        if (offerManual(err, saved)) return;
+      }
+    } else if (!provider && sync) {
       try {
         await syncProvider(saved.id, locale);
       } catch (err) {
-        notify.error(err);
+        if (offerManual(err, saved)) return;
       }
       router.refresh();
     }
+    onOpenChange(false);
   }
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent, test = false) {
     event.preventDefault();
     const found = validateProvider(fields, editing);
     setProblems(found);
     if (Object.keys(found).length > 0) return;
     setSaving(true);
     try {
-      await save();
+      await save(test);
     } catch (err) {
       const fromCore = problemsFromError(err);
       if (Object.keys(fromCore).length > 0) setProblems(fromCore);
-      else notify.error(err);
+      notify.error(err);
     } finally {
       setSaving(false);
     }
   }
+
+  if (manualProvider) return <ManualModelDialog provider={manualProvider} onOpenChange={onOpenChange} />;
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
@@ -83,21 +105,31 @@ export function ProviderDialog({ provider, onOpenChange }: Props) {
           description={t("addProviderBody")}
         />
         <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
-          <ProviderFormFields
-            fields={fields}
-            onChange={(next) => setFields((current) => ({ ...current, ...next }))}
-            problems={problems}
-            editing={editing}
-            baseUrlDirty={!!provider && fields.baseUrl.trim() !== provider.baseUrl}
-            sync={sync}
-            onSyncChange={setSync}
-          />
+          <fieldset disabled={saving} className="flex min-w-0 flex-col gap-4">
+            <ProviderFormFields
+              fields={fields}
+              onChange={(next) => setFields((current) => ({ ...current, ...next }))}
+              problems={problems}
+              editing={editing}
+              baseUrlDirty={!!provider && fields.baseUrl.trim() !== provider.baseUrl}
+              sync={sync}
+              onSyncChange={setSync}
+            />
+          </fieldset>
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="ghost">
                 {common("cancel")}
               </Button>
             </DialogClose>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={saving}
+              onClick={(event) => void submit(event, true)}
+            >
+              {t("saveAndTest")}
+            </Button>
             <Button type="submit" pending={saving}>
               {!editing && sync ? t("saveAndSync") : t("saveProvider")}
             </Button>

@@ -23,6 +23,7 @@ type LLMModelService interface {
 	CreateModel(ctx context.Context, input model.LLMModelInput) (model.LLMModel, error)
 	DeleteModel(ctx context.Context, id uuid.UUID) error
 	UpdateCapabilities(ctx context.Context, id uuid.UUID, capabilities []model.Capability) (model.LLMModel, error)
+	UpdateModel(ctx context.Context, id uuid.UUID, edit model.LLMModelEdit) (model.LLMModel, error)
 	ListModels(ctx context.Context, providerID *uuid.UUID, capability *model.Capability, q string, params pagination.Params) (pagination.Page[model.LLMModel], error)
 }
 
@@ -54,15 +55,22 @@ func (s *LLMModelServiceImpl) CreateModel(ctx context.Context, input model.LLMMo
 	return created, err
 }
 
+// DeleteModel locks the row first so an Agent override or role assignment that validates the model (FOR SHARE) either
+// committed before this check or waits and then finds the model gone.
 func (s *LLMModelServiceImpl) DeleteModel(ctx context.Context, id uuid.UUID) error {
 	var providerID uuid.UUID
 	err := postgres.WithTransaction(ctx, s.pool, func(tx pgx.Tx) error {
-		if s.cache != nil {
-			current, err := s.models.GetModelForUpdate(ctx, tx, id)
-			if err != nil {
-				return err
-			}
-			providerID = current.ProviderID
+		current, err := s.models.GetModelForUpdate(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		providerID = current.ProviderID
+		pinned, err := s.models.PinnedByAgent(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if pinned {
+			return errors.ErrLLMModelInUse
 		}
 		if err := s.models.DeleteModel(ctx, tx, id); err != nil {
 			return err
@@ -74,33 +82,79 @@ func (s *LLMModelServiceImpl) DeleteModel(ctx context.Context, id uuid.UUID) err
 }
 
 func (s *LLMModelServiceImpl) UpdateCapabilities(ctx context.Context, id uuid.UUID, capabilities []model.Capability) (model.LLMModel, error) {
-	capabilities, err := normalizeCapabilities(capabilities)
-	if err != nil {
+	return s.UpdateModel(ctx, id, model.LLMModelEdit{Capabilities: capabilities})
+}
+
+func (s *LLMModelServiceImpl) UpdateModel(ctx context.Context, id uuid.UUID, edit model.LLMModelEdit) (model.LLMModel, error) {
+	if edit.IsEmpty() {
+		return model.LLMModel{}, errors.FieldError("body", errors.FieldCodeRequired)
+	}
+	if err := validateLLMModelEdit(&edit); err != nil {
 		return model.LLMModel{}, err
 	}
 	var updated model.LLMModel
-	err = postgres.WithTransaction(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := s.checkCapabilityEdit(ctx, tx, id, capabilities); err != nil {
+	err := postgres.WithTransaction(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := s.checkModelEdit(ctx, tx, id, edit.Capabilities); err != nil {
 			return err
 		}
 		var err error
-		updated, err = s.models.UpdateCapabilities(ctx, tx, id, capabilities)
+		updated, err = s.models.UpdateModel(ctx, tx, id, edit)
 		if err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionModelUpdate, TargetType: auditTargetModel,
-			TargetID: id.String(), Metadata: map[string]any{"capabilities": capabilities}})
+			TargetID: id.String(), Metadata: editMetadata(edit)})
 	})
 	invalidateModelCache(ctx, s.cache, updated.ProviderID, err)
 	return updated, err
 }
 
-// checkCapabilityEdit locks the model row FOR UPDATE before it reads the roles. Role assignment only takes FOR SHARE, which
+func editMetadata(edit model.LLMModelEdit) map[string]any {
+	metadata := map[string]any{}
+	if edit.Capabilities != nil {
+		metadata["capabilities"] = edit.Capabilities
+	}
+	if edit.DisplayName != nil {
+		metadata["displayName"] = *edit.DisplayName
+	}
+	if edit.ContextWindow.Set {
+		metadata["contextWindow"] = edit.ContextWindow.Value
+	}
+	if edit.InputPricePerMTok.Set {
+		metadata["inputPricePerMTok"] = edit.InputPricePerMTok.Value
+	}
+	if edit.OutputPricePerMTok.Set {
+		metadata["outputPricePerMTok"] = edit.OutputPricePerMTok.Value
+	}
+	return metadata
+}
+
+// validateLLMModelEdit normalizes the parts an edit names, with the same rules as creating a model.
+func validateLLMModelEdit(edit *model.LLMModelEdit) error {
+	if edit.Capabilities != nil {
+		capabilities, err := normalizeCapabilities(edit.Capabilities)
+		if err != nil {
+			return err
+		}
+		edit.Capabilities = capabilities
+	}
+	if edit.DisplayName != nil {
+		name := strings.TrimSpace(*edit.DisplayName)
+		if name == "" {
+			return errors.FieldError("displayName", errors.FieldCodeRequired)
+		}
+		edit.DisplayName = &name
+	}
+	numbers := model.LLMModelInput{ContextWindow: edit.ContextWindow.Value, InputPricePerMTok: edit.InputPricePerMTok.Value, OutputPricePerMTok: edit.OutputPricePerMTok.Value}
+	return validateLLMModelNumbers(&numbers)
+}
+
+// checkModelEdit locks the model row FOR UPDATE before it reads the roles. Role assignment only takes FOR SHARE, which
 // conflicts with FOR UPDATE, so an assignment either committed before this read (the edit sees its role) or waits for
 // this transaction and then sees the new capabilities. A share lock here would not conflict with the assignment's.
-func (s *LLMModelServiceImpl) checkCapabilityEdit(ctx context.Context, tx pgx.Tx, id uuid.UUID, capabilities []model.Capability) error {
+func (s *LLMModelServiceImpl) checkModelEdit(ctx context.Context, tx pgx.Tx, id uuid.UUID, capabilities []model.Capability) error {
 	current, err := s.models.GetModelForUpdate(ctx, tx, id)
-	if err != nil {
+	if err != nil || capabilities == nil {
 		return err
 	}
 	if slices.Contains(capabilities, model.CapabilityEmbedding) && (current.EmbeddingDims == nil || *current.EmbeddingDims <= 0) {

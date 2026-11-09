@@ -41,3 +41,13 @@ export function agentSources(
       : []),
   ];
 }
+
+/** The meter turns to a warning from this share of the cap, before a save would be refused. */
+export const TOOLS_NEAR_CAP_RATIO = 0.8;
+
+export type BudgetLevel = "ok" | "near" | "over";
+
+export function budgetLevel(count: number, max: number): BudgetLevel {
+  if (count > max) return "over";
+  return count >= max * TOOLS_NEAR_CAP_RATIO ? "near" : "ok";
+}

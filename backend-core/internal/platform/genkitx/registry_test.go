@@ -84,7 +84,7 @@ func TestRegistry_LeastRecentlyUsedInstanceIsEvicted(t *testing.T) {
 
 func TestRegistry_RejectsKindsWithoutAVerifiedAdapter(t *testing.T) {
 	registry := genkitx.NewModelRegistry(genkitx.Config{CacheSize: testCacheSize})
-	for _, kind := range []llmmodel.ProviderKind{llmmodel.KindAnthropic, llmmodel.KindGoogle, llmmodel.KindAzure} {
+	for _, kind := range []llmmodel.ProviderKind{llmmodel.KindAzure, llmmodel.KindCohere} {
 		_, err := registry.Chat(context.Background(), resolved(kind, "", "k", "v1"))
 		require.ErrorIs(t, err, errors.ErrLLMProviderRejected, kind)
 	}

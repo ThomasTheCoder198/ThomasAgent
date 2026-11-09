@@ -9,6 +9,7 @@ import {
 import type { Locale } from "@/i18n/config";
 import { apiFetch, apiFetchPage } from "@/lib/api/client";
 import { pageQuery, type FetchPage } from "@/lib/pagination";
+import type { components } from "@/lib/core/api.gen";
 import type { ModelTestResult } from "@/lib/core/types";
 
 import type { SaveRequest } from "./useRoleDraft";
@@ -63,3 +64,21 @@ export const listModelsPage =
     });
     return { data, page };
   };
+
+export const testProvider = (id: string, locale: Locale) =>
+  apiFetch<NonNullable<components["responses"]["ProviderTestResult"]["content"]["application/json"]["data"]>>(
+    `${PROVIDER_PATHS.provider(id)}/test`,
+    { method: "POST", locale },
+  );
+
+export const createModel = (input: components["schemas"]["ModelInput"], locale: Locale) =>
+  apiFetch<Model>(REGISTRY_PATHS.models, { method: "POST", body: JSON.stringify(input), locale });
+
+/** An edit names only what changes; a null number clears the stored value (unknown). */
+export type ModelPatch = components["schemas"]["LLMModelPatch"];
+
+export const updateModel = (id: string, patch: ModelPatch, locale: Locale) =>
+  apiFetch<Model>(PROVIDER_PATHS.model(id), { method: "PATCH", body: JSON.stringify(patch), locale });
+
+export const deleteModel = (id: string, locale: Locale) =>
+  apiFetch<unknown>(PROVIDER_PATHS.model(id), { method: "DELETE", locale });

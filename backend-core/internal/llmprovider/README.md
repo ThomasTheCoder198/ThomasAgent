@@ -47,7 +47,7 @@ Roles resolve org row → platform row → (`decision` only) `chat.fast`, the sa
 
 `ResolveService` returns the decrypted key; it is never exposed over HTTP (the old `/internal/models/resolve` route was removed because ragx no longer calls core).
 
-Kinds: openrouter, openai, anthropic, google, azure, ollama, openai_compatible, cohere, voyage, jina, typesafe. Capabilities: chat, tools, vision, reasoning, embedding, rerank, decision. Catalog sync supports OpenRouter and Google only.
+Kinds: openrouter, openai, anthropic, google, azure, ollama, openai_compatible, cohere, voyage, jina, typesafe. Capabilities: chat, tools, vision, reasoning, embedding, rerank, decision. Catalog sync supports OpenRouter, Google and Anthropic; a provider without a list endpoint answers `LLM_PROVIDER_SYNC_UNSUPPORTED` and models are added by hand (`POST /api/v1/models`). Chat adapters exist for openrouter, openai, openai_compatible, ollama, anthropic (incl. custom base URL) and google; azure is not wired. The `decision` role works with OpenRouter only.
 
 | Role         | Required capability                          |
 | ------------ | -------------------------------------------- |
@@ -75,3 +75,5 @@ Model Test: one attempt (no SDK retries), bounded by `CORE_LLM_PROBE_TIMEOUT`. A
 Provider-filtered `GET /models` pages a Redis snapshot of persisted models by `(displayName,id)` using the shared pagination helper. A miss reads that provider's DB rows and caches them; Redis failure uses DB paging and logs one warning. Lists without `providerId` use DB paging directly. GET never fetches upstream or writes the DB. Provider Test does not change the cache.
 
 Successful sync refreshes after commit; manual add/delete, capability edits and provider update/delete invalidate after commit. Manual models and capability edits remain authoritative. `cache/` implements atomic version rotation and invalidation fencing. `CORE_LLM_MODEL_CACHE_TTL` defaults to `1h`. See `service/README.md` and `cache/README.md`.
+
+`PATCH /models/{id}` edits display name, capabilities, context window and prices (absent keeps, null clears; sync may overwrite a synced row's metadata, only capabilities are sticky). `DELETE /models/{id}` is refused with `LLM_MODEL_IN_USE` (409) while a role uses the model or any Agent pins it in `model_overrides` (no foreign key, checked under the row lock).

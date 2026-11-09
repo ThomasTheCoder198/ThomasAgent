@@ -52,3 +52,24 @@ func (m LLMModel) FitsRole(role Role) bool {
 	}
 	return false
 }
+
+// Optional tells an absent field (keep the stored value) from an explicit null (clear it).
+type Optional[T any] struct {
+	Set   bool
+	Value *T
+}
+
+// LLMModelEdit is the operator's edit of a stored model; nil or unset fields keep their value. The model ref and
+// provider never change.
+type LLMModelEdit struct {
+	DisplayName        *string
+	Capabilities       []Capability
+	ContextWindow      Optional[int]
+	InputPricePerMTok  Optional[float64]
+	OutputPricePerMTok Optional[float64]
+}
+
+// IsEmpty reports an edit that names nothing.
+func (e LLMModelEdit) IsEmpty() bool {
+	return e.DisplayName == nil && e.Capabilities == nil && !e.ContextWindow.Set && !e.InputPricePerMTok.Set && !e.OutputPricePerMTok.Set
+}

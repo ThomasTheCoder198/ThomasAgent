@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
+import { InlineAlert } from "@/components/ui/InlineAlert";
 import { Button } from "@/components/ui/Button";
 import {
   DropdownMenu,
@@ -16,13 +17,17 @@ import {
 import { ConfirmDelete } from "@/features/knowledge-bases/components/ConfirmDelete";
 import type { Model, Provider } from "@/features/registry/types";
 import type { Locale } from "@/i18n/config";
+import { ApiError } from "@/lib/api/client";
+import { ErrorCode } from "@/lib/errors/codes.gen";
 import { staggerStyle } from "@/lib/stagger";
 import { useNotify } from "@/lib/useNotify";
 
-import { deleteProvider, syncProvider } from "../api";
+import { deleteProvider, syncProvider, testProvider } from "../api";
 import { KINDS_WITHOUT_KEY } from "../contract";
 import { PROVIDER_KIND_LABELS } from "../provider-form";
+import { ManualModelDialog } from "./ManualModelDialog";
 import { ProviderDialog } from "./ProviderDialog";
+import { ProviderModelsDialog } from "./ProviderModelsDialog";
 
 /** From md: name, kind, model count, actions. Below md the facts fold into one line under the name. */
 const COLUMNS = "grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,2fr)_minmax(0,1.5fr)_4rem_2.25rem]";
@@ -42,19 +47,34 @@ function ProviderRow({
   const locale = useLocale() as Locale;
   const router = useRouter();
   const notify = useNotify();
+  const [addingModel, setAddingModel] = useState(false);
+  const [listingModels, setListingModels] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [catalogUnsupported, setCatalogUnsupported] = useState(false);
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const kind = PROVIDER_KIND_LABELS[provider.kind];
   const ready = isReady(provider);
 
-  async function sync() {
+  async function runAction(action: "sync" | "test") {
+    setBusy(true);
+    setCatalogUnsupported(false);
     try {
-      const result = await syncProvider(provider.id, locale);
-      notify.success(t("synced", { added: result.added, updated: result.updated }));
+      if (action === "test") {
+        const result = await testProvider(provider.id, locale);
+        notify.success(t("providerTested", { count: result.modelCount }));
+      } else {
+        const result = await syncProvider(provider.id, locale);
+        notify.success(t("synced", { added: result.added, updated: result.updated }));
+      }
       router.refresh();
     } catch (err) {
       notify.error(err);
+      if (err instanceof ApiError && err.code === ErrorCode.LLM_PROVIDER_SYNC_UNSUPPORTED)
+        setCatalogUnsupported(true);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -83,6 +103,8 @@ function ProviderRow({
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
+            disabled={busy}
+            pending={busy}
             ref={menuTrigger}
             variant="ghost"
             size="icon-sm"
@@ -92,7 +114,10 @@ function ProviderRow({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => void sync()}>{t("sync")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void runAction("test")}>{t("providerTest")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => void runAction("sync")}>{t("sync")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setListingModels(true)}>{t("models")}</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setAddingModel(true)}>{t("addModelManually")}</DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setEditing(true)}>{t("edit")}</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onSelect={() => setConfirming(true)}>
@@ -100,6 +125,17 @@ function ProviderRow({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {catalogUnsupported && (
+        <div className="col-span-full mt-3">
+          <InlineAlert title={t("catalogUnsupported")}>
+            <Button variant="secondary" className="mt-3" onClick={() => setAddingModel(true)}>
+              {t("addModelManually")}
+            </Button>
+          </InlineAlert>
+        </div>
+      )}
+      {listingModels && <ProviderModelsDialog provider={provider} onOpenChange={setListingModels} />}
+      {addingModel && <ManualModelDialog provider={provider} onOpenChange={setAddingModel} />}
       {editing && <ProviderDialog provider={provider} onOpenChange={setEditing} />}
       {confirming && (
         <ConfirmDelete

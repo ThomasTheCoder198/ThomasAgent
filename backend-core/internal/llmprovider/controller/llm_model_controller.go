@@ -75,7 +75,7 @@ func (c *LLMModelController) HandleUpdateModel(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	llmModel, err := c.llmModelService.UpdateCapabilities(ctx.Request.Context(), id, request.Capabilities)
+	llmModel, err := c.llmModelService.UpdateModel(ctx.Request.Context(), id, request.ToEdit())
 	httpx.Respond(ctx, http.StatusOK, dto.NewLLMModelResponse(llmModel), err)
 }
 

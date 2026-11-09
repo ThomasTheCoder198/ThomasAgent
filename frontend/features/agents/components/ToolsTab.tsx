@@ -23,6 +23,7 @@ import { KB_TOOL_NAMES } from "@/features/chat/contract";
 import type { TabProps } from "./tabs";
 import { useAgentToolSources, type SaveToolSources } from "../useAgentToolSources";
 import { agentSources, type AgentSource } from "../tool-source";
+import { ToolBudget } from "./ToolBudget";
 
 type Props = TabProps & {
   apps: Loaded<AppSummary[]>;
@@ -53,18 +54,8 @@ function AppSources({
   }, [editor.dirty, editor.saving, onStateChange]);
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <p
-        aria-live="polite"
-        className={
-          editor.toolCount > editor.maxTools ? "text-destructive text-sm" : "text-muted-foreground text-sm"
-        }
-      >
-        {t(editor.toolCount > editor.maxTools ? "toolsOverCap" : "toolsBudget", {
-          count: editor.toolCount,
-          max: editor.maxTools,
-        })}
-      </p>
-      <div className="flex flex-col gap-6">
+      <ToolBudget count={editor.toolCount} max={editor.maxTools} />
+      <div className="flex flex-col gap-5">
         {(["app", "mcp", "cmp"] as const).map((line) => (
           <section key={line} aria-label={t(sourceTitle[line])}>
             <h3 className="mb-2 font-semibold">
@@ -74,25 +65,21 @@ function AppSources({
               {apps
                 .filter((app) => app.line === line)
                 .map((app) => (
-                  <div key={app.sourceId} className="flex min-w-0 items-center justify-between gap-4 py-3">
+                  <div key={app.sourceId} className="flex min-w-0 items-center gap-3 py-2">
                     <div className="min-w-0 flex-1">
                       <Label
                         htmlFor={`source-${app.sourceId}`}
-                        className="flex min-h-11 items-center break-words"
+                        className="flex min-h-6 items-center break-words"
                       >
                         {app.name}
                       </Label>
-                      <Link
-                        href={app.href}
-                        className="text-link inline-flex min-h-11 items-center text-sm underline underline-offset-4"
-                      >
-                        {t(sourceSettings[app.line])}
-                      </Link>
                       <p className="text-muted-foreground text-xs">
-                        {t("toolCount", { count: app.toolCount })}
+                        {t(editor.sourceIds.includes(app.sourceId) ? "sourceOn" : "sourceOff", {
+                          count: app.toolCount,
+                        })}
                       </p>
                       {app.status && (
-                        <div id={`status-${app.sourceId}`} className="mt-2">
+                        <div id={`status-${app.sourceId}`} className="mt-1 text-xs">
                           {app.line === "cmp" ? (
                             tc("status." + app.status)
                           ) : (
@@ -101,6 +88,13 @@ function AppSources({
                         </div>
                       )}
                     </div>
+                    <Link
+                      href={app.href}
+                      aria-label={t(sourceSettings[app.line])}
+                      className="text-link inline-flex min-h-11 shrink-0 items-center text-sm underline underline-offset-4"
+                    >
+                      {t("manage")}
+                    </Link>
                     <Label
                       htmlFor={`source-${app.sourceId}`}
                       className="flex size-11 shrink-0 items-center justify-center"

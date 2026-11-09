@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
 
@@ -49,11 +50,18 @@ function renderTab(source: OrgModelRole["source"]) {
 describe("ModelsTab inherited model", () => {
   it("names the org when the org's own role supplies the model", () => {
     renderTab("org");
-    expect(screen.getAllByRole("combobox")[0]).toHaveTextContent("Org default · Fake chat");
+    expect(screen.getByText("Org default · Fake chat")).toBeVisible();
   });
 
   it("names the platform when the platform role supplies it", () => {
     renderTab("platform");
-    expect(screen.getAllByRole("combobox")[0]).toHaveTextContent("Platform default · Fake chat");
+    expect(screen.getByText("Platform default · Fake chat")).toBeVisible();
+  });
+
+  it("offers the Settings model combobox only for an own model", async () => {
+    renderTab("platform");
+    expect(screen.queryByRole("combobox")).toBeNull();
+    await userEvent.click(screen.getAllByRole("radio", { name: "Own model" })[0]!);
+    expect(screen.getAllByRole("combobox")[0]).toHaveTextContent("Choose a model");
   });
 });

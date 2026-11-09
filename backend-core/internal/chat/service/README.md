@@ -221,7 +221,9 @@ The chat route's trace is `POST /api/v1/orgs/{orgId}/chat` (API process, `httpx.
 The worker sets `thomas.channel` on `chat.run` from the stored conversation before any LLM or tool call.
 
 ## Widget snippets (M7 7.4-2)
-On a widget run `presentSearch` also sets `N` and `Snippet` on each new source's `CitationLocator` (`snippetOf`: the cited blocks' text joined, cut at the last word boundary before `RunDeps.SnippetMaxRunes` = `CORE_WIDGET_SNIPPET_MAX_RUNES` with "…"; a first word longer than the cap is cut hard). The locator is stored as emitted, so live and stored history read the same snippet. App runs set neither (both `omitempty`).
+`kb_read_section` is numbered like a search hit (`presentSection`): the section gets a run-wide number keyed `section:<nodeId>`, its blocks are labelled `[n.k]` for the model (output gains `source` and per-block `label`), and its first read emits a `source-document` whose locator has the same shape as a search one (`path` as `section`, block ids and locators; file version, page range and score are unknown). Both go through `cite`, so an answer built from `kb_outline` -> `kb_read_section` still gets citation pills and the citation check sees its blocks.
+
+On a widget run `cite` (for search and section reads) also sets `N`, `Title` (the frame reads the source title from the locator) and `Snippet` on each new source's `CitationLocator` (`snippetOf`: the cited blocks' text joined, cut at the last word boundary before `RunDeps.SnippetMaxRunes` = `CORE_WIDGET_SNIPPET_MAX_RUNES` with "…"; a first word longer than the cap is cut hard). The locator is stored as emitted, so live and stored history read the same snippet. App runs set neither (both `omitempty`).
 
 ## Widget tool quota (M7 7.4-4, addendum §3.5)
 

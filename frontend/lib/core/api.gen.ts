@@ -1681,7 +1681,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/public/v1/widgets/{key}/conversations/{id}/sources/{n}/preview": {
+    "/public/v1/widgets/{key}/conversations/{conversationId}/sources/{n}/preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -1689,7 +1689,7 @@ export interface paths {
                 /** @example wk_000000000000000000000000 */
                 key: string;
                 /** @example {{conversationId}} */
-                id: string;
+                conversationId: string;
                 /** @example 1 */
                 n: number;
             };
@@ -1697,7 +1697,7 @@ export interface paths {
         };
         /**
          * Read-only block preview of a cited source (citationVisibility viewer only)
-         * @description Answers only for a source cited in that visitor's conversation, else CONVERSATION_NOT_FOUND (404).
+         * @description Answers only for a viewer widget and a source stored in that visitor's own conversation; data has fileId, version, pageCount, blocks and highlightedBlockIds. A snippet widget or a source the conversation never stored is NOT_FOUND, another visitor's conversation is CONVERSATION_NOT_FOUND (both 404).
          */
         get: operations["getVisitorSourcePreview"];
         put?: never;
@@ -2309,6 +2309,10 @@ export interface components {
             pageEnd: number | null;
             blockIds: string[];
             score: number;
+            /** @description Optional: the run-wide source number, written for widget runs. */
+            n?: number;
+            /** @description Optional: the source title (section path or file name), written for widget runs; the frame reads it from here. */
+            title?: string;
             /** @description Optional: the cited blocks' text, written for widget runs so a stored locator matches what the visitor saw. */
             snippet?: string;
             locators: ({
@@ -6500,7 +6504,7 @@ export interface operations {
                 /** @example wk_000000000000000000000000 */
                 key: string;
                 /** @example {{conversationId}} */
-                id: string;
+                conversationId: string;
                 /** @example 1 */
                 n: number;
             };

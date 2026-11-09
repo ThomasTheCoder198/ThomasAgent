@@ -23,3 +23,27 @@ func TestSnippet_CutsOnAWordBoundaryWithAnEllipsis(t *testing.T) {
 	}
 	require.Empty(t, snippetOf(nil, 10))
 }
+
+// A section key and a chunk key share the run-wide counter; a parked run's snapshot keeps both, so a continuation
+// re-reading the same section keeps its number and the next new source goes on after the last one.
+func TestSourceRegistry_SnapshotRestoreKeepsSectionAndChunkNumbers(t *testing.T) {
+	first := newSourceRegistry()
+	chunk, _ := first.number("chunk-a")
+	section, isNew := first.number(sectionKeyPrefix + "node-1")
+	require.True(t, isNew)
+	first.remember(section, []evidenceBlock{{Label: "[2.1]", Text: "x"}})
+	raw, next, err := first.snapshot()
+	require.NoError(t, err)
+
+	second := newSourceRegistry()
+	require.NoError(t, second.restore(raw, next))
+	again, isNew := second.number(sectionKeyPrefix + "node-1")
+	require.False(t, isNew)
+	require.Equal(t, section, again)
+	same, _ := second.number("chunk-a")
+	require.Equal(t, chunk, same)
+	fresh, isNew := second.number("chunk-b")
+	require.True(t, isNew)
+	require.Equal(t, 3, fresh)
+	require.Equal(t, []evidenceBlock{{Label: "[2.1]", Text: "x"}}, second.evidence(section))
+}

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"unicode"
 
+	"github.com/google/uuid"
+
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
@@ -135,11 +137,14 @@ func (s *sourceRegistry) all() []evidenceBlock {
 	return out
 }
 
-// present returns the tool data both the model and the tool part see (B2-2, index amendment 7): kb_search is
-// renumbered run-wide and its new sources are cited as they appear; other tools pass through as valid JSON.
+// present returns the tool data both the model and the tool part see (B2-2, index amendment 7): kb_search and kb_read_section are
+// renumbered run-wide and their new sources are cited as they appear; other tools pass through as valid JSON.
 func (r *run) present(tool ragx.ToolName, data json.RawMessage) (json.RawMessage, error) {
-	if tool == ragx.ToolKBSearch {
+	switch tool {
+	case ragx.ToolKBSearch:
 		return r.presentSearch(data)
+	case ragx.ToolKBReadSection:
+		return r.presentSection(data)
 	}
 	if !json.Valid(data) {
 		return nil, errors.ErrRagxUnavailable
@@ -173,22 +178,94 @@ func (r *run) presentSearch(data json.RawMessage) (json.RawMessage, error) {
 		if !isNew {
 			continue
 		}
-		r.sources.remember(n, blocks)
-		locator := model.CitationLocator{
-			FileID: result.FileId, KBID: r.agent.KBID, FileName: result.FileName, FileVersion: result.FileVersion,
-			KBName:  r.agent.KBName,
-			Section: nonNil(result.Section), PageStart: result.PageStart, PageEnd: result.PageEnd, BlockIDs: blockIDs,
-			Score: float64(result.Score), Locators: locators,
-		}
-		if r.channel == model.ChannelWidget {
-			locator.N, locator.Snippet = n, snippetOf(blocks, r.svc.deps.SnippetMaxRunes)
-		}
-		r.emit(model.SourceDocument{
-			SourceID: sourceIDPrefix + strconv.Itoa(n), Title: sourceTitle(result.Section, result.FileName), FileName: result.FileName,
-			Locator: locator,
+		r.cite(n, citedSource{
+			FileID: result.FileId, FileName: result.FileName, FileVersion: result.FileVersion, Section: result.Section,
+			PageStart: result.PageStart, PageEnd: result.PageEnd, Score: float64(result.Score),
+			Blocks: blocks, BlockIDs: blockIDs, Locators: locators,
 		})
 	}
 	return json.Marshal(out)
+}
+
+// sectionKeyPrefix keeps a section's registry key apart from a search chunk id.
+const sectionKeyPrefix = "section:"
+
+// labelledSectionBlock is a section block as the model reads it: the same label a search block carries.
+type labelledSectionBlock struct {
+	ragx.SectionBlock
+	Label string `json:"label"`
+}
+
+// presentedSection is kb_read_section's output plus the run-wide source number, so the model can cite what it read.
+type presentedSection struct {
+	ragx.KbReadSectionOutput
+	Source int                    `json:"source"`
+	Blocks []labelledSectionBlock `json:"blocks"`
+}
+
+// presentSection numbers a section read like a search hit (an answer built from kb_outline -> kb_read_section must
+// cite too): its blocks get [n.k] labels and its first read emits the source document with the same locator shape.
+func (r *run) presentSection(data json.RawMessage) (json.RawMessage, error) {
+	var out ragx.KbReadSectionOutput
+	if err := json.Unmarshal(data, &out); err != nil {
+		return nil, errors.ErrRagxUnavailable.WithCause(err)
+	}
+	n, isNew := r.sources.number(sectionKeyPrefix + out.NodeId.String())
+	presented := presentedSection{KbReadSectionOutput: out, Source: n, Blocks: make([]labelledSectionBlock, 0, len(out.Blocks))}
+	blocks := make([]evidenceBlock, 0, len(out.Blocks))
+	blockIDs := make([]string, 0, len(out.Blocks))
+	locators := make([]json.RawMessage, 0, len(out.Blocks))
+	for k, block := range out.Blocks {
+		label := fmt.Sprintf(labelFormat, n, k+1)
+		presented.Blocks = append(presented.Blocks, labelledSectionBlock{SectionBlock: block, Label: label})
+		blocks = append(blocks, evidenceBlock{Label: label, Text: block.Text})
+		blockIDs = append(blockIDs, block.BlockId)
+		locator, err := json.Marshal(block.Locator)
+		if err != nil {
+			return nil, err
+		}
+		locators = append(locators, locator)
+	}
+	if isNew {
+		// A section read carries no file version, score or page range; the locator leaves them unknown, as it does for 0.
+		r.cite(n, citedSource{
+			FileID: out.FileId, FileName: out.FileName, Section: out.Path,
+			Blocks: blocks, BlockIDs: blockIDs, Locators: locators,
+		})
+	}
+	return json.Marshal(presented)
+}
+
+// citedSource is what a first-seen source contributes to its locator, whichever tool returned it.
+type citedSource struct {
+	FileID      uuid.UUID
+	FileName    string
+	FileVersion int
+	Section     []string
+	PageStart   *int
+	PageEnd     *int
+	Score       float64
+	Blocks      []evidenceBlock
+	BlockIDs    []string
+	Locators    []json.RawMessage
+}
+
+// cite remembers source n's blocks for the citation check and emits its source document (widget runs add N and snippet).
+func (r *run) cite(n int, c citedSource) {
+	r.sources.remember(n, c.Blocks)
+	locator := model.CitationLocator{
+		FileID: c.FileID, KBID: r.agent.KBID, FileName: c.FileName, FileVersion: c.FileVersion, KBName: r.agent.KBName,
+		Section: nonNil(c.Section), PageStart: c.PageStart, PageEnd: c.PageEnd, BlockIDs: c.BlockIDs,
+		Score: c.Score, Locators: c.Locators,
+	}
+	title := sourceTitle(c.Section, c.FileName)
+	if r.channel == model.ChannelWidget {
+		locator.N, locator.Title, locator.Snippet = n, title, snippetOf(c.Blocks, r.svc.deps.SnippetMaxRunes)
+	}
+	r.emit(model.SourceDocument{
+		SourceID: sourceIDPrefix + strconv.Itoa(n), Title: title, FileName: c.FileName,
+		Locator: locator,
+	})
 }
 
 // nonNil keeps a locator's section an array on the wire: the viewer joins it and a null would break it.

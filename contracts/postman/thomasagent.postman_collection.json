@@ -4025,7 +4025,13 @@
                 },
                 {
                   "type": "any",
-                  "key": "conversationId"
+                  "value": "{{conversationId}}",
+                  "key": "conversationId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
                 },
                 {
                   "type": "any",
@@ -4036,16 +4042,6 @@
                     "content": "(Required) ",
                     "type": "text/plain"
                   }
-                },
-                {
-                  "disabled": false,
-                  "description": {
-                    "content": "(Required) ",
-                    "type": "text/plain"
-                  },
-                  "type": "any",
-                  "value": "{{conversationId}}",
-                  "key": "id"
                 }
               ]
             },

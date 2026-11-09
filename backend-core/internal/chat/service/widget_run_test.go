@@ -18,6 +18,7 @@ import (
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx/genkitxtest"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
 )
@@ -169,6 +170,62 @@ func TestWidgetRun_SourceLocatorCarriesNumberAndSnippetOnlyOnTheWidgetChannel(t 
 	app := run(t).Locator
 	require.Zero(t, app.N)
 	require.Empty(t, app.Snippet)
+}
+
+const sectionReadData = `{"fileId":"2b1e7c3a-0000-4000-8000-000000000002","fileName":"policy.pdf",` +
+	`"nodeId":"9b2f0c1e-0000-4000-8000-000000000001","path":["Nghỉ phép","Phép năm"],"title":"Phép năm","truncated":false,` +
+	`"blocks":[{"blockId":"b-1","type":"paragraph","text":"Nhân viên có 12 ngày phép năm.","locator":{"kind":"pdf_bbox","page":2}},` +
+	`{"blockId":"b-2","type":"paragraph","text":"Phép chưa dùng không cộng dồn.","locator":{"kind":"pdf_bbox","page":3}}]}`
+
+// A section read is cited like a search hit: it gets a run-wide number, labelled blocks and a source with the same
+// locator shape, so an answer built from kb_outline -> kb_read_section still shows a citation pill.
+func TestRun_KBReadSectionYieldsANumberedSourceLikeSearch(t *testing.T) {
+	run := func(t *testing.T, opts ...func(*harness)) (model.SourceDocument, []model.SourceDocument) {
+		h := newHarness(t, opts...)
+		h.scriptCall("call_1", "kb_read_section", `{"nodeId":"9b2f0c1e-0000-4000-8000-000000000001"}`, "ok [1]")
+		h.tools.answer = func(int, ragx.ToolName, map[string]any) (json.RawMessage, error) {
+			return json.RawMessage(sectionReadData), nil
+		}
+		sources := eventsOf[model.SourceDocument](h.runAll(t, "x"))
+		require.Len(t, sources, 1)
+		return sources[0], sources
+	}
+	widget, _ := run(t, asWidgetRun)
+	require.Equal(t, "S1", widget.SourceID)
+	require.Equal(t, "Nghỉ phép › Phép năm", widget.Title)
+	require.Equal(t, "policy.pdf", widget.FileName)
+	require.Equal(t, 1, widget.Locator.N)
+	require.Equal(t, widget.Title, widget.Locator.Title, "the frame reads the title from the locator")
+	require.Equal(t, []string{"Nghỉ phép", "Phép năm"}, widget.Locator.Section)
+	require.Equal(t, []string{"b-1", "b-2"}, widget.Locator.BlockIDs)
+	require.Len(t, widget.Locator.Locators, 2)
+	require.Equal(t, "Nhân viên có 12 ngày phép năm. Phép chưa dùng không cộng dồn.", widget.Locator.Snippet)
+	require.NotEqual(t, "", widget.Locator.KBID.String())
+	app, _ := run(t)
+	require.Zero(t, app.Locator.N)
+	require.Empty(t, app.Locator.Snippet)
+	require.Empty(t, app.Locator.Title)
+	require.Equal(t, []string{"b-1", "b-2"}, app.Locator.BlockIDs)
+}
+
+// Reading the same section twice keeps one number and emits one source; both tool results carry that number.
+func TestRun_KBReadSectionReReadKeepsItsNumberAndEmitsOneSource(t *testing.T) {
+	h := newHarness(t, asWidgetRun)
+	h.server.Push(
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{{ID: "c1", Name: "kb_read_section", Arguments: `{"nodeId":"9b2f0c1e-0000-4000-8000-000000000001"}`}}},
+		genkitxtest.Turn{ToolCalls: []genkitxtest.ToolCall{{ID: "c2", Name: "kb_read_section", Arguments: `{"nodeId":"9b2f0c1e-0000-4000-8000-000000000001"}`}}},
+		genkitxtest.Turn{Text: "ok [1.1]"},
+	)
+	h.tools.answer = func(int, ragx.ToolName, map[string]any) (json.RawMessage, error) {
+		return json.RawMessage(sectionReadData), nil
+	}
+	events := h.runAll(t, "x")
+	require.Len(t, eventsOf[model.SourceDocument](events), 1)
+	for i, id := range []string{"c1", "c2"} {
+		text := h.toolResponseText(t, i+1, id)
+		require.Contains(t, text, `"source":1`)
+		require.Contains(t, text, `"label":"[1.2]"`)
+	}
 }
 
 // quotaLimiter admits the first allowed hits of each identity, like the Redis limiter's fixed window.

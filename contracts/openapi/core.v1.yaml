@@ -2288,7 +2288,7 @@ paths:
   /public/v1/widgets/{key}/conversations/{conversationId}/sources/{n}/preview:
     parameters:
       - { name: key, in: path, required: true, schema: { type: string }, example: "wk_000000000000000000000000" }
-      - { name: id, in: path, required: true, schema: { type: string, format: uuid }, example: "{{conversationId}}" }
+      - { name: conversationId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{conversationId}}" }
       - { name: n, in: path, required: true, schema: { type: integer, minimum: 1 }, example: 1 }
     get:
       tags: [Widget public]
@@ -3231,6 +3231,8 @@ components:
         pageEnd: { type: [integer, "null"] }
         blockIds: { type: array, items: { type: string } }
         score: { type: number }
+        n: { type: integer, minimum: 1, description: "Optional: the run-wide source number, written for widget runs." }
+        title: { type: string, description: "Optional: the source title (section path or file name), written for widget runs; the frame reads it from here." }
         snippet: { type: string, description: "Optional: the cited blocks' text, written for widget runs so a stored locator matches what the visitor saw." }
         locators:
           type: array

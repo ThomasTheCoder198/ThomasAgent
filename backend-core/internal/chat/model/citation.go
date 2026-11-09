@@ -22,9 +22,11 @@ type CitationLocator struct {
 	BlockIDs    []string          `json:"blockIds"`
 	Score       float64           `json:"score"`
 	Locators    []json.RawMessage `json:"locators"`
-	// N and Snippet are set on widget runs only: the visitor's locator is this subset (R10) and reads the same live and
-	// from history. The snippet is the cited blocks' text cut at a word boundary.
+	// N, Title and Snippet are set on widget runs only: the visitor's locator is this subset (R10) and reads the same
+	// live and from history; the frame reads the source title from the locator. The snippet is the cited blocks' text
+	// cut at a word boundary.
 	N       int    `json:"n,omitempty"`
+	Title   string `json:"title,omitempty"`
 	Snippet string `json:"snippet,omitempty"`
 }
 

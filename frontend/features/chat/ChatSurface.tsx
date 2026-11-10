@@ -38,6 +38,8 @@ export type ChatSurfaceProps = {
   agents: Agent[];
   scope: ChatScope | null;
   modelChoice: ModelChoice;
+  /** Agent id -> its `chat.default` override, for the Agents that have one (FB-20). */
+  agentModels?: Record<string, string>;
   /** The route the conversation gets once its first message is sent. */
   conversationPath: string;
 };
@@ -189,6 +191,7 @@ export function ChatSurface({
   agents,
   scope,
   modelChoice,
+  agentModels,
   conversationPath,
 }: ChatSurfaceProps) {
   const [agentId, setAgentId] = useState(scope?.agent.id);
@@ -202,6 +205,7 @@ export function ChatSurface({
     initialMessages,
     initialRun: lastRun,
     modelChoice,
+    agentModels,
     conversationPath,
   });
   const [isNew] = useState(initialMessages.length === 0);

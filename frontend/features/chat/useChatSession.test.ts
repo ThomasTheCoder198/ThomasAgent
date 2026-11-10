@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+﻿import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ModelChoice } from "@/features/registry/types";
@@ -417,6 +417,65 @@ describe("useChatSession approvals", () => {
       closedReason: "interrupted",
     });
     expect(result.current.approvalPending).toBe(false);
+  });
+});
+
+/** The `modelId` of the chat request body the stream sent last (undefined when it sent none). */
+function sentModelId(fetchMock: ReturnType<typeof stubFetch>) {
+  const calls = fetchMock.mock.calls as unknown as [RequestInfo | URL, RequestInit?][];
+  const call = calls.findLast(([url]) => String(url).includes("/api/v1/orgs/o1/chat"));
+  return (JSON.parse(String(call?.[1]?.body)) as { modelId?: string }).modelId;
+}
+
+describe("useChatSession model precedence (FB-20): explicit pick > Agent override > org/platform role", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.unstubAllGlobals();
+  });
+  const reply = { url: "/api/v1/orgs/o1/chat", status: 200, sse: ["start", "text", "text-end", "finish"] };
+  const agentModels = { ag1: "m-agent" };
+
+  it("shows the Agent's override as the composer model and asks core for no model, so the override applies", async () => {
+    const fetchMock = stubFetch([reply]);
+    const { result } = renderHook(() => useChatSession(sessionProps({ agentModels })));
+    expect(result.current.modelId).toBe("m-agent");
+    await act(async () => result.current.send("hi"));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(sentModelId(fetchMock)).toBeUndefined();
+  });
+
+  it("falls back to the org's effective model for display, also without sending it", async () => {
+    const fetchMock = stubFetch([reply]);
+    const { result } = renderHook(() => useChatSession(sessionProps()));
+    expect(result.current.modelId).toBe("m1");
+    await act(async () => result.current.send("hi"));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(sentModelId(fetchMock)).toBeUndefined();
+  });
+
+  it("sends the model the user picked, over the Agent override", async () => {
+    const fetchMock = stubFetch([reply]);
+    const { result } = renderHook(() => useChatSession(sessionProps({ agentModels })));
+    act(() => result.current.setModelId("m-picked"));
+    expect(result.current.modelId).toBe("m-picked");
+    await act(async () => result.current.send("hi"));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(sentModelId(fetchMock)).toBe("m-picked");
+  });
+
+  it("follows the Agent picker until the user picks a model", () => {
+    stubFetch([reply]);
+    const models = { ag1: "m-a", ag2: "m-b" };
+    const { result, rerender } = renderHook(
+      (p: { agentId: string }) => useChatSession(sessionProps({ ...p, agentModels: models })),
+      { initialProps: { agentId: "ag1" } },
+    );
+    expect(result.current.modelId).toBe("m-a");
+    rerender({ agentId: "ag2" });
+    expect(result.current.modelId).toBe("m-b");
+    act(() => result.current.setModelId("m-picked"));
+    rerender({ agentId: "ag1" });
+    expect(result.current.modelId).toBe("m-picked");
   });
 });
 

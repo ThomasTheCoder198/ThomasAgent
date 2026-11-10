@@ -35,6 +35,16 @@ function startOf(conversation: ConversationDetail | null, agents: Agent[], newTi
   };
 }
 
+/** Agent id -> the model its own `chat.default` override pins; Agents without an override follow the org role. */
+function agentChatModels(agents: Agent[]): Record<string, string> {
+  const pinned: Record<string, string> = {};
+  for (const agent of agents) {
+    const id = (agent.modelOverrides as Record<string, string | undefined> | undefined)?.["chat.default"];
+    if (id) pinned[agent.id] = id;
+  }
+  return pinned;
+}
+
 /** Server half of a chat route: resolves the org, loads what core knows, then hands over to the stream. */
 export async function ChatPage({
   chatId,
@@ -49,14 +59,15 @@ export async function ChatPage({
   const { org, failed, requestId } = await getCurrentOrg();
   if (failed) return <ServiceUnavailable requestId={requestId} />; // a 5xx is not "no organization" (frontend rule 9)
   if (!org) return <NoOrgState />;
-  const [t, conversation, agents, modelChoice] = await Promise.all([
+  const [t, conversation, agents] = await Promise.all([
     getTranslations("shell"),
     fresh ? null : getConversation(org.id, chatId),
     listAgents(org.id),
-    getModelChoice(org.id),
   ]);
   if (requireExisting && !conversation) notFound();
   if (!agents.ok) return <ServiceUnavailable requestId={agents.requestId} />;
+  const agentModels = agentChatModels(agents.data);
+  const modelChoice = await getModelChoice(org.id, Object.values(agentModels));
   const start = startOf(conversation, agents.data, t("newChat"));
   return (
     <ChatSurface
@@ -65,6 +76,7 @@ export async function ChatPage({
       chatId={chatId}
       {...start}
       modelChoice={modelChoice}
+      agentModels={agentModels}
       conversationPath={`/chat/${encodeURIComponent(chatId)}`}
     />
   );

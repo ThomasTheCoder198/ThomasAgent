@@ -40,7 +40,8 @@ const CHAT_CAPABILITY = "chat";
  * Chat models, followed by cursor until `stopAt` shows up (or every page is read when it is undefined). Core has no
  * GET /models/{id}, so a model outside the first page can only be found by paging, as Settings does.
  */
-export async function loadChatModels(stopAt?: string): Promise<Model[]> {
+export async function loadChatModels(stopAt?: string | readonly string[]): Promise<Model[]> {
+  const wanted = stopAt === undefined ? undefined : typeof stopAt === "string" ? [stopAt] : stopAt;
   const models: Model[] = [];
   let cursor: string | null = null;
   for (let page = 0; page < RESOLVE_MAX_PAGES; page++) {
@@ -50,7 +51,8 @@ export async function loadChatModels(stopAt?: string): Promise<Model[]> {
     );
     models.push(...result.data);
     cursor = result.page.cursor;
-    if (cursor === null || (stopAt !== undefined && models.some((m) => m.id === stopAt))) break;
+    if (cursor === null || (wanted !== undefined && wanted.every((id) => models.some((m) => m.id === id))))
+      break;
   }
   return models;
 }
@@ -59,7 +61,10 @@ export async function loadChatModels(stopAt?: string): Promise<Model[]> {
  * What the composer starts from: the org's effective `chat.default` (its override, else the platform's) resolved to
  * a model, the provider names, and whether any chat model exists. The picker pages the full list itself (FB-6 D1).
  */
-export async function getModelChoice(orgId: string): Promise<ModelChoice> {
+export async function getModelChoice(
+  orgId: string,
+  agentModelIds: readonly string[] = [],
+): Promise<ModelChoice> {
   const [roles, providers, first] = await Promise.all([
     optional<OrgModelRole[]>(ORG_ROLE_PATHS.roles(orgId), []),
     optional<Provider[]>(PROVIDER_PATHS.providers, []),
@@ -68,7 +73,10 @@ export async function getModelChoice(orgId: string): Promise<ModelChoice> {
   // No fallback to the first listed model: it may lack tools, and it is not the operator's choice. Unset means
   // the composer asks for an explicit pick (Codex review #8).
   const effective = roles.find((r) => r.role === DEFAULT_CHAT_ROLE)?.effectiveModelId ?? undefined;
-  const resolved = effective ? (await loadChatModels(effective)).filter((m) => m.id === effective) : [];
+  // The models Agents pin come along, so the chip can name an Agent's override instead of "choose a model" (FB-20).
+  const wanted = [...new Set([...(effective ? [effective] : []), ...agentModelIds])];
+  const resolved =
+    wanted.length > 0 ? (await loadChatModels(wanted)).filter((m) => wanted.includes(m.id)) : [];
   return {
     models: resolved,
     defaultModelId: effective,

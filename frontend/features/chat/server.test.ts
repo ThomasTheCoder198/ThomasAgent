@@ -90,6 +90,33 @@ describe("chat server loaders", () => {
     expect(choice.hasModels).toBe(true);
   });
 
+  it("also resolves the models Agents pin, so the composer can name an Agent's override (FB-20)", async () => {
+    core({
+      "/api/v1/models?limit=1&capability=chat": ok([
+        { id: "m1", displayName: "One", capabilities: ["chat"], contextWindow: 1 },
+      ]),
+      "/api/v1/models?limit=200&capability=chat": {
+        status: 200,
+        body: {
+          data: [
+            { id: "m1", displayName: "One", capabilities: ["chat"], contextWindow: 1 },
+            { id: "m2", displayName: "Two", capabilities: ["chat"], contextWindow: 1 },
+            { id: "m3", displayName: "Three", capabilities: ["chat"], contextWindow: 1 },
+          ],
+          meta: { requestId: "r", page: { cursor: null, limit: 200 } },
+        },
+      },
+      "/api/v1/providers": ok([]),
+      "/api/v1/orgs/o1/model-roles": ok([
+        { role: "chat.default", modelId: null, effectiveModelId: "m1", source: "platform" },
+      ]),
+    });
+    const { getModelChoice } = await import("./server");
+    const choice = await getModelChoice("o1", ["m3"]);
+    expect(choice.defaultModelId).toBe("m1");
+    expect(choice.models.map((m) => m.id).sort()).toEqual(["m1", "m3"]);
+  });
+
   it("leaves the default unset when chat.default is not assigned, never the first listed model", async () => {
     core({
       "/api/v1/models?limit=1&capability=chat": ok([

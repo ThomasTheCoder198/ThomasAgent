@@ -23,6 +23,8 @@ type Options = {
   /** The stored conversation's latest run; null for a new chat or one that never ran. */
   initialRun: RunSummary | null;
   modelChoice: ModelChoice;
+  /** Agent id -> its own `chat.default` override, for Agents that have one; the composer shows it before the org default. */
+  agentModels?: Record<string, string>;
   conversationPath: string;
 };
 
@@ -60,6 +62,21 @@ function useSessionViews(messages: ChatMessage[], run: ReturnType<typeof useRunS
   return { lastRunStatus, views, notice, approvalPending };
 }
 
+/**
+ * Model precedence (FB-20): an explicit pick > the Agent's override > the org/platform role. Only the pick goes to
+ * core; the other two are resolved there and merely displayed here, so sending the displayed default would pin the
+ * role's model over the Agent's own.
+ */
+function useModelSelection(
+  modelChoice: ModelChoice,
+  agentModels: Record<string, string> | undefined,
+  agentId: string | undefined,
+) {
+  const [picked, setModelId] = useState<string | undefined>(undefined);
+  const override = agentId === undefined ? undefined : agentModels?.[agentId];
+  return { picked, setModelId, modelId: picked ?? override ?? modelChoice.defaultModelId };
+}
+
 /** AI SDK `useChat` wired to core's stream, plus the model choice, Stop, Steer, the approval answer and W7's notices. */
 export function useChatSession({
   orgId,
@@ -68,16 +85,16 @@ export function useChatSession({
   initialMessages,
   initialRun,
   modelChoice,
+  agentModels,
   conversationPath,
 }: Options) {
   const { error: onError } = useNotify();
-  const [modelId, setModelId] = useState(modelChoice.defaultModelId);
+  const { modelId, picked, setModelId } = useModelSelection(modelChoice, agentModels, agentId);
   const run = useRunState(initialRun);
   const { chat, requestId, busy } = useChatStream({ orgId, chatId, initialMessages, run, onError });
   useRunSync({ orgId, chatId, busy, run, setMessages: chat.setMessages });
-  const abort = chat.stop;
   // agentId only matters on the first send of a new conversation; core ignores it for a stored one (R12).
-  const send = { modelId, agentId };
+  const send = { modelId: picked, agentId };
   const actions = useChatActions({ chat, run, send, conversationPath, onError });
   const refusal = useBudgetRefusal({ orgId, chatId, run, setMessages: chat.setMessages });
   const viewState = useSessionViews(chat.messages, run, busy);
@@ -87,7 +104,7 @@ export function useChatSession({
     approvalPending: viewState.approvalPending,
     messages: chat.messages,
     setMessages: chat.setMessages,
-    abort,
+    abort: chat.stop,
     requestId,
     run,
     onError,

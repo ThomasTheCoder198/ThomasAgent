@@ -20,7 +20,7 @@ func ErrorEvent(err error, lang errors.Lang) Error {
 // abort-mode App tool's failure (R19): the owner chose that the run must end, and its details name the tool.
 func publicServerError(code errors.Code) bool {
 	switch code {
-	case errors.CodeProviderUnavailable, errors.CodeRagxUnavailable, errors.CodeDependencyTimeout,
+	case errors.CodeProviderUnavailable, errors.CodeLLMProviderUnreachable, errors.CodeRagxUnavailable, errors.CodeDependencyTimeout,
 		errors.CodeRunDeadlineExceeded, errors.CodeRunInterrupted, errors.CodeRunStreamIncomplete, errors.CodeRunToolAborted:
 		return true
 	default:

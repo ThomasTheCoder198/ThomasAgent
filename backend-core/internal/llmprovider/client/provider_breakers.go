@@ -1,6 +1,8 @@
 package client
 
 import (
+	"crypto/sha256"
+
 	"github.com/google/uuid"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
@@ -9,12 +11,19 @@ import (
 
 // providerBreaker gives each provider its own circuit, so one failing provider cannot block others.
 type providerBreaker struct {
-	breaker  *retry.Breaker
+	breaker *retry.Breaker
+	// config fingerprints the base URL and key the circuit protects; another configuration is a new circuit.
+	config   [sha256.Size]byte
 	active   int
 	lastUsed uint64
 }
 
-func (c *HTTPModelCatalog) acquireBreaker(providerID uuid.UUID) (*providerBreaker, error) {
+// breakerConfig hashes the URL and key so the cache never keeps the key itself.
+func breakerConfig(baseURL, apiKey string) [sha256.Size]byte {
+	return sha256.Sum256([]byte(baseURL + "\x00" + apiKey))
+}
+
+func (c *HTTPModelCatalog) acquireBreaker(providerID uuid.UUID, config [sha256.Size]byte) (*providerBreaker, error) {
 	c.breakerMu.Lock()
 	defer c.breakerMu.Unlock()
 	if c.breakers == nil {
@@ -25,7 +34,13 @@ func (c *HTTPModelCatalog) acquireBreaker(providerID uuid.UUID) (*providerBreake
 		if len(c.breakers) >= c.MaxBreakers && !c.discardIdleBreaker() {
 			return nil, errors.ErrProviderUnavailable
 		}
-		entry = &providerBreaker{breaker: c.Breaker.ForProvider("provider-" + providerID.String())}
+		entry = &providerBreaker{breaker: c.Breaker.ForProvider("provider-" + providerID.String()), config: config}
+		c.breakers[providerID] = entry
+	}
+	if entry.config != config {
+		// The operator edited the URL or key: failures of the old target say nothing about the new one. A call still
+		// running on the old circuit keeps its own pointer and releases it.
+		entry = &providerBreaker{breaker: c.Breaker.ForProvider("provider-" + providerID.String()), config: config, lastUsed: entry.lastUsed}
 		c.breakers[providerID] = entry
 	}
 	c.breakerClock++

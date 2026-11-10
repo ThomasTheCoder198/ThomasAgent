@@ -36,6 +36,9 @@ type GuardConfig struct {
 	PrivateAllowlist []string
 	// Rejected: the policy refused the destination or a redirect. Unavailable: network failure. TimedOut: dial deadline.
 	Rejected, Unavailable, TimedOut errors.NamedError
+	// Unreachable is optional: when set, a DNS, connect or TLS failure (a wrong or dead host) returns it instead of
+	// Unavailable, so the operator can tell a bad address from a provider outage.
+	Unreachable errors.NamedError
 }
 
 // NewClient is the LLM provider client: it keeps the provider error mapping.
@@ -47,6 +50,7 @@ func llmGuard(timeout time.Duration, privateAllowlist []string) GuardConfig {
 	return GuardConfig{
 		Timeout: timeout, PrivateAllowlist: privateAllowlist,
 		Rejected: errors.ErrLLMProviderRejected, Unavailable: errors.ErrProviderUnavailable, TimedOut: errors.ErrDependencyTimeout,
+		Unreachable: errors.ErrLLMProviderUnreachable,
 	}
 }
 
@@ -136,6 +140,9 @@ func (p *policy) safeNetworkError(ctx context.Context, err error) error {
 	if stderrors.Is(err, context.DeadlineExceeded) ||
 		(stderrors.As(err, &networkErr) && networkErr.Timeout()) {
 		return p.timedOut
+	}
+	if p.unreachable != "" && IsUnreachable(err) {
+		return p.unreachable
 	}
 	return p.unavailable
 }

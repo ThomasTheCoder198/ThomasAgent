@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/Dialog";
+import { RequiredLegend } from "@/components/ui/Field";
 import type { Provider } from "@/features/registry/types";
 import type { Locale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/client";
@@ -89,6 +90,7 @@ export function ManualModelDialog({
               onChange={(next) => setFields((current) => ({ ...current, ...next }))}
             />
           </fieldset>
+          <RequiredLegend>{t("settingsRequiredLegend")}</RequiredLegend>
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="ghost" disabled={saving}>

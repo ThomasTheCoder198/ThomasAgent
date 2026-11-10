@@ -1,10 +1,12 @@
 import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import defaultUser from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, expect, it, vi } from "vitest";
 import messages from "@/messages/en.json";
 import { ComposioPanel } from "./ComposioPanel";
 import type { ComposioSettings } from "./types";
+// Per-keystroke delays make typing time out under full-suite load; the tests need no pacing.
+const userEvent = defaultUser.setup({ delay: null });
 const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   discover: vi.fn(),
@@ -69,6 +71,11 @@ it("allows toolkits after storing a key even before configured", async () => {
   await userEvent.type(screen.getByLabelText("Toolkit slug"), "github");
   await userEvent.click(screen.getByRole("button", { name: "Add toolkit" }));
   await waitFor(() => expect(mocks.update).toHaveBeenCalledWith("o1", { toolkits: ["github"] }, "en"));
+});
+it("marks the toolkit slug required with a legend", () => {
+  show({ ...empty, configured: true, hasKey: true });
+  expect(screen.getByLabelText("Toolkit slug")).toBeRequired();
+  expect(screen.getByText(messages.common.requiredLegend)).toBeInTheDocument();
 });
 it("rejects duplicates and more than ten toolkits; removes a chip", async () => {
   show({ ...ready, toolkits: Array.from({ length: 10 }, (_, i) => `kit${i}`) });

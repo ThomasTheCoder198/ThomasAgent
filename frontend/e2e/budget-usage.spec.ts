@@ -130,7 +130,7 @@ test.describe("budget", () => {
     const approval = page.getByRole("region", { name: "Cần bạn duyệt" });
     await expect(approval).toBeVisible({ timeout: RUN_TIMEOUT });
     await approval.getByRole("button", { name: "Cho phép", exact: true }).click();
-    await expect(page.getByRole("button", { name: /Đã suy nghĩ và dùng 3 công cụ/ })).toBeVisible({
+    await expect(page.getByRole("button", { name: /Đã suy nghĩ · 3 lần gọi công cụ/ })).toBeVisible({
       timeout: RUN_TIMEOUT,
     });
     const toasts = page.locator("[data-sonner-toast]");

@@ -45,6 +45,7 @@ const (
 	CodeLLMProviderNotFound        Code = "LLM_PROVIDER_NOT_FOUND"
 	CodeLLMProviderRejected        Code = "LLM_PROVIDER_REJECTED"
 	CodeLLMProviderSyncUnsupported Code = "LLM_PROVIDER_SYNC_UNSUPPORTED"
+	CodeLLMProviderUnreachable     Code = "LLM_PROVIDER_UNREACHABLE"
 	CodeLLMRoleNotAssigned         Code = "LLM_ROLE_NOT_ASSIGNED"
 	CodeMCPAuthRequired            Code = "MCP_AUTH_REQUIRED"
 	CodeMCPDestinationRejected     Code = "MCP_DESTINATION_REJECTED"
@@ -132,6 +133,7 @@ const (
 	ErrLLMProviderNotFound        NamedError = NamedError(CodeLLMProviderNotFound)
 	ErrLLMProviderRejected        NamedError = NamedError(CodeLLMProviderRejected)
 	ErrLLMProviderSyncUnsupported NamedError = NamedError(CodeLLMProviderSyncUnsupported)
+	ErrLLMProviderUnreachable     NamedError = NamedError(CodeLLMProviderUnreachable)
 	ErrLLMRoleNotAssigned         NamedError = NamedError(CodeLLMRoleNotAssigned)
 	ErrMCPAuthRequired            NamedError = NamedError(CodeMCPAuthRequired)
 	ErrMCPDestinationRejected     NamedError = NamedError(CodeMCPDestinationRejected)
@@ -260,6 +262,8 @@ func LookupDefinition(code Code) ErrorDefinition {
 		return ErrorDefinition{HTTPStatus: 400, Retryable: false, MessageVI: "Provider từ chối key hoặc cấu hình.", MessageEN: "The provider rejected the key or configuration."}
 	case CodeLLMProviderSyncUnsupported:
 		return ErrorDefinition{HTTPStatus: 400, Retryable: false, MessageVI: "Provider này chưa hỗ trợ đồng bộ model.", MessageEN: "This provider has no model list endpoint; add models by hand."}
+	case CodeLLMProviderUnreachable:
+		return ErrorDefinition{HTTPStatus: 502, Retryable: true, MessageVI: "Không kết nối được tới máy chủ của provider (DNS, kết nối hoặc TLS). Hãy kiểm tra lại Base URL.", MessageEN: "Cannot reach the provider host (DNS, connection or TLS failed). Check the base URL."}
 	case CodeLLMRoleNotAssigned:
 		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Vai trò này chưa được gán model.", MessageEN: "No model is assigned to this role."}
 	case CodeMCPAuthRequired:

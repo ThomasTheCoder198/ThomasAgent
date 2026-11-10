@@ -4,10 +4,11 @@ import { useLocale, useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/Dialog";
-import type { Model, Provider } from "@/features/registry/types";
+import { RequiredLegend } from "@/components/ui/Field";
+import type { Model, ModelEditableField, Provider } from "@/features/registry/types";
 import type { Locale } from "@/i18n/config";
 import { useNotify } from "@/lib/useNotify";
-import { updateModel } from "../api";
+import { resetModelFields, updateModel } from "../api";
 import { modelEditFields, modelPatch, validateModel, type ModelProblems } from "../model-form";
 import { ModelFormFields } from "./ModelFormFields";
 
@@ -30,6 +31,26 @@ export function ModelEditDialog({
   const [fields, setFields] = useState(() => modelEditFields(model));
   const [problems, setProblems] = useState<ModelProblems>({});
   const [saving, setSaving] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  // The latest server copy: a reset changes which fields count as edited without closing the dialog.
+  const [current, setCurrent] = useState(model);
+
+  async function reset(field: ModelEditableField) {
+    setResetting(true);
+    try {
+      const next = await resetModelFields(model.id, [field], locale);
+      const restored = modelEditFields(next);
+      setCurrent(next);
+      // Only the reset field changes in the form; other unsaved edits stay.
+      setFields((existing) => ({ ...existing, [field]: restored[field] }));
+      notify.success(t("modelFieldReset"));
+      onSaved();
+    } catch (err) {
+      notify.error(err);
+    } finally {
+      setResetting(false);
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -65,9 +86,11 @@ export function ModelEditDialog({
               fields={fields}
               problems={problems}
               refReadOnly
+              edited={model.source === "sync" ? { model: current, resetting, onReset: (f) => void reset(f) } : undefined}
               onChange={(next) => setFields((current) => ({ ...current, ...next }))}
             />
           </fieldset>
+          <RequiredLegend>{t("settingsRequiredLegend")}</RequiredLegend>
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="ghost" disabled={saving}>

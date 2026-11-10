@@ -79,6 +79,22 @@ func (c *LLMModelController) HandleUpdateModel(ctx *gin.Context) {
 	httpx.Respond(ctx, http.StatusOK, dto.NewLLMModelResponse(llmModel), err)
 }
 
+// HandleResetModel restores the named edited fields to the provider's last published values.
+func (c *LLMModelController) HandleResetModel(ctx *gin.Context) {
+	id, err := httpx.PathUUID(ctx, "modelId")
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	var request dto.ResetModelRequest
+	if err := httpx.DecodeJSON(ctx.Writer, ctx.Request, &request, c.maxBodyBytes); err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	llmModel, err := c.llmModelService.ResetModelFields(ctx.Request.Context(), id, request.Fields)
+	httpx.Respond(ctx, http.StatusOK, dto.NewLLMModelResponse(llmModel), err)
+}
+
 func optionalProviderID(ctx *gin.Context) (*uuid.UUID, error) {
 	raw := ctx.Query("providerId")
 	if raw == "" {

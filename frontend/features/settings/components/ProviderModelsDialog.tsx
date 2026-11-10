@@ -61,6 +61,9 @@ export function ProviderModelsDialog({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium" title={m.displayName}>
                   {m.displayName}
+                  {m.editedFields && m.editedFields.length > 0 && (
+                    <span className="text-muted-foreground ml-2 text-xs font-normal">{t("fieldEdited")}</span>
+                  )}
                 </p>
                 <p className="text-muted-foreground truncate text-sm" title={m.modelRef}>
                   {[m.modelRef, modelFacts(m)].filter(Boolean).join(" · ")}

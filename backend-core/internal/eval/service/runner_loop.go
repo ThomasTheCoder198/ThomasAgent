@@ -239,7 +239,7 @@ func retryableCode(code errors.Code) bool {
 
 // retryableChatCodes include RAGX_UNAVAILABLE: core reports a ragx 5xx (a provider failure inside ragx's search) as
 // that code, not as PROVIDER_UNAVAILABLE.
-var retryableChatCodes = []errors.Code{errors.CodeProviderUnavailable, errors.CodeDependencyTimeout, errors.CodeRateLimited, errors.CodeRagxUnavailable}
+var retryableChatCodes = []errors.Code{errors.CodeProviderUnavailable, errors.CodeDependencyTimeout, errors.CodeRateLimited, errors.CodeRagxUnavailable, errors.CodeLLMProviderUnreachable}
 
 func failure(result itemResult, err error) itemResult {
 	if isBudgetStop(err) {

@@ -63,3 +63,41 @@ func TestGuardedBody_UsesAppMappingWithoutRawCause(t *testing.T) {
 	require.ErrorIs(t, err, errors.ErrAppUnavailable)
 	require.NotContains(t, err.Error(), "raw-secret")
 }
+
+func TestGuardedClient_UnreachableCodeForDNSAndConnectFailures(t *testing.T) {
+	cfg := GuardConfig{
+		Timeout:  time.Second,
+		Rejected: errors.ErrLLMProviderRejected, Unavailable: errors.ErrProviderUnavailable, TimedOut: errors.ErrDependencyTimeout,
+		Unreachable: errors.ErrLLMProviderUnreachable,
+	}
+	for name, tc := range map[string]struct {
+		resolver *fakeResolver
+		dialer   *fakeDialer
+	}{
+		"dns": {resolver: &fakeResolver{err: &net.DNSError{Err: "no such host", Name: "x.invalid", IsNotFound: true}}, dialer: &fakeDialer{}},
+		"connect": {resolver: &fakeResolver{addresses: []netip.Addr{netip.MustParseAddr("8.8.8.8")}},
+			dialer: &fakeDialer{err: &net.OpError{Op: "dial", Net: "tcp", Err: os.ErrPermission}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client, err := newGuardedClientWith(cfg, tc.resolver, tc.dialer)
+			require.NoError(t, err)
+			defer client.CloseIdleConnections()
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://x.invalid/", nil)
+			require.NoError(t, err)
+			res, err := client.Do(req)
+			if res != nil {
+				require.NoError(t, res.Body.Close())
+			}
+			require.ErrorIs(t, err, cfg.Unreachable)
+		})
+	}
+}
+
+func TestGuardedClient_WithoutUnreachableCodeKeepsUnavailable(t *testing.T) {
+	p, err := newPolicyFor(GuardConfig{
+		Rejected: errors.ErrAppDestinationRejected, Unavailable: errors.ErrAppUnavailable, TimedOut: errors.ErrDependencyTimeout,
+	})
+	require.NoError(t, err)
+	got := p.safeNetworkError(t.Context(), &net.DNSError{Err: "no such host", IsNotFound: true})
+	require.ErrorIs(t, got, p.unavailable)
+}

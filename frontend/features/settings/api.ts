@@ -2,6 +2,7 @@ import {
   PROVIDER_PATHS,
   REGISTRY_PATHS,
   type Model,
+  type ModelEditableField,
   type Capability,
   type Provider,
   type ProviderInput,
@@ -79,6 +80,14 @@ export type ModelPatch = components["schemas"]["LLMModelPatch"];
 
 export const updateModel = (id: string, patch: ModelPatch, locale: Locale) =>
   apiFetch<Model>(PROVIDER_PATHS.model(id), { method: "PATCH", body: JSON.stringify(patch), locale });
+
+/** Restores edited fields of a synced model to the provider's last published value. */
+export const resetModelFields = (id: string, fields: ModelEditableField[], locale: Locale) =>
+  apiFetch<Model>(`${PROVIDER_PATHS.model(id)}/reset`, {
+    method: "POST",
+    body: JSON.stringify({ fields }),
+    locale,
+  });
 
 export const deleteModel = (id: string, locale: Locale) =>
   apiFetch<unknown>(PROVIDER_PATHS.model(id), { method: "DELETE", locale });

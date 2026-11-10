@@ -29,6 +29,7 @@ type policy struct {
 	neverAllowed                    []netip.Prefix
 	ipv6Public                      netip.Prefix
 	rejected, unavailable, timedOut errors.NamedError
+	unreachable                     errors.NamedError
 }
 
 // newPolicy builds the LLM-provider mapping; App callers use newPolicyFor with their own codes.
@@ -46,7 +47,7 @@ func newPolicyFor(cfg GuardConfig) (*policy, error) {
 	}
 	p := &policy{
 		privateDestinations: make(map[string]bool), ipv6Public: netip.MustParsePrefix("2000::/3"),
-		rejected: cfg.Rejected, unavailable: cfg.Unavailable, timedOut: cfg.TimedOut,
+		rejected: cfg.Rejected, unavailable: cfg.Unavailable, timedOut: cfg.TimedOut, unreachable: cfg.Unreachable,
 	}
 	for _, prefix := range []string{"fe80::/10", "169.254.0.0/16"} {
 		p.neverAllowed = append(p.neverAllowed, netip.MustParsePrefix(prefix))

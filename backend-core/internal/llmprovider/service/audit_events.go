@@ -13,6 +13,7 @@ const (
 	auditActionModelCreate = "model.create"
 	auditActionModelDelete = "model.delete"
 	auditActionModelUpdate = "model.update"
+	auditActionModelReset  = "model.reset"
 	auditActionModelSync   = "model.sync"
 
 	auditTargetRole       = "model_role"

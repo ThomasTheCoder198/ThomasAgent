@@ -49,7 +49,12 @@
     "create": "Thêm máy chủ",
     "created": "Đã thêm máy chủ. Hãy thử kết nối.",
     "cancel": "Huỷ",
-    "placeholder": { "name": "Máy chủ ghi chú", "slug": "my-server", "url": "https://mcp.example.com/mcp", "headerName": "X-API-Key" },
+    "placeholder": {
+      "name": "Máy chủ ghi chú",
+      "slug": "notes",
+      "url": "https://mcp.example.com/mcp",
+      "headerName": "X-API-Key"
+    },
     "emptyTitle": "Chưa có máy chủ MCP",
     "emptyBody": "Thêm máy chủ để khám phá và dùng công cụ của nó.",
     "empty": "Chưa có máy chủ MCP. Thêm máy chủ để khám phá công cụ.",
@@ -229,7 +234,8 @@
     "notifications": "Thông báo",
     "closeNotification": "Đóng thông báo",
     "requestIdLabel": "Mã yêu cầu",
-    "costUnknown": "chưa rõ chi phí"
+    "costUnknown": "chưa rõ chi phí",
+    "requiredLegend": "bắt buộc"
   },
   "routeStatus": {
     "loadingTitle": "Đang mở trang",
@@ -250,7 +256,8 @@
     "logout": "Đăng xuất",
     "emailRequired": "Nhập email.",
     "emailInvalid": "Email chưa đúng định dạng.",
-    "passwordRequired": "Nhập mật khẩu."
+    "passwordRequired": "Nhập mật khẩu.",
+    "emailPlaceholder": "name@company.com"
   },
   "shell": {
     "newChat": "Hội thoại mới",
@@ -307,8 +314,8 @@
     "thinking": "Suy nghĩ",
     "thinkingLive": "Đang suy nghĩ…",
     "writingLive": "Đang viết câu trả lời…",
-    "summary": "{tools, plural, =0 {Đã suy nghĩ} other {Đã suy nghĩ và dùng # công cụ}}",
-    "summaryShort": "{tools, plural, =0 {Suy nghĩ} other {Suy nghĩ · # công cụ}}",
+    "summary": "{thought, select, yes {{tools, plural, =0 {Đã suy nghĩ} other {Đã suy nghĩ · # lần gọi công cụ}}} other {{tools, plural, =0 {Đã suy nghĩ} other {# lần gọi công cụ}}}}",
+    "summaryShort": "{thought, select, yes {{tools, plural, =0 {Suy nghĩ} other {Suy nghĩ · # lần gọi}}} other {{tools, plural, =0 {Suy nghĩ} other {# lần gọi}}}}",
     "approvedNote": "Bạn đã cho phép",
     "openLink": "Mở trong {source}",
     "details": "Chi tiết",
@@ -485,7 +492,9 @@
     "searchLabel": "Tìm Agent",
     "searchPlaceholder": "Tìm Agent theo tên…",
     "noMatch": "Không có Agent khớp",
-    "searchKb": "Tìm Knowledge Base…"
+    "searchKb": "Tìm Knowledge Base…",
+    "namePlaceholder": "VD: Trợ lý hỗ trợ",
+    "descriptionPlaceholder": "VD: Trả lời câu hỏi thanh toán từ trung tâm trợ giúp"
   },
   "evidence": {
     "region": "Bằng chứng",
@@ -608,7 +617,8 @@
       "nameTaken": "Đã có Knowledge Base trùng tên.",
       "loadMoreFailed": "Không tải thêm được tài liệu.",
       "pollFailed": "Không làm mới được danh sách tài liệu."
-    }
+    },
+    "namePlaceholder": "VD: Tài liệu sản phẩm"
   },
   "orgs": {
     "menuLabel": "Tổ chức",
@@ -647,7 +657,8 @@
     "searchLabel": "Tìm tổ chức",
     "searchPlaceholder": "Tìm tổ chức…",
     "noMatch": "Không có tổ chức khớp",
-    "listFailed": "Không tải được danh sách tổ chức"
+    "listFailed": "Không tải được danh sách tổ chức",
+    "namePlaceholder": "VD: Công ty Acme"
   },
   "settings": {
     "title": "Cài đặt model",
@@ -774,6 +785,15 @@
     "noModels": "Chưa có model nào.",
     "editModel": "Sửa model",
     "editModelBody": "Đổi tên hiển thị, năng lực và giá của model. Không đổi được ID model.",
+    "settingsRequiredLegend": "bắt buộc",
+    "fieldEdited": "Đã sửa",
+    "resetToProvider": "Đặt lại theo provider",
+    "providerValueIs": "Giá trị của provider: {value}",
+    "providerValueUnknown": "chưa rõ",
+    "modelFieldReset": "Đã đặt lại theo giá trị của provider.",
+    "providerNameExample": "Ví dụ: OpenRouter production",
+    "modelRefExample": "Ví dụ: anthropic/claude-sonnet-4.5",
+    "displayNameExample": "Ví dụ: Claude Sonnet 4.5",
     "modelUpdated": "Đã cập nhật model.",
     "deleteModel": "Xóa model",
     "deleteModelBody": "Gỡ {name} khỏi Cài đặt. Cần đổi các vai trò và Agent đang dùng nó trước.",
@@ -825,7 +845,8 @@
       "clear": "Xóa trần",
       "saved": "Đã lưu ngân sách tổ chức.",
       "cleared": "Đã xóa trần của tổ chức."
-    }
+    },
+    "raisePlaceholder": "VD: 5.00"
   },
   "usage": {
     "title": "Chi phí model",

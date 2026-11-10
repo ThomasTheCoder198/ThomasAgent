@@ -78,6 +78,27 @@ describe("ProviderDialog", () => {
     expect(createProvider).not.toHaveBeenCalled();
     expect(testProvider).not.toHaveBeenCalled();
   });
+  it("keeps the dialog open with an inline message when the host is unreachable, then updates instead of creating again", async () => {
+    testProvider.mockRejectedValueOnce(
+      new ApiError(ErrorCode.LLM_PROVIDER_UNREACHABLE, "Cannot reach the provider host", 502),
+    );
+    const onOpenChange = vi.fn();
+    wrap(<ProviderDialog onOpenChange={onOpenChange} />);
+    await userEvent.type(screen.getByRole("textbox", { name: messages.settings.providerName }), "Mine");
+    await userEvent.type(screen.getByLabelText(messages.settings.apiKey), "synthetic-key");
+    await userEvent.click(screen.getByRole("button", { name: messages.settings.saveAndTest }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cannot reach the provider host");
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(createProvider).toHaveBeenCalledTimes(1);
+  });
+  it("marks required fields and shows the legend", () => {
+    wrap(<ProviderDialog onOpenChange={vi.fn()} />);
+    expect(screen.getByRole("textbox", { name: new RegExp(messages.settings.providerName) })).toHaveAttribute(
+      "aria-required",
+      "true",
+    );
+    expect(screen.getByText(messages.settings.settingsRequiredLegend)).toBeInTheDocument();
+  });
   it("opens manual addition for a saved provider when its catalog is unsupported", async () => {
     testProvider.mockRejectedValueOnce(
       new ApiError(ErrorCode.LLM_PROVIDER_SYNC_UNSUPPORTED, "No catalog", 400),

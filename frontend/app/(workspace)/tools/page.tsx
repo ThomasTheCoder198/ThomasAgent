@@ -35,19 +35,18 @@ export default async function ToolsPage({ searchParams }: { searchParams: Promis
   const renderKey = randomUUID();
   const panes = {
     apps: <AppList key={renderKey} orgId={org.id} />,
-    mcp: (
-      <div className="space-y-4">
-        <div className="flex justify-end">
-          <AddMcpServerDialog orgId={org.id} />
-        </div>
-        <McpServerList key={renderKey} orgId={org.id} />
-      </div>
-    ),
+    mcp: <McpServerList key={renderKey} orgId={org.id} />,
     composio: active === "composio" ? await composioPane(org.id, renderKey) : null,
   };
+  // The primary action sits in the header for every tab that has one; Composio is configured by the platform.
+  const actions = {
+    apps: <UploadAppButton orgId={org.id} />,
+    mcp: <AddMcpServerDialog orgId={org.id} />,
+    composio: null,
+  }[active];
   return (
     <div className="h-full overflow-y-auto">
-      <PageHeader title={t("title")} body={t("subtitle")} actions={<UploadAppButton orgId={org.id} />} />
+      <PageHeader title={t("title")} body={t("subtitle")} actions={actions} />
       <div className="mx-auto w-full max-w-5xl px-4 pb-16 md:px-6 lg:px-8">
         <SourceTabs active={active} panes={{ [active]: panes[active] }} />
       </div>

@@ -7,15 +7,15 @@ vi.mock("@/features/tools/composio/ComposioPanel", () => ({ ComposioPanel: () =>
 vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/features/orgs/server", () => ({ getCurrentOrg: org }));
 vi.mock("@/features/tools/mcp/McpServerList", () => ({ McpServerList: () => <p>MCP servers</p> }));
-vi.mock("@/features/tools/mcp/AddMcpServerDialog", () => ({ AddMcpServerDialog: () => null }));
+vi.mock("@/features/tools/mcp/AddMcpServerDialog", () => ({ AddMcpServerDialog: () => <button>Add MCP</button> }));
 vi.mock("@/features/tools/components/AppList", () => ({ AppList: () => <p>Apps list</p> }));
 vi.mock("@/features/tools/components/SourceTabs", () => ({
   SourceTabs: ({ active, panes }: { active: string; panes: Record<string, unknown> }) => (
     <div data-active={active}>{panes[active] as never}</div>
   ),
 }));
-vi.mock("@/features/tools/components/UploadAppDialog", () => ({ UploadAppButton: () => null }));
-vi.mock("@/features/shell/PageHeader", () => ({ PageHeader: () => null }));
+vi.mock("@/features/tools/components/UploadAppDialog", () => ({ UploadAppButton: () => <button>Upload App</button> }));
+vi.mock("@/features/shell/PageHeader", () => ({ PageHeader: ({ actions }: { actions?: unknown }) => <header>{actions as never}</header> }));
 vi.mock("@/features/orgs/NoOrgState", () => ({ NoOrgState: () => <p>No org</p> }));
 vi.mock("@/features/knowledge-bases/components/LoadFailure", () => ({
   LoadFailure: ({ requestId }: { requestId?: string }) => <p>Unavailable {requestId}</p>,
@@ -46,6 +46,17 @@ describe("Tools page", () => {
     const html = await render("mcp");
     expect(html).toContain('data-active="mcp"');
     expect(html).toContain("MCP servers");
+  });
+  it("puts each tab's own primary action in the page header, as Apps does", async () => {
+    const apps = await render();
+    expect(apps).toContain("Upload App");
+    expect(apps).not.toContain("Add MCP");
+    const mcp = await render("mcp");
+    expect(mcp).toContain("Add MCP");
+    expect(mcp).not.toContain("Upload App");
+    const composioHtml = await render("composio");
+    expect(composioHtml).not.toContain("Upload App");
+    expect(composioHtml).not.toContain("Add MCP");
   });
   it("loads Composio only on its tab and shows its failure with the requestId", async () => {
     composio.mockResolvedValue({ ok: false, requestId: "req_composio" });

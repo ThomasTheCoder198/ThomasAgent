@@ -129,6 +129,8 @@ describe("MCP controls", () => {
     const input = screen.getByLabelText("Header value");
     expect(input).toHaveAttribute("type", "password");
     expect(input).toHaveValue("");
+    expect(input).toBeRequired();
+    expect(screen.getByText(messages.common.requiredLegend)).toBeInTheDocument();
     await userEvent.type(input, "throwaway-secret");
     await userEvent.click(screen.getByRole("button", { name: "Save secret" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());

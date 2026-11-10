@@ -303,9 +303,11 @@ paths:
     post:
       tags: [LLM providers]
       operationId: testLLMProvider
+      description: A host that cannot be resolved, connected to or verified (TLS) is 502 LLM_PROVIDER_UNREACHABLE; an outage is 503 PROVIDER_UNAVAILABLE. Both keep their code in the body.
       responses:
         "200": { $ref: "#/components/responses/ProviderTestResult" }
         "400": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -324,7 +326,9 @@ paths:
     post:
       tags: [LLM providers]
       operationId: syncLLMProviderModels
+      description: Failures of the provider host answer like Test (502 LLM_PROVIDER_UNREACHABLE, 503 PROVIDER_UNAVAILABLE, 504 DEPENDENCY_TIMEOUT).
       responses:
+        "502": { $ref: "#/components/responses/Error" }
         "200":
           description: Sync counts.
           content:
@@ -432,6 +436,28 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "400": { $ref: "#/components/responses/Error" }
+  /api/v1/models/{modelId}/reset:
+    parameters:
+      - { name: modelId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{modelId}}" }
+    post:
+      tags: [LLM models]
+      operationId: resetLLMModelFields
+      summary: Restore edited fields of a synced model to the provider's value
+      description: Copies the values the provider last published over the named fields and clears their edited marks. 400 for a manual model, an unknown field or a capability value the provider never published; a capability reset that would break an assigned role is 422 LLM_MODEL_CAPABILITY_MISMATCH.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ModelResetRequest" }
+            example: { fields: [displayName] }
+      responses:
+        "200": { $ref: "#/components/responses/Model" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/Error" }
   /api/v1/models/{modelId}/test:
     parameters:
       - { name: modelId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{modelId}}" }
@@ -3407,6 +3433,32 @@ components:
         outputPricePerMTok: { type: number }
         source: { type: string, enum: [manual, sync] }
         capabilitiesEdited: { type: boolean }
+        editedFields:
+          type: array
+          description: Fields the operator edited; a sync keeps them and refreshes the rest.
+          items: { $ref: "#/components/schemas/ModelEditableField" }
+        providerValues:
+          type: object
+          description: What the provider last published (synced models only); the target of a reset.
+          properties:
+            displayName: { type: string }
+            capabilities:
+              { type: [array, "null"], items: { $ref: "#/components/schemas/Capability" } }
+            contextWindow: { type: [integer, "null"] }
+            inputPricePerMTok: { type: [number, "null"] }
+            outputPricePerMTok: { type: [number, "null"] }
+    ModelEditableField:
+      type: string
+      enum: [displayName, capabilities, contextWindow, inputPricePerMTok, outputPricePerMTok]
+    ModelResetRequest:
+      type: object
+      additionalProperties: false
+      required: [fields]
+      properties:
+        fields:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/ModelEditableField" }
     LLMModelPatch:
       type: object
       additionalProperties: false

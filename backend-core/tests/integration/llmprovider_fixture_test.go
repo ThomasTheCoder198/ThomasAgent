@@ -99,6 +99,7 @@ func mountProvidersForTest(routes gin.IRoutes, services llmServices, maxBodyByte
 	routes.POST("/api/v1/models", models.HandleCreateModel)
 	routes.PATCH("/api/v1/models/:modelId", models.HandleUpdateModel)
 	routes.DELETE("/api/v1/models/:modelId", models.HandleDeleteModel)
+	routes.POST("/api/v1/models/:modelId/reset", models.HandleResetModel)
 	routes.GET("/api/v1/model-roles", roles.HandleListRoles)
 	routes.PUT("/api/v1/model-roles/:role", roles.HandleAssignRole)
 	routes.DELETE("/api/v1/model-roles/:role", roles.HandleClearRole)

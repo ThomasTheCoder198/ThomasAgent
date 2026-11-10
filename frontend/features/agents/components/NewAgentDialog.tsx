@@ -8,7 +8,7 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/Dialog";
-import { Field } from "@/components/ui/Field";
+import { Field, RequiredLegend } from "@/components/ui/Field";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
@@ -42,6 +42,7 @@ const runes = (value: string) => [...value].length;
  */
 export function NewAgentDialog({ orgId, knowledgeBases, onOpenChange }: Props) {
   const t = useTranslations("agents");
+  const common = useTranslations("common");
   const locale = useLocale() as Locale;
   const router = useRouter();
   const notify = useNotify();
@@ -87,7 +88,7 @@ export function NewAgentDialog({ orgId, knowledgeBases, onOpenChange }: Props) {
       <DialogContent>
         <DialogHeading title={t("createTitle")} description={t("createBody")} />
         <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
-          <Field label={t("name")} error={nameError}>
+          <Field label={t("name")} required error={nameError}>
             {(control) => (
               <Input
                 {...control}
@@ -97,6 +98,7 @@ export function NewAgentDialog({ orgId, knowledgeBases, onOpenChange }: Props) {
                   setNameError(undefined);
                 }}
                 autoComplete="off"
+                placeholder={t("namePlaceholder")}
                 required
               />
             )}
@@ -109,13 +111,14 @@ export function NewAgentDialog({ orgId, knowledgeBases, onOpenChange }: Props) {
               <Textarea
                 {...control}
                 rows={2}
+                placeholder={t("descriptionPlaceholder")}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
             )}
           </Field>
           {hasKb ? (
-            <Field label={t("tabKnowledge")}>
+            <Field label={t("tabKnowledge")} required>
               {(control) => <KbPicker control={control} orgId={orgId} value={kb} onChange={setKb} />}
             </Field>
           ) : (
@@ -126,6 +129,7 @@ export function NewAgentDialog({ orgId, knowledgeBases, onOpenChange }: Props) {
               </Link>
             </InlineAlert>
           )}
+          <RequiredLegend>{common("requiredLegend")}</RequiredLegend>
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="ghost">{t("cancel")}</Button>

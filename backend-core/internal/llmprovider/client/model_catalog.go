@@ -92,7 +92,7 @@ func (c *HTTPModelCatalog) ListModels(ctx context.Context, providerID uuid.UUID,
 	if !c.isConfigured() {
 		return nil, errors.ErrInternalError
 	}
-	entry, err := c.acquireBreaker(providerID)
+	entry, err := c.acquireBreaker(providerID, breakerConfig(baseURL, apiKey))
 	if err != nil {
 		return nil, err
 	}
@@ -190,14 +190,7 @@ func (c *HTTPModelCatalog) fetch(ctx context.Context, kind model.ProviderKind, l
 	}
 	res, err := c.Client.Do(req)
 	if err != nil {
-		if stderrors.Is(err, errors.ErrLLMProviderRejected) {
-			return errors.ErrLLMProviderRejected
-		}
-		if ctx.Err() != nil {
-			return errors.ErrProviderUnavailable.WithCause(ctx.Err())
-		}
-		// net/http attaches the raw URL to errors, so only the catalog code crosses this boundary.
-		return errors.ErrProviderUnavailable
+		return transportError(ctx, err)
 	}
 	defer func() { _ = res.Body.Close() }()
 	if err = errorForStatus(res.StatusCode); err != nil {
@@ -266,4 +259,21 @@ func (c *HTTPModelCatalog) decodeGoogle(out *googleModels) func(io.Reader) error
 		}
 		return nil
 	}
+}
+
+// transportError maps a failed request to a catalog code. net/http attaches the raw URL to errors, so only the code
+// (never the URL or key) crosses this boundary.
+func transportError(ctx context.Context, err error) error {
+	switch {
+	case stderrors.Is(err, errors.ErrLLMProviderRejected):
+		return errors.ErrLLMProviderRejected
+	case stderrors.Is(err, errors.ErrLLMProviderUnreachable):
+		// The guarded client already classified a DNS, connect or TLS failure.
+		return errors.ErrLLMProviderUnreachable
+	case ctx.Err() != nil:
+		return errors.ErrProviderUnavailable.WithCause(ctx.Err())
+	case outbound.IsUnreachable(err):
+		return errors.ErrLLMProviderUnreachable
+	}
+	return errors.ErrProviderUnavailable
 }

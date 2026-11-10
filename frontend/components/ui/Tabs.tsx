@@ -48,7 +48,7 @@ export function TabsList({ className, ...props }: ComponentProps<typeof TabsPrim
       className={cn(
         // The hairline is an inset shadow, not a border + `-mb-px` triggers: those overflowed the rail by 1px, and
         // overflow-x:auto then forced a vertical scrollbar. The rail scrolls sideways only, with no visible bar.
-        "flex w-full items-center gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-divider)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+        "flex w-full [scrollbar-width:none] items-center gap-1 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-divider)] [&::-webkit-scrollbar]:hidden",
         className,
       )}
       {...props}

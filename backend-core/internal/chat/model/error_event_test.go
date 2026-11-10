@@ -11,7 +11,7 @@ import (
 
 func TestErrorEvent_KeepsPublicCodesAndMasksTheRest(t *testing.T) {
 	for _, code := range []errors.Code{
-		errors.CodeProviderUnavailable, errors.CodeRagxUnavailable, errors.CodeDependencyTimeout, errors.CodeRunDeadlineExceeded,
+		errors.CodeProviderUnavailable, errors.CodeLLMProviderUnreachable, errors.CodeRagxUnavailable, errors.CodeDependencyTimeout, errors.CodeRunDeadlineExceeded,
 		errors.CodeRunInterrupted, errors.CodeRunStreamIncomplete, // worker and relay endings of a run
 		errors.CodeRunToolAborted,                                 // an abort-mode App tool failed (R19): the owner needs to see why the run ended
 		errors.CodeRunOutputTooLarge, errors.CodeValidationFailed, // 4xx codes are never masked

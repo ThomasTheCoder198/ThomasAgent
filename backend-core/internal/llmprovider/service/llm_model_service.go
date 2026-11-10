@@ -24,6 +24,8 @@ type LLMModelService interface {
 	DeleteModel(ctx context.Context, id uuid.UUID) error
 	UpdateCapabilities(ctx context.Context, id uuid.UUID, capabilities []model.Capability) (model.LLMModel, error)
 	UpdateModel(ctx context.Context, id uuid.UUID, edit model.LLMModelEdit) (model.LLMModel, error)
+	// ResetModelFields restores edited fields of a synced model to the provider's last published value.
+	ResetModelFields(ctx context.Context, id uuid.UUID, fields []string) (model.LLMModel, error)
 	ListModels(ctx context.Context, providerID *uuid.UUID, capability *model.Capability, q string, params pagination.Params) (pagination.Page[model.LLMModel], error)
 }
 
@@ -94,10 +96,11 @@ func (s *LLMModelServiceImpl) UpdateModel(ctx context.Context, id uuid.UUID, edi
 	}
 	var updated model.LLMModel
 	err := postgres.WithTransaction(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := s.checkModelEdit(ctx, tx, id, edit.Capabilities); err != nil {
+		current, err := s.checkModelEdit(ctx, tx, id, edit.Capabilities)
+		if err != nil {
 			return err
 		}
-		var err error
+		edit.MarkEdited = changedFields(current, edit)
 		updated, err = s.models.UpdateModel(ctx, tx, id, edit)
 		if err != nil {
 			return err
@@ -107,6 +110,37 @@ func (s *LLMModelServiceImpl) UpdateModel(ctx context.Context, id uuid.UUID, edi
 	})
 	invalidateModelCache(ctx, s.cache, updated.ProviderID, err)
 	return updated, err
+}
+
+// ResetModelFields copies the provider's last published values over the named fields. Only a synced model has them.
+func (s *LLMModelServiceImpl) ResetModelFields(ctx context.Context, id uuid.UUID, fields []string) (model.LLMModel, error) {
+	fields = slices.Compact(slices.Sorted(slices.Values(fields)))
+	if len(fields) == 0 || slices.ContainsFunc(fields, func(field string) bool { return !model.IsEditableField(field) }) {
+		return model.LLMModel{}, errors.FieldError("fields", errors.FieldCodeInvalid)
+	}
+	var reset model.LLMModel
+	err := postgres.WithTransaction(ctx, s.pool, func(tx pgx.Tx) error {
+		current, err := s.models.GetModelForUpdate(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if !canReset(current, fields) {
+			return errors.FieldError("fields", errors.FieldCodeInvalid)
+		}
+		if slices.Contains(fields, model.FieldCapabilities) {
+			if _, err := s.checkModelEdit(ctx, tx, id, current.ProviderValues.Capabilities); err != nil {
+				return err
+			}
+		}
+		reset, err = s.models.ResetModelFields(ctx, tx, id, fields)
+		if err != nil {
+			return err
+		}
+		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionModelReset, TargetType: auditTargetModel,
+			TargetID: id.String(), Metadata: map[string]any{"fields": fields}})
+	})
+	invalidateModelCache(ctx, s.cache, reset.ProviderID, err)
+	return reset, err
 }
 
 func editMetadata(edit model.LLMModelEdit) map[string]any {
@@ -152,25 +186,25 @@ func validateLLMModelEdit(edit *model.LLMModelEdit) error {
 // checkModelEdit locks the model row FOR UPDATE before it reads the roles. Role assignment only takes FOR SHARE, which
 // conflicts with FOR UPDATE, so an assignment either committed before this read (the edit sees its role) or waits for
 // this transaction and then sees the new capabilities. A share lock here would not conflict with the assignment's.
-func (s *LLMModelServiceImpl) checkModelEdit(ctx context.Context, tx pgx.Tx, id uuid.UUID, capabilities []model.Capability) error {
+func (s *LLMModelServiceImpl) checkModelEdit(ctx context.Context, tx pgx.Tx, id uuid.UUID, capabilities []model.Capability) (model.LLMModel, error) {
 	current, err := s.models.GetModelForUpdate(ctx, tx, id)
 	if err != nil || capabilities == nil {
-		return err
+		return current, err
 	}
 	if slices.Contains(capabilities, model.CapabilityEmbedding) && (current.EmbeddingDims == nil || *current.EmbeddingDims <= 0) {
-		return errors.FieldError("embeddingDims", errors.FieldCodeRequired)
+		return current, errors.FieldError("embeddingDims", errors.FieldCodeRequired)
 	}
 	roles, err := s.roles.RolesUsingModel(ctx, tx, id)
 	if err != nil {
-		return err
+		return current, err
 	}
 	next := model.LLMModel{Capabilities: capabilities}
 	for _, role := range roles {
 		if !next.FitsRole(role) {
-			return capabilityMismatch(role)
+			return current, capabilityMismatch(role)
 		}
 	}
-	return nil
+	return current, nil
 }
 
 // normalizeCapabilities sorts, deduplicates and validates an operator's capability list.
@@ -254,4 +288,12 @@ func validateLLMModelNumbers(input *model.LLMModelInput) error {
 		}
 	}
 	return nil
+}
+
+// canReset: only a synced model with a stored provider value for every requested field can be reset.
+func canReset(current model.LLMModel, fields []string) bool {
+	if current.Source != model.ModelSourceSync || current.ProviderValues == nil {
+		return false
+	}
+	return !slices.Contains(fields, model.FieldCapabilities) || len(current.ProviderValues.Capabilities) > 0
 }

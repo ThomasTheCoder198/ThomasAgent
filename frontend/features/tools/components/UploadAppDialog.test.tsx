@@ -15,6 +15,11 @@ const show = (upload = vi.fn()) =>
     </NextIntlClientProvider>,
   );
 describe("UploadAppDialog", () => {
+  it("marks the manifest required and shows the legend", () => {
+    show();
+    expect(screen.getByLabelText("Manifest (YAML)")).toBeRequired();
+    expect(screen.getByText(messages.common.requiredLegend)).toBeInTheDocument();
+  });
   it("refuses empty and oversized UTF-8 manifests before calling core", async () => {
     const upload = vi.fn();
     show(upload);

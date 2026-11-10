@@ -18,6 +18,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/retry"
 )
 
@@ -81,8 +82,8 @@ func TestCatalogMaintainsIndependentProviderBreakers(t *testing.T) {
 	oneID, anotherID := uuid.New(), uuid.New()
 	_, err := cat.ListModels(platformContext(t.Context()), oneID, model.KindOpenRouter, failing.URL, "")
 	require.Error(t, err)
-	// The first provider stays open even if its next URL responds successfully.
-	_, err = cat.ListModels(platformContext(t.Context()), oneID, model.KindOpenRouter, healthy.URL, "")
+	// The first provider stays open for the same URL and key.
+	_, err = cat.ListModels(platformContext(t.Context()), oneID, model.KindOpenRouter, failing.URL, "")
 	require.Error(t, err)
 	models, err := cat.ListModels(platformContext(t.Context()), anotherID, model.KindOpenRouter, healthy.URL, "")
 	require.NoError(t, err)
@@ -292,4 +293,73 @@ func TestCatalogRejectsAGoogleBodyWithoutModels(t *testing.T) {
 	defer srv.Close()
 	_, err := catalogForTest(srv.Client(), 1<<16, 1, nil).ListModels(platformContext(t.Context()), uuid.New(), model.KindGoogle, srv.URL, secretKey)
 	require.Equal(t, errors.CodeLLMProviderRejected, code(t, err))
+}
+
+func TestCatalogMapsDNSConnectAndTLSFailuresToUnreachable(t *testing.T) {
+	closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	closedURL := closed.URL
+	closed.Close()
+	tlsServer := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer tlsServer.Close()
+	for _, tc := range []struct {
+		name   string
+		client *http.Client
+		target string
+	}{
+		{"dns", &http.Client{}, "http://no-such-host.invalid"},
+		{"connect", &http.Client{}, closedURL},
+		{"tls", &http.Client{}, tlsServer.URL},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cat := catalogForTest(tc.client, 1024, 1, nil)
+			_, err := cat.ListModels(platformContext(t.Context()), uuid.New(), model.KindOpenRouter, tc.target, secretKey)
+			require.Equal(t, errors.CodeLLMProviderUnreachable, code(t, err))
+			require.NotContains(t, err.Error(), secretKey)
+			require.NotContains(t, err.Error(), "no-such-host")
+			require.NotContains(t, err.Error(), tc.target)
+		})
+	}
+}
+
+func TestCatalogResetsBreakerWhenBaseURLOrKeyChanges(t *testing.T) {
+	var failing atomic.Bool
+	failing.Store(true)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if failing.Load() {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":[{"id":"ok"}]}`)
+	}))
+	defer server.Close()
+	cat := catalogForTest(server.Client(), 1024, 1, nil)
+	cat.Breaker = retry.NewBreaker("test", config.BreakerConfig{FailureThreshold: 1, OpenTimeout: time.Hour, HalfOpenMaxCalls: 1})
+	id := uuid.New()
+	_, err := cat.ListModels(t.Context(), id, model.KindOpenRouter, server.URL, "key-a")
+	require.Equal(t, errors.CodeProviderUnavailable, code(t, err))
+	failing.Store(false)
+	// Same URL and key: the circuit stays open.
+	_, err = cat.ListModels(t.Context(), id, model.KindOpenRouter, server.URL, "key-a")
+	require.Error(t, err)
+	// A new key or URL is a different configuration and gets a fresh circuit.
+	models, err := cat.ListModels(t.Context(), id, model.KindOpenRouter, server.URL, "key-b")
+	require.NoError(t, err)
+	require.Len(t, models, 1)
+
+	failing.Store(true)
+	_, err = cat.ListModels(t.Context(), id, model.KindOpenRouter, server.URL, "key-b")
+	require.Error(t, err)
+	failing.Store(false)
+	models, err = cat.ListModels(t.Context(), id, model.KindOpenRouter, server.URL+"/v2", "key-b")
+	require.NoError(t, err)
+	require.Len(t, models, 1)
+}
+
+// The production client is the outbound guard, which classifies the failure itself and hides the cause.
+func TestCatalogKeepsTheGuardedClientsUnreachableCode(t *testing.T) {
+	guarded, err := outbound.NewClient(time.Second, nil)
+	require.NoError(t, err)
+	cat := catalogForTest(guarded, 1024, 1, nil)
+	_, err = cat.ListModels(platformContext(t.Context()), uuid.New(), model.KindOpenRouter, "https://no-such-host.invalid/api/v1", secretKey)
+	require.Equal(t, errors.CodeLLMProviderUnreachable, code(t, err))
 }

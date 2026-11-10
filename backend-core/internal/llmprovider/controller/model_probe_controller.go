@@ -29,7 +29,7 @@ func (c *ModelProbeController) HandleTestModel(ctx *gin.Context) {
 		return
 	}
 	result, err := c.probes.Probe(ctx.Request.Context(), modelID)
-	// The Test button exists to say why a provider failed, so unavailable and timeout keep their codes (rule 4 exception).
+	// The Test button exists to say why a provider failed, so unavailable, timeout and unreachable keep their codes (rule 4 exception).
 	httpx.RespondExposing(ctx, http.StatusOK, dto.ModelProbeResponse{OK: true, LatencyMS: result.LatencyMS}, err,
-		errors.CodeProviderUnavailable, errors.CodeDependencyTimeout)
+		errors.CodeProviderUnavailable, errors.CodeDependencyTimeout, errors.CodeLLMProviderUnreachable)
 }

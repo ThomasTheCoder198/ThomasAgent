@@ -26,6 +26,8 @@ export function SummaryRow({ stations, pendingLine, expanded, onToggle, controls
   const locale = useLocale();
   const seconds = formatSeconds(totalDurationMs(stations), locale);
   const tools = toolCount(stations);
+  // A run with tools but no reasoning must not claim it thought.
+  const thought = tools === 0 || stations.some((s) => s.kind === "reasoning") ? "yes" : "no";
   return (
     <Button
       variant="secondary"
@@ -33,13 +35,13 @@ export function SummaryRow({ stations, pendingLine, expanded, onToggle, controls
       onClick={onToggle}
       aria-expanded={expanded}
       aria-controls={controls}
-      aria-label={`${t("summary", { tools })} · ${t("seconds", { seconds })}`}
+      aria-label={`${t("summary", { tools, thought })} · ${t("seconds", { seconds })}`}
       title={expanded ? t("hideDetails") : t("details")}
       className="text-muted-foreground hover:text-foreground text-caption mb-4 max-w-full rounded-full font-medium"
     >
       <MiniLine lines={runLines(stations)} pending={pendingLine} />
-      <span className="hidden truncate sm:inline">{t("summary", { tools })}</span>
-      <span className="truncate sm:hidden">{t("summaryShort", { tools })}</span>
+      <span className="hidden truncate sm:inline">{t("summary", { tools, thought })}</span>
+      <span className="shrink-0 sm:hidden">{t("summaryShort", { tools, thought })}</span>
       <span className="tabular text-xs">{t("seconds", { seconds })}</span>
       <ChevronDown aria-hidden className={cn("transition-transform", expanded && "rotate-180")} />
     </Button>

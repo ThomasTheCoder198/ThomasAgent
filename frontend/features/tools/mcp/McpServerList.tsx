@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import { Skeleton } from "@/components/ui/Skeleton";
+import { EmptyState } from "@/features/shell/EmptyState";
 import type { Locale } from "@/i18n/config";
 import { PagedList } from "../components/PagedList";
 import { SourceRow } from "../components/SourceRow";
@@ -20,7 +21,7 @@ export function McpServerList({ orgId }: { orgId: string }) {
       source={mcpServersSource(orgId, locale)}
       getId={(server) => server.id}
       skeleton={<Skeleton className="h-14 w-full" />}
-      empty={<p className="text-muted-foreground py-6">{t("empty")}</p>}
+      empty={<EmptyState title={t("emptyTitle")} body={t("emptyBody")} line="mcp" level="h2" />}
       row={(server) => (
         <SourceRow
           href={mcpPage(server.id)}

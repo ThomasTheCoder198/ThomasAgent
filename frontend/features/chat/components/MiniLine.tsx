@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
  */
 export function MiniLine({ lines, pending }: { lines: readonly Line[]; pending?: Line }) {
   return (
-    <span className="inline-flex items-center" aria-hidden>
+    <span className="inline-flex min-w-0 items-center overflow-hidden" aria-hidden>
       {lines.map((line, index) => (
         <Fragment key={`${line}-${index}`}>
           {index > 0 && <span className={cn("h-rail w-3", lineBg[line])} />}

@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
+import { RequiredLegend } from "@/components/ui/Field";
 import type { Locale } from "@/i18n/config";
 import { useNotify } from "@/lib/useNotify";
 import { fieldErrors } from "../format";
@@ -22,6 +23,7 @@ import { MCP_SECRET_MAX_BYTES } from "./validation";
 import { McpFieldErrors } from "./McpFieldErrors";
 export function McpSecretDialog({ orgId, server }: { orgId: string; server: MCPServer }) {
   const t = useTranslations("mcp"),
+    common = useTranslations("common"),
     locale = useLocale() as Locale,
     router = useRouter(),
     notify = useNotify(),
@@ -71,9 +73,12 @@ export function McpSecretDialog({ orgId, server }: { orgId: string; server: MCPS
         <DialogTitle>{t(server.hasSecret ? "replaceSecret" : "setSecret")}</DialogTitle>
         <DialogDescription>{t("secretHint")}</DialogDescription>
         <form onSubmit={(event) => void submit(event)} className="grid gap-4">
-          <Label htmlFor={id}>{t("headerValue")}</Label>
+          <Label htmlFor={id} required>
+            {t("headerValue")}
+          </Label>
           <Input
             id={id}
+            aria-required
             type="password"
             autoComplete="new-password"
             value={value}
@@ -82,6 +87,7 @@ export function McpSecretDialog({ orgId, server }: { orgId: string; server: MCPS
             onChange={(event) => setValue(event.target.value)}
           />
           <McpFieldErrors fields={fields} id={id + "-errors"} />
+          <RequiredLegend>{common("requiredLegend")}</RequiredLegend>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={pending} onClick={() => close(false)}>
               {t("cancel")}

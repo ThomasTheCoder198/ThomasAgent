@@ -19,7 +19,7 @@ test("streams a run, waits for approval, then cites its evidence", async ({ page
   await expect(approval).toBeVisible({ timeout: RUN_TIMEOUT });
   await approval.getByRole("button", { name: "Cho phép", exact: true }).click();
 
-  await expect(page.getByRole("button", { name: /Đã suy nghĩ và dùng 3 công cụ/ })).toBeVisible({
+  await expect(page.getByRole("button", { name: /Đã suy nghĩ · 3 lần gọi công cụ/ })).toBeVisible({
     timeout: RUN_TIMEOUT,
   });
   await page
@@ -126,7 +126,7 @@ test("steers a running run and shows the note on its line", async ({ page }) => 
   await expect(field(page)).toHaveValue("");
   // The note is part of the folded steps once the answer lands.
   await expect(page.getByRole("region", { name: "Cần bạn duyệt" })).toBeVisible({ timeout: RUN_TIMEOUT });
-  await page.getByRole("button", { name: /Đã suy nghĩ và dùng 2 công cụ/ }).click();
+  await page.getByRole("button", { name: /Đã suy nghĩ · 2 lần gọi công cụ/ }).click();
   await expect(page.getByText("Bạn đã nhắc: Chỉ cần bảng giá")).toBeVisible();
 });
 

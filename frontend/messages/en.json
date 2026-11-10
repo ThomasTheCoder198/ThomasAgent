@@ -49,7 +49,12 @@
     "create": "Add server",
     "created": "Server added. Test the connection next.",
     "cancel": "Cancel",
-    "placeholder": { "name": "Notes server", "slug": "my-server", "url": "https://mcp.example.com/mcp", "headerName": "X-API-Key" },
+    "placeholder": {
+      "name": "Notes server",
+      "slug": "notes",
+      "url": "https://mcp.example.com/mcp",
+      "headerName": "X-API-Key"
+    },
     "emptyTitle": "No MCP servers yet",
     "emptyBody": "Add a server to discover and use its tools.",
     "empty": "No MCP servers yet. Add a server to discover its tools.",
@@ -229,7 +234,8 @@
     "notifications": "Notifications",
     "closeNotification": "Close notification",
     "requestIdLabel": "Request ID",
-    "costUnknown": "cost unknown"
+    "costUnknown": "cost unknown",
+    "requiredLegend": "required"
   },
   "routeStatus": {
     "loadingTitle": "Opening page",
@@ -250,7 +256,8 @@
     "logout": "Sign out",
     "emailRequired": "Enter your email.",
     "emailInvalid": "That email does not look right.",
-    "passwordRequired": "Enter your password."
+    "passwordRequired": "Enter your password.",
+    "emailPlaceholder": "name@company.com"
   },
   "shell": {
     "newChat": "New chat",
@@ -307,8 +314,8 @@
     "thinking": "Thought",
     "thinkingLive": "Thinking…",
     "writingLive": "Writing the answer…",
-    "summary": "{tools, plural, =0 {Thought it through} one {Thought and used # tool} other {Thought and used # tools}}",
-    "summaryShort": "{tools, plural, =0 {Thought} one {Thought · # tool} other {Thought · # tools}}",
+    "summary": "{thought, select, yes {{tools, plural, =0 {Thought} one {Thought · # tool call} other {Thought · # tool calls}}} other {{tools, plural, =0 {Thought} one {# tool call} other {# tool calls}}}}",
+    "summaryShort": "{thought, select, yes {{tools, plural, =0 {Thought} one {Thought · # call} other {Thought · # calls}}} other {{tools, plural, =0 {Thought} one {# call} other {# calls}}}}",
     "approvedNote": "You allowed this",
     "openLink": "Open in {source}",
     "details": "Details",
@@ -485,7 +492,9 @@
     "searchLabel": "Search Agents",
     "searchPlaceholder": "Search Agents by name…",
     "noMatch": "No Agent matches",
-    "searchKb": "Search Knowledge Bases…"
+    "searchKb": "Search Knowledge Bases…",
+    "namePlaceholder": "e.g. Support assistant",
+    "descriptionPlaceholder": "e.g. Answers billing questions from the help center"
   },
   "evidence": {
     "region": "Evidence",
@@ -608,7 +617,8 @@
       "nameTaken": "A Knowledge Base with this name already exists.",
       "loadMoreFailed": "Could not load more files.",
       "pollFailed": "Could not refresh the file list."
-    }
+    },
+    "namePlaceholder": "e.g. Product manuals"
   },
   "orgs": {
     "menuLabel": "Organizations",
@@ -647,7 +657,8 @@
     "searchLabel": "Search organizations",
     "searchPlaceholder": "Search organizations…",
     "noMatch": "No organization matches",
-    "listFailed": "Could not load organizations"
+    "listFailed": "Could not load organizations",
+    "namePlaceholder": "e.g. Acme Corp"
   },
   "settings": {
     "title": "Model settings",
@@ -774,6 +785,15 @@
     "noModels": "No models yet.",
     "editModel": "Edit model",
     "editModelBody": "Change how this model is named, what it can do, and what it costs. The model ID cannot change.",
+    "settingsRequiredLegend": "required",
+    "fieldEdited": "Edited",
+    "resetToProvider": "Reset to provider value",
+    "providerValueIs": "Provider value: {value}",
+    "providerValueUnknown": "unknown",
+    "modelFieldReset": "Reset to the provider value.",
+    "providerNameExample": "e.g. Production OpenRouter",
+    "modelRefExample": "e.g. anthropic/claude-sonnet-4.5",
+    "displayNameExample": "e.g. Claude Sonnet 4.5",
     "modelUpdated": "Model updated.",
     "deleteModel": "Delete model",
     "deleteModelBody": "Remove {name} from Settings. Roles and Agents that use it must be changed first.",
@@ -825,7 +845,8 @@
       "clear": "Clear caps",
       "saved": "Org budget saved.",
       "cleared": "Org caps cleared."
-    }
+    },
+    "raisePlaceholder": "e.g. 5.00"
   },
   "usage": {
     "title": "Model cost",

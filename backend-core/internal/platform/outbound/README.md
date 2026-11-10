@@ -48,3 +48,5 @@ This module has no tables. It connects providers owned by the [Platform tenant](
 - Mixed public/private DNS answers: fix provider DNS; any denied answer rejects the destination.
 - Invalid allowlist: use comma-separated `hostname:port` values, with brackets around IPv6 literals.
 - Upstream failure: LLM provider service applies the configured timeout/retry/breaker policy and returns a sanitized error.
+
+`GuardConfig.Unreachable` (optional): returned for DNS, connect and TLS failures instead of `Unavailable`; the LLM client sets `LLM_PROVIDER_UNREACHABLE`.

@@ -10,7 +10,6 @@ import { APP_CONTRACT_URL, appPage } from "../contract";
 import { appsSource } from "../pages";
 import { PagedList } from "./PagedList";
 import { SourceRow } from "./SourceRow";
-import { UploadAppButton } from "./UploadAppDialog";
 
 /** The Apps tab: one page of ruled App rows; the active version and status come from core's summary row. */
 export function AppList({ orgId }: { orgId: string }) {
@@ -27,7 +26,6 @@ export function AppList({ orgId }: { orgId: string }) {
           <a href={APP_CONTRACT_URL} className="text-link underline">
             {t("contract")}
           </a>
-          <UploadAppButton orgId={orgId} />
         </EmptyState>
       }
       row={(app) => (

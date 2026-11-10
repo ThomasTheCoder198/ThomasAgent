@@ -5,7 +5,7 @@ import { useState, type FormEvent, type RefObject } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/Dialog";
-import { Field } from "@/components/ui/Field";
+import { Field, RequiredLegend } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import type { Locale } from "@/i18n/config";
 import { formatCost } from "@/lib/format";
@@ -82,6 +82,7 @@ export function RaiseTodayDialog({
         <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
           <Field
             label={t("raiseLabel")}
+            required
             hint={t("raiseHint", { cap: formatCost(effectiveDailyUsd, locale) })}
             error={
               result.ok ? (serverRejected ? messages.serverRejected : undefined) : messages[result.problem]
@@ -94,6 +95,7 @@ export function RaiseTodayDialog({
                 inputMode="decimal"
                 autoComplete="off"
                 autoFocus
+                placeholder={t("raisePlaceholder")}
                 className="tabular"
                 value={raw}
                 onChange={(event) => {
@@ -103,6 +105,7 @@ export function RaiseTodayDialog({
               />
             )}
           </Field>
+          <RequiredLegend>{common("requiredLegend")}</RequiredLegend>
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="ghost">

@@ -22,6 +22,39 @@ type LLMModel struct {
 	OutputPricePerMTok *float64
 	Source             string
 	CapabilitiesEdited bool
+	// EditedFields names what the operator changed; a sync keeps those. ProviderValues is what the provider last
+	// published (nil for manual models), the target of "reset to provider value".
+	EditedFields   []string
+	ProviderValues *ProviderValues
+}
+
+// Names of the model fields an operator can edit and reset; they are also the JSON keys of the API and of
+// ProviderValues.
+const (
+	FieldDisplayName        = "displayName"
+	FieldCapabilities       = "capabilities"
+	FieldContextWindow      = "contextWindow"
+	FieldInputPricePerMTok  = "inputPricePerMTok"
+	FieldOutputPricePerMTok = "outputPricePerMTok"
+)
+
+// ProviderValues is the last catalog entry a sync stored for a model. A nil Capabilities means unknown (a row edited
+// before this record existed) and cannot be reset until the next sync.
+type ProviderValues struct {
+	DisplayName        string       `json:"displayName"`
+	Capabilities       []Capability `json:"capabilities"`
+	ContextWindow      *int         `json:"contextWindow"`
+	InputPricePerMTok  *float64     `json:"inputPricePerMTok"`
+	OutputPricePerMTok *float64     `json:"outputPricePerMTok"`
+}
+
+// IsEditableField reports whether name is one of the Field constants.
+func IsEditableField(name string) bool {
+	switch name {
+	case FieldDisplayName, FieldCapabilities, FieldContextWindow, FieldInputPricePerMTok, FieldOutputPricePerMTok:
+		return true
+	}
+	return false
 }
 
 type LLMModelInput struct {
@@ -67,6 +100,8 @@ type LLMModelEdit struct {
 	ContextWindow      Optional[int]
 	InputPricePerMTok  Optional[float64]
 	OutputPricePerMTok Optional[float64]
+	// MarkEdited is set by the service to the fields whose value really changes; the repository records them.
+	MarkEdited []string
 }
 
 // IsEmpty reports an edit that names nothing.

@@ -71,18 +71,23 @@ export function ProviderFormFields({
         )}
       </Field>
       {kind === "azure" && <p className="text-muted-foreground text-caption">{t("azureDeferred")}</p>}
-      <Field label={t("providerName")} error={problemText("name")}>
+      <Field label={t("providerName")} error={problemText("name")} required>
         {(control) => (
           <Input
             {...control}
             value={name}
             onChange={(e) => onChange({ name: e.target.value })}
-            placeholder={PROVIDER_KIND_LABELS[kind]}
+            placeholder={t("providerNameExample")}
             autoComplete="off"
           />
         )}
       </Field>
-      <Field label={t("baseUrl")} hint={t("baseUrlHint")} error={problemText("baseUrl")}>
+      <Field
+        label={t("baseUrl")}
+        hint={t("baseUrlHint")}
+        error={problemText("baseUrl")}
+        required={editing || needsBaseUrl(kind)}
+      >
         {(control) => (
           <Input
             {...control}
@@ -93,7 +98,6 @@ export function ProviderFormFields({
             placeholder={
               kind === "azure" ? "https://your-resource.openai.azure.com" : PROVIDER_BASE_URLS[kind]
             }
-            required={editing || needsBaseUrl(kind)}
           />
         )}
       </Field>

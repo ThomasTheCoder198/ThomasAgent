@@ -27,6 +27,8 @@
   --accent: #e9e3ff;
   --accent-foreground: #1d1a15;
   --destructive: #b8302a;
+  /* Fill behind white text on destructive buttons; --destructive itself is the text/border red. */
+  --destructive-solid: #b8302a;
   --destructive-foreground: #ffffff;
   --success: #1c9c4a;
   --warning: #f4b400;
@@ -102,7 +104,9 @@
   --accent: #2b2850;
   --accent-foreground: #f3e8d4;
   --destructive: #ff6b5e;
-  --destructive-foreground: #15130f;
+  /* #c4362b with white is 5.4:1; the light-theme text red #ff6b5e would be 2.6:1. */
+  --destructive-solid: #c4362b;
+  --destructive-foreground: #ffffff;
   --success: #4cc27a;
   --warning: #f6c343;
   --border: #332e25;
@@ -194,6 +198,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-solid: var(--destructive-solid);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-success: var(--success);
   --color-warning: var(--warning);

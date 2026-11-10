@@ -19,10 +19,14 @@ export function McpServerFields({ input, fields, change, errorId }: Props) {
     <>
       {(["name", "slug", "url"] as const).map((field) => (
         <div key={field} className="grid gap-2">
-          <Label htmlFor={id + field}>{t(field)}</Label>
+          <Label htmlFor={id + field} required>
+            {t(field)}
+          </Label>
           <Input
             id={id + field}
             value={input[field]}
+            aria-required
+            placeholder={t(`placeholder.${field}`)}
             maxLength={field === "slug" ? MCP_SLUG_MAX : undefined}
             aria-invalid={fields.some((error) => error.field === field)}
             aria-describedby={fields.length ? errorId : undefined}
@@ -68,9 +72,13 @@ export function McpServerFields({ input, fields, change, errorId }: Props) {
       </div>
       {input.authKind === "header" && (
         <div className="grid gap-2">
-          <Label htmlFor={id + "-header"}>{t("headerName")}</Label>
+          <Label htmlFor={id + "-header"} required>
+            {t("headerName")}
+          </Label>
           <Input
             id={id + "-header"}
+            aria-required
+            placeholder={t("placeholder.headerName")}
             value={input.headerName ?? ""}
             aria-invalid={fields.some((error) => error.field === "headerName")}
             onChange={(event) => change({ headerName: event.target.value })}

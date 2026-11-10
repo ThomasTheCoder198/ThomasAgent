@@ -23,3 +23,6 @@ Every method scopes rows by the tenant in ctx; covered by the service tests agai
 
 ## Model snapshot ordering
 `ListModels` uses `display_name COLLATE "C", id`, including its keyset predicate. This makes cached Go comparisons and PostgreSQL fallback pages share bytewise display-name ordering independently of database locale. The cache service walks this same tenant-scoped query in bounded batches to populate complete selectable snapshots.
+
+## Edited fields and provider values (P-4)
+`models.edited_fields` lists the fields the operator really changed (`displayName`, `capabilities`, `contextWindow`, `inputPricePerMTok`, `outputPricePerMTok`); the sync upsert keeps those and refreshes the rest. `models.provider_values` (jsonb) holds what the provider last published; `ResetModelFields` copies it back and clears the marks (`POST /api/v1/models/{id}/reset`, synced models only).

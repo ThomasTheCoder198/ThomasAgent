@@ -208,6 +208,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description A host that cannot be resolved, connected to or verified (TLS) is 502 LLM_PROVIDER_UNREACHABLE; an outage is 503 PROVIDER_UNAVAILABLE. Both keep their code in the body. */
         post: operations["testLLMProvider"];
         delete?: never;
         options?: never;
@@ -227,6 +228,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Failures of the provider host answer like Test (502 LLM_PROVIDER_UNREACHABLE, 503 PROVIDER_UNAVAILABLE, 504 DEPENDENCY_TIMEOUT). */
         post: operations["syncLLMProviderModels"];
         delete?: never;
         options?: never;
@@ -270,6 +272,29 @@ export interface paths {
         head?: never;
         /** @description Edits the display name, capabilities, context window and prices (the model ref never changes). A capability edit survives later syncs, and one that would break a role still pinned to the model is refused with LLM_MODEL_CAPABILITY_MISMATCH. */
         patch: operations["updateLLMModel"];
+        trace?: never;
+    };
+    "/api/v1/models/{modelId}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{modelId}} */
+                modelId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore edited fields of a synced model to the provider's value
+         * @description Copies the values the provider last published over the named fields and clears their edited marks. 400 for a manual model, an unknown field or a capability value the provider never published; a capability reset that would break an assigned role is 422 LLM_MODEL_CAPABILITY_MISMATCH.
+         */
+        post: operations["resetLLMModelFields"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/models/{modelId}/test": {
@@ -2441,6 +2466,21 @@ export interface components {
             /** @enum {string} */
             source?: "manual" | "sync";
             capabilitiesEdited?: boolean;
+            /** @description Fields the operator edited; a sync keeps them and refreshes the rest. */
+            editedFields?: components["schemas"]["ModelEditableField"][];
+            /** @description What the provider last published (synced models only); the target of a reset. */
+            providerValues?: {
+                displayName?: string;
+                capabilities?: components["schemas"]["Capability"][] | null;
+                contextWindow?: number | null;
+                inputPricePerMTok?: number | null;
+                outputPricePerMTok?: number | null;
+            };
+        };
+        /** @enum {string} */
+        ModelEditableField: "displayName" | "capabilities" | "contextWindow" | "inputPricePerMTok" | "outputPricePerMTok";
+        ModelResetRequest: {
+            fields: components["schemas"]["ModelEditableField"][];
         };
         /** @description Partial edit; an absent field keeps its value and a null number clears it (unknown). */
         LLMModelPatch: {
@@ -3770,6 +3810,7 @@ export interface operations {
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            502: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -3802,6 +3843,7 @@ export interface operations {
             404: components["responses"]["Error"];
             422: components["responses"]["Error"];
             429: components["responses"]["Error"];
+            502: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };
@@ -3901,6 +3943,38 @@ export interface operations {
                  *     }
                  */
                 "application/json": components["schemas"]["LLMModelPatch"];
+            };
+        };
+        responses: {
+            200: components["responses"]["Model"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["Error"];
+        };
+    };
+    resetLLMModelFields: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{modelId}} */
+                modelId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "fields": [
+                 *         "displayName"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["ModelResetRequest"];
             };
         };
         responses: {

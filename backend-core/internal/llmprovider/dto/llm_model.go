@@ -33,6 +33,14 @@ type LLMModelResponse struct {
 	OutputPricePerMTok *float64           `json:"outputPricePerMTok,omitempty"`
 	Source             string             `json:"source"`
 	CapabilitiesEdited bool               `json:"capabilitiesEdited"`
+	// EditedFields names what the operator changed (kept by syncs); ProviderValues is what the provider last published.
+	EditedFields   []string              `json:"editedFields"`
+	ProviderValues *model.ProviderValues `json:"providerValues,omitempty"`
+}
+
+// ResetModelRequest names the edited fields to restore to the provider's value.
+type ResetModelRequest struct {
+	Fields []string `json:"fields"`
 }
 
 // UpdateModelRequest is the operator's partial edit: an absent field keeps the stored value, a null number clears it.
@@ -70,7 +78,10 @@ func (f *optionalField[T]) UnmarshalJSON(data []byte) error {
 }
 
 func NewLLMModelResponse(llmModel model.LLMModel) LLMModelResponse {
-	return LLMModelResponse(llmModel)
+	return LLMModelResponse{ID: llmModel.ID, ProviderID: llmModel.ProviderID, ModelRef: llmModel.ModelRef, DisplayName: llmModel.DisplayName,
+		Capabilities: llmModel.Capabilities, ContextWindow: llmModel.ContextWindow, EmbeddingDims: llmModel.EmbeddingDims,
+		InputPricePerMTok: llmModel.InputPricePerMTok, OutputPricePerMTok: llmModel.OutputPricePerMTok, Source: llmModel.Source,
+		CapabilitiesEdited: llmModel.CapabilitiesEdited, EditedFields: llmModel.EditedFields, ProviderValues: llmModel.ProviderValues}
 }
 
 func NewLLMModelResponses(llmModels []model.LLMModel) []LLMModelResponse {

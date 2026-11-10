@@ -4643,7 +4643,10 @@
           "name": "test LLM Provider",
           "request": {
             "name": "test LLM Provider",
-            "description": {},
+            "description": {
+              "content": "A host that cannot be resolved, connected to or verified (TLS) is 502 LLM_PROVIDER_UNREACHABLE; an outage is 503 PROVIDER_UNAVAILABLE. Both keep their code in the body.",
+              "type": "text/plain"
+            },
             "url": {
               "path": [
                 "api",
@@ -4701,7 +4704,10 @@
           "name": "sync LLM Provider Models",
           "request": {
             "name": "sync LLM Provider Models",
-            "description": {},
+            "description": {
+              "content": "Failures of the provider host answer like Test (502 LLM_PROVIDER_UNREACHABLE, 503 PROVIDER_UNAVAILABLE, 504 DEPENDENCY_TIMEOUT).",
+              "type": "text/plain"
+            },
             "url": {
               "path": [
                 "api",
@@ -4960,6 +4966,70 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"capabilities\": [\n    \"chat\",\n    \"tools\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Restore edited fields of a synced model to the provider's value",
+          "request": {
+            "name": "Restore edited fields of a synced model to the provider's value",
+            "description": {
+              "content": "Copies the values the provider last published over the named fields and clears their edited marks. 400 for a manual model, an unknown field or a capability value the provider never published; a capability reset that would break an assigned role is 422 LLM_MODEL_CAPABILITY_MISMATCH.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "models",
+                ":modelId",
+                "reset"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{modelId}}",
+                  "key": "modelId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fields\": [\n    \"displayName\"\n  ]\n}",
               "options": {
                 "raw": {
                   "headerFamily": "json",

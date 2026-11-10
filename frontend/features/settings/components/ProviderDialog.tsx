@@ -6,6 +6,8 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/Dialog";
+import { RequiredLegend } from "@/components/ui/Field";
+import { InlineAlert } from "@/components/ui/InlineAlert";
 import type { Provider } from "@/features/registry/types";
 import type { Locale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/client";
@@ -38,7 +40,11 @@ export function ProviderDialog({ provider, onOpenChange }: Props) {
   const locale = useLocale() as Locale;
   const router = useRouter();
   const notify = useNotify();
-  const editing = provider !== undefined;
+  // A new provider that was saved but failed its test stays open for correction; later saves then update it.
+  const [created, setCreated] = useState<Provider>();
+  const target = provider ?? created;
+  const editing = target !== undefined;
+  const [unreachable, setUnreachable] = useState<ApiError>();
   const [fields, setFields] = useState<ProviderFields>(() => initialFields(provider));
   const [sync, setSync] = useState(true);
   const [problems, setProblems] = useState<FieldProblems>({});
@@ -51,13 +57,20 @@ export function ProviderDialog({ provider, onOpenChange }: Props) {
       setManualProvider(saved);
       return true;
     }
+    // Stay open with the host problem inline, so the operator can fix the URL and test again.
+    if (err instanceof ApiError && err.code === ErrorCode.LLM_PROVIDER_UNREACHABLE) {
+      setUnreachable(err);
+      return true;
+    }
     return false;
   }
 
   async function save(test: boolean) {
-    const saved = provider
-      ? await updateProvider(provider.id, editInput(provider, fields), locale)
+    setUnreachable(undefined);
+    const saved = target
+      ? await updateProvider(target.id, editInput(target, fields), locale)
       : await createProvider(createInput(fields), locale);
+    setCreated(saved);
     notify.success(t("providerSaved", { name: saved.name }));
     router.refresh();
     if (test) {
@@ -67,7 +80,7 @@ export function ProviderDialog({ provider, onOpenChange }: Props) {
       } catch (err) {
         if (offerManual(err, saved)) return;
       }
-    } else if (!provider && sync) {
+    } else if (!target && sync) {
       try {
         await syncProvider(saved.id, locale);
       } catch (err) {
@@ -111,11 +124,13 @@ export function ProviderDialog({ provider, onOpenChange }: Props) {
               onChange={(next) => setFields((current) => ({ ...current, ...next }))}
               problems={problems}
               editing={editing}
-              baseUrlDirty={!!provider && fields.baseUrl.trim() !== provider.baseUrl}
+              baseUrlDirty={!!target && fields.baseUrl.trim() !== target.baseUrl}
               sync={sync}
               onSyncChange={setSync}
             />
           </fieldset>
+          {unreachable && <InlineAlert title={unreachable.message} />}
+          <RequiredLegend>{t("settingsRequiredLegend")}</RequiredLegend>
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="ghost">

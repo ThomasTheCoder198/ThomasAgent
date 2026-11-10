@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import enMessages from "@/messages/en.json";
+import viMessages from "@/messages/vi.json";
 import { suggestSlug, validateMcp, MCP_NAME_MAX } from "./validation";
 const input = {
   name: "Notes",
@@ -51,5 +53,14 @@ describe("MCP input validation", () => {
   });
   it("normalizes Vietnamese slug suggestions", () => {
     expect(suggestSlug("123 Đọc ghi chú!")).toBe("docghichu");
+  });
+});
+
+describe("MCP placeholders", () => {
+  it.each([
+    ["vi", viMessages],
+    ["en", enMessages],
+  ])("the %s slug example is a valid slug", (_locale, messages) => {
+    expect(validateMcp({ ...input, slug: messages.mcp.placeholder.slug })).toEqual([]);
   });
 });

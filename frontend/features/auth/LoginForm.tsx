@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/Button";
-import { Field } from "@/components/ui/Field";
+import { Field, RequiredLegend } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import type { Locale } from "@/i18n/config";
 import { apiFetch } from "@/lib/api/client";
@@ -17,6 +17,7 @@ import { AUTH_PATHS } from "./paths";
 /** Field messages stay in the form; a failed sign-in (wrong password, core down) is an error toast. */
 export function LoginForm({ next }: { next: string }) {
   const t = useTranslations("auth");
+  const common = useTranslations("common");
   const locale = useLocale() as Locale;
   const router = useRouter();
   const notify = useNotify();
@@ -47,14 +48,24 @@ export function LoginForm({ next }: { next: string }) {
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-      <Field label={t("email")} error={problems.email && t(problems.email)}>
-        {(control) => <Input {...control} name="email" type="email" autoComplete="username" required />}
+      <Field label={t("email")} required error={problems.email && t(problems.email)}>
+        {(control) => (
+          <Input
+            {...control}
+            name="email"
+            type="email"
+            autoComplete="username"
+            placeholder={t("emailPlaceholder")}
+            required
+          />
+        )}
       </Field>
-      <Field label={t("password")} error={problems.password && t(problems.password)}>
+      <Field label={t("password")} required error={problems.password && t(problems.password)}>
         {(control) => (
           <Input {...control} name="password" type="password" autoComplete="current-password" required />
         )}
       </Field>
+      <RequiredLegend>{common("requiredLegend")}</RequiredLegend>
       <Button type="submit" pending={pending} size="lg" className="mt-2 w-full">
         {pending ? t("submitting") : t("submit")}
       </Button>

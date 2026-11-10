@@ -45,6 +45,7 @@ class ErrorCode(StrEnum):
     LLM_PROVIDER_NOT_FOUND = "LLM_PROVIDER_NOT_FOUND"
     LLM_PROVIDER_REJECTED = "LLM_PROVIDER_REJECTED"
     LLM_PROVIDER_SYNC_UNSUPPORTED = "LLM_PROVIDER_SYNC_UNSUPPORTED"
+    LLM_PROVIDER_UNREACHABLE = "LLM_PROVIDER_UNREACHABLE"
     LLM_ROLE_NOT_ASSIGNED = "LLM_ROLE_NOT_ASSIGNED"
     MCP_AUTH_REQUIRED = "MCP_AUTH_REQUIRED"
     MCP_DESTINATION_REJECTED = "MCP_DESTINATION_REJECTED"
@@ -140,6 +141,7 @@ ERROR_DEFINITIONS: Final[dict[ErrorCode, ErrorDefinition]] = {
     ErrorCode.LLM_PROVIDER_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy provider.", message_en="Provider not found."),
     ErrorCode.LLM_PROVIDER_REJECTED: ErrorDefinition(http_status=400, retryable=False, message_vi="Provider từ chối key hoặc cấu hình.", message_en="The provider rejected the key or configuration."),
     ErrorCode.LLM_PROVIDER_SYNC_UNSUPPORTED: ErrorDefinition(http_status=400, retryable=False, message_vi="Provider này chưa hỗ trợ đồng bộ model.", message_en="This provider has no model list endpoint; add models by hand."),
+    ErrorCode.LLM_PROVIDER_UNREACHABLE: ErrorDefinition(http_status=502, retryable=True, message_vi="Không kết nối được tới máy chủ của provider (DNS, kết nối hoặc TLS). Hãy kiểm tra lại Base URL.", message_en="Cannot reach the provider host (DNS, connection or TLS failed). Check the base URL."),
     ErrorCode.LLM_ROLE_NOT_ASSIGNED: ErrorDefinition(http_status=404, retryable=False, message_vi="Vai trò này chưa được gán model.", message_en="No model is assigned to this role."),
     ErrorCode.MCP_AUTH_REQUIRED: ErrorDefinition(http_status=409, retryable=False, message_vi="Máy chủ MCP yêu cầu xác thực lại.", message_en="The MCP server requires authentication."),
     ErrorCode.MCP_DESTINATION_REJECTED: ErrorDefinition(http_status=400, retryable=False, message_vi="Địa chỉ máy chủ MCP không được phép gọi.", message_en="The MCP server's address is not allowed."),

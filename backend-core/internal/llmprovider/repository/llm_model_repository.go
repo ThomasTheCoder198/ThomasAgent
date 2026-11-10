@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	stderrors "errors"
 	"fmt"
 
@@ -16,7 +17,7 @@ import (
 )
 
 const llmModelColumns = `id, provider_id, model_ref, display_name, capabilities, context_window, embedding_dims,
-	input_price_per_mtok::float8, output_price_per_mtok::float8, source, capabilities_edited`
+	input_price_per_mtok::float8, output_price_per_mtok::float8, source, capabilities_edited, edited_fields, provider_values`
 
 // LLMModelRepo stores the models of each provider, scoped by the tenant in ctx.
 type LLMModelRepo interface {
@@ -31,6 +32,8 @@ type LLMModelRepo interface {
 	UpdateCapabilities(ctx context.Context, db postgres.DBTX, id uuid.UUID, capabilities []model.Capability) (model.LLMModel, error)
 	// UpdateModel applies an operator's edit; only capabilities mark capabilities_edited.
 	UpdateModel(ctx context.Context, db postgres.DBTX, id uuid.UUID, edit model.LLMModelEdit) (model.LLMModel, error)
+	// ResetModelFields copies the stored provider values over the named fields and clears their edited marks.
+	ResetModelFields(ctx context.Context, db postgres.DBTX, id uuid.UUID, fields []string) (model.LLMModel, error)
 	// PinnedByAgent reports whether any Agent (of any tenant) names the model in model_overrides, which has no foreign key.
 	PinnedByAgent(ctx context.Context, db postgres.DBTX, id uuid.UUID) (bool, error)
 	// PriceFor reads USD per million input/output tokens of one model of the given tenant (the cost ledger passes
@@ -57,15 +60,31 @@ func NewLLMModelRepo(providers ProviderRepo) LLMModelRepo {
 func scanLLMModel(row pgx.Row) (model.LLMModel, error) {
 	var llmModel model.LLMModel
 	var capabilities []string
+	var providerValues []byte
 	err := row.Scan(&llmModel.ID, &llmModel.ProviderID, &llmModel.ModelRef, &llmModel.DisplayName, &capabilities, &llmModel.ContextWindow, &llmModel.EmbeddingDims,
-		&llmModel.InputPricePerMTok, &llmModel.OutputPricePerMTok, &llmModel.Source, &llmModel.CapabilitiesEdited)
+		&llmModel.InputPricePerMTok, &llmModel.OutputPricePerMTok, &llmModel.Source, &llmModel.CapabilitiesEdited, &llmModel.EditedFields, &providerValues)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return model.LLMModel{}, errors.ErrLLMModelNotFound
 	}
 	if err != nil {
 		return model.LLMModel{}, fmt.Errorf("scan model: %w", err)
 	}
+	return finishModel(llmModel, capabilities, providerValues)
+}
+
+// finishModel converts the array and jsonb columns every model scan reads.
+func finishModel(llmModel model.LLMModel, capabilities []string, providerValues []byte) (model.LLMModel, error) {
 	llmModel.Capabilities = toCapabilities(capabilities)
+	if llmModel.EditedFields == nil {
+		llmModel.EditedFields = []string{}
+	}
+	if providerValues != nil {
+		var values model.ProviderValues
+		if err := json.Unmarshal(providerValues, &values); err != nil {
+			return model.LLMModel{}, fmt.Errorf("decode provider values: %w", err)
+		}
+		llmModel.ProviderValues = &values
+	}
 	return llmModel, nil
 }
 
@@ -95,22 +114,31 @@ func (repo llmModelRepo) UpsertModel(ctx context.Context, db postgres.DBTX, inpu
 	if _, err := repo.providers.GetProvider(ctx, db, input.ProviderID); err != nil {
 		return model.LLMModel{}, false, err
 	}
+	providerValues, err := providerValuesJSON(input, source)
+	if err != nil {
+		return model.LLMModel{}, false, err
+	}
 	var inserted bool
 	row := db.QueryRow(ctx, `INSERT INTO models (tenant_id, provider_id, model_ref, display_name, capabilities, context_window,
-		embedding_dims, input_price_per_mtok, output_price_per_mtok, source)
-		VALUES ($10,$1,$2,$3,$4,$5,$6,$7,$8,$9)
-		ON CONFLICT (provider_id, model_ref) DO UPDATE SET display_name = EXCLUDED.display_name,
-			capabilities = CASE WHEN models.capabilities_edited THEN models.capabilities ELSE EXCLUDED.capabilities END, context_window = EXCLUDED.context_window,
-			embedding_dims = EXCLUDED.embedding_dims, input_price_per_mtok = EXCLUDED.input_price_per_mtok,
-			output_price_per_mtok = EXCLUDED.output_price_per_mtok, updated_at = now()
+		embedding_dims, input_price_per_mtok, output_price_per_mtok, source, provider_values)
+		VALUES ($10,$1,$2,$3,$4,$5,$6,$7,$8,$9,$11::jsonb)
+		ON CONFLICT (provider_id, model_ref) DO UPDATE SET
+			display_name = `+keepEdited(model.FieldDisplayName, "display_name")+`,
+			capabilities = CASE WHEN models.capabilities_edited OR `+editedTest(model.FieldCapabilities)+` THEN models.capabilities ELSE EXCLUDED.capabilities END,
+			context_window = `+keepEdited(model.FieldContextWindow, "context_window")+`,
+			embedding_dims = EXCLUDED.embedding_dims,
+			input_price_per_mtok = `+keepEdited(model.FieldInputPricePerMTok, "input_price_per_mtok")+`,
+			output_price_per_mtok = `+keepEdited(model.FieldOutputPricePerMTok, "output_price_per_mtok")+`,
+			provider_values = EXCLUDED.provider_values, updated_at = now()
 		WHERE models.source = 'sync' AND EXCLUDED.source = 'sync' AND models.tenant_id = EXCLUDED.tenant_id
 		RETURNING `+llmModelColumns+`, (xmax = 0)`,
 		input.ProviderID, input.ModelRef, input.DisplayName, capabilityStrings(input.Capabilities), input.ContextWindow, input.EmbeddingDims,
-		input.InputPricePerMTok, input.OutputPricePerMTok, source, tenantID)
+		input.InputPricePerMTok, input.OutputPricePerMTok, source, tenantID, providerValues)
 	var llmModel model.LLMModel
 	var capabilities []string
+	var storedValues []byte
 	err = row.Scan(&llmModel.ID, &llmModel.ProviderID, &llmModel.ModelRef, &llmModel.DisplayName, &capabilities, &llmModel.ContextWindow, &llmModel.EmbeddingDims,
-		&llmModel.InputPricePerMTok, &llmModel.OutputPricePerMTok, &llmModel.Source, &llmModel.CapabilitiesEdited, &inserted)
+		&llmModel.InputPricePerMTok, &llmModel.OutputPricePerMTok, &llmModel.Source, &llmModel.CapabilitiesEdited, &llmModel.EditedFields, &storedValues, &inserted)
 	if postgres.IsForeignKeyViolation(err) {
 		return model.LLMModel{}, false, errors.ErrLLMProviderNotFound
 	}
@@ -120,8 +148,28 @@ func (repo llmModelRepo) UpsertModel(ctx context.Context, db postgres.DBTX, inpu
 	if err != nil {
 		return model.LLMModel{}, false, fmt.Errorf("upsert model: %w", err)
 	}
-	llmModel.Capabilities = toCapabilities(capabilities)
-	return llmModel, inserted, nil
+	llmModel, err = finishModel(llmModel, capabilities, storedValues)
+	return llmModel, inserted, err
+}
+
+// editedTest and keepEdited build SQL from the fixed field-name constants only, never from request data.
+func editedTest(field string) string { return "'" + field + "' = ANY(models.edited_fields)" }
+
+func keepEdited(field, column string) string {
+	return "CASE WHEN " + editedTest(field) + " THEN models." + column + " ELSE EXCLUDED." + column + " END"
+}
+
+// providerValuesJSON records the catalog entry of a synced model; manual models have none.
+func providerValuesJSON(input model.LLMModelInput, source string) ([]byte, error) {
+	if source != model.ModelSourceSync {
+		return nil, nil
+	}
+	encoded, err := json.Marshal(model.ProviderValues{DisplayName: input.DisplayName, Capabilities: input.Capabilities, ContextWindow: input.ContextWindow,
+		InputPricePerMTok: input.InputPricePerMTok, OutputPricePerMTok: input.OutputPricePerMTok})
+	if err != nil {
+		return nil, fmt.Errorf("encode provider values: %w", err)
+	}
+	return encoded, nil
 }
 
 // DeleteStaleSyncModels removes synced models missing from the latest catalog, except those a role still uses.
@@ -249,13 +297,32 @@ func (llmModelRepo) UpdateModel(ctx context.Context, db postgres.DBTX, id uuid.U
 		capabilities = capabilityStrings(edit.Capabilities)
 	}
 	return scanLLMModel(db.QueryRow(ctx, `UPDATE models SET display_name = COALESCE($3, display_name),
-		capabilities = COALESCE($4::text[], capabilities), capabilities_edited = capabilities_edited OR $4::text[] IS NOT NULL,
+		capabilities = COALESCE($4::text[], capabilities), capabilities_edited = capabilities_edited OR '`+model.FieldCapabilities+`' = ANY($11::text[]),
 		context_window = CASE WHEN $5::bool THEN $6::int ELSE context_window END,
 		input_price_per_mtok = CASE WHEN $7::bool THEN $8::numeric ELSE input_price_per_mtok END,
-		output_price_per_mtok = CASE WHEN $9::bool THEN $10::numeric ELSE output_price_per_mtok END, updated_at = now()
+		output_price_per_mtok = CASE WHEN $9::bool THEN $10::numeric ELSE output_price_per_mtok END,
+		edited_fields = (SELECT COALESCE(array_agg(DISTINCT f ORDER BY f), '{}') FROM unnest(edited_fields || $11::text[]) f), updated_at = now()
 		WHERE id = $1 AND tenant_id = $2 RETURNING `+llmModelColumns, id, tenantID, edit.DisplayName, capabilities,
 		edit.ContextWindow.Set, edit.ContextWindow.Value, edit.InputPricePerMTok.Set, edit.InputPricePerMTok.Value,
-		edit.OutputPricePerMTok.Set, edit.OutputPricePerMTok.Value))
+		edit.OutputPricePerMTok.Set, edit.OutputPricePerMTok.Value, append([]string{}, edit.MarkEdited...)))
+}
+
+func (llmModelRepo) ResetModelFields(ctx context.Context, db postgres.DBTX, id uuid.UUID, fields []string) (model.LLMModel, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return model.LLMModel{}, err
+	}
+	picked := func(field string) string { return "'" + field + "' = ANY($3::text[])" }
+	provided := func(field string) string { return "provider_values->>'" + field + "'" }
+	return scanLLMModel(db.QueryRow(ctx, `UPDATE models SET
+		display_name = CASE WHEN `+picked(model.FieldDisplayName)+` THEN `+provided(model.FieldDisplayName)+` ELSE display_name END,
+		capabilities = CASE WHEN `+picked(model.FieldCapabilities)+` THEN ARRAY(SELECT jsonb_array_elements_text(provider_values->'`+model.FieldCapabilities+`')) ELSE capabilities END,
+		capabilities_edited = capabilities_edited AND NOT `+picked(model.FieldCapabilities)+`,
+		context_window = CASE WHEN `+picked(model.FieldContextWindow)+` THEN (`+provided(model.FieldContextWindow)+`)::int ELSE context_window END,
+		input_price_per_mtok = CASE WHEN `+picked(model.FieldInputPricePerMTok)+` THEN (`+provided(model.FieldInputPricePerMTok)+`)::numeric ELSE input_price_per_mtok END,
+		output_price_per_mtok = CASE WHEN `+picked(model.FieldOutputPricePerMTok)+` THEN (`+provided(model.FieldOutputPricePerMTok)+`)::numeric ELSE output_price_per_mtok END,
+		edited_fields = ARRAY(SELECT f FROM unnest(edited_fields) f WHERE NOT f = ANY($3::text[]) ORDER BY f), updated_at = now()
+		WHERE id = $1 AND tenant_id = $2 RETURNING `+llmModelColumns, id, tenantID, fields))
 }
 
 func (llmModelRepo) PinnedByAgent(ctx context.Context, db postgres.DBTX, id uuid.UUID) (bool, error) {

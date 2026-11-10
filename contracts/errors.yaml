@@ -92,6 +92,10 @@ errors:
     status: 400
     retryable: false
     message: { vi: "Provider này chưa hỗ trợ đồng bộ model.", en: "This provider has no model list endpoint; add models by hand." }
+  - code: LLM_PROVIDER_UNREACHABLE
+    status: 502
+    retryable: true
+    message: { vi: "Không kết nối được tới máy chủ của provider (DNS, kết nối hoặc TLS). Hãy kiểm tra lại Base URL.", en: "Cannot reach the provider host (DNS, connection or TLS failed). Check the base URL." }
   - code: LLM_MODEL_IN_USE
     status: 409
     retryable: false

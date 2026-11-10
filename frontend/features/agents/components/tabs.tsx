@@ -27,6 +27,7 @@ export function OverviewTab({ orgId, agent, draft, update, errors }: TabProps) {
       <SettingsSection index={0} title={t("name")}>
         <Field
           label={t("name")}
+          required
           error={errors.name ? t(errors.name === "tooLong" ? "nameTooLong" : "nameRequired") : undefined}
         >
           {(control) => (
@@ -34,6 +35,7 @@ export function OverviewTab({ orgId, agent, draft, update, errors }: TabProps) {
               {...control}
               value={draft.name}
               onChange={(e) => update({ name: e.target.value })}
+              placeholder={t("namePlaceholder")}
               required
             />
           )}
@@ -49,6 +51,7 @@ export function OverviewTab({ orgId, agent, draft, update, errors }: TabProps) {
             <Textarea
               {...control}
               rows={2}
+              placeholder={t("descriptionPlaceholder")}
               value={draft.description}
               onChange={(e) => update({ description: e.target.value })}
             />

@@ -66,9 +66,9 @@ test("@screens capture", async ({ page }) => {
   await page.getByRole("button", { name: "Nguồn 1" }).first().click();
   await shot(page, "chat-done-desktop-light");
   await shot(page, "m2-chat-evidence-desktop-light");
-  await page.getByRole("button", { name: /Đã suy nghĩ và dùng/ }).click();
+  await page.getByRole("button", { name: /Đã suy nghĩ · \d+ lần gọi công cụ/ }).click();
   await shot(page, "chat-done-expanded-desktop-light");
-  await page.getByRole("button", { name: /Đã suy nghĩ và dùng/ }).click();
+  await page.getByRole("button", { name: /Đã suy nghĩ · \d+ lần gọi công cụ/ }).click();
   await theme(page, "dark");
   await shot(page, "chat-done-desktop-dark");
 

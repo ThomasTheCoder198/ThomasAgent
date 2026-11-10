@@ -16,7 +16,19 @@ export type Model = {
   inputPricePerMTok?: number;
   outputPricePerMTok?: number;
   source: "manual" | "sync";
+  /** Fields the operator edited; a sync keeps them. Absent on older responses. */
+  editedFields?: ModelEditableField[];
+  /** What the provider last published (synced models); the value "reset" restores. */
+  providerValues?: {
+    displayName?: string;
+    capabilities?: Capability[] | null;
+    contextWindow?: number | null;
+    inputPricePerMTok?: number | null;
+    outputPricePerMTok?: number | null;
+  };
 };
+
+export type ModelEditableField = components["schemas"]["ModelEditableField"];
 
 export type RoleAssignment = { role: Role; modelId: string };
 

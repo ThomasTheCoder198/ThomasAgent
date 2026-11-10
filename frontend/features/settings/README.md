@@ -27,7 +27,7 @@ module only edits them. Embedding and rerank belong to ragx and are not here.
 - Uses: core `GET/POST /providers`, `PATCH/DELETE /providers/{id}`, `POST /providers/{id}/sync`, `POST /providers/{id}/test`, `GET/POST /models`,
   `PATCH /models/{id}`, `POST /models/{id}/test`, `GET/PUT/DELETE /model-roles[/{role}]`,
   `GET/PUT/DELETE /orgs/{orgId}/model-roles[/{role}]`; `features/registry/types.ts`; `features/orgs/server.ts`
-  (`getCurrentOrg`); the agents `SaveBar`; `components/ui/Popover.tsx` and `Command.tsx` (`cmdk` 1.1.1).
+  (`getCurrentOrg`); the shared `components/ui/SaveBar`; `components/ui/Popover.tsx` and `Command.tsx` (`cmdk` 1.1.1).
 - Used by: the workspace layout (nav entry "Cài đặt").
 
 ## Run & test

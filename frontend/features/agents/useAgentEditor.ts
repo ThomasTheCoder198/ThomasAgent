@@ -56,7 +56,7 @@ export function useAgentEditor(orgId: string, initial: Agent) {
   }
 
   async function persist() {
-    if (savingRef.current || !canSaveDraft(agent, draft)) return;
+    if (savingRef.current || !canSaveDraft(agent, draft)) return false;
     savingRef.current = true;
     setSaving(true);
     try {
@@ -65,8 +65,10 @@ export function useAgentEditor(orgId: string, initial: Agent) {
       setDraft(fromAgent(saved));
       notify.success(t("saved"));
       router.refresh();
+      return true;
     } catch (err) {
       notify.error(err);
+      return false;
     } finally {
       savingRef.current = false;
       setSaving(false);

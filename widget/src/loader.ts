@@ -1,10 +1,10 @@
 const CLOSE_MESSAGE = "thomas-widget:close";
 const UNREAD_MESSAGE = "thomas-widget:unread";
-const CHAT_LABEL = "Chat";
+export const CHAT_LABEL = "Chat";
 const UNREAD_LABEL = "Chat •";
 const FRAME_TITLE = "ThomasAgent chat";
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
-const BUBBLE_STYLE = {
+export const BUBBLE_STYLE = {
   position: "fixed",
   right: "16px",
   bottom: "16px",
@@ -20,7 +20,7 @@ const BUBBLE_STYLE = {
   zIndex: "2147483647",
   boxSizing: "border-box",
 } as const;
-const FRAME_STYLE = {
+export const FRAME_STYLE = {
   position: "fixed",
   right: "16px",
   bottom: "88px",

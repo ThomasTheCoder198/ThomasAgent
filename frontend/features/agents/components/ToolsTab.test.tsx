@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { useState, type ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
@@ -7,6 +8,9 @@ import { ApiError } from "@/lib/api/client";
 import type { Agent, AppSummary, AgentToolSources } from "@/lib/core/types";
 import messages from "@/messages/en.json";
 
+import { SaveBar } from "@/components/ui/SaveBar";
+
+import { combineSaveParts, type SavePart } from "../combine-save";
 import { fromAgent } from "../draft";
 import { ToolsTab } from "./ToolsTab";
 import type { MCPServer } from "@/features/tools/mcp/types";
@@ -50,42 +54,67 @@ const agent: Agent = {
   updatedAt: "",
 };
 
+/** Stands in for AgentSettings: the tab reports its part and the page owns the one Save bar. */
+function Host({ children }: { children: (onSavePart: (part: SavePart | null) => void) => ReactNode }) {
+  const [part, setPart] = useState<SavePart | null>(null);
+  const combined = combineSaveParts(part ? [part] : []);
+  return (
+    <>
+      {children(setPart)}
+      <SaveBar
+        dirty={combined.dirty}
+        canSave={combined.canSave}
+        saving={combined.saving}
+        onSave={() => void combined.save()}
+        onDiscard={combined.discard}
+      />
+    </>
+  );
+}
+
 function renderTab(stored: Agent, options: Options = {}) {
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <ToolsTab
-        orgId="o1"
-        agent={stored}
-        draft={fromAgent(stored)}
-        update={() => undefined}
-        errors={{}}
-        apps={
-          options.appsError ? { ok: false, ...options.appsError } : { ok: true, data: options.apps ?? [] }
-        }
-        mcpServers={
-          options.mcpError ? { ok: false, ...options.mcpError } : { ok: true, data: options.mcpServers ?? [] }
-        }
-        composio={
-          options.composioError
-            ? { ok: false, ...options.composioError }
-            : {
-                ok: true,
-                data: options.composio ?? {
-                  configured: false,
-                  hasKey: false,
-                  toolkits: [],
-                  status: "unknown",
-                  lastErrorCode: "",
-                },
-              }
-        }
-        toolSources={
-          options.sourcesError
-            ? { ok: false, ...options.sourcesError }
-            : { ok: true, data: options.sources ?? { sourceIds: [], toolCount: 4, maxTools: 40 } }
-        }
-        save={options.save}
-      />
+      <Host>
+        {(onSavePart) => (
+          <ToolsTab
+            onSavePart={onSavePart}
+            orgId="o1"
+            agent={stored}
+            draft={fromAgent(stored)}
+            update={() => undefined}
+            errors={{}}
+            apps={
+              options.appsError ? { ok: false, ...options.appsError } : { ok: true, data: options.apps ?? [] }
+            }
+            mcpServers={
+              options.mcpError
+                ? { ok: false, ...options.mcpError }
+                : { ok: true, data: options.mcpServers ?? [] }
+            }
+            composio={
+              options.composioError
+                ? { ok: false, ...options.composioError }
+                : {
+                    ok: true,
+                    data: options.composio ?? {
+                      configured: false,
+                      hasKey: false,
+                      toolkits: [],
+                      status: "unknown",
+                      lastErrorCode: "",
+                    },
+                  }
+            }
+            toolSources={
+              options.sourcesError
+                ? { ok: false, ...options.sourcesError }
+                : { ok: true, data: options.sources ?? { sourceIds: [], toolCount: 4, maxTools: 40 } }
+            }
+            save={options.save}
+          />
+        )}
+      </Host>
     </NextIntlClientProvider>,
   );
 }
@@ -192,7 +221,7 @@ describe("ToolsTab", () => {
     expect(screen.getByRole("link", { name: "Manage: ready" })).toHaveAttribute("href", "/tools/mcp/ready");
     await userEvent.click(screen.getByRole("switch", { name: "ready" }));
     expect(screen.getByText("This Agent uses 8 of 40 tools")).toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Save tools" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(save).toHaveBeenCalledWith(["down", "ready"]);
   });
   it("lists the org's apps with a switch each and the tool budget", () => {
@@ -216,7 +245,7 @@ describe("ToolsTab", () => {
     renderTab(agent, { apps: [app("s1", "Big", 37)] });
     await userEvent.click(screen.getByRole("switch", { name: "Big" }));
     expect(screen.getByText("1 tool over the limit of 40: turn a source off to save.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save tools" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
   });
   it("shows the server's TOO_MANY_TOOLS field error and keeps the selection", async () => {
     const save = vi
@@ -232,7 +261,7 @@ describe("ToolsTab", () => {
       );
     renderTab(agent, { apps: [app("s1", "Sample", 2)], save });
     await userEvent.click(screen.getByRole("switch", { name: "Sample" }));
-    await userEvent.click(screen.getByRole("button", { name: "Save tools" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Too many tools for one Agent (limit 40).")).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Sample" })).toBeChecked();
   });

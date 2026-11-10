@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 
-import { SaveBar } from "@/features/agents/components/SaveBar";
+import { SaveBar } from "@/components/ui/SaveBar";
 import { ApiError } from "@/lib/api/client";
 import type { BudgetStatus } from "@/lib/core/types";
 import { ErrorCode } from "@/lib/errors/codes.gen";
@@ -48,7 +48,6 @@ function Harness({ value = status }: { value?: BudgetStatus }) {
       <BudgetSection status={{ ok: true, data: value }} draft={draft} />
       <SaveBar
         {...saveBarState({ dirty: false, editable: true, saving: false }, draft)}
-        errors={{}}
         saving={draft.saving}
         onSave={() => void draft.save()}
         onDiscard={draft.discard}

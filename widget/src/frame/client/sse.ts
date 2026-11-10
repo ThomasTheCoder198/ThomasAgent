@@ -32,7 +32,9 @@ export async function readSSE(
         if (buffer[newline] === "\r" && newline === buffer.length - 1) break;
         const line = buffer.slice(0, newline);
         const delimiter =
-          buffer[newline] === "\r" && buffer[newline + 1] === "\n" ? "\r\n" : buffer[newline];
+          buffer[newline] === "\r" && buffer[newline + 1] === "\n"
+            ? "\r\n"
+            : (buffer[newline] ?? "");
         buffer = buffer.slice(newline + delimiter.length);
         if (line === "") {
           if (!data.length) continue;

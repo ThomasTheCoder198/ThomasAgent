@@ -93,7 +93,7 @@ export function useAgentToolSources(
   const draft = useSourceDraft(apps, initial);
   const { savingRef, canSave, setSaving, setFields, sourceIds } = draft;
   async function persist() {
-    if (savingRef.current || !canSave) return;
+    if (savingRef.current || !canSave) return false;
     savingRef.current = true;
     setSaving(true);
     setFields([]);
@@ -102,9 +102,11 @@ export function useAgentToolSources(
       draft.accept(stored);
       notify.success(t("toolsSaved"));
       router.refresh();
+      return true;
     } catch (error) {
       setFields(fieldErrors(error));
       notify.error(error);
+      return false;
     } finally {
       savingRef.current = false;
       setSaving(false);

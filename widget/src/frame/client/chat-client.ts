@@ -49,7 +49,10 @@ export interface ChatClient {
   reset(): void;
 }
 
-export function createChatClient(api: WidgetApi): ChatClient {
+/** What the chat client needs from the API; the operator's Widget preview supplies its own (no visitor, no public key). */
+export type ChatApi = Pick<WidgetApi, "request" | "page" | "locale">;
+
+export function createChatClient(api: ChatApi): ChatClient {
   return new WidgetChatClient(api);
 }
 
@@ -60,7 +63,7 @@ class WidgetChatClient implements ChatClient {
   private reply?: ReplyStream;
   private reloadTimer?: ReturnType<typeof setTimeout>;
   private generation = 0;
-  constructor(private readonly api: WidgetApi) {}
+  constructor(private readonly api: ChatApi) {}
 
   get state(): ChatState {
     return { ...this.current, messages: structuredClone(this.current.messages) };

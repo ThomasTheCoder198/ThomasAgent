@@ -225,15 +225,18 @@ class FrameApp implements App {
     }
   }
 
+  // Inside a shadow root (the operator preview) document.activeElement is the host, not the focused control.
+  private activeElement = () => (this.root.getRootNode() as Document | ShadowRoot).activeElement;
+
   private trapFocus(event: KeyboardEvent): void {
     const items = [...this.overlay.querySelectorAll<HTMLElement>("button")];
     const first = items[0];
     const last = items[items.length - 1];
     if (!first || !last) return;
-    if (event.shiftKey && document.activeElement === first) {
+    if (event.shiftKey && this.activeElement() === first) {
       event.preventDefault();
       last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
+    } else if (!event.shiftKey && this.activeElement() === last) {
       event.preventDefault();
       first.focus();
     }

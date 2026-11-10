@@ -52,7 +52,13 @@ const widget: Widget = {
 function mount(initial: Widget | null = widget, onStateChange = vi.fn()) {
   return render(
     <NextIntlClientProvider locale="en" messages={en}>
-      <WidgetTab orgId="o1" agentId="a1" widget={{ ok: true, data: initial }} onStateChange={onStateChange} />
+      <WidgetTab
+        orgId="o1"
+        agentId="a1"
+        agentName="Bot"
+        widget={{ ok: true, data: initial }}
+        onStateChange={onStateChange}
+      />
     </NextIntlClientProvider>,
   );
 }
@@ -73,7 +79,7 @@ beforeEach(() => {
 it("hydrates the server-rendered widget controls without attribute mismatches", async () => {
   const element = (
     <NextIntlClientProvider locale="en" messages={en}>
-      <WidgetTab orgId="o1" agentId="a1" widget={{ ok: true, data: widget }} />
+      <WidgetTab orgId="o1" agentId="a1" agentName="Bot" widget={{ ok: true, data: widget }} />
     </NextIntlClientProvider>
   );
   const container = document.createElement("div");
@@ -128,7 +134,12 @@ describe("WidgetTab empty state", () => {
   it("offers a retry when the widget could not be loaded", () => {
     render(
       <NextIntlClientProvider locale="en" messages={en}>
-        <WidgetTab orgId="o1" agentId="a1" widget={{ ok: false, message: "down", requestId: "req-1" }} />
+        <WidgetTab
+          orgId="o1"
+          agentId="a1"
+          agentName="Bot"
+          widget={{ ok: false, message: "down", requestId: "req-1" }}
+        />
       </NextIntlClientProvider>,
     );
     expect(screen.getByText(en.widget.loadFailed)).toBeVisible();
@@ -159,6 +170,7 @@ describe("WidgetTab form", () => {
         <WidgetTab
           orgId="o1"
           agentId="a1"
+          agentName="Bot"
           widget={failed ? { ok: false, message: "Unavailable" } : { ok: true, data: widget }}
         />
       </NextIntlClientProvider>

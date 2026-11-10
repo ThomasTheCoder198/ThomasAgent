@@ -50,7 +50,7 @@ describe("useAgentEditor", () => {
     const { result } = renderHook(() => useAgentEditor("o1", agent));
 
     act(() => result.current.update({ instructions: "Mới" }));
-    let saving!: Promise<void>;
+    let saving!: Promise<boolean>;
     act(() => {
       saving = result.current.persist();
     });

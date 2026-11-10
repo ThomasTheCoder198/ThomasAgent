@@ -3,13 +3,15 @@
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
+import { combineSaveParts, type SavePart } from "./combine-save";
+
+import { SaveBar } from "@/components/ui/SaveBar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { KB_TOOL_NAMES } from "@/features/chat/contract";
 import { loadedOr } from "@/lib/api/loaded";
 
 import { AgentHeader } from "./components/AgentHeader";
 import { ModelsTab } from "./components/ModelsTab";
-import { SaveBar } from "./components/SaveBar";
 import { agentTabs, isAgentTab, TAB_QUERY_KEY, type AgentTab } from "./tab-ids";
 import { KnowledgeTab } from "./components/KnowledgeTab";
 import { InstructionsTab, OverviewTab, type TabProps } from "./components/tabs";
@@ -69,6 +71,7 @@ type BodyProps = TabProps &
   > & {
     tab: AgentTab;
     onStateChange: (dirty: boolean, saving: boolean) => void;
+    onSavePart: (part: SavePart | null) => void;
   };
 
 function TabBody({
@@ -82,6 +85,7 @@ function TabBody({
   toolSources,
   widget,
   onStateChange,
+  onSavePart,
   ...tabProps
 }: BodyProps) {
   if (tab === "instructions") return <InstructionsTab {...tabProps} />;
@@ -95,6 +99,7 @@ function TabBody({
         composio={composio}
         toolSources={toolSources}
         onStateChange={onStateChange}
+        onSavePart={onSavePart}
       />
     );
   if (tab === "widget")
@@ -102,6 +107,7 @@ function TabBody({
       <WidgetTab
         orgId={tabProps.orgId}
         agentId={tabProps.agent.id}
+        agentName={tabProps.agent.name}
         widget={widget}
         onStateChange={onStateChange}
       />
@@ -129,6 +135,18 @@ export function AgentSettings({
   const { agent, draft, update } = editor;
   const [tab, setTab] = useState<AgentTab>(initialTab);
   const navigation = useToolSourceNavigation();
+  // The Tools tab's source edits are a second resource on the same page: they join the profile in the one bar.
+  const [sources, setSources] = useState<SavePart | null>(null);
+  const bar = combineSaveParts([
+    {
+      dirty: editor.dirty,
+      canSave: editor.canSave,
+      saving: editor.saving,
+      persist: editor.persist,
+      discard: editor.discard,
+    },
+    ...(sources ? [sources] : []),
+  ]);
 
   function selectTab(next: string) {
     if (!isAgentTab(next)) return;
@@ -191,16 +209,17 @@ export function AgentSettings({
             toolSources={toolSources}
             widget={widget}
             onStateChange={navigation.onStateChange}
+            onSavePart={setSources}
           />
         </fieldset>
       </TabsContent>
       <SaveBar
-        dirty={editor.dirty}
-        canSave={editor.canSave}
-        errors={editor.errors}
-        saving={editor.saving}
-        onSave={() => void editor.persist()}
-        onDiscard={editor.discard}
+        dirty={bar.dirty}
+        canSave={bar.canSave}
+        errorMessage={editor.errors.name ? t("nameRequired") : undefined}
+        saving={bar.saving}
+        onSave={() => void bar.save()}
+        onDiscard={bar.discard}
       />
       {navigation.dialog}
     </Tabs>

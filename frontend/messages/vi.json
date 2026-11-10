@@ -1024,6 +1024,14 @@
       "loadFailed": "Không tải được tình trạng nạp tài liệu"
     }
   },
+  "widgetPreview": {
+    "bubbleOpen": "Mở xem trước bot",
+    "bubbleClose": "Đóng xem trước bot",
+    "panelLabel": "Xem trước bot",
+    "label": "Xem trước",
+    "notVisitor": "Câu trả lời thật từ Agent này. Không tính là khách truy cập.",
+    "bundleMissing": "Chưa có bản dựng xem trước. Chạy `task widget:build` rồi tải lại trang."
+  },
   "widget": {
     "tabLabel": "Widget",
     "loadFailed": "Không tải được widget của Agent này.",

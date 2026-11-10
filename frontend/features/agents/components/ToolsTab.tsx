@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { LineBadge } from "@/components/LineBadge";
 import { SettingsSection } from "@/components/ui/SettingsSection";
@@ -20,6 +20,7 @@ import type { Loaded } from "@/lib/api/loaded";
 import type { AgentToolSources, AppSummary } from "@/lib/core/types";
 import { KB_TOOL_NAMES } from "@/features/chat/contract";
 
+import type { SavePart } from "../combine-save";
 import type { TabProps } from "./tabs";
 import { useAgentToolSources, type SaveToolSources } from "../useAgentToolSources";
 import { agentSources, type AgentSource } from "../tool-source";
@@ -32,6 +33,8 @@ type Props = TabProps & {
   toolSources: Loaded<AgentToolSources>;
   save?: SaveToolSources;
   onStateChange?: (dirty: boolean, saving: boolean) => void;
+  /** Hands the page this tab's unsaved sources so its one Save bar covers them with the profile. */
+  onSavePart?: (part: SavePart | null) => void;
 };
 
 function AppSources({
@@ -41,7 +44,8 @@ function AppSources({
   initial,
   save,
   onStateChange,
-}: Pick<Props, "orgId" | "agent" | "save" | "onStateChange"> & {
+  onSavePart,
+}: Pick<Props, "orgId" | "agent" | "save" | "onStateChange" | "onSavePart"> & {
   apps: AgentSource[];
   initial: AgentToolSources;
 }) {
@@ -52,6 +56,22 @@ function AppSources({
   useEffect(() => {
     onStateChange?.(editor.dirty, editor.saving);
   }, [editor.dirty, editor.saving, onStateChange]);
+  // The page calls persist/discard later, so they read the latest editor; only the flags re-publish the part.
+  const live = useRef(editor);
+  useEffect(() => {
+    live.current = editor;
+  });
+  const { dirty, canSave, saving } = editor;
+  useEffect(() => {
+    onSavePart?.({
+      dirty,
+      canSave,
+      saving,
+      persist: () => live.current.persist(),
+      discard: () => live.current.discard(),
+    });
+  }, [dirty, canSave, saving, onSavePart]);
+  useEffect(() => () => onSavePart?.(null), [onSavePart]);
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <ToolBudget count={editor.toolCount} max={editor.maxTools} />
@@ -126,16 +146,6 @@ function AppSources({
             : tf(fieldMessage(field.code))}
         </p>
       ))}
-      {apps.length > 0 && (
-        <div className="flex flex-wrap gap-3">
-          <Button pending={editor.saving} disabled={!editor.canSave} onClick={() => void editor.persist()}>
-            {t("saveTools")}
-          </Button>
-          <Button variant="outline" disabled={!editor.dirty || editor.saving} onClick={editor.discard}>
-            {t("discard")}
-          </Button>
-        </div>
-      )}
     </div>
   );
 }

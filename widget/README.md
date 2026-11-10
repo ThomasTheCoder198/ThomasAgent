@@ -21,6 +21,11 @@ origin allowlist. The hand-written chat transport and the frame UI (task 7.6-3) 
 - `src/frame/ui/`: `app.ts` (DOM chat UI behind `FrameServices`), `citations.ts` (marker → section
   pills), `boot.ts` (config, session, parent messages). `src/frame/i18n.ts`: vi/en strings and locale
   choice (config locale, then `navigator.language`). Design: `.impeccable/surfaces/widget.md`.
+- `src/preview/`: the operator console's Widget preview. `mount.ts` draws the same frame UI in a shadow root (frame CSS with
+  `:root` moved to the host and the dark query pinned to the console theme); `entry.ts` is the ES-module entry that also re-exports
+  `createChatClient`, `responseError` and the loader's bubble/frame styles. `bun run build:preview` (`task widget:preview`; also part of
+  `bun run build`) writes `preview.<hash>.js` + `manifest.json` to `frontend/public/widget-preview/` (gitignored). It has no size budget
+  and the visitor frame does not import it.
 - `src/frame/client/`: cookie-free visitor sessions, public API and SSE chat client.
   Frame exports include the client factories so bundle checks measure the transport.
 

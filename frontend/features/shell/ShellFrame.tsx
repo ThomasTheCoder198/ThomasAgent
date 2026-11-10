@@ -72,7 +72,9 @@ export function ShellFrame({ sidebar, initialCollapsed, labels, children }: Prop
             <DrawerCloseContext.Provider value={labels.closeMenu}>{sidebar}</DrawerCloseContext.Provider>
           </SheetContent>
         </Sheet>
-        <div className="flex min-w-0 flex-1 flex-col">
+        {/* `contain: layout` makes this column the containing block of fixed descendants, so the floating SaveBar spans the
+            content beside the sidebar (full or rail) instead of the window. */}
+        <div className="flex min-w-0 flex-1 flex-col [contain:layout]">
           {!pageOwnsHeader(pathname) && (
             <header className="bg-sidebar border-divider flex h-14 shrink-0 items-center gap-2 border-b px-2 md:hidden">
               <MenuButton />

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "build:preview": "node build.mjs --preview-only",
     "test": "vitest run",
     "lint": "eslint . && tsc --noEmit && prettier --check ."
   },

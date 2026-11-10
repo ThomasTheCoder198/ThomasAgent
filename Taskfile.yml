@@ -75,6 +75,10 @@ tasks:
     desc: Build widget assets and enforce gzip size and no-eval budgets
     dir: widget
     cmds: [bun run build]
+  widget:preview:
+    desc: Build only the operator console's Widget preview bundle (frontend/public/widget-preview)
+    dir: widget
+    cmds: [bun run build:preview]
   widget:host:
     desc: Serve the allowed cross-site widget example on 127.0.0.1:8300
     cmds: [python -m http.server 8300 --bind 127.0.0.1 --directory examples/widget-host]
@@ -131,6 +135,8 @@ tasks:
   web:dev:
     desc: Run the frontend on the host against real core
     dir: frontend
+    # The Agent > Widget tab preview loads this generated bundle at runtime.
+    deps: [widget:preview]
     cmds: [bun run dev]
   web:dev:mock:
     desc: Run the frontend on the host with fake core

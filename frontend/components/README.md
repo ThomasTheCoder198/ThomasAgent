@@ -24,6 +24,7 @@ the top level holds the brand wordmark and the tool-source components that featu
 - `ui/SettingsSection.tsx` — one settings row (title + hint left, control right from `lg`), divided by hairlines.
 - `ui/Table.tsx` — shadcn table primitives with 12px row padding; `SettingsSection` accepts an optional `id` for anchored settings rows.
 - `ui/InlineAlert.tsx` — in-place error: destructive text and icon, no box.
+- `ui/SaveBar.tsx` — the shared floating Save bar (fixed to the shell content column, in-flow spacer while dirty, `errorMessage` instead of draft errors); used by agent tabs, Widget, Tools and Settings.
 - `ui/Sonner.tsx` — `Toaster` (mounted once in `app/layout.tsx`): bottom right on desktop, raised above a visible shared SaveBar; top centre below md. It keeps the compact OS window border and shadow, at most `MAX_VISIBLE_TOASTS`, and a close button. Raise toasts through `lib/notify.ts` / `lib/useNotify.ts`, never `toast()` directly. Sonner's live region is polite, so error notices wrap their text in a `role="alert"` node.
 - `ui/useModalLayer.ts` — focus return and toast-aware outside-press handling shared by Dialog, AlertDialog and Sheet.
 

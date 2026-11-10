@@ -62,7 +62,7 @@ it("freezes edits and prevents duplicate saves; adopts the authoritative respons
   );
   const { result } = renderHook(() => useAgentToolSources("o1", "a1", apps, initial));
   act(() => result.current.toggle("s2"));
-  let pending!: Promise<void>;
+  let pending!: Promise<boolean>;
   act(() => {
     pending = result.current.persist();
   });

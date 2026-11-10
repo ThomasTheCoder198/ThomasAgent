@@ -16,12 +16,13 @@ from `lib/core/api.gen.ts` (`Widget`, `WidgetInput`). No widget yet is `WIDGET_N
 - `components/WidgetForm.tsx` — the settings rows (availability, appearance, visitors, limits). `components/OriginsField.tsx` — the allowlist: add field with inline validation, per-row remove, row-level message from core's `details.origin`.
 - `components/EmbedSection.tsx` — the snippet, copy, and key rotation behind a confirm that says existing embeds stop working.
 - `useWidgetDraft.ts` — draft, validation, one PUT with toast and refresh; `draft.ts` — pure state/validation/payload mapping and core error mapping; `origin.ts` — `validateOrigin`, mirroring core's R3 normalisation.
+- `preview/` — the bot preview on the tab: `WidgetPreview` (the widget's own bubble, bottom-right, lifted above the Save bar; opens a panel, full-screen at ≤480 px, Escape closes and refocuses the bubble), `previewBundle` (loads the generated `public/widget-preview` bundle at runtime; missing → "run `task widget:build`" hint, never a crash), `usePreviewFrame` (mounts the frame into a shadow root, remounts on draft edits, keeps the chat client), `preview.ts` (`previewConfigOf` from the unsaved fields; `restrictCitations` applies core's public projection to the operator stream), `previewApi` (the frame's chat transport on the operator's own `POST /orgs/{org}/chat` with the session cookie: no visitor, no public key, no widget cap; conversation id is client-made and sent as `X-Conversation-Id` to the client). Production code never imports `widget/src` values (types only), so the Next build keeps its root.
 - `visitors/` — `VisitorsSection` (list → visitor → conversation → transcript, drilled in place), `VisitorList` (table, cursor paging, skeleton/error via `RemoteBoundary`), `VisitorDetail` (conversations, erase behind `ConfirmDelete`), `Transcript` (the chat's `UserMessage`/`AssistantMessage`, `historical`, no composer or Inspector), `useVisitorPages`/`useRemote` (loading derived, stale answers dropped).
 - `api.ts`, `contract.ts` — requests and the limits mirrored from core (`WIDGET_MAX_ORIGINS`, greeting runes, retention bounds, dev http hosts). Core stays the authority.
 
 ## Dependencies
 
-- Uses: `features/budget/usd-input` (cap parsing: `,` or `.`, empty = no cap), `features/agents/components/SaveBar`, `features/knowledge-bases/components/ConfirmDelete`, shadcn controls in `components/ui`.
+- Uses: `features/budget/usd-input` (cap parsing: `,` or `.`, empty = no cap), `components/ui/SaveBar`, `features/knowledge-bases/components/ConfirmDelete`, shadcn controls in `components/ui`.
 - Used by: `features/agents/AgentSettings.tsx` (tab `widget`), `features/agents/server.ts` (`getAgentPage` loads the widget).
 
 ## Run & test

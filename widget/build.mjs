@@ -6,6 +6,9 @@ import { gzipSync } from "node:zlib";
 
 const PACKAGE_DIR = dirname(fileURLToPath(import.meta.url));
 export const DIST_DIR = resolve(PACKAGE_DIR, "../backend-core/internal/widget/static/dist");
+// The operator console loads this bundle at runtime; it is generated, never committed (see frontend/README.md).
+export const PREVIEW_DIR = resolve(PACKAGE_DIR, "../frontend/public/widget-preview");
+const OWNED_PREVIEW_OUTPUT = /^(preview\.[A-Z0-9]+\.js|manifest\.json)$/;
 const KIB = 1024;
 const GZIP_LEVEL = 9;
 const BUDGET = { loader: 2 * KIB, frame: 25 * KIB };
@@ -123,6 +126,44 @@ export async function buildWidget() {
   return { manifest, sizes };
 }
 
+/** The console's Widget preview: the same frame UI plus CSS as text, one ES module, no budget (visitors never load it). */
+export async function buildPreview() {
+  const result = await build({
+    absWorkingDir: PACKAGE_DIR,
+    bundle: true,
+    minify: true,
+    target: "es2020",
+    platform: "browser",
+    write: false,
+    charset: "utf8",
+    format: "esm",
+    entryPoints: { preview: "src/preview/entry.ts" },
+    entryNames: "[name].[hash]",
+    outdir: PREVIEW_DIR,
+    loader: { ".css": "text" },
+    plugins: [trimMicromark],
+  });
+  const js = result.outputFiles.find((file) => file.path.endsWith(".js"));
+  if (!js) throw new Error("Preview build must emit JS");
+  await mkdir(PREVIEW_DIR, { recursive: true });
+  for (const name of await readdir(PREVIEW_DIR)) {
+    if (OWNED_PREVIEW_OUTPUT.test(name)) await unlink(resolve(PREVIEW_DIR, name));
+  }
+  await writeFile(js.path, js.contents);
+  const manifest = { js: basename(js.path) };
+  await writeFile(
+    resolve(PREVIEW_DIR, "manifest.json"),
+    `${JSON.stringify(manifest, null, 2)}
+`,
+  );
+  console.log(
+    `${manifest.js}: ${js.contents.length} bytes raw, ${gzipBytes(js.contents)} bytes gzip (no budget)`,
+  );
+  return manifest;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  await buildWidget();
+  const previewOnly = process.argv.includes("--preview-only");
+  if (!previewOnly) await buildWidget();
+  await buildPreview();
 }

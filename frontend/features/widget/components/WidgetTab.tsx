@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { SettingsSection } from "@/components/ui/SettingsSection";
-import { SaveBar } from "@/features/agents/components/SaveBar";
+import { SaveBar } from "@/components/ui/SaveBar";
 import { ConfirmDelete } from "@/features/knowledge-bases/components/ConfirmDelete";
 import type { Locale } from "@/i18n/config";
 import type { Loaded } from "@/lib/api/loaded";
@@ -17,6 +17,7 @@ import { useNotify } from "@/lib/useNotify";
 
 import { deleteWidget, putWidget } from "../api";
 import { defaultInput } from "../draft";
+import { WidgetPreview } from "../preview/WidgetPreview";
 import { useWidgetDraft } from "../useWidgetDraft";
 import { VisitorsSection } from "../visitors/VisitorsSection";
 import { EmbedSection } from "./EmbedSection";
@@ -25,6 +26,8 @@ import { WidgetForm } from "./WidgetForm";
 type Props = {
   orgId: string;
   agentId: string;
+  /** The Agent's name, shown in the bot preview header. */
+  agentName: string;
   /** `data: null` is an Agent without a widget. */
   widget: Loaded<Widget | null>;
   /** Lets the page guard navigation while settings are unsaved. */
@@ -129,12 +132,14 @@ function DeleteSection({
 function WidgetEditor({
   orgId,
   agentId,
+  agentName,
   initial,
   onDeleted,
   onStateChange,
 }: {
   orgId: string;
   agentId: string;
+  agentName: string;
   initial: Widget;
   onDeleted: () => void;
   onStateChange?: Props["onStateChange"];
@@ -159,17 +164,14 @@ function WidgetEditor({
         <VisitorsSection orgId={orgId} agentId={agentId} index={6} />
         <DeleteSection orgId={orgId} agentId={agentId} onDeleted={onDeleted} />
       </fieldset>
-      {/* The page pads its content by the bar's own gutters; cancel them so the bar spans the same column. */}
-      <div className="-mx-4 md:-mx-6 lg:-mx-8">
-        <SaveBar
-          dirty={draft.dirty}
-          canSave={draft.valid}
-          errors={{}}
-          saving={draft.saving}
-          onSave={() => void draft.save()}
-          onDiscard={draft.discard}
-        />
-      </div>
+      <WidgetPreview orgId={orgId} agentId={agentId} agentName={agentName} fields={draft.fields} />
+      <SaveBar
+        dirty={draft.dirty}
+        canSave={draft.valid}
+        saving={draft.saving}
+        onSave={() => void draft.save()}
+        onDiscard={draft.discard}
+      />
     </>
   );
 }
@@ -177,6 +179,7 @@ function WidgetEditor({
 function LoadedWidgetTab({
   orgId,
   agentId,
+  agentName,
   initial,
   onStateChange,
 }: Omit<Props, "widget"> & { initial: Widget | null }) {
@@ -187,6 +190,7 @@ function LoadedWidgetTab({
       key={widget.id}
       orgId={orgId}
       agentId={agentId}
+      agentName={agentName}
       initial={widget}
       onDeleted={() => setWidget(null)}
       onStateChange={onStateChange}

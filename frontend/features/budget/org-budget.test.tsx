@@ -10,7 +10,7 @@ import { formatCost } from "@/lib/format";
 import en from "@/messages/en.json";
 import vi_ from "@/messages/vi.json";
 
-import { SaveBar } from "@/features/agents/components/SaveBar";
+import { SaveBar } from "@/components/ui/SaveBar";
 import { combineCaps, saveBarState } from "@/features/settings/save-bar";
 
 import { BudgetNotice } from "./BudgetNotice";
@@ -61,7 +61,6 @@ function Harness({ value }: { value: OrgBudgetStatus }) {
       <OrgBudgetSection orgId={ORG} status={{ ok: true, data: value }} draft={draft} />
       <SaveBar
         {...saveBarState({ dirty: false, editable: true, saving: false }, caps)}
-        errors={{}}
         onSave={() => void caps.save()}
         onDiscard={caps.discard}
       />

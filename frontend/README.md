@@ -38,6 +38,11 @@ The frontend runs on the host, not in compose. From the repo root, use `task web
 or `task web:dev:mock`; `task lint:frontend` and `task test:frontend` also run from there.
 Bun is only the script runner; install with npm and keep `package-lock.json` as the lockfile of record.
 
+The Agent > Widget tab's bot preview loads a generated bundle, `public/widget-preview/` (gitignored), at runtime. Build it with
+`task widget:preview` (`task web:dev` does it first; `task widget:build` also does). A production image build (the
+`Dockerfile`, no compose service uses it today) must run `task widget:preview` before `npm run build`; without it the preview
+bubble shows a "run task widget:build" hint instead of the bot.
+
 | Env            | Where                           | Meaning                                             |
 | -------------- | ------------------------------- | --------------------------------------------------- |
 | `WEB_CORE_URL` | server, build time for rewrites | Base URL of core (default `http://localhost:8080`). |

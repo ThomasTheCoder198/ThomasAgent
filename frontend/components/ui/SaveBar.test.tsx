@@ -12,7 +12,7 @@ function renderBar(props: Partial<Parameters<typeof SaveBar>[0]>) {
       <SaveBar
         dirty={false}
         canSave={false}
-        errors={{}}
+
         saving={false}
         onSave={() => undefined}
         onDiscard={() => undefined}
@@ -45,7 +45,7 @@ describe("SaveBar", () => {
   });
 
   it("blocks saving and explains why when the name is empty", () => {
-    renderBar({ dirty: true, canSave: false, errors: { name: "required" } });
+    renderBar({ dirty: true, canSave: false, errorMessage: "Tên agent không được để trống." });
     expect(screen.getByText("Tên agent không được để trống.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Lưu thay đổi" })).toBeDisabled();
   });

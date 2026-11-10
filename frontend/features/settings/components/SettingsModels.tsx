@@ -5,8 +5,8 @@ import { useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/Button";
+import { SaveBar } from "@/components/ui/SaveBar";
 import { Tabs, TabsContent } from "@/components/ui/Tabs";
-import { SaveBar } from "@/features/agents/components/SaveBar";
 import { useBudgetDraft } from "@/features/budget/useBudgetDraft";
 import { useOrgBudgetDraft } from "@/features/budget/useOrgBudgetDraft";
 import type { Model } from "@/features/registry/types";
@@ -34,7 +34,6 @@ type Props = SettingsData & {
   jobsLink: ReactNode;
 };
 
-const NO_ERRORS = {};
 /** The role rows above the Budget guard row; its entrance follows theirs. */
 
 type Page = ReturnType<typeof useSettingsPage>;
@@ -133,12 +132,7 @@ export function SettingsModels({
           {jobsLink}
         </TabsContent>
         <ProvidersSection providers={providers} models={models} />
-        <SaveBar
-          {...saveBar}
-          errors={NO_ERRORS}
-          onSave={() => saveChanged(page, caps)}
-          onDiscard={page.discard}
-        />
+        <SaveBar {...saveBar} onSave={() => saveChanged(page, caps)} onDiscard={page.discard} />
       </Tabs>
       {addingProvider && <ProviderDialog onOpenChange={setAddingProvider} />}
       {editingModel && (

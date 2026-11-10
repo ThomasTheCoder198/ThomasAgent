@@ -1024,6 +1024,14 @@
       "loadFailed": "Could not load the ingest status"
     }
   },
+  "widgetPreview": {
+    "bubbleOpen": "Open bot preview",
+    "bubbleClose": "Close bot preview",
+    "panelLabel": "Bot preview",
+    "label": "Preview",
+    "notVisitor": "Real answers from this Agent. Not counted as a visitor.",
+    "bundleMissing": "The preview is not built yet. Run `task widget:build`, then reload."
+  },
   "widget": {
     "tabLabel": "Widget",
     "loadFailed": "Could not load this Agent's widget.",

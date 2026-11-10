@@ -109,10 +109,10 @@ test("leaving a tab with unsaved edits asks first", async ({ page }) => {
   await expect(page.getByRole("tab", { name: /Mặc định nền tảng/ })).toHaveAttribute("aria-selected", "true");
 });
 
-test("adds a provider, asking for the address only where it is needed", async ({ page }) => {
+test("adds a provider; every kind has an editable address, prefilled with its default", async ({ page }) => {
   await signIn(page, "/settings");
   await page.getByRole("button", { name: "Thêm nhà cung cấp" }).click();
-  await expect(page.getByRole("textbox", { name: "Base URL" })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Base URL" })).toHaveValue("https://openrouter.ai/api/v1");
   await page.getByRole("combobox", { name: "Loại" }).click();
   await page.getByRole("option", { name: "OpenAI-compatible" }).click();
   await expect(page.getByRole("textbox", { name: "Base URL" })).toBeVisible();

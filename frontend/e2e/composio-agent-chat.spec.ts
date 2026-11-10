@@ -47,11 +47,13 @@ for (const theme of ["light", "dark"] as const) {
       await expect(toggle).toHaveCount(1);
       await expect(toggle).toBeEnabled();
       await expect(
-        page.getByRole("region", { name: "Composio", exact: true }).getByText("4 công cụ", { exact: true }),
+        page
+          .getByRole("region", { name: "Composio", exact: true })
+          .getByText("Đang tắt · có 4 công cụ", { exact: true }),
       ).toBeVisible();
       await toggle.click();
       await expect(
-        page.getByText(`${baseline.toolCount + 4} trên 40 công cụ`, { exact: true }),
+        page.getByText(`Agent đang dùng ${baseline.toolCount + 4} / 40 công cụ`, { exact: true }),
       ).toBeVisible();
       await page.getByRole("button", { name: "Lưu công cụ", exact: true }).click();
       await expect(page.getByText("Đã lưu công cụ", { exact: true })).toBeVisible();
@@ -75,7 +77,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.reload();
       await expect(toggle).toBeDisabled();
       await expect(toggle).toBeChecked();
-      await expect(page.getByRole("link", { name: "Cài đặt Composio" })).toHaveAttribute("href", "/tools");
+      await expect(page.getByRole("link", { name: "Quản lý: Composio" })).toHaveAttribute("href", "/tools");
       expect((await page.request.post(`${prefix}/composio/refresh`, { headers })).ok()).toBe(true);
       await page.goto("/tools");
       const panel = page
@@ -96,7 +98,7 @@ for (const theme of ["light", "dark"] as const) {
         animations: "disabled",
       });
       await expect(page.getByText("Đã lấy giờ và tìm công cụ GitHub.", { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: /2 công cụ/ }).click();
+      await page.getByRole("button", { name: /2 lần gọi công cụ/ }).click();
       await expect(page.getByText("Notes MCP", { exact: true })).toBeVisible();
       await expect(page.getByText("Composio", { exact: true })).toBeVisible();
       await page.getByLabel("Tin nhắn", { exact: true }).fill("[mock:composio-unavailable]");
@@ -125,7 +127,7 @@ for (const theme of ["light", "dark"] as const) {
         fullPage: true,
         animations: "disabled",
       });
-      await page.getByRole("button", { name: /1 công cụ/ }).click();
+      await page.getByRole("button", { name: /1 lần gọi công cụ/ }).click();
       await expect(notice).toHaveCount(1);
       await expect(notice).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

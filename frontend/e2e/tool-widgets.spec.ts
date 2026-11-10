@@ -54,7 +54,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("button", { name: "Gửi", exact: true })).toBeVisible();
     // A completed run collapses its stations; expand to read the retained tool results.
     const table = page.getByRole("region", { name: "Bảng kết quả công cụ" });
-    const summary = page.getByRole("button", { name: /11 công cụ/ });
+    const summary = page.getByRole("button", { name: /11 lần gọi công cụ/ });
     await summary.click();
     await expect(summary).toHaveAttribute("aria-expanded", "true");
     await expect(table).toBeVisible();

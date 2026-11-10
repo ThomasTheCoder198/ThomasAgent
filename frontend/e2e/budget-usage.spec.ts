@@ -232,9 +232,11 @@ test.describe("usage", () => {
     await page.getByRole("radio", { name: "7 ngày" }).click();
     await expect(page).toHaveURL(/\/usage\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/);
     await expect(page.getByRole("radio", { name: "7 ngày" })).toBeChecked();
-    await page.getByRole("radio", { name: /Công ty Demo/ }).click();
+    // The org filter is a searchable dropdown (FB-14): open it, pick the org, and the trigger names the choice.
+    await page.getByRole("button", { name: /^Phạm vi:/ }).click();
+    await page.getByRole("option", { name: /Công ty Demo/ }).click();
     await expect(page).toHaveURL(/orgId=/);
-    await expect(page.getByRole("radio", { name: /Công ty Demo/ })).toBeChecked();
+    await expect(page.getByRole("button", { name: /^Phạm vi: .*Công ty Demo/ })).toBeVisible();
     await page.getByRole("radio", { name: "Tháng này" }).click();
     await expect(page.getByRole("radio", { name: "Tháng này" })).toBeChecked();
     await expect(page).toHaveURL(/orgId=/);

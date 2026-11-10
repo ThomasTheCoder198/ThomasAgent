@@ -40,7 +40,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.getByLabel("Tin nhắn", { exact: true }).fill("[mock:connect-refresh]");
       await page.keyboard.press("Enter");
       await expect(page.getByText("Kết nối tài khoản để tiếp tục.", { exact: true })).toBeVisible();
-      const summary = page.getByRole("button", { name: /3 công cụ/ });
+      const summary = page.getByRole("button", { name: /3 lần gọi công cụ/ });
       await summary.click();
       const link = page.getByRole("link", { name: "Kết nối github", exact: true });
       await link.scrollIntoViewIfNeeded();

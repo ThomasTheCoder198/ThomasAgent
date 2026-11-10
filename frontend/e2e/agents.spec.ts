@@ -63,13 +63,18 @@ test("changes the Knowledge Base binding and keeps it", async ({ page }, testInf
 
 test("overrides the chat model and keeps it after reload", async ({ page }, testInfo) => {
   await openAgent(page, agentFor(testInfo), "models");
+  // The model picker only appears once the role is switched from the platform default to its own model.
+  await page
+    .getByRole("radiogroup", { name: "Chat", exact: true })
+    .getByRole("radio", { name: "Model riêng" })
+    .click();
   const chat = page.getByRole("combobox", { name: "Chat", exact: true });
   await chat.click();
-  await page.getByRole("option", { name: "Claude Sonnet 5.5 · anthropic/claude-sonnet-5.5" }).click();
+  await page.getByRole("option", { name: /^Claude Sonnet 5\.5 anthropic\/claude-sonnet-5\.5/ }).click();
   await saveButton(page).click();
   await expect(page.getByText("Đã lưu")).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("combobox", { name: "Chat", exact: true })).toHaveText(/Claude Sonnet 5\.5 ·/);
+  await expect(page.getByRole("combobox", { name: "Chat", exact: true })).toHaveText(/Claude Sonnet 5\.5/);
 });
 
 test("blocks saving an empty name and says why", async ({ page }, testInfo) => {

@@ -157,7 +157,7 @@ test.describe("jobs", () => {
     await expect(section(page, KB_PURGE_SECTION).getByText(NO_JOBS)).toBeVisible();
   });
 
-  test("ragx down: its sources say they could not load, core's chat runs still list, Usage says why", async ({
+  test("ragx down: its sources say they could not load and core's chat runs still list", async ({
     page,
   }, testInfo) => {
     await createDownOrg(page, testInfo);
@@ -171,20 +171,17 @@ test.describe("jobs", () => {
     );
     await expect(rows(page, CHAT_SECTION)).toHaveCount(1);
 
+    // FB-16 removed the ingest section from Usage (it is cost only), so a down ragx cannot show up there.
     await page.goto("/usage");
-    await expect(page.getByRole("heading", { name: INGEST_SECTION, level: 2 })).toBeVisible();
-    await expect(
-      page.getByRole("region", { name: INGEST_SECTION }).getByText("Không tải được tình trạng nạp tài liệu"),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Chi phí model" })).toBeVisible();
+    await expect(page.getByRole("region", { name: INGEST_SECTION })).toHaveCount(0);
   });
 });
 
-test("Usage shows the current org's ingest health with the file status badges", async ({ page }) => {
+test("Usage is cost only: it no longer carries the ingest health section", async ({ page }) => {
   await signIn(page, "/usage");
-  const ingest = page.getByRole("region", { name: INGEST_SECTION });
-  await expect(ingest).toBeVisible();
-  await expect(ingest.getByText("Lỗi", { exact: true })).toBeVisible();
-  await expect(ingest.getByText("Tệp chờ lâu nhất từ")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Chi phí model" })).toBeVisible();
+  await expect(page.getByRole("region", { name: INGEST_SECTION })).toHaveCount(0);
 });
 
 /** The same flow the Knowledge Base spec uses: a name ending in `!down` makes the fake's ragx answer 503. */

@@ -91,7 +91,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(toggle).not.toBeChecked();
       await toggle.click();
       await expect(
-        page.getByText(`${baseline.toolCount + 1} trên 40 công cụ`, { exact: true }),
+        page.getByText(`Agent đang dùng ${baseline.toolCount + 1} / 40 công cụ`, { exact: true }),
       ).toBeVisible();
       const saved = page.waitForResponse((r) => r.url().endsWith(endpoint) && r.request().method() === "PUT");
       await page.getByRole("button", { name: "Lưu công cụ", exact: true }).click();
@@ -120,7 +120,7 @@ for (const theme of ["light", "dark"] as const) {
         animations: "disabled",
       });
       await expect(page.getByText("Giờ từ Notes MCP: 12:00 UTC.", { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: /1 công cụ/ }).click();
+      await page.getByRole("button", { name: /1 lần gọi công cụ/ }).click();
       await expect(page.getByText("Notes MCP", { exact: true })).toBeVisible();
       await page.getByLabel("Tin nhắn", { exact: true }).fill("[mock:mcp-unavailable]");
       const unavailableResponse = page.waitForResponse(
@@ -148,7 +148,7 @@ for (const theme of ["light", "dark"] as const) {
       // Source warnings remain visible while the steps are collapsed (F2).
       await expect(page.getByText(statusData.label, { exact: true })).toBeVisible();
       await page
-        .getByRole("button", { name: /1 công cụ/ })
+        .getByRole("button", { name: /1 lần gọi công cụ/ })
         .last()
         .click();
       await expect(
@@ -160,7 +160,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.getByText(statusData.label, { exact: true })).toHaveCount(1);
       await expect(page.getByText(statusData.label, { exact: true })).toBeVisible();
       await page
-        .getByRole("button", { name: /1 công cụ/ })
+        .getByRole("button", { name: /1 lần gọi công cụ/ })
         .last()
         .click();
       await expect(

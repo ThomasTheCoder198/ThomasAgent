@@ -88,7 +88,7 @@ test("@real asks, streams stations, cites, and opens the cited block", async ({ 
   await expect(page).toHaveURL(/\/chat\/[\w-]+$/);
   conversationUrl = page.url();
   await expect(page.getByText(/Tìm trong KB/).first()).toBeVisible({ timeout: REAL_RUN_TIMEOUT });
-  await expect(page.getByRole("button", { name: /Đã suy nghĩ và dùng \d+ công cụ/ })).toBeVisible({
+  await expect(page.getByRole("button", { name: /(Đã suy nghĩ · )?\d+ lần gọi công cụ/ })).toBeVisible({
     timeout: REAL_RUN_TIMEOUT,
   });
   // The roundels replace the plain [n.m] markers once the citation check has ended, a moment after the steps fold.
@@ -107,7 +107,7 @@ test("@real reopening the conversation renders the stored run the same way", asy
   await signIn(page);
   await visitOrg(page, realEnv.orgId);
   await page.goto(conversationUrl);
-  await expect(page.getByRole("button", { name: /Đã suy nghĩ và dùng \d+ công cụ/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /(Đã suy nghĩ · )?\d+ lần gọi công cụ/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Nguồn \d+/ }).first()).toBeVisible();
 });
 

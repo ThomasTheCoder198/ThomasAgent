@@ -1061,6 +1061,9 @@
     "greetingTooLong": "Dùng tối đa 280 ký tự.",
     "accentLabel": "Màu nhấn",
     "accentHint": "Mã màu hex như #2f5d50. Để trống để dùng màu mặc định.",
+    "accentPicker": "Chọn màu",
+    "accentPresets": "Màu gợi ý",
+    "accentPreset": "Dùng {color}",
     "accentInvalid": "Dùng mã màu hex sáu chữ số như #2f5d50.",
     "localeLabel": "Ngôn ngữ widget",
     "locales": {
@@ -1091,9 +1094,12 @@
     },
     "limitsTitle": "Giới hạn",
     "limitsHint": "Trần chi phí mỗi ngày UTC và thời gian lưu hội thoại.",
-    "dailyLabel": "Trần chi phí mỗi ngày của widget (USD)",
+    "unitUsd": "USD",
+    "unitDays": "ngày",
+    "retentionExample": "90",
+    "dailyLabel": "Trần chi phí mỗi ngày của widget",
     "dailyHint": "Tính chung mọi khách. Khi chạm trần, widget xin lỗi cho đến hôm sau.",
-    "visitorLabel": "Trần chi phí mỗi ngày cho mỗi khách (USD)",
+    "visitorLabel": "Trần chi phí mỗi ngày cho mỗi khách",
     "visitorHint": "Phần của một khách trong ngày đó.",
     "noCap": "Không giới hạn",
     "capErrors": {
@@ -1101,7 +1107,7 @@
       "tooSmall": "Dùng số không âm, hoặc để trống nếu không giới hạn.",
       "serverRejected": "Core từ chối số tiền này."
     },
-    "retentionLabel": "Lưu hội thoại (ngày)",
+    "retentionLabel": "Lưu hội thoại",
     "retentionHint": "Hội thoại widget cũ hơn sẽ bị xoá. Từ 1 đến 3650.",
     "retentionErrors": {
       "range": "Nhập số ngày nguyên từ 1 đến 3650."

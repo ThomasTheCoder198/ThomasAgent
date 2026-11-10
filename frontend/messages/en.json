@@ -1061,6 +1061,9 @@
     "greetingTooLong": "Use at most 280 characters.",
     "accentLabel": "Accent colour",
     "accentHint": "A hex colour such as #2f5d50. Leave empty for the default.",
+    "accentPicker": "Pick a colour",
+    "accentPresets": "Suggested colours",
+    "accentPreset": "Use {color}",
     "accentInvalid": "Use a six-digit hex colour like #2f5d50.",
     "localeLabel": "Widget language",
     "locales": {
@@ -1091,9 +1094,12 @@
     },
     "limitsTitle": "Limits",
     "limitsHint": "Spend caps per UTC day and how long conversations are kept.",
-    "dailyLabel": "Daily cap for the widget (USD)",
+    "unitUsd": "USD",
+    "unitDays": "days",
+    "retentionExample": "90",
+    "dailyLabel": "Daily cap for the widget",
     "dailyHint": "All visitors together. When it is reached the widget apologises until tomorrow.",
-    "visitorLabel": "Daily cap per visitor (USD)",
+    "visitorLabel": "Daily cap per visitor",
     "visitorHint": "One visitor's share of that day.",
     "noCap": "No cap",
     "capErrors": {
@@ -1101,7 +1107,7 @@
       "tooSmall": "Use zero or more, or leave empty for no cap.",
       "serverRejected": "Core refused this amount."
     },
-    "retentionLabel": "Keep conversations (days)",
+    "retentionLabel": "Keep conversations",
     "retentionHint": "Older widget conversations are deleted. 1 to 3650.",
     "retentionErrors": {
       "range": "Enter a whole number of days from 1 to 3650."

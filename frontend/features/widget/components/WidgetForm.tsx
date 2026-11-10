@@ -2,16 +2,17 @@
 
 import { useLocale, useTranslations } from "next-intl";
 
-import { Field, SwitchField } from "@/components/ui/Field";
-import { Input } from "@/components/ui/Input";
+import { Field, RequiredLegend, SwitchField } from "@/components/ui/Field";
 import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
 import { SettingsSection } from "@/components/ui/SettingsSection";
 import { Textarea } from "@/components/ui/Textarea";
 import { formatCost } from "@/lib/format";
 
-import { WIDGET_ACCENT_PATTERN, WIDGET_MAX_GREETING_RUNES } from "../contract";
+import { WIDGET_MAX_GREETING_RUNES } from "../contract";
 import type { WidgetDraft } from "../useWidgetDraft";
+import { AccentColorControl } from "./AccentColorControl";
 import { OriginsField } from "./OriginsField";
+import { UnitInput } from "./UnitInput";
 
 type SectionProps = { draft: WidgetDraft };
 
@@ -54,7 +55,6 @@ function StatusAndOrigins({ draft, todaySpendUsd }: SectionProps & { todaySpendU
 function Appearance({ draft }: SectionProps) {
   const t = useTranslations("widget");
   const { fields, problems, serverErrors, edit } = draft;
-  const accent = fields.accent.trim();
   const locales = [
     { value: "vi" as const, label: t("locales.vi") },
     { value: "en" as const, label: t("locales.en") },
@@ -83,22 +83,11 @@ function Appearance({ draft }: SectionProps) {
           error={problems.accent || serverErrors.fields.has("accent") ? t("accentInvalid") : undefined}
         >
           {(control) => (
-            <div className="flex items-center gap-3">
-              <Input
-                {...control}
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="#2f5d50"
-                className="tabular max-w-48"
-                value={fields.accent}
-                onChange={(event) => edit({ accent: event.target.value }, ["accent"])}
-              />
-              <span
-                aria-hidden
-                className="border-border size-10 shrink-0 rounded-sm border"
-                style={{ backgroundColor: WIDGET_ACCENT_PATTERN.test(accent) ? accent : "transparent" }}
-              />
-            </div>
+            <AccentColorControl
+              control={control}
+              value={fields.accent}
+              onChange={(next) => edit({ accent: next }, ["accent"])}
+            />
           )}
         </Field>
         <SegmentedChoice
@@ -161,6 +150,7 @@ function Visitors({ draft }: SectionProps) {
 
 function Limits({ draft }: SectionProps) {
   const t = useTranslations("widget");
+  const common = useTranslations("common");
   const { fields, problems, serverErrors, edit } = draft;
   const capText = (problem: string | undefined, rejected: boolean) => {
     if (problem === "tooSmall") return t("capErrors.tooSmall");
@@ -169,14 +159,15 @@ function Limits({ draft }: SectionProps) {
   };
   return (
     <SettingsSection index={4} title={t("limitsTitle")} hint={t("limitsHint")}>
-      <div className="grid max-w-2xl items-start gap-4 sm:grid-cols-3">
+      <div className="flex max-w-2xl flex-col gap-5">
         <Field
           label={t("dailyLabel")}
           hint={t("dailyHint")}
           error={capText(problems.daily, serverErrors.fields.has("daily"))}
         >
           {(control) => (
-            <Input
+            <UnitInput
+              unit={t("unitUsd")}
               {...control}
               inputMode="decimal"
               autoComplete="off"
@@ -193,7 +184,8 @@ function Limits({ draft }: SectionProps) {
           error={capText(problems.visitor, serverErrors.fields.has("visitor"))}
         >
           {(control) => (
-            <Input
+            <UnitInput
+              unit={t("unitUsd")}
               {...control}
               inputMode="decimal"
               autoComplete="off"
@@ -205,6 +197,7 @@ function Limits({ draft }: SectionProps) {
           )}
         </Field>
         <Field
+          required
           label={t("retentionLabel")}
           hint={t("retentionHint")}
           error={
@@ -214,16 +207,19 @@ function Limits({ draft }: SectionProps) {
           }
         >
           {(control) => (
-            <Input
+            <UnitInput
+              unit={t("unitDays")}
               {...control}
               inputMode="numeric"
               autoComplete="off"
+              placeholder={t("retentionExample")}
               className="tabular"
               value={fields.retention}
               onChange={(event) => edit({ retention: event.target.value }, ["retention"])}
             />
           )}
         </Field>
+        <RequiredLegend>{common("requiredLegend")}</RequiredLegend>
       </div>
     </SettingsSection>
   );

@@ -173,3 +173,18 @@ async def test_static_assets_are_packaged(pool: Pool) -> None:
     async with api_client(pool) as (client, _):
         for path in ("/ui/static/ragx.css", "/ui/static/app.js", "/ui/static/vendor/htmx.min.js"):
             assert (await client.get(path)).status_code == 200, path
+
+
+ASSET_URL = re.compile(r'(?:href|src)="(/ui/static/[\w.-]+\.(?:css|js))\?v=([0-9a-f]{12})"')
+
+
+async def test_page_assets_are_versioned_by_content_and_revalidated(pool: Pool) -> None:
+    # A browser that cached an old ragx.css must not pair it with new markup: the URL changes with the bytes.
+    async with api_client(pool) as (client, _):
+        page = await client.get("/ui/login")
+        versioned = dict(ASSET_URL.findall(page.text))
+        assert {"/ui/static/ragx.css", "/ui/static/app.js"} <= versioned.keys()
+        for path, version in versioned.items():
+            asset = await client.get(f"{path}?v={version}")
+            assert asset.status_code == 200
+            assert asset.headers["cache-control"] == "no-cache"

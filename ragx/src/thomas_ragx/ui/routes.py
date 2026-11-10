@@ -1,7 +1,10 @@
+import hashlib
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from functools import cache
 from math import ceil
+from pathlib import Path
 from typing import Any, Final, cast
 from urllib.parse import urlencode
 from uuid import UUID
@@ -14,6 +17,8 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import Environment, PackageLoader, select_autoescape
 from pydantic import SecretStr
 from starlette.datastructures import FormData
+from starlette.responses import Response as StarletteResponse
+from starlette.types import Scope
 
 from thomas_ragx.admin.model import AdminSession
 from thomas_ragx.admin.service import AdminService
@@ -87,11 +92,31 @@ SECURITY_HEADERS: Final = {
     "Referrer-Policy": "same-origin",
     "Cache-Control": "no-store",
 }
-TEMPLATES: Final = Jinja2Templates(
-    env=Environment(
-        loader=PackageLoader("thomas_ragx.ui", "templates"), autoescape=select_autoescape(("html",))
-    )
+STATIC_DIR: Final = Path(__file__).parent / "static"
+ASSET_VERSION_LENGTH: Final = 12
+# Revalidate on every use (a 304 is cheap): fonts are referenced from the CSS without a version.
+STATIC_CACHE_CONTROL: Final = "no-cache"
+
+
+@cache
+def asset_url(name: str) -> str:
+    """Static URL stamped with a hash of the file bytes: old cached CSS never meets new markup."""
+    digest = hashlib.sha256((STATIC_DIR / name).read_bytes()).hexdigest()
+    return f"{STATIC_PATH}/{name}?v={digest[:ASSET_VERSION_LENGTH]}"
+
+
+class RevalidatedStaticFiles(StaticFiles):
+    async def get_response(self, path: str, scope: Scope) -> StarletteResponse:
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = STATIC_CACHE_CONTROL
+        return response
+
+
+_ENVIRONMENT: Final = Environment(
+    loader=PackageLoader("thomas_ragx.ui", "templates"), autoescape=select_autoescape(("html",))
 )
+_ENVIRONMENT.globals["asset_url"] = asset_url
+TEMPLATES: Final = Jinja2Templates(env=_ENVIRONMENT)
 router = APIRouter(prefix="/ui", include_in_schema=False)
 log = structlog.get_logger(__name__)
 
@@ -576,7 +601,7 @@ def install_ui(app: FastAPI, config: Config, admin_service: AdminService) -> Non
         config.ui_session_ttl_seconds, config.ui_cookie_secure, config.ui_models_page_size
     )
     # Packaged assets: served from the installed wheel, so the image needs no extra copy step.
-    app.mount(STATIC_PATH, StaticFiles(packages=[("thomas_ragx.ui", "static")]), name="ui_static")
+    app.mount(STATIC_PATH, RevalidatedStaticFiles(packages=[("thomas_ragx.ui", "static")]), name="ui_static")
     app.include_router(router)
     api_error_handler = cast(
         Callable[[Request, AppError], Awaitable[Response]], app.exception_handlers[AppError]

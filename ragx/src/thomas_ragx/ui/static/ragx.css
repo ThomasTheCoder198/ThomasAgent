@@ -519,9 +519,11 @@ h2 {
 .role-form {
   max-width: none;
 }
+/* Right-aligned to the controls column (the row's own 0.75rem inset). */
 .form-actions {
   display: flex;
-  padding: 1.25rem 0.25rem 0;
+  justify-content: flex-end;
+  padding: 1.25rem 0.75rem 0;
 }
 .role-error {
   margin: 0.5rem 0 0;
@@ -537,28 +539,60 @@ h2 {
   color: var(--ink-3);
 }
 
-/* Model picker (Roles): the select is the no-JS form; role-picker.js adds the input and the list. */
+/* Model picker (Roles): the select is the no-JS form; role-picker.js adds the field, chevron and list. */
 .combo {
   position: relative;
   width: 24rem;
   max-width: 100%;
 }
+.combo-field {
+  position: relative;
+}
+/* Reads as a select: pointer, chevron on the right, the chosen model (or the muted placeholder) as its value. */
+.combo-field .combo-input {
+  padding-right: 2.5rem;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.combo-field .combo-input::placeholder {
+  color: var(--ink-3);
+  opacity: 1;
+}
+.combo-chevron {
+  position: absolute;
+  top: 50%;
+  right: 0.75rem;
+  color: var(--ink-3);
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: transform 200ms var(--ease-out);
+}
+.combo-input[aria-expanded="true"] ~ .combo-chevron {
+  transform: translateY(-50%) rotate(180deg);
+}
+/* Exactly the field's width and left edge, below it (above when .is-above). */
 .combo-popup {
   position: absolute;
   z-index: 20;
   top: calc(100% + 0.25rem);
+  left: 0;
   right: 0;
-  width: min(34rem, calc(100vw - 2rem));
+  box-sizing: border-box;
   border: 1px solid var(--rule-strong);
   border-radius: 0.5rem;
   background: var(--paper);
   box-shadow: var(--lift);
 }
+.combo.is-above .combo-popup {
+  top: auto;
+  bottom: calc(100% + 0.25rem);
+}
 .combo-popup[hidden] {
   display: none;
 }
 .combo-list {
-  max-height: min(20rem, 55vh);
+  position: relative;
+  max-height: min(20rem, 50vh);
   margin: 0;
   padding: 0.25rem;
   overflow-y: auto;
@@ -579,10 +613,13 @@ h2 {
 .combo-option.is-active {
   background: var(--hover);
 }
-/* The chosen row is marked by one accent bar, never a second border. */
+/* The chosen row is marked by fill alone, never a second border. */
 .combo-option[aria-selected="true"] {
-  box-shadow: inset 3px 0 0 var(--kb);
+  background: var(--mcp-tint);
   font-weight: 600;
+}
+.combo-option[aria-selected="true"].is-active {
+  background: color-mix(in srgb, var(--mcp-tint) 85%, var(--ink));
 }
 .combo-name {
   font-size: 14px;
@@ -597,11 +634,14 @@ h2 {
   gap: 0.25rem 0.5rem;
   align-items: center;
   color: var(--ink-3);
-  font-size: 0.75rem;
+  font-size: 12px;
   font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
-.combo-facts .free-tag {
-  border-color: transparent;
+/* A fill chip: no border, so nothing sits boxed inside the row. */
+.combo-free {
+  padding: 0 0.375rem;
+  border-radius: 0.25rem;
   background: var(--kb-tint);
   color: var(--kb);
   font-weight: 600;
@@ -787,9 +827,15 @@ input[type="checkbox"] {
   transition-duration: 75ms;
 }
 .button:disabled {
-  opacity: 0.6;
   cursor: not-allowed;
   transform: none;
+}
+.button:disabled:not(.primary) {
+  opacity: 0.6;
+}
+.button.primary:disabled {
+  background: var(--rule-2);
+  color: var(--ink-2);
 }
 .primary {
   background: var(--ink);

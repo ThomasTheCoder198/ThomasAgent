@@ -6,6 +6,8 @@
   "use strict";
 
   var uid = 0;
+  // Room (px) below the field under which the list opens upward instead.
+  var MIN_LIST_SPACE = 240;
 
   function el(tag, className, text) {
     var node = document.createElement(tag);
@@ -35,6 +37,7 @@
       };
     });
 
+    var field = el("div", "combo-field");
     var input = el("input", "combo-input");
     // No type attribute: a bare <input> takes the UI's text-field styling and defaults to text.
     input.setAttribute("role", "combobox");
@@ -66,7 +69,19 @@
     select.hidden = true;
     select.tabIndex = -1;
     root.classList.add("is-enhanced");
-    root.insertBefore(input, select);
+    // A select's chevron: decoration only (the input takes every click), so it is hidden from assistive tech.
+    var chevron = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    chevron.setAttribute("class", "combo-chevron");
+    chevron.setAttribute("viewBox", "0 0 24 24");
+    chevron.setAttribute("width", "18");
+    chevron.setAttribute("height", "18");
+    chevron.setAttribute("aria-hidden", "true");
+    var chevronPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    chevronPath.setAttribute("d", "m6 9 6 6 6-6");
+    chevron.appendChild(chevronPath);
+    field.appendChild(input);
+    field.appendChild(chevron);
+    root.insertBefore(field, select);
     root.appendChild(popup);
 
     var matches = items;
@@ -95,11 +110,11 @@
         row.setAttribute("role", "option");
         row.setAttribute("aria-selected", String(item.value === chosen));
         row.setAttribute("data-value", item.value);
-        row.appendChild(el("span", "combo-name" + (item.value === "" ? " is-unassigned" : " tabular"), item.name));
+        row.appendChild(el("span", "combo-name" + (item.value === "" ? " is-unassigned" : ""), item.name));
         if (item.facts || item.free) {
           var facts = el("span", "combo-facts");
-          if (item.free) { facts.appendChild(el("span", "chip free-tag", freeLabel)); }
-          if (item.facts) { facts.appendChild(el("span", "tabular", item.facts)); }
+          if (item.free) { facts.appendChild(el("span", "combo-free", freeLabel)); }
+          if (item.facts) { facts.appendChild(el("span", "combo-fact", item.facts)); }
           row.appendChild(facts);
         }
         fragment.appendChild(row);
@@ -142,11 +157,28 @@
       setActive(needle === "" ? indexOfCommitted() : (matches.length ? 0 : -1), true);
     }
 
+    // The popup takes the field's exact width and left edge; it opens upward only when the room below
+    // is too small for a useful list and the room above is larger.
+    function place() {
+      var rect = field.getBoundingClientRect();
+      var below = window.innerHeight - rect.bottom;
+      root.classList.toggle("is-above", below < MIN_LIST_SPACE && rect.top > below);
+    }
+
+    // Centre the highlighted row in the scrollable list (a select shows the current value in view).
+    function revealActive() {
+      var row = list.children[active];
+      if (!row) { return; }
+      list.scrollTop = Math.max(0, row.offsetTop - (list.clientHeight - row.offsetHeight) / 2);
+    }
+
     function openList(query) {
       open = true;
+      place();
       popup.hidden = false;
       input.setAttribute("aria-expanded", "true");
       filter(query);
+      if (query.trim() === "") { revealActive(); }
     }
 
     function closeList() {
@@ -172,8 +204,10 @@
     }
 
     input.addEventListener("focus", function () { input.select(); });
+    // Like a select: a click anywhere on the field toggles the full list.
     input.addEventListener("click", function () {
-      if (!open) { openList(""); input.select(); }
+      if (open) { closeList(); showCommitted(); } else { openList(""); }
+      input.select();
     });
     input.addEventListener("input", function () { openList(input.value); });
     input.addEventListener("keydown", function (event) {

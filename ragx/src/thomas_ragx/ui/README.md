@@ -50,3 +50,8 @@ Then rebuild with `task up:ragx` and check `/ui` in a browser at 390 px and 1280
 - Saving the Embedding role fails with the provider-rejected message → the one-text probe call failed (no key, wrong key, model unavailable); fix the provider on the Providers page and save again.
 
 The role list is derived from registry Role: embedding, vision, chat.fast and rerank. The removed decision role is rejected as VALIDATION_FAILED by POST /ui/roles (the existing error redirect identifies field role); decision remains a selectable model capability.
+
+## Static asset versions (FB-21b)
+Templates link assets with `asset_url('ragx.css')`: the URL carries `?v=<12 hex of the file's SHA-256>`, so a browser
+that cached an older stylesheet never pairs it with newer markup. Static responses send `Cache-Control: no-cache`
+(revalidate via ETag), because fonts are referenced from the CSS without a version.

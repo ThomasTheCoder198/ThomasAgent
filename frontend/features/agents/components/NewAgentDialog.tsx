@@ -8,7 +8,7 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/Dialog";
-import { Field, RequiredLegend } from "@/components/ui/Field";
+import { Field } from "@/components/ui/Field";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
@@ -42,7 +42,6 @@ const runes = (value: string) => [...value].length;
  */
 export function NewAgentDialog({ orgId, knowledgeBases, onOpenChange }: Props) {
   const t = useTranslations("agents");
-  const common = useTranslations("common");
   const locale = useLocale() as Locale;
   const router = useRouter();
   const notify = useNotify();
@@ -129,7 +128,6 @@ export function NewAgentDialog({ orgId, knowledgeBases, onOpenChange }: Props) {
               </Link>
             </InlineAlert>
           )}
-          <RequiredLegend>{common("requiredLegend")}</RequiredLegend>
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="ghost">{t("cancel")}</Button>

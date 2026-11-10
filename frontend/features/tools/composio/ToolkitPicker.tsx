@@ -4,7 +4,6 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { RequiredLegend } from "@/components/ui/Field";
 import { Label } from "@/components/ui/Label";
 import type { Locale } from "@/i18n/config";
 import { useNotify } from "@/lib/useNotify";
@@ -12,7 +11,6 @@ import { updateComposio } from "./api";
 import { COMPOSIO_MAX_TOOLKITS, COMPOSIO_TOOLKIT_PATTERN } from "./validation";
 export function ToolkitPicker({ orgId, toolkits }: { orgId: string; toolkits: string[] }) {
   const t = useTranslations("composio"),
-    common = useTranslations("common"),
     locale = useLocale() as Locale,
     notify = useNotify(),
     router = useRouter(),
@@ -94,7 +92,6 @@ export function ToolkitPicker({ orgId, toolkits }: { orgId: string; toolkits: st
             {t("addToolkit")}
           </Button>
         </div>
-        <RequiredLegend>{common("requiredLegend")}</RequiredLegend>
         {invalid && (
           <p id={id + "-error"} role="alert" className="text-destructive text-sm">
             {t("invalidToolkit")}

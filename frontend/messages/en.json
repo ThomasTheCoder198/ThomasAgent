@@ -234,8 +234,7 @@
     "notifications": "Notifications",
     "closeNotification": "Close notification",
     "requestIdLabel": "Request ID",
-    "costUnknown": "cost unknown",
-    "requiredLegend": "required"
+    "costUnknown": "cost unknown"
   },
   "routeStatus": {
     "loadingTitle": "Opening page",
@@ -785,7 +784,6 @@
     "noModels": "No models yet.",
     "editModel": "Edit model",
     "editModelBody": "Change how this model is named, what it can do, and what it costs. The model ID cannot change.",
-    "settingsRequiredLegend": "required",
     "fieldEdited": "Edited",
     "resetToProvider": "Reset to provider value",
     "providerValueIs": "Provider value: {value}",

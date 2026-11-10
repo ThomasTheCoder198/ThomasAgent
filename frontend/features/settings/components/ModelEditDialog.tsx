@@ -4,7 +4,6 @@ import { useLocale, useTranslations } from "next-intl";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/Dialog";
-import { RequiredLegend } from "@/components/ui/Field";
 import type { Model, ModelEditableField, Provider } from "@/features/registry/types";
 import type { Locale } from "@/i18n/config";
 import { useNotify } from "@/lib/useNotify";
@@ -86,11 +85,14 @@ export function ModelEditDialog({
               fields={fields}
               problems={problems}
               refReadOnly
-              edited={model.source === "sync" ? { model: current, resetting, onReset: (f) => void reset(f) } : undefined}
+              edited={
+                model.source === "sync"
+                  ? { model: current, resetting, onReset: (f) => void reset(f) }
+                  : undefined
+              }
               onChange={(next) => setFields((current) => ({ ...current, ...next }))}
             />
           </fieldset>
-          <RequiredLegend>{t("settingsRequiredLegend")}</RequiredLegend>
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="ghost" disabled={saving}>

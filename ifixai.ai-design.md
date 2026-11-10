@@ -190,6 +190,9 @@ Kept from the app's own rules, not adopted from this file: sentence-case chips (
 ## Selection containers (owner 2026-11-10, FB-22)
 One rule for every control that holds options (segmented controls, option groups, tracks, tab rails): **one border per nesting level**. The container owns the border; the selected option is a fill (card on the secondary track) or a single accent indicator (the 2px tab underline), never a second bordered box, and never a shadow (the lift shadow is for floating layers). Inner radius is concentric: outer radius minus outer border minus padding (`rounded-md` track, 1px border, `p-0.5` -> `calc(var(--radius-md) - 3px)`). No card inside a card. Selected and unselected text keep >= 4.5:1 contrast, the focus ring stays visible, and each option keeps the 44px touch height below md. A sliding pill measures its layout only when its own group's value changes (`layoutDependency`), so a sibling resizing never animates it.
 
+## Required fields (owner 2026-11-10, FB-26; replaces the FB-18 legend)
+A required field is marked by a red `*` (the destructive text token) right after its label, nothing else: no "* required" / "* bắt buộc" legend anywhere. The `*` stays `aria-hidden`; screen readers get `aria-required` on the control.
+
 ## Do's and Don'ts
 - Do keep the palette warm and high-contrast, with violet as the only dominant accent.
 - Do use Inter for interface clarity and reserve Newsreader for editorial or trust-building headlines.

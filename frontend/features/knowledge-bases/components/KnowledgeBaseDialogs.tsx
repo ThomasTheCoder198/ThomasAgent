@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/Dialog";
-import { Field, RequiredLegend } from "@/components/ui/Field";
+import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import type { Locale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/client";
@@ -53,7 +53,6 @@ function NameDialog({
   onSubmit,
 }: NameDialogProps) {
   const t = useTranslations("kb");
-  const common = useTranslations("common");
   const notify = useNotify();
   const [name, setName] = useState(initialName);
   const [nameError, setNameError] = useState<string>();
@@ -93,7 +92,6 @@ function NameDialog({
               />
             )}
           </Field>
-          <RequiredLegend>{common("requiredLegend")}</RequiredLegend>
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="ghost">{t("cancel")}</Button>

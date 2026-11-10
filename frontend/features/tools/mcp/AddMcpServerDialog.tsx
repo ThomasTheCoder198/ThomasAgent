@@ -11,7 +11,6 @@ import {
   DialogFooter,
 } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
-import { RequiredLegend } from "@/components/ui/Field";
 import type { Locale } from "@/i18n/config";
 import { useNotify } from "@/lib/useNotify";
 import { fieldErrors } from "../format";
@@ -31,7 +30,6 @@ const EMPTY: MCPServerCreate = {
 export function AddMcpServerDialog({ orgId }: { orgId: string }) {
   const errorId = useId();
   const t = useTranslations("mcp"),
-    common = useTranslations("common"),
     locale = useLocale() as Locale,
     router = useRouter(),
     notify = useNotify();
@@ -94,7 +92,6 @@ export function AddMcpServerDialog({ orgId }: { orgId: string }) {
         <form onSubmit={(event) => void submit(event)} noValidate className="flex min-w-0 flex-col gap-4">
           <McpServerFields input={input} fields={fields} change={change} errorId={errorId} />
           <McpFieldErrors fields={fields} id={errorId} />
-          <RequiredLegend>{common("requiredLegend")}</RequiredLegend>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={pending} onClick={() => close(false)}>
               {t("cancel")}

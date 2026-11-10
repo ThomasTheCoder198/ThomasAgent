@@ -234,8 +234,7 @@
     "notifications": "Thông báo",
     "closeNotification": "Đóng thông báo",
     "requestIdLabel": "Mã yêu cầu",
-    "costUnknown": "chưa rõ chi phí",
-    "requiredLegend": "bắt buộc"
+    "costUnknown": "chưa rõ chi phí"
   },
   "routeStatus": {
     "loadingTitle": "Đang mở trang",
@@ -785,7 +784,6 @@
     "noModels": "Chưa có model nào.",
     "editModel": "Sửa model",
     "editModelBody": "Đổi tên hiển thị, năng lực và giá của model. Không đổi được ID model.",
-    "settingsRequiredLegend": "bắt buộc",
     "fieldEdited": "Đã sửa",
     "resetToProvider": "Đặt lại theo provider",
     "providerValueIs": "Giá trị của provider: {value}",

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type FormEvent, type RefObject } from "rea
 
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogHeading } from "@/components/ui/Dialog";
-import { Field, RequiredLegend, SwitchField } from "@/components/ui/Field";
+import { Field, SwitchField } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import type { Locale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/client";
@@ -138,7 +138,6 @@ function useOrgCopy(editing: Organization | null) {
 
 export function OrgDialog(props: Props) {
   const t = useTranslations("orgs");
-  const common = useTranslations("common");
   const editing = editingOf(props);
   const copy = useOrgCopy(editing);
   const [name, setName] = useState(editing?.name ?? "");
@@ -179,7 +178,6 @@ export function OrgDialog(props: Props) {
           {retrying.shown && (
             <ProvisioningState org={retrying.shown} pending={pending} onRetry={retrying.retry} />
           )}
-          <RequiredLegend>{common("requiredLegend")}</RequiredLegend>
           <FormActions submitLabel={copy.submit} pending={pending} dirty={dirty} />
         </form>
       </DialogContent>

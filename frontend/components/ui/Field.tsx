@@ -4,7 +4,7 @@ import { useId, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 
-import { Label, RequiredMark } from "./Label";
+import { Label } from "./Label";
 import { Switch } from "./Switch";
 
 /** What the control inside a Field must receive so its label, hint and error are announced with it. */
@@ -18,7 +18,7 @@ export type FieldControlProps = {
 type Props = {
   label: string;
   hideLabel?: boolean;
-  /** Draws the asterisk and sets aria-required; pair the form with a `RequiredLegend`. */
+  /** Draws the asterisk and sets aria-required; the red mark is the whole convention, no legend. */
   required?: boolean;
   /** Guidance under the control (13px, muted). */
   hint?: string;
@@ -97,14 +97,5 @@ export function SwitchField({
         className="mt-px"
       />
     </div>
-  );
-}
-
-/** "* required" key for a form; render it once, in the dialog description or above the footer, when any Field is required. */
-export function RequiredLegend({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <p className={cn("text-muted-foreground text-caption", className)}>
-      <RequiredMark /> {children}
-    </p>
   );
 }

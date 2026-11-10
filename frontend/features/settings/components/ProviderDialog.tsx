@@ -6,7 +6,6 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/Dialog";
-import { RequiredLegend } from "@/components/ui/Field";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import type { Provider } from "@/features/registry/types";
 import type { Locale } from "@/i18n/config";
@@ -130,7 +129,6 @@ export function ProviderDialog({ provider, onOpenChange }: Props) {
             />
           </fieldset>
           {unreachable && <InlineAlert title={unreachable.message} />}
-          <RequiredLegend>{t("settingsRequiredLegend")}</RequiredLegend>
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="ghost">

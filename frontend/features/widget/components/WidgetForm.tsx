@@ -2,7 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 
-import { Field, RequiredLegend, SwitchField } from "@/components/ui/Field";
+import { Field, SwitchField } from "@/components/ui/Field";
 import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
 import { SettingsSection } from "@/components/ui/SettingsSection";
 import { Textarea } from "@/components/ui/Textarea";
@@ -150,7 +150,6 @@ function Visitors({ draft }: SectionProps) {
 
 function Limits({ draft }: SectionProps) {
   const t = useTranslations("widget");
-  const common = useTranslations("common");
   const { fields, problems, serverErrors, edit } = draft;
   const capText = (problem: string | undefined, rejected: boolean) => {
     if (problem === "tooSmall") return t("capErrors.tooSmall");
@@ -219,7 +218,6 @@ function Limits({ draft }: SectionProps) {
             />
           )}
         </Field>
-        <RequiredLegend>{common("requiredLegend")}</RequiredLegend>
       </div>
     </SettingsSection>
   );

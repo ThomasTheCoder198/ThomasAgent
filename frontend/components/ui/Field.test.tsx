@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { Field, RequiredLegend } from "./Field";
+import { Field } from "./Field";
 import { Input } from "./Input";
 
 describe("Field required", () => {
@@ -23,13 +23,5 @@ describe("Field required", () => {
     render(<Field label="Ghi chú">{(c) => <Input {...c} />}</Field>);
     expect(screen.getByRole("textbox")).not.toHaveAttribute("aria-required");
     expect(screen.getByText("Ghi chú").closest("label")).not.toHaveAttribute("data-required");
-  });
-
-  it("renders the legend with an aria-hidden asterisk", () => {
-    render(<RequiredLegend>bắt buộc</RequiredLegend>);
-    const legend = screen.getByText("bắt buộc").closest("p")!;
-    const mark = legend.querySelector('[data-slot="required-mark"]')!;
-    expect(mark).toHaveAttribute("aria-hidden", "true");
-    expect(mark).toHaveTextContent("*");
   });
 });

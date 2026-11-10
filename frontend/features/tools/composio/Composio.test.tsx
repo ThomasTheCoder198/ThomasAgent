@@ -72,10 +72,9 @@ it("allows toolkits after storing a key even before configured", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Add toolkit" }));
   await waitFor(() => expect(mocks.update).toHaveBeenCalledWith("o1", { toolkits: ["github"] }, "en"));
 });
-it("marks the toolkit slug required with a legend", () => {
+it("marks the toolkit slug required", () => {
   show({ ...empty, configured: true, hasKey: true });
   expect(screen.getByLabelText("Toolkit slug")).toBeRequired();
-  expect(screen.getByText(messages.common.requiredLegend)).toBeInTheDocument();
 });
 it("rejects duplicates and more than ten toolkits; removes a chip", async () => {
   show({ ...ready, toolkits: Array.from({ length: 10 }, (_, i) => `kit${i}`) });

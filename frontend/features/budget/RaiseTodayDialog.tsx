@@ -5,7 +5,7 @@ import { useState, type FormEvent, type RefObject } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/Dialog";
-import { Field, RequiredLegend } from "@/components/ui/Field";
+import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import type { Locale } from "@/i18n/config";
 import { formatCost } from "@/lib/format";
@@ -105,7 +105,6 @@ export function RaiseTodayDialog({
               />
             )}
           </Field>
-          <RequiredLegend>{common("requiredLegend")}</RequiredLegend>
           <DialogFooter>
             <DialogClose asChild>
               <Button type="button" variant="ghost">

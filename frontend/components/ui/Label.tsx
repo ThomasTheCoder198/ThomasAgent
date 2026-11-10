@@ -27,12 +27,3 @@ export function Label({
     </LabelPrimitive.Root>
   );
 }
-
-/** The asterisk is decoration: the control carries aria-required, so a screen reader hears it once. */
-export function RequiredMark() {
-  return (
-    <span data-slot="required-mark" aria-hidden="true" className="text-destructive -ml-1">
-      *
-    </span>
-  );
-}

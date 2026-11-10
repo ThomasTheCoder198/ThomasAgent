@@ -97,7 +97,7 @@ describe("ProviderDialog", () => {
       "aria-required",
       "true",
     );
-    expect(screen.getByText(messages.settings.settingsRequiredLegend)).toBeInTheDocument();
+    expect(screen.queryByText(/bắt buộc|required/i)).not.toBeInTheDocument();
   });
   it("opens manual addition for a saved provider when its catalog is unsupported", async () => {
     testProvider.mockRejectedValueOnce(

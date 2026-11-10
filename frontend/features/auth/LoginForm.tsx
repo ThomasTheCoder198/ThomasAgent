@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { Button } from "@/components/ui/Button";
-import { Field, RequiredLegend } from "@/components/ui/Field";
+import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import type { Locale } from "@/i18n/config";
 import { apiFetch } from "@/lib/api/client";
@@ -17,7 +17,6 @@ import { AUTH_PATHS } from "./paths";
 /** Field messages stay in the form; a failed sign-in (wrong password, core down) is an error toast. */
 export function LoginForm({ next }: { next: string }) {
   const t = useTranslations("auth");
-  const common = useTranslations("common");
   const locale = useLocale() as Locale;
   const router = useRouter();
   const notify = useNotify();
@@ -65,7 +64,6 @@ export function LoginForm({ next }: { next: string }) {
           <Input {...control} name="password" type="password" autoComplete="current-password" required />
         )}
       </Field>
-      <RequiredLegend>{common("requiredLegend")}</RequiredLegend>
       <Button type="submit" pending={pending} size="lg" className="mt-2 w-full">
         {pending ? t("submitting") : t("submit")}
       </Button>

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/Dialog";
-import { Field, RequiredLegend } from "@/components/ui/Field";
+import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import type { Locale } from "@/i18n/config";
@@ -17,7 +17,6 @@ import { fieldErrors, fieldMessage } from "../format";
 type Props = { orgId: string; onOpenChange: (open: boolean) => void; upload?: typeof uploadApp };
 function useUploadDraft({ orgId, onOpenChange, upload = uploadApp }: Props) {
   const t = useTranslations("tools"),
-    common = useTranslations("common"),
     locale = useLocale() as Locale,
     router = useRouter(),
     notify = useNotify();
@@ -83,7 +82,6 @@ function useUploadDraft({ orgId, onOpenChange, upload = uploadApp }: Props) {
   }
   return {
     t,
-    common,
     manifest,
     setManifest,
     activate,
@@ -103,7 +101,6 @@ export function UploadAppDialog(props: Props) {
   const { onOpenChange } = props;
   const {
     t,
-    common,
     manifest,
     setManifest,
     activate,
@@ -182,7 +179,6 @@ export function UploadAppDialog(props: Props) {
               </p>
             ))}
           </div>
-          <RequiredLegend>{common("requiredLegend")}</RequiredLegend>
           <DialogFooter>
             <Button variant="ghost" type="button" disabled={pending} onClick={() => onOpenChange(false)}>
               {t("cancel")}

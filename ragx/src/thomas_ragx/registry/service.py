@@ -1,6 +1,7 @@
 import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from typing import Final
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -95,6 +96,21 @@ def _require_role_fit(role: Role, model: ModelRecord) -> None:
 def _needs_measuring(model: ModelRecord) -> bool:
     # A KB copies its dims at creation, so an embedding model must know its size before it is used.
     return Capability.EMBEDDING in model.capabilities and not model.embedding_dims
+
+
+@dataclass(frozen=True)
+class _RolePlan:
+    """What the pre-transaction step learned about one assignment: where to probe and the size it found."""
+
+    provider_id: UUID
+    access: ProviderAccess | None
+    probed: int | None
+
+
+def _tag_role(exc: AppError, role: Role) -> AppError:
+    return AppError(
+        exc.code, exc.message, {**(exc.details or {}), "role": role.value}, retry_after=exc.retry_after
+    )
 
 
 class LLMProviderService:
@@ -279,7 +295,39 @@ class LLMProviderService:
             raise AppError(ErrorCode.LLM_PROVIDER_REJECTED)
 
     async def assign_role(self, role: Role, model_id: UUID) -> None:
+        await self.apply_roles({role: model_id})
+
+    async def apply_roles(self, changes: dict[Role, UUID | None]) -> None:
+        """Sets and clears several roles in one transaction: any failure leaves every role as it was.
+
+        A role that already holds the requested model is skipped (no probe, no write). A failure carries
+        `details["role"]` so a form can show it beside the role that caused it."""
+        async with self._pool.connection() as conn:
+            current = await repository.role_assignments(conn)
+        todo = {
+            role: model_id
+            for role, model_id in changes.items()
+            if (current[role].id if role in current else None) != model_id
+        }
         # Provider calls run before the transaction, like sync_models.
+        plans: dict[Role, _RolePlan] = {}
+        for role, model_id in todo.items():
+            if model_id is not None:
+                try:
+                    plans[role] = await self._plan_role(role, model_id)
+                except AppError as exc:
+                    raise _tag_role(exc, role) from exc
+        async with self._transaction() as conn:
+            for role, model_id in todo.items():
+                try:
+                    if model_id is None:
+                        await repository.clear_role(conn, role)
+                    else:
+                        await self._commit_role(conn, role, model_id, plans[role])
+                except AppError as exc:
+                    raise _tag_role(exc, role) from exc
+
+    async def _plan_role(self, role: Role, model_id: UUID) -> _RolePlan:
         async with self._pool.connection() as conn:
             model = await repository.get_model(conn, model_id)
             if model is None:
@@ -291,26 +339,28 @@ class LLMProviderService:
                 else None
             )
         probed = await self._checker.measure_embedding_dims(access, model) if access else None
-        async with self._transaction() as conn:
-            # Provider, then model: the one lock order of every path, so an address edit waits for this
-            # commit (the assignment then reflects the probed address) instead of racing it or deadlocking.
-            if access is not None:
-                await self._lock_provider_unchanged(conn, model.provider_id, access)
-            # The probe can take seconds: judge the model as it is now, not as it was.
-            fresh = await repository.lock_model(conn, model_id)
-            if fresh is None:
-                raise AppError(ErrorCode.LLM_MODEL_NOT_FOUND)
-            _require_role_fit(role, fresh)
-            if probed is not None:
-                if fresh.embedding_dims is None:
-                    if not await repository.set_measured_dims(conn, model_id, probed):
-                        raise AppError(ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH)
-                elif fresh.embedding_dims != probed:
-                    # A competing probe or a KB fixed another size; the vectors would not fit.
+        return _RolePlan(model.provider_id, access, probed)
+
+    async def _commit_role(self, conn: Connection, role: Role, model_id: UUID, plan: _RolePlan) -> None:
+        # Provider, then model: the one lock order of every path, so an address edit waits for this
+        # commit (the assignment then reflects the probed address) instead of racing it or deadlocking.
+        if plan.access is not None:
+            await self._lock_provider_unchanged(conn, plan.provider_id, plan.access)
+        # The probe can take seconds: judge the model as it is now, not as it was.
+        fresh = await repository.lock_model(conn, model_id)
+        if fresh is None:
+            raise AppError(ErrorCode.LLM_MODEL_NOT_FOUND)
+        _require_role_fit(role, fresh)
+        if plan.probed is not None:
+            if fresh.embedding_dims is None:
+                if not await repository.set_measured_dims(conn, model_id, plan.probed):
                     raise AppError(ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH)
-            elif role is Role.EMBEDDING and not fresh.embedding_dims:
+            elif fresh.embedding_dims != plan.probed:
+                # A competing probe or a KB fixed another size; the vectors would not fit.
                 raise AppError(ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH)
-            await repository.assign_role(conn, role, model_id)
+        elif role is Role.EMBEDDING and not fresh.embedding_dims:
+            raise AppError(ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH)
+        await repository.assign_role(conn, role, model_id)
 
     async def clear_role(self, role: Role) -> None:
         async with self._transaction() as conn:

@@ -34,6 +34,7 @@ from thomas_ragx.registry.model import (
 )
 from thomas_ragx.registry.service import LLMProviderService
 from thomas_ragx.ui.i18n import LANG_COOKIE, LANG_VALUES, error_message, translator, ui_language
+from thomas_ragx.ui.role_picker import role_options
 from thomas_ragx.ui.session import (
     LOGIN_PATH,
     SESSION_COOKIE,
@@ -69,6 +70,8 @@ COUNT_MAX_DIGITS: Final = 9
 SEARCH_MAX_LENGTH: Final = 200
 # Longer digit runs are not parsed: a hostile ?page= must neither raise nor build a huge integer.
 PAGE_MAX_DIGITS: Final = 6
+# The Roles form posts one field per role: model_<role>, empty meaning Not assigned.
+ROLE_FIELD_PREFIX: Final = "model_"
 # The capability filter offers what an operator hunts for: the models that fill a role, and chat.
 FILTER_CAPABILITIES: Final = (Capability.EMBEDDING, Capability.RERANK, Capability.CHAT)
 LISTABLE_KINDS: Final = frozenset(
@@ -525,38 +528,46 @@ async def test_model(request: Request, model_id: UUID, _: CsrfAdminDep) -> HTMLR
     )
 
 
+async def _roles_context(request: Request, chosen: dict[Role, str] | None = None) -> dict[str, Any]:
+    registry = _registry(request)
+    assigned = await registry.roles()
+    options = _role_options(await registry.list_models())
+    t = translator(ui_language(request))
+    chosen = chosen or {}
+    return {
+        "roles": list(Role),
+        "assigned": assigned,
+        "options": options,
+        "picker": {role: role_options(options[role], assigned[role], t, chosen.get(role)) for role in Role},
+        "chosen": chosen,
+        "role_capabilities": ROLE_CAPABILITIES,
+    }
+
+
 @router.get("/roles")
 async def roles_page(request: Request, _: AdminDep) -> HTMLResponse:
-    registry = _registry(request)
-    return render(
-        request,
-        "roles.html",
-        "roles",
-        {
-            "roles": list(Role),
-            "assigned": await registry.roles(),
-            "options": _role_options(await registry.list_models()),
-            "role_capabilities": ROLE_CAPABILITIES,
-        },
-    )
+    return render(request, "roles.html", "roles", await _roles_context(request))
 
 
-@router.post("/roles")
-async def assign_role(request: Request, _: CsrfAdminDep) -> RedirectResponse:
+def _role_field(role: Role) -> str:
+    return f"{ROLE_FIELD_PREFIX}{role.value}"
+
+
+@router.post("/roles", response_model=None)
+async def assign_roles(request: Request, _: CsrfAdminDep) -> Response:
+    """One Save for every role: the whole form applies in one transaction or not at all."""
     form = await request.form()
-
-    async def action() -> object:
-        try:
-            role = Role(_text(form, "role"))
-        except ValueError:
-            raise _field_error("role") from None
-        if _text(form, "model_id"):
-            await _registry(request).assign_role(role, _uuid(form, "model_id"))
-        else:
-            await _registry(request).clear_role(role)
-        return None
-
-    return await _act(request, ROLES_PATH, NOTICE_SAVED, action)
+    chosen = {role: _text(form, _role_field(role)) for role in Role if _role_field(role) in form}
+    try:
+        changes: dict[Role, UUID | None] = {
+            role: _uuid(form, _role_field(role)) if value else None for role, value in chosen.items()
+        }
+        await _registry(request).apply_roles(changes)
+    except AppError as exc:
+        context = await _roles_context(request, chosen)
+        failed = (exc.details or {}).get("role")
+        return _failed_page(request, "roles.html", "roles", {**context, "failed_role": failed}, exc)
+    return _redirect(ROLES_PATH, **{QUERY_NOTICE: NOTICE_SAVED})
 
 
 def install_ui(app: FastAPI, config: Config, admin_service: AdminService) -> None:

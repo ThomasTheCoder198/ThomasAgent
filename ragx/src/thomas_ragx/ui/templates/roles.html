@@ -2,29 +2,35 @@
 {% block content %}
 <h1>{{ t('roles.heading') }}</h1>
 <p class="lead">{{ t('roles.lead') }}</p>
-<ul class="rows">
-  {% for role in roles %}
-  {% set current = assigned[role] %}
-  <li class="row">
-    <form method="post" action="/ui/roles" class="role-form">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <input type="hidden" name="role" value="{{ role.value }}">
+<form method="post" action="/ui/roles" class="role-form" data-roles-form>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <ul class="rows">
+    {% for role in roles %}
+    {% set current = assigned[role] %}
+    <li class="row" data-role="{{ role.value }}">
       <div class="row-main">
         <h2><label for="role-{{ loop.index }}">{{ t('roles.role_' ~ role.value.replace('.', '_')) }}</label></h2>
         <p class="meta">{{ t('roles.needs') }}</p>
         <ul class="chips">{% for capability in role_capabilities[role]|sort %}<li class="chip">{{ t('capability.' ~ capability.value) }}</li>{% endfor %}</ul>
         {% if not options[role] %}<p class="hint">{{ t('roles.no_capable') }}</p>{% endif %}
         {% if role.value == 'embedding' %}<p class="hint">{{ t('roles.embedding_hint') }}</p>{% endif %}
+        {% if failed_role == role.value and error %}<p class="role-error" role="alert" data-role-error>{{ error }}</p>{% endif %}
       </div>
       <div class="row-actions">
-        <select id="role-{{ loop.index }}" name="model_id" {% if not current %}class="unassigned" {% endif %}>
-          <option value="">{{ t('roles.unassigned') }}</option>
-          {% for model in options[role] %}<option value="{{ model.id }}"{% if current and current.id == model.id %} selected{% endif %}>{{ model.name }}{% if role.value == 'embedding' and model.embedding_dims %} · {{ model.embedding_dims }} {{ t('models.dims') }}{% endif %}</option>{% endfor %}
-        </select>
-        <button class="button outline" type="submit">{{ t('roles.save') }}</button>
+        <div class="combo" data-combobox data-empty="{{ t('roles.no_match') }}" data-free="{{ t('roles.free') }}">
+          <select id="role-{{ loop.index }}" name="model_{{ role.value }}" data-initial="{{ current.id if current else '' }}">
+            <option value="">{{ t('roles.unassigned') }}</option>
+            {% for option in picker[role] %}{% set model = option.model %}<option value="{{ model.id }}"{% if option.facts %} data-facts="{{ option.facts }}"{% endif %}{% if option.free %} data-free="true"{% endif %}{% if option.selected %} selected{% endif %}>{{ model.name }}{% if role.value == 'embedding' and model.embedding_dims %} · {{ model.embedding_dims }} {{ t('models.dims') }}{% endif %}</option>{% endfor %}
+          </select>
+          <span class="sr-only" id="role-{{ loop.index }}-hint" data-combo-hint>{{ t('roles.search_hint') }}</span>
+        </div>
       </div>
-    </form>
-  </li>
-  {% endfor %}
-</ul>
+    </li>
+    {% endfor %}
+  </ul>
+  <div class="form-actions">
+    <button class="button primary" type="submit" data-roles-save>{{ t('roles.save') }}</button>
+  </div>
+</form>
+<script src="/ui/static/role-picker.js" defer></script>
 {% endblock %}

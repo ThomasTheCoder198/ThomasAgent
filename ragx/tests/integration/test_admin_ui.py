@@ -21,6 +21,11 @@ async def _login(client: httpx.AsyncClient, password: str = PASSWORD) -> httpx.R
     return await client.post("/ui/login", data={"email": EMAIL, "password": password}, follow_redirects=False)
 
 
+def _role_section(page: str, role: str) -> str:
+    # A role's row runs to the next one (its chips are <li> too, so "</li>" is no boundary).
+    return re.split(r'data-role="|</form>', page.split(f'data-role="{role}"')[1])[0]
+
+
 async def _csrf(client: httpx.AsyncClient, path: str) -> str:
     match = CSRF.search((await client.get(path)).text)
     assert match is not None
@@ -125,7 +130,7 @@ async def test_provider_key_is_never_rendered_and_roles_offer_only_capable_model
         )
         roles = await client.get("/ui/roles")
     assert secret not in providers.text
-    embedding_select = roles.text.split('name="role" value="embedding"')[1].split("</form>")[0]
+    embedding_select = _role_section(roles.text, "embedding")
     assert "embed-a" in embedding_select
     assert "chat-a" not in embedding_select
 
@@ -151,9 +156,7 @@ async def test_delete_confirms_in_a_dialog_and_a_refusal_shows_the_request_id(
             },
         )
         model_id = (await app.state.registry_service.list_models())[0].id
-        await client.post(
-            "/ui/roles", data={"csrf_token": token, "role": "chat.fast", "model_id": str(model_id)}
-        )
+        await client.post("/ui/roles", data={"csrf_token": token, "model_chat.fast": str(model_id)})
         page = await client.get("/ui/providers")
         refused = await client.post(
             f"/ui/providers/{provider_id}/delete", data={"csrf_token": token}, follow_redirects=True

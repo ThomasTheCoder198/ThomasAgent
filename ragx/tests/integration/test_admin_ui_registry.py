@@ -12,7 +12,7 @@ from pydantic import SecretStr
 from tests.conftest import TEST_VAULT_MASTER_KEY
 from tests.integration.api_client import api_client
 from tests.integration.fakes import MEASURED_DIMS, FakeChecker, FakeLister
-from tests.integration.test_admin_ui import EMAIL, PASSWORD, REQUEST_ID, _csrf, _login
+from tests.integration.test_admin_ui import EMAIL, PASSWORD, REQUEST_ID, _csrf, _login, _role_section
 from thomas_ragx.db.pool import Pool
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
@@ -251,12 +251,12 @@ async def test_embedding_role_lists_a_model_without_dims_and_measures_it_on_save
         roles = await client.get("/ui/roles")
         saved = await client.post(
             "/ui/roles",
-            data={"csrf_token": token, "role": "embedding", "model_id": str(model.id)},
+            data={"csrf_token": token, "model_embedding": str(model.id)},
             follow_redirects=False,
         )
         assigned = (await registry.roles())[Role.EMBEDDING]
         after = await client.get("/ui/roles")
-    assert "acme/embed" in roles.text.split('name="role" value="embedding"')[1].split("</form>")[0]
+    assert "acme/embed" in _role_section(roles.text, "embedding")
     assert saved.headers["location"] == "/ui/roles?notice=saved"
     assert assigned is not None
     assert assigned.embedding_dims == MEASURED_DIMS
@@ -274,13 +274,14 @@ async def test_a_failed_probe_shows_the_provider_message_and_keeps_the_role(
         )
         failed = await client.post(
             "/ui/roles",
-            data={"csrf_token": token, "role": "embedding", "model_id": str(model.id)},
+            data={"csrf_token": token, "model_embedding": str(model.id)},
             follow_redirects=False,
         )
-        page = await client.get(failed.headers["location"])
         assigned = (await registry.roles())[Role.EMBEDDING]
-    assert parse_qs(urlsplit(failed.headers["location"]).query)["error"] == ["LLM_PROVIDER_REJECTED"]
-    assert "The provider rejected the key or configuration." in page.text
+    # The form is re-rendered where it failed (selections kept, error beside the role), not redirected.
+    assert failed.status_code == 400
+    assert "The provider rejected the key or configuration." in failed.text
+    assert "data-role-error" in _role_section(failed.text, "embedding")
     assert assigned is None
 
 

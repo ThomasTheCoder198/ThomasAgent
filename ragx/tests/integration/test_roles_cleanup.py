@@ -17,13 +17,11 @@ async def test_decision_role_is_rejected_by_admin(pool: Pool, redis_url: str) ->
         page = await client.get("/ui/roles")
         assert 'value="decision"' not in page.text
         response = await client.post(
-            "/ui/roles", data={"csrf_token": token, "role": "decision", "model_id": str(uuid.uuid4())}
+            "/ui/roles", data={"csrf_token": token, "model_decision": str(uuid.uuid4())}
         )
+        # A field for a role that no longer exists is not read at all.
         assert response.status_code == 303
-        query = parse_qs(urlsplit(response.headers["location"]).query)
-        assert query["error"] == ["VALIDATION_FAILED"]
-        assert query["field"] == ["role"]
-        assert query["reason"] == ["INVALID"]
+        assert "error" not in parse_qs(urlsplit(response.headers["location"]).query)
         assert all(model is None for model in (await registry.roles()).values())
 
 

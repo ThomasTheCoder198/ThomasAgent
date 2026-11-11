@@ -1,9 +1,13 @@
 # frontend/lib/core
 
-Core's M2 API types for the frontend.
+## Purpose
+
+Core API types for the operator console and widget clients.
 
 The generated file also describes the widget listener's static loader, frame
 HTML and hashed asset routes. These do not use the operator session or JSON envelopes.
+
+## Entry points
 
 - `api.gen.ts` is generated from `contracts/openapi/core.v1.yaml` by `npm run gen:core-types` in `contracts/` (part
   of `task gen`). Never edit it; it is excluded from prettier and eslint.
@@ -19,3 +23,16 @@ optional, and aliasing them would ripple through every screen. They move here on
 required in the contract.
 
 Role now permits only chat.default, chat.fast, vision and decision; AgentModelOverrides permits chat.default, chat.fast and vision. The generated schema remains the source for registry Role.
+
+## Dependencies
+
+- Uses: `contracts/openapi/core.v1.yaml` through generated `api.gen.ts`.
+- Used by: frontend API adapters, feature view models and mock-core fixtures.
+
+## Run & test
+
+```bash
+cd frontend
+node node_modules/typescript/bin/tsc --noEmit -p .
+bun run test -- lib/core
+```

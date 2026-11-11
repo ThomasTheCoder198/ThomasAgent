@@ -9,7 +9,6 @@ export const JOBS_PATHS = {
   replay: (orgId: string) => `${jobs(orgId)}/dead-letters/replay`,
   deadLetter: (orgId: string, source: DeadLetterSource, entryId: string) =>
     `${jobs(orgId)}/dead-letters/${enc(source)}/${enc(entryId)}`,
-  ingestSummary: (orgId: string) => `${jobs(orgId)}/ingest-summary`,
 } as const;
 
 export const JOBS_PAGE_PATH = "/settings/jobs";

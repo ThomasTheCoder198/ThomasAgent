@@ -1,9 +1,9 @@
 # Retrieval
 
-## Responsibilities
+## Purpose
 Vietnamese segmentation (S6/B11), offline BM25 encoding (B12), and tenant scoped Qdrant persistence (B1?B4).
 
-## Interfaces
+## Entry points
 `manifest_document(timeout_ms, version)` publishes the first-party App contract (`schemaVersion: 1`,
 `id`/`name`: `ragx`, distribution version, no `service` block). Tools stay in core's prompt-cache order:
 `kb_search`, `kb_read_section`, `kb_outline`, `kb_list_documents`. Each advertises a closed input schema,
@@ -48,8 +48,7 @@ one `rerank fallback` warning (`reason`, `error_code`, request id from the conte
 bad request) is never turned into a fallback, because that would hide a broken setup. With no floor, a question the
 KB cannot answer still gets evidence, so the answer can sound sure when it should not: the eval reports
 `noEvidenceRate` for the fallback. The score of a fused result is its RRF score, not a relevance score.
-Core owns the corrective query rewrite in M2. Parent/neighbour expansion waits for M6; callers use
-`node_id` to request sections (C5).
+Core owns corrective query rewriting; callers use `node_id` to request sections.
 
 Citation labels are `[n.k]`, numbering results and their blocks from 1. Each block carries its
 `block_id`, exact chunk text sliced by stored offsets, and stored locator (C6).
@@ -87,3 +86,19 @@ The four KB tools use closed camelCase DTOs and `KbToolService`; the repository 
 `kb_search` results carry `fileVersion` (the point's stored `version`), so clients can tell a reingested file's blocks apart.
 
 `rag.retrieval.search` has child spans `rag.retrieval.sparse_encode` and `rag.retrieval.hybrid_query` (the Qdrant query), so the step has no untraced gap; like the others they carry no query text. ragx logs `duration_ms` as whole milliseconds.
+
+## Dependencies
+
+- Uses: registry model handles, providers, Postgres KB/file metadata, Qdrant, FastEmbed BM25, tokenizer and injected tracing/metrics.
+- Used by: API KB tools, ingest indexing and the ragx evaluation runner.
+
+## Run & test
+
+```bash
+cd ragx
+uv run ruff check src/thomas_ragx/retrieval
+uv run mypy src
+uv run pytest -q tests/unit/test_rerank.py tests/unit/test_tool_service.py tests/unit/test_search_factory.py
+# Docker-backed retrieval checks:
+uv run pytest -q tests/integration/test_search.py
+```

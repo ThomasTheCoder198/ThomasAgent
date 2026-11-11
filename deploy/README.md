@@ -4,8 +4,8 @@
 Runs independent core and ragx stacks for their separate production servers.
 
 ## Entry points
-- `core/compose.yaml`: core, migrate, core-worker, Postgres, Redis, Prometheus, Grafana and VictoriaLogs.
-- `ragx/compose.yaml`: ragx bootstrap/API/worker, Postgres, Redis, Qdrant, MinIO and authenticated Phoenix.
+- `core/compose.yaml`: core, migrate, core-worker, Postgres, Redis; optional `obs` profile: Prometheus, Grafana and VictoriaLogs.
+- `ragx/compose.yaml`: ragx bootstrap/API/worker, Postgres, Redis, Qdrant, MinIO and optional authenticated Phoenix (`obs` profile).
 - `../scripts/smoke.sh`: health, identity, log correlation and metrics probes.
 
 ## Dependencies
@@ -17,24 +17,27 @@ Runs independent core and ragx stacks for their separate production servers.
 cp -n deploy/core/.env.example deploy/core/.env
 cp -n deploy/ragx/.env.example deploy/ragx/.env
 # Fill credentials; keep an existing vault key stable.
-task up
-task migrate
-task smoke
+task ragx:dev-key  # configure the printed public key in deploy/ragx/.env
 task up:ragx
+task ragx:seed-dev
+task up
+task up:obs
+task up:ragx:obs
+task smoke  # requires both observability profiles
 task down:ragx
 task down
 ```
 
 ## Conventions
-Core sends OTLP logs directly to VictoriaLogs and exposes metrics on port 9464 inside its compose network. Core and ragx have independent compose projects and networks. Retention can be overridden from each stack's `.env`; container log rotation follows Docker daemon defaults.
+With the core `obs` profile, core sends OTLP logs directly to VictoriaLogs and exposes metrics on port 9464 inside its compose network. Core and ragx have independent compose projects and networks. Retention can be overridden from each stack's `.env`; container log rotation follows Docker daemon defaults.
 
 | Service | Host port |
 | --- | --- |
-| Core / Grafana | 8080 / 3001 |
+| Core API / widget listener / Grafana (obs) | 8080 / 8085 / 3001 |
 | Prometheus / VictoriaLogs | 127.0.0.1:9090 (`PROMETHEUS_HOST_PORT`) / 127.0.0.1:9428 |
 | Postgres / Redis | 5432 / 6379 (`REDIS_HOST_PORT`) |
 | Ragx API | 8090 |
-| Phoenix UI / OTLP HTTP | 6006 (`PHOENIX_HOST_PORT`) |
+| Phoenix UI / OTLP HTTP (obs) | 6006 (`PHOENIX_HOST_PORT`) |
 | MinIO API / console | 9000 / 9001 |
 | Qdrant | 6333 (`QDRANT_HOST_PORT`) |
 

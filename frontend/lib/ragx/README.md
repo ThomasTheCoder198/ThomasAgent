@@ -1,6 +1,10 @@
 # frontend/lib/ragx
 
-Ragx's API types for the frontend.
+## Purpose
+
+Generated ragx API types and named aliases for the operator console.
+
+## Entry points
 
 - `api.gen.ts` is generated from `contracts/openapi/ragx.v1.yaml` by `npm run gen:ragx-types` in `contracts/` (part of
   `task gen`). Never edit it; it is excluded from prettier and eslint.
@@ -16,3 +20,16 @@ The generated schema includes all four M1.3 KB tools and typed manifest definiti
 The generated KB types include the creation snapshot `describeImages` (optional on create, required on responses). Rename has its own name-only schema so a rename cannot silently change ingest settings. Existing KB forms still submit names only.
 
 KnowledgeBaseWrite derives its optional defaulted input field from the generated schema with Omit/Partial/Pick; KnowledgeBaseRename aliases the generated name-only schema.
+
+## Dependencies
+
+- Uses: `contracts/openapi/ragx.v1.yaml` through generated `api.gen.ts`.
+- Used by: frontend API adapters, feature view models and mock-core fixtures.
+
+## Run & test
+
+```bash
+cd frontend
+node node_modules/typescript/bin/tsc --noEmit -p .
+bun run test -- lib/ragx
+```

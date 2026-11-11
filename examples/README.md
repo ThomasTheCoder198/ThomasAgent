@@ -8,6 +8,7 @@ The MCP reference server exercises external-tool discovery, approval policies an
 ## Entry points
 
 - [sample-app](sample-app/README.md): JWKS token verification, a read-only clock tool and an approval-gated note tool.
+- [widget-host](widget-host/README.md): allowed and blocked cross-site widget embedding pages.
 - [sample-mcp](sample-mcp/README.md): Streamable HTTP and optional SSE, header auth, synthetic notes and toolset changes.
 
 ## Dependencies

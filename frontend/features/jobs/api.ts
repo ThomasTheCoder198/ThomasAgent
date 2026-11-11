@@ -5,7 +5,6 @@ import type {
   DeadLetterReplayed,
   DeadLetterSource,
   DeadLetterSourceList,
-  IngestSummary,
 } from "@/lib/core/types";
 
 import { JOBS_PATHS } from "./contract";
@@ -29,6 +28,3 @@ export const discardDeadLetter = (
   entryId: string,
   locale: Locale = defaultLocale,
 ) => apiFetch<undefined>(JOBS_PATHS.deadLetter(orgId, source, entryId), { method: "DELETE", locale });
-
-export const getIngestSummary = (orgId: string, locale: Locale = defaultLocale) =>
-  apiFetch<IngestSummary>(JOBS_PATHS.ingestSummary(orgId), { locale });

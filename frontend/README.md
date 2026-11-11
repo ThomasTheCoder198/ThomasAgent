@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The ThomasAgent web app (Next.js 16 App Router, React 19, Tailwind v4) in the Editorial Trust system (`DESIGN.md`): owner
+The ThomasAgent web app (Next.js 16 App Router, React 19, Tailwind v4) in the Editorial Trust system (`ifixai.ai-design.md`): owner
 login, the sidebar shell, and the chat surface with its run line, citations and evidence panel. It owns
 no business data; everything comes from Go core through the same-origin `/api/v1/*` rewrite.
 
@@ -16,7 +16,7 @@ no business data; everything comes from Go core through the same-origin `/api/v1
 - `app/(workspace)/usage` — the Usage page: cost by UTC day, model and role, with the range and org filter in the URL (`features/usage`). `app/(workspace)/tools` and `tools/[appId]` manage Custom Apps (`features/tools`). Optional `WEB_CORE_PUBLIC_URL` supplies the public core origin for JWKS; its path is not covered by the frontend API rewrite.
 - `app/(workspace)/template.tsx` — route-change fade; the sidebar rail state comes from the `thomas_sidebar` cookie.
 - `proxy.ts` — redirects to `/login` without a `thomas_session` cookie; forwards the path as `x-pathname`.
-- `app/globals.css` — Editorial Trust tokens (shadcn names) for light (sandy page, cream cards, ink `--border` for containers, `--divider` for rows, `--field` for inputs, `--brand`/`--error-solid` for paint-only violet and red, `--link` for links) and dark, plus the type/measure/geometry scale (`text-caption`, `text-body`, `text-page-title`, `text-hero`, `max-w-copy`, `w-rail`, `--layer-*`), mapped into Tailwind with `@theme inline`; root font 16px so the 4pt grid is Tailwind step x 4px. Fonts (Inter, Newsreader, IBM Plex Mono, each with the `vietnamese` subset) load in `app/layout.tsx`, which also mounts the Sonner `Toaster` and `TooltipProvider`.
+- `app/globals.css` — Editorial Trust tokens (shadcn names) for light (sandy page, cream cards, ink `--border` for containers, `--divider` for rows, `--field` for inputs, `--brand`/`--error-solid` for paint-only violet and red, `--link` for links) and dark, plus the type/measure/geometry scale (`text-caption`, `text-body`, `text-page-title`, `text-hero`, `max-w-copy`, `w-rail`, `--layer-*`), mapped into Tailwind with `@theme inline`; root font 16px so the 4pt grid is Tailwind step x 4px. Fonts (Inter, Newsreader, IBM Plex Mono, each with the `vietnamese` subset) load in `app/layout.tsx`, which also mounts the Sonner `Toaster`.
 
 ## Dependencies
 
@@ -56,8 +56,8 @@ bubble shows a "run task widget:build" hint instead of the bot.
 - Every string comes from `messages/{vi,en}.json` (parity test). Line colours come from `components/lines.ts`; never hand-write a line colour.
 - Outcomes surface as toasts through `lib/useNotify.ts` (`success`, `info`, `error`, `problem`): `error(err)` shows the localized catalog message for an `ApiError` code (a network message for anything else) and the request id in mono for 5xx; errors leave after 8s, confirmations after 4s, with Sonner pause-on-hover/focus and a close button. Background tool availability failures stay inline in the composer. No current toast requires a persistent user action. Field-level validation stays in place (`components/ui/Field.tsx`).
 - Standard controls come from shadcn/ui (`components.json`, `components/ui/*`); do not hand-roll them. The CLI writes kebab-case file names, so add components in a scratch directory and copy them in as PascalCase.
-- Chat endpoints are PROVISIONAL until M2 specifies them in OpenAPI (`features/chat/contract.ts`).
-- S8 (SSE through the rewrite): with the plain `rewrites()`, Next gzips proxied responses for browsers and buffers the whole stream. Core's SSE response must send `Cache-Control: no-cache, no-transform` (the fake core does), or set `compress: false` here. Decide in S8.
+- Chat endpoints follow `contracts/openapi/core.v1.yaml`; `features/chat/contract.ts` builds their paths.
+- S8 (SSE through the rewrite): with the plain `rewrites()`, Next gzips proxied responses for browsers and buffers the whole stream. Core's SSE response must send `Cache-Control: no-cache, no-transform` (the fake core does), or set `compress: false` here. The core stream uses `no-transform` to preserve incremental delivery.
 
 ## Common failures
 

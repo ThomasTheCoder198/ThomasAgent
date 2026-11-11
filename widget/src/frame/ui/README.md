@@ -17,6 +17,15 @@ composer, identity form, erase confirm. Plain DOM, no framework (frame budget is
 
 Uses `../client` (transport), `../markdown`, `../i18n`. Used by `../main.ts`.
 
+## Run & test
+
+```bash
+cd widget
+bun run lint
+bun run test test/ui.test.ts
+bun run build
+```
+
 ## Conventions
 
 Message text reaches the DOM via `textContent` or `renderMarkdown` only. Assistant rows are

@@ -13,7 +13,7 @@ Owns org spaces, Knowledge Bases and file storage. The org is always the App tok
 - `file_repository.count_by_status` returns org-scoped file counts and the oldest pending file timestamp for the Jobs ingest summary; deleted rows and internal `uploading` slots are excluded.
 
 ## Dependencies
-- Uses: `RegistryService` for the embedding role, `db.outbox` for ingest and purge jobs, MinIO for file storage and presigned URLs.
+- Uses: `LLMProviderService` for the embedding role, `db.outbox` for ingest and purge jobs, MinIO for file storage and presigned URLs.
 - Used by: the `/v1` API and the file routes.
 
 ## Run & test

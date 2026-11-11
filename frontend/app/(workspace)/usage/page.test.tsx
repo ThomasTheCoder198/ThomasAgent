@@ -48,7 +48,7 @@ describe("UsagePage", () => {
   it("renders cost only: no document-ingest section", async () => {
     show(await UsagePage({ searchParams: Promise.resolve({}) }));
     expect(screen.getByRole("heading", { name: en.usage.title })).toBeInTheDocument();
-    expect(screen.queryByText(en.jobs.ingest.title)).toBeNull();
+    expect(screen.queryByText("Document ingest")).toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
   });
 

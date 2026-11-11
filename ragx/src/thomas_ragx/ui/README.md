@@ -1,7 +1,7 @@
 # Admin UI
 
 ## Purpose
-Server-rendered model-config UI at `/ui`: Login, Providers, Models, Roles. Templates call `RegistryService` and `AdminService` directly, never ragx's own HTTP API. Direction contract: `.impeccable/surfaces/ragx-ui.md`; design decisions: the "Ragx admin UI" section of `DESIGN.md`.
+Server-rendered model-config UI at `/ui`: Login, Providers, Models, Roles. Templates call `LLMProviderService` and `AdminService` directly, never ragx's own HTTP API. Direction contract: `.impeccable/surfaces/ragx-ui.md`; design decisions: the "Ragx admin UI" section of `DESIGN.md`.
 
 ## Entry points
 - `install_ui` — called by `create_app`; mounts `/ui/static`, adds the router and the `/ui` error pages.
@@ -9,7 +9,7 @@ Server-rendered model-config UI at `/ui`: Login, Providers, Models, Roles. Templ
 - `templates/`, `static/ragx.css`, `static/app.js` (theme, drawer, dialogs, pending bar), `static/role-picker.js` (Roles combobox), `role_picker.py`, `messages/{vi,en}.json`.
 
 ## Dependencies
-- Uses: Jinja2, htmx 2.0.11 (vendored), Lexend and Geist Mono from `@fontsource-variable` 5.3.0 (vendored, OFL), `RegistryService`, `AdminService`.
+- Uses: Jinja2, htmx 2.0.11 (vendored), Lexend and Geist Mono from `@fontsource-variable` 5.3.0 (vendored, OFL), `LLMProviderService`, `AdminService`.
 - Used by: `thomas_ragx.api.app`.
 
 ## Run & test
@@ -20,7 +20,7 @@ uv run pytest -q tests/unit/test_ui_messages.py tests/integration/test_admin_ui.
 Then rebuild with `task up:ragx` and check `/ui` in a browser at 390 px and 1280 px, light and dark, VI and EN.
 
 ## Conventions
-- Ragx owns its Metro Wayfinding tokens in `static/ragx.css` since 2026-10-15 (owner decision): the frontend moved to the Editorial Trust system (`DESIGN.md`) and ragx no longer mirrors it, so there is no cross-check test; edit `ragx.css` here. UI-only values live outside `:root` (for example `--target-size: 44px` on `html`, because the 15px root makes `2.75rem` only 41px).
+- Ragx owns its Metro Wayfinding tokens in `static/ragx.css` since 2026-10-15 (owner decision): the frontend uses the core design system (`ifixai.ai-design.md`) and ragx no longer mirrors it, so there is no cross-check test; edit `ragx.css` here. UI-only values live outside `:root` (for example `--target-size: 44px` on `html`, because the 15px root makes `2.75rem` only 41px).
 - CSP allows only `'self'`: no inline script or style; `<meta name="htmx-config">` turns off htmx's injected indicator style.
 - Every unsafe request carries the CSRF token (hidden field, or `X-CSRF-Token` from `hx-headers`).
 - Post/redirect/get with `?notice=` or `?error=<catalog code>&rid=<failing request id>`, so the page shows the id that is in the logs. 5xx codes are logged once and shown as `INTERNAL_ERROR`.

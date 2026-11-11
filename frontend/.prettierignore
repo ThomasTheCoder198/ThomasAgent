@@ -6,5 +6,6 @@ lib/core/api.gen.ts
 package-lock.json
 playwright-report
 test-results
+public/widget-preview/**
 next-env.d.ts
 .vitest/

@@ -41,7 +41,7 @@ tasks:
     cmds: [go tool oapi-codegen -config oapi-codegen.yaml ../../../../contracts/openapi/ragx.v1.yaml]
 
   lint:
-    desc: Lint all services
+    desc: Lint core, ragx, frontend and widget (sample integrations have separate tasks)
     cmds:
       - task: lint:core
       - task: lint:ragx
@@ -52,9 +52,11 @@ tasks:
     dir: backend-core
     cmds: [golangci-lint fmt ./...]
   lint:core:
+    desc: Format and lint the Go core
     dir: backend-core
     cmds: [golangci-lint fmt ./..., golangci-lint run ./...]
   lint:ragx:
+    desc: Check ragx lint, formatting and Python types
     dir: ragx
     cmds: [uv run ruff check ., uv run ruff format --check ., uv run mypy src]
   lint:frontend:
@@ -63,7 +65,7 @@ tasks:
     cmds: [bun run lint, bun run typecheck]
 
   test:
-    desc: Test all services
+    desc: Test contracts, core, ragx, frontend, sample-app and widget (sample-mcp is separate)
     cmds:
       - task: test:contracts
       - task: test:core
@@ -94,6 +96,7 @@ tasks:
     dir: widget
     cmds: [bun run lint]
   test:contracts:
+    desc: Test shared Go generators and Node contract tooling
     dir: contracts
     cmds: [go test ./..., npm test]
   test:sample-app:
@@ -122,9 +125,11 @@ tasks:
     desc: Start only the reference Custom App on the core network
     cmds: [docker compose -f deploy/core/compose.yaml --profile sample-app up -d --build sample-app]
   test:core:
+    desc: Test core packages serially with Docker-backed integration fixtures
     dir: backend-core
     cmds: ["go test ./... -count=1 -p 1 -timeout {{.CORE_TEST_TIMEOUT}}"]
   test:ragx:
+    desc: Run ragx unit and Docker-backed integration tests
     dir: ragx
     cmds: [uv run pytest -q]
   test:frontend:
@@ -201,7 +206,7 @@ tasks:
       - '{{.RAGX_COMPOSE}} cp "{{.SET | default "docs/golden/set.jsonl"}}" ragx-worker:/tmp/golden.jsonl'
       - '{{.RAGX_COMPOSE}} exec -T ragx-worker ragx eval publish --report /tmp/report.json --set /tmp/golden.jsonl{{if .INCLUDE_CONTENT}} --include-content{{end}}'
   migrate:
-    desc: Run database migrations
+    desc: Apply core Postgres migrations through the core Compose stack
     cmds: ["{{.COMPOSE}} run --rm migrate"]
   core:serve:
     desc: Run core locally with deploy/core/.env and exported host DB/Redis URLs
@@ -212,7 +217,7 @@ tasks:
       CORE_APP_SIGNING_KEY_FILE: ../deploy/ragx/dev-app-signing-key.pem
     cmds: [go run ./cmd/core serve]
   core:eval:
-    desc: "Run `core eval` (setup | estimate | run) against the running stacks; flags after `--`, paths relative to backend-core"
+    desc: "Run `core eval` (setup | estimate | run | jev-sweep | export-candidates) against the running stacks; flags after `--`, paths relative to backend-core"
     dir: backend-core
     env:
       CORE_ENV_FILE: ../deploy/core/.env
@@ -238,5 +243,5 @@ tasks:
           node postman/run.mjs
         '
   smoke:
-    desc: Check service health
+    desc: Probe running stacks with observability profiles, authentication, metrics and KB upload
     cmds: [bash scripts/smoke.sh]

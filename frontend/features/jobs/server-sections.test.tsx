@@ -6,7 +6,6 @@ import { ErrorCode } from "@/lib/errors/codes.gen";
 
 const mocks = vi.hoisted(() => ({
   jobsLinkProps: vi.fn(),
-  ingestProps: vi.fn(),
   getTranslations: vi.fn(async () => (key: string) => key),
 }));
 
@@ -15,12 +14,6 @@ vi.mock("next-intl/server", () => ({ getTranslations: mocks.getTranslations }));
 vi.mock("./JobsLinkSection", () => ({
   JobsLinkSection: (props: unknown) => {
     mocks.jobsLinkProps(props);
-    return null;
-  },
-}));
-vi.mock("./IngestHealth", () => ({
-  IngestHealth: (props: unknown) => {
-    mocks.ingestProps(props);
     return null;
   },
 }));

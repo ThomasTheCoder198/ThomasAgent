@@ -1,7 +1,7 @@
 # Approvals
 
 ## Purpose
-Owns the approval of tool calls (M3a, spec §7.1–7.3): a run that wants to call an `ask` App tool parks (`runs.status = awaiting_approval`) and each such call gets one `approvals` row that waits for the owner's decision. This domain holds the rows' types and SQL. It does not open transactions or decide when a run parks: every write to a parked run, its approvals or its message is one `conversation/service.ChatStore` transaction (`ParkRun` today; the continuation, Stop, supersede and expiry follow in 3a.3-4 and 3a.3-5), and the loop that parks is `chat/service`.
+Owns the approval of tool calls (M3a, spec §7.1–7.3): a run that wants to call an `ask` App tool parks (`runs.status = awaiting_approval`) and each such call gets one `approvals` row that waits for the owner's decision. This domain holds the rows' types and SQL. It does not open transactions or decide when a run parks: every write to a parked run, its approvals or its message is one `conversation/service.ChatStore` transaction (parking, continuation, Stop, supersede and expiry), and the loop that parks is `chat/service`.
 
 ## Entry points
 - `model/approval.go` — `Approval`, `Decision`, `ExpiryCandidate`, `Status` (`pending`, `approved`, `denied`, `expired`, `cancelled`, `superseded`) and `NewApprovalID` (`appr_` + a v4 uuid without dashes).

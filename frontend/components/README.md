@@ -3,7 +3,7 @@
 ## Purpose
 
 Presentational building blocks with no data fetching. `ui/` holds the shadcn/ui controls (Radix underneath)
-restyled to the Editorial Trust system in `DESIGN.md`;
+restyled to the Editorial Trust system in `ifixai.ai-design.md`;
 the top level holds the brand wordmark and the tool-source components that feature code composes.
 
 ## Entry points
@@ -14,7 +14,7 @@ the top level holds the brand wordmark and the tool-source components that featu
 - `lineIcons.ts` — one glyph per tool line (KB library, MCP plug, Composio workflow, Apps window), shared by the run line, approval signs and Agent settings.
 - `BrandMark.tsx` — the wordmark: a 16px violet square and "ThomasAgent" in Newsreader (`labelClassName` lets the rail hide the text). `LineBadge.tsx` — a tool source's name pill in its line colour (`lineBg` + `onLine`, a contrast-checked pair). `LineDots.tsx` — small dots for the sources a conversation or nav item touches.
 - `ui/Button.tsx` — `Button` (`variant`: `default | outline | secondary | ghost | destructive | link`; `size`: `sm | default | lg | hero | icon | icon-sm`; `asChild`; `pending`). Only `default` wears the sticker (ink outline + hard offset shadow, lifts on hover, sinks on press). Hover/press are Motion springs (`motion.button`; `asChild` keeps a CSS equivalent); the file is `"use client"`, so server components may render it but must not call `buttonVariants`. `pending` sets `aria-busy`, disables the button and puts a `Loader2` spinner before the label (it replaces the glyph on icon sizes). Every size is at least 44px tall below md. An icon-only button needs `aria-label` (and `title`).
-- `ui/Popover.tsx`, `ui/Command.tsx` — the shadcn Combobox pieces (Radix Popover + `cmdk` 1.1.1, owner 2026-10-18), hand-adapted to PascalCase and the DESIGN.md tokens (lift shadow, `rounded-md` rows); used by the Settings model picker.
+- `ui/Popover.tsx`, `ui/Command.tsx` — the shadcn Combobox pieces (Radix Popover + `cmdk` 1.1.1, owner 2026-10-18), hand-adapted to PascalCase and the ifixai.ai-design.md tokens (lift shadow, `rounded-md` rows); used by the Settings model picker.
 - `ui/Input.tsx`, `ui/Textarea.tsx`, `ui/Label.tsx`, `ui/Select.tsx` — fields on a card fill with the input stroke, 4px radius, 40px (44px below md).
 - `ui/Field.tsx` — `Field` (label above, render-prop control, hint / error / mono footer below; wires `id`, `aria-describedby`, `aria-invalid`) and `SwitchField` (labelled on/off row with a hint).
 - `ui/OsWindow.tsx` — shared window frame, titlebar and padded body for modal layers and sign-in. `ui/Dialog.tsx`, `ui/AlertDialog.tsx`, `ui/Sheet.tsx` — Radix modal layers with OS window chrome. Their original title nodes remain the accessible names, visually positioned in the titlebar. Pass `returnFocusRef` when the opener may unmount (a menu item); `useModalLayer` remembers the opener and falls back to `<main>`, and ignores presses on a toast. `DialogHeading` gives optional descriptions an sr-only fallback. `AlertDialog` is for confirmations that must be answered.

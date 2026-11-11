@@ -4,7 +4,7 @@
 Ragx owns its model registry: providers with API keys sealed under `RAG_VAULT_MASTER_KEY`, models with capabilities, and one model per role. Core's registry is separate; ragx never asks core for a model.
 
 ## Entry points
-- `RegistryService` — provider, model, and role operations for the admin UI and KB service.
+- `LLMProviderService` — provider, model, and role operations for the admin UI and KB service.
 - `seed_dev_registry` — idempotent offline embedding model for development.
 - `LISTING_ROUTES` — provider kind to model-listing route (`ListingMethod`), and whether listing needs a key.
 - `KIND_RULES` — per kind: is the API key required at creation, and is the base URL hidden, optional or required.

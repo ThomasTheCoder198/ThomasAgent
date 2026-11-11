@@ -11,6 +11,7 @@ export default tseslint.config(
       "lib/core/api.gen.ts",
       "playwright-report/**",
       "test-results/**",
+      "public/widget-preview/**",
       "next-env.d.ts",
     ],
   },

@@ -1,11 +1,12 @@
-# Core OpenAPI
+# Service OpenAPI
 
 ## Purpose
 
-Defines the core HTTP API contract for health, authentication, the core LLM provider catalog, and internal model resolution.
+Defines the core HTTP API (operator console, chat/tools, usage, jobs and public widget) and the ragx API called by core.
 
 ## Entry points
 
+- `ragx.v1.yaml`: org provisioning, KB/files, retrieval tools and jobs; generates the core ragx client and frontend ragx types.
 - `core.v1.yaml` — read by Redocly, the Postman converter, and the core route coverage test.
 
 ## Dependencies

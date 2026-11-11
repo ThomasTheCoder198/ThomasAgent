@@ -2,16 +2,26 @@
 
 ## Purpose
 
-Typed mirrors of the M0.2 registry schemas (models, role assignments) the web app reads today; the composer's
-model picker uses them so no model is hardcoded. Provider/model management screens arrive with Settings (M2).
+Shared provider/model view types and registry paths for chat, Agent overrides, Settings and fake core. Settings owns management screens and API actions.
 
 ## Entry points
 
-- `types.ts` — `Model`, `RoleAssignment`, `ModelChoice`, `REGISTRY_PATHS`, `DEFAULT_CHAT_ROLE`.
+- `types.ts`: `Model`, `RoleAssignment`, `ModelChoice`, `REGISTRY_PATHS` and `DEFAULT_CHAT_ROLE`.
+- `components/ModelRowText.tsx`: model labels shared by selectors.
 
 ## Dependencies
 
-- Uses: `contracts/openapi/core.v1.yaml` (by hand until an OpenAPI type generator lands).
-- Used by: `features/chat`, `features/agents` (model overrides), `mock-core/catalog.ts`.
+- Uses: generated `lib/core/api.gen.ts` for `Role`; other registry view types remain explicit frontend shapes.
+- Used by: `features/chat`, `features/agents`, `features/settings` and `mock-core/catalog.ts`.
 
-The Role type derives from the generated core OpenAPI schema: chat.default, chat.fast, vision and decision. Model capabilities remain independent of assignable roles.
+## Run & test
+
+```bash
+cd frontend
+node node_modules/typescript/bin/tsc --noEmit -p .
+bun run test -- features/settings features/chat
+```
+
+## Conventions
+
+Role derives from the core schema: chat.default, chat.fast, vision and decision. Model capabilities are independent of assignable roles. Do not hardcode provider/model choices.

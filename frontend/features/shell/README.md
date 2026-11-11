@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The workspace frame (Editorial Trust, `DESIGN.md` "Layout & Spacing" and "Navigation"): the sidebar (brand, org
+The workspace frame (Editorial Trust, `ifixai.ai-design.md` "Layout & Spacing" and "Navigation"): the sidebar (brand, org
 switcher, new chat, search placeholder, nav, recents, owner plate with the settings menu), its desktop icon
 rail, the mobile drawer, page headers, empty states and the route status pages.
 

@@ -4,10 +4,9 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { DeadLetter, DeadLetterSourceList, IngestSummary } from "@/lib/core/types";
+import type { DeadLetter, DeadLetterSourceList } from "@/lib/core/types";
 import en from "@/messages/en.json";
 
-import { IngestHealth } from "./IngestHealth";
 import { JobsView } from "./JobsView";
 
 // jsdom has no canvas.
@@ -162,37 +161,5 @@ describe("JobsView", () => {
     expect(discardDeadLetter).toHaveBeenCalledExactlyOnceWith(ORG, CORE, "1730000000000-0", "en");
     await vi.waitFor(() => expect(notify.success).toHaveBeenCalledWith(en.jobs.discarded));
     expect(listDeadLetters).toHaveBeenCalled();
-  });
-});
-
-describe("IngestHealth", () => {
-  const summary: IngestSummary = {
-    byStatus: { ready: 12, failed: 2, parsing: 1, degraded: 1 },
-    oldestPendingAt: "2026-10-25T08:30:00Z",
-  };
-
-  it("renders counts by status with FileStatusBadge colours", () => {
-    render(withIntl(<IngestHealth summary={{ ok: true, data: summary }} orgName="Công ty Demo" />));
-    const ready = screen.getAllByText(en.kb.status.ready);
-    expect(ready.every((badge) => badge.getAttribute("data-variant") === "success")).toBe(true);
-    expect(ready).toHaveLength(2);
-    expect(screen.getByText(en.kb.status.failed)).toHaveAttribute("data-variant", "destructive");
-    expect(screen.getByText("12")).toBeInTheDocument();
-    expect(screen.getByText("2")).toBeInTheDocument();
-    expect(screen.getByText(en.kb.status.parsing)).toBeInTheDocument();
-    expect(screen.getByText(/Oct 25, 2026/)).toBeInTheDocument();
-  });
-
-  it("says when the read failed instead of showing zeros", () => {
-    render(
-      withIntl(
-        <IngestHealth
-          summary={{ ok: false, message: "Internal error", requestId: "req_1" }}
-          orgName="Công ty Demo"
-        />,
-      ),
-    );
-    expect(screen.getByText(en.jobs.ingest.loadFailed)).toBeInTheDocument();
-    expect(screen.getByText(/req_1/)).toBeInTheDocument();
   });
 });

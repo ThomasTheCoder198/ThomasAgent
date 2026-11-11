@@ -7,7 +7,7 @@ HTTP handlers of the Run Inspector's "Thêm vào eval dataset" button: add, list
 - `candidate_controller.go`: `HandleAddCandidate` (`AddPath`; 201 new, 200 repeat, malformed run id `NOT_FOUND`), `HandleListCandidates` (`ListPath`, cursor page), `HandleDeleteCandidate` (`DeletePath`, 204). `cmd/core` mounts them in `registerOrgRoutes`, behind `RequireSession` and `RequireOrg`.
 
 ## Dependencies
-- Uses: `eval/service`, `eval/dto`, `auth/middleware` (session user), `conversation/service` (`ParseLimit`), `platform/httpx`, `platform/config`
+- Uses: `eval/service`, `eval/dto`, `auth/middleware` (session user), `platform/pagination` (cursor and limit validation), `platform/httpx`, `platform/config`
 - Used by: `cmd/core`
 
 ## Run & test

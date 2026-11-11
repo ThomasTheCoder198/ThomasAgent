@@ -12,12 +12,12 @@ Domain types and rules of a Custom App: `ToolDef`, `Manifest`, `Policy`, `Failur
 - `ModelToolName(slug, tool)` / `ParseModelToolName(name)` — `app_<slug>_<tool>`; the slug has no `_` (R9), so the first `_` after the prefix splits it.
 - `Fingerprint(def)` — hex sha256 of the definition's canonical JSON; a change in it re-evaluates an `auto` policy on activation (R16).
 - `App` (with `SourceID`, the id Agents enable), `AppVersion` (lists leave `Manifest` empty), `Tool` (the operator's row), `AppSummary`, `AppDetail` (`ActiveVersion()`), `ToolView` (`Def` is nil for a tool the active version dropped), `UploadInput`, `UploadResult` (`Created` false = idempotent repeat) — what `customapp/service` returns.
-- `ToolUpdate`, `OfferedExternalTool` (an MCP tool an Agent may offer: server slug and name, original and model-visible name, stored schema, policy), `OfferedAppTool` (one tool an Agent may offer, with its active definition), `SourceState`, `AgentSources`, and for the tool-call history `ToolCallQuery`, `ToolCallRow`, `ToolCallPage` and `ToolCallPosition` with `EncodeCursor` / `ParseToolCallCursor` (opaque base64url of `created_at|id`).
+- `ToolUpdate`, `OfferedExternalTool` (an MCP tool an Agent may offer: server slug and name, original and model-visible name, stored schema, policy), `OfferedAppTool` (one tool an Agent may offer, with its active definition), `SourceState`, `AgentSources`, and for the tool-call history `ToolCallQuery`, `ToolCallRow` and `ToolCallPosition`; shared cursor encoding and page results live in `platform/pagination`.
 
 ## Dependencies
 
 - Uses: the standard library only.
-- Used by: `customapp/manifest`, and later the registry service, the toolset builder and the App client.
+- Used by: `customapp/manifest`, the registry service, the toolset builder and the App client.
 
 ## Run & test
 

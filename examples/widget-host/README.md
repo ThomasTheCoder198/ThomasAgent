@@ -4,7 +4,11 @@
 A small cross-site host page for checking the public widget loader and iframe.
 No operator cookies or secrets are needed; the widget key is public.
 
-## Run
+## Entry points
+
+- `index.html`: cross-site loader/frame host, configured with public `key` and optional `widgetOrigin` query parameters.
+
+## Run & test
 From the repository root, in two terminals:
 
 ```sh

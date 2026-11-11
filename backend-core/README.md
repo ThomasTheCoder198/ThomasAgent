@@ -11,7 +11,7 @@ Go API and agent runtime for ThomasAgent.
 Org settings syncs send a version that increments on every real edit; core marks an org synced only when ragx returns the row's current version. Ragx's keep-alive must exceed core's `CORE_RAGX_IDLE_CONN_TIMEOUT` (60 seconds; ragx defaults to 75 seconds).
 
 ## Entry points
-- `cmd/core`: `serve|migrate|outbox-relay` command family. Implements serve, migrate, outbox-relay, and healthcheck. `serve` needs the App signing key.
+- `cmd/core`: `serve|migrate|worker|outbox-relay|healthcheck|eval` command family. `outbox-relay` is a deprecated alias for `worker`. `serve` needs the App signing key.
 - GET `/healthz`: liveness. GET `/readyz`: injected dependency checks.
 - `/api/v1/auth/login`, `/logout`, `/me`: owner sessions, cookie policy and CSRF.
 - `/api/v1/providers`, `/models`, `/model-roles`: vaulted provider keys, model catalog and role assignments.
@@ -39,16 +39,16 @@ cd backend-core
 go run ./cmd/core migrate up
 # serve also needs CORE_APP_SIGNING_KEY_FILE, e.g. ../deploy/ragx/dev-app-signing-key.pem (create it with `task ragx:dev-key`).
 go run ./cmd/core serve
-go run ./cmd/core outbox-relay
+go run ./cmd/core worker
 go run ./cmd/core healthcheck
-go test ./... -count=1 -p 2
+go test ./... -count=1 -p 1 -timeout 90m
 golangci-lint fmt ./...
 golangci-lint run ./...
 ```
 
 ## Conventions
 See the [shared naming glossary](../docs/glossary.md) for terms used across services.
-Go 1.27.1 is pinned. Non-secret defaults are in `internal/platform/config/config.yaml`; dotenv and process variables override them. Optional CORE_LOGS_OTLP_ENDPOINT (full logs URL) enables OTLP HTTP log export. Core currently has no spans and correlates by `request_id`; minimal HTTP-to-LLM tracing is planned with the M2 runtime. Serve opens and pings Postgres and Redis before listening; readiness checks both dependencies. All HTTP responses use the shared response.
+Go 1.27.1 is pinned. Non-secret defaults are in `internal/platform/config/config.yaml`; dotenv and process variables override them. Optional CORE_LOGS_OTLP_ENDPOINT (full logs URL) enables OTLP HTTP log export. Core traces chat requests and runtime LLM/tool calls through a non-global provider when `CORE_TRACES_OTLP_ENDPOINT` is configured; logs correlate by `request_id`. Serve opens and pings Postgres and Redis before listening; readiness checks both dependencies. All HTTP responses use the shared response.
 Process, HTTP, and worker logs follow the shared [log field contract](internal/platform/logging/README.md#log-field-contract).
 
 ## Common failures

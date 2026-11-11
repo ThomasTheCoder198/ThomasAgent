@@ -18,10 +18,9 @@ cp -n deploy/ragx/.env.example deploy/ragx/.env
 task ragx:dev-key
 task up:ragx
 task ragx:seed-dev
-task smoke
 curl -fsS http://localhost:8090/healthz
-curl -fsS http://localhost:6006/healthz
-# Open http://localhost:6006 and sign in as admin@localhost.
+# Optional tracing: task up:ragx:obs
+# Then check http://localhost:6006/healthz and sign in as admin@localhost.
 task down:ragx
 ```
 

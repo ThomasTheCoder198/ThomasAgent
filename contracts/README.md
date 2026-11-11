@@ -85,7 +85,7 @@ Ragx KnowledgeBaseWrite includes optional `describeImages` (default false), and 
 Core Role accepts only chat.default, chat.fast, vision and decision; agent override schemas accept chat.default, chat.fast and vision. eval_judge remains ledger-only. Regenerate core types and Postman with npm run gen:core-types and npm run gen:postman when working alongside ragx contract changes.
 
 ## x-status: planned
-An operation in `openapi/core.v1.yaml` marked `x-status: planned` is documented before its route exists (M3b: MCP servers, Composio, OAuth callback; M7: the Widgets and Widget public operations until tasks 7.2-7.4 register them; 7.2 registered the Widgets operations and 7.3-1 the public config, sessions and visitor operations). `backend-core/cmd/core/routes_test.go` skips planned operations in its "stale path" check only; the task that registers the route removes the marker. Go spells the `llm`, `mcp` and `oauth` words of an error code in initialism casing (`ErrMCPOAuthFailed`).
+The route drift test understands `x-status: planned` for operations documented before registration and skips those in its stale-path check. The current core contract has no such markers; MCP, OAuth, Composio and public widget routes are registered. Remove the marker whenever its route is implemented. Go spells the `llm`, `mcp` and `oauth` words of an error code in initialism casing (`ErrMCPOAuthFailed`).
 
 ## Selectable model caching
 Core `/models` documents provider-filtered Redis snapshots of persisted selectable models, DB-only refills and Redis-error fallback. Provider sync refreshes after DB commit; provider Test changes neither persisted models nor the cache. The response and cursor envelope remain the shared `ModelList` / `PageMeta` contract.

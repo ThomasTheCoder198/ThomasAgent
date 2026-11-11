@@ -3,7 +3,7 @@
 ## Purpose
 
 Settings → Jobs (M4.2): the current org's failed background jobs (dead letters) from core's chat queue and ragx's
-ingest and KB cleanup queues, with replay and discard, plus the org's ingest health. Core owns the data and the
+ingest and KB cleanup queues, with replay and discard. Core owns the data and the
 rules (`backend-core/internal/jobs`); this module lists, confirms and calls it. It never decides whether a job can be
 replayed (core's `replayable` does) and never shows a job's payload (core returns ids only).
 
@@ -24,22 +24,19 @@ replayed (core's `replayable` does) and never shows a job's payload (core return
   sources stay usable.
 - `JobsLinkSection.tsx` — the Settings row that links to the page with the number of entries listed (worded "listed":
   core's lists are bounded) and a note when a source could not be read.
-- `server-sections.tsx` — the Settings Jobs row and Usage ingest health server components; each awaits its ragx-backed
+- `server-sections.tsx` — the Settings Jobs row server component; it awaits its ragx-backed
   read beneath a route-level Suspense boundary. Pages start those reads alongside core data and pass the promises in;
   rejected reads are converted to localized section errors before they can reject the page.
-- `JobsLinkSkeleton.tsx`, `IngestHealthSkeleton.tsx` — shaped, accessible fallbacks for those two streamed sections.
-- `IngestHealth.tsx` — the org's file counts by status with `FileStatusBadge` (the Usage page shows it), the oldest
-  waiting file, and its own failed state with the request id instead of zeros.
+- `JobsLinkSkeleton.tsx`: accessible fallback for the streamed Settings row.
 - `api.ts` — `listDeadLetters`, `replayDeadLetters` (`entryIds: null` replays every entry of the source),
-  `discardDeadLetter` (the source contains `:`, so it is encoded as one path segment), `getIngestSummary`. `server.ts`
+  `discardDeadLetter` (the source contains `:`, so it is encoded as one path segment). `server.ts`
   — the server-component reads. `contract.ts` — paths and source labels.
 
 ## Dependencies
 
-- Uses: `lib/api`, `lib/core/types` (generated types), `features/knowledge-bases` (`FileStatusBadge`, `fileStatuses`),
-  `features/inspector/step-view` (catalog message for an error code), `features/orgs/server`, `features/shell`,
+- Uses: `lib/api`, `lib/core/types` (generated types), `features/inspector/step-view` (catalog message for an error code), `features/orgs/server`, `features/shell`,
   shadcn `Button`, `AlertDialog`, `Skeleton`, `InlineAlert`.
-- Used by: `app/(workspace)/settings/jobs`, `features/settings` (the link row), `features/usage` (the ingest section).
+- Used by: `app/(workspace)/settings/jobs`, `features/settings` (the link row).
 
 ## Run & test
 

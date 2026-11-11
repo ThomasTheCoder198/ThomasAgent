@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	composiomodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/model"
@@ -38,6 +39,7 @@ func catalogWorld() *world {
 		{Slug: slugSlack, Name: "Slack", AuthType: composiomodel.AuthOAuth, Categories: []string{"developer-tools"}},
 	}
 	w.linkURL = secretLink
+	w.pendingOnLink = true
 	return w
 }
 
@@ -213,7 +215,7 @@ func TestToolkits_ConnectedFilterIsBuiltFromTheOrgNotTheCatalogPage(t *testing.T
 	w := catalogWorld()
 	svc := catalogService(w)
 	_, err := svc.Connect(ctxOf(tenantA), slugGmail)
-	require.NoError(t, err, "an enabled OAuth toolkit without an account remains findable")
+	require.NoError(t, err)
 	_, err = svc.Connect(ctxOf(tenantA), slugWeather)
 	require.NoError(t, err)
 	w.accounts[userOf(tenantA)] = []composiomodel.Account{{ID: accountTwo, Toolkit: slugSlack, Status: composiomodel.AccountActive}}
@@ -225,8 +227,7 @@ func TestToolkits_ConnectedFilterIsBuiltFromTheOrgNotTheCatalogPage(t *testing.T
 	for _, item := range page.Items {
 		slugs = append(slugs, item.Slug)
 	}
-	require.Equal(t, []string{slugGmail, slugSlack, slugWeather}, slugs, "enabled toolkits and live accounts are complete")
-	require.Equal(t, composiomodel.ToolkitAvailable, page.Items[0].State, "enabled without an account remains connectable")
+	require.Equal(t, []string{slugSlack, slugWeather}, slugs, "accounts and no-auth toolkits are complete; gmail has no account")
 
 	found, err := svc.Toolkits(ctxOf(tenantA), composiomodel.ToolkitQuery{Connected: true, Search: "weath"}, pagination.Params{Limit: pageLimit})
 	require.NoError(t, err)
@@ -260,4 +261,170 @@ func TestToolkits_NoPlatformKey(t *testing.T) {
 	require.ErrorIs(t, err, errors.ErrComposioNotConfigured)
 	_, err = svc.Connect(ctxOf(tenantA), slugGmail)
 	require.ErrorIs(t, err, errors.ErrComposioNotConfigured)
+}
+
+// seedList puts slugs on the org's list without a Connect, as an old slug picker or an abandoned Connect left them.
+func seedList(w *world, tenantID string, slugs ...string) {
+	w.connections[tenantID] = composiomodel.Connection{SourceID: uuid.New(), UserID: userOf(tenantID), Toolkits: slugs, Status: composiomodel.StatusUnknown}
+}
+
+func slugsOf(page pagination.Page[composiomodel.ToolkitView]) []string {
+	var slugs []string
+	for _, item := range page.Items {
+		slugs = append(slugs, item.Slug)
+	}
+	return slugs
+}
+
+func TestToolkits_ConnectedScopeShowsOnlyWhatTheOrgCanUse(t *testing.T) {
+	w := catalogWorld()
+	svc := catalogService(w)
+	seedList(w, tenantA, slugGmail, slugGithub, slugWeather, slugNotion)
+	w.accounts[userOf(tenantA)] = []composiomodel.Account{
+		{ID: accountOne, Toolkit: slugGithub, Status: "EXPIRED"},
+		{ID: accountTwo, Toolkit: slugSlack, Status: composiomodel.AccountActive},
+		{ID: accountOther, Toolkit: slugNotion, Status: "INITIATED", CreatedAt: time.Now()},
+	}
+
+	page, err := svc.Toolkits(ctxOf(tenantA), composiomodel.ToolkitQuery{Connected: true}, pagination.Params{Limit: pageLimit})
+	require.NoError(t, err)
+	require.Equal(t, []string{slugGithub, slugSlack, slugWeather}, slugsOf(page),
+		"gmail (no account) and notion (sign-in in progress) are not connected; needs_reauth, active and a no-auth toolkit are")
+	states := map[string]composiomodel.ToolkitState{}
+	for _, item := range page.Items {
+		states[item.Slug] = item.State
+	}
+	require.Equal(t, composiomodel.ToolkitNeedsReauth, states[slugGithub])
+	require.Equal(t, composiomodel.ToolkitConnected, states[slugSlack])
+	require.Equal(t, composiomodel.ToolkitEnabled, states[slugWeather])
+
+	all, err := svc.Toolkits(ctxOf(tenantA), composiomodel.ToolkitQuery{}, pagination.Params{Limit: pageLimit})
+	require.NoError(t, err)
+	for _, item := range all.Items {
+		if item.Slug == slugGmail || item.Slug == slugNotion {
+			require.Equal(t, composiomodel.ToolkitAvailable, item.State)
+		}
+	}
+}
+
+func TestConnect_AbandonedConnectIsPrunedByTheNextWrite(t *testing.T) {
+	w := catalogWorld()
+	svc := catalogService(w)
+	_, err := svc.Connect(ctxOf(tenantA), slugGithub)
+	require.NoError(t, err)
+	require.Equal(t, []string{slugGithub}, w.connections[tenantA].Toolkits)
+
+	// The popup was closed and Composio's INITIATED account is older than the link: the sign-in window is over.
+	w.accounts[userOf(tenantA)][0].CreatedAt = time.Now().Add(-time.Hour)
+	_, err = svc.Connect(ctxOf(tenantA), slugNotion)
+	require.NoError(t, err)
+	require.Equal(t, []string{slugNotion}, w.connections[tenantA].Toolkits, "the abandoned github is pruned; notion is in its sign-in window")
+}
+
+func TestConnect_SignInInProgressAndRealAccountsAreNeverPruned(t *testing.T) {
+	w := catalogWorld()
+	svc := catalogService(w)
+	seedList(w, tenantA, slugGithub, slugGmail)
+	w.accounts[userOf(tenantA)] = []composiomodel.Account{
+		{ID: accountOne, Toolkit: slugGithub, Status: "INITIATED", CreatedAt: time.Now().Add(-time.Minute)},
+		{ID: accountTwo, Toolkit: slugGmail, Status: "EXPIRED"},
+	}
+	_, err := svc.Connect(ctxOf(tenantA), slugNotion)
+	require.NoError(t, err)
+	require.Equal(t, []string{slugGithub, slugGmail, slugNotion}, w.connections[tenantA].Toolkits)
+	require.Empty(t, w.deleted, "pruning never deletes an account")
+}
+
+func TestConnect_PruningFreesCapacity(t *testing.T) {
+	w := catalogWorld()
+	svc := catalogService(w)
+	seedList(w, tenantA, slugGmail, slugGithub, slugNotion)
+	_, err := svc.Connect(ctxOf(tenantA), slugSlack)
+	require.NoError(t, err, "three stale entries do not count against the limit")
+	require.Equal(t, []string{slugSlack}, w.connections[tenantA].Toolkits)
+}
+
+func TestConnect_EntryTheCatalogCannotNameIsKept(t *testing.T) {
+	w := catalogWorld()
+	svc := catalogService(w)
+	seedList(w, tenantA, "gone_toolkit")
+	_, err := svc.Connect(ctxOf(tenantA), slugSlack)
+	require.NoError(t, err)
+	require.Equal(t, []string{"gone_toolkit", slugSlack}, w.connections[tenantA].Toolkits, "unknown auth type: never prune on a guess")
+}
+
+func TestDisconnect_AlsoPrunesStaleEntriesAndNothingToDisconnectStaysANoOp(t *testing.T) {
+	w := catalogWorld()
+	svc := catalogService(w)
+	seedList(w, tenantA, slugGmail, slugWeather)
+	require.NoError(t, svc.Disconnect(ctxOf(tenantA), slugGithub))
+	require.Equal(t, []string{slugGmail, slugWeather}, w.connections[tenantA].Toolkits, "nothing to withdraw: no write")
+
+	// The UI withdraws an abandoned toolkit: no account, so only the slug goes, and stale gmail goes with it.
+	seedList(w, tenantA, slugGmail, slugGithub, slugWeather)
+	require.NoError(t, svc.Disconnect(ctxOf(tenantA), slugGithub))
+	require.Equal(t, []string{slugWeather}, w.connections[tenantA].Toolkits)
+	require.Empty(t, w.deleted)
+}
+
+func TestSettings_ListCountsOnlyLiveToolkits(t *testing.T) {
+	w := catalogWorld()
+	svc := catalogService(w)
+	seedList(w, tenantA, slugGmail, slugGithub, slugWeather)
+	w.accounts[userOf(tenantA)] = []composiomodel.Account{{ID: accountOne, Toolkit: slugGithub, Status: composiomodel.AccountActive}}
+	settings, err := svc.Settings(ctxOf(tenantA))
+	require.NoError(t, err)
+	require.Equal(t, []string{slugGithub, slugWeather}, settings.Toolkits)
+}
+
+func TestToolkits_ASignInThatNeverCompletedIsNotConnectedAndIsNotNeedsReauth(t *testing.T) {
+	w := catalogWorld()
+	svc := catalogService(w)
+	seedList(w, tenantA, slugGmail, slugGithub, slugNotion, slugSlack)
+	w.accounts[userOf(tenantA)] = []composiomodel.Account{
+		{ID: "ca_never", Toolkit: slugGmail, Status: "EXPIRED", NeverAuthorized: true, CreatedAt: time.Now().Add(-time.Hour)},
+		{ID: "ca_failed", Toolkit: slugGithub, Status: "FAILED", CreatedAt: time.Now().Add(-time.Hour)},
+		{ID: "ca_old_init", Toolkit: slugNotion, Status: "INITIATED", CreatedAt: time.Now().Add(-time.Hour)},
+		{ID: "ca_lapsed", Toolkit: slugSlack, Status: "INACTIVE", CreatedAt: time.Now().Add(-time.Hour)},
+	}
+	page, err := svc.Toolkits(ctxOf(tenantA), composiomodel.ToolkitQuery{Connected: true}, pagination.Params{Limit: pageLimit})
+	require.NoError(t, err)
+	require.Equal(t, []string{slugSlack}, slugsOf(page), "only the once-active account that lapsed needs re-auth")
+	require.Equal(t, composiomodel.ToolkitNeedsReauth, page.Items[0].State)
+	status, err := svc.Toolkit(ctxOf(tenantA), slugGmail)
+	require.NoError(t, err)
+	require.Equal(t, composiomodel.ToolkitAvailable, status.State)
+	settings, err := svc.Settings(ctxOf(tenantA))
+	require.NoError(t, err)
+	require.Equal(t, []string{slugSlack}, settings.Toolkits)
+}
+
+func TestConnect_PruneAlsoDeletesDeadAccountsAndNeverARealOne(t *testing.T) {
+	w := catalogWorld()
+	svc := catalogService(w)
+	seedList(w, tenantA, slugGmail, slugGithub)
+	old := time.Now().Add(-time.Hour)
+	w.accounts[userOf(tenantA)] = []composiomodel.Account{
+		{ID: "ca_never", Toolkit: slugGmail, Status: "EXPIRED", NeverAuthorized: true, CreatedAt: old},
+		{ID: "ca_failed", Toolkit: slugGmail, Status: "FAILED", CreatedAt: old},
+		{ID: "ca_old_init", Toolkit: slugNotion, Status: "INITIATED", CreatedAt: old},
+		{ID: "ca_fresh_init", Toolkit: slugSlack, Status: "INITIATED", CreatedAt: time.Now()},
+		{ID: "ca_lapsed", Toolkit: slugGithub, Status: "EXPIRED", CreatedAt: old},
+		{ID: accountOne, Toolkit: slugWeather, Status: composiomodel.AccountActive, CreatedAt: old},
+	}
+	_, err := svc.Connect(ctxOf(tenantA), slugSlack)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []string{"ca_never", "ca_failed", "ca_old_init"}, w.deleted, "never an active, lapsed or in-progress account")
+	require.Equal(t, []string{slugGithub, slugSlack}, w.connections[tenantA].Toolkits, "gmail's only accounts were dead: it is pruned")
+}
+
+func TestConnect_FailedCleanupDoesNotFailTheWrite(t *testing.T) {
+	w := catalogWorld()
+	svc := catalogService(w)
+	seedList(w, tenantA, slugGmail)
+	w.accounts[userOf(tenantA)] = []composiomodel.Account{{ID: "ca_failed", Toolkit: slugGmail, Status: "FAILED", CreatedAt: time.Now().Add(-time.Hour)}}
+	w.deleteErr = map[string]error{"ca_failed": errors.ErrComposioUnavailable}
+	_, err := svc.Connect(ctxOf(tenantA), slugSlack)
+	require.NoError(t, err)
+	require.Equal(t, []string{slugSlack}, w.connections[tenantA].Toolkits)
 }

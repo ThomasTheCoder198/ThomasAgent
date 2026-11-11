@@ -72,7 +72,7 @@ type ToolkitStatus struct {
 }
 
 // ToolkitQuery narrows the catalog: Search matches the name or description in any part, Category a Composio category.
-// Connected lists only toolkits the org enabled or holds an account for.
+// Connected lists only toolkits the org can use: an active account, one that needs re-auth, or an enabled no-auth toolkit.
 type ToolkitQuery struct {
 	Search    string
 	Category  string
@@ -130,11 +130,33 @@ func StateOf(auth AuthType, enabled bool, accounts []Account) ToolkitStatus {
 	}
 }
 
-// summarizeAccounts reports whether an ACTIVE account exists, its label, and how many accounts are settled (not still
-// being authorized).
+// statusFailed is Composio's status for a sign-in that errored; it never held usable credentials.
+const statusFailed = "FAILED"
+
+// Abandoned reports a sign-in that never completed: it failed, ended without credentials, or is still INITIATED after
+// the link's TTL. Such an account counts as no account. An ACTIVE account, and one whose credentials lapsed (EXPIRED,
+// INACTIVE), is never abandoned: only the user's own accounts are left alone.
+func (a Account) Abandoned(now time.Time, ttl time.Duration) bool {
+	switch {
+	case a.Status == AccountActive:
+		return false
+	case a.NeverAuthorized, strings.EqualFold(a.Status, statusFailed):
+		return true
+	default:
+		return IsPending(a) && a.CreatedAt.Before(now.Add(-ttl))
+	}
+}
+
+// IsPending reports an account whose sign-in has begun and not ended.
+func IsPending(account Account) bool {
+	return slices.Contains(accountPending, strings.ToUpper(account.Status))
+}
+
+// summarizeAccounts reports whether an ACTIVE account exists, its label, and how many accounts are settled: not being
+// authorized and not a sign-in that never completed.
 func summarizeAccounts(accounts []Account) (hasActive bool, label string, settled int) {
 	for _, account := range accounts {
-		if slices.Contains(accountPending, strings.ToUpper(account.Status)) {
+		if slices.Contains(accountPending, strings.ToUpper(account.Status)) || account.NeverAuthorized || strings.EqualFold(account.Status, statusFailed) {
 			continue
 		}
 		settled++

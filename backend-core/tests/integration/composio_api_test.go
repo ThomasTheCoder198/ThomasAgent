@@ -52,6 +52,12 @@ type composioStub struct {
 	requests []composioRequest
 	sessions int
 	status   int
+	// linked are the toolkits a link was made for; like Composio, the stub then lists an INITIATED account for each,
+	// created at linkedAt.
+	linked   []string
+	linkedAt time.Time
+	// deadAccount adds an account Composio expired because its sign-in was never completed.
+	deadAccount bool
 }
 
 type composioRequest struct {
@@ -61,7 +67,7 @@ type composioRequest struct {
 
 func newComposioStub(t *testing.T) *composioStub {
 	t.Helper()
-	stub := &composioStub{status: http.StatusCreated}
+	stub := &composioStub{status: http.StatusCreated, linkedAt: time.Now()}
 	stub.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		stub.mu.Lock()
@@ -81,6 +87,11 @@ func newComposioStub(t *testing.T) *composioStub {
 		}
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/link"):
+			var linkBody struct {
+				Toolkit string `json:"toolkit"`
+			}
+			_ = json.Unmarshal(raw, &linkBody)
+			stub.linked = append(stub.linked, linkBody.Toolkit)
 			w.WriteHeader(http.StatusCreated)
 			_, _ = io.WriteString(w, `{"link_token":"lt","redirect_url":"`+composioTestLink+`","connected_account_id":"ca_secret"}`)
 			return
@@ -89,7 +100,14 @@ func newComposioStub(t *testing.T) *composioStub {
 			_, _ = io.WriteString(w, `{"slug":"`+slug+`","name":"`+slug+`","auth_schemes":["OAUTH2"],"meta":{"logo":"https://logos.composio.dev/api/x","description":"d","categories":[]}}`)
 			return
 		}
-		_, _ = io.WriteString(w, `{"items":[{"id":"ca_github","status":"ACTIVE","toolkit":{"slug":"github"},"created_at":"2026-11-02T10:00:00Z"}]}`)
+		items := []string{`{"id":"ca_github","status":"ACTIVE","toolkit":{"slug":"github"},"created_at":"2026-11-02T10:00:00Z"}`}
+		if stub.deadAccount {
+			items = append(items, `{"id":"ca_dead","status":"EXPIRED","toolkit":{"slug":"googlemeet"},"created_at":"2026-11-11T15:34:29Z","status_reason":"Authorization was started but not completed within 10 minutes","state":{"val":{"status":"EXPIRED","redirectUrl":"https://x"}}}`)
+		}
+		for _, slug := range stub.linked {
+			items = append(items, `{"id":"ca_init_`+slug+`","status":"INITIATED","toolkit":{"slug":"`+slug+`"},"created_at":"`+stub.linkedAt.UTC().Format(time.RFC3339)+`"}`)
+		}
+		_, _ = io.WriteString(w, `{"items":[`+strings.Join(items, ",")+`]}`)
 	}))
 	t.Cleanup(stub.Close)
 	return stub
@@ -387,4 +405,78 @@ func TestComposioAPI_ToolkitCatalogStateIsPerOrg(t *testing.T) {
 		}
 	}
 	require.Len(t, users, 2, "each org's accounts are asked for under its own Composio user")
+}
+
+func (s *composioStub) ageLinks(age time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.linkedAt = time.Now().Add(-age)
+}
+
+func (f *composioFixture) connectedSlugs(t *testing.T, org string) []string {
+	t.Helper()
+	res := f.get(t, org, composioPath+"/toolkits?connected=true&limit=20")
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	items := decodeData[[]struct {
+		Slug  string `json:"slug"`
+		State string `json:"state"`
+	}](t, res)
+	var slugs []string
+	for _, item := range items {
+		require.NotEqual(t, "available", item.State, "the connected scope never shows an unconnected toolkit")
+		slugs = append(slugs, item.Slug)
+	}
+	return slugs
+}
+
+func TestComposioAPI_AbandonedConnectIsNotConnectedAndIsPruned(t *testing.T) {
+	f := newComposioFixture(t)
+	f.setToolkits(t, "org-a", []string{"gmail"}) // legacy entry from the old slug picker: no account
+	require.Equal(t, []string{"github"}, f.connectedSlugs(t, "org-a"), "gmail has no account; github has the stub's ACTIVE one")
+
+	require.Equal(t, http.StatusOK, f.post(t, "org-a", composioPath+"/toolkits/notion/connect", nil).Code)
+	require.Equal(t, []string{"github"}, f.connectedSlugs(t, "org-a"), "sign-in in progress is pending, not connected")
+	require.ElementsMatch(t, []string{"notion"}, f.settings(t, "org-a").Toolkits, "the count no longer holds legacy gmail")
+
+	// The popup is closed: the UI withdraws the toolkit; no real account exists, so only the slug (and stale gmail) goes.
+	require.Equal(t, http.StatusNoContent, f.delete(t, "org-a", composioPath+"/toolkits/notion/account").Code)
+	require.Empty(t, f.settings(t, "org-a").Toolkits)
+	require.Equal(t, []string{"github"}, f.connectedSlugs(t, "org-a"))
+	var stored []string
+	require.NoError(t, f.pool.QueryRow(t.Context(), `SELECT toolkits FROM composio_connections WHERE tenant_id = $1`, f.orgs["org-a"]).Scan(&stored))
+	require.Empty(t, stored, "the stored list went back to baseline")
+}
+
+func TestComposioAPI_AbandonedConnectOlderThanTheLinkTTLIsPrunedWithoutTheUI(t *testing.T) {
+	f := newComposioFixture(t)
+	require.Equal(t, http.StatusOK, f.post(t, "org-a", composioPath+"/toolkits/notion/connect", nil).Code)
+	f.stub.ageLinks(time.Hour)
+	require.Equal(t, http.StatusOK, f.post(t, "org-a", composioPath+"/toolkits/slack/connect", nil).Code)
+	var stored []string
+	require.NoError(t, f.pool.QueryRow(t.Context(), `SELECT toolkits FROM composio_connections WHERE tenant_id = $1`, f.orgs["org-a"]).Scan(&stored))
+	require.Equal(t, []string{"slack"}, stored)
+}
+
+func TestComposioAPI_ANeverCompletedSignInIsNotConnectedAndIsCleanedUp(t *testing.T) {
+	f := newComposioFixture(t)
+	f.stub.mu.Lock()
+	f.stub.deadAccount = true
+	f.stub.mu.Unlock()
+	f.setToolkits(t, "org-a", []string{"googlemeet"})
+	require.Equal(t, []string{"github"}, f.connectedSlugs(t, "org-a"), "an EXPIRED account that never held credentials is not 'needs re-auth'")
+	require.Empty(t, f.settings(t, "org-a").Toolkits)
+	res := f.get(t, "org-a", composioPath+"/toolkits/googlemeet")
+	require.Contains(t, res.Body.String(), `"state":"available"`)
+
+	require.Equal(t, http.StatusOK, f.post(t, "org-a", composioPath+"/toolkits/slack/connect", nil).Code)
+	var stored []string
+	require.NoError(t, f.pool.QueryRow(t.Context(), `SELECT toolkits FROM composio_connections WHERE tenant_id = $1`, f.orgs["org-a"]).Scan(&stored))
+	require.Equal(t, []string{"slack"}, stored, "googlemeet is pruned")
+	var deleted []string
+	for _, req := range f.stub.recorded() {
+		if req.method == http.MethodDelete {
+			deleted = append(deleted, req.path)
+		}
+	}
+	require.Equal(t, []string{"/api/v3.1/connected_accounts/ca_dead"}, deleted, "the dead account goes; the ACTIVE github one stays")
 }

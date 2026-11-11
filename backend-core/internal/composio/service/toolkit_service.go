@@ -120,8 +120,9 @@ func (s *ComposioServiceImpl) Toolkits(ctx context.Context, q composiomodel.Tool
 	return pagination.Page[composiomodel.ToolkitView]{Items: items, NextCursor: page.NextCursor}, nil
 }
 
-// connectedToolkits lists every toolkit the org enabled or holds an account for. It is built from the org's own list
-// and live accounts, not from catalog pages, so it remains complete even for enabled toolkits without an account.
+// connectedToolkits lists the toolkits the org can use: an ACTIVE account, an account that needs re-auth (so it can be
+// fixed) or an enabled no-auth toolkit. A listed toolkit without an account, or with a sign-in still open, is not
+// connected. It is built from the org's own list and live accounts, not from catalog pages, so it remains complete.
 func (s *ComposioServiceImpl) connectedToolkits(ctx context.Context, view orgView, q composiomodel.ToolkitQuery, params pagination.Params) (pagination.Page[composiomodel.ToolkitView], error) {
 	slugs := slices.Clone(view.enabled)
 	for slug := range view.accounts {
@@ -133,7 +134,7 @@ func (s *ComposioServiceImpl) connectedToolkits(ctx context.Context, view orgVie
 	items := make([]composiomodel.ToolkitView, 0, len(toolkits))
 	for _, toolkit := range toolkits {
 		item := view.viewOf(toolkit)
-		if matchesQuery(toolkit, q) {
+		if item.State != composiomodel.ToolkitAvailable && matchesQuery(toolkit, q) {
 			items = append(items, item)
 		}
 	}
@@ -238,8 +239,10 @@ func (s *ComposioServiceImpl) Connect(ctx context.Context, slug string) (composi
 	if err != nil {
 		return composiomodel.ConnectLink{}, err
 	}
+	stale := s.pruneBestEffort(ctx, slug)
 	added := false
 	err = s.changeToolkits(ctx, auditActionConnectStarted, slug, func(list []string) ([]string, error) {
+		list = dropSlugs(list, stale)
 		if slices.Contains(list, slug) {
 			return list, nil
 		}
@@ -295,6 +298,76 @@ func (s *ComposioServiceImpl) withdraw(ctx context.Context, slug string) {
 	}
 }
 
+// staleSlugs names the entries of the org's list that are neither usable nor being authorized, so they neither count
+// against the limit nor linger: Connect adds a toolkit before sign-in ends and nothing else takes it back when the popup
+// is abandoned, and the old slug picker left entries that never had an account. An entry stays when it has a settled
+// account (active or needs re-auth), a sign-in younger than the connect-link TTL, or needs no account. One whose catalog
+// entry cannot be read stays too: its auth type is unknown, so it is never pruned on a guess. keep is the toolkit being
+// connected now. It only reads; accounts are never deleted here.
+func (s *ComposioServiceImpl) staleSlugs(ctx context.Context, view orgView, keep string) []string {
+	var stale []string
+	for _, slug := range view.enabled {
+		if slug == keep || s.inUse(view.accounts[slug]) {
+			continue
+		}
+		toolkit, err := s.catalogToolkit(ctx, slug)
+		if err != nil || toolkit.AuthType == composiomodel.AuthNone {
+			continue
+		}
+		stale = append(stale, slug)
+	}
+	return stale
+}
+
+// inUse reports an account that makes a toolkit worth keeping on the list: usable, lapsed (the user can re-authorize it)
+// or still inside its sign-in window. A sign-in that never completed does not count.
+func (s *ComposioServiceImpl) inUse(accounts []composiomodel.Account) bool {
+	return slices.ContainsFunc(accounts, func(a composiomodel.Account) bool { return !a.Abandoned(s.now(), s.connectTTL) })
+}
+
+// deleteAbandoned removes the org's dead accounts in Composio so they do not linger: failed sign-ins, ones that ended
+// without credentials and INITIATED ones past the link TTL. An ACTIVE or lapsed account is never touched. It is cleanup,
+// so a failure is only logged and the next write retries it; except lists toolkits whose accounts the caller handles.
+func (s *ComposioServiceImpl) deleteAbandoned(ctx context.Context, view orgView, except string) {
+	for slug, accounts := range view.accounts {
+		if slug == except {
+			continue
+		}
+		for _, account := range accounts {
+			if !account.Abandoned(s.now(), s.connectTTL) {
+				continue
+			}
+			if err := s.client.DeleteAccount(ctx, s.apiKey, account.ID); err != nil && s.log != nil {
+				s.log.WarnContext(ctx, "composio dead account cleanup failed", logging.FieldErrorCode, string(errors.CodeOf(err)))
+			}
+		}
+	}
+}
+
+// staleBestEffort is staleSlugs for a read, or for a write whose success must not depend on Composio: when the org's
+// state cannot be read nothing is pruned.
+func (s *ComposioServiceImpl) staleBestEffort(ctx context.Context, keep string) []string {
+	view, err := s.orgView(ctx)
+	if err != nil {
+		return nil
+	}
+	return s.staleSlugs(ctx, view, keep)
+}
+
+// pruneBestEffort is what a Connect does before its edit: it names the stale entries and clears the org's dead accounts.
+func (s *ComposioServiceImpl) pruneBestEffort(ctx context.Context, keep string) []string {
+	view, err := s.orgView(ctx)
+	if err != nil {
+		return nil
+	}
+	s.deleteAbandoned(ctx, view, "")
+	return s.staleSlugs(ctx, view, keep)
+}
+
+func dropSlugs(list, drop []string) []string {
+	return slices.DeleteFunc(list, func(item string) bool { return slices.Contains(drop, item) })
+}
+
 func (s *ComposioServiceImpl) Disconnect(ctx context.Context, slug string) error {
 	if s.apiKey == "" {
 		return errors.ErrComposioNotConfigured
@@ -316,8 +389,10 @@ func (s *ComposioServiceImpl) Disconnect(ctx context.Context, slug string) error
 			return err
 		}
 	}
+	stale := s.staleSlugs(ctx, view, slug)
+	s.deleteAbandoned(ctx, view, slug)
 	err = s.changeToolkits(ctx, auditActionDisconnected, slug, func(list []string) ([]string, error) {
-		return slices.DeleteFunc(list, func(item string) bool { return item == slug }), nil
+		return dropSlugs(list, append(stale, slug)), nil
 	})
 	if stderrors.Is(err, errors.ErrComposioNotConfigured) {
 		return nil

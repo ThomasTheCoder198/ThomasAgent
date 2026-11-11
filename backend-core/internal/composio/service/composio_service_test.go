@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -42,6 +43,8 @@ type world struct {
 	deleted     []string
 	deleteErr   map[string]error
 	catalogHits int
+	// pendingOnLink mimics Composio, which creates an INITIATED account as soon as it makes a link.
+	pendingOnLink bool
 }
 
 type linkCall struct{ sessionID, toolkit, callback string }
@@ -134,6 +137,11 @@ func (c fakeClient) GetToolkit(_ context.Context, _, slug string) (composiomodel
 
 func (c fakeClient) CreateLink(_ context.Context, _, sessionID, toolkit, callback string) (string, error) {
 	c.w.linkCalls = append(c.w.linkCalls, linkCall{sessionID, toolkit, callback})
+	if c.w.pendingOnLink && len(c.w.created) > 0 {
+		user := c.w.created[len(c.w.created)-1].userID
+		c.w.accounts[user] = append(c.w.accounts[user], composiomodel.Account{ID: "ca_pending_" + toolkit, Toolkit: toolkit,
+			Status: "INITIATED", CreatedAt: time.Now()})
+	}
 	return c.w.linkURL, nil
 }
 

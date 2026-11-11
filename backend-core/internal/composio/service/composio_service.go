@@ -164,6 +164,10 @@ func (s *ComposioServiceImpl) Settings(ctx context.Context) (composiomodel.Setti
 	if err != nil {
 		return composiomodel.Settings{}, err
 	}
+	// "N of max enabled" counts what the org can use; stale entries stay in the stored list until the next write prunes them.
+	if len(settings.Toolkits) > 0 && s.apiKey != "" {
+		settings.Toolkits = dropSlugs(slices.Clone(settings.Toolkits), s.staleBestEffort(ctx, ""))
+	}
 	return settings, nil
 }
 

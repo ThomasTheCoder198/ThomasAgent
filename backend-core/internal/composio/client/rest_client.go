@@ -144,6 +144,12 @@ type accountsReply struct {
 			DisplayName string `json:"displayName"`
 		} `json:"data"`
 		CreatedAt time.Time `json:"created_at"`
+		// StatusReason and State are read for their shape only: State.Val's keys tell whether credentials exist, and its
+		// values stay undecoded raw bytes that are never kept or logged.
+		StatusReason string `json:"status_reason"`
+		State        struct {
+			Val map[string]json.RawMessage `json:"val"`
+		} `json:"state"`
 	} `json:"items"`
 	NextCursor string `json:"next_cursor"`
 }
@@ -174,7 +180,8 @@ func (c *RESTClient) listAccounts(ctx context.Context, apiKey, userID string, pa
 	accounts := make([]composiomodel.Account, 0, len(reply.Items))
 	for _, item := range reply.Items {
 		accounts = append(accounts, composiomodel.Account{ID: item.ID, Toolkit: item.Toolkit.Slug, Status: item.Status,
-			Label: firstNonEmpty(item.Alias, item.Data.DisplayName), CreatedAt: item.CreatedAt})
+			Label: firstNonEmpty(item.Alias, item.Data.DisplayName), CreatedAt: item.CreatedAt,
+			NeverAuthorized: neverAuthorized(item.StatusReason, item.State.Val)})
 	}
 	return pagination.Page[composiomodel.Account]{Items: accounts, NextCursor: reply.NextCursor}, nil
 }
@@ -280,4 +287,22 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+// Composio words an abandoned link this way and keeps only the link fields in the account state. Both signs are needed:
+// a wrong "never authorized" would let core delete a real account, a wrong "authorized" only leaves a dead one listed.
+const notCompletedReason = "not completed"
+
+var linkOnlyStateKeys = map[string]bool{"status": true, "redirecturl": true, "callback_url": true, "finalredirecturi": true}
+
+func neverAuthorized(reason string, state map[string]json.RawMessage) bool {
+	if !strings.Contains(strings.ToLower(reason), notCompletedReason) {
+		return false
+	}
+	for key := range state {
+		if !linkOnlyStateKeys[strings.ToLower(key)] {
+			return false
+		}
+	}
+	return true
 }

@@ -277,3 +277,23 @@ func TestListConnectedAccounts_PassesComposiosCursorThroughOnePageAtATime(t *tes
 	require.Empty(t, second.NextCursor)
 	require.Equal(t, []string{"limit=1&user_ids=" + testUser, "cursor=c2&limit=1&user_ids=" + testUser}, queries, "one upstream call per page")
 }
+
+func TestListConnectedAccounts_FlagsASignInThatNeverCompleted(t *testing.T) {
+	// Composio turns an abandoned link into EXPIRED with this reason and a state that holds only the link fields.
+	stub := newStub(t, http.StatusOK, `{"items":[
+		{"id":"ca_dead","status":"EXPIRED","toolkit":{"slug":"googlemeet"},"created_at":"2026-11-11T15:34:29Z",
+		 "status_reason":"Authorization was started but not completed within 10 minutes",
+		 "state":{"authScheme":"OAUTH2","val":{"status":"EXPIRED","redirectUrl":"https://x","callback_url":"https://y","finalRedirectUri":"https://z"}}},
+		{"id":"ca_lapsed","status":"EXPIRED","toolkit":{"slug":"github"},"created_at":"2026-11-01T10:00:00Z",
+		 "status_reason":"Authorization was started but not completed within 10 minutes",
+		 "state":{"authScheme":"OAUTH2","val":{"status":"EXPIRED","access_token":"secret-token","redirectUrl":"https://x"}}},
+		{"id":"ca_plain","status":"EXPIRED","toolkit":{"slug":"slack"},"created_at":"2026-11-01T10:00:00Z",
+		 "state":{"authScheme":"OAUTH2","val":{"status":"EXPIRED","redirectUrl":"https://x"}}}],"total_pages":1}`)
+	client, logs := newClient(t, stub)
+	page, err := client.ListConnectedAccounts(t.Context(), testKey, testUser, testAccountParams)
+	require.NoError(t, err)
+	require.True(t, page.Items[0].NeverAuthorized, "reason says not completed and no credential fields")
+	require.False(t, page.Items[1].NeverAuthorized, "a credential field means it was once authorized")
+	require.False(t, page.Items[2].NeverAuthorized, "both signals are needed before anything may be deleted")
+	require.NotContains(t, logs.String(), "secret-token")
+}

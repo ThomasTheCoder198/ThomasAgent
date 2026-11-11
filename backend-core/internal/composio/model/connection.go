@@ -87,6 +87,9 @@ type Account struct {
 	Status    string
 	Label     string
 	CreatedAt time.Time
+	// NeverAuthorized marks a sign-in that ended without credentials (Composio turns an abandoned link into EXPIRED).
+	// It is not a lapsed account and is never offered for re-auth.
+	NeverAuthorized bool
 }
 
 // NewSettings builds the Settings of a stored connection.

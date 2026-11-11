@@ -83,7 +83,9 @@ const routes: Route[] = [
   },
   ...["GET", "PUT", "POST", "DELETE"].map((method) => ({
     method,
-    pattern: new RegExp(`^${ORG}/composio(?:/(key|refresh|accounts|tools))?$`),
+    pattern: new RegExp(
+      `^${ORG}/composio(?:/(key|refresh|accounts|tools|toolkits(?:/[a-z0-9_]+(?:/(?:connect|account))?)?))?$`,
+    ),
     handler: (q: IncomingMessage, r: ServerResponse, [o, action]: string[]) =>
       composioRoute(q, r, orgOf(o), action),
   })),

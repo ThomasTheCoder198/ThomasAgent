@@ -4,7 +4,7 @@
 Domain types and rules of the org's Composio connection: `Connection` (the `composio_connections` row, never the key), `Settings`, `Session`, `Account`, toolkit validation (`NormalizeToolkits`), the Composio user id (`UserID`) the OD-2 default policy table of the meta tools (`DefaultPolicy`), `ValidToolName` (R3 provider name rule), `SyncResult` and `FromMCP` (names an MCP endpoint failure in Composio's codes). No I/O.
 
 ## Entry points
-- `connection.go`, `policy.go`
+- `connection.go`, `policy.go`, `toolkit.go` (catalog view, auth/state enums and state derivation)
 
 ## Dependencies
 - Uses: `mcp/model` (`DefaultPolicy`), `customapp/model` (`Policy`), `platform/mcpx` (`ToolAnnotations`), `internal/errors`

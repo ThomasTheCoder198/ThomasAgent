@@ -72,6 +72,8 @@ type Settings struct {
 	Status        Status
 	LastErrorCode string
 	SourceID      *uuid.UUID
+	// MaxToolkits is the cap on the org's enabled toolkits, so the page can say "N of M enabled".
+	MaxToolkits int
 	// Tools are the meta tools the last refresh stored, by name, as the operator's tool list shows them; empty before the
 	// first refresh. Their model names are Composio's own (R3).
 	Tools []appmodel.ToolView
@@ -79,8 +81,11 @@ type Settings struct {
 
 // Account is one connected account of the org's Composio user, as Composio lists it.
 type Account struct {
+	// ID is Composio's account id; it stays inside core (the disconnect needs it, no client ever sees it).
+	ID        string
 	Toolkit   string
 	Status    string
+	Label     string
 	CreatedAt time.Time
 }
 

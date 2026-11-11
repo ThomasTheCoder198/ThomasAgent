@@ -103,6 +103,7 @@ function renderTab(stored: Agent, options: Options = {}) {
                       toolkits: [],
                       status: "unknown",
                       lastErrorCode: "",
+                      maxToolkits: 50,
                     },
                   }
             }
@@ -137,6 +138,7 @@ describe("ToolsTab", () => {
         status: "ok",
         toolkits: ["github"],
         lastErrorCode: "",
+        maxToolkits: 50,
         tools: [
           { id: "c1", policy: "auto" },
           { id: "c2", policy: "ask" },
@@ -168,6 +170,7 @@ describe("ToolsTab", () => {
           status,
           toolkits: ["github"],
           lastErrorCode: "",
+          maxToolkits: 50,
         },
         sources: { sourceIds: ["cmp1"], toolCount: 4, maxTools: 40 },
       });

@@ -1,40 +1,78 @@
 {
   "composio": {
     "platformConfigured": "Nền tảng đã cấu hình Composio.",
-    "accountsFailed": "Không tải được tài khoản đã kết nối. Hãy thử làm mới.",
-    "requestId": "Mã yêu cầu: {id}",
     "unconfigured": "Composio chưa được cấu hình cho nền tảng. Liên hệ quản trị viên.",
     "cancel": "Huỷ",
-    "toolkits": "Toolkit",
-    "toolkitSlug": "Slug toolkit",
-    "toolkitSlugPlaceholder": "github",
-    "toolkitHint": "Toolkit giới hạn phạm vi tìm kiếm, không tải sẵn công cụ. Thêm tối đa 10 slug toolkit, ví dụ github hoặc gmail.",
-    "addToolkit": "Thêm toolkit",
-    "removeToolkit": "Bỏ toolkit {toolkit}",
-    "invalidToolkit": "Dùng 1–64 chữ thường, chữ số hoặc dấu gạch dưới; không trùng và tối đa 10 toolkit. Nếu lưu thất bại, kiểm tra toolkit rồi thử lại.",
-    "toolkitsSaved": "Đã lưu toolkit",
     "status": {
       "unknown": "Đã cấu hình ở nền tảng",
       "ok": "Đã kết nối",
       "rejected": "Yêu cầu bị từ chối — kiểm tra toolkit hoặc liên hệ quản trị viên",
       "unavailable": "Composio không khả dụng — hãy thử làm mới"
     },
+    "catalog": "Toolkit",
+    "enabledCount": "Đã bật {count} / {max}",
+    "sharedNote": "Tài khoản thuộc về tổ chức: mọi agent và thành viên đều dùng chung.",
+    "searchLabel": "Tìm toolkit",
+    "searchPlaceholder": "Tìm theo tên, ví dụ Gmail",
+    "categoryLabel": "Danh mục",
+    "allCategories": "Tất cả danh mục",
+    "categories": {
+      "developer-tools": "Công cụ lập trình",
+      "productivity": "Năng suất",
+      "team-collaboration": "Làm việc nhóm",
+      "documents": "Tài liệu",
+      "project-management": "Quản lý dự án",
+      "crm": "CRM",
+      "marketing-automation": "Tự động hoá marketing",
+      "analytics": "Phân tích",
+      "ecommerce": "Thương mại điện tử",
+      "artificial-intelligence": "Trí tuệ nhân tạo"
+    },
+    "scopeLabel": "Hiển thị",
+    "scope": {
+      "all": "Tất cả",
+      "connected": "Đã kết nối"
+    },
+    "noMatch": "Không có toolkit nào khớp.",
+    "noneConnected": "Chưa kết nối toolkit nào. Chọn một toolkit ở mục Tất cả rồi kết nối.",
+    "toolkitLimitReached": "Đã bật {count}/{max} toolkit. Hãy tắt một toolkit trước khi kết nối thêm.",
+    "auth": {
+      "oauth": "Đăng nhập",
+      "api_key": "Khoá API",
+      "none": "Không cần tài khoản",
+      "other": "Đăng nhập khác"
+    },
+    "state": {
+      "available": "Sẵn sàng",
+      "connected": "Đã kết nối",
+      "enabled": "Đang bật",
+      "needs_reauth": "Cần xác thực lại"
+    },
+    "connect": "Kết nối",
+    "enable": "Bật",
+    "reconnect": "Kết nối lại",
+    "disconnect": "Ngắt kết nối",
+    "turnOff": "Tắt",
+    "waiting": "Đang chờ bạn hoàn tất ở cửa sổ khác…",
+    "openLink": "Mở trang đăng nhập",
+    "connectedToast": "Đã kết nối",
+    "enabledToast": "Đã bật",
+    "disconnectedToast": "Đã ngắt kết nối",
+    "disconnectTitle": "Ngắt kết nối {name}?",
+    "disconnectHint": "Mọi tài khoản đã kết nối với toolkit này sẽ bị xoá cho cả tổ chức. Các agent mất quyền dùng cho đến khi kết nối lại.",
+    "turnOffTitle": "Tắt {name}?",
+    "turnOffHint": "Các agent của tổ chức sẽ không còn được cấp toolkit này.",
     "metaTools": "Công cụ điều phối",
     "refreshTools": "Làm mới công cụ",
     "toolsRefreshed": "Đã làm mới công cụ",
     "noTools": "Làm mới để tìm các công cụ điều phối của Composio.",
     "sandboxOff": "Mặc định tắt: chạy mã trong sandbox từ xa không cần thiết cho thao tác ứng dụng.",
-    "accounts": "Tài khoản đã kết nối",
-    "refreshAccounts": "Làm mới tài khoản",
-    "loadingAccounts": "Đang tải tài khoản đã kết nối",
-    "accountsRefreshed": "Đã làm mới tài khoản đã kết nối",
-    "noAccounts": "Chưa có tài khoản kết nối. Kết nối toolkit khi agent đưa liên kết trong cuộc trò chuyện.",
-    "since": "Từ {date}",
-    "unknownDate": "chưa rõ ngày",
     "removeComposio": "Gỡ Composio khỏi tổ chức",
     "removeHint": "Chỉ xoá toolkit, kết nối và công cụ Composio của tổ chức này; agent đang dùng nguồn này sẽ mất quyền truy cập. Key nền tảng không bị ảnh hưởng và các tổ chức khác vẫn giữ nguyên.",
     "remove": "Xoá",
-    "removed": "Đã gỡ Composio khỏi tổ chức"
+    "removed": "Đã gỡ Composio khỏi tổ chức",
+    "connectedPageTitle": "Đã kết nối",
+    "connectedPageBody": "Bạn có thể đóng tab này."
   },
   "mcp": {
     "title": "Máy chủ MCP",
@@ -1012,14 +1050,6 @@
       "count": "{count, plural, =0 {Chưa thấy job lỗi nào} other {Đang liệt kê # job lỗi}}",
       "partial": "Một nguồn không đọc được nên số đếm có thể thiếu.",
       "failed": "Không đếm được job lỗi."
-    },
-    "ingest": {
-      "title": "Nạp tài liệu",
-      "subtitle": "Tệp của {org} theo trạng thái.",
-      "loading": "Đang tải tình trạng nạp tài liệu…",
-      "oldest": "Tệp chờ lâu nhất từ {time}",
-      "empty": "Chưa có tệp nào.",
-      "loadFailed": "Không tải được tình trạng nạp tài liệu"
     }
   },
   "widgetPreview": {

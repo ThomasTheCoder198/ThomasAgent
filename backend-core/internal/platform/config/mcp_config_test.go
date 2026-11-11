@@ -32,7 +32,10 @@ func TestLoad_ComposioAndAuditDefaults(t *testing.T) {
 	require.Equal(t, []string{"connect.composio.dev"}, cfg.Composio.ConnectHosts)
 	require.Equal(t, 10*time.Minute, cfg.Composio.ConnectLinkTTL)
 	require.Equal(t, 15*time.Second, cfg.Composio.Timeout)
-	require.Equal(t, 10, cfg.Composio.MaxToolkits)
+	require.Equal(t, 50, cfg.Composio.MaxToolkits)
+	require.Equal(t, 10*time.Minute, cfg.Composio.CatalogTTL)
+	require.Equal(t, 200, cfg.Composio.CatalogCacheEntries)
+	require.Equal(t, "http://localhost:3000/tools/composio/connected", cfg.Composio.CallbackURL)
 	require.Equal(t, 2160*time.Hour, cfg.Audit.ToolCallRetention)
 	require.Equal(t, 24*time.Hour, cfg.Audit.RetentionInterval)
 	require.Equal(t, 10*time.Minute, cfg.Audit.RetentionTimeout)
@@ -112,4 +115,15 @@ func TestLoad_ComposioPlatformSecretFromEnvironment(t *testing.T) {
 	cfg, err := Load()
 	require.NoError(t, err)
 	require.Equal(t, "synthetic-platform-key", cfg.Composio.APIKey)
+}
+
+func TestComposioConfig_CallbackURLMustBeAnAbsolutePageWithoutQuery(t *testing.T) {
+	valid := ComposioConfig{BaseURL: "https://backend.composio.dev", ConnectLinkTTL: time.Minute, Timeout: time.Second, MaxToolkits: 1,
+		CatalogTTL: time.Minute, CatalogCacheEntries: 1, CallbackURL: "https://app.example.test/tools/composio/connected"}
+	require.Empty(t, valid.validate(nil))
+	for _, bad := range []string{"", "/relative", "ftp://x.test/a", "https://app.example.test/a?next=evil", "https://u:p@app.example.test/a"} {
+		cfg := valid
+		cfg.CallbackURL = bad
+		require.NotEmpty(t, cfg.validate(nil), bad)
+	}
 }

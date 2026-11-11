@@ -1,40 +1,78 @@
 {
   "composio": {
     "platformConfigured": "Composio is configured for the platform.",
-    "accountsFailed": "Could not load connected accounts. Retry refresh.",
-    "requestId": "Request ID: {id}",
     "unconfigured": "Composio is not configured for the platform. Contact an administrator.",
     "cancel": "Cancel",
-    "toolkits": "Toolkits",
-    "toolkitSlug": "Toolkit slug",
-    "toolkitSlugPlaceholder": "github",
-    "toolkitHint": "Toolkits limit discovery; they do not preload tools. Add up to 10 toolkit slugs, such as github or gmail.",
-    "addToolkit": "Add toolkit",
-    "removeToolkit": "Remove toolkit {toolkit}",
-    "invalidToolkit": "Use 1–64 lowercase letters, digits or underscores; no duplicates and at most 10 toolkits. If saving failed, check the toolkit and retry.",
-    "toolkitsSaved": "Toolkits saved",
     "status": {
       "unknown": "Configured on the platform",
       "ok": "Connected",
       "rejected": "Request rejected — check the toolkits or contact an administrator",
       "unavailable": "Composio is unavailable — retry refresh"
     },
+    "catalog": "Toolkits",
+    "enabledCount": "{count} of {max} enabled",
+    "sharedNote": "Accounts belong to the organization: every Agent and member uses them.",
+    "searchLabel": "Search toolkits",
+    "searchPlaceholder": "Search by name, for example Gmail",
+    "categoryLabel": "Category",
+    "allCategories": "All categories",
+    "categories": {
+      "developer-tools": "Developer tools",
+      "productivity": "Productivity",
+      "team-collaboration": "Team collaboration",
+      "documents": "Documents",
+      "project-management": "Project management",
+      "crm": "CRM",
+      "marketing-automation": "Marketing automation",
+      "analytics": "Analytics",
+      "ecommerce": "E-commerce",
+      "artificial-intelligence": "Artificial intelligence"
+    },
+    "scopeLabel": "Show",
+    "scope": {
+      "all": "All",
+      "connected": "Connected"
+    },
+    "noMatch": "No toolkit matches.",
+    "noneConnected": "Nothing is connected yet. Pick a toolkit under All and connect it.",
+    "toolkitLimitReached": "You’ve enabled {count} of {max} toolkits. Turn one off before connecting another.",
+    "auth": {
+      "oauth": "Sign in",
+      "api_key": "API key",
+      "none": "No account needed",
+      "other": "Other sign-in"
+    },
+    "state": {
+      "available": "Available",
+      "connected": "Connected",
+      "enabled": "On",
+      "needs_reauth": "Needs re-auth"
+    },
+    "connect": "Connect",
+    "enable": "Turn on",
+    "reconnect": "Reconnect",
+    "disconnect": "Disconnect",
+    "turnOff": "Turn off",
+    "waiting": "Waiting for you to finish in the other window…",
+    "openLink": "Open sign-in page",
+    "connectedToast": "Connected",
+    "enabledToast": "Turned on",
+    "disconnectedToast": "Disconnected",
+    "disconnectTitle": "Disconnect {name}?",
+    "disconnectHint": "Every account connected to this toolkit is removed for the whole organization. Agents lose access to it until it is connected again.",
+    "turnOffTitle": "Turn off {name}?",
+    "turnOffHint": "Agents of this organization will no longer be offered this toolkit.",
     "metaTools": "Meta tools",
     "refreshTools": "Refresh tools",
     "toolsRefreshed": "Tools refreshed",
     "noTools": "Refresh to discover Composio’s meta tools.",
     "sandboxOff": "Off by default: remote sandbox code execution is not needed for app actions.",
-    "accounts": "Connected accounts",
-    "refreshAccounts": "Refresh accounts",
-    "loadingAccounts": "Loading connected accounts",
-    "accountsRefreshed": "Connected accounts refreshed",
-    "noAccounts": "No connected accounts. Connect a toolkit when the agent offers a connection link in chat.",
-    "since": "Since {date}",
-    "unknownDate": "date unavailable",
     "removeComposio": "Remove Composio from this organization",
     "removeHint": "This clears only this organization’s Composio toolkits, connection and tools; agents using this source lose access. The platform key is not touched and other organizations are unaffected.",
     "remove": "Remove",
-    "removed": "Composio removed from this organization"
+    "removed": "Composio removed from this organization",
+    "connectedPageTitle": "Connected",
+    "connectedPageBody": "You can close this tab."
   },
   "mcp": {
     "title": "MCP servers",
@@ -1012,14 +1050,6 @@
       "count": "{count, plural, =0 {No failed jobs listed} one {# failed job listed} other {# failed jobs listed}}",
       "partial": "One source could not be read, so the count may be short.",
       "failed": "Could not count the failed jobs."
-    },
-    "ingest": {
-      "title": "Document ingest",
-      "subtitle": "Files of {org} by status.",
-      "loading": "Loading ingest health…",
-      "oldest": "Oldest waiting file since {time}",
-      "empty": "No files yet.",
-      "loadFailed": "Could not load the ingest status"
     }
   },
   "widgetPreview": {

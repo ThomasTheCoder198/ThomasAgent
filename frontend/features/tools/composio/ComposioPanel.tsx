@@ -18,8 +18,8 @@ import type { Locale } from "@/i18n/config";
 import { useNotify } from "@/lib/useNotify";
 import { ToolList } from "../components/ToolList";
 import { composioToolsSource } from "../pages";
-import { ConnectedAccounts } from "./ConnectedAccounts";
-import { ToolkitPicker } from "./ToolkitPicker";
+import { COMPOSIO_CAPACITY_NOTICE_RATIO } from "./constants";
+import { ToolkitCatalog } from "./ToolkitCatalog";
 import { deleteComposio, refreshComposio } from "./api";
 import type { ComposioSettings } from "./types";
 
@@ -84,14 +84,15 @@ function RemoveComposio({ actions }: { actions: ReturnType<typeof useComposioAct
 }
 
 /**
- * The Composio tab. The API key belongs to the platform, so the org only sees whether it is configured, its own
- * toolkits, the meta tools and the connected accounts (each a paged list).
+ * The Composio tab. The API key belongs to the platform, so the org only sees whether it is configured, the toolkit
+ * catalog to connect from, and the meta tools its Agents get. Accounts belong to the organization, not to a member.
  */
 export function ComposioPanel({ orgId, settings, renderKey }: Props) {
   const t = useTranslations("composio"),
     locale = useLocale() as Locale;
   const actions = useComposioActions(orgId);
   const failed = settings.status === "unavailable" || settings.status === "rejected";
+  const showCapacity = settings.toolkits.length / settings.maxToolkits >= COMPOSIO_CAPACITY_NOTICE_RATIO;
   return (
     <div className="min-w-0 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -108,7 +109,24 @@ export function ComposioPanel({ orgId, settings, renderKey }: Props) {
       </div>
       {settings.configured && (
         <>
-          <ToolkitPicker orgId={orgId} toolkits={settings.toolkits} />
+          <section aria-labelledby="composio-catalog" className="min-w-0 space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h3 id="composio-catalog" className="font-semibold">
+                {t("catalog")}
+              </h3>
+              {showCapacity && (
+                <p className="text-muted-foreground text-sm" aria-live="polite">
+                  {t("enabledCount", { count: settings.toolkits.length, max: settings.maxToolkits })}
+                </p>
+              )}
+            </div>
+            <p className="text-muted-foreground text-sm">{t("sharedNote")}</p>
+            <ToolkitCatalog
+              orgId={orgId}
+              enabledToolkits={settings.toolkits}
+              maxToolkits={settings.maxToolkits}
+            />
+          </section>
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <h3 className="font-semibold">{t("metaTools")}</h3>
@@ -129,7 +147,6 @@ export function ComposioPanel({ orgId, settings, renderKey }: Props) {
               empty={t("noTools")}
             />
           </div>
-          <ConnectedAccounts key={orgId + settings.toolkits.join(",")} orgId={orgId} />
         </>
       )}
     </div>

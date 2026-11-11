@@ -301,6 +301,14 @@ errors:
     status: 400
     retryable: false
     message: { vi: "Composio từ chối yêu cầu.", en: "Composio rejected the request." }
+  - code: COMPOSIO_TOOLKIT_NOT_FOUND
+    status: 404
+    retryable: false
+    message: { vi: "Composio không có bộ công cụ này.", en: "Composio has no such toolkit." }
+  - code: COMPOSIO_TOOLKIT_LIMIT
+    status: 409
+    retryable: false
+    message: { vi: "Tổ chức đã bật số bộ công cụ tối đa. Hãy ngắt kết nối một bộ trước.", en: "The organization has reached the maximum number of enabled toolkits. Disconnect one first." }
   - code: TOOL_NEEDS_REVIEW
     status: 409
     retryable: false

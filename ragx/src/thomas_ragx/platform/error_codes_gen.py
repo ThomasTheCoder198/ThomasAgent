@@ -22,6 +22,8 @@ class ErrorCode(StrEnum):
     CLIENT_NETWORK_ERROR = "CLIENT_NETWORK_ERROR"
     COMPOSIO_NOT_CONFIGURED = "COMPOSIO_NOT_CONFIGURED"
     COMPOSIO_REJECTED = "COMPOSIO_REJECTED"
+    COMPOSIO_TOOLKIT_LIMIT = "COMPOSIO_TOOLKIT_LIMIT"
+    COMPOSIO_TOOLKIT_NOT_FOUND = "COMPOSIO_TOOLKIT_NOT_FOUND"
     COMPOSIO_UNAVAILABLE = "COMPOSIO_UNAVAILABLE"
     CONFLICT = "CONFLICT"
     CONVERSATION_NOT_FOUND = "CONVERSATION_NOT_FOUND"
@@ -118,6 +120,8 @@ ERROR_DEFINITIONS: Final[dict[ErrorCode, ErrorDefinition]] = {
     ErrorCode.CLIENT_NETWORK_ERROR: ErrorDefinition(http_status=503, retryable=True, message_vi="Không kết nối được tới máy chủ.", message_en="Could not reach the server."),
     ErrorCode.COMPOSIO_NOT_CONFIGURED: ErrorDefinition(http_status=409, retryable=False, message_vi="Composio chưa được cấu hình cho nền tảng hoặc tổ chức chưa chọn bộ công cụ.", message_en="Composio is not configured for the platform or this organization has not selected toolkits."),
     ErrorCode.COMPOSIO_REJECTED: ErrorDefinition(http_status=400, retryable=False, message_vi="Composio từ chối yêu cầu.", message_en="Composio rejected the request."),
+    ErrorCode.COMPOSIO_TOOLKIT_LIMIT: ErrorDefinition(http_status=409, retryable=False, message_vi="Tổ chức đã bật số bộ công cụ tối đa. Hãy ngắt kết nối một bộ trước.", message_en="The organization has reached the maximum number of enabled toolkits. Disconnect one first."),
+    ErrorCode.COMPOSIO_TOOLKIT_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Composio không có bộ công cụ này.", message_en="Composio has no such toolkit."),
     ErrorCode.COMPOSIO_UNAVAILABLE: ErrorDefinition(http_status=502, retryable=False, message_vi="Không kết nối được Composio.", message_en="Composio cannot be reached."),
     ErrorCode.CONFLICT: ErrorDefinition(http_status=409, retryable=False, message_vi="Dữ liệu bị xung đột với trạng thái hiện tại.", message_en="The request conflicts with the current state."),
     ErrorCode.CONVERSATION_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy hội thoại.", message_en="Conversation not found."),

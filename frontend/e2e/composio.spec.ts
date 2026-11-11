@@ -34,12 +34,15 @@ test("platform configuration, toolkits, refresh, policies, accounts and org remo
   });
   const panel = page.getByRole("tabpanel");
   await expect(panel.locator('input[type="password"]')).toHaveCount(0);
-  await panel.getByLabel("Slug toolkit").fill("bad-slug");
-  await panel.getByRole("button", { name: "Thêm toolkit" }).click();
-  await expect(panel.getByRole("alert")).toBeVisible();
-  await panel.getByLabel("Slug toolkit").fill("github");
-  await panel.getByRole("button", { name: "Thêm toolkit" }).click();
-  await expect(panel.getByRole("button", { name: "Bỏ toolkit github" })).toBeVisible();
+  // The catalog has no slug input: search by name, then Connect in one click (the mock authorizes at once).
+  await expect(panel.getByLabel(/slug/i)).toHaveCount(0);
+  await panel.getByLabel("Tìm toolkit").fill("github");
+  const github = panel.getByRole("listitem").filter({ hasText: "GitHub" });
+  await github.getByRole("button", { name: "Kết nối" }).click();
+  await expect(github.getByText("Đã kết nối", { exact: true })).toBeVisible();
+  await panel.getByRole("radio", { name: "Đã kết nối" }).click();
+  await expect(panel.getByRole("listitem").filter({ hasText: "GitHub" })).toBeVisible();
+  await panel.getByRole("radio", { name: "Tất cả" }).click();
   await panel.getByRole("button", { name: "Làm mới công cụ", exact: true }).click();
   await expect(page.getByText("Đã làm mới công cụ", { exact: true }).last()).toBeVisible();
   const policyOf = (name: string) =>
@@ -57,8 +60,6 @@ test("platform configuration, toolkits, refresh, policies, accounts and org remo
   await expect(policy.getByRole("radio", { name: "Tắt" })).toBeChecked();
   await nav.getByRole("button", { name: "Trang sau" }).click();
   await expect(policyOf("COMPOSIO_SEARCH_TOOLS").getByRole("radio", { name: "Tự động" })).toBeChecked();
-  await panel.getByRole("button", { name: "Làm mới tài khoản" }).click();
-  await expect(panel.getByText("ACTIVE", { exact: true })).toBeVisible();
   const response = await page.request.get(`/api/v1/orgs/${orgId}/composio`);
   const settings = (await response.json()).data;
   expect(settings.hasKey).toBe(true);
@@ -71,7 +72,17 @@ test("platform configuration, toolkits, refresh, policies, accounts and org remo
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: `${SHOTS}/composio-${info.project.name}-${width}.png`, fullPage: true });
   }
-  await panel.getByRole("button", { name: "Bỏ toolkit github" }).click();
+  await panel.getByLabel("Tìm toolkit").fill("github");
+  // The list reloads once the search settles; a dialog opened before that would go with the old row.
+  await expect(panel.getByRole("region", { name: "Toolkit" }).getByRole("listitem")).toHaveCount(1);
+  await panel
+    .getByRole("listitem")
+    .filter({ hasText: "GitHub" })
+    .getByRole("button", { name: "Ngắt kết nối" })
+    .click();
+  const disconnect = page.getByRole("alertdialog");
+  await disconnect.getByRole("button", { name: "Ngắt kết nối", exact: true }).click();
+  await expect(disconnect).toHaveCount(0);
   await panel.getByRole("button", { name: "Gỡ Composio khỏi tổ chức", exact: true }).click();
   const confirmation = page.getByRole("alertdialog");
   await expect(confirmation.getByRole("heading", { name: "Gỡ Composio khỏi tổ chức" })).toBeVisible();
@@ -81,7 +92,6 @@ test("platform configuration, toolkits, refresh, policies, accounts and org remo
   await expect(confirmation.getByRole("button", { name: "Huỷ", exact: true })).toBeFocused();
   await confirmation.getByRole("button", { name: "Xoá", exact: true }).click();
   await expect(page.getByText("Đã gỡ Composio khỏi tổ chức", { exact: true }).last()).toBeVisible();
-  await expect(panel.getByLabel("Slug toolkit")).toBeVisible();
   await expect(panel.locator('input[type="password"]')).toHaveCount(0);
   expect(errors).toEqual([]);
   expect(failures).toEqual([]);
@@ -94,11 +104,9 @@ test("unavailable accounts show a recoverable failure and retain configuration",
   await page.reload();
   const panel = page.getByRole("tabpanel");
   await expect(panel.getByText("Composio không khả dụng")).toBeVisible();
-  await expect(panel.getByRole("alert")).toContainText("Không tải được");
-  await expect(panel.getByRole("button", { name: "Làm mới tài khoản" })).toBeEnabled();
   await panel.getByRole("button", { name: "Làm mới công cụ", exact: true }).click();
   await expect(panel.getByText("Composio không khả dụng").first()).toBeVisible();
-  await expect(panel.getByLabel("Slug toolkit")).toBeVisible();
+  await expect(panel.getByLabel("Tìm toolkit")).toBeVisible();
 });
 
 test("missing platform configuration shows the administrator notice", async ({ page, request }) => {

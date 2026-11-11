@@ -40,6 +40,7 @@ const (
 	composioAccounts   = "/composio/accounts"
 	composioMaxToolkit = 3
 	composioTestKey    = "ak_integration_test_key_0001"
+	composioTestLink   = "https://connect.composio.dev/link/integration-secret"
 	composioNewKey     = "ak_integration_test_key_0002"
 )
 
@@ -78,7 +79,17 @@ func newComposioStub(t *testing.T) *composioStub {
 			_, _ = io.WriteString(w, `{"session_id":"trs_`+uuid.NewString()[:8]+`","mcp":{"url":"`+stub.URL+`/tool_router/mcp"}}`)
 			return
 		}
-		_, _ = io.WriteString(w, `{"items":[{"status":"ACTIVE","toolkit":{"slug":"github"},"created_at":"2026-11-02T10:00:00Z"}]}`)
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/link"):
+			w.WriteHeader(http.StatusCreated)
+			_, _ = io.WriteString(w, `{"link_token":"lt","redirect_url":"`+composioTestLink+`","connected_account_id":"ca_secret"}`)
+			return
+		case strings.Contains(r.URL.Path, "/api/v3.1/toolkits/"):
+			slug := strings.TrimPrefix(r.URL.Path, "/api/v3.1/toolkits/")
+			_, _ = io.WriteString(w, `{"slug":"`+slug+`","name":"`+slug+`","auth_schemes":["OAUTH2"],"meta":{"logo":"https://logos.composio.dev/api/x","description":"d","categories":[]}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"items":[{"id":"ca_github","status":"ACTIVE","toolkit":{"slug":"github"},"created_at":"2026-11-02T10:00:00Z"}]}`)
 	}))
 	t.Cleanup(stub.Close)
 	return stub
@@ -130,7 +141,9 @@ func newComposioFixture(t *testing.T) *composioFixture {
 	logs := &bytes.Buffer{}
 	rest := composioclient.NewComposioRESTClient(guarded, cfg, slog.New(slog.NewJSONHandler(logs, nil)))
 	svc := composioservice.NewComposioService(composiorepository.NewComposioRepo(), customapprepository.NewToolRepo(), composioTestKey, rest,
-		postgres.NewTransactor(auth.pool), audit.NewWriter(), composioMaxToolkit, nil)
+		postgres.NewTransactor(auth.pool), audit.NewWriter(), composioMaxToolkit, nil,
+		composioservice.WithConnectLinks([]string{"connect.composio.dev"}, 10*time.Minute),
+		composioservice.WithCatalog(time.Minute, 10, "https://app.example.test/tools/composio/connected"))
 
 	router := httpx.NewRouter(nil)
 	api := router.Group("", httpx.LimitRequestDuration(customAppRouteBudget))
@@ -141,6 +154,10 @@ func newComposioFixture(t *testing.T) *composioFixture {
 	scoped.PUT("/api/v1/orgs/:orgId/composio", controller.HandlePutToolkits)
 	scoped.DELETE("/api/v1/orgs/:orgId/composio", controller.HandleDelete)
 	scoped.GET("/api/v1/orgs/:orgId/composio/accounts", controller.HandleListAccounts)
+	scoped.GET("/api/v1/orgs/:orgId/composio/toolkits", controller.HandleListToolkits)
+	scoped.GET("/api/v1/orgs/:orgId/composio/toolkits/:slug", controller.HandleGetToolkit)
+	scoped.POST("/api/v1/orgs/:orgId/composio/toolkits/:slug/connect", controller.HandleConnect)
+	scoped.DELETE("/api/v1/orgs/:orgId/composio/toolkits/:slug/account", controller.HandleDisconnect)
 
 	user, issued, err := auth.Login(platformContext(t.Context()), ownerEmail, ownerPassword)
 	require.NoError(t, err)
@@ -304,11 +321,11 @@ func TestComposioAPI_ResponseNeverCarriesTheKey(t *testing.T) {
 	require.NotContains(t, string(raw), composioTestKey)
 	var decoded map[string]any
 	require.NoError(t, json.Unmarshal(rawDataOf(t, f.get(t, "org-a", composioPath)), &decoded))
-	require.ElementsMatch(t, []string{"configured", "hasKey", "toolkits", "status", "lastErrorCode", "sourceId"}, keysOf(decoded))
+	require.ElementsMatch(t, []string{"configured", "hasKey", "toolkits", "status", "lastErrorCode", "sourceId", "maxToolkits"}, keysOf(decoded))
 
 	var unconfigured map[string]any
 	require.NoError(t, json.Unmarshal(rawDataOf(t, f.get(t, "org-b", composioPath)), &unconfigured))
-	require.ElementsMatch(t, []string{"configured", "hasKey", "toolkits", "status", "lastErrorCode"}, keysOf(unconfigured), "no sourceId before a key")
+	require.ElementsMatch(t, []string{"configured", "hasKey", "toolkits", "status", "lastErrorCode", "maxToolkits"}, keysOf(unconfigured), "no sourceId before a key")
 }
 
 func keysOf(m map[string]any) []string {
@@ -317,4 +334,57 @@ func keysOf(m map[string]any) []string {
 		keys = append(keys, k)
 	}
 	return keys
+}
+
+func TestComposioAPI_ConnectAndDisconnectToolkit(t *testing.T) {
+	f := newComposioFixture(t)
+	connect := f.post(t, "org-a", composioPath+"/toolkits/gmail/connect", nil)
+	require.Equal(t, http.StatusOK, connect.Code, connect.Body.String())
+	require.Contains(t, connect.Body.String(), composioTestLink, "the link reaches the user who asked for it")
+	require.Equal(t, []string{"gmail"}, f.settings(t, "org-a").Toolkits)
+	require.Empty(t, f.settings(t, "org-b").Toolkits, "another org is untouched")
+
+	var link *composioRequest
+	for _, req := range f.stub.recorded() {
+		if strings.HasSuffix(req.path, "/link") {
+			link = &req
+		}
+	}
+	require.NotNil(t, link)
+	require.JSONEq(t, `{"toolkit":"gmail","callback_url":"https://app.example.test/tools/composio/connected"}`, link.body)
+	require.Equal(t, composioTestKey, link.apiKey)
+
+	// The link is a capability: neither the log nor the audit row may hold it, and the audit holds only the slug.
+	require.NotContains(t, f.logs.String(), "integration-secret")
+	require.NotContains(t, f.logs.String(), "ca_secret")
+	var metadata string
+	require.NoError(t, f.pool.QueryRow(t.Context(), `SELECT metadata::text FROM audit_events WHERE tenant_id = $1 AND action = 'composio.toolkit.connect_started'`, f.orgs["org-a"]).Scan(&metadata))
+	require.JSONEq(t, `{"toolkit":"gmail"}`, metadata)
+
+	missing := f.post(t, "org-a", composioPath+"/toolkits/Bad_Slug!/connect", nil)
+	require.Equal(t, http.StatusNotFound, missing.Code)
+
+	gone := f.delete(t, "org-a", composioPath+"/toolkits/gmail/account")
+	require.Equal(t, http.StatusNoContent, gone.Code, gone.Body.String())
+	require.Empty(t, f.settings(t, "org-a").Toolkits)
+	require.Contains(t, f.actions(t, "org-a"), "composio.toolkit.disconnected")
+	again := f.delete(t, "org-a", composioPath+"/toolkits/gmail/account")
+	require.Equal(t, http.StatusNoContent, again.Code, "disconnecting nothing succeeds")
+}
+
+func TestComposioAPI_ToolkitCatalogStateIsPerOrg(t *testing.T) {
+	f := newComposioFixture(t)
+	f.setToolkits(t, "org-a", []string{"github"})
+	res := f.get(t, "org-a", composioPath+"/toolkits/github")
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	require.Contains(t, res.Body.String(), `"state":"connected"`)
+	other := f.get(t, "org-b", composioPath+"/toolkits/github")
+	require.Equal(t, http.StatusOK, other.Code)
+	users := map[string]bool{}
+	for _, req := range f.stub.recorded() {
+		if strings.HasSuffix(req.path, "/connected_accounts") {
+			users[req.query] = true
+		}
+	}
+	require.Len(t, users, 2, "each org's accounts are asked for under its own Composio user")
 }

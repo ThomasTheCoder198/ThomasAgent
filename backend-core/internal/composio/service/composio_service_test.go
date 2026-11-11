@@ -35,7 +35,16 @@ type world struct {
 	createErr   error
 	accounts    map[string][]composiomodel.Account
 	statusWrote []composiomodel.Status
+	// catalog, links and the counters drive the catalog fakes (toolkit_service_test.go).
+	catalog     []composiomodel.CatalogToolkit
+	linkURL     string
+	linkCalls   []linkCall
+	deleted     []string
+	deleteErr   map[string]error
+	catalogHits int
 }
+
+type linkCall struct{ sessionID, toolkit, callback string }
 
 type createCall struct {
 	key, userID string
@@ -102,6 +111,46 @@ func (c fakeClient) CreateSession(_ context.Context, key, userID string, toolkit
 }
 func (c fakeClient) ListConnectedAccounts(_ context.Context, _, userID string, _ pagination.Params) (pagination.Page[composiomodel.Account], error) {
 	return pagination.Page[composiomodel.Account]{Items: c.w.accounts[userID]}, nil
+}
+
+func (c fakeClient) ListAllAccounts(_ context.Context, _, userID string) ([]composiomodel.Account, error) {
+	return c.w.accounts[userID], nil
+}
+
+func (c fakeClient) ListToolkits(_ context.Context, _ string, q composioclient.CatalogQuery) (pagination.Page[composiomodel.CatalogToolkit], error) {
+	c.w.catalogHits++
+	return pagination.Page[composiomodel.CatalogToolkit]{Items: c.w.catalog}, nil
+}
+
+func (c fakeClient) GetToolkit(_ context.Context, _, slug string) (composiomodel.CatalogToolkit, error) {
+	c.w.catalogHits++
+	for _, toolkit := range c.w.catalog {
+		if toolkit.Slug == slug {
+			return toolkit, nil
+		}
+	}
+	return composiomodel.CatalogToolkit{}, errors.ErrComposioToolkitNotFound
+}
+
+func (c fakeClient) CreateLink(_ context.Context, _, sessionID, toolkit, callback string) (string, error) {
+	c.w.linkCalls = append(c.w.linkCalls, linkCall{sessionID, toolkit, callback})
+	return c.w.linkURL, nil
+}
+
+func (c fakeClient) DeleteAccount(_ context.Context, _, accountID string) error {
+	if err := c.w.deleteErr[accountID]; err != nil {
+		return err
+	}
+	c.w.deleted = append(c.w.deleted, accountID)
+	for user, accounts := range c.w.accounts {
+		for i, account := range accounts {
+			if account.ID == accountID {
+				c.w.accounts[user] = append(accounts[:i:i], accounts[i+1:]...)
+				break
+			}
+		}
+	}
+	return nil
 }
 
 type fakeTx struct{}

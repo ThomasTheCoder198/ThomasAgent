@@ -80,6 +80,11 @@ type ComposioConfig struct {
 	ConnectLinkTTL time.Duration `env:"CONNECT_LINK_TTL"`
 	Timeout        time.Duration `env:"TIMEOUT"`
 	MaxToolkits    int           `env:"MAX_TOOLKITS"`
+	// CatalogTTL and CatalogCacheEntries bound the in-process cache of Composio's toolkit catalog.
+	CatalogTTL          time.Duration `env:"CATALOG_TTL"`
+	CatalogCacheEntries int           `env:"CATALOG_CACHE_ENTRIES"`
+	// CallbackURL is the absolute web page Composio returns the user to after authorizing.
+	CallbackURL string `env:"CALLBACK_URL"`
 }
 
 func (c ComposioConfig) validate(allowlist []string) []error {
@@ -107,7 +112,33 @@ func (c ComposioConfig) validate(allowlist []string) []error {
 	if c.MaxToolkits < 1 {
 		errs = append(errs, errors.New("CORE_COMPOSIO_MAX_TOOLKITS must be >= 1"))
 	}
+	errs = append(errs, c.validateCatalog()...)
 	return errs
+}
+
+// validateCatalog checks the catalog cache bounds and the callback page.
+func (c ComposioConfig) validateCatalog() []error {
+	var errs []error
+	if c.CatalogTTL <= 0 {
+		errs = append(errs, errors.New("CORE_COMPOSIO_CATALOG_TTL must be > 0"))
+	}
+	if c.CatalogCacheEntries < 1 {
+		errs = append(errs, errors.New("CORE_COMPOSIO_CATALOG_CACHE_ENTRIES must be >= 1"))
+	}
+	if !validCallbackURL(c.CallbackURL) {
+		errs = append(errs, errors.New("CORE_COMPOSIO_CALLBACK_URL must be an absolute http(s) URL without query or fragment"))
+	}
+	return errs
+}
+
+// validCallbackURL accepts an absolute http(s) page URL with no credentials, query or fragment: the callback is a fixed
+// page, so nothing a request could add (an open redirect, a token) belongs in it.
+func validCallbackURL(raw string) bool {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return false
+	}
+	return parsed.Scheme == "https" || parsed.Scheme == "http"
 }
 
 // AuditRetentionConfig bounds the purge of tool.call audit rows (M3b OD-5); other audit actions are kept.

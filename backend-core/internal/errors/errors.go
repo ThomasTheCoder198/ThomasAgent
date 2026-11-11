@@ -22,6 +22,8 @@ const (
 	CodeClientNetworkError         Code = "CLIENT_NETWORK_ERROR"
 	CodeComposioNotConfigured      Code = "COMPOSIO_NOT_CONFIGURED"
 	CodeComposioRejected           Code = "COMPOSIO_REJECTED"
+	CodeComposioToolkitLimit       Code = "COMPOSIO_TOOLKIT_LIMIT"
+	CodeComposioToolkitNotFound    Code = "COMPOSIO_TOOLKIT_NOT_FOUND"
 	CodeComposioUnavailable        Code = "COMPOSIO_UNAVAILABLE"
 	CodeConflict                   Code = "CONFLICT"
 	CodeConversationNotFound       Code = "CONVERSATION_NOT_FOUND"
@@ -110,6 +112,8 @@ const (
 	ErrClientNetworkError         NamedError = NamedError(CodeClientNetworkError)
 	ErrComposioNotConfigured      NamedError = NamedError(CodeComposioNotConfigured)
 	ErrComposioRejected           NamedError = NamedError(CodeComposioRejected)
+	ErrComposioToolkitLimit       NamedError = NamedError(CodeComposioToolkitLimit)
+	ErrComposioToolkitNotFound    NamedError = NamedError(CodeComposioToolkitNotFound)
 	ErrComposioUnavailable        NamedError = NamedError(CodeComposioUnavailable)
 	ErrConflict                   NamedError = NamedError(CodeConflict)
 	ErrConversationNotFound       NamedError = NamedError(CodeConversationNotFound)
@@ -216,6 +220,10 @@ func LookupDefinition(code Code) ErrorDefinition {
 		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Composio chưa được cấu hình cho nền tảng hoặc tổ chức chưa chọn bộ công cụ.", MessageEN: "Composio is not configured for the platform or this organization has not selected toolkits."}
 	case CodeComposioRejected:
 		return ErrorDefinition{HTTPStatus: 400, Retryable: false, MessageVI: "Composio từ chối yêu cầu.", MessageEN: "Composio rejected the request."}
+	case CodeComposioToolkitLimit:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Tổ chức đã bật số bộ công cụ tối đa. Hãy ngắt kết nối một bộ trước.", MessageEN: "The organization has reached the maximum number of enabled toolkits. Disconnect one first."}
+	case CodeComposioToolkitNotFound:
+		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Composio không có bộ công cụ này.", MessageEN: "Composio has no such toolkit."}
 	case CodeComposioUnavailable:
 		return ErrorDefinition{HTTPStatus: 502, Retryable: false, MessageVI: "Không kết nối được Composio.", MessageEN: "Composio cannot be reached."}
 	case CodeConflict:

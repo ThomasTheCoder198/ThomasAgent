@@ -1836,6 +1836,110 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "502": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/composio/toolkits:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    get:
+      tags: [Composio]
+      operationId: listComposioToolkits
+      summary: Composio toolkit catalog with the org state of each
+      description: >-
+        The catalog (most used first) with each toolkit's state for this org: available, connected (an ACTIVE account of
+        the org Composio user and the toolkit enabled), enabled (a toolkit that needs no account is on), needs_reauth
+        (an account exists but is not ACTIVE). The catalog is cached in process for CORE_COMPOSIO_CATALOG_TTL; the state is
+        read live. `q` searches name, slug and description; `category` filters by Composio category. With connected=true the
+        list is built from the org's own toolkits and live accounts (not the catalog), sorted by name, so it is complete
+        however far down the catalog a toolkit sits. The page cursor is Composio's own (at most 512 characters), except in
+        the connected list where it is core's. No platform key: COMPOSIO_NOT_CONFIGURED (409).
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Search" }
+        - { name: category, in: query, required: false, description: "A Composio category name.", schema: { type: string, maxLength: 100 } }
+        - { name: connected, in: query, required: false, description: "true lists only the toolkits the org enabled or holds an account for.", schema: { type: boolean } }
+      responses:
+        "200":
+          description: One page of toolkits.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { type: array, items: { $ref: "#/components/schemas/ComposioToolkit" } } } }
+                  - { type: object, required: [meta], properties: { meta: { $ref: "#/components/schemas/PageMeta" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/composio/toolkits/{slug}:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: slug, in: path, required: true, description: "Composio toolkit id: an opaque value taken from the catalog, never typed by a user.", schema: { type: string, pattern: "^[a-z0-9_]{1,64}$" } }
+    get:
+      tags: [Composio]
+      operationId: getComposioToolkit
+      summary: The live state of one toolkit
+      description: Uncached; the page polls it while the user authorizes. Unknown toolkit is COMPOSIO_TOOLKIT_NOT_FOUND (404).
+      responses:
+        "200":
+          description: The toolkit state for this org.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { $ref: "#/components/schemas/ComposioToolkitStatus" } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/composio/toolkits/{slug}/connect:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: slug, in: path, required: true, description: "Composio toolkit id: an opaque value taken from the catalog, never typed by a user.", schema: { type: string, pattern: "^[a-z0-9_]{1,64}$" } }
+    post:
+      tags: [Composio]
+      operationId: connectComposioToolkit
+      summary: Enable a toolkit for the org and start its authorization
+      description: >-
+        Adds the toolkit to the org list, opens the Tool Router session that includes it and asks Composio for the
+        authorization link, which must be https on CORE_COMPOSIO_CONNECT_HOSTS (else COMPOSIO_REJECTED, 400). The link is
+        the one thing the user opens; it is never logged or audited. A toolkit that needs no account is just enabled
+        (state `enabled`, no url). A full list is COMPOSIO_TOOLKIT_LIMIT (409). Unknown toolkit is COMPOSIO_TOOLKIT_NOT_FOUND (404).
+      responses:
+        "200":
+          description: The link to open, or the enabled state.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { $ref: "#/components/schemas/ComposioConnect" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/composio/toolkits/{slug}/account:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: slug, in: path, required: true, description: "Composio toolkit id: an opaque value taken from the catalog, never typed by a user.", schema: { type: string, pattern: "^[a-z0-9_]{1,64}$" } }
+    delete:
+      tags: [Composio]
+      operationId: disconnectComposioToolkit
+      summary: Disconnect a toolkit
+      description: >-
+        Deletes every connected account of the toolkit under the org Composio user, then removes the toolkit from the org
+        list. If a delete fails the toolkit stays and the error is returned. Disconnecting nothing succeeds.
+      responses:
+        "204": { description: Disconnected. }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "502": { $ref: "#/components/responses/Error" }
   /api/v1/orgs/{orgId}/apps/ragx/{path}:
     parameters:
       - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
@@ -3775,7 +3879,7 @@ components:
     ComposioSettings:
       type: object
       additionalProperties: false
-      required: [configured, hasKey, toolkits, status, lastErrorCode]
+      required: [configured, hasKey, toolkits, status, lastErrorCode, maxToolkits]
       properties:
         configured: { type: boolean, description: "True when the platform CORE_COMPOSIO_API_KEY is present, independently of org toolkit selection." }
         sourceId: { type: string, format: uuid, description: "The org tool source an Agent enables; absent until the org saves toolkits." }
@@ -3783,6 +3887,34 @@ components:
         toolkits: { type: array, items: { type: string }, description: "At most CORE_COMPOSIO_MAX_TOOLKITS." }
         status: { type: string, enum: [unknown, ok, rejected, unavailable], description: "Outcome of the last session attempt: rejected (key or request refused) or unavailable (Composio unreachable)." }
         lastErrorCode: { type: string }
+        maxToolkits: { type: integer, minimum: 1, description: "CORE_COMPOSIO_MAX_TOOLKITS: the most toolkits an org can enable." }
+    ComposioToolkit:
+      type: object
+      additionalProperties: false
+      required: [slug, name, description, categories, authType, state]
+      properties:
+        slug: { type: string, description: "Opaque id for routes; never shown or typed by a user." }
+        name: { type: string }
+        logoUrl: { type: string, format: uri }
+        description: { type: string }
+        categories: { type: array, items: { type: string } }
+        authType: { type: string, enum: [oauth, api_key, none, other] }
+        state: { type: string, enum: [available, connected, enabled, needs_reauth] }
+        accountLabel: { type: string, description: "Name of the connected account when Composio gives one; never an id." }
+    ComposioToolkitStatus:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state: { type: string, enum: [available, connected, enabled, needs_reauth] }
+        accountLabel: { type: string }
+    ComposioConnect:
+      type: object
+      additionalProperties: false
+      properties:
+        url: { type: string, format: uri, description: "The authorization link to open; present only when the user must authorize." }
+        expiresAt: { type: string, format: date-time }
+        state: { type: string, enum: [enabled], description: "Present instead of url for a toolkit that needs no account." }
     ComposioSettingsUpdate:
       type: object
       additionalProperties: false

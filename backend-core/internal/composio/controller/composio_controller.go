@@ -2,10 +2,12 @@ package controller
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	composiodto "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/dto"
+	composiomodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/model"
 	composioservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
@@ -85,4 +87,63 @@ func (c *ComposioController) HandleListAccounts(ctx *gin.Context) {
 		return
 	}
 	httpx.RespondPage(ctx, http.StatusOK, composiodto.NewAccountResponses(page.Items), page.Info(params), nil)
+}
+
+const (
+	queryCategory  = "category"
+	queryConnected = "connected"
+	paramSlug      = "slug"
+	// maxSearchLen bounds the search text sent on to Composio.
+	maxSearchLen = 100
+)
+
+// HandleListToolkits is GET /composio/toolkits: the catalog (or with connected=true the org's own toolkits) with the
+// org's state of each. Composio's own cursor pages it; a failure keeps its upstream code like the accounts list.
+func (c *ComposioController) HandleListToolkits(ctx *gin.Context) {
+	params, err := pagination.FromQuery(ctx, c.limits)
+	search := strings.TrimSpace(ctx.Query(pagination.QueryText))
+	category := strings.TrimSpace(ctx.Query(queryCategory))
+	if err == nil && (len(params.Cursor) > maxUpstreamCursorLen || len(search) > maxSearchLen || len(category) > maxSearchLen) {
+		err = errors.FieldError(pagination.QueryText, errors.FieldCodeInvalid)
+	}
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	query := composiomodel.ToolkitQuery{Search: search, Category: category, Connected: ctx.Query(queryConnected) == "true"}
+	page, err := c.service.Toolkits(ctx.Request.Context(), query, params)
+	if err != nil {
+		httpx.FailExposing(ctx, err, errors.CodeComposioUnavailable, errors.CodeComposioRejected)
+		return
+	}
+	httpx.RespondPage(ctx, http.StatusOK, composiodto.NewToolkitResponses(page.Items), page.Info(params), nil)
+}
+
+// HandleGetToolkit is GET /composio/toolkits/{slug}: the live state of one toolkit, never cached.
+func (c *ComposioController) HandleGetToolkit(ctx *gin.Context) {
+	status, err := c.service.Toolkit(ctx.Request.Context(), ctx.Param(paramSlug))
+	if err != nil {
+		httpx.FailExposing(ctx, err, errors.CodeComposioUnavailable, errors.CodeComposioRejected)
+		return
+	}
+	httpx.Success(ctx, http.StatusOK, composiodto.NewToolkitStatusResponse(status))
+}
+
+// HandleConnect is POST /composio/toolkits/{slug}/connect.
+func (c *ComposioController) HandleConnect(ctx *gin.Context) {
+	link, err := c.service.Connect(ctx.Request.Context(), ctx.Param(paramSlug))
+	if err != nil {
+		httpx.FailExposing(ctx, err, errors.CodeComposioUnavailable, errors.CodeComposioRejected)
+		return
+	}
+	httpx.Success(ctx, http.StatusOK, composiodto.NewConnectResponse(link))
+}
+
+// HandleDisconnect is DELETE /composio/toolkits/{slug}/account; disconnecting nothing succeeds.
+func (c *ComposioController) HandleDisconnect(ctx *gin.Context) {
+	if err := c.service.Disconnect(ctx.Request.Context(), ctx.Param(paramSlug)); err != nil {
+		httpx.FailExposing(ctx, err, errors.CodeComposioUnavailable, errors.CodeComposioRejected)
+		return
+	}
+	ctx.Status(http.StatusNoContent)
 }

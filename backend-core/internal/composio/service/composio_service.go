@@ -60,6 +60,11 @@ type ToolSourceRepository interface {
 type SessionClient interface {
 	CreateSession(ctx context.Context, apiKey, userID string, toolkits []string) (composioclient.Session, error)
 	ListConnectedAccounts(ctx context.Context, apiKey, userID string, params pagination.Params) (pagination.Page[composiomodel.Account], error)
+	ListAllAccounts(ctx context.Context, apiKey, userID string) ([]composiomodel.Account, error)
+	ListToolkits(ctx context.Context, apiKey string, query composioclient.CatalogQuery) (pagination.Page[composiomodel.CatalogToolkit], error)
+	GetToolkit(ctx context.Context, apiKey, slug string) (composiomodel.CatalogToolkit, error)
+	CreateLink(ctx context.Context, apiKey, sessionID, toolkit, callbackURL string) (string, error)
+	DeleteAccount(ctx context.Context, apiKey, accountID string) error
 }
 
 // TxRunner opens the transaction a step runs in; postgres.Transactor implements it.
@@ -85,6 +90,15 @@ type ComposioService interface {
 	EnsureSession(ctx context.Context) (composiomodel.Session, error)
 	// Accounts lists the accounts connected under the org's Composio user, live from Composio.
 	Accounts(ctx context.Context, params pagination.Params) (pagination.Page[composiomodel.Account], error)
+	// Toolkits pages the catalog (or, with q.Connected, the org's own toolkits) with the org's state of each.
+	Toolkits(ctx context.Context, q composiomodel.ToolkitQuery, params pagination.Params) (pagination.Page[composiomodel.ToolkitView], error)
+	// Toolkit is the live, uncached state of one toolkit: what the UI polls after Connect.
+	Toolkit(ctx context.Context, slug string) (composiomodel.ToolkitStatus, error)
+	// Connect enables the toolkit for the org and returns the one authorization link to open (none for a toolkit that
+	// needs no account). A full list is COMPOSIO_TOOLKIT_LIMIT.
+	Connect(ctx context.Context, slug string) (composiomodel.ConnectLink, error)
+	// Disconnect deletes every account of the toolkit, then removes it from the org list; a failed delete keeps it.
+	Disconnect(ctx context.Context, slug string) error
 	// Refresh opens the session, lists the meta tools and keeps the stored ones in step (R6): new tools get the OD-2
 	// policy, a changed definition waits for review, a tool no longer listed is marked missing. A failure is stored on
 	// the connection and returned as a Composio code.
@@ -115,6 +129,10 @@ type ComposioServiceImpl struct {
 	// connectHosts and connectTTL serve RewriteConnect (R13); WithConnectLinks sets them. Without them every link is refused.
 	connectHosts []string
 	connectTTL   time.Duration
+	// pages, single and callbackURL serve the catalog; WithCatalog sets them.
+	pages       *catalogCache[pagination.Page[composiomodel.CatalogToolkit]]
+	single      *catalogCache[composiomodel.CatalogToolkit]
+	callbackURL string
 }
 
 func NewComposioService(connections ConnectionRepository, sources ToolSourceRepository, apiKey string, client SessionClient,
@@ -140,6 +158,7 @@ func (s *ComposioServiceImpl) Settings(ctx context.Context) (composiomodel.Setti
 	if stderrors.Is(err, errors.ErrComposioNotConfigured) {
 		settings := composiomodel.EmptySettings()
 		settings.Configured, settings.HasKey = s.apiKey != "", s.apiKey != ""
+		settings.MaxToolkits = s.maxToolkits
 		return settings, nil
 	}
 	if err != nil {
@@ -151,6 +170,7 @@ func (s *ComposioServiceImpl) Settings(ctx context.Context) (composiomodel.Setti
 // settingsOf is the connection as the Tools page shows it, with the meta tools the last refresh stored.
 func (s *ComposioServiceImpl) settingsOf(ctx context.Context, db postgres.DBTX, connection composiomodel.Connection) (composiomodel.Settings, error) {
 	settings := composiomodel.NewSettings(connection, s.apiKey != "")
+	settings.MaxToolkits = s.maxToolkits
 	if s.tools == nil {
 		return settings, nil
 	}

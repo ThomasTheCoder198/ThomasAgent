@@ -156,6 +156,10 @@ func registerComposioRoutes(orgScoped *gin.RouterGroup, composio *composiocontro
 	orgScoped.DELETE("/api/v1/orgs/:orgId/composio", composio.HandleDelete)
 	orgScoped.POST("/api/v1/orgs/:orgId/composio/refresh", composio.HandleRefresh)
 	orgScoped.GET("/api/v1/orgs/:orgId/composio/accounts", composio.HandleListAccounts)
+	orgScoped.GET("/api/v1/orgs/:orgId/composio/toolkits", composio.HandleListToolkits)
+	orgScoped.GET("/api/v1/orgs/:orgId/composio/toolkits/:slug", composio.HandleGetToolkit)
+	orgScoped.POST("/api/v1/orgs/:orgId/composio/toolkits/:slug/connect", composio.HandleConnect)
+	orgScoped.DELETE("/api/v1/orgs/:orgId/composio/toolkits/:slug/account", composio.HandleDisconnect)
 }
 
 // registerMCPRoutes mounts the MCP server registry (M3b) on the org-scoped group; kept apart so registerOrgRoutes stays

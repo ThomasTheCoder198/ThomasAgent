@@ -4,6 +4,7 @@ import type { components } from "../lib/core/api.gen.ts";
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
 import { readJson, sendPage, sendData, sendError, sendFieldError, sendNoContent } from "./http.ts";
 import { COMPOSIO_MAX_TOOLKITS, COMPOSIO_TOOLKIT_PATTERN } from "../features/tools/composio/validation.ts";
+import { MOCK_MAX_TOOLKITS, resetToolkitAccounts, toolkitRoute } from "./composio-toolkits.ts";
 type Settings = components["schemas"]["ComposioSettings"] & { tools?: components["schemas"]["Tool"][] };
 type Tool = components["schemas"]["Tool"];
 let platformConfigured = true;
@@ -19,6 +20,7 @@ const policies: Record<string, Tool["policy"]> = {
 };
 export function resetComposio(orgId?: string, status?: string) {
   platformConfigured = status !== "unconfigured";
+  resetToolkitAccounts(orgId);
   if (!orgId) {
     connections.clear();
     accountStatuses.clear();
@@ -35,6 +37,7 @@ export function resetComposio(orgId?: string, status?: string) {
       toolkits: ["github"],
       status: "ok",
       lastErrorCode: "",
+      maxToolkits: 50,
     });
   }
   if (status === "unavailable" || status === "rejected")
@@ -45,6 +48,7 @@ export function resetComposio(orgId?: string, status?: string) {
       toolkits: ["github"],
       status,
       lastErrorCode: status === "unavailable" ? ErrorCode.COMPOSIO_UNAVAILABLE : ErrorCode.COMPOSIO_REJECTED,
+      maxToolkits: 50,
     });
 }
 function settingsOf(orgId: string): Settings {
@@ -56,6 +60,7 @@ function settingsOf(orgId: string): Settings {
       toolkits: [],
       status: "unknown",
       lastErrorCode: "",
+      maxToolkits: MOCK_MAX_TOOLKITS,
     };
     connections.set(orgId, settings);
   }
@@ -153,7 +158,10 @@ export function composioRoute(req: IncomingMessage, res: ServerResponse, orgId: 
         .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
     );
   const settings = settingsOf(orgId);
+  if (action?.startsWith("toolkits"))
+    return toolkitRoute(req, res, orgId, settings, action.split("/").slice(1));
   if (req.method === "DELETE") {
+    resetToolkitAccounts(orgId);
     connections.delete(orgId);
     accountStatuses.delete(orgId);
     return sendNoContent(res);

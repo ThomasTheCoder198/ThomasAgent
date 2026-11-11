@@ -2,22 +2,24 @@
 
 ## Purpose
 
-Manage the selected org's Composio connection using platform configuration and org-scoped connected accounts.
+Browse Composio's toolkit catalog and connect org-shared accounts using the platform credential. Toolkits are internal ids; operators choose by name, category and description.
 
 ## Entry points
 
-- `ComposioPanel.tsx`: platform notice, status, toolkits, paged meta tools (shared ToolRow) with refresh, and removal confirmation. The org panel has no key action (FB-4b).
-- `ToolkitPicker.tsx`: immediate add/remove with slug, duplicate and count validation.
-- `ConnectedAccounts.tsx`: accounts through `PagedList` (5 per page, `/composio/accounts?limit&cursor`); Làm mới remounts it.
+- `ComposioPanel.tsx`: platform notice, status, shared-account note, capacity notice near the cap, toolkit catalog and meta-tool list with refresh/removal.
+- `ToolkitCatalog.tsx`: searchable, category-filtered cursor pager; the Connected scope is complete even when a toolkit is outside the current catalog pages.
+- `ToolkitRow.tsx`, `ToolkitLogo.tsx`: state-specific actions, confirmation for disconnect/turn off, safe HTTPS logos with an initial fallback.
+- `useToolkitConnect.ts`: popup authorization for account-based toolkits, live per-toolkit status polling, callback/focus handling; no-auth toolkits enable without opening a window.
+- `toolkit_status_watcher.ts`: polls `GET /composio/toolkits/{slug}` (not the catalog) every 3 s, on window focus, on a same-origin message from the popup and once when the popup closes; it stops when the state changes or after 2 minutes. `useToolkitConnect` is held by `ToolkitCatalog` (above the list) so a new search, scope or category does not cancel a Connect in flight.
+- `ConnectedNotice.tsx` and `app/tools/composio/connected/page.tsx`: the page core gives Composio as `callback_url` (`CORE_COMPOSIO_CALLBACK_URL`, a fixed absolute URL, no parameters). It posts `thomas:composio-connected` to `window.opener` (same origin) and closes itself; it never redirects.
+- Logos are plain `<img>` (`referrerPolicy="no-referrer"`, lazy, fixed 40px box, initial-letter fallback); the frontend sets no CSP, so no `img-src` entry is needed for `logos.composio.dev`.
 - `api.ts`, `server.ts`, `types.ts`: org-scoped requests and generated contract aliases.
-- `validation.ts`: named limits matching the core default toolkit cap and slug format.
 
 ## Dependencies
 
-Toolkit updates and refresh return metadata only; tool lists load through the cursor Pager with limit 5, including after mutations. Mutation helpers never collect every tool page.
+Toolkit state is read live from core; only the global toolkit catalog is cached there. Account ids and authorization URLs remain server-side except for the one validated URL opened by the operator. Uses shared fetch/CSRF handling, generated DTOs, notifications, next-intl, shared `PagedList` and shadcn controls.
 
-Uses shared fetch/CSRF handling, generated DTOs, notifications, next-intl and shadcn.
-Rendered by `/tools`; mock core imports the pure input validator for synthetic fixtures.
+Rendered by `/tools`; mock core serves a synthetic catalog and org-specific account state.
 
 ## Run & test
 
@@ -26,6 +28,6 @@ With dev:mock running, `bun run e2e -- e2e/composio.spec.ts` using mock owner en
 
 ## Conventions and failures
 
-`configured` reports platform key presence and exposes toolkit editing. No API key input is rendered. Missing configuration shows the localized administrator notice.
-Toolkit changes invalidate the session; they do not preload tools. Policies come from core (OD-2).
-One line explains that the sandbox tools start off. Accounts are fetched live a page at a time; a failed page keeps the page on screen with a Retry row. No stored keys, connect URLs, session IDs or private endpoints appear here.
+`configured` reports platform key presence; no API key input is rendered. Missing configuration shows the localized administrator notice. Connect adds the toolkit to the org session; disconnect removes every live account before removing the toolkit from that session. A failure keeps the toolkit enabled so the operator can retry. No-auth toolkits only toggle session enablement.
+
+The session exposes the same meta tools regardless of enabled toolkit count, so the 50-toolkit cap does not increase the Agent tool count. Capacity is shown near the limit; reaching the limit produces a localized explanation. The sandbox tools start off. Catalog failures keep the current page and expose Retry with the request id when available.

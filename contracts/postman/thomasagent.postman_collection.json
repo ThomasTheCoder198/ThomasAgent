@@ -2588,6 +2588,295 @@
           }
         },
         {
+          "name": "Composio toolkit catalog with the org state of each",
+          "request": {
+            "name": "Composio toolkit catalog with the org state of each",
+            "description": {
+              "content": "The catalog (most used first) with each toolkit's state for this org: available, connected (an ACTIVE account of the org Composio user and the toolkit enabled), enabled (a toolkit that needs no account is on), needs_reauth (an account exists but is not ACTIVE). The catalog is cached in process for CORE_COMPOSIO_CATALOG_TTL; the state is read live. `q` searches name, slug and description; `category` filters by Composio category. With connected=true the list is built from the org's own toolkits and live accounts (not the catalog), sorted by name, so it is complete however far down the catalog a toolkit sits. The page cursor is Composio's own (at most 512 characters), except in the connected list where it is core's. No platform key: COMPOSIO_NOT_CONFIGURED (409).",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "composio",
+                "toolkits"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "Opaque cursor: the previous page's meta.page.cursor. Omit for the first page.",
+                    "type": "text/plain"
+                  },
+                  "key": "cursor",
+                  "value": ""
+                },
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`.",
+                    "type": "text/plain"
+                  },
+                  "key": "limit",
+                  "value": ""
+                },
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "Case-insensitive 'name contains' filter.",
+                    "type": "text/plain"
+                  },
+                  "key": "q",
+                  "value": ""
+                },
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "A Composio category name.",
+                    "type": "text/plain"
+                  },
+                  "key": "category",
+                  "value": ""
+                },
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "true lists only the toolkits the org enabled or holds an account for.",
+                    "type": "text/plain"
+                  },
+                  "key": "connected",
+                  "value": ""
+                }
+              ],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "The live state of one toolkit",
+          "request": {
+            "name": "The live state of one toolkit",
+            "description": {
+              "content": "Uncached; the page polls it while the user authorizes. Unknown toolkit is COMPOSIO_TOOLKIT_NOT_FOUND (404).",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "composio",
+                "toolkits",
+                ":slug"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "5l376dx2jyqxbc9iht16ur682ifons5ncfwe3idc6rsqy842f_bldq4i53694_o",
+                  "key": "slug",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) Composio toolkit id: an opaque value taken from the catalog, never typed by a user.",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Enable a toolkit for the org and start its authorization",
+          "request": {
+            "name": "Enable a toolkit for the org and start its authorization",
+            "description": {
+              "content": "Adds the toolkit to the org list, opens the Tool Router session that includes it and asks Composio for the authorization link, which must be https on CORE_COMPOSIO_CONNECT_HOSTS (else COMPOSIO_REJECTED, 400). The link is the one thing the user opens; it is never logged or audited. A toolkit that needs no account is just enabled (state `enabled`, no url). A full list is COMPOSIO_TOOLKIT_LIMIT (409). Unknown toolkit is COMPOSIO_TOOLKIT_NOT_FOUND (404).",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "composio",
+                "toolkits",
+                ":slug",
+                "connect"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "5l376dx2jyqxbc9iht16ur682ifons5ncfwe3idc6rsqy842f_bldq4i53694_o",
+                  "key": "slug",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) Composio toolkit id: an opaque value taken from the catalog, never typed by a user.",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Disconnect a toolkit",
+          "request": {
+            "name": "Disconnect a toolkit",
+            "description": {
+              "content": "Deletes every connected account of the toolkit under the org Composio user, then removes the toolkit from the org list. If a delete fails the toolkit stays and the error is returned. Disconnecting nothing succeeds.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "composio",
+                "toolkits",
+                ":slug",
+                "account"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "5l376dx2jyqxbc9iht16ur682ifons5ncfwe3idc6rsqy842f_bldq4i53694_o",
+                  "key": "slug",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) Composio toolkit id: an opaque value taken from the catalog, never typed by a user.",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
           "name": "Stored Composio tools by name and id",
           "request": {
             "name": "Stored Composio tools by name and id",

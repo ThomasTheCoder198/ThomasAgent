@@ -12,6 +12,9 @@ const mcpServer = (orgId: string, id: string) => `${org(orgId)}/mcp-servers/${en
 export type ToolCallQuery = { appId?: string; cursor?: string; limit?: number };
 export const TOOLS_PATHS = {
   composio: (orgId: string) => `${org(orgId)}/composio`,
+  composioToolkits: (orgId: string) => `${org(orgId)}/composio/toolkits`,
+  composioToolkit: (orgId: string, slug: string) =>
+    `${org(orgId)}/composio/toolkits/${encodeURIComponent(slug)}`,
   mcpServers: (orgId: string) => `${org(orgId)}/mcp-servers`,
   mcpServer,
   mcpTest: (orgId: string, id: string) => `${mcpServer(orgId, id)}/test`,

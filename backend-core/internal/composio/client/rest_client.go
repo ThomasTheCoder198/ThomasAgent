@@ -133,10 +133,16 @@ func (c *RESTClient) createSession(ctx context.Context, apiKey, userID string, t
 
 type accountsReply struct {
 	Items []struct {
+		ID      string `json:"id"`
 		Status  string `json:"status"`
+		Alias   string `json:"alias"`
 		Toolkit struct {
 			Slug string `json:"slug"`
 		} `json:"toolkit"`
+		// Data is read for its display name only; the tokens next to it are never decoded.
+		Data struct {
+			DisplayName string `json:"displayName"`
+		} `json:"data"`
 		CreatedAt time.Time `json:"created_at"`
 	} `json:"items"`
 	NextCursor string `json:"next_cursor"`
@@ -167,7 +173,8 @@ func (c *RESTClient) listAccounts(ctx context.Context, apiKey, userID string, pa
 	}
 	accounts := make([]composiomodel.Account, 0, len(reply.Items))
 	for _, item := range reply.Items {
-		accounts = append(accounts, composiomodel.Account{Toolkit: item.Toolkit.Slug, Status: item.Status, CreatedAt: item.CreatedAt})
+		accounts = append(accounts, composiomodel.Account{ID: item.ID, Toolkit: item.Toolkit.Slug, Status: item.Status,
+			Label: firstNonEmpty(item.Alias, item.Data.DisplayName), CreatedAt: item.CreatedAt})
 	}
 	return pagination.Page[composiomodel.Account]{Items: accounts, NextCursor: reply.NextCursor}, nil
 }
@@ -175,6 +182,11 @@ func (c *RESTClient) listAccounts(ctx context.Context, apiKey, userID string, pa
 // do sends one request and returns the body of a 2xx answer. No response text reaches an error: Composio may echo the
 // request, and the request carries the key.
 func (c *RESTClient) do(ctx context.Context, method, path, query, apiKey string, payload []byte) ([]byte, error) {
+	return c.doMapped(ctx, method, path, query, apiKey, payload, statusError)
+}
+
+// doMapped is do with the caller's mapping of a non-2xx status, for calls where one status has its own meaning.
+func (c *RESTClient) doMapped(ctx context.Context, method, path, query, apiKey string, payload []byte, mapStatus func(int) error) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	target := *c.base
@@ -194,7 +206,7 @@ func (c *RESTClient) do(ctx context.Context, method, path, query, apiKey string,
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode >= http.StatusMultipleChoices {
-		return nil, statusError(res.StatusCode)
+		return nil, mapStatus(res.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBytes+1))
 	if err != nil {
@@ -259,4 +271,13 @@ func (c *RESTClient) logCall(ctx context.Context, op string, start time.Time, er
 		return
 	}
 	c.log.InfoContext(ctx, logMessage, append(attrs, logStatus, statusOK)...)
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
 }

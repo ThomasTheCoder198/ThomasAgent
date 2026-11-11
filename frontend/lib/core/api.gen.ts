@@ -1360,6 +1360,104 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/composio/toolkits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Composio toolkit catalog with the org state of each
+         * @description The catalog (most used first) with each toolkit's state for this org: available, connected (an ACTIVE account of the org Composio user and the toolkit enabled), enabled (a toolkit that needs no account is on), needs_reauth (an account exists but is not ACTIVE). The catalog is cached in process for CORE_COMPOSIO_CATALOG_TTL; the state is read live. `q` searches name, slug and description; `category` filters by Composio category. With connected=true the list is built from the org's own toolkits and live accounts (not the catalog), sorted by name, so it is complete however far down the catalog a toolkit sits. The page cursor is Composio's own (at most 512 characters), except in the connected list where it is core's. No platform key: COMPOSIO_NOT_CONFIGURED (409).
+         */
+        get: operations["listComposioToolkits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/composio/toolkits/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user. */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The live state of one toolkit
+         * @description Uncached; the page polls it while the user authorizes. Unknown toolkit is COMPOSIO_TOOLKIT_NOT_FOUND (404).
+         */
+        get: operations["getComposioToolkit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/composio/toolkits/{slug}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user. */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable a toolkit for the org and start its authorization
+         * @description Adds the toolkit to the org list, opens the Tool Router session that includes it and asks Composio for the authorization link, which must be https on CORE_COMPOSIO_CONNECT_HOSTS (else COMPOSIO_REJECTED, 400). The link is the one thing the user opens; it is never logged or audited. A toolkit that needs no account is just enabled (state `enabled`, no url). A full list is COMPOSIO_TOOLKIT_LIMIT (409). Unknown toolkit is COMPOSIO_TOOLKIT_NOT_FOUND (404).
+         */
+        post: operations["connectComposioToolkit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/composio/toolkits/{slug}/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user. */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect a toolkit
+         * @description Deletes every connected account of the toolkit under the org Composio user, then removes the toolkit from the org list. If a delete fails the toolkit stays and the error is returned. Disconnecting nothing succeeds.
+         */
+        delete: operations["disconnectComposioToolkit"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/apps/ragx/{path}": {
         parameters: {
             query?: never;
@@ -2850,6 +2948,42 @@ export interface components {
              */
             status: "unknown" | "ok" | "rejected" | "unavailable";
             lastErrorCode: string;
+            /** @description CORE_COMPOSIO_MAX_TOOLKITS: the most toolkits an org can enable. */
+            maxToolkits: number;
+        };
+        ComposioToolkit: {
+            /** @description Opaque id for routes; never shown or typed by a user. */
+            slug: string;
+            name: string;
+            /** Format: uri */
+            logoUrl?: string;
+            description: string;
+            categories: string[];
+            /** @enum {string} */
+            authType: "oauth" | "api_key" | "none" | "other";
+            /** @enum {string} */
+            state: "available" | "connected" | "enabled" | "needs_reauth";
+            /** @description Name of the connected account when Composio gives one; never an id. */
+            accountLabel?: string;
+        };
+        ComposioToolkitStatus: {
+            /** @enum {string} */
+            state: "available" | "connected" | "enabled" | "needs_reauth";
+            accountLabel?: string;
+        };
+        ComposioConnect: {
+            /**
+             * Format: uri
+             * @description The authorization link to open; present only when the user must authorize.
+             */
+            url?: string;
+            /** Format: date-time */
+            expiresAt?: string;
+            /**
+             * @description Present instead of url for a toolkit that needs no account.
+             * @enum {string}
+             */
+            state?: "enabled";
         };
         ComposioSettingsUpdate: {
             toolkits: string[];
@@ -5865,6 +5999,141 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    listComposioToolkits: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Case-insensitive 'name contains' filter. */
+                q?: components["parameters"]["Search"];
+                /** @description A Composio category name. */
+                category?: string;
+                /** @description true lists only the toolkits the org enabled or holds an account for. */
+                connected?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of toolkits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["ComposioToolkit"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    getComposioToolkit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user. */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The toolkit state for this org. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["ComposioToolkitStatus"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    connectComposioToolkit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user. */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link to open, or the enabled state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["ComposioConnect"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    disconnectComposioToolkit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user. */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Disconnected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             502: components["responses"]["Error"];

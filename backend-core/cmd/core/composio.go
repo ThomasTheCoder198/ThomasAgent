@@ -18,5 +18,6 @@ func (rt *coreRuntime) newComposioService(pool *pgxpool.Pool, cipher *vault.Ciph
 	return composioservice.NewComposioService(repositories.ComposioRepo, repositories.CustomToolRepo, rt.cfg.Composio.APIKey, clients.Composio,
 		postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.Composio.MaxToolkits, rt.log,
 		composioservice.WithSync(repositories.CustomToolRepo, composioclient.NewToolLister(clients.MCPDialer), time.Now),
-		composioservice.WithConnectLinks(rt.cfg.Composio.ConnectHosts, rt.cfg.Composio.ConnectLinkTTL))
+		composioservice.WithConnectLinks(rt.cfg.Composio.ConnectHosts, rt.cfg.Composio.ConnectLinkTTL),
+		composioservice.WithCatalog(rt.cfg.Composio.CatalogTTL, rt.cfg.Composio.CatalogCacheEntries, rt.cfg.Composio.CallbackURL))
 }

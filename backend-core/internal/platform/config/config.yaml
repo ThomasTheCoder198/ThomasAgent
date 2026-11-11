@@ -202,7 +202,14 @@ CORE_COMPOSIO_MCP_ORIGINS: https://backend.composio.dev,https://app.composio.dev
 CORE_COMPOSIO_CONNECT_HOSTS: connect.composio.dev
 CORE_COMPOSIO_CONNECT_LINK_TTL: 10m
 CORE_COMPOSIO_TIMEOUT: 15s
-CORE_COMPOSIO_MAX_TOOLKITS: "10"
+# Enabling a toolkit adds no tools to a run (the session exposes the same few meta tools), so the cap only bounds the
+# org's list; Connect from the catalog enables toolkits one by one.
+CORE_COMPOSIO_MAX_TOOLKITS: "50"
+# The catalog is the same for every org (one platform key): cached in process, then rebuilt from Composio.
+CORE_COMPOSIO_CATALOG_TTL: 10m
+CORE_COMPOSIO_CATALOG_CACHE_ENTRIES: "200"
+# Where Composio sends the user after authorizing: a fixed page of the web app, never taken from a request.
+CORE_COMPOSIO_CALLBACK_URL: http://localhost:3000/tools/composio/connected
 
 # Retention of tool.call audit rows (M3b OD-5); other audit actions are kept.
 CORE_AUDIT_TOOL_CALL_RETENTION: 2160h

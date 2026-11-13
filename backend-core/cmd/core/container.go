@@ -371,6 +371,7 @@ func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentse
 	if toolQuotaRedis != nil {
 		deps.ToolLimiter = ratelimit.NewRedisLimiter(toolQuotaRedis, widgetRedisKeyPrefix, []byte(rt.cfg.Widget.LimiterKey))
 		deps.WidgetToolCallsPerHour = rt.cfg.Widget.ToolCallsPerVisitorPerHour
+		deps.MCPToolCallsPerKeyPerHour = rt.cfg.MCPServer.ToolCallsPerKeyPerHour
 		if rt.metrics != nil { // a nil *Metrics inside the interface would panic on the first refusal
 			deps.Metrics = rt.metrics
 		}

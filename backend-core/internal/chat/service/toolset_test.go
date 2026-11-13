@@ -285,3 +285,23 @@ func TestToolset_StatusForMCPNamesTheServer(t *testing.T) {
 	require.Equal(t, chatmodel.StatusCallingApp, key)
 	require.Equal(t, "notes server", source)
 }
+
+func TestBuildToolset_MCPChannelOffersOnlyPublicAutoTools(t *testing.T) {
+	kb := kbDefs(t)
+	require.GreaterOrEqual(t, len(kb), 2)
+	for i := range kb {
+		kb[i].Public = i == 0 // one public KB tool, the rest private
+	}
+	apps := []appmodel.OfferedAppTool{
+		offered("s", "pub_auto", appmodel.PolicyAuto, true, true),      // yes
+		offered("s", "pub_ask", appmodel.PolicyAsk, true, true),        // no: nobody can approve
+		offered("s", "private_auto", appmodel.PolicyAuto, false, true), // no: not public in the manifest
+	}
+	external := []appmodel.OfferedExternalTool{externalTool("notes", "read", appmodel.PolicyAuto), composioTool("send", appmodel.PolicyAuto)}
+
+	ts, stats, err := service.BuildToolset(kb, apps, external, chatmodel.ChannelMCP, 40)
+
+	require.NoError(t, err)
+	require.Equal(t, []string{string(kb[0].Name), "app_s_pub_auto"}, names(ts))
+	require.Zero(t, stats.Dropped, "a channel filter is not a drop")
+}

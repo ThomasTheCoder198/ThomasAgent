@@ -55,6 +55,9 @@ type RunDeps struct {
 	// (CORE_WIDGET_TOOL_CALLS_PER_VISITOR_PER_HOUR); a nil limiter or a zero count means no quota.
 	ToolLimiter            ratelimit.Limiter
 	WidgetToolCallsPerHour int
+	// MCPToolCallsPerKeyPerHour is the same quota per MCP key and tool (CORE_MCP_SERVER_TOOL_CALLS_PER_KEY_PER_HOUR);
+	// the limiter is shared with the widget quota.
+	MCPToolCallsPerKeyPerHour int
 	// Metrics counts quota refusals; nil counts nothing.
 	Metrics RateMetrics
 	// SnippetMaxRunes cuts the snippet a widget run stores in its source locators (CORE_WIDGET_SNIPPET_MAX_RUNES); 0 = no cut.

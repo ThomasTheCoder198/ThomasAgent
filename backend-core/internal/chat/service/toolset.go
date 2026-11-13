@@ -235,12 +235,12 @@ func BuildToolset(kb []KBToolDef, apps []appmodel.OfferedAppTool, external []app
 	return set, stats, nil
 }
 
-// offeredKBTools keeps the KB tools in their given order; on the widget only the public ones.
+// offeredKBTools keeps the KB tools in their given order; to a public caller (widget, MCP) only the public ones.
 func offeredKBTools(kb []KBToolDef, channel model.Channel) []OfferedTool {
 	tools := make([]OfferedTool, 0, len(kb))
 	for i := range kb {
 		def := kb[i]
-		if channel == model.ChannelWidget && !def.Public {
+		if isPublicChannel(channel) && !def.Public {
 			continue
 		}
 		tools = append(tools, OfferedTool{ModelName: string(def.Name), Kind: ToolKindKB, Policy: appmodel.PolicyAuto, KB: &def})
@@ -266,10 +266,10 @@ func offeredAppTools(apps []appmodel.OfferedAppTool, channel model.Channel) (too
 }
 
 // offeredExternalTools filters, sorts and compiles the MCP and Composio tools: MCP by (server slug, tool), then Composio
-// by name (R18). The widget gets none (R14). A tool whose stored schema does not parse or compile is dropped and counted,
+// by name (R18). A public caller (widget, MCP) gets none (R14). A tool whose stored schema does not parse or compile is dropped and counted,
 // like a bad App manifest: one broken server tool must not end the run.
 func offeredExternalTools(external []appmodel.OfferedExternalTool, channel model.Channel) (tools []OfferedTool, dropped int) {
-	if channel == model.ChannelWidget {
+	if isPublicChannel(channel) {
 		return nil, 0
 	}
 	sorted := slices.Clone(external)
@@ -344,7 +344,7 @@ func offeredOn(app appmodel.OfferedAppTool, channel model.Channel) bool {
 	if app.Policy == appmodel.PolicyOff {
 		return false
 	}
-	if channel == model.ChannelWidget {
+	if isPublicChannel(channel) { // an `ask` tool is never offered: nobody on a public channel can approve it
 		return app.Tool.Public && app.OperatorPublic && app.Policy == appmodel.PolicyAuto
 	}
 	return true

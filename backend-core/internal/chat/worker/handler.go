@@ -22,6 +22,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpcaller"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
 )
 
@@ -136,9 +137,17 @@ func decodeJob(payload []byte) (convmodel.ChatRunJob, error) {
 	if err := json.Unmarshal(payload, &job); err != nil {
 		return job, fmt.Errorf("%w: %w", errors.ErrChatRunJobInvalid, err)
 	}
-	// A run has exactly one owner: a user, or a widget visitor with its widget.
-	user, visitor := job.UserID != uuid.Nil, job.VisitorID != "" && job.WidgetID != uuid.Nil
-	if job.RunID == uuid.Nil || user == visitor || (!visitor && (job.VisitorID != "" || job.WidgetID != uuid.Nil)) {
+	// A run has exactly one owner: a user, a widget visitor with its widget, or an MCP key; a stray half of another
+	// owner makes the job invalid.
+	user, visitor, key := job.UserID != uuid.Nil, job.VisitorID != "" && job.WidgetID != uuid.Nil, job.MCPKeyID != uuid.Nil
+	owners := 0
+	for _, has := range []bool{user, visitor, key} {
+		if has {
+			owners++
+		}
+	}
+	strayVisitor := !visitor && (job.VisitorID != "" || job.WidgetID != uuid.Nil)
+	if job.RunID == uuid.Nil || owners != 1 || strayVisitor {
 		return job, errors.ErrChatRunJobInvalid
 	}
 	return job, nil
@@ -146,6 +155,9 @@ func decodeJob(payload []byte) (convmodel.ChatRunJob, error) {
 
 // ownerContext puts the run's owner into ctx, where the conversation repositories scope every read to it.
 func ownerContext(ctx context.Context, job convmodel.ChatRunJob) context.Context {
+	if job.MCPKeyID != uuid.Nil {
+		return mcpcaller.With(ctx, mcpcaller.Caller{KeyID: job.MCPKeyID})
+	}
 	if job.VisitorID != "" {
 		return visitorctx.With(ctx, visitorctx.Visitor{ID: job.VisitorID, WidgetID: job.WidgetID})
 	}

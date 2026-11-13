@@ -95,13 +95,14 @@ const (
 const StreamChatRuns = "chat.runs"
 
 // ChatRunJob is the payload of a chat.runs job. Tenant and request id travel in the outbox columns.
-// A run has one owner: UserID (app) or VisitorID with WidgetID (widget), never both.
+// A run has one owner: UserID (app), VisitorID with WidgetID (widget) or MCPKeyID (mcp), never two.
 type ChatRunJob struct {
 	RunID          uuid.UUID `json:"runId"`
 	ConversationID uuid.UUID `json:"conversationId"`
 	UserID         uuid.UUID `json:"userId,omitempty"`
 	VisitorID      string    `json:"visitorId,omitempty"`
 	WidgetID       uuid.UUID `json:"widgetId,omitempty"`
+	MCPKeyID       uuid.UUID `json:"mcpKeyId,omitempty"`
 }
 
 // BeginRunInput starts a run in one transaction. Tenant, user and request id come from ctx, never from here.
@@ -118,6 +119,9 @@ type BeginRunInput struct {
 	// RequestedModelID and Locale ride on the run row for the worker (B2-8, B2-9). An empty Locale means LocaleVI.
 	RequestedModelID *uuid.UUID
 	Locale           string
+	// MaxKeyRuns caps the live runs of the calling MCP key, counted under the key's row lock; 0 means no check (every
+	// other channel).
+	MaxKeyRuns int
 }
 
 // BeginContinuationInput resumes a parked run from the owner's decisions in one transaction (M3a R1). Tenant, user and

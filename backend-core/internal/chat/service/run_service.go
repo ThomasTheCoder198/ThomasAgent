@@ -127,7 +127,7 @@ func NewRunService(deps RunDeps) (RunService, error) {
 
 // Validate checks the shape of a chat request. Failures are VALIDATION_FAILED with the offending field.
 func (s *RunServiceImpl) Validate(req model.ChatRequest) error {
-	if !widgetShapeAllowed(req) {
+	if !publicShapeAllowed(req) {
 		return errors.FieldError(fieldTrigger, errors.FieldCodeInvalid)
 	}
 	return s.validateShape(req)
@@ -157,10 +157,14 @@ func (s *RunServiceImpl) validateShape(req model.ChatRequest) error {
 	return nil
 }
 
-// widgetShapeAllowed: the public route offers only a plain submit with the Agent's own model, so no steer, approval,
-// regenerate or model pick reaches a widget run. Every other channel is unrestricted here.
-func widgetShapeAllowed(req model.ChatRequest) bool {
-	return req.Channel != model.ChannelWidget || (req.Continuation == nil && req.Trigger == model.TriggerSubmit && req.ModelID == nil)
+// isPublicChannel: the widget and MCP callers are outside the org and untrusted, so they share the tool filters, the
+// prompt discipline and the per-caller quotas.
+func isPublicChannel(c model.Channel) bool { return c == model.ChannelWidget || c == model.ChannelMCP }
+
+// publicShapeAllowed: the public routes offer only a plain submit with the Agent's own model, so no steer, approval,
+// regenerate or model pick reaches a widget or MCP run. Every other channel is unrestricted here.
+func publicShapeAllowed(req model.ChatRequest) bool {
+	return !isPublicChannel(req.Channel) || (req.Continuation == nil && req.Trigger == model.TriggerSubmit && req.ModelID == nil)
 }
 
 // validateContinuation checks the shape of an approval continuation: the DTO already read and paired the decisions, and

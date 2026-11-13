@@ -62,5 +62,6 @@ The ledger `role` is free text. `eval_judge` (`llmmodel.RoleEvalJudge`, M6 6.1-5
 
 ## Widget runs (M7 7.4-1)
 `LedgerCall` and `Entry` carry `WidgetID` and `VisitorID` for the calls of a widget run. The insert stores `visitor_id` through a lookup in `widget_visitors`, so a run that finishes after its visitor was erased writes NULL instead of the erased id (R13); `llm_usage` has no foreign key to the visitor, so an erase or purge never deletes a cost row.
+`LedgerCall` and `Entry` also carry `MCPKeyID` for the calls of an MCP run; it is stored as is (no foreign key and no lookup), so deleting a key or purging its conversations never deletes a cost row.
 
 The visitor lookup takes `FOR KEY SHARE`, serializing the usage insert with the erase service's visitor `FOR UPDATE` lock. An insert either commits before erase clears the visitor or stores NULL after deletion, including concurrent writes.

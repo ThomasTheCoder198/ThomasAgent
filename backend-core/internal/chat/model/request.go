@@ -9,13 +9,14 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
 
-// Channel is where a run was started: the signed-in app, or the public widget. It filters the toolset, rides in the App
+// Channel is where a run was started: the signed-in app, the public widget, or an MCP client. It filters the toolset, rides in the App
 // token claim `ch` and the audit row, and widens the prompt (R15).
 type Channel string
 
 const (
 	ChannelApp    Channel = "app"
 	ChannelWidget Channel = "widget"
+	ChannelMCP    Channel = "mcp"
 )
 
 type Trigger string
@@ -57,6 +58,11 @@ type ChatRequest struct {
 	Channel   Channel
 	WidgetID  *uuid.UUID
 	VisitorID string
+	// MCPKeyID is the verified MCP key of a ChannelMCP request (never a body value); UserID is empty then, AgentID
+	// is the key's Agent and ConversationID may be nil.
+	MCPKeyID uuid.UUID
+	// MaxKeyRuns is the live-run limit of that key, checked under the key's row lock when the run begins; 0 skips it.
+	MaxKeyRuns int
 }
 
 // StartedRun is what the chat endpoint learns when a run has begun: enough to relay its stream and to end the relay

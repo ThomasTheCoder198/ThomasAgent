@@ -316,9 +316,18 @@ func (r *run) callApp(ctx context.Context, tool OfferedTool, input json.RawMessa
 		return appclient.AppResult{}, err
 	}
 	return r.svc.deps.Apps.Call(ctx, appclient.AppCall{
-		App: *tool.App, Input: input, OrgID: orgID, AgentID: r.agent.ID, Channel: r.channel, VisitorID: r.visitor,
+		App: *tool.App, Input: input, OrgID: orgID, AgentID: r.agent.ID, Channel: r.channel, VisitorID: r.visitorClaim(),
 		IdempotencyKey: appclient.IdempotencyKey(r.originRunID(), callID),
 	})
+}
+
+// visitorClaim is the `vid` of the App token: the widget visitor, or for an MCP run the key id (an opaque, stable
+// identity of the calling party, spec §9b).
+func (r *run) visitorClaim() string {
+	if r.mcpKey != nil {
+		return r.mcpKey.String()
+	}
+	return r.visitor
 }
 
 // originRunID is the run whose tool call this is: the run itself, or for a continuation the run that first asked, so the

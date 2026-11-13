@@ -101,10 +101,11 @@ type run struct {
 	sources *sourceRegistry
 	// channel is where the run's caller sits, read from the stored conversation in prepare (the row is the authority, a
 	// continuation included). It filters the toolset, widens the prompt (R15) and rides in the App token and the audit
-	// row. visitor and widget are set exactly when the channel is the widget.
+	// row. visitor and widget are set exactly when the channel is the widget, mcpKey when it is mcp.
 	channel model.Channel
 	visitor string
 	widget  *uuid.UUID
+	mcpKey  *uuid.UUID
 	// toolset is this run's tool block, built once in prepare: the KB tools plus the Agent's App tools (R17).
 	toolset Toolset
 	// external is the run's MCP caller, made in prepare when the service has a factory and closed in finish (R7).
@@ -313,13 +314,16 @@ func (r *run) prepare() error {
 		return err
 	}
 	r.history, r.conv, r.agent, r.resolved, r.chat = history, history.Conversation, agent, resolved, chat
-	if r.conv.Channel == convmodel.ChannelWidget {
+	switch r.conv.Channel {
+	case convmodel.ChannelWidget:
 		r.channel, r.visitor, r.widget = model.ChannelWidget, r.conv.VisitorID, r.conv.WidgetID
+	case convmodel.ChannelMCP:
+		r.channel, r.mcpKey = model.ChannelMCP, r.conv.MCPKeyID
 	}
 	trace.SpanFromContext(r.ctx).SetAttributes(attribute.String(attrChannel, string(r.channel)))
 	r.runCap = r.loadRunCap()
-	// R0/OD-3: MCP and Composio are never offered on the widget channel, so no MCP session is made for it either.
-	if factory := r.svc.deps.ExternalCalls; factory != nil && r.channel != model.ChannelWidget {
+	// R0/OD-3: MCP and Composio are never offered to a public caller, so no MCP session is made for one either.
+	if factory := r.svc.deps.ExternalCalls; factory != nil && !isPublicChannel(r.channel) {
 		r.external = factory.NewRunCaller(r.ctx)
 	}
 	if err := r.buildToolset(agent.ID); err != nil {
@@ -343,7 +347,7 @@ func (r *run) buildToolset(agentID uuid.UUID) error {
 		}
 	}
 	var external []appmodel.OfferedExternalTool
-	if source := r.svc.deps.ExternalTools; source != nil && r.channel != model.ChannelWidget {
+	if source := r.svc.deps.ExternalTools; source != nil && !isPublicChannel(r.channel) {
 		var err error
 		if external, err = source.OfferedExternalTools(r.ctx, agentID); err != nil {
 			r.svc.deps.Log.WarnContext(r.ctx, logExternalToolsUnavailable, logging.FieldRunID, r.in.Run.ID, logging.FieldErrorCode, codeOf(err))

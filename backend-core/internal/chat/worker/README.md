@@ -63,3 +63,4 @@ and `TESTCONTAINERS_RYUK_DISABLED=true`.
 
 ## Owner (M7 7.4-1)
 A `chat.runs` job names exactly one owner: `userId` (app) or `visitorId` with `widgetId` (widget). `decodeJob` refuses anything else (`CHAT_RUN_JOB_INVALID`), and `ownerContext` puts the matching owner in the run's context (`auth/middleware.WithUser` or `platform/visitorctx`), which is what scopes the claim and every store call of the run.
+A job may instead carry `mcpKeyId` (MCP channel) as its single owner; mixing it with `userId`, `visitorId` or `widgetId` is `CHAT_RUN_JOB_INVALID`, and `ownerContext` restores it with `platform/mcpcaller`.

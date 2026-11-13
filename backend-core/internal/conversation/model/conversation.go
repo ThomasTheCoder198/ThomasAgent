@@ -24,9 +24,11 @@ const (
 const (
 	ChannelApp    = "app"
 	ChannelWidget = "widget"
+	ChannelMCP    = "mcp"
 )
 
-// Conversation has exactly one owner: UserID for the app channel, VisitorID (with WidgetID) for the widget channel.
+// Conversation has exactly one owner: UserID for the app channel, VisitorID (with WidgetID) for the widget channel,
+// MCPKeyID for the mcp channel.
 type Conversation struct {
 	ID                uuid.UUID
 	AgentID           uuid.UUID
@@ -34,6 +36,7 @@ type Conversation struct {
 	Channel           string
 	WidgetID          *uuid.UUID
 	VisitorID         string
+	MCPKeyID          *uuid.UUID
 	Title             string
 	Summary           string
 	SummaryThroughSeq int64

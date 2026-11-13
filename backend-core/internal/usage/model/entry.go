@@ -49,4 +49,7 @@ type Entry struct {
 	// erase or purge never deletes a cost row; the insert stores a NULL visitor when the visitor is already gone.
 	WidgetID  *uuid.UUID
 	VisitorID string
+	// MCPKeyID marks the calls of an MCP run. Like the widget, the ledger has no foreign key to the key, so deleting
+	// a key or purging its conversations never deletes a cost row.
+	MCPKeyID *uuid.UUID
 }

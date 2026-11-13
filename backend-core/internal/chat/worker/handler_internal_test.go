@@ -17,6 +17,8 @@ import (
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpcaller"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
 )
 
 func TestDecodeJob_NeedsARunAndAUser(t *testing.T) {
@@ -148,6 +150,29 @@ func TestDecodeJob_AWidgetJobNeedsBothVisitorAndWidgetAndNeverAUserToo(t *testin
 		"widget without visitor": `{` + base + `,"widgetId":"` + widget + `"}`,
 		"user and visitor":       `{` + base + `,"userId":"` + user + `","visitorId":"vis_x","widgetId":"` + widget + `"}`,
 		"user and stray widget":  `{` + base + `,"userId":"` + user + `","widgetId":"` + widget + `"}`,
+	} {
+		_, err := decodeJob([]byte(payload))
+		require.ErrorIs(t, err, errors.ErrChatRunJobInvalid, name)
+	}
+}
+
+func TestHandler_RestoresMCPCaller(t *testing.T) {
+	run, key, widget, user := uuid.New(), uuid.New(), uuid.NewString(), uuid.NewString()
+	base := `"runId":"` + run.String() + `","conversationId":"` + uuid.NewString() + `"`
+	job, err := decodeJob([]byte(`{` + base + `,"mcpKeyId":"` + key.String() + `"}`))
+	require.NoError(t, err)
+	require.Equal(t, key, job.MCPKeyID)
+
+	caller, ok := mcpcaller.From(ownerContext(context.Background(), job))
+	require.True(t, ok)
+	require.Equal(t, key, caller.KeyID)
+	_, isVisitor := visitorctx.From(ownerContext(context.Background(), job))
+	require.False(t, isVisitor)
+
+	for name, payload := range map[string]string{
+		"key and visitor": `{` + base + `,"mcpKeyId":"` + key.String() + `","visitorId":"vis_x","widgetId":"` + widget + `"}`,
+		"key and user":    `{` + base + `,"mcpKeyId":"` + key.String() + `","userId":"` + user + `"}`,
+		"key and widget":  `{` + base + `,"mcpKeyId":"` + key.String() + `","widgetId":"` + widget + `"}`,
 	} {
 		_, err := decodeJob([]byte(payload))
 		require.ErrorIs(t, err, errors.ErrChatRunJobInvalid, name)

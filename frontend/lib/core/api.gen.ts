@@ -1648,6 +1648,89 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/agents/{agentId}/mcp-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The Agent's MCP keys, newest first
+         * @description Never returns a secret; keyPrefix is the only visible part. endpointUrl is the Agent's MCP endpoint and serverEnabled says whether the MCP listener runs (CORE_MCP_SERVER_ENABLED).
+         */
+        get: operations["listAgentMcpKeys"];
+        put?: never;
+        /**
+         * Create an MCP key for the Agent
+         * @description The secret is in the response exactly once. VALIDATION_FAILED field codes: name (required, invalid), ratePerMinute (1..600), dailyCapUsd (> 0), expiresAt (must be in the future). MCP_KEY_NAME_CONFLICT when the Agent already has a key with that name; MCP_KEY_LIMIT_REACHED at CORE_MCP_SERVER_MAX_KEYS_PER_AGENT keys.
+         */
+        post: operations["createAgentMcpKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/agents/{agentId}/mcp-keys/{keyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+                /** @example {{mcpKeyId}} */
+                keyId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change an MCP key's name, limits or expiry
+         * @description Send only the fields to change; null clears ratePerMinute, dailyCapUsd or expiresAt. The secret never changes. VALIDATION_FAILED field codes: name (invalid), ratePerMinute (1..600), dailyCapUsd (> 0), expiresAt (must be in the future).
+         */
+        patch: operations["updateAgentMcpKey"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/agents/{agentId}/mcp-keys/{keyId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+                /** @example {{mcpKeyId}} */
+                keyId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke an MCP key
+         * @description The next call with the key is MCP_KEY_INVALID; a run already streaming finishes. Revoking twice keeps the first revocation time.
+         */
+        post: operations["revokeAgentMcpKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/v1/widgets/{key}/config": {
         parameters: {
             query?: never;
@@ -3050,7 +3133,7 @@ export interface components {
             appVersion: string;
             /** @description Empty when no approval was asked. */
             approvalId: string;
-            /** @description app or widget; empty when not recorded. */
+            /** @description app, widget or mcp; empty when not recorded. */
             channel: string;
             durationMs: number;
             /** Format: uuid */
@@ -3107,6 +3190,64 @@ export interface components {
             visitorDailyUsd?: number | null;
             /** @description Omitted uses the configured default on create and keeps the stored value on update. */
             retentionDays?: number;
+        };
+        McpKey: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The first 8 characters of the secret (mcp_ plus 4); the only visible part after creation. */
+            keyPrefix: string;
+            /** @enum {string} */
+            status: "active" | "expired" | "revoked";
+            /** @description Per-key calls per minute; null = the platform default (CORE_MCP_SERVER_CALLS_PER_KEY_PER_MINUTE). */
+            ratePerMinute: number | null;
+            /** @description Per-key daily spend cap in USD; null = no cap. */
+            dailyCapUsd: number | null;
+            /** Format: date-time */
+            expiresAt: string | null;
+            /**
+             * Format: date-time
+             * @description Rounded to CORE_MCP_SERVER_LAST_USED_RESOLUTION.
+             */
+            lastUsedAt: string | null;
+            /** @description ask_agent calls since 00:00 UTC today. */
+            callsToday: number;
+            /** @description Cost in USD of the key's LLM calls since 00:00 UTC today. */
+            spendTodayUsd: number;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        McpKeyInput: {
+            /** @description At most CORE_MCP_SERVER_KEY_NAME_MAX_RUNES runes; unique per Agent. */
+            name: string;
+            ratePerMinute?: number | null;
+            /** @description Rounded to four decimal places, ties away from zero. */
+            dailyCapUsd?: number | null;
+            /**
+             * Format: date-time
+             * @description Must be in the future.
+             */
+            expiresAt?: string | null;
+        };
+        McpKeyPatch: {
+            name?: string;
+            ratePerMinute?: number | null;
+            dailyCapUsd?: number | null;
+            /** Format: date-time */
+            expiresAt?: string | null;
+        };
+        McpKeyCreated: {
+            key: components["schemas"]["McpKey"];
+            /** @description mcp_ + 32 base62 characters; shown exactly once. */
+            secret: string;
+            /** @description The Agent's MCP endpoint, built from CORE_MCP_SERVER_PUBLIC_ORIGIN. */
+            endpointUrl: string;
+        };
+        McpKeyList: {
+            items: components["schemas"]["McpKey"][];
+            endpointUrl: string;
+            /** @description False when CORE_MCP_SERVER_ENABLED is off; keys can be managed but the endpoint does not answer. */
+            serverEnabled: boolean;
         };
         /** @description The visitor-visible subset of a widget; it carries no id, origins, caps or retention. */
         WidgetConfigPublic: {
@@ -3202,6 +3343,17 @@ export interface components {
             content: {
                 "application/json": components["schemas"]["SuccessResponse"] & {
                     data?: components["schemas"]["Widget"];
+                };
+            };
+        };
+        /** @description The MCP key. */
+        McpKey: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessResponse"] & {
+                    data?: components["schemas"]["McpKey"];
                 };
             };
         };
@@ -6573,6 +6725,138 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listAgentMcpKeys: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of keys. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["McpKeyList"];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createAgentMcpKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Claude Code",
+                 *       "ratePerMinute": 30,
+                 *       "dailyCapUsd": 5,
+                 *       "expiresAt": null
+                 *     }
+                 */
+                "application/json": components["schemas"]["McpKeyInput"];
+            };
+        };
+        responses: {
+            /** @description Created; the only response that carries the secret. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["McpKeyCreated"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    updateAgentMcpKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+                /** @example {{mcpKeyId}} */
+                keyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpKeyPatch"];
+            };
+        };
+        responses: {
+            200: components["responses"]["McpKey"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    revokeAgentMcpKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+                /** @example {{mcpKeyId}} */
+                keyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["McpKey"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["Error"];
         };
     };

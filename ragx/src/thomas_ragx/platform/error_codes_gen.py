@@ -50,9 +50,16 @@ class ErrorCode(StrEnum):
     LLM_PROVIDER_UNREACHABLE = "LLM_PROVIDER_UNREACHABLE"
     LLM_ROLE_NOT_ASSIGNED = "LLM_ROLE_NOT_ASSIGNED"
     MCP_AUTH_REQUIRED = "MCP_AUTH_REQUIRED"
+    MCP_BUDGET_EXCEEDED = "MCP_BUDGET_EXCEEDED"
     MCP_DESTINATION_REJECTED = "MCP_DESTINATION_REJECTED"
+    MCP_KEY_INVALID = "MCP_KEY_INVALID"
+    MCP_KEY_LIMIT_REACHED = "MCP_KEY_LIMIT_REACHED"
+    MCP_KEY_NAME_CONFLICT = "MCP_KEY_NAME_CONFLICT"
+    MCP_KEY_NOT_FOUND = "MCP_KEY_NOT_FOUND"
+    MCP_KEY_RUN_LIMIT = "MCP_KEY_RUN_LIMIT"
     MCP_OAUTH_FAILED = "MCP_OAUTH_FAILED"
     MCP_RESPONSE_INVALID = "MCP_RESPONSE_INVALID"
+    MCP_SERVER_DISABLED = "MCP_SERVER_DISABLED"
     MCP_SERVER_NOT_FOUND = "MCP_SERVER_NOT_FOUND"
     MCP_SERVER_SLUG_TAKEN = "MCP_SERVER_SLUG_TAKEN"
     MCP_TOOL_FAILED = "MCP_TOOL_FAILED"
@@ -148,9 +155,16 @@ ERROR_DEFINITIONS: Final[dict[ErrorCode, ErrorDefinition]] = {
     ErrorCode.LLM_PROVIDER_UNREACHABLE: ErrorDefinition(http_status=502, retryable=True, message_vi="Không kết nối được tới máy chủ của provider (DNS, kết nối hoặc TLS). Hãy kiểm tra lại Base URL.", message_en="Cannot reach the provider host (DNS, connection or TLS failed). Check the base URL."),
     ErrorCode.LLM_ROLE_NOT_ASSIGNED: ErrorDefinition(http_status=404, retryable=False, message_vi="Vai trò này chưa được gán model.", message_en="No model is assigned to this role."),
     ErrorCode.MCP_AUTH_REQUIRED: ErrorDefinition(http_status=409, retryable=False, message_vi="Máy chủ MCP yêu cầu xác thực lại.", message_en="The MCP server requires authentication."),
+    ErrorCode.MCP_BUDGET_EXCEEDED: ErrorDefinition(http_status=402, retryable=False, message_vi="Đã hết ngân sách chi tiêu cho lời gọi MCP. Vui lòng quay lại sau.", message_en="The spending budget for MCP calls is used up. Please come back later."),
     ErrorCode.MCP_DESTINATION_REJECTED: ErrorDefinition(http_status=400, retryable=False, message_vi="Địa chỉ máy chủ MCP không được phép gọi.", message_en="The MCP server's address is not allowed."),
+    ErrorCode.MCP_KEY_INVALID: ErrorDefinition(http_status=401, retryable=False, message_vi="Khóa MCP không hợp lệ.", message_en="The MCP key is not valid."),
+    ErrorCode.MCP_KEY_LIMIT_REACHED: ErrorDefinition(http_status=409, retryable=False, message_vi="Agent đã đạt số khóa MCP tối đa. Hãy thu hồi hoặc xóa một khóa trước.", message_en="The agent has reached the maximum number of MCP keys. Revoke one first."),
+    ErrorCode.MCP_KEY_NAME_CONFLICT: ErrorDefinition(http_status=409, retryable=False, message_vi="Agent này đã có khóa MCP với tên đó.", message_en="This agent already has an MCP key with that name."),
+    ErrorCode.MCP_KEY_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy khóa MCP.", message_en="The MCP key was not found."),
+    ErrorCode.MCP_KEY_RUN_LIMIT: ErrorDefinition(http_status=429, retryable=True, message_vi="Khóa MCP đang chạy quá nhiều yêu cầu cùng lúc. Vui lòng thử lại sau.", message_en="This MCP key has too many requests running at once. Please try again shortly."),
     ErrorCode.MCP_OAUTH_FAILED: ErrorDefinition(http_status=400, retryable=False, message_vi="Không hoàn tất được đăng nhập OAuth với máy chủ MCP.", message_en="OAuth sign-in with the MCP server failed."),
     ErrorCode.MCP_RESPONSE_INVALID: ErrorDefinition(http_status=502, retryable=False, message_vi="Máy chủ MCP trả về dữ liệu không hợp lệ.", message_en="The MCP server returned an invalid response."),
+    ErrorCode.MCP_SERVER_DISABLED: ErrorDefinition(http_status=409, retryable=False, message_vi="Máy chủ MCP đang tắt.", message_en="The MCP server is turned off."),
     ErrorCode.MCP_SERVER_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy máy chủ MCP.", message_en="MCP server not found."),
     ErrorCode.MCP_SERVER_SLUG_TAKEN: ErrorDefinition(http_status=409, retryable=False, message_vi="Mã định danh máy chủ MCP đã được dùng.", message_en="This MCP server slug is already in use."),
     ErrorCode.MCP_TOOL_FAILED: ErrorDefinition(http_status=502, retryable=False, message_vi="Công cụ MCP báo lỗi.", message_en="The MCP tool reported an error."),

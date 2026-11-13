@@ -34,10 +34,12 @@ const (
 	ScopeTool                   = "tool:kb_search"
 	ChannelApp                  = "app"
 	ChannelWidget               = "widget"
+	ChannelMCP                  = "mcp"
 	AgentID                     = "0b8e4d2c-1a3f-4e5d-8c7b-9a6f5e4d3c2b"
 	CustomAppAudience           = "6f1c2a9e-3b7d-4c1a-9e2f-5d8b7a6c4e3f"
 	ScopeCustomTool             = "tool:echo_time"
 	VisitorID                   = "vis_7Kq2"
+	MCPKeyID                    = "5c0e7a1d-2b4f-4d6a-9e3c-1f8a7b6d5c4e"
 	extraInvalidCaseCount       = 2
 	jsonIndent                  = "  "
 )
@@ -109,6 +111,8 @@ type Vector struct {
 	Invalid            []InvalidCase `json:"invalid"`
 	// CustomApp holds tokens for Custom Apps (aud = the App's id). ragx never reads this key.
 	CustomApp []ValidCase `json:"customApp"`
+	// CustomAppInvalid holds Custom App tokens that are signed correctly but carry an invalid channel/identity pair.
+	CustomAppInvalid []InvalidCase `json:"customAppInvalid"`
 }
 
 type signingKey struct {
@@ -196,7 +200,29 @@ func customAppCases(trusted signingKey) ([]ValidCase, error) {
 	return signValid(trusted, []validInput{
 		{"custom app call", edited(ScopeCustomTool, call)},
 		{"widget call", edited(ScopeCustomTool, func(c *Claims) { call(c); c.Ch = ChannelWidget; c.Vid = VisitorID })},
+		{"mcp call", edited(ScopeCustomTool, func(c *Claims) { call(c); c.Ch = ChannelMCP; c.Vid = MCPKeyID })},
 	})
+}
+
+// customAppInvalidCases carries tokens a Custom App must reject: the channel needs its identity claim (vid).
+func customAppInvalidCases(trusted signingKey) ([]InvalidCase, error) {
+	call := func(c *Claims) { c.Aud = CustomAppAudience; c.Aid = AgentID }
+	inputs := []struct {
+		name   string
+		claims Claims
+	}{
+		{"mcp call without key id", edited(ScopeCustomTool, func(c *Claims) { call(c); c.Ch = ChannelMCP })},
+		{"widget call without visitor id", edited(ScopeCustomTool, func(c *Claims) { call(c); c.Ch = ChannelWidget })},
+	}
+	cases := make([]InvalidCase, 0, len(inputs))
+	for _, in := range inputs {
+		token, err := sign(trusted, header(trusted.kid), in.claims)
+		if err != nil {
+			return nil, err
+		}
+		cases = append(cases, InvalidCase{Name: in.name, Token: token, Reason: ReasonMissingClaim})
+	}
+	return cases, nil
 }
 
 type invalidInput struct {
@@ -273,6 +299,10 @@ func Build() (Vector, error) {
 	if err != nil {
 		return Vector{}, err
 	}
+	customAppInvalid, err := customAppInvalidCases(trusted)
+	if err != nil {
+		return Vector{}, err
+	}
 	public, ok := trusted.private.Public().(ed25519.PublicKey)
 	if !ok {
 		return Vector{}, fmt.Errorf("unexpected public key type")
@@ -284,7 +314,7 @@ func Build() (Vector, error) {
 			Kid: trusted.kid, PublicKey: base64.StdEncoding.EncodeToString(public),
 			PrivateKeySeed: base64.StdEncoding.EncodeToString(trusted.seed),
 		}},
-		Valid: valid, Invalid: invalid, CustomApp: customApp,
+		Valid: valid, Invalid: invalid, CustomApp: customApp, CustomAppInvalid: customAppInvalid,
 	}, nil
 }
 

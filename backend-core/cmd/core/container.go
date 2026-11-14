@@ -302,7 +302,7 @@ type WidgetServices struct {
 }
 
 type ServiceContainer struct {
-	MCPKeyService     mcpserverservice.MCPKeyService
+	AgentMCPServices
 	CollectionService appservice.CollectionService
 	AgentService      agentservice.AgentService
 	WidgetServices
@@ -328,10 +328,8 @@ type ServiceContainer struct {
 	CandidateService  evalservice.CandidateService
 	DeadLetterService jobsservice.DeadLetterService
 	CustomAppService  appservice.AppService
-	MCPServerService  mcpservice.MCPServerService
-	MCPSyncService    mcpservice.MCPSyncService
-	MCPOAuthService   mcpservice.OAuthService
-	ComposioService   composioservice.ComposioService
+	MCPClientServices
+	ComposioService composioservice.ComposioService
 
 	OrganizationService orgservice.OrganizationService
 	AppProxyService     proxyservice.AppProxyService
@@ -375,8 +373,7 @@ func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentse
 		Tracer: rt.tracer(), LogContent: rt.cfg.LLMLog.Content, LogContentMaxBytes: rt.cfg.LLMLog.ContentMaxBytes,
 	}
 	// Only the worker executes runs, so only it meters a widget visitor's tool calls (addendum §3.5).
-	if toolQuotaRedis != nil {
-		deps.ToolLimiter = ratelimit.NewRedisLimiter(toolQuotaRedis, widgetRedisKeyPrefix, []byte(rt.cfg.Widget.LimiterKey))
+	if deps.ToolLimiter = rt.newToolLimiter(toolQuotaRedis); deps.ToolLimiter != nil {
 		deps.WidgetToolCallsPerHour = rt.cfg.Widget.ToolCallsPerVisitorPerHour
 		deps.MCPToolCallsPerKeyPerHour = rt.cfg.MCPServer.ToolCallsPerKeyPerHour
 		if rt.metrics != nil { // a nil *Metrics inside the interface would panic on the first refusal
@@ -447,6 +444,18 @@ func (rt *coreRuntime) newExternalCallerFactory(pool *pgxpool.Pool, redisClient 
 
 // newMCPServices builds the MCP registry and its sync. The tool client reads the auth header (or the OAuth bearer)
 // through the registry on every request, so a rotated secret or a new token applies at once.
+// MCPClientServices are the services of the MCP servers an org registers for its Agents to call (core as a client).
+type MCPClientServices struct {
+	MCPServerService mcpservice.MCPServerService
+	MCPSyncService   mcpservice.MCPSyncService
+	MCPOAuthService  mcpservice.OAuthService
+}
+
+func (rt *coreRuntime) newMCPClientServices(pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) MCPClientServices {
+	registry, sync, oauth := rt.newMCPServices(pool, redisClient, cipher, clients, repositories)
+	return MCPClientServices{MCPServerService: registry, MCPSyncService: sync, MCPOAuthService: oauth}
+}
+
 func (rt *coreRuntime) newMCPServices(pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) (mcpservice.MCPServerService, mcpservice.MCPSyncService, mcpservice.OAuthService) {
 	transactor := postgres.NewTransactor(pool)
 	oauth := rt.newMCPOAuthService(pool, redisClient, cipher, clients.MCPHTTP, repositories.MCPServerRepo, repositories.MCPOAuthRepo)
@@ -456,6 +465,17 @@ func (rt *coreRuntime) newMCPServices(pool *pgxpool.Pool, redisClient *redis.Cli
 	sync := mcpservice.NewMCPSyncService(repositories.MCPServerRepo, repositories.CustomToolRepo, toolClient, transactor, audit.NewWriter(), time.Now,
 		mcpservice.WithOAuthDiscovery(oauth))
 	return registry, sync, oauth
+}
+
+// newChatServices builds the API side of the chat run: its store, the run service whose pre-run checks the API makes (the
+// worker executes the loop) and the chat service the app, the widget and the MCP server share.
+func (rt *coreRuntime) newChatServices(pool *pgxpool.Pool, redisClient *redis.Client, repositories RepositoryContainer, clients ClientContainer, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, budget budgetservice.BudgetService) (convservice.ChatStore, chatservice.RunService, chatservice.ChatService, error) {
+	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, repositories.CustomToolRepo, rt.cfg.Chat.FinishTimeout, rt.log)
+	runService, err := rt.newRunService(chatStore, agents, resolve, ledger, budget, clients, nil, nil, nil, nil, nil) // the API only runs the pre-run checks
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return chatStore, runService, rt.newChatService(pool, redisClient, chatStore, runService), nil
 }
 
 // initServiceContainer also bootstraps the owner account, so startup fails before serving if it cannot.
@@ -475,19 +495,21 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	providerService, resolveService := newModelServices(pool, cipher, clients, repositories, modelCache)
 	organizationService := orgservice.NewOrganizationService(pool, repositories.OrganizationRepo, clients.Ragx, rt.provisionPolicy(), uuid.NewString)
 	agentService := agentservice.NewAgentService(pool, repositories.AgentRepo, clients.Ragx, resolveService, rt.log)
-	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, repositories.CustomToolRepo, rt.cfg.Chat.FinishTimeout, rt.log)
 	ledger, budgetService := newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories)
-	runService, err := rt.newRunService(chatStore, agentService, resolveService, ledger, budgetService, clients, nil, nil, nil, nil, nil) // the API only runs the pre-run checks
+	chatStore, runService, chatService, err := rt.newChatServices(pool, redisClient, repositories, clients, agentService, resolveService, ledger, budgetService)
 	if err != nil {
 		return ServiceContainer{}, err
 	}
-	mcpServerService, mcpSyncService, mcpOAuthService := rt.newMCPServices(pool, redisClient, cipher, clients, repositories)
-	chatService := rt.newChatService(pool, redisClient, chatStore, runService)
 	customAppService := rt.newCustomAppService(pool, repositories, clients)
+	agentMCP, err := rt.newAgentMCPServices(pool, redisClient, repositories, chatService, budgetService)
+	if err != nil {
+		return ServiceContainer{}, err
+	}
 	return ServiceContainer{
-		AgentService:   agentService,
-		MCPKeyService:  rt.newMCPKeyService(pool, repositories),
-		WidgetServices: rt.newWidgetServices(pool, redisClient, repositories, chatService, clients.Ragx, budgetService),
+		AgentService:      agentService,
+		AgentMCPServices:  agentMCP,
+		MCPClientServices: rt.newMCPClientServices(pool, redisClient, cipher, clients, repositories),
+		WidgetServices:    rt.newWidgetServices(pool, redisClient, repositories, chatService, clients.Ragx, budgetService),
 		ConversationService: convservice.NewConversationService(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo,
 			repositories.AgentRepo, clients.Ragx, rt.cfg.Conversation, rt.log),
 		RetentionService:  convservice.NewRetentionService(pool, repositories.ConversationRepo, rt.cfg.Conversation, time.Now),
@@ -510,9 +532,6 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		DeadLetterService: jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx),
 		CustomAppService:  customAppService,
 		CollectionService: appservice.NewCollectionService(pool, apprepository.NewCollectionRepo(), customAppService),
-		MCPServerService:  mcpServerService,
-		MCPSyncService:    mcpSyncService,
-		MCPOAuthService:   mcpOAuthService,
 		ComposioService:   rt.newComposioService(pool, cipher, clients, repositories),
 
 		OrganizationService: organizationService,

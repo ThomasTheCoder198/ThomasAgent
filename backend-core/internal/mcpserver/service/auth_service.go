@@ -139,9 +139,15 @@ func (s *MCPAuthServiceImpl) Verify(ctx context.Context, secret string, r *http.
 	if key.ExpiresAt != nil {
 		expiration = *key.ExpiresAt
 	}
+	return TokenInfoFor(key, expiration), nil
+}
+
+// TokenInfoFor is the verified-token form of a key; CallerFrom reads it back. Verify returns it, and a test double of
+// MCPAuthService can build the same shape.
+func TokenInfoFor(key model.Key, expiration time.Time) *auth.TokenInfo {
 	return &auth.TokenInfo{UserID: key.ID.String(), Expiration: expiration, Extra: map[string]any{
 		extraTenant: key.TenantID, extraAgent: key.AgentID, extraKey: key,
-	}}, nil
+	}}
 }
 
 // lookup runs the checks in order and returns invalidKeyError for every refusal; a failure of the store or of the

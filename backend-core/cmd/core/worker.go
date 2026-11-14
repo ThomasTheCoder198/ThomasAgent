@@ -105,6 +105,9 @@ func (rt *coreRuntime) workerJobs(pool *pgxpool.Pool, refresh *mcpservice.MCPRef
 	}, {
 		Name: mcpservice.MCPRefreshJobName, Interval: rt.cfg.MCP.RefreshInterval, Timeout: rt.cfg.MCP.RefreshInterval, Run: refresh.Run,
 	}}
+	if rt.cfg.MCPServer.Enabled {
+		jobs = append(jobs, rt.mcpPurgeJob(convservice.NewMCPRetentionService(pool, convrepository.NewConversationRepo(), rt.cfg.MCPServer, time.Now)))
+	}
 	if rt.cfg.Widget.Enabled {
 		widgetRetention := widgetservice.NewRetentionService(pool, postgres.NewTransactor(pool), widgetrepository.NewRetentionRepo(), rt.cfg.Widget, time.Now, rt.log)
 		jobs = append(jobs, rt.widgetPurgeJob(widgetRetention))

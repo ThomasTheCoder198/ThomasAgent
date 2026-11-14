@@ -7,6 +7,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	stderrors "errors"
 	"fmt"
 	"time"
 
@@ -95,4 +96,28 @@ func (l *RedisLimiter) Allow(ctx context.Context, limit Limit, identity string) 
 		return Decision{Allowed: true}, nil
 	}
 	return Decision{RetryAfter: time.Duration(reply[replyTTLIndex]) * time.Millisecond}, nil
+}
+
+// Peek reports whether identity is already over limit without counting a hit: a counter above Max is refused, one at
+// or below Max is allowed. A caller that counts only failures peeks first so a blocked client stays blocked.
+func (l *RedisLimiter) Peek(ctx context.Context, limit Limit, identity string) (Decision, error) {
+	if len(l.hmacKey) < config.MinimumSecretLength || limit.Name == "" || limit.Max < 1 || limit.Window <= 0 {
+		return Decision{}, errors.ErrInternalError
+	}
+	key := l.keyPrefix + keySeparator + limit.Name + keySeparator + Identity(l.hmacKey, identity)
+	count, err := l.redisClient.Get(ctx, key).Int64()
+	switch {
+	case stderrors.Is(err, redis.Nil):
+		return Decision{Allowed: true}, nil
+	case err != nil:
+		return Decision{}, errors.ErrInternalError.WithCause(fmt.Errorf("rate limiter %q peek: %w", limit.Name, err))
+	}
+	if count <= int64(limit.Max) {
+		return Decision{Allowed: true}, nil
+	}
+	ttl, err := l.redisClient.PTTL(ctx, key).Result()
+	if err != nil || ttl < 0 {
+		ttl = limit.Window // the key vanished or lost its TTL between the two calls: the full window is the safe answer
+	}
+	return Decision{RetryAfter: ttl}, nil
 }

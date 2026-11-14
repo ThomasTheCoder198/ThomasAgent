@@ -2720,7 +2720,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "is4xtsu9l54l8vhi1mv7asz",
+                  "value": "oushxpp6mh6pn429d8nvgdz6evn12ol6ox5vm5umijs92x67xxs5qmf",
                   "key": "slug",
                   "disabled": false,
                   "description": {
@@ -2784,7 +2784,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "is4xtsu9l54l8vhi1mv7asz",
+                  "value": "oushxpp6mh6pn429d8nvgdz6evn12ol6ox5vm5umijs92x67xxs5qmf",
                   "key": "slug",
                   "disabled": false,
                   "description": {
@@ -2848,7 +2848,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "is4xtsu9l54l8vhi1mv7asz",
+                  "value": "oushxpp6mh6pn429d8nvgdz6evn12ol6ox5vm5umijs92x67xxs5qmf",
                   "key": "slug",
                   "disabled": false,
                   "description": {
@@ -3961,7 +3961,7 @@
             "method": "PATCH",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"string\",\n  \"email\": \"string\"\n}",
+              "raw": "{\n  \"name\": \"st\",\n  \"email\": \"string\"\n}",
               "options": {
                 "raw": {
                   "headerFamily": "json",
@@ -4664,7 +4664,7 @@
             "method": "PATCH",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"string\",\n  \"ratePerMinute\": 539,\n  \"dailyCapUsd\": null,\n  \"expiresAt\": null\n}",
+              "raw": "{\n  \"name\": \"string\",\n  \"ratePerMinute\": null,\n  \"dailyCapUsd\": 72634417.20287941,\n  \"expiresAt\": null\n}",
               "options": {
                 "raw": {
                   "headerFamily": "json",

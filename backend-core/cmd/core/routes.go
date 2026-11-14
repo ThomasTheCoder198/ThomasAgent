@@ -117,6 +117,7 @@ func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.PATCH("/api/v1/orgs/:orgId/agents/:agentId", c.AgentController.HandleUpdateAgent)
 	orgScoped.DELETE("/api/v1/orgs/:orgId/agents/:agentId", c.AgentController.HandleDeleteAgent)
 	registerWidgetRoutes(orgScoped, c)
+	registerMCPKeyRoutes(orgScoped, c)
 	orgScoped.POST("/api/v1/orgs/:orgId/runs/:runId/stop", c.ChatController.HandleStopRun)
 	orgScoped.POST("/api/v1/orgs/:orgId/runs/:runId/steer", c.SteerController.HandleSteer)
 	orgScoped.GET(inspectorcontroller.RoutePath, c.InspectorController.HandleInspectRun)
@@ -135,6 +136,13 @@ func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations/:conversationId/messages", c.ConversationController.HandleListMessages)
 	orgScoped.PATCH("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleRenameConversation)
 	orgScoped.DELETE("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleDeleteConversation)
+}
+
+func registerMCPKeyRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
+	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/mcp-keys", c.MCPKeyController.HandleListKeys)
+	orgScoped.POST("/api/v1/orgs/:orgId/agents/:agentId/mcp-keys", c.MCPKeyController.HandleCreateKey)
+	orgScoped.PATCH("/api/v1/orgs/:orgId/agents/:agentId/mcp-keys/:keyId", c.MCPKeyController.HandleUpdateKey)
+	orgScoped.POST("/api/v1/orgs/:orgId/agents/:agentId/mcp-keys/:keyId/revoke", c.MCPKeyController.HandleRevokeKey)
 }
 
 func registerWidgetRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {

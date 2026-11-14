@@ -8,7 +8,7 @@ Domain types and rules of the widget registry. No I/O.
 ## Entry points
 - `Widget`, `WidgetInput`, `WidgetView`, `InputLimits` (`widget.go`); `NormalizeInput` validates and normalises; `ChangedFields` names the differing settings for audit; `EmbedSnippet`.
 - `NormalizeOrigin` (`origin.go`): the one origin form the allowlist stores (R3).
-- `NewPublicKey`, `IsPublicKey` (`key.go`): the `wk_` + 24 base62 key (R4), drawn without modulo bias.
+- `NewPublicKey`, `IsPublicKey` (`key.go`): the `wk_` + 24 base62 key (R4), drawn without modulo bias by `platform/base62`.
 
 ## Dependencies
 - Uses: named catalog errors, `github.com/google/uuid`, the existing `golang.org/x/net/idna` dependency
@@ -26,7 +26,7 @@ Errors name a field or an origin index, never a submitted value. Caps use `float
 IDN hosts are lower-cased and converted to ASCII punycode, matching browser origin serialization and CSP sources. Unicode and punycode entries therefore de-duplicate to the same exact origin.
 
 ## Visitors and tokens (M7 7.3-1)
-`visitor_identity.go`: `NewVisitorID` / `IsVisitorID` (`vis_` + 22 base62), `NewCredential` (32 random bytes, base64url), `HashCredential` / `CredentialMatches` (SHA-256, constant-time compare), `NormalizeIdentity` (name 1-100 runes, bare email at most 254 runes), `VisitorClaims`, `PublicConfig`, `SessionInput`, `Session`.
+`visitor_identity.go`: `NewVisitorID` / `IsVisitorID` (`vis_` + 22 base62, drawn by `platform/base62`), `NewCredential` (32 random bytes, base64url), `HashCredential` / `CredentialMatches` (SHA-256, constant-time compare), `NormalizeIdentity` (name 1-100 runes, bare email at most 254 runes), `VisitorClaims`, `PublicConfig`, `SessionInput`, `Session`.
 
 ## Request logging metadata
 

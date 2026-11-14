@@ -2233,7 +2233,6 @@ paths:
     get:
       tags: [MCP keys]
       operationId: listAgentMcpKeys
-      x-status: planned
       summary: The Agent's MCP keys, newest first
       description: >-
         Never returns a secret; keyPrefix is the only visible part. endpointUrl is the Agent's MCP endpoint and
@@ -2260,7 +2259,6 @@ paths:
     post:
       tags: [MCP keys]
       operationId: createAgentMcpKey
-      x-status: planned
       summary: Create an MCP key for the Agent
       description: >-
         The secret is in the response exactly once. VALIDATION_FAILED field codes: name (required, invalid),
@@ -2295,7 +2293,6 @@ paths:
     patch:
       tags: [MCP keys]
       operationId: updateAgentMcpKey
-      x-status: planned
       summary: Change an MCP key's name, limits or expiry
       description: >-
         Send only the fields to change; null clears ratePerMinute, dailyCapUsd or expiresAt. The secret never changes.
@@ -2322,7 +2319,6 @@ paths:
     post:
       tags: [MCP keys]
       operationId: revokeAgentMcpKey
-      x-status: planned
       summary: Revoke an MCP key
       description: The next call with the key is MCP_KEY_INVALID; a run already streaming finishes. Revoking twice keeps the first revocation time.
       responses:

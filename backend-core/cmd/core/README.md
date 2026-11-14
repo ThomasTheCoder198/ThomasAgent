@@ -8,8 +8,8 @@ Compose core's dependencies and run its API, worker, migrations, health probes a
 
 - `main.go`, `command.go`: process signals, exit status and `serve|migrate|worker|outbox-relay|healthcheck|eval` dispatch. `outbox-relay` is a deprecated alias for `worker`.
 - `runtime.go`, `connections.go`: configuration, logging/telemetry lifecycle and Postgres/Redis clients.
-- `container.go`: client, repository, service and controller composition. Constructors inject dependencies; domain controllers receive services.
-- `routes.go`, `server.go`: operator API, session/CSRF/org middleware, chat SSE and MCP OAuth callback registration. Chat streaming routes have their own deadline/tracing policy.
+- `container.go`: client, repository, service and controller composition (includes the MCP key registry). Constructors inject dependencies; domain controllers receive services.
+- `routes.go`, `server.go`: operator API (including `registerMCPKeyRoutes`), session/CSRF/org middleware, chat SSE and MCP OAuth callback registration. Chat streaming routes have their own deadline/tracing policy.
 - `widget_server.go`: the dedicated widget listener, static/frame routes and visitor-only public API/chat; no operator session routes. Enabled by `CORE_WIDGET_ENABLED`.
 - `worker.go`: outbox relay, Redis chat consumer and periodic jobs, plus worker health/readiness/metrics.
 - `session_purge.go`, `conversation_purge.go`, `approval_sweep.go`, `widget_purge.go`: maintenance job wiring.

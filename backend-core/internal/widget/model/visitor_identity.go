@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/base62"
 )
 
 const (
@@ -32,7 +33,7 @@ const (
 
 // NewVisitorID draws an id from random (crypto/rand in production).
 func NewVisitorID(random io.Reader) (string, error) {
-	suffix, err := randomBase62(random, VisitorIDRandomLength)
+	suffix, err := base62.Random(random, VisitorIDRandomLength)
 	if err != nil {
 		return "", fmt.Errorf("read random bytes for a visitor id: %w", err)
 	}
@@ -45,7 +46,7 @@ func IsVisitorID(s string) bool {
 	if !ok || len(random) != VisitorIDRandomLength {
 		return false
 	}
-	return !strings.ContainsFunc(random, func(r rune) bool { return !strings.ContainsRune(base62Alphabet, r) })
+	return base62.Is(random)
 }
 
 // NewCredential draws the visitor's secret as unpadded base64url.

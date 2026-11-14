@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/google/uuid"
@@ -60,6 +61,9 @@ import (
 	mcpcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/controller"
 	mcprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/repository"
 	mcpservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/service"
+	mcpservercontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/controller"
+	mcpserverrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/repository"
+	mcpserverservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/service"
 	orgcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/controller"
 	orgrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/repository"
 	orgservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/service"
@@ -233,6 +237,7 @@ func kbToolCount(manifest *ragx.KBManifest) func() int {
 type RepositoryContainer struct {
 	AgentRepo        agentrepository.AgentRepo
 	WidgetRepo       widgetrepository.WidgetRepo
+	MCPKeyRepo       mcpserverrepository.KeyRepo
 	ApprovalRepo     approvalrepository.ApprovalRepo
 	ConversationRepo convrepository.ConversationRepo
 	MessageRepo      convrepository.MessageRepo
@@ -261,6 +266,7 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 	return RepositoryContainer{
 		AgentRepo:        agentrepository.NewAgentRepo(),
 		WidgetRepo:       widgetrepository.NewWidgetRepo(),
+		MCPKeyRepo:       mcpserverrepository.NewKeyRepo(),
 		ApprovalRepo:     approvalrepository.NewApprovalRepo(),
 		ConversationRepo: convrepository.NewConversationRepo(),
 		MessageRepo:      convrepository.NewMessageRepo(),
@@ -296,6 +302,7 @@ type WidgetServices struct {
 }
 
 type ServiceContainer struct {
+	MCPKeyService     mcpserverservice.MCPKeyService
 	CollectionService appservice.CollectionService
 	AgentService      agentservice.AgentService
 	WidgetServices
@@ -479,6 +486,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	customAppService := rt.newCustomAppService(pool, repositories, clients)
 	return ServiceContainer{
 		AgentService:   agentService,
+		MCPKeyService:  rt.newMCPKeyService(pool, repositories),
 		WidgetServices: rt.newWidgetServices(pool, redisClient, repositories, chatService, clients.Ragx, budgetService),
 		ConversationService: convservice.NewConversationService(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo,
 			repositories.AgentRepo, clients.Ragx, rt.cfg.Conversation, rt.log),
@@ -517,6 +525,7 @@ type ControllerContainer struct {
 	AgentController      *agentcontroller.AgentController
 	WidgetController     *widgetcontroller.WidgetController
 	VisitorController    *widgetcontroller.VisitorController
+	MCPKeyController     *mcpservercontroller.MCPKeyController
 	// PublicWidgetController is nil unless CORE_WIDGET_ENABLED.
 	PublicWidgetController *widgetcontroller.PublicWidgetController
 	// PublicChatController is nil unless CORE_WIDGET_ENABLED.
@@ -554,17 +563,12 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 	maxBodyBytes := rt.cfg.HTTP.MaxBodyBytes
 	listLimits := pagination.Limits{Default: rt.cfg.Pagination.DefaultLimit, Max: rt.cfg.Pagination.MaxLimit}
 	toolCallLimits := pagination.Limits{Default: rt.cfg.CustomApp.ToolCallsPageLimit, Max: rt.cfg.CustomApp.ToolCallsPageMax}
-	var publicWidget *widgetcontroller.PublicWidgetController
-	var publicChat *widgetcontroller.PublicChatController
-	if services.PublicWidgetService != nil {
-		clientIPs := httpx.NewClientIPResolver(rt.cfg.Auth.TrustedProxyHeader, proxyNetworks)
-		publicWidget = widgetcontroller.NewPublicWidgetController(services.PublicWidgetService, clientIPs, maxBodyBytes)
-		publicChat = widgetcontroller.NewPublicChatController(services.PublicChatService, clientIPs, rt.cfg.HTTP, maxBodyBytes)
-	}
+	publicWidget, publicChat := rt.newPublicWidgetControllers(services, proxyNetworks, maxBodyBytes)
 	return ControllerContainer{
 		CollectionController: appcontroller.NewCollectionController(services.CollectionService, listLimits), AgentController: agentcontroller.NewAgentController(services.AgentService, maxBodyBytes, listLimits),
 		WidgetController:       widgetcontroller.NewWidgetController(services.WidgetService, maxBodyBytes),
 		VisitorController:      widgetcontroller.NewVisitorController(services.VisitorService, listLimits, pagination.Limits{Default: rt.cfg.Conversation.PageDefaultLimit, Max: rt.cfg.Conversation.PageMaxLimit}, pagination.Limits{Default: rt.cfg.Widget.ConversationsListLimit, Max: rt.cfg.Widget.ConversationsListLimit}),
+		MCPKeyController:       rt.newMCPKeyController(services.MCPKeyService, listLimits, maxBodyBytes),
 		PublicWidgetController: publicWidget,
 		PublicChatController:   publicChat,
 		ChatController:         chatcontroller.NewChatController(services.ChatService, rt.cfg.HTTP, maxBodyBytes),
@@ -599,6 +603,16 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 	}, nil
 }
 
+// newPublicWidgetControllers builds the visitor-facing controllers; both are nil unless CORE_WIDGET_ENABLED.
+func (rt *coreRuntime) newPublicWidgetControllers(services ServiceContainer, proxyNetworks []netip.Prefix, maxBodyBytes int64) (*widgetcontroller.PublicWidgetController, *widgetcontroller.PublicChatController) {
+	if services.PublicWidgetService == nil {
+		return nil, nil
+	}
+	clientIPs := httpx.NewClientIPResolver(rt.cfg.Auth.TrustedProxyHeader, proxyNetworks)
+	return widgetcontroller.NewPublicWidgetController(services.PublicWidgetService, clientIPs, maxBodyBytes),
+		widgetcontroller.NewPublicChatController(services.PublicChatService, clientIPs, rt.cfg.HTTP, maxBodyBytes)
+}
+
 // newWidgetService is the operator's widget registry. The Agent check reads the agent repository directly (no ragx KB
 // lookup), like the Custom App service's.
 func (rt *coreRuntime) newWidgetService(pool *pgxpool.Pool, repositories RepositoryContainer) widgetservice.WidgetService {
@@ -606,6 +620,22 @@ func (rt *coreRuntime) newWidgetService(pool *pgxpool.Pool, repositories Reposit
 		DB: pool, Tx: postgres.NewTransactor(pool), Widgets: repositories.WidgetRepo,
 		Agents: agentLookup{pool: pool, repo: repositories.AgentRepo}, Audit: audit.NewWriter(),
 		Cfg: rt.cfg.Widget, Random: rand.Reader, Now: time.Now,
+	})
+}
+
+// newMCPKeyService is the operator's MCP key registry. Like the widget registry it reads the agent repository
+// directly for the existence check.
+func (rt *coreRuntime) newMCPKeyService(pool *pgxpool.Pool, repositories RepositoryContainer) mcpserverservice.MCPKeyService {
+	return mcpserverservice.NewMCPKeyService(mcpserverservice.MCPKeyServiceParams{
+		DB: pool, Tx: postgres.NewTransactor(pool), Keys: repositories.MCPKeyRepo,
+		Agents: agentLookup{pool: pool, repo: repositories.AgentRepo}, Audit: audit.NewWriter(),
+		Cfg: rt.cfg.MCPServer, Random: rand.Reader, Now: time.Now,
+	})
+}
+
+func (rt *coreRuntime) newMCPKeyController(keys mcpserverservice.MCPKeyService, limits pagination.Limits, maxBodyBytes int64) *mcpservercontroller.MCPKeyController {
+	return mcpservercontroller.NewMCPKeyController(keys, mcpservercontroller.KeyControllerParams{
+		MaxBodyBytes: maxBodyBytes, Limits: limits, PublicOrigin: rt.cfg.MCPServer.PublicOrigin, Enabled: rt.cfg.MCPServer.Enabled,
 	})
 }
 

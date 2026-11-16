@@ -5,11 +5,12 @@ Fixed-window budgets counted in Redis by one Lua script (`INCR`, then `PEXPIRE` 
 
 ## Entry points
 - `Limit{Name, Max, Window}`, `Decision{Allowed, RetryAfter}`, `Limiter` (consumer-side interface), `RedisLimiter`, `NewRedisLimiter(redis, keyPrefix, hmacKey)` (`limiter.go`)
+- `RedisLimiter.Peek`: reads a counter without counting; refused only once the count is above `Max`. Used by callers that count failures only (MCP key authentication).
 - `Identity(hmacKey, value)`: keyed HMAC-SHA256, hex; the only form in which an identity reaches Redis or a log
 
 ## Dependencies
 - Uses: Redis, `internal/errors`, `platform/config` (minimum secret length)
-- Used by: `auth/limiter` (identity hash), widget services (M7 7.3+)
+- Used by: `auth/limiter` (identity hash), widget services (M7 7.3+), MCP key authentication and per-key rate (`mcpserver/service`)
 
 ## Run & test
 ```bash

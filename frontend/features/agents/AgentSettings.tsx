@@ -17,6 +17,7 @@ import { KnowledgeTab } from "./components/KnowledgeTab";
 import { InstructionsTab, OverviewTab, type TabProps } from "./components/tabs";
 import type { AgentDraft } from "./draft";
 import { ToolsTab } from "./components/ToolsTab";
+import { McpTab } from "@/features/mcpserver/components/McpTab";
 import { WidgetTab } from "@/features/widget/components/WidgetTab";
 import type { AgentPageData } from "./server";
 import { useAgentEditor } from "./useAgentEditor";
@@ -29,6 +30,7 @@ const tabKey = {
   tools: "tabTools",
   models: "tabModels",
   widget: "tabWidget",
+  mcp: "tabMcp",
 } as const;
 
 type Props = AgentPageData & { initialTab: AgentTab };
@@ -103,6 +105,8 @@ function TabBody({
         onStateChange={onStateChange}
       />
     );
+  if (tab === "mcp")
+    return <McpTab orgId={tabProps.orgId} agentId={tabProps.agent.id} agentName={tabProps.agent.name} />;
   if (tab === "models") return <ModelsTab {...tabProps} models={models} roles={roles} />;
   return <OverviewTab {...tabProps} />;
 }

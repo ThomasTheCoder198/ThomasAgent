@@ -195,6 +195,7 @@ func TestIssue_ChannelClaimRules(t *testing.T) {
 	base := Claims{OrgID: "org-alpha", Scope: ToolScope("t"), RequestID: testRequestID, Audience: "a"}
 	for name, c := range map[string]Claims{
 		"widget without vid": withChannel(base, ChannelWidget, ""),
+		"mcp without vid":    withChannel(base, ChannelMCP, ""),
 		"app with vid":       withChannel(base, ChannelApp, "vis_1"),
 		"unknown channel":    withChannel(base, "email", ""),
 		"vid without ch":     withChannel(base, "", "vis_1"),
@@ -207,6 +208,21 @@ func TestIssue_ChannelClaimRules(t *testing.T) {
 	ok := withChannel(base, ChannelWidget, "vis_7Kq2")
 	_, err := s.Issue(ok)
 	require.NoError(t, err)
+}
+
+func TestSigner_MCPChannelNeedsVid(t *testing.T) {
+	s := newTestSigner(t)
+	base := Claims{OrgID: "org-alpha", Scope: ToolScope("t"), RequestID: testRequestID, Audience: "a"}
+
+	_, err := s.Issue(withChannel(base, ChannelMCP, ""))
+	require.ErrorIs(t, err, errors.ErrAppTokenClaimsInvalid)
+
+	keyID := "0b6f7a52-6b0e-4d52-9d16-5b0f4d0a6a11"
+	issued, err := s.Issue(withChannel(base, ChannelMCP, keyID))
+	require.NoError(t, err)
+	payload := string(decodePayload(t, issued.Token))
+	require.Contains(t, payload, `"ch":"mcp"`)
+	require.Contains(t, payload, `"vid":"`+keyID+`"`)
 }
 
 func withChannel(c Claims, ch, vid string) Claims { c.Channel, c.VisitorID = ch, vid; return c }

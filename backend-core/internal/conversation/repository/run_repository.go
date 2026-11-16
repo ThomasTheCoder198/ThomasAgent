@@ -42,6 +42,10 @@ type RunRepo interface {
 	// (running, before their deadline), so two concurrent messages of one visitor cannot both start (R8). A visitor that
 	// no longer exists is ErrVisitorNotFound.
 	CountVisitorRuns(ctx context.Context, db postgres.DBTX, visitorID string) (int, error)
+	// CountKeyRuns does the same for an MCP key: it locks the key's row for the transaction, then counts the key's live
+	// runs, so two concurrent calls of one key cannot both pass the limit. A key that no longer exists is
+	// ErrMCPKeyNotFound.
+	CountKeyRuns(ctx context.Context, db postgres.DBTX, keyID uuid.UUID) (int, error)
 	// ClaimState explains a refused claim from one read (amendment W5).
 	ClaimState(ctx context.Context, db postgres.DBTX, runID uuid.UUID) (ClaimState, error)
 	// RenewLease extends a live lease; ok=false when the token no longer holds one.
@@ -238,7 +242,7 @@ func (runRepo) ClaimRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID, 
 	var queuedSeconds float64
 	err = db.QueryRow(ctx, `UPDATE runs SET lease_owner = $4, lease_token = $5, lease_until = now() + make_interval(secs => $6::float8)
 		WHERE id = $1 AND tenant_id = $2 AND status = 'running' AND lease_token IS NULL AND deadline_at > now()
-			AND EXISTS (SELECT 1 FROM conversations c WHERE c.id = runs.conversation_id AND c.tenant_id = $2 AND (c.user_id::text = $3 OR c.visitor_id = $3))
+			AND EXISTS (SELECT 1 FROM conversations c WHERE c.id = runs.conversation_id AND c.tenant_id = $2 AND (c.user_id::text = $3 OR c.visitor_id = $3 OR c.mcp_key_id::text = $3))
 		RETURNING `+runColumns+`, EXTRACT(EPOCH FROM now() - started_at)::float8`,
 		runID, tenantID, o.key, lease.Owner, lease.Token, d.Seconds()).Scan(
 		&run.ID, &run.ConversationID, &run.AssistantMessageID, &run.Status, &run.Route, &run.ModelRef, &run.ErrorCode,
@@ -568,6 +572,29 @@ func (runRepo) CountVisitorRuns(ctx context.Context, db postgres.DBTX, visitorID
 		WHERE c.tenant_id = $2 AND c.visitor_id = $1 AND r.status = 'running' AND r.deadline_at > now()`, visitorID, tenantID).Scan(&live)
 	if err != nil {
 		return 0, fmt.Errorf("count visitor runs: %w", err)
+	}
+	return live, nil
+}
+
+func (runRepo) CountKeyRuns(ctx context.Context, db postgres.DBTX, keyID uuid.UUID) (int, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return 0, err
+	}
+	// The lock has its own statement for the reason given at CountVisitorRuns.
+	var locked uuid.UUID
+	err = db.QueryRow(ctx, `SELECT id FROM agent_mcp_keys WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, keyID, tenantID).Scan(&locked)
+	if stderrors.Is(err, pgx.ErrNoRows) {
+		return 0, errors.ErrMCPKeyNotFound
+	}
+	if err != nil {
+		return 0, fmt.Errorf("lock mcp key for run: %w", err)
+	}
+	var live int
+	err = db.QueryRow(ctx, `SELECT count(*) FROM runs r JOIN conversations c ON c.id = r.conversation_id
+		WHERE c.tenant_id = $2 AND c.mcp_key_id = $1 AND r.status = 'running' AND r.deadline_at > now()`, keyID, tenantID).Scan(&live)
+	if err != nil {
+		return 0, fmt.Errorf("count mcp key runs: %w", err)
 	}
 	return live, nil
 }

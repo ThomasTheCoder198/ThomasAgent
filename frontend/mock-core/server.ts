@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
 import * as tools from "./tools.ts";
 import { mcpRoute, resetMcp } from "./mcp.ts";
+import { createKey, listKeys, patchKey, resetMcpKeys, revokeKey, setMcpKeyMode } from "./mcp-keys.ts";
 import { composioRoute, resetComposio } from "./composio.ts";
 import { agentToolSources, resetToolSources } from "./agent-tool-sources.ts";
 import { createAgent, deleteAgent, getAgent, listAgents, patchAgent, resetAgents } from "./agents.ts";
@@ -164,6 +165,7 @@ const routes: Route[] = [
         resetOrgs();
         tools.resetTools();
         resetMcp();
+        resetMcpKeys();
         resetComposio();
         resetKnowledgeBases();
         resetAgents();
@@ -174,6 +176,16 @@ const routes: Route[] = [
         resetJobs();
       }
       sendData(res, { status: "reset" });
+    },
+    public: true,
+  },
+  {
+    method: "POST",
+    pattern: /^\/__mock\/mcp-keys$/,
+    handler: (req, res) => {
+      const params = new URL(req.url ?? "/", "http://mock-core").searchParams;
+      setMcpKeyMode(params.get("mode"));
+      sendData(res, { status: "set" });
     },
     public: true,
   },
@@ -327,6 +339,26 @@ const routes: Route[] = [
     method: "DELETE",
     pattern: new RegExp(`^${ORG}/agents/([^/]+)$`),
     handler: (q, r, [o, id]) => deleteAgent(q, r, orgOf(o), idOf(id)),
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/agents/([^/]+)/mcp-keys$`),
+    handler: (q, r, [o, a]) => listKeys(q, r, orgOf(o), idOf(a)),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^${ORG}/agents/([^/]+)/mcp-keys$`),
+    handler: (q, r, [o, a]) => createKey(q, r, orgOf(o), idOf(a)),
+  },
+  {
+    method: "PATCH",
+    pattern: new RegExp(`^${ORG}/agents/([^/]+)/mcp-keys/([^/]+)$`),
+    handler: (q, r, [o, a, k]) => patchKey(q, r, orgOf(o), idOf(a), idOf(k)),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^${ORG}/agents/([^/]+)/mcp-keys/([^/]+)/revoke$`),
+    handler: (q, r, [o, a, k]) => revokeKey(q, r, orgOf(o), idOf(a), idOf(k)),
   },
   {
     method: "GET",

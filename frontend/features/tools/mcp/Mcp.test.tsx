@@ -121,7 +121,7 @@ describe("MCP controls", () => {
       new ApiError("VALIDATION_FAILED", "Invalid", 400, { fields: [{ field: "slug", code: "DUPLICATE" }] }),
     );
     show(<AddMcpServerDialog orgId="o1" />);
-    await userEvent.click(screen.getByRole("button", { name: "Add MCP server" }));
+    await userEvent.click(screen.getByRole("button", { name: "Connect an MCP server" }));
     await userEvent.type(screen.getByLabelText("Name"), "Notes");
     await user.click(screen.getByLabelText("Server URL"));
     await user.paste("https://notes.example");
@@ -162,7 +162,7 @@ describe("MCP controls", () => {
   });
   it("suggests a slug but preserves a manual slug and validates the URL", async () => {
     show(<AddMcpServerDialog orgId="o1" />);
-    await userEvent.click(screen.getByRole("button", { name: "Add MCP server" }));
+    await userEvent.click(screen.getByRole("button", { name: "Connect an MCP server" }));
     await userEvent.type(screen.getByLabelText("Name"), "Notes Server");
     expect(screen.getByLabelText("Slug")).toHaveValue("notesserver");
     await userEvent.clear(screen.getByLabelText("Slug"));

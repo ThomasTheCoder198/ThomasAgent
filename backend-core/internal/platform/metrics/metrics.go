@@ -65,6 +65,8 @@ const (
 	widgetSessionsName   = "core_widget_sessions_total"
 	widgetLimitedName    = "core_widget_rate_limited_total"
 	widgetBlockedName    = "core_widget_budget_blocked_total"
+	mcpRequestsName      = "core_mcp_server_requests_total"
+	mcpDurationName      = "core_mcp_server_request_seconds"
 )
 
 // Unknown client verbs share one label so arbitrary text cannot add series.
@@ -112,6 +114,8 @@ type Metrics struct {
 	widgetSessions     *prometheus.CounterVec
 	widgetLimited      *prometheus.CounterVec
 	widgetBlocked      *prometheus.CounterVec
+	mcpRequests        *prometheus.CounterVec
+	mcpDuration        prometheus.Histogram
 	modelCacheRequests *prometheus.CounterVec
 	modelCacheDuration *prometheus.HistogramVec
 }
@@ -123,6 +127,7 @@ func New(httpBuckets, llmBuckets []float64) *Metrics {
 	collector.addLLM(llmBuckets)
 	collector.addChat(httpBuckets, llmBuckets)
 	collector.addWidget()
+	collector.addMCPServer(llmBuckets)
 	collector.addModelCache(httpBuckets)
 	collector.registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return collector
@@ -188,6 +193,18 @@ func (m *Metrics) addWidget() {
 		Name: widgetBlockedName, Help: "Widget runs refused by a daily spend cap, by scope (platform, org, widget, visitor).",
 	}, []string{labelScope})
 	m.registry.MustRegister(m.widgetSessions, m.widgetLimited, m.widgetBlocked)
+}
+
+// addMCPServer registers the per-Agent MCP endpoint's metrics: outcome takes a few fixed words, and there is no key or
+// Agent label, so the series count does not grow with the org's keys.
+func (m *Metrics) addMCPServer(buckets []float64) {
+	m.mcpRequests = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: mcpRequestsName, Help: "MCP server requests (ask_agent calls and refused authentications), by outcome.",
+	}, []string{labelOutcome})
+	m.mcpDuration = prometheus.NewHistogram(prometheus.HistogramOpts{
+		Name: mcpDurationName, Help: "MCP server request duration in seconds.", Buckets: buckets,
+	})
+	m.registry.MustRegister(m.mcpRequests, m.mcpDuration)
 }
 
 func (m *Metrics) addLLM(buckets []float64) {
@@ -317,6 +334,13 @@ func (m *Metrics) ObserveWidgetSession(outcome string) {
 // ObserveWidgetBudgetBlocked counts a refusal by the cap of the named scope.
 func (m *Metrics) ObserveWidgetBudgetBlocked(scope string) {
 	m.widgetBlocked.WithLabelValues(scope).Inc()
+}
+
+// ObserveMCPRequest counts one MCP server request and its duration; outcome is ok, refused, failed, unauthorized or
+// rate_limited.
+func (m *Metrics) ObserveMCPRequest(outcome string, duration time.Duration) {
+	m.mcpRequests.WithLabelValues(outcome).Inc()
+	m.mcpDuration.Observe(duration.Seconds())
 }
 
 // ObserveWidgetRateLimited counts a refusal by the named limit.

@@ -43,13 +43,13 @@ func (usageRepo) InsertEntry(ctx context.Context, db postgres.DBTX, e model.Entr
 	// or rechecks the visitor after a concurrent deletion and stores NULL; costs remain independent of visitor lifetime.
 	tag, err := db.Exec(ctx, `INSERT INTO llm_usage (call_key, tenant_id, run_id, conversation_id, step, provider_id, provider,
 		model_ref, role, input_tokens, output_tokens, cached_tokens, reasoning_tokens, attempts, cost_usd, cost_source, outcome,
-		error_code, duration_ms, ttft_ms, request_id, created_at, widget_id, visitor_id)
+		error_code, duration_ms, ttft_ms, request_id, created_at, widget_id, visitor_id, mcp_key_id)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,
-			(SELECT id FROM widget_visitors WHERE id = $24::text AND tenant_id = $2 FOR KEY SHARE))
+			(SELECT id FROM widget_visitors WHERE id = $24::text AND tenant_id = $2 FOR KEY SHARE), $25)
 		ON CONFLICT (call_key) DO NOTHING`,
 		e.CallKey, e.TenantID, e.RunID, e.ConversationID, e.Step, e.ProviderID, e.Provider,
 		e.ModelRef, e.Role, e.InputTokens, e.OutputTokens, e.CachedTokens, e.ReasoningTokens, e.Attempts, e.CostUSD, string(e.CostSource), e.Outcome,
-		e.ErrorCode, e.DurationMS, e.TTFTMS, e.RequestID, e.CreatedAt, e.WidgetID, nullIfEmpty(e.VisitorID))
+		e.ErrorCode, e.DurationMS, e.TTFTMS, e.RequestID, e.CreatedAt, e.WidgetID, nullIfEmpty(e.VisitorID), e.MCPKeyID)
 	if err != nil {
 		return false, fmt.Errorf("insert llm usage: %w", err)
 	}

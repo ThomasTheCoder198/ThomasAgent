@@ -106,7 +106,9 @@ func TestServeListeners_BothServeAndBothStopWithTheContext(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- rt.serveListeners(ctx, mainEngine, widgetEngine) }()
+	go func() {
+		done <- rt.serveListeners(ctx, mainEngine, publicListener{addr: widgetAddr, engine: widgetEngine})
+	}()
 	require.Eventually(t, func() bool {
 		conn, err := net.Dial("tcp", widgetAddr)
 		if err != nil {
@@ -136,7 +138,9 @@ func TestServeListeners_AWidgetPortClashStopsTheMainListenerToo(t *testing.T) {
 	defer func() { require.NoError(t, taken.Close()) }()
 	rt := listenerTestRuntime(freeAddr(t), taken.Addr().String())
 	done := make(chan error, 1)
-	go func() { done <- rt.serveListeners(t.Context(), httpx.NewRouter(nil), httpx.NewRouter(nil)) }()
+	go func() {
+		done <- rt.serveListeners(t.Context(), httpx.NewRouter(nil), publicListener{addr: taken.Addr().String(), engine: httpx.NewRouter(nil)})
+	}()
 	select {
 	case err := <-done:
 		require.ErrorContains(t, err, "listen")
@@ -150,7 +154,7 @@ func TestServeListeners_WithoutAWidgetEngineOnlyTheMainListenerRuns(t *testing.T
 	rt := listenerTestRuntime(freeAddr(t), widgetAddr)
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- rt.serveListeners(ctx, httpx.NewRouter(nil), nil) }()
+	go func() { done <- rt.serveListeners(ctx, httpx.NewRouter(nil), publicListener{addr: widgetAddr}) }()
 	time.Sleep(200 * time.Millisecond)
 	_, err := net.DialTimeout("tcp", widgetAddr, 200*time.Millisecond)
 	require.Error(t, err, "a disabled widget opens no second port")

@@ -64,11 +64,12 @@ type ToolLogger interface {
 
 // AppCall is one tool call. OrgID is checked against the context tenant, never used in its place (rule 11).
 type AppCall struct {
-	App       appmodel.OfferedAppTool
-	Input     json.RawMessage
-	OrgID     string
-	AgentID   uuid.UUID
-	Channel   chatmodel.Channel
+	App     appmodel.OfferedAppTool
+	Input   json.RawMessage
+	OrgID   string
+	AgentID uuid.UUID
+	Channel chatmodel.Channel
+	// VisitorID is the token claim `vid`: the widget visitor, or the MCP key id on the mcp channel.
 	VisitorID string
 	// IdempotencyKey is sent unchanged on every attempt: see IdempotencyKey.
 	IdempotencyKey string

@@ -127,9 +127,9 @@ Payload, in this order:
 | `iss` | Core's issuer name (`CORE_APP_TOKEN_ISSUER`). Configure the same value in the App. |
 | `aud` | The App id shown on the Tools page (a UUID). A token for one App cannot be replayed to another. |
 | `oid` | The organization id. |
-| `ch` | The channel: `app` (signed-in user) or `widget` (public visitor). |
+| `ch` | The channel: `app` (signed-in user), `widget` (public visitor) or `mcp` (an outside app calling the Agent over MCP). |
 | `aid` | The Agent id that made the call. |
-| `vid` | The visitor id; present only when `ch` is `widget`. |
+| `vid` | The visitor id when `ch` is `widget`; the MCP key id (a UUID) when `ch` is `mcp`. Required for both, absent for `app`. |
 | `scp` | `tool:<name>`, using the manifest tool name (no `app_<id>_` prefix). |
 | `rid` | The request id, equal to `X-Request-Id`. |
 | `jti` | A unique token id. |

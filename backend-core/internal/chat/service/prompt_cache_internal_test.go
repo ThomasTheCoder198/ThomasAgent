@@ -153,3 +153,20 @@ func TestPrompt_CitationRuleStatesPlacementWithAnExample(t *testing.T) {
 	require.Contains(t, prompt, "Ví dụ sai")
 	require.Contains(t, prompt, "kb_search", "the other rules stay")
 }
+
+// The MCP caller is outside the org like a widget visitor, so it gets its own rules block; the block comes after
+// everything the app channel has, so the cached prefix of the base prompt stays the same.
+func TestPrompt_MCPChannelAddsOutsideCallerRules(t *testing.T) {
+	app := cacheTestRun(cacheTestAgent(), convmodel.History{})
+	mcp := cacheTestRun(cacheTestAgent(), convmodel.History{})
+	mcp.channel = model.ChannelMCP
+
+	appBase, mcpBase := app.baseSystemPrompt(), mcp.baseSystemPrompt()
+
+	require.Contains(t, mcpBase, mcpHeading)
+	require.NotContains(t, mcpBase, widgetHeading)
+	before, _, found := strings.Cut(mcpBase, mcpHeading)
+	require.True(t, found)
+	require.Equal(t, appBase, before, "base prompt bytes before the block match the app channel")
+	require.True(t, strings.HasSuffix(mcpBase, mcpPrompt), "the block closes the base prompt")
+}

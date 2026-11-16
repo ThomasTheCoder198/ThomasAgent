@@ -13,7 +13,7 @@ type Props = {
   panes: Partial<Record<ToolsTab, ReactNode>>;
 };
 
-/** Apps · Máy chủ MCP · Composio. The tab lives in `?tab=`, so a reload or a shared link keeps it. No counts: lists have no totals. */
+/** Apps · MCP client · Composio. The tab lives in `?tab=`, so a reload or a shared link keeps it. No counts: lists have no totals. */
 export function SourceTabs({ active, panes }: Props) {
   const t = useTranslations("tools"),
     router = useRouter(),

@@ -95,8 +95,8 @@
     }
   },
   "mcp": {
-    "title": "MCP servers",
-    "add": "Add MCP server",
+    "title": "MCP client",
+    "add": "Connect an MCP server",
     "addHint": "Add a server, then test its connection and refresh its tools. HTTP requires a host allowed by core.",
     "name": "Name",
     "slug": "Slug",
@@ -113,9 +113,9 @@
       "url": "https://mcp.example.com/mcp",
       "headerName": "X-API-Key"
     },
-    "emptyTitle": "No MCP servers yet",
-    "emptyBody": "Add a server to discover and use its tools.",
-    "empty": "No MCP servers yet. Add a server to discover its tools.",
+    "emptyTitle": "No MCP client connections yet",
+    "emptyBody": "Connect to outside MCP servers so Agents can use their tools.",
+    "empty": "No MCP client connections yet. Connect an MCP server to discover its tools.",
     "lastChecked": "Last checked",
     "neverChecked": "Never",
     "toolCount": "{count} tools",
@@ -155,12 +155,12 @@
     "reviewHint": "Changed tools are unavailable until reviewed. A policy change also confirms review.",
     "connect": "Connect",
     "reconnect": "Reconnect",
-    "oauthOk": "MCP server connected",
+    "oauthOk": "MCP client connected",
     "oauthError": "Could not connect. Try again.",
     "delete": "Delete",
     "deleteTitle": "Delete {name}?",
     "deleteHint": "This removes the server and its tools from every Agent using this source. Agents will lose access to these tools.",
-    "deleted": "MCP server deleted",
+    "deleted": "MCP client connection deleted",
     "tabs": {
       "tools": "Tools",
       "connection": "Connection"
@@ -171,7 +171,7 @@
     "review": "Review",
     "missingTool": "Missing from the server's latest tools",
     "title": "Tools",
-    "subtitle": "Manage Apps, MCP servers and Composio for the selected organization.",
+    "subtitle": "Manage Apps, MCP client and Composio for the selected organization.",
     "uploadManifest": "Upload manifest",
     "upload": "Upload",
     "uploadBody": "Paste YAML or choose a manifest file. Versions are immutable.",
@@ -278,7 +278,7 @@
     },
     "sourceTabs": {
       "apps": "Apps",
-      "mcp": "MCP servers",
+      "mcp": "MCP client",
       "composio": "Composio"
     },
     "modelDescription": "Description sent to the model"
@@ -338,7 +338,7 @@
   },
   "empty": {
     "toolsTitle": "No tools connected",
-    "toolsBody": "Apps, MCP servers and Composio will appear here from M3.",
+    "toolsBody": "Apps, MCP client and Composio will appear here from M3.",
     "recentsEmpty": "Recent conversations will show up here."
   },
   "chat": {
@@ -446,14 +446,14 @@
   },
   "agents": {
     "sourcesTitle": "Tool sources",
-    "sourcesHint": "Enable Apps, MCP servers and Composio for this Agent. Manage tool policies on Tools.",
-    "mcpTitle": "MCP servers",
+    "sourcesHint": "Enable Apps, MCP client and Composio for this Agent. Manage tool policies on Tools.",
+    "mcpTitle": "MCP client",
     "composioTitle": "Composio",
     "composioSettings": "Composio settings",
     "composioLoadFailed": "Could not load Composio.",
     "addComposio": "Set up Composio",
-    "mcpLoadFailed": "Could not load MCP servers.",
-    "addMcp": "Add an MCP server",
+    "mcpLoadFailed": "Could not load MCP client.",
+    "addMcp": "Connect an MCP server",
     "serverSettings": "Server settings",
     "appsTitle": "Apps",
     "appsHint": "Enable Custom Apps for this Agent. Tool policies apply across the org and are managed on Tools.",
@@ -486,6 +486,7 @@
     "tabTools": "Tools",
     "tabModels": "Models",
     "tabWidget": "Widget",
+    "tabMcp": "MCP server",
     "name": "Name",
     "description": "Description",
     "agentId": "Agent ID",
@@ -1263,5 +1264,98 @@
     "page": "Page {page}",
     "pageOf": "Page {page} of {total}",
     "range": "{from}–{to} of {total}"
+  },
+  "mcpServer": {
+    "tabLabel": "MCP server",
+    "intro": "Expose this Agent to outside apps as an MCP server.",
+    "loading": "Loading MCP keys…",
+    "loadFailed": "Could not load MCP keys.",
+    "addressTitle": "MCP address",
+    "addressHint": "Outside apps (Claude Code, partner apps) connect to this address with a key. The Agent exposes one tool: ask_agent.",
+    "addressCopy": "Copy address",
+    "addressCopied": "Address copied",
+    "serverOff": "The MCP server is turned off on this system, so the address does not answer until an administrator turns it on.",
+    "keysTitle": "Access keys",
+    "keysHint": "Give each caller its own key. Revoking takes effect at once; a key is shown only once, when you create it.",
+    "create": "Create key",
+    "createDisabled": "Keys cannot be created while the MCP server is turned off on this system.",
+    "empty": "No keys yet. Create the first key to let an outside app call this Agent.",
+    "colName": "Name",
+    "colKey": "Key",
+    "colToday": "Today",
+    "colLastUsed": "Last used",
+    "colActions": "Actions",
+    "neverUsed": "Never used",
+    "capOf": "/ {cap}",
+    "noCap": "No cap",
+    "rowActions": "Actions for key {name}",
+    "edit": "Edit",
+    "revoke": "Revoke",
+    "status": {
+      "active": "Active",
+      "expired": "Expired {date}",
+      "expiresSoon": "Expires {date}",
+      "revoked": "Revoked"
+    },
+    "connectTitle": "Connect from Claude Code",
+    "connectHint": "Paste the command into a terminal and replace {placeholder} with your key.",
+    "commandCopy": "Copy command",
+    "commandCopied": "Command copied",
+    "outsideTitle": "What outside callers get",
+    "factCitations": "Answers come with document titles and pages. No excerpts.",
+    "factTools": "Only the Knowledge Base and public App tools; no MCP, Composio or tools that need approval.",
+    "factRetention": "Conversations are deleted after 15 days.",
+    "copyFailed": "Could not copy. Select the text and copy it by hand.",
+    "createTitle": "Create MCP key",
+    "editTitle": "Edit MCP key",
+    "createHint": "Name it after whoever will use the key, so you know which one to revoke later.",
+    "fieldName": "Name",
+    "fieldNamePlaceholder": "e.g. Partner app Minh Long",
+    "ratePlaceholder": "Default",
+    "fieldRate": "Calls per minute",
+    "fieldRateHint": "Leave empty for the system default. At most {max}.",
+    "fieldCap": "Daily spend cap",
+    "fieldCapHint": "Leave the cap empty to apply only the organization budget.",
+    "fieldExpiry": "Expires",
+    "fieldDate": "Expiry date",
+    "expiry": {
+      "7": "In {days} days",
+      "30": "In {days} days",
+      "90": "In {days} days",
+      "never": "Never expires",
+      "date": "Pick a date"
+    },
+    "save": "Save changes",
+    "problem": {
+      "required": "Enter a key name.",
+      "tooLong": "The name can have at most 80 characters.",
+      "range": "Enter a whole number from 1 to 600.",
+      "invalid": "This value is not valid.",
+      "tooSmall": "Enter a number above 0, or leave it empty for no cap.",
+      "past": "The expiry date must be in the future.",
+      "taken": "This Agent already has a key with this name.",
+      "serverRejected": "Core did not accept this value."
+    },
+    "toast": {
+      "created": "Key created",
+      "updated": "Key updated"
+    },
+    "reveal": {
+      "title": "Key created",
+      "warning": "Copy the key now. Once you close this dialog it cannot be shown again.",
+      "keyLabel": "Key",
+      "commandLabel": "Command for Claude Code",
+      "copyKey": "Copy key",
+      "copyCommand": "Copy command",
+      "keyCopied": "Key copied",
+      "commandCopied": "Command copied",
+      "saved": "I saved the key"
+    },
+    "revokeDialog": {
+      "title": "Revoke key \"{name}\"?",
+      "body": "Whoever uses this key loses access at once. This cannot be undone; to let them back in, create a new key.",
+      "action": "Revoke key",
+      "done": "Key revoked"
+    }
   }
 }

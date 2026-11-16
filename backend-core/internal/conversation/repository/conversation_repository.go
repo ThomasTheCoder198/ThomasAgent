@@ -12,19 +12,21 @@ import (
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpcaller"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
 )
 
-const conversationColumns = `id, agent_id, user_id, channel, widget_id, visitor_id, title, summary, summary_through_seq, created_at, updated_at`
+const conversationColumns = `id, agent_id, user_id, channel, widget_id, visitor_id, mcp_key_id, title, summary, summary_through_seq, created_at, updated_at`
 
-// ownerPredicate matches the one owner a conversation has, with the owner key as $3: a user id or a visitor id (they can
-// never be equal: `vis_…` is not a uuid). Every owner-scoped statement uses it, so a visitor reaches only their own rows.
-const ownerPredicate = `(user_id::text = $3 OR visitor_id = $3)`
+// ownerPredicate matches the one owner a conversation has, with the owner key as $3: a user id, a visitor id or an MCP key
+// id (a visitor id is never a uuid: `vis_…`; user and key ids are random v4 uuids). Every owner-scoped statement uses
+// it, so a visitor or a key reaches only its own rows.
+const ownerPredicate = `(user_id::text = $3 OR visitor_id = $3 OR mcp_key_id::text = $3)`
 
 // ConversationRepo stores an org's conversations; every method scopes by tenant and the owner in ctx: the signed-in
-// user or, on a widget run, the visitor (visitorctx).
+// user or, on a widget run, the visitor (visitorctx), on an MCP run, the key (mcpcaller).
 type ConversationRepo interface {
 	InsertConversation(ctx context.Context, db postgres.DBTX, c model.Conversation) (model.Conversation, error)
 	InsertConversationIfAbsent(ctx context.Context, db postgres.DBTX, c model.Conversation) (bool, error)
@@ -38,6 +40,8 @@ type ConversationRepo interface {
 	Touch(ctx context.Context, db postgres.DBTX, id uuid.UUID) error
 	DeleteConversation(ctx context.Context, db postgres.DBTX, id uuid.UUID) error
 	PurgeInactiveAcrossTenants(ctx context.Context, db postgres.DBTX, cutoff time.Time, batch int) (int64, error)
+	// PurgeInactiveMCPAcrossTenants is PurgeInactiveAcrossTenants for the conversations of MCP keys.
+	PurgeInactiveMCPAcrossTenants(ctx context.Context, db postgres.DBTX, cutoff time.Time, batch int) (int64, error)
 }
 
 type conversationRepo struct{}
@@ -48,7 +52,7 @@ func scanConversation(row pgx.Row) (model.Conversation, error) {
 	var c model.Conversation
 	var user *uuid.UUID
 	var visitor *string
-	err := row.Scan(&c.ID, &c.AgentID, &user, &c.Channel, &c.WidgetID, &visitor, &c.Title, &c.Summary, &c.SummaryThroughSeq, &c.CreatedAt, &c.UpdatedAt)
+	err := row.Scan(&c.ID, &c.AgentID, &user, &c.Channel, &c.WidgetID, &visitor, &c.MCPKeyID, &c.Title, &c.Summary, &c.SummaryThroughSeq, &c.CreatedAt, &c.UpdatedAt)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return model.Conversation{}, errors.ErrConversationNotFound
 	}
@@ -64,17 +68,21 @@ func scanConversation(row pgx.Row) (model.Conversation, error) {
 	return c, nil
 }
 
-// conversationOwner is who owns the conversations ctx may touch: the visitor on a widget run, else the signed-in user.
-// ctx naming neither is reported as not found.
+// conversationOwner is who owns the conversations ctx may touch: the MCP key on an MCP run, the visitor on a widget
+// run, else the signed-in user. ctx naming none is reported as not found.
 type conversationOwner struct {
 	key       string
 	userID    *uuid.UUID
 	visitorID *string
 	widgetID  *uuid.UUID
+	mcpKeyID  *uuid.UUID
 	channel   string
 }
 
 func ownerOf(ctx context.Context) (conversationOwner, error) {
+	if caller, ok := mcpcaller.From(ctx); ok {
+		return conversationOwner{key: caller.KeyID.String(), mcpKeyID: &caller.KeyID, channel: model.ChannelMCP}, nil
+	}
 	if visitor, ok := visitorctx.From(ctx); ok {
 		return conversationOwner{key: visitor.ID, visitorID: &visitor.ID, widgetID: &visitor.WidgetID, channel: model.ChannelWidget}, nil
 	}
@@ -87,14 +95,18 @@ func ownerOf(ctx context.Context) (conversationOwner, error) {
 
 // allows reports whether c names no owner or the one in ctx; the owner always comes from ctx, never from c.
 func (o conversationOwner) allows(c model.Conversation) bool {
-	if o.userID != nil {
+	switch {
+	case o.userID != nil:
 		return c.UserID == uuid.Nil || c.UserID == *o.userID
+	case o.mcpKeyID != nil:
+		return c.MCPKeyID == nil || *c.MCPKeyID == *o.mcpKeyID
+	default:
+		return c.VisitorID == "" || c.VisitorID == *o.visitorID
 	}
-	return c.VisitorID == "" || c.VisitorID == *o.visitorID
 }
 
-const insertConversationSQL = `INSERT INTO conversations (id, tenant_id, agent_id, user_id, title, channel, widget_id, visitor_id)
-		SELECT $1, a.tenant_id, a.id, $4, $5, $6, $7, $8 FROM agents a WHERE a.id = $3 AND a.tenant_id = $2`
+const insertConversationSQL = `INSERT INTO conversations (id, tenant_id, agent_id, user_id, title, channel, widget_id, visitor_id, mcp_key_id)
+		SELECT $1, a.tenant_id, a.id, $4, $5, $6, $7, $8, $9 FROM agents a WHERE a.id = $3 AND a.tenant_id = $2`
 
 // InsertConversation binds the owner to ctx and proves the agent belongs to its tenant.
 func (conversationRepo) InsertConversation(ctx context.Context, db postgres.DBTX, c model.Conversation) (model.Conversation, error) {
@@ -110,7 +122,7 @@ func (conversationRepo) InsertConversation(ctx context.Context, db postgres.DBTX
 		return model.Conversation{}, errors.ErrConversationNotFound
 	}
 	inserted, err := scanConversation(db.QueryRow(ctx, insertConversationSQL+` RETURNING `+conversationColumns,
-		c.ID, tenantID, c.AgentID, o.userID, c.Title, o.channel, o.widgetID, o.visitorID))
+		c.ID, tenantID, c.AgentID, o.userID, c.Title, o.channel, o.widgetID, o.visitorID, o.mcpKeyID))
 	if stderrors.Is(err, errors.ErrConversationNotFound) {
 		return model.Conversation{}, errors.ErrAgentNotFound
 	}
@@ -132,7 +144,7 @@ func (conversationRepo) InsertConversationIfAbsent(ctx context.Context, db postg
 	}
 	var insertedID uuid.UUID
 	err = db.QueryRow(ctx, insertConversationSQL+` ON CONFLICT (id) DO NOTHING RETURNING id`,
-		c.ID, tenantID, c.AgentID, o.userID, c.Title, o.channel, o.widgetID, o.visitorID).Scan(&insertedID)
+		c.ID, tenantID, c.AgentID, o.userID, c.Title, o.channel, o.widgetID, o.visitorID, o.mcpKeyID).Scan(&insertedID)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -212,13 +224,24 @@ func (conversationRepo) DeleteConversation(ctx context.Context, db postgres.DBTX
 
 // PurgeInactiveAcrossTenants is reserved for the system job; request paths remain tenant and user scoped.
 func (conversationRepo) PurgeInactiveAcrossTenants(ctx context.Context, db postgres.DBTX, cutoff time.Time, batch int) (int64, error) {
+	return purgeInactiveChannel(ctx, db, model.ChannelApp, cutoff, batch)
+}
+
+// PurgeInactiveMCPAcrossTenants deletes MCP conversations the same way; llm_usage rows are kept (their conversation id
+// is not a foreign key), so spend history outlives the transcript.
+func (conversationRepo) PurgeInactiveMCPAcrossTenants(ctx context.Context, db postgres.DBTX, cutoff time.Time, batch int) (int64, error) {
+	return purgeInactiveChannel(ctx, db, model.ChannelMCP, cutoff, batch)
+}
+
+// purgeInactiveChannel deletes up to batch conversations of one channel idle since cutoff, skipping any with a running run.
+func purgeInactiveChannel(ctx context.Context, db postgres.DBTX, channel string, cutoff time.Time, batch int) (int64, error) {
 	tag, err := db.Exec(ctx, `DELETE FROM conversations WHERE id IN (
-		SELECT c.id FROM conversations c WHERE c.channel = 'app' AND c.updated_at < $1
+		SELECT c.id FROM conversations c WHERE c.channel = $3 AND c.updated_at < $1
  AND NOT EXISTS (SELECT 1 FROM organizations o WHERE o.id=c.tenant_id AND o.deleted_at IS NOT NULL) AND NOT EXISTS (
 			SELECT 1 FROM runs r WHERE r.conversation_id = c.id AND r.status = 'running')
-		ORDER BY c.updated_at LIMIT $2 FOR UPDATE SKIP LOCKED)`, cutoff, batch)
+		ORDER BY c.updated_at LIMIT $2 FOR UPDATE SKIP LOCKED)`, cutoff, batch, channel)
 	if err != nil {
-		return 0, fmt.Errorf("purge inactive conversations: %w", err)
+		return 0, fmt.Errorf("purge inactive %s conversations: %w", channel, err)
 	}
 	return tag.RowsAffected(), nil
 }

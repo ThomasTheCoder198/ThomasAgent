@@ -52,8 +52,8 @@ test("add, authenticate, test, refresh, set policy, review and delete MCP server
     if (response.status() >= 400) badResponses.push(`${response.status()} ${response.url()}`);
   });
   await signIn(page, "/tools");
-  await page.getByRole("tab", { name: "Máy chủ MCP", exact: true }).click();
-  await page.getByRole("button", { name: "Thêm máy chủ MCP" }).click();
+  await page.getByRole("tab", { name: "MCP client", exact: true }).click();
+  await page.getByRole("button", { name: "Kết nối MCP server" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Tên", { exact: true }).fill(name);
   await dialog.getByLabel("Slug", { exact: true }).fill(`${info.project.name}notes`);
@@ -112,9 +112,9 @@ test("add, authenticate, test, refresh, set policy, review and delete MCP server
   await expect(policy.getByRole("radio", { name: "Hỏi trước" })).toBeChecked();
   await page
     .getByRole("navigation", { name: "Breadcrumb" })
-    .getByRole("link", { name: "Máy chủ MCP", exact: true })
+    .getByRole("link", { name: "MCP client", exact: true })
     .click();
-  await tab("Máy chủ MCP").click();
+  await tab("MCP client").click();
   const serverLink = page.getByRole("link", { name: new RegExp(name) });
   await expect(serverLink).toContainText("Đã kết nối");
   await expect(serverLink).toContainText(slug);
@@ -126,7 +126,7 @@ test("add, authenticate, test, refresh, set policy, review and delete MCP server
   await expect(confirmation.getByRole("button", { name: "Huỷ", exact: true })).toBeFocused();
   await confirmation.getByRole("button", { name: "Xoá", exact: true }).click();
   await expect(page).toHaveURL(/\/tools$/);
-  await tab("Máy chủ MCP").click();
+  await tab("MCP client").click();
   await expect(page.getByRole("link", { name: new RegExp(name) })).toHaveCount(0);
   expect(errors).toEqual([]);
   expect(badResponses).toEqual([]);
@@ -152,11 +152,11 @@ test("unreachable state and OAuth return feedback", async ({ page }, info) => {
   await page.getByRole("button", { name: "Thử kết nối", exact: true }).click();
   await expect(page.getByText("Không thể truy cập", { exact: true })).toBeVisible();
   await page.goto(`/tools/mcp/${server.id}?oauth=ok`);
-  await expect(page.getByText("Đã kết nối máy chủ MCP", { exact: true })).toBeVisible();
+  await expect(page.getByText("MCP client đã kết nối", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/tools/mcp/${server.id}$`));
   await page.goto(`/tools/mcp/${server.id}?oauth=error`);
   await expect(
-    page.getByText("Không hoàn tất được đăng nhập OAuth với máy chủ MCP.", { exact: true }),
+    page.getByText("Không hoàn tất được đăng nhập OAuth cho kết nối MCP client.", { exact: true }),
   ).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/tools/mcp/${server.id}$`));
 });

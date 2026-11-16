@@ -8,10 +8,11 @@ Compose core's dependencies and run its API, worker, migrations, health probes a
 
 - `main.go`, `command.go`: process signals, exit status and `serve|migrate|worker|outbox-relay|healthcheck|eval` dispatch. `outbox-relay` is a deprecated alias for `worker`.
 - `runtime.go`, `connections.go`: configuration, logging/telemetry lifecycle and Postgres/Redis clients.
-- `container.go`: client, repository, service and controller composition. Constructors inject dependencies; domain controllers receive services.
-- `routes.go`, `server.go`: operator API, session/CSRF/org middleware, chat SSE and MCP OAuth callback registration. Chat streaming routes have their own deadline/tracing policy.
+- `container.go`: client, repository, service and controller composition (includes the MCP key registry). Constructors inject dependencies; domain controllers receive services.
+- `routes.go`, `server.go`: operator API (including `registerMCPKeyRoutes`), session/CSRF/org middleware, chat SSE and MCP OAuth callback registration. Chat streaming routes have their own deadline/tracing policy.
 - `widget_server.go`: the dedicated widget listener, static/frame routes and visitor-only public API/chat; no operator session routes. Enabled by `CORE_WIDGET_ENABLED`.
 - `worker.go`: outbox relay, Redis chat consumer and periodic jobs, plus worker health/readiness/metrics.
+- `mcp_server.go`: the MCP listener (`mcpEngine`, one `ANY /mcp/v1/agents/:agentId` route via `mcpserver/controller.ServeMCP`, no session/CSRF/`/api/v1`), the MCP services wiring (`newMCPServerServices`) and the worker's tool limiter (`newToolLimiter`: widget's HMAC key, else `CORE_MCP_SERVER_LIMITER_KEY`). Enabled by `CORE_MCP_SERVER_ENABLED`; `mcp_purge.go` is the job `mcp-conversations.purge`.
 - `session_purge.go`, `conversation_purge.go`, `approval_sweep.go`, `widget_purge.go`: maintenance job wiring.
 - `mcp_oauth.go`: OAuth dependencies, state and token-refresh job wiring.
 - `eval.go`, `eval_flags.go`, `eval_deps.go`: `core eval` setup, estimate, run, jev-sweep and export-candidates commands.
@@ -47,14 +48,14 @@ Tests that wire storage require Docker; HTTP/domain integration tests live in `t
 
 Embedded `internal/platform/config/config.yaml` defaults are overridden by dotenv and then process environment. `CORE_ENV_FILE` selects dotenv; `task core:serve` uses `deploy/core/.env`. Host runs still need host-reachable `CORE_DATABASE_URL` and `CORE_REDIS_URL`, stable vault/limiter secrets and the App signing key for serving.
 
-`serve` exposes internal metrics on `CORE_METRICS_ADDR`; `worker` serves health, readiness and metrics on `CORE_WORKER_ADDR`. Compose does not publish these internal listeners. The widget listener has its own `CORE_WIDGET_LISTEN_ADDR`. Chat spans use the non-global tracing provider; other boundaries use structured logs and RED metrics.
+`serve` exposes internal metrics on `CORE_METRICS_ADDR`; `worker` serves health, readiness and metrics on `CORE_WORKER_ADDR`. Compose does not publish these internal listeners. The widget listener has its own `CORE_WIDGET_LISTEN_ADDR` and the MCP listener `CORE_MCP_SERVER_LISTEN_ADDR` (`serveListeners` runs the main listener plus every extra one that is on). Chat spans use the non-global tracing provider; other boundaries use structured logs and RED metrics.
 
 ## Common failures
 
 - Missing/invalid vault, limiter or App signing key: correct deployment secrets before opening dependencies.
 - Host database/Redis connection refused: override container-topology URLs for local execution.
 - Widget routes return 503: generate the widget assets before compiling core.
-- Listener bind failure: free the configured address; a failed public/widget listener shuts down its peer.
+- Listener bind failure: free the configured address; a failed public/widget/MCP listener shuts down its peers.
 
 
 ## Organization deletion

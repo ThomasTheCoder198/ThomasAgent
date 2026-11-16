@@ -286,7 +286,7 @@ describe("ToolsTab", () => {
       sources: { sourceIds: ["down"], toolCount: 6, maxTools: 40 },
       save,
     });
-    expect(screen.getByRole("heading", { name: "MCP servers" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "MCP client" })).toBeVisible();
     expect(screen.getByRole("switch", { name: "down" })).toBeDisabled();
     expect(screen.getByRole("switch", { name: "down" })).toBeChecked();
     expect(screen.getByRole("switch", { name: "auth" })).toBeDisabled();

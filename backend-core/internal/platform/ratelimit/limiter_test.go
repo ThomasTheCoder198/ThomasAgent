@@ -116,3 +116,32 @@ func TestInvalidConfigurationFailsClosed(t *testing.T) {
 		require.Error(t, err)
 	}
 }
+
+func TestPeekDoesNotCountAndRefusesOnlyOnceOver(t *testing.T) {
+	client := startRedis(t)
+	limiter := ratelimit.NewRedisLimiter(client, testPrefix, testKey)
+	limit := ratelimit.Limit{Name: "fail", Max: 2, Window: time.Minute}
+	ctx := context.Background()
+
+	for range 5 {
+		decision, err := limiter.Peek(ctx, limit, "ip")
+		require.NoError(t, err)
+		require.True(t, decision.Allowed, "peeking never counts")
+	}
+	for range limit.Max {
+		_, err := limiter.Allow(ctx, limit, "ip")
+		require.NoError(t, err)
+	}
+	decision, err := limiter.Peek(ctx, limit, "ip")
+	require.NoError(t, err)
+	require.True(t, decision.Allowed, "at the limit is still allowed")
+	_, err = limiter.Allow(ctx, limit, "ip")
+	require.NoError(t, err)
+	decision, err = limiter.Peek(ctx, limit, "ip")
+	require.NoError(t, err)
+	require.False(t, decision.Allowed)
+	require.Positive(t, decision.RetryAfter)
+	other, err := limiter.Peek(ctx, limit, "other-ip")
+	require.NoError(t, err)
+	require.True(t, other.Allowed)
+}

@@ -83,3 +83,5 @@ organization_delete_test.go verifies signed core-to-ragx purge, default/confirmN
 ## Organization restore window (2026-11-14)
 
 OrganizationSoftDelete tests cover preserved rows, late write/delete fences, retention exclusion, access isolation, name reuse/restore conflicts, injected-clock deadlines, stale deliveries and concurrent restore/purge-start. OrganizationDelete tests exercise the unchanged purge after scheduler enqueue, including migration down/up in testcontainers.
+
+`TestAgentMCPKeysMigration` (`agent_mcp_keys_migration_test.go`) checks the `agent_mcp_keys` constraints, the `mcp` channel owner check, that `llm_usage.mcp_key_id` has no foreign key, that down refuses while an `mcp` conversation exists, and that up, down and up restores the schema on a throwaway container.

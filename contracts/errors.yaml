@@ -276,19 +276,19 @@ errors:
   - code: MCP_SERVER_NOT_FOUND
     status: 404
     retryable: false
-    message: { vi: "Không tìm thấy máy chủ MCP.", en: "MCP server not found." }
+    message: { vi: "Không tìm thấy kết nối MCP client.", en: "MCP client connection not found." }
   - code: MCP_SERVER_SLUG_TAKEN
     status: 409
     retryable: false
-    message: { vi: "Mã định danh máy chủ MCP đã được dùng.", en: "This MCP server slug is already in use." }
+    message: { vi: "Mã định danh kết nối MCP client đã được dùng.", en: "This MCP client connection slug is already in use." }
   - code: MCP_UNAVAILABLE
     status: 502
     retryable: false
-    message: { vi: "Không kết nối được máy chủ MCP.", en: "The MCP server cannot be reached." }
+    message: { vi: "Kết nối MCP client không tới được máy chủ MCP.", en: "The MCP client connection cannot reach the MCP server." }
   - code: MCP_AUTH_REQUIRED
     status: 409
     retryable: false
-    message: { vi: "Máy chủ MCP yêu cầu xác thực lại.", en: "The MCP server requires authentication." }
+    message: { vi: "Kết nối MCP client yêu cầu xác thực lại.", en: "The MCP client connection requires authentication." }
   - code: MCP_DESTINATION_REJECTED
     status: 400
     retryable: false
@@ -300,11 +300,11 @@ errors:
   - code: MCP_RESPONSE_INVALID
     status: 502
     retryable: false
-    message: { vi: "Máy chủ MCP trả về dữ liệu không hợp lệ.", en: "The MCP server returned an invalid response." }
+    message: { vi: "Kết nối MCP client nhận dữ liệu không hợp lệ từ máy chủ MCP.", en: "The MCP client connection received an invalid response from the MCP server." }
   - code: MCP_OAUTH_FAILED
     status: 400
     retryable: false
-    message: { vi: "Không hoàn tất được đăng nhập OAuth với máy chủ MCP.", en: "OAuth sign-in with the MCP server failed." }
+    message: { vi: "Không hoàn tất được đăng nhập OAuth cho kết nối MCP client.", en: "OAuth sign-in for the MCP client connection failed." }
   - code: COMPOSIO_NOT_CONFIGURED
     status: 409
     retryable: false
@@ -365,3 +365,31 @@ errors:
     status: 409
     retryable: false
     message: { vi: "Agent này đã có widget.", en: "This agent already has a widget." }
+  - code: MCP_KEY_INVALID
+    status: 401
+    retryable: false
+    message: { vi: "Khóa MCP không hợp lệ.", en: "The MCP key is not valid." }
+  - code: MCP_KEY_NOT_FOUND
+    status: 404
+    retryable: false
+    message: { vi: "Không tìm thấy khóa MCP.", en: "The MCP key was not found." }
+  - code: MCP_KEY_NAME_CONFLICT
+    status: 409
+    retryable: false
+    message: { vi: "Agent này đã có khóa MCP với tên đó.", en: "This agent already has an MCP key with that name." }
+  - code: MCP_KEY_LIMIT_REACHED
+    status: 409
+    retryable: false
+    message: { vi: "Agent đã đạt số khóa MCP tối đa. Hãy thu hồi hoặc xóa một khóa trước.", en: "The agent has reached the maximum number of MCP keys. Revoke one first." }
+  - code: MCP_SERVER_DISABLED
+    status: 409
+    retryable: false
+    message: { vi: "Máy chủ MCP đang tắt.", en: "The MCP server is turned off." }
+  - code: MCP_KEY_RUN_LIMIT
+    status: 429
+    retryable: true
+    message: { vi: "Khóa MCP đang chạy quá nhiều yêu cầu cùng lúc. Vui lòng thử lại sau.", en: "This MCP key has too many requests running at once. Please try again shortly." }
+  - code: MCP_BUDGET_EXCEEDED
+    status: 402
+    retryable: false
+    message: { vi: "Đã hết ngân sách chi tiêu cho lời gọi MCP. Vui lòng quay lại sau.", en: "The spending budget for MCP calls is used up. Please come back later." }

@@ -310,3 +310,19 @@ func TestModelPriceLookup_AsksForThePlatformModel(t *testing.T) {
 	require.Equal(t, providerID, models.gotProvider)
 	require.Equal(t, "vendor/model", models.gotRef)
 }
+
+func TestLedger_RecordsMCPKeyID(t *testing.T) {
+	f := newLedgerFixture(&fakePrices{in: 2, out: 8, ok: true})
+	call := baseCall()
+	keyID := uuid.New()
+	call.MCPKeyID = &keyID
+
+	entry, recorded, err := f.ledger.Record(platformCtx(), call)
+
+	require.NoError(t, err)
+	require.True(t, recorded)
+	require.NotNil(t, entry.MCPKeyID)
+	require.Equal(t, keyID, *entry.MCPKeyID)
+	require.Len(t, f.repo.inserted, 1)
+	require.Equal(t, &keyID, f.repo.inserted[0].MCPKeyID)
+}

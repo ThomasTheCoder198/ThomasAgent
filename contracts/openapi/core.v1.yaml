@@ -29,6 +29,7 @@ tags:
   - name: Composio
   - name: Widgets
   - name: Widget public
+  - name: MCP keys
 security:
   - sessionCookie: []
     csrfHeader: []
@@ -2325,6 +2326,106 @@ paths:
                   - { type: object, properties: { data: { $ref: "#/components/schemas/WidgetConversation" } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/agents/{agentId}/mcp-keys:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: agentId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{agentId}}" }
+    get:
+      tags: [MCP keys]
+      operationId: listAgentMcpKeys
+      summary: The Agent's MCP keys, newest first
+      description: >-
+        Never returns a secret; keyPrefix is the only visible part. endpointUrl is the Agent's MCP endpoint and
+        serverEnabled says whether the MCP listener runs (CORE_MCP_SERVER_ENABLED).
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: One page of keys.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - type: object
+                    required: [meta]
+                    properties:
+                      data: { $ref: "#/components/schemas/McpKeyList" }
+                      meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [MCP keys]
+      operationId: createAgentMcpKey
+      summary: Create an MCP key for the Agent
+      description: >-
+        The secret is in the response exactly once. VALIDATION_FAILED field codes: name (required, invalid),
+        ratePerMinute (1..600), dailyCapUsd (> 0), expiresAt (must be in the future). MCP_KEY_NAME_CONFLICT when the
+        Agent already has a key with that name; MCP_KEY_LIMIT_REACHED at CORE_MCP_SERVER_MAX_KEYS_PER_AGENT keys.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/McpKeyInput" }
+            example: { name: "Claude Code", ratePerMinute: 30, dailyCapUsd: 5, expiresAt: null }
+      responses:
+        "201":
+          description: Created; the only response that carries the secret.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, properties: { data: { $ref: "#/components/schemas/McpKeyCreated" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+  /api/v1/orgs/{orgId}/agents/{agentId}/mcp-keys/{keyId}:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: agentId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{agentId}}" }
+      - { name: keyId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{mcpKeyId}}" }
+    patch:
+      tags: [MCP keys]
+      operationId: updateAgentMcpKey
+      summary: Change an MCP key's name, limits or expiry
+      description: >-
+        Send only the fields to change; null clears ratePerMinute, dailyCapUsd or expiresAt. The secret never changes.
+        VALIDATION_FAILED field codes: name (invalid), ratePerMinute (1..600), dailyCapUsd (> 0), expiresAt (must be in
+        the future).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/McpKeyPatch" }
+      responses:
+        "200": { $ref: "#/components/responses/McpKey" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+  /api/v1/orgs/{orgId}/agents/{agentId}/mcp-keys/{keyId}/revoke:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: agentId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{agentId}}" }
+      - { name: keyId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{mcpKeyId}}" }
+    post:
+      tags: [MCP keys]
+      operationId: revokeAgentMcpKey
+      summary: Revoke an MCP key
+      description: The next call with the key is MCP_KEY_INVALID; a run already streaming finishes. Revoking twice keeps the first revocation time.
+      responses:
+        "200": { $ref: "#/components/responses/McpKey" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
   /public/v1/widgets/{key}/config:
     parameters:
       - { name: key, in: path, required: true, description: "The widget's public key (wk_ prefix); it identifies, never authorises.", schema: { type: string }, example: "wk_000000000000000000000000" }
@@ -2835,6 +2936,14 @@ components:
             allOf:
               - { $ref: "#/components/schemas/SuccessResponse" }
               - { type: object, properties: { data: { $ref: "#/components/schemas/Widget" } } }
+    McpKey:
+      description: The MCP key.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/SuccessResponse" }
+              - { type: object, properties: { data: { $ref: "#/components/schemas/McpKey" } } }
     Agent:
       description: Agent.
       content:
@@ -4133,7 +4242,7 @@ components:
         source: { type: string, description: "kb or app." }
         appVersion: { type: string, description: "Empty for KB calls." }
         approvalId: { type: string, description: "Empty when no approval was asked." }
-        channel: { type: string, description: "app or widget; empty when not recorded." }
+        channel: { type: string, description: "app, widget or mcp; empty when not recorded." }
         durationMs: { type: integer, minimum: 0 }
         runId: { type: [string, "null"], format: uuid }
     Widget:
@@ -4173,6 +4282,56 @@ components:
         dailyUsd: { type: [number, "null"], minimum: 0, maximum: 99999999.9999, description: "Rounded to four decimal places, ties away from zero; omitted or null means no cap." }
         visitorDailyUsd: { type: [number, "null"], minimum: 0, maximum: 99999999.9999, description: "Rounded to four decimal places, ties away from zero; omitted or null means no cap." }
         retentionDays: { type: integer, minimum: 1, maximum: 3650, description: "Omitted uses the configured default on create and keeps the stored value on update." }
+    McpKey:
+      type: object
+      additionalProperties: false
+      required: [id, name, keyPrefix, status, ratePerMinute, dailyCapUsd, expiresAt, lastUsedAt, callsToday, spendTodayUsd, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        keyPrefix: { type: string, description: "The first 8 characters of the secret (mcp_ plus 4); the only visible part after creation." }
+        status: { type: string, enum: [active, expired, revoked] }
+        ratePerMinute: { type: [integer, "null"], minimum: 1, maximum: 600, description: "Per-key calls per minute; null = the platform default (CORE_MCP_SERVER_CALLS_PER_KEY_PER_MINUTE)." }
+        dailyCapUsd: { type: [number, "null"], description: "Per-key daily spend cap in USD; null = no cap." }
+        expiresAt: { type: [string, "null"], format: date-time }
+        lastUsedAt: { type: [string, "null"], format: date-time, description: "Rounded to CORE_MCP_SERVER_LAST_USED_RESOLUTION." }
+        callsToday: { type: integer, minimum: 0, description: "ask_agent calls since 00:00 UTC today." }
+        spendTodayUsd: { type: number, minimum: 0, description: "Cost in USD of the key's LLM calls since 00:00 UTC today." }
+        createdAt: { type: string, format: date-time }
+    McpKeyInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80, description: "At most CORE_MCP_SERVER_KEY_NAME_MAX_RUNES runes; unique per Agent." }
+        ratePerMinute: { type: [integer, "null"], minimum: 1, maximum: 600 }
+        dailyCapUsd: { type: [number, "null"], exclusiveMinimum: 0, maximum: 99999999.9999, description: "Rounded to four decimal places, ties away from zero." }
+        expiresAt: { type: [string, "null"], format: date-time, description: "Must be in the future." }
+    McpKeyPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        ratePerMinute: { type: [integer, "null"], minimum: 1, maximum: 600 }
+        dailyCapUsd: { type: [number, "null"], exclusiveMinimum: 0, maximum: 99999999.9999 }
+        expiresAt: { type: [string, "null"], format: date-time }
+    McpKeyCreated:
+      type: object
+      additionalProperties: false
+      required: [key, secret, endpointUrl]
+      properties:
+        key: { $ref: "#/components/schemas/McpKey" }
+        secret: { type: string, description: "mcp_ + 32 base62 characters; shown exactly once." }
+        endpointUrl: { type: string, description: "The Agent's MCP endpoint, built from CORE_MCP_SERVER_PUBLIC_ORIGIN." }
+    McpKeyList:
+      type: object
+      additionalProperties: false
+      required: [items, endpointUrl, serverEnabled]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/McpKey" } }
+        endpointUrl: { type: string }
+        serverEnabled: { type: boolean, description: "False when CORE_MCP_SERVER_ENABLED is off; keys can be managed but the endpoint does not answer." }
     WidgetConfigPublic:
       type: object
       description: The visitor-visible subset of a widget; it carries no id, origins, caps or retention.

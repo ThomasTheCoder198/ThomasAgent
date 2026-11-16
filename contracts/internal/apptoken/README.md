@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Builds the deterministic App-token test vector (`contracts/app-token.json`) that core's signer and ragx's verifier both test against. `valid[]` holds ragx tokens (`aud=ragx`; the last one, `ragx tool call with channel`, carries `ch` and `aid` to prove ragx ignores claims it does not read). `customApp[]` holds Custom App tokens (`aud` = the App's id, `ch`, `aid`, and `vid` on the widget one); ragx never reads that key.
+Builds the deterministic App-token test vector (`contracts/app-token.json`) that core's signer and ragx's verifier both test against. `valid[]` holds ragx tokens (`aud=ragx`; the last one, `ragx tool call with channel`, carries `ch` and `aid` to prove ragx ignores claims it does not read). `customApp[]` holds Custom App tokens (`aud` = the App's id, `ch`, `aid`, and `vid` on the widget and MCP ones: the visitor id, or the MCP key id as a UUID); ragx never reads that key. `customAppInvalid[]` holds correctly signed tokens with `ch` `widget` or `mcp` but no `vid`; every verifier must reject them as `missing_claim`.
 
 ## Entry points
 

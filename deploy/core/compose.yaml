@@ -92,8 +92,9 @@ services:
       # Dev mounts the key `task ragx:dev-key` writes; production mounts core's own key here.
       - ${CORE_APP_SIGNING_KEY_HOST_FILE:-../ragx/dev-app-signing-key.pem}:/run/secrets/app-signing-key.pem:ro
     extra_hosts: ["host.docker.internal:host-gateway"]
-    # 8085 is the widget listener (CORE_WIDGET_ENABLED); with the widget off nothing listens on it.
-    ports: ["8080:8080", "${CORE_WIDGET_HOST_PORT:-8085}:8085"]
+    # 8085 is the widget listener (CORE_WIDGET_ENABLED) and 8086 the MCP server's (CORE_MCP_SERVER_ENABLED); with a
+    # feature off nothing listens on its port.
+    ports: ["8080:8080", "${CORE_WIDGET_HOST_PORT:-8085}:8085", "${CORE_MCP_SERVER_HOST_PORT:-8086}:8086"]
     healthcheck:
       test: ["CMD", "/usr/local/bin/core", "healthcheck"]
       interval: 5s

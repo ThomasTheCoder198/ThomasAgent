@@ -4,6 +4,7 @@ import (
 	"context"
 	stderrors "errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -14,9 +15,6 @@ import (
 	widgetmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/middleware"
 	widgetstatic "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/static"
 )
-
-// listenerCount is the main listener plus the widget listener.
-const listenerCount = 2
 
 // widgetListenerDeps are what the widget listener's routes need besides their controllers.
 type widgetListenerDeps struct {
@@ -75,18 +73,32 @@ func (rt *coreRuntime) widgetEngine(controllers ControllerContainer, services Se
 	return engine
 }
 
-// serveListeners runs the main listener and, when widgetEngine is not nil, the widget listener. Either one failing
-// stops the other, so a port clash cannot leave core half up.
-func (rt *coreRuntime) serveListeners(ctx context.Context, mainHandler http.Handler, widgetEngine *gin.Engine) error {
-	if widgetEngine == nil {
+// publicListener is a listener beside the main one (the widget's, the MCP server's); a nil engine means its feature is
+// off and nothing listens on addr.
+type publicListener struct {
+	addr   string
+	engine *gin.Engine
+}
+
+// serveListeners runs the main listener and every extra listener that has an engine. Any one failing stops the others,
+// so a port clash cannot leave core half up.
+func (rt *coreRuntime) serveListeners(ctx context.Context, mainHandler http.Handler, extras ...publicListener) error {
+	active := slices.DeleteFunc(slices.Clone(extras), func(l publicListener) bool { return l.engine == nil })
+	if len(active) == 0 {
 		return rt.listenAndServe(ctx, rt.cfg.HTTPAddr, mainHandler)
 	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	results := make(chan error, listenerCount)
+	results := make(chan error, 1+len(active))
 	go func() { results <- rt.listenAndServe(ctx, rt.cfg.HTTPAddr, mainHandler) }()
-	go func() { results <- rt.listenAndServe(ctx, rt.cfg.Widget.ListenAddr, widgetEngine) }()
+	for _, l := range active {
+		go func() { results <- rt.listenAndServe(ctx, l.addr, l.engine) }()
+	}
 	first := <-results
 	stop()
-	return stderrors.Join(first, <-results)
+	errs := []error{first}
+	for range active {
+		errs = append(errs, <-results)
+	}
+	return stderrors.Join(errs...)
 }

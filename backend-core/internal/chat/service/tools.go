@@ -67,6 +67,8 @@ const (
 	logToolQuotaFailed         = "chat tool quota check failed"
 	// LimitToolVisitorHour is the limit name of the per-(visitor, tool) quota and the `limit` label of core_widget_rate_limited_total.
 	LimitToolVisitorHour = "tool_visitor_hour"
+	// LimitToolKeyHour is the same quota for an MCP key (CORE_MCP_SERVER_TOOL_CALLS_PER_KEY_PER_HOUR).
+	LimitToolKeyHour = "tool_key_hour"
 )
 
 // toolFetch is one tool request after its call and before presentation. done is set when the request failed before
@@ -209,17 +211,18 @@ func (r *run) fetchTool(ctx context.Context, request *ai.ToolRequest) toolFetch 
 		duration: r.svc.deps.Now().Sub(started).Milliseconds(), data: data, traceID: result.TraceID, err: err}
 }
 
-// checkToolQuota is the per-(visitor, tool) hourly quota of a widget run (addendum §3.5): the counter is keyed by the
-// visitor and the tool's model name, so one noisy tool cannot starve another. It runs before any KB or App call and
-// fails closed when the limiter is unreachable, because a public caller must not get unmetered tool access. App and
-// owner runs have no quota.
+// checkToolQuota is the per-(caller, tool) hourly quota of a public run (addendum §3.5): the caller is the widget
+// visitor or the MCP key, and the counter is keyed by the caller and the tool's model name, so one noisy tool cannot
+// starve another. It runs before any KB or App call and fails closed when the limiter is unreachable, because a public
+// caller must not get unmetered tool access. App runs have no quota.
 func (r *run) checkToolQuota(ctx context.Context, modelName string) error {
 	deps := r.svc.deps
-	if r.channel != model.ChannelWidget || deps.ToolLimiter == nil || deps.WidgetToolCallsPerHour < 1 {
+	name, perHour, caller := r.toolQuota()
+	if deps.ToolLimiter == nil || perHour < 1 {
 		return nil
 	}
-	limit := ratelimit.Limit{Name: LimitToolVisitorHour, Max: deps.WidgetToolCallsPerHour, Window: time.Hour}
-	decision, err := deps.ToolLimiter.Allow(ctx, limit, r.visitor+toolQuotaIdentitySeparator+modelName)
+	limit := ratelimit.Limit{Name: name, Max: perHour, Window: time.Hour}
+	decision, err := deps.ToolLimiter.Allow(ctx, limit, caller+toolQuotaIdentitySeparator+modelName)
 	if err == nil && decision.Allowed {
 		return nil
 	}
@@ -234,6 +237,20 @@ func (r *run) checkToolQuota(ctx context.Context, modelName string) error {
 		return refusal.WithCause(err)
 	}
 	return refusal
+}
+
+// toolQuota names the quota that applies to the run's caller: its limit name, hourly allowance and identity. Only the
+// public channels have one; a zero allowance means none.
+func (r *run) toolQuota() (name string, perHour int, caller string) {
+	switch r.channel {
+	case model.ChannelWidget:
+		return LimitToolVisitorHour, r.svc.deps.WidgetToolCallsPerHour, r.visitor
+	case model.ChannelMCP:
+		if r.mcpKey != nil {
+			return LimitToolKeyHour, r.svc.deps.MCPToolCallsPerKeyPerHour, r.mcpKey.String()
+		}
+	}
+	return "", 0, ""
 }
 
 // refuseQuota shows a quota refusal: the call is shown and fails like any tool error (presentTool writes the
@@ -316,9 +333,18 @@ func (r *run) callApp(ctx context.Context, tool OfferedTool, input json.RawMessa
 		return appclient.AppResult{}, err
 	}
 	return r.svc.deps.Apps.Call(ctx, appclient.AppCall{
-		App: *tool.App, Input: input, OrgID: orgID, AgentID: r.agent.ID, Channel: r.channel, VisitorID: r.visitor,
+		App: *tool.App, Input: input, OrgID: orgID, AgentID: r.agent.ID, Channel: r.channel, VisitorID: r.visitorClaim(),
 		IdempotencyKey: appclient.IdempotencyKey(r.originRunID(), callID),
 	})
+}
+
+// visitorClaim is the `vid` of the App token: the widget visitor, or for an MCP run the key id (an opaque, stable
+// identity of the calling party, spec §9b).
+func (r *run) visitorClaim() string {
+	if r.mcpKey != nil {
+		return r.mcpKey.String()
+	}
+	return r.visitor
 }
 
 // originRunID is the run whose tool call this is: the run itself, or for a continuation the run that first asked, so the

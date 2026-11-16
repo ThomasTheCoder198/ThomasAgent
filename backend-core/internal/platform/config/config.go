@@ -779,6 +779,7 @@ type Config struct {
 	Composio                 ComposioConfig           `envPrefix:"COMPOSIO_"`
 	Audit                    AuditRetentionConfig     `envPrefix:"AUDIT_"`
 	Widget                   WidgetConfig             `envPrefix:"WIDGET_"`
+	MCPServer                MCPServerConfig          `envPrefix:"MCP_SERVER_"`
 	// PhoenixURL is the browser-facing Phoenix base the Run Inspector links traces to (R8); empty means no link.
 	PhoenixURL                        string            `env:"PHOENIX_URL"`
 	Environment                       string            `env:"ENV"`
@@ -931,7 +932,7 @@ func (c Config) validate() error {
 	return errors.Join(errs...)
 }
 
-// validateIntegrations groups the sections that sit next to the chat runtime: Composio, audit retention, the widget.
+// validateIntegrations groups the sections that sit next to the chat runtime: Composio, audit retention, the widget, the MCP server.
 func (c Config) validateIntegrations() []error {
 	var errs []error
 	if c.OrganizationDelete.Retention <= 0 || c.OrganizationDelete.Interval <= 0 || c.OrganizationDelete.Timeout <= 0 {
@@ -942,7 +943,8 @@ func (c Config) validateIntegrations() []error {
 	}
 	errs = append(errs, c.Composio.validate(c.MCP.PrivateAllowlist)...)
 	errs = append(errs, c.Audit.validate()...)
-	return append(errs, c.Widget.validate()...)
+	errs = append(errs, c.Widget.validate()...)
+	return append(errs, c.MCPServer.validate()...)
 }
 
 // validateLoginLimiterKey rejects HMAC keys short enough to brute-force the hashed limiter identities.

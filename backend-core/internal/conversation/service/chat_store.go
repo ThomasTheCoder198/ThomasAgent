@@ -26,6 +26,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpcaller"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
@@ -147,7 +148,6 @@ func (s *ChatStoreImpl) EnsureConversation(ctx context.Context, id, agentID uuid
 	if err := checkConversationUser(ctx, userID); err != nil {
 		return model.Conversation{}, false, err
 	}
-	_, isVisitor := visitorctx.From(ctx)
 	existing, err := s.conversations.GetConversation(ctx, s.pool, id)
 	if err == nil {
 		if err := checkConversationAgent(existing, agentID); err != nil {
@@ -158,8 +158,8 @@ func (s *ChatStoreImpl) EnsureConversation(ctx context.Context, id, agentID uuid
 	if errors.CodeOf(err) != errors.CodeConversationNotFound {
 		return model.Conversation{}, false, errors.Normalize(err)
 	}
-	if isVisitor {
-		// A visitor never creates a conversation under an id they chose: another owner's id looks exactly like a free one.
+	if isPublicCaller(ctx) {
+		// A visitor or a key never creates a conversation under an id they chose: another owner's id looks exactly like a free one.
 		return model.Conversation{}, false, errors.ErrConversationNotFound
 	}
 	if agentID == uuid.Nil {
@@ -178,6 +178,13 @@ func (s *ChatStoreImpl) EnsureConversation(ctx context.Context, id, agentID uuid
 	return created, true, nil
 }
 
+// isPublicCaller: the owner in ctx is a widget visitor or an MCP key, not a signed-in user.
+func isPublicCaller(ctx context.Context) bool {
+	_, visitor := visitorctx.From(ctx)
+	_, key := mcpcaller.From(ctx)
+	return visitor || key
+}
+
 func (s *ChatStoreImpl) existingAfterConflict(ctx context.Context, id, agentID uuid.UUID) (model.Conversation, bool, error) {
 	// A concurrent create may win in this org and user; any other owner remains not found.
 	existing, err := s.conversations.GetConversation(ctx, s.pool, id)
@@ -193,6 +200,9 @@ func (s *ChatStoreImpl) existingAfterConflict(ctx context.Context, id, agentID u
 func checkConversationUser(ctx context.Context, userID uuid.UUID) error {
 	if _, ok := visitorctx.From(ctx); ok {
 		return nil // the visitor is the owner; the repository scopes every read to them
+	}
+	if _, ok := mcpcaller.From(ctx); ok {
+		return nil // so is the key
 	}
 	user, ok := authmiddleware.UserFromContext(ctx)
 	if !ok || user.ID == uuid.Nil {
@@ -266,6 +276,9 @@ func (s *ChatStoreImpl) writeBeginRun(ctx context.Context, tx pgx.Tx, in model.B
 	if err := s.checkVisitorIdle(ctx, tx, caller); err != nil {
 		return "", err
 	}
+	if err := s.checkKeyCapacity(ctx, tx, caller, in.MaxKeyRuns); err != nil {
+		return "", err
+	}
 	conversation, err := s.conversationForBegin(ctx, tx, in, caller.userID)
 	if err != nil {
 		return "", err
@@ -290,13 +303,17 @@ func (s *ChatStoreImpl) writeBeginRun(ctx context.Context, tx pgx.Tx, in model.B
 	return jobs.EnqueueOutbox(ctx, tx, model.StreamChatRuns, caller.job(run.ID, in.ConversationID))
 }
 
-// runCaller is who starts a run: a signed-in user or a widget visitor (exactly one).
+// runCaller is who starts a run: a signed-in user, a widget visitor or an MCP key (exactly one).
 type runCaller struct {
 	userID  uuid.UUID
 	visitor visitorctx.Visitor
+	keyID   uuid.UUID
 }
 
 func callerOf(ctx context.Context) (runCaller, error) {
+	if caller, ok := mcpcaller.From(ctx); ok {
+		return runCaller{keyID: caller.KeyID}, nil
+	}
 	if visitor, ok := visitorctx.From(ctx); ok {
 		return runCaller{visitor: visitor}, nil
 	}
@@ -308,7 +325,7 @@ func callerOf(ctx context.Context) (runCaller, error) {
 }
 
 func (c runCaller) job(runID, conversationID uuid.UUID) model.ChatRunJob {
-	return model.ChatRunJob{RunID: runID, ConversationID: conversationID, UserID: c.userID, VisitorID: c.visitor.ID, WidgetID: c.visitor.WidgetID}
+	return model.ChatRunJob{RunID: runID, ConversationID: conversationID, UserID: c.userID, VisitorID: c.visitor.ID, WidgetID: c.visitor.WidgetID, MCPKeyID: c.keyID}
 }
 
 // checkVisitorIdle is R8's one running run per visitor. It takes the visitor's row lock first, so the conversation lock
@@ -323,6 +340,23 @@ func (s *ChatStoreImpl) checkVisitorIdle(ctx context.Context, tx pgx.Tx, caller 
 	}
 	if live > 0 {
 		return errors.ErrVisitorRunInProgress
+	}
+	return nil
+}
+
+// checkKeyCapacity is the exact count of an MCP key's live runs (spec §9b). The key's row lock comes first, in the same
+// place as the visitor's, so the conversation lock that follows keeps the key-then-conversation order. maxRuns 0 skips
+// the check, as does any caller that is not a key.
+func (s *ChatStoreImpl) checkKeyCapacity(ctx context.Context, tx pgx.Tx, caller runCaller, maxRuns int) error {
+	if caller.keyID == uuid.Nil || maxRuns < 1 {
+		return nil
+	}
+	live, err := s.runs.CountKeyRuns(ctx, tx, caller.keyID)
+	if err != nil {
+		return err
+	}
+	if live >= maxRuns {
+		return errors.ErrMCPKeyRunLimit
 	}
 	return nil
 }

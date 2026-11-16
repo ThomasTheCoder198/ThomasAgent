@@ -43,6 +43,8 @@ New worker-boundary metrics (E2E fix round B2), all low-cardinality (no request_
 
 Public widget (M7 7.3-1): `core_widget_sessions_total{outcome}` (`created|resumed|rejected`) and `core_widget_rate_limited_total{limit}` (`session_ip` so far). Neither carries a widget key, visitor or IP.
 
+Agent MCP server: `core_mcp_server_requests_total{outcome}` (`ok|refused|failed|unauthorized|rate_limited`) and `core_mcp_server_request_seconds` count `ask_agent` calls and refused MCP authentications. There is no key or Agent label, so the series count does not grow with the org's keys.
+
 ## Model cache
 `core_model_cache_requests_total` and `core_model_cache_duration_seconds` use bounded labels `operation` (`read`, `refresh`, `invalidate`) and `result` (`hit`, `miss`, `error`). Read hits return snapshots; successful refills, refreshes and invalidations record miss; failures record error. No model, provider, tenant or request ID labels are emitted. `ObserveModelCache` normalizes unexpected results to error.
 

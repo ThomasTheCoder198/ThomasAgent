@@ -75,7 +75,7 @@ func TestBuild_ValidEntriesAreRagxTokensAndCustomAppEntriesAreNot(t *testing.T) 
 	require.Equal(t, AgentID, withChannel.Claims.Aid)
 	require.Equal(t, KnowledgeBaseID, withChannel.Claims.Kb)
 
-	require.Len(t, vector.CustomApp, 2)
+	require.Len(t, vector.CustomApp, 3)
 	for _, custom := range vector.CustomApp {
 		require.Equal(t, CustomAppAudience, custom.Claims.Aud, custom.Name)
 		require.Equal(t, ScopeCustomTool, custom.Claims.Scp, custom.Name)
@@ -86,6 +86,21 @@ func TestBuild_ValidEntriesAreRagxTokensAndCustomAppEntriesAreNot(t *testing.T) 
 	require.Equal(t, ChannelWidget, widget.Claims.Ch)
 	require.Equal(t, VisitorID, widget.Claims.Vid)
 	require.Empty(t, vector.CustomApp[0].Claims.Vid)
+	mcp := vector.CustomApp[2]
+	require.Equal(t, "mcp call", mcp.Name)
+	require.Equal(t, ChannelMCP, mcp.Claims.Ch)
+	require.Equal(t, MCPKeyID, mcp.Claims.Vid)
+}
+
+func TestBuild_CustomAppInvalidCasesNeedTheirIdentityClaim(t *testing.T) {
+	vector, err := Build()
+	require.NoError(t, err)
+	require.Len(t, vector.CustomAppInvalid, 2)
+	for _, invalid := range vector.CustomAppInvalid {
+		require.Equal(t, ReasonMissingClaim, invalid.Reason, invalid.Name)
+		require.NotContains(t, payloadJSON(t, invalid.Token), `"vid"`, invalid.Name)
+	}
+	require.Contains(t, payloadJSON(t, vector.CustomAppInvalid[0].Token), `"ch":"mcp"`)
 }
 
 // The payload field order is part of the contract: iss, aud, oid, kb, ch, aid, vid, scp, rid, jti, iat, exp.

@@ -53,3 +53,4 @@ The generic retention service uses its injected clock and app retention window; 
 
 ## Widget owner (M7 7.4-1)
 `BeginRun` runs for a user or a visitor (`runCaller`): the job carries `userId` or `visitorId`+`widgetId`, a visitor's run first takes the visitor row lock and refuses `VISITOR_RUN_IN_PROGRESS` while another run of the visitor is live, and a first message creates the widget conversation in the same transaction. `EnsureConversation` for a visitor never creates (a missing id is not found). Parked-approval audit rows take their channel from the conversation, with `vidHash` for a visitor.
+`BeginRun` also runs for an MCP key: the job carries `mcpKeyId`, and when `BeginRunInput.MaxKeyRuns` is set the store locks the key row (before the conversation lock) and refuses `MCP_KEY_RUN_LIMIT` once that many runs of the key are live (`checkKeyCapacity`). `EnsureConversation` for a key never creates (a missing id is not found).

@@ -148,3 +148,6 @@ func coreVersion() string {
 	}
 	return developmentVersion
 }
+
+// CoreVersion is the version core reports as an MCP implementation, client or server.
+func CoreVersion() string { return coreVersion() }

@@ -15,7 +15,7 @@ Single source for error codes and shared schemas used by the Go core, Python RAG
   generator: Go (`backend-core/internal/platform/requestid`), Python (`ragx/.../platform/request_id.py`) and
   TypeScript (`frontend/lib/api/request-id.ts`) copy the values and each has a test that reads this file.
 - `app-token.json` — generated App-token test vector (trusted key, ragx `valid` tokens, invalid tokens with the rejection
-  reason, and `customApp` tokens with `aud`, `ch`, `aid`, `vid` that ragx never reads). Built by `cmd/apptokengen` from `internal/apptoken`; ragx's verifier and core's signer test against it.
+  reason, and `customApp` tokens with `aud`, `ch` (`app`, `widget`, `mcp`), `aid`, `vid` that ragx never reads, and `customAppInvalid` tokens whose `ch` lacks its required `vid`). Built by `cmd/apptokengen` from `internal/apptoken`; ragx's verifier and core's signer test against it.
 - `app-manifest.schema.json` — JSON Schema 2020-12 for a Custom App manifest (M3a). `task gen` copies it to `backend-core/internal/customapp/manifest/app-manifest.schema.json`, which core embeds and never edits; a core drift test (task 3a.1-3) fails when the copy drifts. Extra rules the schema cannot express (closed nested objects, `$ref` only `#/$defs/…`, depth, scope keys) are checked by the core validator.
 - `app-contract.md` — the developer contract for a Custom App: manifest, call request, `Idempotency-Key`, App token and JWKS, responses, errors, timeouts and security.
 - `examples/app-manifest.valid.yaml` — a valid manifest; it is also the sample app's manifest.
@@ -85,7 +85,7 @@ Ragx KnowledgeBaseWrite includes optional `describeImages` (default false), and 
 Core Role accepts only chat.default, chat.fast, vision and decision; agent override schemas accept chat.default, chat.fast and vision. eval_judge remains ledger-only. Regenerate core types and Postman with npm run gen:core-types and npm run gen:postman when working alongside ragx contract changes.
 
 ## x-status: planned
-The route drift test understands `x-status: planned` for operations documented before registration and skips those in its stale-path check. The current core contract has no such markers; MCP, OAuth, Composio and public widget routes are registered. Remove the marker whenever its route is implemented. Go spells the `llm`, `mcp` and `oauth` words of an error code in initialism casing (`ErrMCPOAuthFailed`).
+The route drift test understands `x-status: planned` for operations documented before registration and skips those in its stale-path check. No operation carries the marker now: the four `/mcp-keys` operations (Agent MCP server, tag `MCP keys`) are registered, like the other MCP, OAuth, Composio and public widget routes. Remove the marker whenever its route is implemented. Go spells the `llm`, `mcp` and `oauth` words of an error code in initialism casing (`ErrMCPOAuthFailed`).
 
 ## Selectable model caching
 Core `/models` documents provider-filtered Redis snapshots of persisted selectable models, DB-only refills and Redis-error fallback. Provider sync refreshes after DB commit; provider Test changes neither persisted models nor the cache. The response and cursor envelope remain the shared `ModelList` / `PageMeta` contract.
@@ -107,3 +107,6 @@ Postman generation now pins required kind and toolkit slug examples to avoid fak
 ## Organization restore window (2026-11-14)
 
 Organization DELETE is now restorable; the core contract defines deleted=true listing, restore, lifecycle timestamps and retention seconds. Ragx DELETE retains hard-purge semantics and is called only after the core restore window.
+
+## Agent MCP keys
+The `MCP keys` tag documents the operator API for per-Agent MCP bearer keys. The secret appears only in the `201` response of `createAgentMcpKey`. Seven `MCP_*` codes cover key, server and budget errors (`MCP_KEY_INVALID` is the single 401 for every authentication failure). App tokens gain channel `mcp`, where `vid` carries the key id.

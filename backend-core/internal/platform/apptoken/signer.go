@@ -35,10 +35,12 @@ const (
 	headerKeyID = "kid"
 )
 
-// Channels a token can carry in `ch`. The widget channel is public and anonymous: `vid` is its only identity.
+// Channels a token can carry in `ch`. The widget and mcp channels are public: `vid` is their only identity (the visitor
+// id, or the MCP key id as a UUID string).
 const (
 	ChannelApp    = "app"
 	ChannelWidget = "widget"
+	ChannelMCP    = "mcp"
 )
 
 // Claims are what a caller decides; issuer, times and jti come from the signer.
@@ -49,22 +51,22 @@ type Claims struct {
 	RequestID       string
 	// Audience is a Custom App's id; empty means the configured audience (ragx).
 	Audience string
-	// Channel is "", ChannelApp or ChannelWidget.
+	// Channel is "", ChannelApp, ChannelWidget or ChannelMCP.
 	Channel string
 	// AgentID is empty or the Agent's UUID.
 	AgentID string
-	// VisitorID is set exactly when Channel is ChannelWidget.
+	// VisitorID is set exactly when Channel is ChannelWidget or ChannelMCP.
 	VisitorID string
 }
 
 // optionalValid reports whether the optional claims are consistent; Issue checks the required ones.
 func (c Claims) optionalValid() bool {
 	switch c.Channel {
-	case "", ChannelApp, ChannelWidget:
+	case "", ChannelApp, ChannelWidget, ChannelMCP:
 	default:
 		return false
 	}
-	if (c.VisitorID != "") != (c.Channel == ChannelWidget) {
+	if (c.VisitorID != "") != (c.Channel == ChannelWidget || c.Channel == ChannelMCP) {
 		return false
 	}
 	if c.AgentID != "" {

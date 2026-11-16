@@ -94,6 +94,9 @@ Spans appear in Phoenix under project `thomas-core` (`CORE_TRACES_PROJECT`). Pro
 ## Public widget listener (M7)
 `core` also publishes host port `CORE_WIDGET_HOST_PORT` (default 8085) for the widget listener, which only runs when `CORE_WIDGET_ENABLED=true`. Turn it on with a scratch compose override that sets `CORE_WIDGET_ENABLED`, `CORE_WIDGET_TOKEN_KEY` and `CORE_WIDGET_LIMITER_KEY` (two random secrets of at least 32 characters); never edit `.env` for a test run.
 
+## Agent MCP server listener
+`core` also publishes host port `CORE_MCP_SERVER_HOST_PORT` (default 8086) for the MCP server listener, which only runs when `CORE_MCP_SERVER_ENABLED=true` (and needs `CORE_MCP_SERVER_LIMITER_KEY`, at least 32 characters, in `.env` or a scratch override; the worker needs the same key to meter tool calls). The endpoint of an Agent is `{CORE_MCP_SERVER_PUBLIC_ORIGIN}/mcp/v1/agents/{agentId}`. Where Windows reserves the default port (range 15611-16711 is excluded on some hosts), move both `CORE_MCP_SERVER_LISTEN_ADDR` and the host port to one free port.
+
 ## Optional reference Custom App
 
 `task up:sample-app` builds and starts only the `sample-app` service (profile `sample-app`), on the core network at `sample-app:8100`; it does not start core or its dependencies and publishes no host port. The container runs as a non-root user with a read-only root filesystem, no capabilities and `no-new-privileges`.

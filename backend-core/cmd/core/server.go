@@ -70,9 +70,11 @@ func (rt *coreRuntime) serveHTTP(ctx context.Context) error {
 		organizations:    services.OrganizationService,
 		tracer:           rt.tracer(),
 	})
-	widgetEngine := rt.widgetEngine(controllers, services)
+	widgetEngine, mcpEngine := rt.widgetEngine(controllers, services), rt.mcpEngine(services)
 	go rt.serveMetrics(ctx)
-	return rt.serveListeners(ctx, engine, widgetEngine)
+	return rt.serveListeners(ctx, engine,
+		publicListener{addr: rt.cfg.Widget.ListenAddr, engine: widgetEngine},
+		publicListener{addr: rt.cfg.MCPServer.ListenAddr, engine: mcpEngine})
 }
 
 func parseTrustedProxyCIDRs(cidrs []string) ([]netip.Prefix, error) {

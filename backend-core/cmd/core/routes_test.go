@@ -33,6 +33,7 @@ import (
 	inspectorcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/controller"
 	jobscontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/controller"
 	llmcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/controller"
+	mcpservercontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/controller"
 	orgcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/controller"
 	orgmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
@@ -58,6 +59,7 @@ func testControllers() ControllerContainer {
 		InspectorController: inspectorcontroller.NewInspectorController(nil),
 		CandidateController: evalcontroller.NewCandidateController(nil, config.ConversationConfig{}, 1),
 		JobsController:      jobscontroller.NewJobsController(nil, 1, pagination.Limits{}),
+		MCPKeyController:    mcpservercontroller.NewMCPKeyController(nil, mcpservercontroller.KeyControllerParams{MaxBodyBytes: 1}),
 
 		OrganizationController: orgcontroller.NewOrganizationController(nil, 1, pagination.Limits{}),
 		AppProxyController:     appcontroller.NewAppProxyController(nil, 1),

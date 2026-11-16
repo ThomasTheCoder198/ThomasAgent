@@ -266,7 +266,7 @@ func (r *run) recordLedger(callKey string, call calllog.LLMCall, m llmmodel.Reso
 		CallKey: callKey, RunID: &runID, ConversationID: &conversationID, ProviderID: &providerID, Step: call.Step,
 		Provider: call.Provider, ModelRef: call.Model, Role: call.Role, Usage: usage, Attempts: timing.attempts,
 		KeyOwnerTenantID: m.ProviderTenantID, ErrorCode: call.ErrorCode, Duration: call.Duration, TTFT: call.TTFT,
-		WidgetID: r.widget, VisitorID: r.visitor,
+		WidgetID: r.widget, VisitorID: r.visitor, MCPKeyID: r.mcpKey,
 	})
 	if err != nil {
 		r.svc.deps.Log.WarnContext(r.ctx, logLedgerFailed, logging.FieldRunID, runID, logging.FieldError, err.Error())

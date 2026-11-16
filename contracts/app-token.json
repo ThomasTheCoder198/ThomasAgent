@@ -199,6 +199,35 @@
         "iat": 1790999995,
         "exp": 1791000055
       }
+    },
+    {
+      "name": "mcp call",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6InRob21hcy1hcHArand0Iiwia2lkIjoidGVzdC0xIn0.eyJpc3MiOiJ0aG9tYXMtY29yZSIsImF1ZCI6IjZmMWMyYTllLTNiN2QtNGMxYS05ZTJmLTVkOGI3YTZjNGUzZiIsIm9pZCI6Im9yZy1hbHBoYSIsImNoIjoibWNwIiwiYWlkIjoiMGI4ZTRkMmMtMWEzZi00ZTVkLThjN2ItOWE2ZjVlNGQzYzJiIiwidmlkIjoiNWMwZTdhMWQtMmI0Zi00ZDZhLTllM2MtMWY4YTdiNmQ1YzRlIiwic2NwIjoidG9vbDplY2hvX3RpbWUiLCJyaWQiOiJyZXFfM2YyYjhjMWUtOWQ0YS00YjdlLThmMjEtMGM2ZDVlNGEzYjIxIiwianRpIjoianRpLTAwMDEiLCJpYXQiOjE3OTA5OTk5OTUsImV4cCI6MTc5MTAwMDA1NX0.LMIlgbU2r1S9LItuMhR9KlXSPg5-J3ONX_i1ZTOsFr4Hm6lRJb8dg0UxbBRvadz7llugMcY6NIROqwCZpI7WCg",
+      "claims": {
+        "iss": "thomas-core",
+        "aud": "6f1c2a9e-3b7d-4c1a-9e2f-5d8b7a6c4e3f",
+        "oid": "org-alpha",
+        "ch": "mcp",
+        "aid": "0b8e4d2c-1a3f-4e5d-8c7b-9a6f5e4d3c2b",
+        "vid": "5c0e7a1d-2b4f-4d6a-9e3c-1f8a7b6d5c4e",
+        "scp": "tool:echo_time",
+        "rid": "req_3f2b8c1e-9d4a-4b7e-8f21-0c6d5e4a3b21",
+        "jti": "jti-0001",
+        "iat": 1790999995,
+        "exp": 1791000055
+      }
+    }
+  ],
+  "customAppInvalid": [
+    {
+      "name": "mcp call without key id",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6InRob21hcy1hcHArand0Iiwia2lkIjoidGVzdC0xIn0.eyJpc3MiOiJ0aG9tYXMtY29yZSIsImF1ZCI6IjZmMWMyYTllLTNiN2QtNGMxYS05ZTJmLTVkOGI3YTZjNGUzZiIsIm9pZCI6Im9yZy1hbHBoYSIsImNoIjoibWNwIiwiYWlkIjoiMGI4ZTRkMmMtMWEzZi00ZTVkLThjN2ItOWE2ZjVlNGQzYzJiIiwic2NwIjoidG9vbDplY2hvX3RpbWUiLCJyaWQiOiJyZXFfM2YyYjhjMWUtOWQ0YS00YjdlLThmMjEtMGM2ZDVlNGEzYjIxIiwianRpIjoianRpLTAwMDEiLCJpYXQiOjE3OTA5OTk5OTUsImV4cCI6MTc5MTAwMDA1NX0.dJdhK4tP0OLgkcFrDpDwBn9-WhiFEdgV8KS-QQeEISW2eYrGgEMZJ8k3rML-wYEzd-3ofNbgmEz0n4J6wCzpDQ",
+      "reason": "missing_claim"
+    },
+    {
+      "name": "widget call without visitor id",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6InRob21hcy1hcHArand0Iiwia2lkIjoidGVzdC0xIn0.eyJpc3MiOiJ0aG9tYXMtY29yZSIsImF1ZCI6IjZmMWMyYTllLTNiN2QtNGMxYS05ZTJmLTVkOGI3YTZjNGUzZiIsIm9pZCI6Im9yZy1hbHBoYSIsImNoIjoid2lkZ2V0IiwiYWlkIjoiMGI4ZTRkMmMtMWEzZi00ZTVkLThjN2ItOWE2ZjVlNGQzYzJiIiwic2NwIjoidG9vbDplY2hvX3RpbWUiLCJyaWQiOiJyZXFfM2YyYjhjMWUtOWQ0YS00YjdlLThmMjEtMGM2ZDVlNGEzYjIxIiwianRpIjoianRpLTAwMDEiLCJpYXQiOjE3OTA5OTk5OTUsImV4cCI6MTc5MTAwMDA1NX0.5xWcu-vvSjIF5rCTKRTK-8EFbbmM_nvvmSD7Y7KcyitYaQi4OB_kgeXz3wKE7p93MH15jxcDZTC8FBhQguSnBg",
+      "reason": "missing_claim"
     }
   ]
 }

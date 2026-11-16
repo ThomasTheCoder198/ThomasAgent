@@ -140,3 +140,16 @@ func TestObserveOutboxPublish_CountsByStreamAndOutcome(t *testing.T) {
 	require.Contains(t, body, `outbox_publish_total{outcome="error",stream="chat.runs"} 1`)
 	require.Contains(t, body, `outbox_publish_duration_seconds_count{outcome="success",stream="chat.runs"} 1`)
 }
+
+func TestObserveMCPRequest_CountsByOutcomeOnly(t *testing.T) {
+	m := New(testHTTPBuckets, testLLMBuckets)
+	m.ObserveMCPRequest("ok", 2*time.Second)
+	m.ObserveMCPRequest("ok", time.Second)
+	m.ObserveMCPRequest("unauthorized", time.Millisecond)
+	require.InDelta(t, 2, testutil.ToFloat64(m.mcpRequests.WithLabelValues("ok")), 0)
+	require.InDelta(t, 1, testutil.ToFloat64(m.mcpRequests.WithLabelValues("unauthorized")), 0)
+	body := scrape(t, m)
+	require.Contains(t, body, `core_mcp_server_requests_total{outcome="ok"} 2`)
+	require.Contains(t, body, "core_mcp_server_request_seconds_count 3")
+	require.NotContains(t, body, "mcp_key", "no key or agent label")
+}

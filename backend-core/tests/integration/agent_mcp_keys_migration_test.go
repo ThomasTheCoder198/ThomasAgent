@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
@@ -25,6 +26,13 @@ func insertMCPKey(ctx context.Context, db postgres.DBTX, id, org, agent, name, h
 }
 
 // Both directions run on the throwaway container of pgtest, never on a dev database.
+func usageKeyIndexExists(ctx context.Context, t *testing.T, pool *pgxpool.Pool) bool {
+	t.Helper()
+	var present bool
+	require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('idx_llm_usage_tenant_mcp_key_created') IS NOT NULL`).Scan(&present))
+	return present
+}
+
 func TestAgentMCPKeysMigration(t *testing.T) {
 	ctx := context.Background()
 	pool := pgtest.Start(t)
@@ -81,6 +89,7 @@ func TestAgentMCPKeysMigration(t *testing.T) {
 		require.Zero(t, fks, "deleting a key must never delete cost rows")
 		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_name = 'llm_usage' AND column_name = 'mcp_key_id'`).Scan(&columns))
 		require.Equal(t, 1, columns)
+		require.True(t, usageKeyIndexExists(ctx, t, pool), "the per-key daily usage query is indexed")
 	})
 
 	t.Run("down refuses while an mcp conversation exists, then restores the schema", func(t *testing.T) {
@@ -98,6 +107,7 @@ func TestAgentMCPKeysMigration(t *testing.T) {
 		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns
 			WHERE column_name = 'mcp_key_id' AND table_name IN ('conversations', 'llm_usage')`).Scan(&columns))
 		require.Zero(t, columns)
+		require.False(t, usageKeyIndexExists(ctx, t, pool), "down drops the usage index")
 		_, err = pool.Exec(ctx, `INSERT INTO conversations (id, tenant_id, agent_id, user_id, channel) VALUES (gen_random_uuid(), 'org-a', $1, $2, 'mcp')`, agentA, user)
 		require.ErrorContains(t, err, "ck_conversations_channel", "the old channel check is back")
 	})

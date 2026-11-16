@@ -44,6 +44,8 @@ CREATE INDEX idx_conversations_tenant_mcp_key ON conversations (tenant_id, mcp_k
 -- No foreign key on purpose, as for widget_id: deleting a key or purging a conversation never deletes cost rows,
 -- so the daily sums of the key, org and platform cannot be reset.
 ALTER TABLE llm_usage ADD COLUMN mcp_key_id uuid NULL;
+-- The per-key daily cap sums a key's rows since midnight on every capped call.
+CREATE INDEX idx_llm_usage_tenant_mcp_key_created ON llm_usage (tenant_id, mcp_key_id, created_at) WHERE mcp_key_id IS NOT NULL;
 
 -- +goose Down
 -- +goose StatementBegin
@@ -54,6 +56,7 @@ BEGIN
     END IF;
 END $$;
 -- +goose StatementEnd
+DROP INDEX idx_llm_usage_tenant_mcp_key_created;
 ALTER TABLE llm_usage DROP COLUMN mcp_key_id;
 DROP INDEX idx_conversations_tenant_mcp_key;
 ALTER TABLE conversations

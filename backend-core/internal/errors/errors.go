@@ -289,7 +289,7 @@ func LookupDefinition(code Code) ErrorDefinition {
 	case CodeLLMRoleNotAssigned:
 		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Vai trò này chưa được gán model.", MessageEN: "No model is assigned to this role."}
 	case CodeMCPAuthRequired:
-		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Máy chủ MCP yêu cầu xác thực lại.", MessageEN: "The MCP server requires authentication."}
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Kết nối MCP client yêu cầu xác thực lại.", MessageEN: "The MCP client connection requires authentication."}
 	case CodeMCPBudgetExceeded:
 		return ErrorDefinition{HTTPStatus: 402, Retryable: false, MessageVI: "Đã hết ngân sách chi tiêu cho lời gọi MCP. Vui lòng quay lại sau.", MessageEN: "The spending budget for MCP calls is used up. Please come back later."}
 	case CodeMCPDestinationRejected:
@@ -305,19 +305,19 @@ func LookupDefinition(code Code) ErrorDefinition {
 	case CodeMCPKeyRunLimit:
 		return ErrorDefinition{HTTPStatus: 429, Retryable: true, MessageVI: "Khóa MCP đang chạy quá nhiều yêu cầu cùng lúc. Vui lòng thử lại sau.", MessageEN: "This MCP key has too many requests running at once. Please try again shortly."}
 	case CodeMCPOAuthFailed:
-		return ErrorDefinition{HTTPStatus: 400, Retryable: false, MessageVI: "Không hoàn tất được đăng nhập OAuth với máy chủ MCP.", MessageEN: "OAuth sign-in with the MCP server failed."}
+		return ErrorDefinition{HTTPStatus: 400, Retryable: false, MessageVI: "Không hoàn tất được đăng nhập OAuth cho kết nối MCP client.", MessageEN: "OAuth sign-in for the MCP client connection failed."}
 	case CodeMCPResponseInvalid:
-		return ErrorDefinition{HTTPStatus: 502, Retryable: false, MessageVI: "Máy chủ MCP trả về dữ liệu không hợp lệ.", MessageEN: "The MCP server returned an invalid response."}
+		return ErrorDefinition{HTTPStatus: 502, Retryable: false, MessageVI: "Kết nối MCP client nhận dữ liệu không hợp lệ từ máy chủ MCP.", MessageEN: "The MCP client connection received an invalid response from the MCP server."}
 	case CodeMCPServerDisabled:
 		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Máy chủ MCP đang tắt.", MessageEN: "The MCP server is turned off."}
 	case CodeMCPServerNotFound:
-		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy máy chủ MCP.", MessageEN: "MCP server not found."}
+		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy kết nối MCP client.", MessageEN: "MCP client connection not found."}
 	case CodeMCPServerSlugTaken:
-		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Mã định danh máy chủ MCP đã được dùng.", MessageEN: "This MCP server slug is already in use."}
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Mã định danh kết nối MCP client đã được dùng.", MessageEN: "This MCP client connection slug is already in use."}
 	case CodeMCPToolFailed:
 		return ErrorDefinition{HTTPStatus: 502, Retryable: false, MessageVI: "Công cụ MCP báo lỗi.", MessageEN: "The MCP tool reported an error."}
 	case CodeMCPUnavailable:
-		return ErrorDefinition{HTTPStatus: 502, Retryable: false, MessageVI: "Không kết nối được máy chủ MCP.", MessageEN: "The MCP server cannot be reached."}
+		return ErrorDefinition{HTTPStatus: 502, Retryable: false, MessageVI: "Kết nối MCP client không tới được máy chủ MCP.", MessageEN: "The MCP client connection cannot reach the MCP server."}
 	case CodeMethodNotAllowed:
 		return ErrorDefinition{HTTPStatus: 405, Retryable: false, MessageVI: "Phương thức không được hỗ trợ.", MessageEN: "This method is not allowed."}
 	case CodeNotFound:

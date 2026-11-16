@@ -260,19 +260,19 @@ errors:
   - code: MCP_SERVER_NOT_FOUND
     status: 404
     retryable: false
-    message: { vi: "Không tìm thấy máy chủ MCP.", en: "MCP server not found." }
+    message: { vi: "Không tìm thấy kết nối MCP client.", en: "MCP client connection not found." }
   - code: MCP_SERVER_SLUG_TAKEN
     status: 409
     retryable: false
-    message: { vi: "Mã định danh máy chủ MCP đã được dùng.", en: "This MCP server slug is already in use." }
+    message: { vi: "Mã định danh kết nối MCP client đã được dùng.", en: "This MCP client connection slug is already in use." }
   - code: MCP_UNAVAILABLE
     status: 502
     retryable: false
-    message: { vi: "Không kết nối được máy chủ MCP.", en: "The MCP server cannot be reached." }
+    message: { vi: "Kết nối MCP client không tới được máy chủ MCP.", en: "The MCP client connection cannot reach the MCP server." }
   - code: MCP_AUTH_REQUIRED
     status: 409
     retryable: false
-    message: { vi: "Máy chủ MCP yêu cầu xác thực lại.", en: "The MCP server requires authentication." }
+    message: { vi: "Kết nối MCP client yêu cầu xác thực lại.", en: "The MCP client connection requires authentication." }
   - code: MCP_DESTINATION_REJECTED
     status: 400
     retryable: false
@@ -284,11 +284,11 @@ errors:
   - code: MCP_RESPONSE_INVALID
     status: 502
     retryable: false
-    message: { vi: "Máy chủ MCP trả về dữ liệu không hợp lệ.", en: "The MCP server returned an invalid response." }
+    message: { vi: "Kết nối MCP client nhận dữ liệu không hợp lệ từ máy chủ MCP.", en: "The MCP client connection received an invalid response from the MCP server." }
   - code: MCP_OAUTH_FAILED
     status: 400
     retryable: false
-    message: { vi: "Không hoàn tất được đăng nhập OAuth với máy chủ MCP.", en: "OAuth sign-in with the MCP server failed." }
+    message: { vi: "Không hoàn tất được đăng nhập OAuth cho kết nối MCP client.", en: "OAuth sign-in for the MCP client connection failed." }
   - code: COMPOSIO_NOT_CONFIGURED
     status: 409
     retryable: false

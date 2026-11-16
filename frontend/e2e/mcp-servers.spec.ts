@@ -156,7 +156,7 @@ test("unreachable state and OAuth return feedback", async ({ page }, info) => {
   await expect(page).toHaveURL(new RegExp(`/tools/mcp/${server.id}$`));
   await page.goto(`/tools/mcp/${server.id}?oauth=error`);
   await expect(
-    page.getByText("Không hoàn tất được đăng nhập OAuth với máy chủ MCP.", { exact: true }),
+    page.getByText("Không hoàn tất được đăng nhập OAuth cho kết nối MCP client.", { exact: true }),
   ).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/tools/mcp/${server.id}$`));
 });

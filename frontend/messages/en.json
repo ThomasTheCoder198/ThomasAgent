@@ -75,8 +75,8 @@
     "connectedPageBody": "You can close this tab."
   },
   "mcp": {
-    "title": "MCP servers",
-    "add": "Add MCP server",
+    "title": "MCP client",
+    "add": "Connect an MCP server",
     "addHint": "Add a server, then test its connection and refresh its tools. HTTP requires a host allowed by core.",
     "name": "Name",
     "slug": "Slug",
@@ -93,9 +93,9 @@
       "url": "https://mcp.example.com/mcp",
       "headerName": "X-API-Key"
     },
-    "emptyTitle": "No MCP servers yet",
-    "emptyBody": "Add a server to discover and use its tools.",
-    "empty": "No MCP servers yet. Add a server to discover its tools.",
+    "emptyTitle": "No MCP client connections yet",
+    "emptyBody": "Connect to outside MCP servers so Agents can use their tools.",
+    "empty": "No MCP client connections yet. Connect an MCP server to discover its tools.",
     "lastChecked": "Last checked",
     "neverChecked": "Never",
     "toolCount": "{count} tools",
@@ -135,12 +135,12 @@
     "reviewHint": "Changed tools are unavailable until reviewed. A policy change also confirms review.",
     "connect": "Connect",
     "reconnect": "Reconnect",
-    "oauthOk": "MCP server connected",
+    "oauthOk": "MCP client connected",
     "oauthError": "Could not connect. Try again.",
     "delete": "Delete",
     "deleteTitle": "Delete {name}?",
     "deleteHint": "This removes the server and its tools from every Agent using this source. Agents will lose access to these tools.",
-    "deleted": "MCP server deleted",
+    "deleted": "MCP client connection deleted",
     "tabs": {
       "tools": "Tools",
       "connection": "Connection"
@@ -151,7 +151,7 @@
     "review": "Review",
     "missingTool": "Missing from the server's latest tools",
     "title": "Tools",
-    "subtitle": "Manage Apps, MCP servers and Composio for the selected organization.",
+    "subtitle": "Manage Apps, MCP client and Composio for the selected organization.",
     "uploadManifest": "Upload manifest",
     "upload": "Upload",
     "uploadBody": "Paste YAML or choose a manifest file. Versions are immutable.",
@@ -258,7 +258,7 @@
     },
     "sourceTabs": {
       "apps": "Apps",
-      "mcp": "MCP servers",
+      "mcp": "MCP client",
       "composio": "Composio"
     }
   },
@@ -318,7 +318,7 @@
   },
   "empty": {
     "toolsTitle": "No tools connected",
-    "toolsBody": "Apps, MCP servers and Composio will appear here from M3.",
+    "toolsBody": "Apps, MCP client and Composio will appear here from M3.",
     "recentsEmpty": "Recent conversations will show up here."
   },
   "chat": {
@@ -424,14 +424,14 @@
   },
   "agents": {
     "sourcesTitle": "Tool sources",
-    "sourcesHint": "Enable Apps, MCP servers and Composio for this Agent. Manage tool policies on Tools.",
-    "mcpTitle": "MCP servers",
+    "sourcesHint": "Enable Apps, MCP client and Composio for this Agent. Manage tool policies on Tools.",
+    "mcpTitle": "MCP client",
     "composioTitle": "Composio",
     "composioSettings": "Composio settings",
     "composioLoadFailed": "Could not load Composio.",
     "addComposio": "Set up Composio",
-    "mcpLoadFailed": "Could not load MCP servers.",
-    "addMcp": "Add an MCP server",
+    "mcpLoadFailed": "Could not load MCP client.",
+    "addMcp": "Connect an MCP server",
     "serverSettings": "Server settings",
     "appsTitle": "Apps",
     "appsHint": "Enable Custom Apps for this Agent. Tool policies apply across the org and are managed on Tools.",

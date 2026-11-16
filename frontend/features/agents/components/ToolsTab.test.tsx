@@ -181,13 +181,13 @@ describe("ToolsTab", () => {
   );
   it("offers both source types in an empty catalog", () => {
     renderTab(agent);
-    expect(screen.getByRole("link", { name: "Add an MCP server" })).toHaveAttribute("href", "/tools");
+    expect(screen.getByRole("link", { name: "Connect an MCP server" })).toHaveAttribute("href", "/tools");
   });
   it("keeps KB tools visible but prevents editing an incompletely loaded source catalog", () => {
     renderTab(agent, { apps: [app("s1", "Sample", 2)], mcpError: { message: "down", requestId: "req_mcp" } });
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(4);
-    expect(screen.getByText("Could not load MCP servers.")).toBeVisible();
+    expect(screen.getByText("Could not load MCP client.")).toBeVisible();
     expect(screen.getByText(/req_mcp/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
   });
@@ -215,7 +215,7 @@ describe("ToolsTab", () => {
       sources: { sourceIds: ["down"], toolCount: 6, maxTools: 40 },
       save,
     });
-    expect(screen.getByRole("heading", { name: "MCP servers" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "MCP client" })).toBeVisible();
     expect(screen.getByRole("switch", { name: "down" })).toBeDisabled();
     expect(screen.getByRole("switch", { name: "down" })).toBeChecked();
     expect(screen.getByRole("switch", { name: "auth" })).toBeDisabled();

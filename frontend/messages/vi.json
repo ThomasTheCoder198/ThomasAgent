@@ -75,8 +75,8 @@
     "connectedPageBody": "Bạn có thể đóng tab này."
   },
   "mcp": {
-    "title": "Máy chủ MCP",
-    "add": "Thêm máy chủ MCP",
+    "title": "MCP client",
+    "add": "Kết nối MCP server",
     "addHint": "Thêm máy chủ, thử kết nối rồi làm mới công cụ. HTTP cần máy chủ được core cho phép.",
     "name": "Tên",
     "slug": "Slug",
@@ -93,9 +93,9 @@
       "url": "https://mcp.example.com/mcp",
       "headerName": "X-API-Key"
     },
-    "emptyTitle": "Chưa có máy chủ MCP",
-    "emptyBody": "Thêm máy chủ để khám phá và dùng công cụ của nó.",
-    "empty": "Chưa có máy chủ MCP. Thêm máy chủ để khám phá công cụ.",
+    "emptyTitle": "Chưa có kết nối MCP client",
+    "emptyBody": "Kết nối tới MCP server bên ngoài để Agent dùng công cụ của chúng.",
+    "empty": "Chưa có kết nối MCP client. Kết nối một MCP server để khám phá công cụ.",
     "lastChecked": "Kiểm tra lần cuối",
     "neverChecked": "Chưa kiểm tra",
     "toolCount": "{count} công cụ",
@@ -135,12 +135,12 @@
     "reviewHint": "Công cụ thay đổi chưa khả dụng cho đến khi được xem lại. Đổi chính sách cũng xác nhận việc xem lại.",
     "connect": "Kết nối",
     "reconnect": "Kết nối lại",
-    "oauthOk": "Đã kết nối máy chủ MCP",
+    "oauthOk": "MCP client đã kết nối",
     "oauthError": "Không thể kết nối. Hãy thử lại.",
     "delete": "Xoá",
     "deleteTitle": "Xoá {name}?",
     "deleteHint": "Máy chủ và công cụ sẽ bị gỡ khỏi mọi Agent đang dùng nguồn này. Các Agent sẽ mất quyền truy cập những công cụ này.",
-    "deleted": "Đã xoá máy chủ MCP",
+    "deleted": "Đã xoá kết nối MCP client",
     "tabs": {
       "tools": "Công cụ",
       "connection": "Kết nối"
@@ -151,7 +151,7 @@
     "review": "Xem lại",
     "missingTool": "Không còn trong danh sách công cụ mới nhất của máy chủ",
     "title": "Công cụ",
-    "subtitle": "Quản lý Apps, máy chủ MCP và Composio cho tổ chức đang chọn.",
+    "subtitle": "Quản lý Apps, MCP client và Composio cho tổ chức đang chọn.",
     "uploadManifest": "Tải manifest",
     "upload": "Tải lên",
     "uploadBody": "Dán YAML hoặc chọn tệp manifest. Các phiên bản không thể sửa đổi.",
@@ -258,7 +258,7 @@
     },
     "sourceTabs": {
       "apps": "Apps",
-      "mcp": "Máy chủ MCP",
+      "mcp": "MCP client",
       "composio": "Composio"
     }
   },
@@ -318,7 +318,7 @@
   },
   "empty": {
     "toolsTitle": "Chưa kết nối công cụ nào",
-    "toolsBody": "App, MCP server và Composio sẽ xuất hiện ở đây từ M3.",
+    "toolsBody": "App, MCP client và Composio sẽ xuất hiện ở đây từ M3.",
     "recentsEmpty": "Hội thoại gần đây sẽ hiện ở đây."
   },
   "chat": {
@@ -424,14 +424,14 @@
   },
   "agents": {
     "sourcesTitle": "Nguồn công cụ",
-    "sourcesHint": "Bật Apps, máy chủ MCP và Composio cho Agent này. Quản lý chính sách công cụ tại trang Công cụ.",
-    "mcpTitle": "Máy chủ MCP",
+    "sourcesHint": "Bật Apps, MCP client và Composio cho Agent này. Quản lý chính sách công cụ tại trang Công cụ.",
+    "mcpTitle": "MCP client",
     "composioTitle": "Composio",
     "composioSettings": "Cài đặt Composio",
     "composioLoadFailed": "Không tải được Composio.",
     "addComposio": "Thiết lập Composio",
-    "mcpLoadFailed": "Không tải được máy chủ MCP.",
-    "addMcp": "Thêm máy chủ MCP",
+    "mcpLoadFailed": "Không tải được MCP client.",
+    "addMcp": "Kết nối MCP server",
     "serverSettings": "Cài đặt máy chủ",
     "appsTitle": "Apps",
     "appsHint": "Bật Custom App cho Agent này. Chính sách công cụ áp dụng cho cả tổ chức và được quản lý ở trang Tools.",

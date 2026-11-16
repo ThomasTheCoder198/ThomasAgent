@@ -52,7 +52,7 @@ test("uploads an App, pages its tools, saves a policy, activates a version and d
 
   // Index: three tabs, no count pills, the App as a ruled row on the first page.
   await expect(page.getByRole("tab", { name: "Apps", exact: true })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tab", { name: "Máy chủ MCP", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "MCP client", exact: true })).toBeVisible();
   const row = page.getByRole("link", { name: new RegExp(name) });
   await expect(row).toHaveAccessibleName(name);
   await expect(row).not.toContainText("Mở ›");
@@ -185,10 +185,10 @@ test("the Apps tab pages seven Apps five at a time and ?tab= selects the tab", a
   await expect(nav).toContainText("Trang 1");
   expect(await rows.allTextContents()).toEqual(firstPage);
 
-  await page.getByRole("tab", { name: "Máy chủ MCP", exact: true }).click();
+  await page.getByRole("tab", { name: "MCP client", exact: true }).click();
   await expect(page).toHaveURL(/[?&]tab=mcp/);
   await page.reload();
-  await expect(page.getByRole("tab", { name: "Máy chủ MCP", exact: true })).toHaveAttribute(
+  await expect(page.getByRole("tab", { name: "MCP client", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
   );

@@ -501,44 +501,49 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	if err != nil {
 		return ServiceContainer{}, err
 	}
-	customAppService := rt.newCustomAppService(pool, repositories, clients)
 	agentMCP, err := rt.newAgentMCPServices(pool, redisClient, repositories, chatService, budgetService)
 	if err != nil {
 		return ServiceContainer{}, err
 	}
-	return ServiceContainer{
+	services := ServiceContainer{
 		AgentService:      agentService,
 		AgentMCPServices:  agentMCP,
 		MCPClientServices: rt.newMCPClientServices(pool, redisClient, cipher, clients, repositories),
 		WidgetServices:    rt.newWidgetServices(pool, redisClient, repositories, chatService, clients.Ragx, budgetService),
 		ConversationService: convservice.NewConversationService(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo,
 			repositories.AgentRepo, clients.Ragx, rt.cfg.Conversation, rt.log),
-		RetentionService:    convservice.NewRetentionService(pool, repositories.ConversationRepo, rt.cfg.Conversation, time.Now),
-		ChatStore:           chatStore,
-		RunService:          runService,
-		ChatService:         chatService,
-		SteerService:        chatservice.NewSteerService(chatStore, control.NewBus(redisClient), rt.cfg.Chat, rt.log),
-		AuthService:         authService,
-		ProviderService:     providerService,
-		LLMModelService:     llmservice.NewLLMModelService(pool, repositories.LLMModelRepo, repositories.RoleRepo, modelCache),
-		ModelSyncService:    llmservice.NewModelSyncService(pool, providerService, repositories.LLMModelRepo, clients.ModelCatalog, rt.cfg.ProviderMaxRemoteModels, modelCache),
-		RoleService:         llmservice.NewRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
-		ResolveService:      resolveService,
-		ModelProbeService:   llmservice.NewModelProbeService(resolveService, clients.ProbeRegistry, clients.CallLog, ledger, rt.cfg.LLM.ProbeTimeout, rt.log),
-		OrgRoleService:      llmservice.NewOrgRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
-		BudgetService:       budgetService,
-		UsageService:        usageservice.NewUsageService(pool, repositories.UsageRepo, rt.cfg.Usage, time.Now),
-		InspectorService:    inspectorservice.NewInspectorService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.UsageRepo, rt.cfg.PhoenixURL),
-		CandidateService:    evalservice.NewCandidateService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.MessageRepo, repositories.CandidateRepo, rt.cfg.Eval.CandidateMaxRunes, time.Now),
-		DeadLetterService:   jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx),
-		CustomAppService:    customAppService,
-		CollectionService:   appservice.NewCollectionService(pool, apprepository.NewCollectionRepo(), customAppService),
-		SourceOptionService: appservice.NewSourceOptionService(pool, apprepository.NewSourceOptionRepo()),
-		ComposioService:     rt.newComposioService(pool, cipher, clients, repositories),
+		RetentionService:  convservice.NewRetentionService(pool, repositories.ConversationRepo, rt.cfg.Conversation, time.Now),
+		ChatStore:         chatStore,
+		RunService:        runService,
+		ChatService:       chatService,
+		SteerService:      chatservice.NewSteerService(chatStore, control.NewBus(redisClient), rt.cfg.Chat, rt.log),
+		AuthService:       authService,
+		ProviderService:   providerService,
+		LLMModelService:   llmservice.NewLLMModelService(pool, repositories.LLMModelRepo, repositories.RoleRepo, modelCache),
+		ModelSyncService:  llmservice.NewModelSyncService(pool, providerService, repositories.LLMModelRepo, clients.ModelCatalog, rt.cfg.ProviderMaxRemoteModels, modelCache),
+		RoleService:       llmservice.NewRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
+		ResolveService:    resolveService,
+		ModelProbeService: llmservice.NewModelProbeService(resolveService, clients.ProbeRegistry, clients.CallLog, ledger, rt.cfg.LLM.ProbeTimeout, rt.log),
+		OrgRoleService:    llmservice.NewOrgRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
+		BudgetService:     budgetService,
+		UsageService:      usageservice.NewUsageService(pool, repositories.UsageRepo, rt.cfg.Usage, time.Now),
+		InspectorService:  inspectorservice.NewInspectorService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.UsageRepo, rt.cfg.PhoenixURL),
+		CandidateService:  evalservice.NewCandidateService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.MessageRepo, repositories.CandidateRepo, rt.cfg.Eval.CandidateMaxRunes, time.Now),
+		DeadLetterService: jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx),
+		ComposioService:   rt.newComposioService(pool, cipher, clients, repositories),
 
 		OrganizationService: organizationService,
 		AppProxyService:     proxyservice.NewAppProxyService(clients.Ragx),
-	}, nil
+	}
+	rt.addCustomAppServices(&services, pool, repositories, clients)
+	return services, nil
+}
+
+// addCustomAppServices wires the Custom App service with the Agent tool-source pickers that read from it.
+func (rt *coreRuntime) addCustomAppServices(services *ServiceContainer, pool *pgxpool.Pool, repositories RepositoryContainer, clients ClientContainer) {
+	services.CustomAppService = rt.newCustomAppService(pool, repositories, clients)
+	services.CollectionService = appservice.NewCollectionService(pool, apprepository.NewCollectionRepo(), services.CustomAppService)
+	services.SourceOptionService = appservice.NewSourceOptionService(pool, apprepository.NewSourceOptionRepo())
 }
 
 type ControllerContainer struct {

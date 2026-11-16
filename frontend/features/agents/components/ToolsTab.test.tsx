@@ -250,7 +250,7 @@ describe("ToolsTab", () => {
   );
   it("offers both source types in an empty catalog", async () => {
     await renderTab(agent);
-    expect(screen.getByRole("link", { name: "Add an MCP server" })).toHaveAttribute("href", "/tools?tab=mcp");
+    expect(screen.getByRole("link", { name: "Connect an MCP server" })).toHaveAttribute("href", "/tools?tab=mcp");
   });
   it("keeps Apps editable when only MCP servers fail, with Retry and the request ID in that group", async () => {
     await renderTab(agent, {
@@ -258,7 +258,7 @@ describe("ToolsTab", () => {
       mcpError: { message: "down", requestId: "req_mcp" },
     });
     expect(screen.getByRole("switch", { name: "Sample" })).toBeEnabled();
-    expect(screen.getByText("Could not load MCP servers.")).toBeVisible();
+    expect(screen.getByText("Could not load MCP client.")).toBeVisible();
     expect(screen.getByText(/req_mcp/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
   });

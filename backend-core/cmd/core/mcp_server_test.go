@@ -1,6 +1,8 @@
 package main
 
 import (
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -10,6 +12,8 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/metrics"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
 )
 
 func TestMCPEngine_NilWhenDisabled(t *testing.T) {
@@ -38,6 +42,33 @@ func TestMCPListener_MountsOnlyTheEndpointAndSetsTheAgentID(t *testing.T) {
 		require.Equal(t, http.StatusNotFound, code, path)
 		require.Contains(t, body, `"NOT_FOUND"`)
 	}
+}
+
+// The MCP listener faces outside clients: it never adopts a client's X-Request-Id, even a well-formed one.
+func TestMCPListener_AlwaysAssignsItsOwnRequestID(t *testing.T) {
+	const clientID = "req_00000000-0000-4000-8000-0000000000aa"
+	rt := newTestMCPRuntime(t)
+	var inContext string
+	engine := rt.mcpRouter()
+	registerMCPListenerRoutes(engine, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inContext = requestid.FromContext(r.Context())
+		w.WriteHeader(http.StatusNoContent)
+	}), nil)
+
+	req := httptest.NewRequest(http.MethodPost, "/mcp/v1/agents/7d8f1c52-0000-4000-8000-000000000001", nil)
+	req.Header.Set(requestid.Header, clientID)
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, req)
+
+	header := rec.Header().Get(requestid.Header)
+	require.True(t, requestid.IsValid(header))
+	require.NotEqual(t, clientID, header, "the response header is a fresh id")
+	require.Equal(t, header, inContext, "the request context carries the same fresh id a tool result would quote")
+}
+
+func newTestMCPRuntime(t *testing.T) *coreRuntime {
+	t.Helper()
+	return &coreRuntime{cfg: config.Config{}, log: slog.New(slog.NewTextHandler(io.Discard, nil)), metrics: metrics.New(nil, nil)}
 }
 
 func TestToolLimiter_BuiltForMCPEvenWhenTheWidgetIsOff(t *testing.T) {

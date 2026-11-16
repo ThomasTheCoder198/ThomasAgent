@@ -15,11 +15,21 @@ const panicCauseFormat = "panic: %v"
 type Middleware = gin.HandlerFunc
 
 func NewRouter(errorLogger ErrorLogger, middlewares ...Middleware) *gin.Engine {
+	return newRouter(assignRequestID, errorLogger, middlewares)
+}
+
+// NewUntrustedRouter is NewRouter for a listener that faces outside clients: it never adopts a client's X-Request-Id
+// and gives every request a fresh one, so a caller cannot choose or reuse the id that logs and records carry.
+func NewUntrustedRouter(errorLogger ErrorLogger, middlewares ...Middleware) *gin.Engine {
+	return newRouter(assignFreshRequestID, errorLogger, middlewares)
+}
+
+func newRouter(assign Middleware, errorLogger ErrorLogger, middlewares []Middleware) *gin.Engine {
 	r := gin.New()
 	r.HandleMethodNotAllowed = true
 	r.RedirectTrailingSlash = false
 	r.RedirectFixedPath = false
-	r.Use(assignRequestID)
+	r.Use(assign)
 	r.Use(middlewares...)
 	r.Use(injectErrorLogger(errorLogger), recoverPanics)
 	r.NoRoute(func(c *gin.Context) { Fail(c, errors.ErrNotFound) })
@@ -29,6 +39,18 @@ func NewRouter(errorLogger ErrorLogger, middlewares ...Middleware) *gin.Engine {
 
 func assignRequestID(c *gin.Context) {
 	id, origin := acceptRequestID(c.Request.Header.Get(requestid.Header))
+	c.Writer.Header().Set(requestid.Header, id)
+	ctx := withRequestIDOrigin(requestid.NewContext(c.Request.Context(), id), origin)
+	c.Request = c.Request.WithContext(ctx)
+	c.Next()
+}
+
+func assignFreshRequestID(c *gin.Context) {
+	origin := requestIDGenerated
+	if c.Request.Header.Get(requestid.Header) != "" {
+		origin = requestIDReplaced
+	}
+	id := requestid.NewRequest()
 	c.Writer.Header().Set(requestid.Header, id)
 	ctx := withRequestIDOrigin(requestid.NewContext(c.Request.Context(), id), origin)
 	c.Request = c.Request.WithContext(ctx)

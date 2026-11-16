@@ -48,13 +48,18 @@ func (rt *coreRuntime) mcpEngine(services ServiceContainer) *gin.Engine {
 	if !rt.cfg.MCPServer.Enabled {
 		return nil
 	}
-	engine := httpx.NewRouter(httpx.NewSlogErrorLogger(rt.log), httpx.LogAccess(rt.log), httpx.RecordMetrics(rt.metrics))
+	engine := rt.mcpRouter()
 	handler := mcpservercontroller.NewMCPToolHandler(mcpservercontroller.MCPToolHandlerParams{
 		Ask: services.MCPAskService, Agents: services.MCPAgentReader, Verifier: services.MCPAuthService, Log: rt.log, Metrics: rt.metrics,
 		Version: mcpx.CoreVersion(), QuestionMaxRunes: rt.cfg.Chat.MessageMaxRunes,
 	})
 	registerMCPListenerRoutes(engine, handler, rt.tracer())
 	return engine
+}
+
+// mcpRouter is the MCP listener's bare router: outside clients never choose a request id.
+func (rt *coreRuntime) mcpRouter() *gin.Engine {
+	return httpx.NewUntrustedRouter(httpx.NewSlogErrorLogger(rt.log), httpx.LogAccess(rt.log), httpx.RecordMetrics(rt.metrics))
 }
 
 // newAgentMCPServices wires bearer verification, the per-call limits and the ask flow over the chat service the app and

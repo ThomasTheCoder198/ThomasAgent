@@ -63,3 +63,9 @@ export type Widget = Schemas["Widget"];
 export type WidgetInput = Schemas["WidgetInput"];
 export type WidgetVisitor = Schemas["WidgetVisitor"];
 export type WidgetConversation = Schemas["WidgetConversation"];
+
+export type McpKey = Schemas["McpKey"];
+export type McpKeyInput = Schemas["McpKeyInput"];
+export type McpKeyPatch = Schemas["McpKeyPatch"];
+export type McpKeyCreated = Schemas["McpKeyCreated"];
+export type McpKeyList = Schemas["McpKeyList"];

@@ -19,7 +19,7 @@ An Agent whose KB ragx no longer has (`kbMissing`) shows a destructive "KB delet
 
 ## Entry points
 
-- `components/ToolsTab.tsx` groups Apps, MCP servers and the org's one Composio source in one draft, with source-colour headings,
+- `components/ToolsTab.tsx` groups Apps, MCP client connections and the org's one Composio source in one draft, with source-colour headings,
   tool counts and a shared save/discard action. `tool-source.ts` maps generated DTOs into rows;
   unreachable/auth-required MCP rows keep their saved selection but disable their switch and link to server settings.
   Unknown/error rows remain editable; core decides which enabled sources enter the runtime toolset.
@@ -44,6 +44,7 @@ An Agent whose KB ragx no longer has (`kbMissing`) shows a destructive "KB delet
 - `model-choice.ts` — maps the Select's `__inherit__` sentinel (Radix forbids an empty-string value) to "no override" at the boundary.
 - `components/KnowledgeTab.tsx` — a Select; load failure shown as an error; a binding to a KB missing from the list stays selectable as an "unknown Knowledge Base" item with a warning.
 - `components/ModelsTab.tsx` — one Select per role (the inherited model is the org's effective role); `ToolsTab.tsx` — read-only list of the four KB tools, each "Tự động" (ruling C2-3).
+- `MCP server` tab (`features/mcpserver`) — the Agent exposed to outside apps (tab id `mcp`, last tab). It loads its own keys client-side (no server prefetch) and has no Save bar: create, edit and revoke are separate requests. Not the Tools-page "MCP client" feature.
 - `tab-ids.ts` — tab ids and `TAB_QUERY_KEY` shared by the server page (`?tab=`) and the client.
 - `contract.ts` — org-scoped `AGENT_PATHS`, `agentRoles`, the field-length caps and `AgentRow`. The `Agent` shape is core's generated one (`lib/core/types.ts`).
 - `server.ts` — `listAgents(orgId)` and `getAgentPage(orgId, id)`. Everything but the Agent itself comes back as `Loaded<T>` (the org's KBs through the ragx app proxy, models, the org's model roles); a failure renders as an error state, never as an empty list. A missing Agent (`AGENT_NOT_FOUND`) is `null`, which the page turns into not-found.

@@ -21,12 +21,17 @@ export function retryOrganization(id: string, locale: Locale): Promise<Organizat
   return apiFetch(ORG_PATHS.provision(id), { method: "POST", locale });
 }
 
+export function deleteOrganization(id: string, confirmName: string, locale: Locale): Promise<Organization> {
+  const query = new URLSearchParams({ confirmName });
+  return apiFetch(`${ORG_PATHS.org(id)}?${query}`, { method: "DELETE", locale });
+}
+
 /** One page of the org switcher; `q` searches by name. */
 export const listOrganizationsPage =
-  (locale: Locale): FetchPage<Organization> =>
+  (locale: Locale, deleted = false): FetchPage<Organization> =>
   async (cursor, limit, q, signal) => {
     const { data, page } = await apiFetchPage<Organization[]>(
-      `${ORG_PATHS.orgs}?${pageQuery(limit, cursor, q)}`,
+      `${ORG_PATHS.orgs}?${pageQuery(limit, cursor, q)}${deleted ? "&deleted=true" : ""}`,
       {
         locale,
         signal,
@@ -34,3 +39,7 @@ export const listOrganizationsPage =
     );
     return { data, page };
   };
+
+export function restoreOrganization(id: string, locale: Locale): Promise<Organization> {
+  return apiFetch(ORG_PATHS.restore(id), { method: "POST", locale });
+}

@@ -55,3 +55,13 @@ Embedded `internal/platform/config/config.yaml` defaults are overridden by doten
 - Host database/Redis connection refused: override container-topology URLs for local execution.
 - Widget routes return 503: generate the widget assets before compiling core.
 - Listener bind failure: free the configured address; a failed public/widget listener shuts down its peer.
+
+
+## Organization deletion
+
+organization_delete.go wires the thomas.organization.delete.requested consumer beside the relay, periodic jobs and chat consumer. It uses configured stream delivery limits, existing retry policy, RED metrics, signing keys and ragx API client; the API injects the run stopper for immediate cancellation.
+
+
+## Organization restore window (2026-11-14)
+
+The worker registers organization.retention.purge with typed interval/timeout/batch bounds and its existing periodic request-id/RED instrumentation; the API injects restore retention and reports it in organization DTOs.

@@ -76,6 +76,12 @@ export function composioSourcesOf(orgId: string) {
   return settings?.sourceId
     ? [
         {
+          id: settings.sourceId,
+          kind: "composio" as const,
+          name: "Composio",
+          slug: "composio",
+          status: settings.status,
+          reviewCount: (settings.tools ?? []).filter((tool) => tool.needsReview && !tool.missing).length,
           sourceId: settings.sourceId,
           toolCount: (settings.tools ?? []).filter(
             (tool) => tool.policy !== "off" && !tool.needsReview && !tool.missing,

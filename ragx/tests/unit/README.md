@@ -40,3 +40,8 @@ Config alias coverage tests the installed pydantic-settings resolution directly;
 Segmenter tests verify Vietnamese compounds and factory selection. Sparse encoder tests block network access and verify matching query/passage tokens. Readiness tests include Qdrant failure.
 
 test_registry_roles_cleanup.py rejects the removed decision role and verifies decision-capable models remain eligible for rerank.
+
+
+## Organization deletion
+
+test_org_delete_worker.py proves a tombstoned org cannot start ingest and that a failure racing deletion cannot recreate retry or DLQ payloads.

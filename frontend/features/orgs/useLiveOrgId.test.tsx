@@ -8,6 +8,7 @@ import { NavLink } from "../shell/NavLink";
 import type { Organization } from "./contract";
 import { OrgPlate } from "./OrgPlate";
 
+vi.mock("./actions", () => ({ switchOrg: vi.fn() }));
 const nav = vi.hoisted(() => ({ pathname: "/chat" }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -17,6 +18,10 @@ vi.mock("next/navigation", () => ({
 const org = (id: string, name: string): Organization => ({
   id,
   name,
+  deletedAt: null,
+  purgeAfter: null,
+  purgeStartedAt: null,
+  deleteRetentionSeconds: 604800,
   externalParsing: false,
   ragxStatus: "ready",
   ragxErrorCode: null,
@@ -28,13 +33,13 @@ const org = (id: string, name: string): Organization => ({
 const a = org("a", "Alpha");
 const b = org("b", "Beta");
 
-function shell() {
+function shell(server = a) {
   return (
     <NextIntlClientProvider locale="en" messages={messages}>
-      <OrgPlate orgs={[a, b]} current={a} />
+      <OrgPlate orgs={[a, b]} current={server} />
       <NavLink
         href="/knowledge-bases"
-        orgScope={{ orgIds: ["a", "b"], serverOrgId: "a" }}
+        orgScope={{ orgIds: ["a", "b"], serverOrgId: server.id }}
         match="section"
         serverPath="/chat"
       >
@@ -58,6 +63,15 @@ describe("the plate and the Knowledge Base link share one live org", () => {
     nav.pathname = "/agents";
     view.rerender(shell());
 
+    expect(screen.getByRole("button", { name: /Organization: Beta/ })).toBeInTheDocument();
+    expect(screen.getByRole("link")).toHaveAttribute("href", "/orgs/b/knowledge-bases");
+  });
+
+  it("follows a new server org over an org seen earlier in the URL (the switcher wrote the cookie)", () => {
+    nav.pathname = "/orgs/a/knowledge-bases";
+    const view = render(shell());
+    nav.pathname = "/chat";
+    view.rerender(shell(b));
     expect(screen.getByRole("button", { name: /Organization: Beta/ })).toBeInTheDocument();
     expect(screen.getByRole("link")).toHaveAttribute("href", "/orgs/b/knowledge-bases");
   });

@@ -10,6 +10,7 @@ import { CITE_TAG, remarkCitations } from "../remark-citations";
 import { citedSource, type CitedSource } from "../citation-source";
 import type { Citation } from "../run-view";
 import { CitationPill } from "./CitationPill";
+import { CodeBlock, codeOfPre, InlineCode, type CodeNode } from "./CodeBlock";
 import { Caret } from "./StationContent";
 
 type Props = {
@@ -21,6 +22,8 @@ type Props = {
   selected?: number;
   /** `block` is the k of an `[n.k]` marker (R10); absent for a plain `[n]`. */
   onCite: (n: number, block?: number) => void;
+  /** Replaces the answer's type scale; the narration step passes its muted small one. */
+  className?: string;
 };
 
 type CiteState = {
@@ -67,8 +70,14 @@ const components = {
   h3: ({ children }) => <h3 className="mt-6 mb-2 text-lg leading-snug font-semibold">{children}</h3>,
   ul: ({ children }) => <ul className="max-w-copy mb-4 ml-6 list-disc space-y-1">{children}</ul>,
   ol: ({ children }) => <ol className="max-w-copy mb-4 ml-6 list-decimal space-y-1">{children}</ol>,
+  // A fence arrives as <pre><code>; `pre` draws the whole block from the tree, so the `code` below only ever sees inline code.
+  pre: ({ node }) => {
+    const { code, language } = codeOfPre(node as CodeNode | undefined);
+    return <CodeBlock code={code} language={language} />;
+  },
+  code: ({ children }) => <InlineCode>{children}</InlineCode>,
   a: ({ children, href }) => (
-    <a href={href} target="_blank" rel="noreferrer" className="text-link underline">
+    <a href={href} target="_blank" rel="noreferrer" className="text-link font-medium">
       {children}
     </a>
   ),
@@ -91,7 +100,15 @@ const components = {
 } as Components;
 
 /** The answer as Markdown, its `[n]` markers drawn as bracket text that open the cited block. */
-export const Answer = memo(function Answer({ text, streaming, citations, flagged, selected, onCite }: Props) {
+export const Answer = memo(function Answer({
+  text,
+  streaming,
+  citations,
+  flagged,
+  selected,
+  onCite,
+  className = "leading-answer text-base",
+}: Props) {
   const sources = useMemo(() => new Map(citations.map((c) => [c.n, citedSource(c)])), [citations]);
   const known = useMemo(() => new Set(sources.keys()), [sources]);
   const plugins = useMemo<Options["remarkPlugins"]>(
@@ -103,7 +120,7 @@ export const Answer = memo(function Answer({ text, streaming, citations, flagged
   const cite = useMemo(() => ({ sources, selected, flagged, onCite }), [sources, selected, flagged, onCite]);
   return (
     <CiteContext.Provider value={cite}>
-      <div className="animate-fade leading-answer text-base">
+      <div className={`animate-fade ${className}`}>
         <ReactMarkdown remarkPlugins={plugins} components={components}>
           {body}
         </ReactMarkdown>

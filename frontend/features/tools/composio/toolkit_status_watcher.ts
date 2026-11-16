@@ -10,6 +10,11 @@ type Options = {
   initial: ComposioToolkitStatus;
   onChanged: (slug: string, status: ComposioToolkitStatus) => void;
   onConnected: () => void;
+  /**
+   * The wait ended (popup closed or window over) with no account at all: Connect had already put the toolkit on the
+   * org's list, so the caller takes it back. Resolves before the final onChanged so the page re-reads a settled list.
+   */
+  onAbandoned: () => Promise<void>;
   onFinished: () => void;
 };
 
@@ -60,7 +65,7 @@ class ToolkitStatusWatcher {
         this.controller.signal,
       );
       if (this.finished) return;
-      this.applyStatus(status, final);
+      await this.applyStatus(status, final);
     } catch {
       if (final && !this.finished) {
         this.finish();
@@ -71,13 +76,15 @@ class ToolkitStatusWatcher {
     }
   }
 
-  private applyStatus(status: ComposioToolkitStatus, final: boolean) {
+  private async applyStatus(status: ComposioToolkitStatus, final: boolean) {
     if (isDone(status)) {
       this.finish();
       this.options.onChanged(this.options.slug, status);
       this.options.onConnected();
     } else if (this.changed(status) || final) {
       this.finish();
+      // Only "available" (no account of any kind) is withdrawn; an account that needs re-auth is the user's and stays.
+      if (final && status.state === "available") await this.options.onAbandoned();
       this.options.onChanged(this.options.slug, status);
     }
   }

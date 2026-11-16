@@ -15,6 +15,8 @@ import { useNotify } from "@/lib/useNotify";
 
 import { createOrganization, retryOrganization, updateOrganization } from "./api";
 import { orgHome, validateOrgName, type Organization, type OrgNameProblem } from "./contract";
+import { DeleteOrgDialog } from "./DeleteOrgDialog";
+import { OrgStatusDot } from "./OrgStatusDot";
 
 type DialogProps = {
   open: boolean;
@@ -53,6 +55,8 @@ function useProvisionProblem() {
   };
 }
 
+const isSettled = (org: Organization) => org.ragxStatus === "ready" && org.settingsSynced;
+
 /** Retry provisioning; `shown` is core's answer at once, and the refresh brings the same state to the sidebar. */
 function useProvisionRetry(org: Organization | null) {
   const t = useTranslations("orgs");
@@ -79,7 +83,10 @@ function useProvisionRetry(org: Organization | null) {
     }
   }
 
-  return { shown: retried ?? org, retry, pending };
+  const shown = retried ?? org;
+  // A ready, synced org has nothing to act on; the status line only appears when provisioning needs a look.
+  const visible = shown !== null && (retried !== undefined || !isSettled(shown));
+  return { shown: visible ? shown : null, retry, pending };
 }
 
 type Draft = { name: string; externalParsing: boolean };
@@ -145,7 +152,8 @@ export function OrgDialog(props: Props) {
   const saving = useOrgSave(editing, () => props.onOpenChange(false));
   const retrying = useProvisionRetry(editing);
   const pending = saving.saving || retrying.pending;
-  const dirty = changesOrg(editing, { name, externalParsing });
+  const deleting = editing?.ragxStatus === "deleting";
+  const dirty = !deleting && changesOrg(editing, { name, externalParsing });
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -166,6 +174,7 @@ export function OrgDialog(props: Props) {
                 autoComplete="off"
                 placeholder={t("namePlaceholder")}
                 required
+                disabled={deleting}
               />
             )}
           </Field>
@@ -174,12 +183,18 @@ export function OrgDialog(props: Props) {
             hint={t("externalParsingHint")}
             checked={externalParsing}
             onCheckedChange={setExternalParsing}
+            disabled={deleting}
           />
           {retrying.shown && (
             <ProvisioningState org={retrying.shown} pending={pending} onRetry={retrying.retry} />
           )}
           <FormActions submitLabel={copy.submit} pending={pending} dirty={dirty} />
         </form>
+        {editing && (
+          <div className="border-divider mt-4 border-t pt-4">
+            <DeleteOrgDialog org={editing} onAccepted={() => props.onOpenChange(false)} />
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );
@@ -218,7 +233,7 @@ function ProvisioningState({
 }) {
   const t = useTranslations("orgs");
   // Provisioning is synchronous, so a pending org is stuck (a process died mid-call): Retry is the way out.
-  const needsRetry = org.ragxStatus !== "ready" || !org.settingsSynced;
+  const needsRetry = org.ragxStatus !== "deleting" && (org.ragxStatus !== "ready" || !org.settingsSynced);
   const statusRef = useRef<HTMLParagraphElement>(null);
   const retryClicked = useRef(false);
   // The Retry button unmounts (or is disabled) when core answers, which would drop focus to the dialog:
@@ -231,11 +246,15 @@ function ProvisioningState({
   }, [org, pending]);
   return (
     <div className="border-divider flex flex-wrap items-center justify-between gap-3 border-t pt-4 text-sm">
-      <p ref={statusRef} role="status" tabIndex={-1} className="outline-none">
-        <span className="font-medium">{t(`status.${org.ragxStatus}`)}</span>
-        {!org.settingsSynced && org.ragxStatus === "ready" && (
-          <span className="text-muted-foreground"> · {t("settingsSyncing")}</span>
-        )}
+      <p ref={statusRef} role="status" tabIndex={-1} className="flex flex-col gap-1 outline-none">
+        <span className="text-muted-foreground text-xs">{t("provisioningLabel")}</span>
+        <span className="flex items-center gap-2">
+          <OrgStatusDot status={org.ragxStatus} label={t(`status.${org.ragxStatus}`)} />
+          <span className="font-medium">{t(`status.${org.ragxStatus}`)}</span>
+          {!org.settingsSynced && org.ragxStatus === "ready" && (
+            <span className="text-muted-foreground">· {t("settingsSyncing")}</span>
+          )}
+        </span>
         {org.ragxErrorCode && (
           <span className="tabular text-destructive mt-0.5 block text-xs">{org.ragxErrorCode}</span>
         )}

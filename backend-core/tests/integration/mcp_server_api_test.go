@@ -108,6 +108,7 @@ func newMCPFixture(t *testing.T, extraAllow ...string) *mcpFixture {
 	api := router.Group("", httpx.LimitRequestDuration(customAppRouteBudget))
 	session := api.Group("", authmiddleware.RequireSession(auth, false))
 	scoped := session.Group("", orgmiddleware.RequireOrg(organizations))
+	scoped.GET("/api/v1/orgs/:orgId/agents/:agentId/source-options", customappcontroller.NewSourceOptionController(customappservice.NewSourceOptionService(auth.pool, customapprepository.NewSourceOptionRepo()), testListLimits).HandleList)
 	mountCustomAppsForTest(scoped, customappcontroller.NewAppController(appService, cfg.ManifestMaxBytes, testListLimits, pagination.Limits{Default: cfg.ToolCallsPageLimit, Max: cfg.ToolCallsPageMax}), customappcontroller.NewCollectionController(customappservice.NewCollectionService(auth.pool, customapprepository.NewCollectionRepo(), appService), testListLimits))
 	mountMCPServersForTest(scoped, mcpcontroller.NewMCPServerController(mcpService, syncService, mcpBodyLimit, testListLimits, mcpcontroller.WithOAuth(oauthService)))
 	oauthController := mcpcontroller.NewOAuthController(oauthService)

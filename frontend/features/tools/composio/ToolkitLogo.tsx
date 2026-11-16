@@ -18,7 +18,7 @@ export function ToolkitLogo({ name, url }: { name: string; url?: string }) {
       <span
         aria-hidden
         style={box}
-        className="bg-secondary text-secondary-foreground flex shrink-0 items-center justify-center rounded-sm text-base font-semibold uppercase"
+        className="bg-secondary text-secondary-foreground flex shrink-0 items-center justify-center rounded-sm text-xs font-semibold uppercase"
       >
         {name.trim().charAt(0) || "?"}
       </span>

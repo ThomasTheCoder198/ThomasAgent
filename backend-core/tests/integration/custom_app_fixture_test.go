@@ -64,6 +64,7 @@ func mountCustomAppsForTest(routes gin.IRoutes, c *customappcontroller.AppContro
 	routes.PATCH("/api/v1/orgs/:orgId/tools/:toolId", c.HandleUpdateTool)
 	routes.GET("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", collections.HandleAgentSources)
 	routes.PUT("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.HandlePutAgentToolSources)
+	routes.POST("/api/v1/orgs/:orgId/agents/:agentId/tool-sources/preview", c.HandlePreviewAgentToolSources)
 	routes.GET("/api/v1/orgs/:orgId/tool-calls", c.HandleListToolCalls)
 }
 

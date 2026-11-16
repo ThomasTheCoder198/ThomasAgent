@@ -130,7 +130,7 @@ function LoadedPreview({
   const t = useTranslations("evidence");
   const locale = useLocale() as Locale;
   const state = useFilePreview(orgId, kbId, fileId, fileVersion);
-  if (state.status === "loading") return <Skeleton aria-busy className="bg-page/60 m-4 ml-10 h-80" />;
+  if (state.status === "loading") return <Skeleton aria-busy className="bg-page/60 m-3 h-80 @lg:m-4" />;
   if (state.status === "error")
     return (
       <p className="text-destructive p-4 text-sm" role="alert">
@@ -138,7 +138,7 @@ function LoadedPreview({
       </p>
     );
   return (
-    <div className="p-4 pl-10">
+    <div className="p-3 @lg:p-4">
       <PreviewView preview={state.preview} {...rest} />
     </div>
   );
@@ -184,7 +184,7 @@ function PanelTabs({
     >
       <EvidenceTabList sourceCount={cited.length || citations.length} />
       {/* The cited document stays light paper in both themes: it stands for the source file, not the UI. */}
-      <TabsContent value="evidence" className="bg-pageview min-h-0 flex-1 overflow-y-auto">
+      <TabsContent value="evidence" className="bg-pageview @container min-h-0 flex-1 overflow-y-auto">
         <EvidenceBody
           orgId={orgId}
           citation={citation}

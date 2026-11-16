@@ -1,11 +1,9 @@
 {
   "composio": {
-    "platformConfigured": "Composio is configured for the platform.",
     "unconfigured": "Composio is not configured for the platform. Contact an administrator.",
     "cancel": "Cancel",
     "status": {
-      "unknown": "Configured on the platform",
-      "ok": "Connected",
+      "unknown": "Tools not refreshed yet — refresh them in Tools",
       "rejected": "Request rejected — check the toolkits or contact an administrator",
       "unavailable": "Composio is unavailable — retry refresh"
     },
@@ -66,13 +64,35 @@
     "refreshTools": "Refresh tools",
     "toolsRefreshed": "Tools refreshed",
     "noTools": "Refresh to discover Composio’s meta tools.",
-    "sandboxOff": "Off by default: remote sandbox code execution is not needed for app actions.",
-    "removeComposio": "Remove Composio from this organization",
-    "removeHint": "This clears only this organization’s Composio toolkits, connection and tools; agents using this source lose access. The platform key is not touched and other organizations are unaffected.",
-    "remove": "Remove",
-    "removed": "Composio removed from this organization",
     "connectedPageTitle": "Connected",
-    "connectedPageBody": "You can close this tab."
+    "connectedPageBody": "You can close this tab.",
+    "metaToolsHint": "Agents do not receive each toolkit tool. Composio supplies one set of meta tools that find, connect and run the tools of the enabled toolkits. The two sandbox tools start off because app actions need no remote code execution.",
+    "meta": {
+      "COMPOSIO_SEARCH_TOOLS": {
+        "title": "Search tools",
+        "summary": "Finds the tools that fit a request across the enabled toolkits."
+      },
+      "COMPOSIO_GET_TOOL_SCHEMAS": {
+        "title": "Read tool parameters",
+        "summary": "Fetches a tool's parameter definitions before calling it."
+      },
+      "COMPOSIO_MANAGE_CONNECTIONS": {
+        "title": "Manage connections",
+        "summary": "Creates a sign-in link when a toolkit has no account yet."
+      },
+      "COMPOSIO_MULTI_EXECUTE_TOOL": {
+        "title": "Run tools",
+        "summary": "Calls the tools it found, several in parallel when needed."
+      },
+      "COMPOSIO_REMOTE_BASH_TOOL": {
+        "title": "Remote bash",
+        "summary": "Runs bash commands in Composio's remote sandbox."
+      },
+      "COMPOSIO_REMOTE_WORKBENCH": {
+        "title": "Remote workbench",
+        "summary": "Runs Python in Composio's remote Jupyter sandbox."
+      }
+    }
   },
   "mcp": {
     "title": "MCP servers",
@@ -260,7 +280,8 @@
       "apps": "Apps",
       "mcp": "MCP servers",
       "composio": "Composio"
-    }
+    },
+    "modelDescription": "Description sent to the model"
   },
   "common": {
     "appName": "ThomasAgent",
@@ -272,7 +293,8 @@
     "notifications": "Notifications",
     "closeNotification": "Close notification",
     "requestIdLabel": "Request ID",
-    "costUnknown": "cost unknown"
+    "costUnknown": "cost unknown",
+    "clearSearch": "Clear search"
   },
   "routeStatus": {
     "loadingTitle": "Opening page",
@@ -298,7 +320,6 @@
   },
   "shell": {
     "newChat": "New chat",
-    "search": "Search",
     "agents": "Agents",
     "knowledgeBases": "Knowledge Base",
     "tools": "Tools",
@@ -312,7 +333,6 @@
     "closeMenu": "Close menu",
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
-    "searchSoon": "Search arrives in M2",
     "preferences": "Preferences",
     "recentsRetention": "Conversations are deleted after 30 days without activity"
   },
@@ -380,6 +400,8 @@
     },
     "copy": "Copy",
     "copied": "Copied",
+    "copyCode": "Copy code",
+    "codeLabel": "Code",
     "regenerate": "Retry",
     "inspect": "Open Run Inspector",
     "citation": "Source {n}",
@@ -441,8 +463,7 @@
     "toolsUsageHint": "Counts the Knowledge Base tools and every source switched on below.",
     "toolsNearCap": "Close to the limit of {max} tools per Agent.",
     "toolsOverCap": "{over, plural, one {# tool} other {# tools}} over the limit of {max}: turn a source off to save.",
-    "sourceOn": "On · adds {count, plural, one {# tool} other {# tools}}",
-    "sourceOff": "Off · has {count, plural, one {# tool} other {# tools}}",
+    "sourceToolCount": "{count, plural, one {# tool} other {# tools}}",
     "manage": "Manage",
     "toolsTooMany": "Too many tools for one Agent (limit {max}).",
     "saveTools": "Save tools",
@@ -531,7 +552,25 @@
     "noMatch": "No Agent matches",
     "searchKb": "Search Knowledge Bases…",
     "namePlaceholder": "e.g. Support assistant",
-    "descriptionPlaceholder": "e.g. Answers billing questions from the help center"
+    "descriptionPlaceholder": "e.g. Answers billing questions from the help center",
+    "sourceInactive": "No active version",
+    "sourceReview": "{count, plural, one {# tool needs review} other {# tools need review}}",
+    "sourceUnsaved": "Unsaved",
+    "sourcesOnCount": "{on} of {total} on",
+    "appsEmpty": "No Apps in this organization yet.",
+    "mcpEmpty": "No MCP servers in this organization yet.",
+    "composioEmpty": "Composio is not set up for this organization.",
+    "sourcesSearchLabel": "Search tool sources",
+    "sourcesSearchPlaceholder": "Name or slug, e.g. notes",
+    "sourcesScopeLabel": "Show",
+    "sourcesScope": {
+      "all": "All · {count}",
+      "on": "On · {count}",
+      "attention": "Needs attention · {count}"
+    },
+    "sourcesNoMatch": "No source matches this search.",
+    "sourcesNoneOn": "No source is on for this Agent yet.",
+    "sourcesNoneAttention": "Every source is healthy and reviewed."
   },
   "evidence": {
     "region": "Evidence",
@@ -673,13 +712,16 @@
     "create": "Create organization",
     "retry": "Retry",
     "settingsSyncing": "settings not applied in ragx yet",
+    "provisioningLabel": "Document search setup",
+    "switchFailed": "Could not switch organization. It may have been deleted.",
     "created": "Organization created.",
     "saved": "Organization settings saved.",
     "retried": "Organization is ready.",
     "status": {
       "pending": "Preparing",
       "ready": "Ready",
-      "failed": "Failed"
+      "failed": "Failed",
+      "deleting": "Deleting…"
     },
     "errors": {
       "nameRequired": "Enter a name.",
@@ -695,7 +737,20 @@
     "searchPlaceholder": "Search organizations…",
     "noMatch": "No organization matches",
     "listFailed": "Could not load organizations",
-    "namePlaceholder": "e.g. Acme Corp"
+    "namePlaceholder": "e.g. Acme Corp",
+    "delete": "Delete organization",
+    "deleteBody": "Delete {name}? You can restore it for {days} days. After that, all its data is permanently deleted. Type its current name exactly to confirm.",
+    "deleteConfirmName": "Organization name",
+    "deleteNameMismatch": "Enter the organization name exactly as shown.",
+    "deleteAccepted": "Organization deleted. You can restore it before permanent deletion.",
+    "deletedTitle": "Deleted organizations",
+    "deletedDescription": "Restore an organization before permanent deletion starts.",
+    "deletedEmpty": "No deleted organizations.",
+    "deletedAt": "Deleted",
+    "purgeAfter": "Permanently deleted on",
+    "purging": "Permanently deleting",
+    "restore": "Restore",
+    "restored": "Organization restored."
   },
   "settings": {
     "title": "Model settings",

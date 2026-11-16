@@ -92,3 +92,18 @@ Core `/models` documents provider-filtered Redis snapshots of persisted selectab
 
 
 Public widget history preserves text, snippet/viewer citation locators, reduced tool state and metadata.runId under R9. Conversation lists default to and are bounded by CORE_WIDGET_CONVERSATIONS_LIST_LIMIT (20).
+
+Agent tool-source picking: `GET /api/v1/orgs/{orgId}/agents/{agentId}/source-options` adds required kind, literal case- and accent-insensitive name/slug search (including Vietnamese đ/Đ → d), stored-selection scopes and shared cursor/limit. AgentSourceOptionsMeta combines PageMeta with per-kind/search counts. `POST .../tool-sources/preview` shares AgentToolSourcesRequest and returns an unsaved tool budget. Attention and search folding rules are explicit in the operation description and q parameter. Regenerate via `task gen`; both routes remain under Custom Apps and reuse existing catalog errors.
+
+
+## Organization deletion
+
+Organization deletion: core DELETE /api/v1/orgs/{orgId}?confirmName=<exact name> returns 202 deleting, with ORG_NOT_DELETABLE for default and ORG_DELETING on scoped calls. Ragx DELETE /v1/orgs/{orgId} uses org:provision, accepts only the signed oid matching the path, returns 202 while its durable purge runs and 404 when gone; core polls by repeating DELETE and does not touch ragx storage.
+
+
+Postman generation now pins required kind and toolkit slug examples to avoid faker drift. The shared smoke collection tests DELETE with a wrong confirmation (400); successful hard deletion is verified by the dedicated integration and real-stack UI evidence.
+
+
+## Organization restore window (2026-11-14)
+
+Organization DELETE is now restorable; the core contract defines deleted=true listing, restore, lifecycle timestamps and retention seconds. Ragx DELETE retains hard-purge semantics and is called only after the core restore window.

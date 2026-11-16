@@ -1,4 +1,4 @@
-import { act, render as plainRender, screen } from "@testing-library/react";
+import { act, render as plainRender, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -6,6 +6,11 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("./NavLink", () => ({
   NavLink: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
 }));
+
+const nav = vi.hoisted(() => ({ path: "/chat" }));
+vi.mock("next/navigation", () => ({ usePathname: () => nav.path }));
+const api = vi.hoisted(() => ({ apiFetchPage: vi.fn() }));
+vi.mock("@/lib/api/client", () => api);
 
 import messages from "@/messages/vi.json";
 
@@ -53,5 +58,39 @@ describe("RecentsList", () => {
       row("c1", "c"),
       row("c2", "b"),
     ]);
+  });
+
+  it("loads the new org's conversations when the operator switches org without a server render", async () => {
+    api.apiFetchPage.mockResolvedValue({
+      data: [{ id: "b1", title: "Của org B", lines: [] }],
+      page: { cursor: null, limit: 20 },
+    });
+    nav.path = "/chat";
+    const props = { recents: [row("a1", "Của org A")], orgId: "org-a", orgIds: ["org-a", "org-b"], labels };
+    const { rerender } = render(<RecentsList {...props} activeHref="/chat" />);
+    expect(screen.getByRole("link", { name: "Của org A" })).toBeInTheDocument();
+    expect(api.apiFetchPage).not.toHaveBeenCalled();
+
+    nav.path = "/orgs/org-b/knowledge-bases";
+    rerender(
+      <NextIntlClientProvider locale="vi" messages={messages}>
+        <RecentsList {...props} activeHref="/chat" />
+      </NextIntlClientProvider>,
+    );
+    expect(await screen.findByRole("link", { name: "Của org B" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Của org A" })).toBeNull();
+    expect(api.apiFetchPage.mock.calls[0]?.[0]).toContain("/orgs/org-b/conversations");
+
+    // Back on org A: the server's first page is no longer current, so it is fetched again.
+    nav.path = "/orgs/org-a/knowledge-bases";
+    rerender(
+      <NextIntlClientProvider locale="vi" messages={messages}>
+        <RecentsList {...props} activeHref="/chat" />
+      </NextIntlClientProvider>,
+    );
+    await waitFor(() =>
+      expect(api.apiFetchPage.mock.calls.at(-1)?.[0]).toContain("/orgs/org-a/conversations"),
+    );
+    nav.path = "/chat";
   });
 });

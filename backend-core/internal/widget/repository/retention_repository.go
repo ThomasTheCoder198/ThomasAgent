@@ -24,7 +24,7 @@ func NewRetentionRepo() RetentionRepo { return retentionRepo{convrepository.NewW
 
 // The scheduled job discovers ownership here; all subsequent writes require its tenant context.
 func (retentionRepo) ListAcrossTenants(ctx context.Context, db postgres.DBTX) ([]model.Widget, error) {
-	rows, err := db.Query(ctx, `SELECT id,tenant_id,retention_days FROM widgets ORDER BY id`)
+	rows, err := db.Query(ctx, `SELECT id,tenant_id,retention_days FROM widgets WHERE NOT EXISTS (SELECT 1 FROM organizations o WHERE o.id=widgets.tenant_id AND o.deleted_at IS NOT NULL) ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -47,6 +47,7 @@ func (retentionRepo) PurgeVisitors(ctx context.Context, db postgres.DBTX, wid uu
 		return 0, err
 	}
 	rows, err := db.Query(ctx, `SELECT v.id FROM widget_visitors v WHERE v.tenant_id=$1 AND v.widget_id=$2 AND v.last_seen_at<$3
+ AND NOT EXISTS(SELECT 1 FROM organizations o WHERE o.id=v.tenant_id AND o.deleted_at IS NOT NULL)
  AND NOT EXISTS(SELECT 1 FROM conversations c WHERE c.visitor_id=v.id)
  ORDER BY v.last_seen_at,v.id LIMIT $4 FOR UPDATE SKIP LOCKED`, org, wid, cutoff, batch)
 	if err != nil {

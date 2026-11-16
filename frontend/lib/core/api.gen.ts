@@ -421,7 +421,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Organizations by name, one cursor page at a time. */
+        /** @description Active organizations by name; deleted=true lists soft-deleted and purging organizations. Both use the same cursor pagination and search. */
         get: operations["listOrganizations"];
         put?: never;
         /** @description Creates the organization, then provisions it in ragx synchronously. Always 201 once the row exists; ragxStatus is ready, or failed with ragxErrorCode when ragx refused or was unreachable. */
@@ -445,11 +445,32 @@ export interface paths {
         get: operations["getOrganization"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** @description Operator only. Exact current confirmName is required. Atomically cancels work, sets deletedAt and purgeAfter using configured retention, and audits. Returns 202; repeated deletion is idempotent. Org-scoped calls return ORG_DELETING (409). No data is purged and ragx is not called until the retention scheduler starts the existing durable purge, after which restore is refused. */
+        delete: operations["deleteOrganization"];
         options?: never;
         head?: never;
         /** @description Saves the change. A ready org is synced to ragx at once; if that fails it stays ready with settingsSynced false and ragxErrorCode set. Other states only save the row; provision sends it later. */
         patch: operations["updateOrganization"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Operator only; clears deletedAt and purgeAfter before purge starts, without calling ragx. ORG_RESTORE_CONFLICT after purge starts; ORG_NAME_TAKEN if an active org now uses the name. Idempotent when already active; 404 after purge finishes. */
+        post: operations["restoreOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/orgs/{orgId}/provision": {
@@ -1047,6 +1068,56 @@ export interface paths {
         patch: operations["updateTool"];
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/agents/{agentId}/source-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * Page the tool sources available to an Agent
+         * @description Live sources ordered by name then id. Search matches literal name or slug, ignoring case and accents, including Vietnamese đ/Đ mapped to d. Enabled means in the stored selection. Attention means any non-ok MCP or Composio status (including unknown/never checked), tools needing review that are not missing, or an App without an active version. Counts cover this kind and q before scope or cursor filtering. Tool counts reuse the PUT cap eligibility: live active App tools present in its active manifest with non-off policy; external tools non-off, not missing and not waiting for review. Runtime schema validation may additionally drop invalid definitions.
+         */
+        get: operations["listAgentSourceOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/agents/{agentId}/tool-sources/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count an unsaved tool-source selection
+         * @description Uses the same count as PUT validation including KB tools, without storing changes or rejecting an over-cap count.
+         */
+        post: operations["previewAgentToolSources"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{orgId}/agents/{agentId}/tool-sources": {
         parameters: {
             query?: never;
@@ -1390,7 +1461,10 @@ export interface paths {
             path: {
                 /** @example {{orgId}} */
                 orgId: string;
-                /** @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user. */
+                /**
+                 * @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user.
+                 * @example gmail
+                 */
                 slug: string;
             };
             cookie?: never;
@@ -1415,7 +1489,10 @@ export interface paths {
             path: {
                 /** @example {{orgId}} */
                 orgId: string;
-                /** @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user. */
+                /**
+                 * @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user.
+                 * @example gmail
+                 */
                 slug: string;
             };
             cookie?: never;
@@ -1440,7 +1517,10 @@ export interface paths {
             path: {
                 /** @example {{orgId}} */
                 orgId: string;
-                /** @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user. */
+                /**
+                 * @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user.
+                 * @example gmail
+                 */
                 slug: string;
             };
             cookie?: never;
@@ -2721,12 +2801,23 @@ export interface components {
             externalParsing?: boolean;
         };
         Organization: {
+            /** Format: date-time */
+            deletedAt: string | null;
+            /** Format: date-time */
+            purgeAfter: string | null;
+            /**
+             * Format: date-time
+             * @description Non-null once restore is no longer allowed.
+             */
+            purgeStartedAt: string | null;
+            /** @description Configured restore window; UI derives days from this value. */
+            deleteRetentionSeconds: number;
             /** Format: uuid */
             id: string;
             name: string;
             externalParsing: boolean;
             /** @enum {string} */
-            ragxStatus: "pending" | "ready" | "failed";
+            ragxStatus: "pending" | "ready" | "failed" | "deleting";
             /** @description Catalog code of the last failed ragx sync */
             ragxErrorCode: string | null;
             /** @description False until ragx has the latest name and externalParsing */
@@ -3021,6 +3112,41 @@ export interface components {
                 /** @enum {string} */
                 use: "sig";
             }[];
+        };
+        AgentSourceOption: {
+            /**
+             * Format: uuid
+             * @description App or MCP server id for management; source id for Composio.
+             */
+            id: string;
+            /** Format: uuid */
+            sourceId: string;
+            /** @enum {string} */
+            kind: "app" | "mcp" | "composio";
+            name: string;
+            slug: string;
+            enabled: boolean;
+            /**
+             * @description Existing MCP or Composio status; absent for Apps.
+             * @enum {string}
+             */
+            status?: "unknown" | "ok" | "unreachable" | "auth_required" | "error" | "rejected" | "unavailable";
+            toolCount: number;
+            reviewCount: number;
+            /** @description Present only for Apps. */
+            hasActiveVersion?: boolean;
+        };
+        AgentSourceCounts: {
+            all: number;
+            enabled: number;
+            attention: number;
+        };
+        AgentSourceOptionsMeta: components["schemas"]["PageMeta"] & {
+            counts: components["schemas"]["AgentSourceCounts"];
+        };
+        AgentToolSourcesPreview: {
+            toolCount: number;
+            maxTools: number;
         };
         AgentToolSourcesRequest: {
             /** @description The Agent's whole set of enabled App sources; repeats count once. */
@@ -4321,6 +4447,8 @@ export interface operations {
                 limit?: components["parameters"]["Limit"];
                 /** @description Case-insensitive 'name contains' filter. */
                 q?: components["parameters"]["Search"];
+                /** @description List deleted organizations instead of active ones. */
+                deleted?: boolean;
             };
             header?: never;
             path?: never;
@@ -4377,6 +4505,29 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    deleteOrganization: {
+        parameters: {
+            query: {
+                /** @example Acme */
+                confirmName: string;
+            };
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["Organization"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
     updateOrganization: {
         parameters: {
             query?: never;
@@ -4405,6 +4556,25 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    restoreOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["Organization"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     provisionOrganization: {
@@ -5496,6 +5666,90 @@ export interface operations {
             415: components["responses"]["UnsupportedMediaType"];
         };
     };
+    listAgentSourceOptions: {
+        parameters: {
+            query: {
+                /** @example app */
+                kind: "app" | "mcp" | "composio";
+                /** @description Literal name or slug contains filter, ignoring case and accents (Vietnamese đ/Đ maps to d). */
+                q?: string;
+                scope?: "all" | "enabled" | "attention";
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page with counts for this kind and search. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: components["schemas"]["AgentSourceOption"][];
+                        meta: components["schemas"]["AgentSourceOptionsMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    previewAgentToolSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{agentId}} */
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "sourceIds": []
+                 *     }
+                 */
+                "application/json": components["schemas"]["AgentToolSourcesRequest"];
+            };
+        };
+        responses: {
+            /** @description Draft tool budget. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data: components["schemas"]["AgentToolSourcesPreview"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
     getAgentToolSources: {
         parameters: {
             query?: {
@@ -6053,7 +6307,10 @@ export interface operations {
             path: {
                 /** @example {{orgId}} */
                 orgId: string;
-                /** @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user. */
+                /**
+                 * @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user.
+                 * @example gmail
+                 */
                 slug: string;
             };
             cookie?: never;
@@ -6084,7 +6341,10 @@ export interface operations {
             path: {
                 /** @example {{orgId}} */
                 orgId: string;
-                /** @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user. */
+                /**
+                 * @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user.
+                 * @example gmail
+                 */
                 slug: string;
             };
             cookie?: never;
@@ -6117,7 +6377,10 @@ export interface operations {
             path: {
                 /** @example {{orgId}} */
                 orgId: string;
-                /** @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user. */
+                /**
+                 * @description Composio toolkit id: an opaque value taken from the catalog, never typed by a user.
+                 * @example gmail
+                 */
                 slug: string;
             };
             cookie?: never;

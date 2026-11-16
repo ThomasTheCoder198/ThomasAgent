@@ -15,15 +15,18 @@ import {
   isAwaitingApproval,
   isThinking,
   settledSegments,
+  splitTurn,
   toRunView,
   travelled,
   type RunView,
   type Segment,
   type Station,
+  type WorkStep,
 } from "../run-view";
 import { Answer } from "./Answer";
 import type { ApprovalDecision } from "./ApprovalSign";
 import { MessageFoot } from "./MessageFoot";
+import { NarrationEvidenceContext } from "./NarrationNote";
 import { OrbNote } from "./OrbNote";
 import { RegeneratedAnswer } from "./RegeneratedAnswer";
 import { RunLine } from "./RunLine";
@@ -82,8 +85,9 @@ function FlagSummary({ count }: { count: number }) {
 }
 
 type StepsProps = {
-  segment: Extract<Segment, { kind: "steps" }>;
-  /** True for the opening stations of a finished answer, which fold into the summary row. */
+  /** Every step of the run, text between rounds included: one trail however the model's text split the stations. */
+  steps: WorkStep[];
+  /** True once the answer exists: the whole trail folds into the summary row. */
   fold: boolean;
   /** The run's stations that actually ran, for the summary row. */
   travelled: Station[];
@@ -92,7 +96,7 @@ type StepsProps = {
   /** Draw the thinking row after the last station: the model is working and nothing else is live. */
   thinking: boolean;
   streaming: boolean;
-  /** The run is streaming: show only this segment's newest step behind a "Details" toggle. */
+  /** The run is streaming: show only the newest step behind a "Details" toggle. */
   collapseLive: boolean;
   onDecide: (decision: ApprovalDecision) => void;
 };
@@ -102,34 +106,26 @@ const MIN_FOLDABLE_STEPS = 2;
 
 /** While a run streams, only its newest step shows; the full trail opens behind this toggle. */
 function LiveSteps({
-  segment,
+  steps,
   liveId,
   thinking,
   onDecide,
-}: Pick<StepsProps, "segment" | "liveId" | "thinking" | "onDecide">) {
+}: Pick<StepsProps, "steps" | "liveId" | "thinking" | "onDecide">) {
   const t = useTranslations("chat");
   const [expanded, setExpanded] = useState(false);
   const trailId = useId();
-  const count = segment.stations.length;
+  const count = steps.length;
   // A pending approval must stay in view, so the run line is never folded while a tool waits for the owner.
-  const paused = isAwaitingApproval(segment.stations);
+  const paused = isAwaitingApproval(steps);
   if (count < MIN_FOLDABLE_STEPS || paused) {
-    return (
-      <RunLine stations={segment.stations} liveId={liveId} thinking={thinking} onDecide={onDecide} deciding />
-    );
+    return <RunLine stations={steps} liveId={liveId} thinking={thinking} onDecide={onDecide} deciding />;
   }
-  const newest = thinking ? [] : segment.stations.slice(-1);
+  const newest = thinking ? [] : steps.slice(-1);
   return (
     <div>
       <div id={trailId}>
         {expanded ? (
-          <RunLine
-            stations={segment.stations}
-            liveId={liveId}
-            thinking={thinking}
-            onDecide={onDecide}
-            deciding
-          />
+          <RunLine stations={steps} liveId={liveId} thinking={thinking} onDecide={onDecide} deciding />
         ) : (
           <RunLine
             // A new newest step remounts the line so it rises in like any new station.
@@ -160,7 +156,7 @@ function LiveSteps({
 }
 
 function Steps({
-  segment,
+  steps,
   fold,
   travelled: ran,
   pendingLine,
@@ -172,17 +168,15 @@ function Steps({
 }: StepsProps) {
   const [expanded, setExpanded] = useState(false);
   const stepsId = useId();
-  const warnings = segment.stations.filter(
-    (station) => station.kind === "status" && isSourceUnavailable(station.key),
-  );
-  const details = segment.stations.filter((station) => !warnings.includes(station));
+  const warnings = steps.filter((station) => station.kind === "status" && isSourceUnavailable(station.key));
+  const details = steps.filter((station) => !warnings.includes(station));
   if (!fold && collapseLive) {
-    return <LiveSteps segment={segment} liveId={liveId} thinking={thinking} onDecide={onDecide} />;
+    return <LiveSteps steps={steps} liveId={liveId} thinking={thinking} onDecide={onDecide} />;
   }
   if (!fold) {
     return (
       <RunLine
-        stations={segment.stations}
+        stations={steps}
         liveId={liveId}
         thinking={thinking}
         onDecide={onDecide}
@@ -222,8 +216,8 @@ function Steps({
 }
 
 /** What the render needs to know about the message's shape, decided once per update. */
-function shapeOf(view: RunView, segments: Segment[], streaming: boolean) {
-  const hasText = segments.some((s) => s.kind === "text");
+function shapeOf(view: RunView, segments: Segment[], answer: { id: string }[], streaming: boolean) {
+  const hasText = answer.length > 0;
   const pending = view.stations.find((s) => s.kind === "tool" && s.state === "awaiting");
   const thinking = isThinking(segments, streaming);
   return {
@@ -232,11 +226,12 @@ function shapeOf(view: RunView, segments: Segment[], streaming: boolean) {
     collapseSteps: streaming,
     thinking,
     hasText,
-    // Once the answer exists the opening stations fold into the summary row; later tool stations stay in place.
-    foldFirst: hasText && !streaming,
-    paused: isAwaitingApproval(view.stations),
+    writing: streaming && segments.at(-1)?.kind === "text",
+    showFoot: hasText && !streaming && !isAwaitingApproval(view.stations),
+    // Once the answer exists the whole trail folds into the one summary row, unless a sign waits for the owner inside it.
+    foldWork: hasText && !streaming && !isAwaitingApproval(view.stations),
     pendingLine: pending?.kind === "tool" ? pending.line : undefined,
-    lastTextId: segments.findLast((s) => s.kind === "text")?.id,
+    lastTextId: answer.at(-1)?.id,
   };
 }
 
@@ -257,52 +252,58 @@ export function AssistantMessage({
   );
   const flagged = useMemo(() => new Set(view.flags.keys()), [view]);
   const segments = settledSegments(view.segments, streaming);
-  const shape = shapeOf(view, segments, streaming);
+  const known = useMemo(() => new Set(view.citations.map((c) => c.n)), [view.citations]);
+  const { work, answer } = splitTurn(segments, known);
+  const evidence = useMemo(
+    () => ({ citations: view.citations, flagged, selected: selectedCitation, onCite }),
+    [view.citations, flagged, selectedCitation, onCite],
+  );
+  const shape = shapeOf(view, segments, answer, streaming);
   if (segments.length === 0 && streaming) return <PendingReply />;
 
   return (
     <article className="animate-rise mb-8" aria-busy={streaming}>
       {view.compaction && <CompactionNote turns={view.compaction.summarizedTurns} />}
-      {segments.map((segment, index) =>
-        segment.kind === "text" ? (
-          <Fragment key={segment.id}>
-            <Answer
-              text={segment.text}
-              streaming={segment.streaming && streaming}
-              citations={view.citations}
-              flagged={flagged}
-              selected={selectedCitation}
-              onCite={onCite}
-            />
-            {segment.id === shape.lastTextId && !streaming && <FlagSummary count={view.flags.size} />}
-            {segment.id === shape.lastTextId && !streaming && view.regenerated && (
-              <RegeneratedAnswer
-                text={view.regenerated.text}
-                citations={view.citations}
-                selected={selectedCitation}
-                onCite={onCite}
-              />
-            )}
-          </Fragment>
-        ) : (
+      {work.length > 0 && (
+        <NarrationEvidenceContext.Provider value={evidence}>
           <Steps
-            key={segment.id}
-            segment={segment}
-            fold={index === 0 && shape.foldFirst}
+            steps={work}
+            fold={shape.foldWork}
             travelled={travelled(view.stations)}
             pendingLine={shape.pendingLine}
             liveId={shape.liveId}
-            thinking={shape.thinking && index === segments.length - 1}
+            thinking={shape.thinking}
             streaming={streaming}
             collapseLive={shape.collapseSteps}
             onDecide={onDecide}
           />
-        ),
+        </NarrationEvidenceContext.Provider>
       )}
-      {streaming && segments.at(-1)?.kind === "text" && <WritingNote />}
-      {!streaming && shape.hasText && !shape.paused && (
+      {answer.map((segment) => (
+        <Fragment key={segment.id}>
+          <Answer
+            text={segment.text}
+            streaming={segment.streaming && streaming}
+            citations={view.citations}
+            flagged={flagged}
+            selected={selectedCitation}
+            onCite={onCite}
+          />
+          {segment.id === shape.lastTextId && !streaming && <FlagSummary count={view.flags.size} />}
+          {segment.id === shape.lastTextId && !streaming && view.regenerated && (
+            <RegeneratedAnswer
+              text={view.regenerated.text}
+              citations={view.citations}
+              selected={selectedCitation}
+              onCite={onCite}
+            />
+          )}
+        </Fragment>
+      ))}
+      {shape.writing && <WritingNote />}
+      {shape.showFoot && (
         <MessageFoot
-          text={plainText(segments)}
+          text={plainText(answer)}
           usage={view.usage}
           onInspect={onInspect}
           onRegenerate={onRegenerate}

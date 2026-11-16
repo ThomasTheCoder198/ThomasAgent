@@ -6,9 +6,11 @@ import {
   citedNumbers,
   groupSources,
   type Citation,
+  isNarration,
   isThinking,
   runLines,
   settledSegments,
+  splitTurn,
   toolCount,
   toRunView,
   toToolStation,
@@ -548,5 +550,106 @@ describe("citedNumbers / groupSources", () => {
     const grouped = groupSources(all, []);
     expect(grouped.cited).toEqual([]);
     expect(grouped.otherCount).toBe(4);
+  });
+});
+
+describe("isNarration", () => {
+  const known = new Set([1, 2]);
+
+  it("takes short plain interim talk, inline Markdown included", () => {
+    expect(isNarration("Let me look closer.", known)).toBe(true);
+    expect(isNarration("**Nothing direct** about `jev-1.14`; searching again.", known)).toBe(true);
+  });
+
+  it("keeps text that cites a known source, and ignores brackets that cite nothing", () => {
+    expect(isNarration("Refund takes 30 days [2].", known)).toBe(false);
+    expect(isNarration("See section [1.2] first.", known)).toBe(false);
+    expect(isNarration("The array a[9] is not a citation.", known)).toBe(true);
+  });
+
+  it.each([
+    ["a table", "| Plan | Days |\n| --- | --- |\n| Pro | 30 |"],
+    ["a table without outer pipes", "Plan | Days\n--- | ---\nPro | 30"],
+    ["a list", "Next:\n- read the policy\n- compare"],
+    ["a numbered list", "Steps:\n1. read\n2. compare"],
+    ["a heading", "## Findings\nNone."],
+    ["a code fence", "Try:\n```sh\nls\n```"],
+  ])("keeps %s as answer content", (_name, text) => {
+    expect(isNarration(text, known)).toBe(false);
+  });
+});
+
+describe("splitTurn", () => {
+  const known = new Set([2]);
+  const tool = (id: string): ChatPart => ({
+    type: "dynamic-tool",
+    toolName: "kb_search",
+    toolCallId: id,
+    state: "output-available",
+    input: {},
+    output: {},
+  });
+  const text = (value: string, state: "done" | "streaming" = "done"): ChatPart => ({
+    type: "text",
+    text: value,
+    state,
+  });
+  const segmentsOf = (parts: ChatPart[]) => toRunView({ id: "m", role: "assistant", parts }).segments;
+  const textsOf = (answer: { text: string }[]) => answer.map((s) => s.text);
+
+  it("puts every station and the interim talk in the work and only the other text in the answer", () => {
+    const { work, answer } = splitTurn(
+      segmentsOf([
+        { type: "reasoning", id: "r1", text: "a", state: "done" },
+        tool("k1"),
+        text("interim"),
+        tool("k2"),
+        { type: "reasoning", id: "r2", text: "b", state: "done" },
+        tool("k3"),
+        text("final"),
+      ]),
+      known,
+    );
+    expect(work.map((s) => s.kind)).toEqual(["reasoning", "tool", "narration", "tool", "reasoning", "tool"]);
+    expect(work[2]).toMatchObject({ kind: "narration", text: "interim" });
+    expect(textsOf(answer)).toEqual(["final"]);
+  });
+
+  it("keeps a cited table before a later tool in the answer, in order, with the later stations in the work", () => {
+    const table = "| Plan | Days |\n| --- | --- |\n| Pro | 30 [2] |";
+    const { work, answer } = splitTurn(
+      segmentsOf([
+        { type: "reasoning", id: "r1", text: "a", state: "done" },
+        tool("k1"),
+        text(table),
+        tool("k2"),
+        text("Ticket filed."),
+      ]),
+      known,
+    );
+    expect(work.map((s) => s.kind)).toEqual(["reasoning", "tool", "tool"]);
+    expect(textsOf(answer)).toEqual([table, "Ticket filed."]);
+  });
+
+  it("gives the same split for a reloaded message as for the one that streamed", () => {
+    const streamed = splitTurn(
+      segmentsOf([tool("k1"), text("interim"), tool("k2"), text("final", "streaming")]),
+      known,
+    );
+    const reloaded = splitTurn(segmentsOf([tool("k1"), text("interim"), tool("k2"), text("final")]), known);
+    expect(streamed.work).toEqual(reloaded.work);
+    expect(textsOf(streamed.answer)).toEqual(textsOf(reloaded.answer));
+  });
+
+  it("leaves a message without a tool round as an answer", () => {
+    const { work, answer } = splitTurn(segmentsOf([text("only")]), known);
+    expect(work).toEqual([]);
+    expect(answer).toHaveLength(1);
+  });
+
+  it("keeps text that precedes a parked tool inside the work, with no answer", () => {
+    const { work, answer } = splitTurn(segmentsOf([text("let me check"), tool("k1")]), known);
+    expect(work.map((s) => s.kind)).toEqual(["narration", "tool"]);
+    expect(answer).toEqual([]);
   });
 });

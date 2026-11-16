@@ -65,3 +65,5 @@ Leak-free runs: the Organizations folder looks up the shared `API test (shared)`
 - Generation changes on each run → random converter metadata was retained → extend deterministic normalization with a regression test.
 - Protected request returns unauthorized → cookie/session flow failed → verify login and the active server URL.
 - Required query missing → required examples were disabled → preserve the required query in normalization.
+
+Organization DELETE in the shared smoke flow deliberately uses a mismatched confirmation and expects 400, leaving the shared org usable. Successful asynchronous deletion is covered by core integration tests and the real-stack UI run. Required source kind and Composio slug examples are explicit in OpenAPI so repeated generation stays byte-identical.

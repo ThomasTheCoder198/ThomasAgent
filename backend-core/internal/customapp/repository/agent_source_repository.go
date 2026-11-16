@@ -19,8 +19,9 @@ import (
 // is live and has an active version, the tool's policy is not off, and the tool is still declared by that version.
 // jsonb_path_query_first picks the tool's definition out of the stored manifest, so a 256 KB manifest is never
 // copied once per tool; a tool the version dropped yields NULL and is filtered out.
-const offeredSelect = `SELECT a.id, a.slug, a.name, v.version, v.base_url, d.def, t.id, t.policy, t.public
-	FROM tool_sources s
+const offeredSelect = `SELECT a.id, a.slug, a.name, v.version, v.base_url, d.def, t.id, t.policy, t.public` + offeredAppFrom
+
+const offeredAppFrom = ` FROM tool_sources s
 	JOIN apps a ON a.id = s.app_id AND a.tenant_id = s.tenant_id AND a.deleted_at IS NULL AND a.active_version_id IS NOT NULL
 	JOIN app_versions v ON v.id = a.active_version_id AND v.app_id = a.id AND v.tenant_id = a.tenant_id
 	JOIN tools t ON t.source_id = s.id AND t.tenant_id = s.tenant_id AND t.policy <> 'off'
@@ -37,8 +38,9 @@ const (
 // carries every tool name of the server (filtered or not) because the model-visible name depends on the whole set.
 const offeredExternalSelect = `SELECT t.id, s.id, m.id, m.slug, m.name, t.name, t.description, COALESCE(t.input_schema, '{}'::jsonb), t.policy,
 		(SELECT array_agg(n.name ORDER BY n.name) FROM tools n WHERE n.source_id = t.source_id AND n.tenant_id = t.tenant_id),
-		NULL::text[]
-	FROM tool_sources s
+		NULL::text[]` + offeredMCPFrom
+
+const offeredMCPFrom = ` FROM tool_sources s
 	JOIN mcp_servers m ON m.source_id = s.id AND m.tenant_id = s.tenant_id AND m.deleted_at IS NULL
 	JOIN tools t ON t.source_id = s.id AND t.tenant_id = s.tenant_id AND t.policy <> 'off' AND NOT t.needs_review AND NOT t.missing
 	WHERE s.tenant_id = $1 AND s.kind = 'mcp'`
@@ -52,8 +54,9 @@ const (
 // names (R3), with the same review, missing and policy filters. There is no server row, so the source id stands in for
 // the server id (a run keys its connection and its dropped state by it) and the toolkits ride along for the audit row.
 const offeredComposioSelect = `SELECT t.id, s.id, s.id, 'composio', 'Composio', t.name, t.description, COALESCE(t.input_schema, '{}'::jsonb), t.policy,
-		NULL::text[], c.toolkits
-	FROM tool_sources s
+		NULL::text[], c.toolkits` + offeredComposioFrom
+
+const offeredComposioFrom = ` FROM tool_sources s
 	JOIN composio_connections c ON c.source_id = s.id AND c.tenant_id = s.tenant_id
 	JOIN tools t ON t.source_id = s.id AND t.tenant_id = s.tenant_id AND t.policy <> 'off' AND NOT t.needs_review AND NOT t.missing
 	WHERE s.tenant_id = $1 AND s.kind = 'composio'`

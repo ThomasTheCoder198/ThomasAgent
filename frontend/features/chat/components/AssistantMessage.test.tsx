@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import messages from "@/messages/en.json";
 import type { ChatMessage } from "../contract";
 import { AssistantMessage } from "./AssistantMessage";
 import { HeroSources } from "./ChatHero";
+import { NarrationEvidenceContext, NarrationNote } from "./NarrationNote";
 
 const orbs = vi.hoisted(() => vi.fn());
 vi.mock("@/components/Orb", () => ({
@@ -329,5 +330,158 @@ describe("HeroSources", () => {
       expect(screen.queryByRole("button", { name: /^Details/ })).toBeNull();
       expect(screen.getByText("Answer.")).toBeVisible();
     });
+  });
+});
+
+describe("AssistantMessage with text between tool rounds", () => {
+  const tool = (id: string): ChatMessage["parts"][number] => ({
+    type: "dynamic-tool",
+    toolName: "kb_search",
+    toolCallId: id,
+    state: "output-available",
+    input: { query: id },
+    output: { results: [] },
+    toolMetadata: { line: "kb", source: "Policy", durationMs: 1000 },
+  });
+  const interim = "I found nothing direct, let me look closer.";
+  const parts: ChatMessage["parts"] = [
+    { type: "reasoning", id: "r1", text: "first idea", state: "done" },
+    tool("k1"),
+    { type: "text", text: interim, state: "done" },
+    tool("k2"),
+    { type: "reasoning", id: "r2", text: "second idea", state: "done" },
+    tool("k3"),
+    { type: "text", text: "Final answer.", state: "done" },
+  ];
+  const message: ChatMessage = { id: "a", role: "assistant", parts };
+
+  it("keeps every step, the interim text included, in one collapsed disclosure", async () => {
+    const { container } = renderIntl(<AssistantMessage message={message} streaming={false} {...handlers} />);
+    const toggles = screen.getAllByRole("button", { expanded: false });
+    expect(toggles).toHaveLength(1);
+    expect(toggles[0]).toHaveAccessibleName(/3 tool calls/);
+    // One trail, and it is the folded one: nothing of the run is outside the disclosure.
+    expect(container.querySelectorAll("ol")).toHaveLength(1);
+    expect(screen.getByText(interim).closest("[inert]")).not.toBeNull();
+    expect(screen.getByText(/second idea/).closest("[inert]")).not.toBeNull();
+    expect(screen.getByText("Final answer.").closest("[inert]")).toBeNull();
+    await userEvent.click(toggles[0]!);
+    expect(toggles[0]).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(interim).closest("[inert]")).toBeNull();
+    expect(screen.getByText(interim)).toBeVisible();
+    await userEvent.click(toggles[0]!);
+    expect(toggles[0]).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("keeps the order of the trail: thought, search, note, search, thought, search", async () => {
+    renderIntl(<AssistantMessage message={message} streaming={false} {...handlers} />);
+    const items = screen.getAllByRole("listitem", { hidden: true });
+    const text = items.map((item) => item.textContent ?? "");
+    expect(text).toHaveLength(6);
+    expect(text[0]).toContain("first idea");
+    expect(text[2]).toContain(interim);
+    expect(text[4]).toContain("second idea");
+  });
+
+  it("does not repeat the interim text in the copied answer", () => {
+    renderIntl(<AssistantMessage message={message} streaming={false} {...handlers} />);
+    expect(screen.getAllByText(interim)).toHaveLength(1);
+  });
+
+  it("shows one trail with one Details toggle while the run streams", () => {
+    const { container } = renderIntl(
+      <AssistantMessage
+        message={{
+          ...message,
+          parts: [...parts.slice(0, 6), { type: "text", text: "Fin", state: "streaming" }],
+        }}
+        streaming
+        {...handlers}
+      />,
+    );
+    expect(screen.getAllByRole("button", { name: /Details/ })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /Details/ })).toHaveTextContent("6 steps");
+    expect(container.querySelectorAll("ol")).toHaveLength(1);
+    expect(screen.queryByText(interim)).toBeNull();
+  });
+});
+
+describe("AssistantMessage narration and cited answers", () => {
+  const tool = (id: string, name = "kb_search"): ChatMessage["parts"][number] => ({
+    type: "dynamic-tool",
+    toolName: name,
+    toolCallId: id,
+    state: "output-available",
+    input: {},
+    output: { results: [] },
+    toolMetadata: { line: name === "kb_search" ? "kb" : "app", source: "Policy" },
+  });
+  const source: ChatMessage["parts"][number] = {
+    type: "source-document",
+    sourceId: "S2",
+    mediaType: "application/pdf",
+    title: "§2",
+    filename: "refund.pdf",
+  };
+  const table = "| Plan | Days |\n| --- | --- |\n| Pro | 30 [2] |";
+
+  // The refund history core stored: reasoning, KB tools, the cited table, then another tool and a closing line.
+  const refund: ChatMessage = {
+    id: "refund",
+    role: "assistant",
+    parts: [
+      { type: "reasoning", id: "r1", text: "look it up", state: "done" },
+      tool("k1"),
+      source,
+      { type: "text", text: table, state: "done" },
+      tool("l1", "linear_create_issue"),
+      { type: "text", text: "Ticket filed.", state: "done" },
+    ],
+  };
+
+  it("keeps every station in one disclosure and the cited table outside it, pills intact", () => {
+    const { container } = renderIntl(<AssistantMessage message={refund} streaming={false} {...handlers} />);
+    const toggle = screen.getByRole("button", { expanded: false });
+    expect(toggle).toHaveAccessibleName(/2 tool calls/);
+    expect(container.querySelectorAll("ol")).toHaveLength(1);
+    const cell = screen.getAllByRole("cell").at(-1)!;
+    expect(cell.closest("[inert]")).toBeNull();
+    expect(within(cell).getByRole("button", { name: /^Source 2: / })).toBeVisible();
+    expect(cell.closest("table")?.parentElement).toHaveClass("overflow-x-auto");
+    expect(screen.getByText("Ticket filed.")).toBeVisible();
+  });
+
+  it("draws the model's interim sentence, bold included, as a muted step inside the disclosure", () => {
+    const jev: ChatMessage = {
+      id: "jev",
+      role: "assistant",
+      parts: [
+        tool("k1"),
+        { type: "text", text: "I found **nothing direct**, searching again.", state: "done" },
+        tool("k2"),
+        { type: "text", text: "Final.", state: "done" },
+      ],
+    };
+    renderIntl(<AssistantMessage message={jev} streaming={false} {...handlers} />);
+    const bold = screen.getByText("nothing direct");
+    expect(bold.tagName).toBe("STRONG");
+    expect(bold.closest("[inert]")).not.toBeNull();
+    expect(screen.getByText("Final.").closest("[inert]")).toBeNull();
+  });
+
+  it("renders a citation marker that reaches the narration step as a pill, never as raw text", () => {
+    renderIntl(
+      <NarrationEvidenceContext.Provider
+        value={{
+          citations: [{ n: 2, sourceId: "S2", title: "§2", fileName: "refund.pdf", locator: undefined }],
+          flagged: new Set(),
+          onCite: vi.fn(),
+        }}
+      >
+        <NarrationNote text="Refunds take 30 days [2]." />
+      </NarrationEvidenceContext.Provider>,
+    );
+    expect(screen.getByRole("button", { name: /^Source 2: / })).toBeVisible();
+    expect(screen.queryByText(/\[2\]/)).toBeNull();
   });
 });

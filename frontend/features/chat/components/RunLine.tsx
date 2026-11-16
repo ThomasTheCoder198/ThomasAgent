@@ -9,12 +9,13 @@ import { cn } from "@/lib/cn";
 import { formatSeconds } from "@/lib/format";
 
 import { KB_TOOLS } from "../contract";
-import type { ReasoningStation, Station, StatusStation, ToolStation } from "../run-view";
+import type { ReasoningStation, StatusStation, ToolStation, WorkStep } from "../run-view";
 import { ApprovalSign, type ApprovalDecision } from "./ApprovalSign";
+import { NarrationNote } from "./NarrationNote";
 import { ReasoningBody, ToolBody, ToolLabel } from "./StationContent";
 import { StationMarker } from "./StationMarker";
 
-function stationLine(station: Station): Line {
+function stationLine(station: WorkStep): Line {
   return station.kind === "tool" ? station.line : "model";
 }
 
@@ -34,7 +35,7 @@ function StationIcon({ station }: { station: ToolStation | ReasoningStation | St
   return <Icon aria-hidden className={iconClass} />;
 }
 
-function markerTone(station: Station) {
+function markerTone(station: WorkStep) {
   if (station.kind === "steer") return "note";
   if (station.kind !== "tool") return "default";
   if (station.state === "error") return "error";
@@ -74,7 +75,7 @@ function StationHeading({
 const hasSign = (station: ToolStation) => station.state === "awaiting" || station.closedReason !== undefined;
 
 type StationBodyProps = {
-  station: Station;
+  station: WorkStep;
   live: boolean;
   onDecide: (decision: ApprovalDecision) => void;
   deciding?: boolean;
@@ -83,6 +84,7 @@ type StationBodyProps = {
 
 function StationBody({ station, live, onDecide, deciding, clampLive }: StationBodyProps) {
   if (station.kind === "steer") return <SteerNote text={station.text} />;
+  if (station.kind === "narration") return <NarrationNote text={station.text} />;
   return (
     <>
       <StationHeading station={station} live={live} />
@@ -117,7 +119,7 @@ function ThinkingStop() {
 }
 
 type RunLineProps = {
-  stations: Station[];
+  stations: WorkStep[];
   /** The id of the station that is streaming right now, if any. */
   liveId?: string;
   /** Draw the thinking stop after the last station. */
@@ -128,7 +130,7 @@ type RunLineProps = {
   clampLive?: boolean;
 };
 
-function isLive(station: Station, liveId: string | undefined) {
+function isLive(station: WorkStep, liveId: string | undefined) {
   if (station.id !== liveId) return false;
   return station.kind !== "tool" || station.state === "running";
 }

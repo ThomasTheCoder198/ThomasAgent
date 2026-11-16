@@ -102,3 +102,6 @@ uv run pytest -q tests/unit/test_rerank.py tests/unit/test_tool_service.py tests
 # Docker-backed retrieval checks:
 uv run pytest -q tests/integration/test_search.py
 ```
+
+
+QdrantStore.delete_org_points is the organization-deletion administrative filter: exact org_id across every collection, including orphaned points whose KB row no longer exists. Ordinary retrieval and KB/file deletion still require both org and KB filters. Other org points/collections remain intact.

@@ -190,6 +190,25 @@ func (c *AppController) HandlePutAgentToolSources(ctx *gin.Context) {
 	httpx.Respond(ctx, http.StatusOK, customappdto.NewAgentToolSourcesResponse(sources), err)
 }
 
+func (c *AppController) HandlePreviewAgentToolSources(ctx *gin.Context) {
+	id, err := agentID(ctx)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	var request customappdto.AgentToolSourcesRequest
+	if err := httpx.DecodeJSON(ctx.Writer, ctx.Request, &request, settingsBodyBytes); err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	if request.SourceIDs == nil {
+		httpx.Fail(ctx, errors.FieldError(fieldSourceIDs, errors.FieldCodeRequired))
+		return
+	}
+	preview, err := c.appService.PreviewAgentSources(ctx.Request.Context(), id, request.SourceIDs)
+	httpx.Respond(ctx, http.StatusOK, customappdto.ToolSourcesPreviewResponse{ToolCount: preview.ToolCount, MaxTools: preview.MaxTools}, err)
+}
+
 // HandleListToolCalls is GET …/tool-calls?appId=&cursor=&limit=: audited calls, newest first, metadata only.
 func (c *AppController) HandleListToolCalls(ctx *gin.Context) {
 	params, err := pagination.FromQuery(ctx, c.callLimits)

@@ -87,3 +87,8 @@ The consumer reports each handled job's duration next to its outcome (`job_durat
 - Set `VisibilityTimeout` above the longest expected handler run anyway: another process may reclaim the entry, and the consumer cannot see that.
 - On cancel, `Run` stops reading and waits for in-flight handlers up to `DrainTimeout` (`0` waits without limit). Handlers run with a context that is not cancelled by shutdown. When the drain expires `Run` logs a `WARN` with the `in_flight` count and returns while those handlers keep running detached; the caller must not close its pool as if they had finished.
 - `OutboxRelay.Run` finishes the batch it has started after cancellation, so XADD and the `published_at` update stay in step.
+
+
+## Organization deletion
+
+Consumer.Retryable is an optional consumer-specific retry predicate: organization deletion sends non-retryable errors directly to the DLQ, while existing consumers keep their established delivery policy.

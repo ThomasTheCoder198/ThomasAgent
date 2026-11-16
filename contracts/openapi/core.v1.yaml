@@ -619,11 +619,12 @@ paths:
     get:
       tags: [Organizations]
       operationId: listOrganizations
-      description: Organizations by name, one cursor page at a time.
+      description: Active organizations by name; deleted=true lists soft-deleted and purging organizations. Both use the same cursor pagination and search.
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
         - { $ref: "#/components/parameters/Search" }
+        - { name: deleted, in: query, schema: { type: boolean, default: false }, description: List deleted organizations instead of active ones. }
       responses:
         "200": { $ref: "#/components/responses/OrganizationList" }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -650,6 +651,23 @@ paths:
   /api/v1/orgs/{orgId}:
     parameters:
       - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    delete:
+      tags: [Organizations]
+      operationId: deleteOrganization
+      description: >-
+        Operator only. Exact current confirmName is required. Atomically cancels work, sets deletedAt
+        and purgeAfter using configured retention, and audits. Returns 202; repeated deletion is idempotent.
+        Org-scoped calls return ORG_DELETING (409). No data is purged and ragx is not called until the
+        retention scheduler starts the existing durable purge, after which restore is refused.
+      parameters:
+        - { name: confirmName, in: query, required: true, schema: { type: string }, example: "Acme" }
+      responses:
+        "202": { $ref: "#/components/responses/Organization" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
     get:
       tags: [Organizations]
       operationId: getOrganization
@@ -677,6 +695,19 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+  /api/v1/orgs/{orgId}/restore:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    post:
+      tags: [Organizations]
+      operationId: restoreOrganization
+      description: Operator only; clears deletedAt and purgeAfter before purge starts, without calling ragx. ORG_RESTORE_CONFLICT after purge starts; ORG_NAME_TAKEN if an active org now uses the name. Idempotent when already active; 404 after purge finishes.
+      responses:
+        "200": { $ref: "#/components/responses/Organization" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
   /api/v1/orgs/{orgId}/provision:
     parameters:
       - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
@@ -1463,6 +1494,75 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+  /api/v1/orgs/{orgId}/agents/{agentId}/source-options:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: agentId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{agentId}}" }
+    get:
+      tags: [Custom Apps]
+      operationId: listAgentSourceOptions
+      summary: Page the tool sources available to an Agent
+      description: >-
+        Live sources ordered by name then id. Search matches literal name or slug,
+        ignoring case and accents, including Vietnamese đ/Đ mapped to d.
+        Enabled means in the stored selection. Attention means any non-ok MCP or Composio status
+        (including unknown/never checked), tools needing review that are not missing, or an App without an active version.
+        Counts cover this kind and q before scope or cursor filtering. Tool counts reuse the PUT cap eligibility:
+        live active App tools present in its active manifest with non-off policy; external tools non-off,
+        not missing and not waiting for review. Runtime schema validation may additionally drop invalid definitions.
+      parameters:
+        - { name: kind, in: query, required: true, schema: { type: string, enum: [app, mcp, composio] }, example: app }
+        - { name: q, in: query, description: "Literal name or slug contains filter, ignoring case and accents (Vietnamese đ/Đ maps to d).", schema: { type: string } }
+        - { name: scope, in: query, schema: { type: string, enum: [all, enabled, attention], default: all } }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: One page with counts for this kind and search.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - type: object
+                    required: [data, meta]
+                    properties:
+                      data: { type: array, items: { $ref: "#/components/schemas/AgentSourceOption" } }
+                      meta: { $ref: "#/components/schemas/AgentSourceOptionsMeta" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/agents/{agentId}/tool-sources/preview:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: agentId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{agentId}}" }
+    post:
+      tags: [Custom Apps]
+      operationId: previewAgentToolSources
+      summary: Count an unsaved tool-source selection
+      description: Uses the same count as PUT validation including KB tools, without storing changes or rejecting an over-cap count.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentToolSourcesRequest" }
+            example: { sourceIds: [] }
+      responses:
+        "200":
+          description: Draft tool budget.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - { type: object, required: [data], properties: { data: { $ref: "#/components/schemas/AgentToolSourcesPreview" } } }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
   /api/v1/orgs/{orgId}/agents/{agentId}/tool-sources:
     parameters:
       - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
@@ -1874,7 +1974,7 @@ paths:
   /api/v1/orgs/{orgId}/composio/toolkits/{slug}:
     parameters:
       - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
-      - { name: slug, in: path, required: true, description: "Composio toolkit id: an opaque value taken from the catalog, never typed by a user.", schema: { type: string, pattern: "^[a-z0-9_]{1,64}$" } }
+      - { name: slug, in: path, required: true, description: "Composio toolkit id: an opaque value taken from the catalog, never typed by a user.", schema: { type: string, pattern: "^[a-z0-9_]{1,64}$" }, example: gmail }
     get:
       tags: [Composio]
       operationId: getComposioToolkit
@@ -1896,7 +1996,7 @@ paths:
   /api/v1/orgs/{orgId}/composio/toolkits/{slug}/connect:
     parameters:
       - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
-      - { name: slug, in: path, required: true, description: "Composio toolkit id: an opaque value taken from the catalog, never typed by a user.", schema: { type: string, pattern: "^[a-z0-9_]{1,64}$" } }
+      - { name: slug, in: path, required: true, description: "Composio toolkit id: an opaque value taken from the catalog, never typed by a user.", schema: { type: string, pattern: "^[a-z0-9_]{1,64}$" }, example: gmail }
     post:
       tags: [Composio]
       operationId: connectComposioToolkit
@@ -1924,7 +2024,7 @@ paths:
   /api/v1/orgs/{orgId}/composio/toolkits/{slug}/account:
     parameters:
       - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
-      - { name: slug, in: path, required: true, description: "Composio toolkit id: an opaque value taken from the catalog, never typed by a user.", schema: { type: string, pattern: "^[a-z0-9_]{1,64}$" } }
+      - { name: slug, in: path, required: true, description: "Composio toolkit id: an opaque value taken from the catalog, never typed by a user.", schema: { type: string, pattern: "^[a-z0-9_]{1,64}$" }, example: gmail }
     delete:
       tags: [Composio]
       operationId: disconnectComposioToolkit
@@ -3718,12 +3818,16 @@ components:
         externalParsing: { type: boolean }
     Organization:
       type: object
-      required: [id, name, externalParsing, ragxStatus, ragxErrorCode, settingsSynced, defaultKnowledgeBaseId, createdAt, updatedAt]
+      required: [id, name, externalParsing, ragxStatus, ragxErrorCode, settingsSynced, defaultKnowledgeBaseId, createdAt, updatedAt, deletedAt, purgeAfter, purgeStartedAt, deleteRetentionSeconds]
       properties:
+        deletedAt: { type: [string, "null"], format: date-time }
+        purgeAfter: { type: [string, "null"], format: date-time }
+        purgeStartedAt: { type: [string, "null"], format: date-time, description: Non-null once restore is no longer allowed. }
+        deleteRetentionSeconds: { type: number, minimum: 0, description: Configured restore window; UI derives days from this value. }
         id: { type: string, format: uuid }
         name: { type: string }
         externalParsing: { type: boolean }
-        ragxStatus: { type: string, enum: [pending, ready, failed] }
+        ragxStatus: { type: string, enum: [pending, ready, failed, deleting] }
         ragxErrorCode: { type: [string, "null"], description: Catalog code of the last failed ragx sync }
         settingsSynced: { type: boolean, description: False until ragx has the latest name and externalParsing }
         defaultKnowledgeBaseId: { type: [string, "null"], format: uuid }
@@ -3964,6 +4068,43 @@ components:
               kid: { type: string }
               alg: { type: string, enum: [EdDSA] }
               use: { type: string, enum: [sig] }
+    AgentSourceOption:
+      type: object
+      additionalProperties: false
+      required: [id, sourceId, kind, name, slug, enabled, toolCount, reviewCount]
+      properties:
+        id: { type: string, format: uuid, description: App or MCP server id for management; source id for Composio. }
+        sourceId: { type: string, format: uuid }
+        kind: { type: string, enum: [app, mcp, composio] }
+        name: { type: string }
+        slug: { type: string }
+        enabled: { type: boolean }
+        status: { type: string, enum: [unknown, ok, unreachable, auth_required, error, rejected, unavailable], description: Existing MCP or Composio status; absent for Apps. }
+        toolCount: { type: integer, minimum: 0 }
+        reviewCount: { type: integer, minimum: 0 }
+        hasActiveVersion: { type: boolean, description: Present only for Apps. }
+    AgentSourceCounts:
+      type: object
+      additionalProperties: false
+      required: [all, enabled, attention]
+      properties:
+        all: { type: integer, minimum: 0 }
+        enabled: { type: integer, minimum: 0 }
+        attention: { type: integer, minimum: 0 }
+    AgentSourceOptionsMeta:
+      allOf:
+        - { $ref: "#/components/schemas/PageMeta" }
+        - type: object
+          required: [counts]
+          properties:
+            counts: { $ref: "#/components/schemas/AgentSourceCounts" }
+    AgentToolSourcesPreview:
+      type: object
+      additionalProperties: false
+      required: [toolCount, maxTools]
+      properties:
+        toolCount: { type: integer, minimum: 0 }
+        maxTools: { type: integer, minimum: 1 }
     AgentToolSourcesRequest:
       type: object
       additionalProperties: false

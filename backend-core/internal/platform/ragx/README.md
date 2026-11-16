@@ -53,3 +53,8 @@ The generated KB contract includes `describeImages` in responses and as an optio
 `ListDeadLetters(ctx, stream, cursor, limit)` requests one stream page and returns `DeadLetterPage{Items, NextCursor}`. The cursor is ragx-owned and passes through unchanged; a null upstream `meta.page.cursor` ends pagination. Each call retains the jobs scope, tenant claim, request id, logs and RED metrics.
 
 `FilePreview(ctx, kbID, fileID)` reads a file's parsed blocks (`GET …/files/{fileId}/preview`, scope `kb:read`). Ragx returns the `FilePreview` object without a `{data, meta}` envelope, so it uses `doJSON` directly. The widget viewer preview is its caller.
+
+
+## Organization deletion
+
+Caller.DeleteOrg uses the generated signed API client with org:provision and trusted oid. It logs/measures the outbound boundary, regards ragx 404 as completed, and treats 202 as pending so the durable core job retries. It never accesses ragx storage.

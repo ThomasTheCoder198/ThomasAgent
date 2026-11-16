@@ -2,32 +2,21 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { setAgentSources } from "@/features/tools/api";
 import { fieldErrors } from "@/features/tools/format";
 import type { Locale } from "@/i18n/config";
 import type { AgentToolSources } from "@/lib/core/types";
 import type { AgentSource } from "./tool-source";
 import { useNotify } from "@/lib/useNotify";
+import { LIST_SEARCH_DEBOUNCE_MS } from "@/lib/pagination";
+import { previewSourceOptions, type SourcePreview } from "./source-options";
 
 export type SaveToolSources = (sourceIds: string[]) => Promise<AgentToolSources>;
 
 type SourceCount = Pick<AgentSource, "sourceId" | "toolCount" | "disabled">;
 
-function previewCount(apps: SourceCount[], baseline: AgentToolSources, sourceIds: string[]) {
-  return (
-    baseline.toolCount +
-    apps.reduce(
-      (delta, app) =>
-        delta +
-        (Number(sourceIds.includes(app.sourceId)) - Number(baseline.sourceIds.includes(app.sourceId))) *
-          app.toolCount,
-      0,
-    )
-  );
-}
-
-/** The server baseline includes KB and unlisted sources; only known source deltas change the preview. */
+/** One whole-set draft survives changes to the page of source metadata. */
 function useSourceDraft(apps: SourceCount[], initial: AgentToolSources) {
   const [received, setReceived] = useState(initial);
   const [baseline, setBaseline] = useState(initial);
@@ -38,7 +27,7 @@ function useSourceDraft(apps: SourceCount[], initial: AgentToolSources) {
   const dirty =
     sourceIds.length !== baseline.sourceIds.length ||
     sourceIds.some((id) => !baseline.sourceIds.includes(id));
-  const toolCount = previewCount(apps, baseline, sourceIds);
+  const toolCount = baseline.toolCount;
   const canSave = dirty && toolCount <= baseline.maxTools && !saving;
   if (received !== initial && !dirty && !saving) {
     setReceived(initial);
@@ -64,6 +53,8 @@ function useSourceDraft(apps: SourceCount[], initial: AgentToolSources) {
   }
   return {
     sourceIds,
+    /** What core has stored; a row whose draft differs is an unsaved change. */
+    savedIds: baseline.sourceIds,
     toolCount,
     maxTools: baseline.maxTools,
     dirty,
@@ -79,6 +70,36 @@ function useSourceDraft(apps: SourceCount[], initial: AgentToolSources) {
   };
 }
 
+function useDraftBudget(
+  orgId: string,
+  agentId: string,
+  draft: ReturnType<typeof useSourceDraft>,
+  locale: Locale,
+) {
+  const [preview, setPreview] = useState<{ key: string; value: SourcePreview }>();
+  const draftKey = JSON.stringify(draft.sourceIds);
+  useEffect(() => {
+    if (!draft.dirty) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void previewSourceOptions(orgId, agentId, JSON.parse(draftKey) as string[], locale, controller.signal)
+        .then((value) => {
+          if (!controller.signal.aborted) setPreview({ key: draftKey, value });
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setPreview(undefined);
+        });
+    }, LIST_SEARCH_DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [orgId, agentId, draftKey, draft.dirty, locale]);
+  return draft.dirty && preview?.key === draftKey
+    ? preview.value
+    : { toolCount: draft.toolCount, maxTools: draft.maxTools };
+}
+
 export function useAgentToolSources(
   orgId: string,
   agentId: string,
@@ -91,7 +112,9 @@ export function useAgentToolSources(
   const router = useRouter();
   const notify = useNotify();
   const draft = useSourceDraft(apps, initial);
-  const { savingRef, canSave, setSaving, setFields, sourceIds } = draft;
+  const budget = useDraftBudget(orgId, agentId, draft, locale);
+  const canSave = draft.dirty && budget.toolCount <= budget.maxTools && !draft.saving;
+  const { savingRef, setSaving, setFields, sourceIds } = draft;
   async function persist() {
     if (savingRef.current || !canSave) return false;
     savingRef.current = true;
@@ -112,5 +135,5 @@ export function useAgentToolSources(
       setSaving(false);
     }
   }
-  return { ...draft, persist };
+  return { ...draft, toolCount: budget.toolCount, maxTools: budget.maxTools, canSave, persist };
 }

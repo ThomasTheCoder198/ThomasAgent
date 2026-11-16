@@ -87,3 +87,5 @@ other deadline errors still fail construction or stop the stream.
 `EventStream.Send` rejects CR and LF before writing so a payload cannot introduce extra SSE lines or frames. Event stream flushing unwraps Gin's writer after committing its status, preserving unsupported-flush and `FlushError` failures where the underlying writer exposes them.
 
 `ClientIPResolver` (`client_ip.go`) picks the address that rate limits count: a forwarding header is honored only when the direct peer is in a trusted CIDR, and the rightmost untrusted hop is the client. An unparsable peer maps to the fixed `invalid-peer` identity. Used by `auth/controller` and the public widget routes.
+
+`RespondPageWithCounts` extends the existing page response with endpoint-specific `meta.counts`; normal pages omit it. Agent source options use typed counts for all/enabled/attention without changing existing response shapes.

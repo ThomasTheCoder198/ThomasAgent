@@ -65,10 +65,7 @@ function headerFacts(input: HeaderInput) {
 }
 
 type BodyProps = TabProps &
-  Pick<
-    Props,
-    "knowledgeBases" | "models" | "roles" | "apps" | "toolSources" | "mcpServers" | "composio" | "widget"
-  > & {
+  Pick<Props, "knowledgeBases" | "models" | "roles" | "toolSources" | "widget"> & {
     tab: AgentTab;
     onStateChange: (dirty: boolean, saving: boolean) => void;
     onSavePart: (part: SavePart | null) => void;
@@ -79,9 +76,6 @@ function TabBody({
   knowledgeBases,
   models,
   roles,
-  apps,
-  mcpServers,
-  composio,
   toolSources,
   widget,
   onStateChange,
@@ -94,9 +88,6 @@ function TabBody({
     return (
       <ToolsTab
         {...tabProps}
-        apps={apps}
-        mcpServers={mcpServers}
-        composio={composio}
         toolSources={toolSources}
         onStateChange={onStateChange}
         onSavePart={onSavePart}
@@ -123,9 +114,6 @@ export function AgentSettings({
   knowledgeBases,
   models,
   roles,
-  apps,
-  mcpServers,
-  composio,
   toolSources,
   widget,
   initialTab,
@@ -168,9 +156,6 @@ export function AgentSettings({
           knowledgeBases,
           models,
           roles,
-          apps,
-          mcpServers,
-          composio,
           toolSources,
           widget,
         })}
@@ -203,9 +188,6 @@ export function AgentSettings({
             knowledgeBases={knowledgeBases}
             models={models}
             roles={roles}
-            apps={apps}
-            mcpServers={mcpServers}
-            composio={composio}
             toolSources={toolSources}
             widget={widget}
             onStateChange={navigation.onStateChange}

@@ -7,6 +7,7 @@ import { readJson, requestLocale, sendData, sendError, sendPage } from "./http.t
 
 const HTTP_CREATED = 201;
 const HTTP_CONFLICT = 409;
+const MOCK_ORG_RETENTION_SECONDS = 604800;
 /** A name with this suffix makes create answer 201 `failed`, so the failure path can be exercised by hand. */
 const FAIL_SUFFIX = "!fail";
 /** A name with this suffix makes create answer 201 `failed` with LLM_ROLE_NOT_ASSIGNED; Retry then succeeds. */
@@ -22,6 +23,10 @@ const GAMMA_ORG_ID = "3f2b7c1e-5a4d-4b8e-9c10-6d2f8a1b0e03";
 const DEMO_KB_ID = "9a1c2d3e-4f50-4617-8899-aabbccddee01";
 
 const seed = (over: Partial<Organization> & Pick<Organization, "id" | "name">): Organization => ({
+  deletedAt: null,
+  purgeAfter: null,
+  purgeStartedAt: null,
+  deleteRetentionSeconds: MOCK_ORG_RETENTION_SECONDS,
   externalParsing: true,
   ragxStatus: "ready",
   ragxErrorCode: null,
@@ -110,6 +115,10 @@ export async function createOrg(req: IncomingMessage, res: ServerResponse) {
   const created: Organization = {
     id: randomUUID(),
     name,
+    deletedAt: null,
+    purgeAfter: null,
+    purgeStartedAt: null,
+    deleteRetentionSeconds: MOCK_ORG_RETENTION_SECONDS,
     externalParsing: input.externalParsing,
     ragxStatus: failing ? "failed" : "ready",
     ragxErrorCode: failing ? failureCode : null,

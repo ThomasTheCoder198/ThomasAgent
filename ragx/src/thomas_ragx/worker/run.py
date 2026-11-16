@@ -23,7 +23,7 @@ from thomas_ragx.platform.tracing import ATTR_ORG_ID, ATTR_REQUEST_ID
 from thomas_ragx.registry.factory import create_registry_service
 from thomas_ragx.resources import Resources
 from thomas_ragx.worker.consumer import Handler, StreamConsumer, StreamMessage
-from thomas_ragx.worker.handlers import IngestDeadLetter, IngestHandler, PurgeHandler
+from thomas_ragx.worker.handlers import DeletedOrgGuard, IngestDeadLetter, IngestHandler, PurgeHandler
 from thomas_ragx.worker.metrics import WorkerMetrics, configure_worker_metrics
 from thomas_ragx.worker.plan import consumer_plan
 from thomas_ragx.worker.recovery import IngestRecovery
@@ -120,7 +120,9 @@ async def _run_worker(
     name = f"{socket.gethostname()}-{os.getpid()}"
     handlers: dict[str, Handler] = {
         STREAM_INGEST_REQUESTED: IngestHandler(pipeline),
-        STREAM_KB_PURGE_REQUESTED: PurgeHandler(resources.pool, resources.storage, indexing.store),
+        STREAM_KB_PURGE_REQUESTED: PurgeHandler(
+            resources.pool, resources.storage, indexing.store, resources.redis, config.stream_batch_size
+        ),
     }
     dead_letter_hooks = {STREAM_INGEST_REQUESTED: IngestDeadLetter(resources.pool)}
     consumers = [
@@ -135,6 +137,7 @@ async def _run_worker(
                 batch_size=spec.batch_size,
                 metrics=metrics,
                 on_dead_letter=dead_letter_hooks.get(spec.stream),
+                is_org_deleted=DeletedOrgGuard(resources.pool),
                 retry_delay=lambda attempt: backoff_seconds(
                     attempt, config.retry_base_delay_seconds, config.retry_max_delay_seconds
                 ),

@@ -18,3 +18,13 @@ go test ./internal/organization/middleware -count=1
 
 ## Conventions
 It looks the org up under the session's platform tenant (`default`, an unknown or a malformed id is `NOT_FOUND`), refuses an org ragx has not provisioned with `ORG_NOT_PROVISIONED` (no ragx call), then replaces the tenant in context with the org's id.
+
+
+## Organization deletion
+
+RequireOrg rejects deleting organizations with catalog ORG_DELETING before assigning tenant context or calling a downstream service.
+
+
+## Organization restore window (2026-11-14)
+
+RequireOrg rejects both soft-deleted organizations and started purges with the existing 409 ORG_DELETING gate.

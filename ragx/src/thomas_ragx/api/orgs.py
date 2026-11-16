@@ -12,6 +12,17 @@ from thomas_ragx.platform.http_response import request_id_of, success_body
 router = api_router("/v1")
 
 
+@router.delete("/orgs/{org_id}", status_code=202)
+async def delete_org(
+    org_id: Annotated[str, Path(pattern=ORG_ID_PATTERN.pattern)],
+    caller: ProvisionCaller,
+    service: KbServiceDep,
+    request: Request,
+) -> dict[str, Any]:
+    await service.delete_org(caller, org_id, request_id_of(request))
+    return success_body(None, request_id_of(request))
+
+
 @router.put("/orgs/{org_id}")
 async def provision_org(
     org_id: Annotated[str, Path(pattern=ORG_ID_PATTERN.pattern)],

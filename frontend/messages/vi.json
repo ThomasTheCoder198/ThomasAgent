@@ -1,11 +1,9 @@
 {
   "composio": {
-    "platformConfigured": "Nền tảng đã cấu hình Composio.",
     "unconfigured": "Composio chưa được cấu hình cho nền tảng. Liên hệ quản trị viên.",
     "cancel": "Huỷ",
     "status": {
-      "unknown": "Đã cấu hình ở nền tảng",
-      "ok": "Đã kết nối",
+      "unknown": "Chưa làm mới công cụ — hãy làm mới trong Công cụ",
       "rejected": "Yêu cầu bị từ chối — kiểm tra toolkit hoặc liên hệ quản trị viên",
       "unavailable": "Composio không khả dụng — hãy thử làm mới"
     },
@@ -66,13 +64,35 @@
     "refreshTools": "Làm mới công cụ",
     "toolsRefreshed": "Đã làm mới công cụ",
     "noTools": "Làm mới để tìm các công cụ điều phối của Composio.",
-    "sandboxOff": "Mặc định tắt: chạy mã trong sandbox từ xa không cần thiết cho thao tác ứng dụng.",
-    "removeComposio": "Gỡ Composio khỏi tổ chức",
-    "removeHint": "Chỉ xoá toolkit, kết nối và công cụ Composio của tổ chức này; agent đang dùng nguồn này sẽ mất quyền truy cập. Key nền tảng không bị ảnh hưởng và các tổ chức khác vẫn giữ nguyên.",
-    "remove": "Xoá",
-    "removed": "Đã gỡ Composio khỏi tổ chức",
     "connectedPageTitle": "Đã kết nối",
-    "connectedPageBody": "Bạn có thể đóng tab này."
+    "connectedPageBody": "Bạn có thể đóng tab này.",
+    "metaToolsHint": "Agent không nhận từng công cụ của toolkit. Composio cấp một bộ công cụ điều phối để tìm, kết nối và chạy công cụ trong các toolkit đã bật. Hai công cụ sandbox mặc định tắt vì thao tác ứng dụng không cần chạy mã từ xa.",
+    "meta": {
+      "COMPOSIO_SEARCH_TOOLS": {
+        "title": "Tìm công cụ",
+        "summary": "Tìm công cụ phù hợp với yêu cầu trong các toolkit đã bật."
+      },
+      "COMPOSIO_GET_TOOL_SCHEMAS": {
+        "title": "Đọc tham số công cụ",
+        "summary": "Lấy định nghĩa tham số trước khi gọi một công cụ."
+      },
+      "COMPOSIO_MANAGE_CONNECTIONS": {
+        "title": "Quản lý kết nối",
+        "summary": "Tạo liên kết đăng nhập khi một toolkit chưa có tài khoản."
+      },
+      "COMPOSIO_MULTI_EXECUTE_TOOL": {
+        "title": "Chạy công cụ",
+        "summary": "Gọi các công cụ đã tìm được, có thể chạy song song."
+      },
+      "COMPOSIO_REMOTE_BASH_TOOL": {
+        "title": "Bash từ xa",
+        "summary": "Chạy lệnh bash trong sandbox từ xa của Composio."
+      },
+      "COMPOSIO_REMOTE_WORKBENCH": {
+        "title": "Workbench từ xa",
+        "summary": "Chạy mã Python trong sandbox Jupyter từ xa của Composio."
+      }
+    }
   },
   "mcp": {
     "title": "Máy chủ MCP",
@@ -260,7 +280,8 @@
       "apps": "Apps",
       "mcp": "Máy chủ MCP",
       "composio": "Composio"
-    }
+    },
+    "modelDescription": "Mô tả gửi cho model"
   },
   "common": {
     "appName": "ThomasAgent",
@@ -272,7 +293,8 @@
     "notifications": "Thông báo",
     "closeNotification": "Đóng thông báo",
     "requestIdLabel": "Mã yêu cầu",
-    "costUnknown": "chưa rõ chi phí"
+    "costUnknown": "chưa rõ chi phí",
+    "clearSearch": "Xoá tìm kiếm"
   },
   "routeStatus": {
     "loadingTitle": "Đang mở trang",
@@ -298,7 +320,6 @@
   },
   "shell": {
     "newChat": "Hội thoại mới",
-    "search": "Tìm kiếm",
     "agents": "Agents",
     "knowledgeBases": "Knowledge Base",
     "tools": "Tools",
@@ -312,7 +333,6 @@
     "closeMenu": "Đóng menu",
     "collapse": "Thu gọn sidebar",
     "expand": "Mở rộng sidebar",
-    "searchSoon": "Tìm kiếm có ở M2",
     "preferences": "Tuỳ chọn",
     "recentsRetention": "Hội thoại tự xoá sau 30 ngày không hoạt động"
   },
@@ -380,6 +400,8 @@
     },
     "copy": "Sao chép",
     "copied": "Đã chép",
+    "copyCode": "Sao chép mã",
+    "codeLabel": "Mã",
     "regenerate": "Thử lại",
     "inspect": "Mở Run Inspector",
     "citation": "Nguồn {n}",
@@ -441,8 +463,7 @@
     "toolsUsageHint": "Gồm công cụ Knowledge Base và mọi nguồn đang bật bên dưới.",
     "toolsNearCap": "Gần chạm giới hạn {max} công cụ cho mỗi Agent.",
     "toolsOverCap": "Vượt giới hạn {max} công cụ, dư {over}: tắt bớt một nguồn để lưu.",
-    "sourceOn": "Đang bật · thêm {count} công cụ",
-    "sourceOff": "Đang tắt · có {count} công cụ",
+    "sourceToolCount": "{count} công cụ",
     "manage": "Quản lý",
     "toolsTooMany": "Quá nhiều công cụ cho một Agent (giới hạn {max}).",
     "saveTools": "Lưu công cụ",
@@ -531,7 +552,25 @@
     "noMatch": "Không có Agent khớp",
     "searchKb": "Tìm Knowledge Base…",
     "namePlaceholder": "VD: Trợ lý hỗ trợ",
-    "descriptionPlaceholder": "VD: Trả lời câu hỏi thanh toán từ trung tâm trợ giúp"
+    "descriptionPlaceholder": "VD: Trả lời câu hỏi thanh toán từ trung tâm trợ giúp",
+    "sourceInactive": "Chưa có phiên bản đang dùng",
+    "sourceReview": "{count} công cụ cần duyệt",
+    "sourceUnsaved": "Chưa lưu",
+    "sourcesOnCount": "Bật {on} / {total}",
+    "appsEmpty": "Tổ chức này chưa có App.",
+    "mcpEmpty": "Tổ chức này chưa có máy chủ MCP.",
+    "composioEmpty": "Tổ chức này chưa thiết lập Composio.",
+    "sourcesSearchLabel": "Tìm nguồn công cụ",
+    "sourcesSearchPlaceholder": "Tên hoặc slug, ví dụ notes",
+    "sourcesScopeLabel": "Hiển thị",
+    "sourcesScope": {
+      "all": "Tất cả · {count}",
+      "on": "Đang bật · {count}",
+      "attention": "Cần xem · {count}"
+    },
+    "sourcesNoMatch": "Không có nguồn nào khớp.",
+    "sourcesNoneOn": "Agent này chưa bật nguồn nào.",
+    "sourcesNoneAttention": "Mọi nguồn đều ổn và đã duyệt."
   },
   "evidence": {
     "region": "Bằng chứng",
@@ -673,13 +712,16 @@
     "create": "Tạo tổ chức",
     "retry": "Thử lại",
     "settingsSyncing": "cài đặt chưa áp dụng ở ragx",
+    "provisioningLabel": "Thiết lập tìm kiếm tài liệu",
+    "switchFailed": "Không chuyển được tổ chức. Có thể tổ chức đã bị xoá.",
     "created": "Đã tạo tổ chức.",
     "saved": "Đã lưu cài đặt tổ chức.",
     "retried": "Tổ chức đã sẵn sàng.",
     "status": {
       "pending": "Đang chuẩn bị",
       "ready": "Sẵn sàng",
-      "failed": "Lỗi"
+      "failed": "Lỗi",
+      "deleting": "Đang xoá…"
     },
     "errors": {
       "nameRequired": "Nhập tên tổ chức.",
@@ -695,7 +737,20 @@
     "searchPlaceholder": "Tìm tổ chức…",
     "noMatch": "Không có tổ chức khớp",
     "listFailed": "Không tải được danh sách tổ chức",
-    "namePlaceholder": "VD: Công ty Acme"
+    "namePlaceholder": "VD: Công ty Acme",
+    "delete": "Xoá tổ chức",
+    "deleteBody": "Xoá {name}? Bạn có thể khôi phục trong {days} ngày. Sau đó, toàn bộ dữ liệu sẽ bị xoá vĩnh viễn. Nhập chính xác tên hiện tại để xác nhận.",
+    "deleteConfirmName": "Tên tổ chức",
+    "deleteNameMismatch": "Nhập chính xác tên tổ chức đang hiển thị.",
+    "deleteAccepted": "Đã xoá tổ chức. Bạn có thể khôi phục trước khi xoá vĩnh viễn.",
+    "deletedTitle": "Tổ chức đã xoá",
+    "deletedDescription": "Khôi phục tổ chức trước khi bắt đầu xoá vĩnh viễn.",
+    "deletedEmpty": "Không có tổ chức đã xoá.",
+    "deletedAt": "Đã xoá lúc",
+    "purgeAfter": "Xoá vĩnh viễn vào",
+    "purging": "Đang xoá vĩnh viễn",
+    "restore": "Khôi phục",
+    "restored": "Đã khôi phục tổ chức."
   },
   "settings": {
     "title": "Cài đặt model",

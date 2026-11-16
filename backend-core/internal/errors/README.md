@@ -60,3 +60,13 @@ Never edit generated `errors.go` manually or log here; log once at the caller's 
 UNSUPPORTED_MEDIA_TYPE maps strict JSON content-type failures to HTTP 415. Cancellation while waiting for password-hash capacity uses retryable DEPENDENCY_TIMEOUT; retry cancellation uses PROVIDER_UNAVAILABLE and retains the context cause.
 
 `ErrWidgetRequestIncomplete` is the internal cause for a malformed core-created widget chat request.
+
+
+## Organization deletion
+
+ORG_NOT_DELETABLE protects the platform tenant; ORG_DELETING fences organization-scoped work during asynchronous hard deletion. Definitions are generated from contracts/errors.yaml.
+
+
+## Organization restore window (2026-11-14)
+
+Restore catalog codes: ORG_NAME_TAKEN (409) and ORG_RESTORE_CONFLICT (409), generated from contracts/errors.yaml.

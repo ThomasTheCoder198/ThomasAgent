@@ -6,14 +6,15 @@ Browse Composio's toolkit catalog and connect org-shared accounts using the plat
 
 ## Entry points
 
-- `ComposioPanel.tsx`: platform notice, status, shared-account note, capacity notice near the cap, toolkit catalog and meta-tool list with refresh/removal.
-- `ToolkitCatalog.tsx`: searchable, category-filtered cursor pager; the Connected scope is complete even when a toolkit is outside the current catalog pages.
+- `ComposioPanel.tsx`: the toolkit catalog (shared-account note, capacity notice near the cap), then the meta tools with their refresh. It mentions the platform only when something is wrong: the administrator notice when no key is configured, a destructive alert when Composio is unavailable or rejects the request. There is no removal control (owner 2026-11-11): the key is the platform's, and an org leaves a toolkit through Disconnect / Turn off.
+- `constants.ts` `COMPOSIO_META_TOOLS`: the meta tools that have a readable title and summary in `composio.meta.*`; the row keeps Composio's name beside it in mono and the model-facing description under the chevron. All of them load as one page (`COMPOSIO_META_TOOLS_PAGE_SIZE`).
+- `ToolkitCatalog.tsx`: searchable, category-filtered cursor pager; the Connected scope is complete even when a toolkit is outside the current catalog pages. When a Connect ends without any account (popup closed, window over, Cancel) the toolkit is withdrawn through `toolkit_withdraw.ts`; a toolkit with an account (even needs re-auth) is never withdrawn.
 - `ToolkitRow.tsx`, `ToolkitLogo.tsx`: state-specific actions, confirmation for disconnect/turn off, safe HTTPS logos with an initial fallback.
 - `useToolkitConnect.ts`: popup authorization for account-based toolkits, live per-toolkit status polling, callback/focus handling; no-auth toolkits enable without opening a window.
 - `toolkit_status_watcher.ts`: polls `GET /composio/toolkits/{slug}` (not the catalog) every 3 s, on window focus, on a same-origin message from the popup and once when the popup closes; it stops when the state changes or after 2 minutes. `useToolkitConnect` is held by `ToolkitCatalog` (above the list) so a new search, scope or category does not cancel a Connect in flight.
 - `ConnectedNotice.tsx` and `app/tools/composio/connected/page.tsx`: the page core gives Composio as `callback_url` (`CORE_COMPOSIO_CALLBACK_URL`, a fixed absolute URL, no parameters). It posts `thomas:composio-connected` to `window.opener` (same origin) and closes itself; it never redirects.
-- Logos are plain `<img>` (`referrerPolicy="no-referrer"`, lazy, fixed 40px box, initial-letter fallback); the frontend sets no CSP, so no `img-src` entry is needed for `logos.composio.dev`.
-- `api.ts`, `server.ts`, `types.ts`: org-scoped requests and generated contract aliases.
+- Logos are plain `<img>` (`referrerPolicy="no-referrer"`, lazy, fixed 24px box, initial-letter fallback); the frontend sets no CSP, so no `img-src` entry is needed for `logos.composio.dev`.
+- `api.ts`, `server.ts`, `types.ts`: org-scoped requests (the UI never calls `DELETE /composio`) and generated contract aliases.
 
 ## Dependencies
 

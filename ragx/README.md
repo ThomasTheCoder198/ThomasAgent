@@ -37,3 +37,26 @@ Traces go to Phoenix on the ragx server (`deploy/ragx`). Logs stay on stdout as 
 - Bootstrap connection failure: start MinIO and Qdrant.
 
 Qdrant is required at API and worker runtime. Indexed readiness includes dense/BM25 vectors and preview JSON. The image sets HF_HUB_OFFLINE=1; BM25 uses a local directory and requires no model download at startup. The offline development embedding seed intentionally fails at the provider boundary and can be replayed from the DLQ.
+
+
+## Organization deletion retention
+
+DELETE /v1/orgs/{orgId} is an asynchronous, durable hard purge: 202 while pending and 404 when gone. Its signed oid must match the path; core uses only this API and never accesses ragx storage. The operator-approved sole record retained for a deleted organization is `deleted_orgs(id, created_at)`: a random core UUID and timestamp, with no name, settings, document content, credentials or user data. It blocks delayed signed provisioning from resurrecting an org. Every KB/file, manifest, jobs and tool read for a tombstoned org returns 404; the tombstone never makes an org visible.
+
+| Storage/table | Deleted org policy |
+|---|---|
+| orgs | Hard delete after external cleanup |
+| knowledge_bases | Purge each KB under the publication lock, then hard delete |
+| kb_files | Hard delete, including upload slots and failed/deleted files |
+| doc_nodes | Cascade hard delete with KB files |
+| doc_blocks | Cascade hard delete with KB files |
+| kb_tables | Cascade hard delete with KB files |
+| idempotency_keys | Hard delete matching org_id |
+| outbox | Hard delete matching org_id, including ingest/purge payloads |
+| embedding_cache | Invalidate the shared derived cache; it has no tenant attribution |
+| deleted_orgs | Retain only id and created_at; sole deleted-org retention |
+| providers, models, model_roles, admin_users, ui_sessions, schema_migrations | Shared platform configuration/admin/migration data; no deleted-org data is retained here |
+| Qdrant | Remove org-and-KB-filtered points; preserve shared collections and other orgs |
+| MinIO kb-raw and kb-preview | Remove all objects under the exact org prefix, including orphans |
+| Redis | Remove exact org keys and matching stream/DLQ payloads; the consumer suppresses in-flight retries after deletion |
+| Phoenix | Unchanged, as specified; content capture remains controlled by RAG_TRACE_CONTENT |

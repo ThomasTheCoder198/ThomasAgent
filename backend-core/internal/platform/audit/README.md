@@ -36,3 +36,8 @@ Retention uses the typed `AuditRetentionConfig`: `CORE_AUDIT_TOOL_CALL_RETENTION
 ## Common failures
 
 - Unsupported JSON metadata or a database insert failure returns an error to the caller.
+
+
+## Organization restore window (2026-11-14)
+
+Tool-call retention excludes soft-deleted organizations so their rows survive the restore window.

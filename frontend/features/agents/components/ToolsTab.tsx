@@ -1,35 +1,33 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { LineBadge } from "@/components/LineBadge";
-import { SettingsSection } from "@/components/ui/SettingsSection";
 import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/InlineAlert";
-import { Label } from "@/components/ui/Label";
-import { Switch } from "@/components/ui/Switch";
+import { SearchField } from "@/components/ui/SearchField";
+import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
+import { SettingsSection } from "@/components/ui/SettingsSection";
+import { KB_TOOL_NAMES } from "@/features/chat/contract";
 import { SOURCE_IDS_FIELD, TOO_MANY_TOOLS_CODE } from "@/features/tools/contract";
-import type { MCPServer } from "@/features/tools/mcp/types";
-import type { ComposioSettings } from "@/features/tools/composio/types";
-import { McpStatus } from "@/features/tools/mcp/McpStatus";
 import { fieldMessage } from "@/features/tools/format";
 import type { Loaded } from "@/lib/api/loaded";
-import type { AgentToolSources, AppSummary } from "@/lib/core/types";
-import { KB_TOOL_NAMES } from "@/features/chat/contract";
+import type { AgentToolSources } from "@/lib/core/types";
 
 import type { SavePart } from "../combine-save";
-import type { TabProps } from "./tabs";
+import { AGENT_SOURCE_SCOPES, AGENT_SOURCES_FILTER_MIN, type AgentSourceScope } from "../contract";
+import type { AgentSource, SourceLine } from "../tool-source";
+import { EMPTY_SOURCE_COUNTS, SOURCE_LINES, type SourceCounts } from "../source-options";
+import { LIST_SEARCH_DEBOUNCE_MS } from "@/lib/pagination";
+import { matchesSearch } from "../source-filter";
 import { useAgentToolSources, type SaveToolSources } from "../useAgentToolSources";
-import { agentSources, type AgentSource } from "../tool-source";
+import { SourceGroup } from "./SourceGroup";
+import type { TabProps } from "./tabs";
 import { ToolBudget } from "./ToolBudget";
 
 type Props = TabProps & {
-  apps: Loaded<AppSummary[]>;
-  mcpServers: Loaded<MCPServer[]>;
-  composio: Loaded<ComposioSettings>;
   toolSources: Loaded<AgentToolSources>;
   save?: SaveToolSources;
   onStateChange?: (dirty: boolean, saving: boolean) => void;
@@ -37,22 +35,54 @@ type Props = TabProps & {
   onSavePart?: (part: SavePart | null) => void;
 };
 
-function AppSources({
-  orgId,
-  agent,
-  apps,
-  initial,
-  save,
-  onStateChange,
-  onSavePart,
-}: Pick<Props, "orgId" | "agent" | "save" | "onStateChange" | "onSavePart"> & {
-  apps: AgentSource[];
-  initial: AgentToolSources;
+/** Search by name or slug and a scope; shown only once the sources outgrow one page of a group. */
+function SourceFilter({
+  q,
+  onQ,
+  scope,
+  onScope,
+  counts,
+}: {
+  q: string;
+  onQ: (value: string) => void;
+  scope: AgentSourceScope;
+  onScope: (value: AgentSourceScope) => void;
+  counts: Record<AgentSourceScope, number>;
 }) {
   const t = useTranslations("agents");
-  const tf = useTranslations("tools.fields");
-  const tc = useTranslations("composio");
-  const editor = useAgentToolSources(orgId, agent.id, apps, initial, save);
+  const common = useTranslations("common");
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <SearchField
+        framed
+        value={q}
+        onValueChange={onQ}
+        clearLabel={common("clearSearch")}
+        aria-label={t("sourcesSearchLabel")}
+        placeholder={t("sourcesSearchPlaceholder")}
+        className="h-10 min-w-48 flex-1 basis-56 max-md:h-11 [&_input]:h-full [&_input]:max-md:min-h-0"
+      />
+      <SegmentedChoice
+        legend={t("sourcesScopeLabel")}
+        hideLegend
+        value={scope}
+        onChange={onScope}
+        options={AGENT_SOURCE_SCOPES.map((value) => ({
+          value,
+          label: t(`sourcesScope.${value}`, { count: counts[value] }),
+        }))}
+        className="w-full sm:w-auto"
+      />
+    </div>
+  );
+}
+
+/** Publishes this tab's draft to the page's one Save bar. */
+function useSavePart(
+  editor: ReturnType<typeof useAgentToolSources>,
+  onStateChange: Props["onStateChange"],
+  onSavePart: Props["onSavePart"],
+) {
   useEffect(() => {
     onStateChange?.(editor.dirty, editor.saving);
   }, [editor.dirty, editor.saving, onStateChange]);
@@ -72,73 +102,91 @@ function AppSources({
     });
   }, [dirty, canSave, saving, onSavePart]);
   useEffect(() => () => onSavePart?.(null), [onSavePart]);
+}
+
+function SourcePicker({
+  orgId,
+  agent,
+  initial,
+  save,
+  onStateChange,
+  onSavePart,
+}: Pick<Props, "orgId" | "agent" | "save" | "onStateChange" | "onSavePart"> & { initial: AgentToolSources }) {
+  const t = useTranslations("agents");
+  const tf = useTranslations("tools.fields");
+  const [known, setKnown] = useState<AgentSource[]>([]);
+  const editor = useAgentToolSources(orgId, agent.id, known, initial, save);
+  useSavePart(editor, onStateChange, onSavePart);
+  const [q, setQ] = useState("");
+  const [search, setSearch] = useState("");
+  const [scope, setScope] = useState<AgentSourceScope>("all");
+  const [counts, setCounts] = useState<Partial<Record<SourceLine, { key: string; counts: SourceCounts }>>>(
+    {},
+  );
+  const [filterable, setFilterable] = useState(false);
+  const queryKey = `${search}|${scope}|${editor.savedIds.join(",")}`;
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(q.trim()), LIST_SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [q]);
+  const receivePage = useCallback(
+    (line: SourceLine, rows: AgentSource[], value: SourceCounts) => {
+      if (value.all > AGENT_SOURCES_FILTER_MIN) setFilterable(true);
+      setKnown((current) => {
+        const merged = new Map(current.map((row) => [row.sourceId, row]));
+        rows.forEach((row) => merged.set(row.sourceId, row));
+        return [...merged.values()];
+      });
+      setCounts((current) => ({ ...current, [line]: { key: queryKey, counts: value } }));
+    },
+    [queryKey],
+  );
+  const totals = SOURCE_LINES.reduce(
+    (sum, line) => {
+      const value = counts[line]?.key === queryKey ? counts[line].counts : EMPTY_SOURCE_COUNTS;
+      return {
+        all: sum.all + value.all,
+        on: sum.on + value.enabled,
+        attention: sum.attention + value.attention,
+      };
+    },
+    { all: 0, on: 0, attention: 0 },
+  );
+  const isOn = (id: string) => editor.sourceIds.includes(id);
+  const isChanged = (id: string) => isOn(id) !== editor.savedIds.includes(id);
+  const pinned = known.filter(
+    (row) => scope === "on" && isOn(row.sourceId) && isChanged(row.sourceId) && matchesSearch(row, search),
+  );
+  const settled = SOURCE_LINES.every((line) => counts[line]?.key === queryKey);
+  const nothingMatches =
+    settled && (search !== "" || scope !== "all") && totals[scope] === 0 && pinned.length === 0;
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-6">
       <ToolBudget count={editor.toolCount} max={editor.maxTools} />
-      <div className="flex flex-col gap-5">
-        {(["app", "mcp", "cmp"] as const).map((line) => (
-          <section key={line} aria-label={t(sourceTitle[line])}>
-            <h3 className="mb-2 font-semibold">
-              <LineBadge line={line}>{t(sourceTitle[line])}</LineBadge>
-            </h3>
-            <div className="divide-divider border-divider divide-y border-y">
-              {apps
-                .filter((app) => app.line === line)
-                .map((app) => (
-                  <div key={app.sourceId} className="flex min-w-0 items-center gap-3 py-2">
-                    <div className="min-w-0 flex-1">
-                      <Label
-                        htmlFor={`source-${app.sourceId}`}
-                        className="flex min-h-6 items-center break-words"
-                      >
-                        {app.name}
-                      </Label>
-                      <p className="text-muted-foreground text-xs">
-                        {t(editor.sourceIds.includes(app.sourceId) ? "sourceOn" : "sourceOff", {
-                          count: app.toolCount,
-                        })}
-                      </p>
-                      {app.status && (
-                        <div id={`status-${app.sourceId}`} className="mt-1 text-xs">
-                          {app.line === "cmp" ? (
-                            tc("status." + app.status)
-                          ) : (
-                            <McpStatus status={app.status as MCPServer["status"]} />
-                          )}
-                        </div>
-                      )}
-                    </div>
-                    <Link
-                      href={app.href}
-                      aria-label={`${t("manage")}: ${app.name}`}
-                      className="text-link inline-flex min-h-11 shrink-0 items-center text-sm underline underline-offset-4"
-                    >
-                      {t("manage")}
-                    </Link>
-                    <Label
-                      htmlFor={`source-${app.sourceId}`}
-                      className="flex size-11 shrink-0 items-center justify-center"
-                    >
-                      <Switch
-                        id={`source-${app.sourceId}`}
-                        aria-label={app.name}
-                        checked={editor.sourceIds.includes(app.sourceId)}
-                        aria-describedby={app.status ? `status-${app.sourceId}` : undefined}
-                        disabled={editor.saving || app.disabled}
-                        onCheckedChange={() => editor.toggle(app.sourceId)}
-                      />
-                    </Label>
-                  </div>
-                ))}
-              {apps.every((app) => app.line !== line) && (
-                <Button asChild variant="link">
-                  <Link href="/tools">{t(sourceAdd[line])}</Link>
-                </Button>
-              )}
-            </div>
-          </section>
-        ))}
-      </div>
+      {(filterable || known.length > AGENT_SOURCES_FILTER_MIN) && (
+        <SourceFilter q={q} onQ={setQ} scope={scope} onScope={setScope} counts={totals} />
+      )}
+      {nothingMatches && (
+        <p role="status" className="text-muted-foreground text-sm">
+          {t(search ? "sourcesNoMatch" : scope === "on" ? "sourcesNoneOn" : "sourcesNoneAttention")}
+        </p>
+      )}
+      {SOURCE_LINES.map((line) => (
+        <SourceGroup
+          key={`${line}|${queryKey}`}
+          orgId={orgId}
+          agentId={agent.id}
+          line={line}
+          q={search}
+          scope={scope}
+          pinned={pinned.filter((row) => row.line === line)}
+          isOn={isOn}
+          isChanged={isChanged}
+          saving={editor.saving}
+          onToggle={editor.toggle}
+          onPage={receivePage}
+        />
+      ))}
       {editor.fields.map((field, index) => (
         <p key={`${field.field}-${index}`} role="alert" className="text-destructive text-sm">
           {field.field === SOURCE_IDS_FIELD && field.code === TOO_MANY_TOOLS_CODE
@@ -150,47 +198,27 @@ function AppSources({
   );
 }
 
-const sourceTitle = { app: "appsTitle", mcp: "mcpTitle", cmp: "composioTitle" } as const;
-const sourceAdd = { app: "addApp", mcp: "addMcp", cmp: "addComposio" } as const;
-
-function AppsSection({ apps, mcpServers, composio, toolSources, ...props }: Props) {
+function AppsSection({ toolSources, ...props }: Props) {
   const t = useTranslations("agents");
   const common = useTranslations("common");
   const router = useRouter();
-  const failures = [
-    !apps.ok ? { title: t("appsLoadFailed"), ...apps } : null,
-    !mcpServers.ok ? { title: t("mcpLoadFailed"), ...mcpServers } : null,
-    !composio.ok ? { title: t("composioLoadFailed"), ...composio } : null,
-    !toolSources.ok ? { title: t("sourcesLoadFailed"), ...toolSources } : null,
-  ].filter((failure) => failure !== null);
   return (
     <SettingsSection title={t("sourcesTitle")} hint={t("sourcesHint")}>
-      {failures.length > 0 ? (
-        <div className="flex flex-col gap-3">
-          {failures.map((failure) => (
-            <InlineAlert key={failure.title} title={failure.title}>
-              {failure.requestId && (
-                <p className="tabular text-xs break-all">
-                  {common("requestIdLabel")}: {failure.requestId}
-                </p>
-              )}
-            </InlineAlert>
-          ))}
-          <Button variant="outline" className="self-start" onClick={() => router.refresh()}>
+      {toolSources.ok ? (
+        <SourcePicker {...props} initial={toolSources.data} />
+      ) : (
+        <div className="flex flex-col items-start gap-3">
+          <InlineAlert title={t("sourcesLoadFailed")}>
+            {toolSources.requestId && (
+              <p className="tabular text-muted-foreground text-xs break-all">
+                {common("requestIdLabel")}: {toolSources.requestId}
+              </p>
+            )}
+          </InlineAlert>
+          <Button variant="outline" onClick={() => router.refresh()}>
             {common("retry")}
           </Button>
         </div>
-      ) : (
-        apps.ok &&
-        mcpServers.ok &&
-        composio.ok &&
-        toolSources.ok && (
-          <AppSources
-            {...props}
-            apps={agentSources(apps.data, mcpServers.data, composio.data)}
-            initial={toolSources.data}
-          />
-        )
       )}
     </SettingsSection>
   );
@@ -217,9 +245,9 @@ export function ToolsTab(props: Props) {
             // R8: a run of this Agent has no kb_* tools, so the tab does not offer them.
             <p className="text-muted-foreground text-sm">{t("toolsNeedKb")}</p>
           ) : (
-            <ul className="border-border divide-divider divide-y rounded-sm border">
+            <ul className="border-divider divide-divider divide-y border-t">
               {KB_TOOL_NAMES.map((name) => (
-                <li key={name} className="flex min-h-11 items-center justify-between gap-4 px-3 py-3 text-sm">
+                <li key={name} className="flex min-h-11 items-center justify-between gap-4 py-2 text-sm">
                   <span className="min-w-0">
                     <span className="block font-medium">{t(toolKey[name])}</span>
                     <code className="tabular text-muted-foreground text-xs">{name}</code>

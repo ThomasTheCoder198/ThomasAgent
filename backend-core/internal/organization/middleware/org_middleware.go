@@ -35,6 +35,10 @@ func RequireOrg(lookup OrganizationLookup) gin.HandlerFunc {
 			httpx.Fail(ctx, err)
 			return
 		}
+		if org.DeletedAt != nil || org.RagxStatus == model.RagxStatusDeleting {
+			httpx.Fail(ctx, errors.ErrOrgDeleting)
+			return
+		}
 		if org.RagxStatus != model.RagxStatusReady {
 			httpx.Fail(ctx, errors.ErrOrgNotProvisioned)
 			return

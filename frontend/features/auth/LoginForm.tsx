@@ -7,12 +7,13 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
+import { useHydrated } from "@/hooks/useHydrated";
 import type { Locale } from "@/i18n/config";
 import { apiFetch } from "@/lib/api/client";
 import { useNotify } from "@/lib/useNotify";
 
 import { hasProblems, validateCredentials, type CredentialProblems } from "./credentials";
-import { AUTH_PATHS } from "./paths";
+import { AUTH_PATHS, LOGIN_ROUTE } from "./paths";
 
 /** Field messages stay in the form; a failed sign-in (wrong password, core down) is an error toast. */
 export function LoginForm({ next }: { next: string }) {
@@ -20,6 +21,7 @@ export function LoginForm({ next }: { next: string }) {
   const locale = useLocale() as Locale;
   const router = useRouter();
   const notify = useNotify();
+  const hydrated = useHydrated();
   const [problems, setProblems] = useState<CredentialProblems>({});
   const [pending, setPending] = useState(false);
 
@@ -46,7 +48,7 @@ export function LoginForm({ next }: { next: string }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
+    <form method="post" action={LOGIN_ROUTE} onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
       <Field label={t("email")} required error={problems.email && t(problems.email)}>
         {(control) => (
           <Input
@@ -64,7 +66,7 @@ export function LoginForm({ next }: { next: string }) {
           <Input {...control} name="password" type="password" autoComplete="current-password" required />
         )}
       </Field>
-      <Button type="submit" pending={pending} size="lg" className="mt-2 w-full">
+      <Button type="submit" disabled={!hydrated} pending={pending} size="lg" className="mt-2 w-full">
         {pending ? t("submitting") : t("submit")}
       </Button>
     </form>

@@ -19,16 +19,11 @@ An Agent whose KB ragx no longer has (`kbMissing`) shows a destructive "KB delet
 
 ## Entry points
 
-- `components/ToolsTab.tsx` groups Apps, MCP servers and the org's one Composio source in one draft, with source-colour headings,
-  tool counts and a shared save/discard action. `tool-source.ts` maps generated DTOs into rows;
-  unreachable/auth-required MCP rows keep their saved selection but disable their switch and link to server settings.
-  Unknown/error rows remain editable; core decides which enabled sources enter the runtime toolset.
-  A failed source catalog prevents editing and offers Retry while KB tools stay visible. The server total and cap
-  come from `/agents/{id}/tool-sources`; previews apply known source deltas and preserve unlisted source IDs.
-  One detail GET per listed MCP server supplies eligible preview counts, excluding off, missing and unreviewed tools; a failed detail read
-  keeps the catalog in its retryable error state.
-  `GET /composio` supplies its source ID, status and meta tools. Composio counts exclude off/missing/review-pending tools;
-  every non-ok status disables the saved switch with localized status and a Tools-page settings link. Catalog failures block editing with Retry.
+- `components/ToolsTab.tsx` keeps the existing grouped source picker and one whole-set draft across Apps, MCP servers and Composio. Each `SourceGroup` independently requests `GET agents/{id}/source-options?kind=&q=&scope=&cursor=&limit=10` through `usePagedList` and the shared `Pager`. Search is debounced; changing search or scope returns each group to page one. Ordering is core's `(name,id)` keyset order, with no browser re-sorting. Each group has row-shaped skeletons, its own request ID and Retry, and reserves list height across pages.
+- Scope counts and each group's "X of Y on" come from `meta.counts` for the same search. They describe the **stored** selection. Under On, stored rows switched off remain in their server page until saved. Newly enabled draft rows are pinned above that page (deduplicated by source ID), filtered by the same search and marked Unsaved. These extra draft rows are outside the 10 stored rows per page; this keeps changes reversible without asking core to filter on untrusted draft state. Saving reloads groups from page one with authoritative counts.
+- `server.ts` loads the small stored source-ID selection once via the existing GET, without listing Apps, MCP servers, connections or tool definitions. `source-options.ts` uses generated DTOs and maps them with `sourceOptionRow`. The browser caches only metadata for pages visited, preserving every unlisted stored ID in the draft. Unreachable/auth-required MCP and non-ok Composio rows retain their saved state with disabled switches.
+- `useAgentToolSources.ts` debounces `POST agents/{id}/tool-sources/preview` with the whole draft set, cancels stale previews, and falls back to the stored budget while loading or on failure. PUT remains the authority for the cap. Counts reuse PUT's offer eligibility; invalid runtime schemas may still be dropped by `BuildToolset`.
+- Search matches literal name or slug **case- and accent-insensitively**, including Vietnamese đ/Đ → d through core's `unaccent` wrapper. `source-filter.ts` keeps pinned unsaved rows consistent with core and shares its fold with mock core; persisted filtering and counts remain owned by core.
 
 - `AgentList.tsx` — server-rendered ruled rows for `/agents`: the whole row is a link; name over description, then `AgentMeta` (beside the name from md, stacked below it on phones). Empty list shows the shell `EmptyState` inviting the first Agent.
 - `api.ts` — `createAgent(orgId, input, locale)` and `deleteAgent(orgId, id, locale)`; client-side mutations through `apiFetch` (CSRF headers).
@@ -65,8 +60,8 @@ npm run e2e -- e2e/agents.spec.ts
 
 - **Tenancy (AGENTS rule 11):** core must validate that the submitted `kbId` and every model id in `modelOverrides` belong to the caller's tenant, taken from context. The client's values are never trusted; the UI only offers what the tenant's lists contain. The fake core mimics this (a KB the org does not have → `AGENT_KB_INVALID`).
 - Exactly one KB per Agent; embedding and rerank roles belong to the KB, so Agents override only `chat.default`, `chat.fast`, `vision`.
-- The Tools tab preserves automatic KB tools and loads Apps and `AgentToolSources` independently. App/source failures keep KB visible, show request IDs and offer Retry. App policy remains org-wide on `/tools`.
-- `useAgentToolSources.ts` owns a separate source draft and PUT: server tool count plus known App deltas previews the cap; over-cap edits cannot save. Pending freezes controls, failures preserve selection and map field errors, success adopts the returned budget, toasts and refreshes. Unlisted enabled source IDs are retained.
+- The Tools tab preserves automatic KB tools and loads Apps, MCP servers, Composio and `AgentToolSources` independently. Each failure stays in its own group with request ID and Retry; KB stays visible. Policy remains org-wide on `/tools`.
+- `useAgentToolSources.ts` owns a separate source draft and PUT: the server preview reports the draft cap; a preview over the cap cannot save. Pending freezes controls, failures preserve selection and map field errors, success adopts the returned budget, toasts and refreshes. Unlisted enabled source IDs are retained.
 - `useToolSourceNavigation.tsx` protects source drafts on tab changes and workspace links with the shared AlertDialog; reload/close uses the browser's unload confirmation. The Tools tab reports its unsaved sources to `AgentSettings` as a `SavePart` (`combine-save.ts`); the page renders the one SaveBar over profile + sources: dirty when either is, Save writes the dirty parts in order (profile, then sources) and stops at the first failure, Discard restores both.
 - Creating needs a KB: with none in the org the dialog explains it and Create stays disabled. Core still checks `kbId` (`AGENT_KB_INVALID` 422).
 - An empty or whitespace-only name never reaches the network: Save is disabled and the field shows an inline error.

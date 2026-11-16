@@ -6,6 +6,10 @@ import { orgIdFromPath, resolveCurrentOrg } from "./current";
 const org = (id: string, ragxStatus: Organization["ragxStatus"] = "ready"): Organization => ({
   id,
   name: id,
+  deletedAt: null,
+  purgeAfter: null,
+  purgeStartedAt: null,
+  deleteRetentionSeconds: 604800,
   externalParsing: true,
   ragxStatus,
   ragxErrorCode: null,

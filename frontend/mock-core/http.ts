@@ -42,6 +42,7 @@ const DEFAULT_PAGE_LIMIT = 100;
 const MAX_PAGE_LIMIT = 200;
 
 type PageOptions<T> = {
+  counts?: unknown;
   mapData?: (items: readonly T[]) => unknown;
   /** Core's default is 100; conversations use 30. */
   defaultLimit?: number;
@@ -93,6 +94,7 @@ export function sendPage<T>(
   writeJson(res, HTTP_OK, {
     data: mapData ? mapData(matching.slice(offset, end)) : matching.slice(offset, end),
     meta: {
+      ...(options.counts === undefined ? {} : { counts: options.counts }),
       requestId: `req_${randomUUID()}`,
       page: { cursor: end < matching.length ? encodeCursor(end) : null, limit },
     },

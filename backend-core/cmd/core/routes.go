@@ -54,6 +54,8 @@ func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 	registerPlatformRoutes(session, c)
 	session.GET("/api/v1/orgs", c.OrganizationController.HandleListOrganizations)
 	session.POST("/api/v1/orgs", c.OrganizationController.HandleCreateOrganization)
+	session.DELETE("/api/v1/orgs/:orgId", c.OrganizationController.HandleDeleteOrganization)
+	session.POST("/api/v1/orgs/:orgId/restore", c.OrganizationController.HandleRestoreOrganization)
 	session.GET("/api/v1/orgs/:orgId", c.OrganizationController.HandleGetOrganization)
 	session.PATCH("/api/v1/orgs/:orgId", c.OrganizationController.HandleUpdateOrganization)
 	session.POST("/api/v1/orgs/:orgId/provision", c.OrganizationController.HandleProvisionOrganization)
@@ -189,6 +191,8 @@ func registerAppRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.POST("/api/v1/orgs/:orgId/apps/:appId/versions/:versionId/activate", c.CustomAppController.HandleActivateVersion)
 	orgScoped.PATCH("/api/v1/orgs/:orgId/tools/:toolId", c.CustomAppController.HandleUpdateTool)
 	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.CollectionController.HandleAgentSources)
+	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/source-options", c.SourceOptionController.HandleList)
+	orgScoped.POST("/api/v1/orgs/:orgId/agents/:agentId/tool-sources/preview", c.CustomAppController.HandlePreviewAgentToolSources)
 	orgScoped.PUT("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.CustomAppController.HandlePutAgentToolSources)
 	orgScoped.GET("/api/v1/orgs/:orgId/tool-calls", c.CustomAppController.HandleListToolCalls)
 }

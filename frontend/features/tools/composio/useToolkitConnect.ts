@@ -10,6 +10,7 @@ import { connectToolkit } from "./api";
 import { COMPOSIO_POPUP_FEATURES, COMPOSIO_POPUP_NAME } from "./constants";
 import type { ComposioToolkitStatus } from "./types";
 import { watchToolkitStatus } from "./toolkit_status_watcher";
+import { withdrawIfUnconnected, withdrawToolkit } from "./toolkit_withdraw";
 
 /** One Connect in flight: the toolkit, and the link to offer when the browser blocked the popup. */
 export type PendingConnect = { slug: string; fallbackUrl?: string };
@@ -27,9 +28,10 @@ type ConnectOptions = {
   setPending: Dispatch<SetStateAction<PendingConnect | null>>;
   stopRef: MutableRefObject<() => void>;
   popupRef: MutableRefObject<Window | null>;
+  slugRef: MutableRefObject<string | null>;
 };
 
-function useConnectAction({ orgId, locale, onChangedRef, setPending, stopRef, popupRef }: ConnectOptions) {
+function useConnectAction({ orgId, locale, onChangedRef, setPending, stopRef, popupRef, slugRef }: ConnectOptions) {
   const t = useTranslations("composio");
   const notify = useNotify();
   return useCallback(
@@ -40,6 +42,7 @@ function useConnectAction({ orgId, locale, onChangedRef, setPending, stopRef, po
         : null;
       popupRef.current = popup;
       setPending({ slug });
+      slugRef.current = slug;
       try {
         const result = await connectToolkit(orgId, slug, locale);
         if (!result.url) {
@@ -60,9 +63,11 @@ function useConnectAction({ orgId, locale, onChangedRef, setPending, stopRef, po
           initial,
           onChanged: (changedSlug, status) => onChangedRef.current(changedSlug, status),
           onConnected: () => notify.success(t("connectedToast")),
+          onAbandoned: () => withdrawToolkit(orgId, slug, locale),
           onFinished: () => {
             setPending(null);
             if (popupRef.current === popup) popupRef.current = null;
+            slugRef.current = null;
           },
         });
       } catch (error) {
@@ -72,7 +77,7 @@ function useConnectAction({ orgId, locale, onChangedRef, setPending, stopRef, po
         notify.error(error);
       }
     },
-    [locale, notify, onChangedRef, orgId, popupRef, setPending, stopRef, t],
+    [locale, notify, onChangedRef, orgId, popupRef, setPending, slugRef, stopRef, t],
   );
 }
 
@@ -82,18 +87,26 @@ export function useToolkitConnect({ orgId, onChanged }: Options) {
   const [pending, setPending] = useState<PendingConnect | null>(null);
   const stopRef = useRef<() => void>(() => {});
   const popupRef = useRef<Window | null>(null);
+  const slugRef = useRef<string | null>(null);
   const onChangedRef = useRef(onChanged);
   useEffect(() => {
     onChangedRef.current = onChanged;
   });
   useEffect(() => () => stopRef.current(), []);
 
-  const connect = useConnectAction({ orgId, locale, onChangedRef, setPending, stopRef, popupRef });
-  const cancel = useCallback(() => {
-    stopRef.current();
-    popupRef.current?.close();
-    popupRef.current = null;
-    setPending(null);
-  }, []);
+  const connect = useConnectAction({ orgId, locale, onChangedRef, setPending, stopRef, popupRef, slugRef });
+  const cancel = useCallback(
+    () => {
+      const slug = slugRef.current;
+      slugRef.current = null;
+      stopRef.current();
+      popupRef.current?.close();
+      popupRef.current = null;
+      setPending(null);
+      if (!slug) return;
+      void withdrawIfUnconnected(orgId, slug, locale).then(() => onChangedRef.current(slug, { state: "available" }));
+    },
+    [locale, orgId],
+  );
   return { pending, connect, cancel };
 }

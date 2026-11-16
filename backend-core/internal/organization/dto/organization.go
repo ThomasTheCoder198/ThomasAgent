@@ -27,6 +27,10 @@ func (r UpdateOrganizationRequest) ToPatch() model.OrganizationPatch {
 }
 
 type OrganizationResponse struct {
+	DeletedAt              *time.Time       `json:"deletedAt"`
+	PurgeAfter             *time.Time       `json:"purgeAfter"`
+	PurgeStartedAt         *time.Time       `json:"purgeStartedAt"`
+	DeleteRetentionSeconds float64          `json:"deleteRetentionSeconds"`
 	ID                     string           `json:"id"`
 	Name                   string           `json:"name"`
 	ExternalParsing        bool             `json:"externalParsing"`
@@ -45,7 +49,7 @@ func NewOrganizationResponse(o model.Organization) OrganizationResponse {
 		code = &o.RagxErrorCode
 	}
 	return OrganizationResponse{
-		ID: o.ID, Name: o.Name, ExternalParsing: o.ExternalParsing, RagxStatus: o.RagxStatus, RagxErrorCode: code,
+		DeletedAt: o.DeletedAt, PurgeAfter: o.PurgeAfter, PurgeStartedAt: o.PurgeStartedAt, ID: o.ID, Name: o.Name, ExternalParsing: o.ExternalParsing, RagxStatus: o.RagxStatus, RagxErrorCode: code,
 		SettingsSynced: o.SettingsSynced, DefaultKnowledgeBaseID: o.DefaultKnowledgeBaseID, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt,
 	}
 }

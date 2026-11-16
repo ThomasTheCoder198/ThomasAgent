@@ -144,9 +144,13 @@ func workerRuntime(t *testing.T, env workerEnv, addr string, drain time.Duration
 	return &coreRuntime{
 		cfg: config.Config{
 			DatabaseURL: env.databaseURL, RedisURL: env.redisURL, ShutdownTimeout: time.Second, ReadHeaderTimeout: time.Second,
-			ReadinessTimeout: time.Second,
-			Worker:           config.WorkerConfig{Addr: addr, DrainTimeout: drain, ChatConcurrency: 2},
-			Stream:           config.ConsumerConfig{MaxDeliveries: 3, BlockTimeout: 50 * time.Millisecond, BatchSize: 1},
+			ReadinessTimeout:   time.Second,
+			App:                config.AppConfig{SigningKey: testSigningKeyPEM(t), SigningKeyID: "test-1", TokenIssuer: "thomas-core", TokenAudience: "ragx", TokenTTL: time.Minute},
+			Ragx:               config.RagxConfig{URL: "http://127.0.0.1:1", ConnectTimeout: time.Second, RequestTimeout: time.Second, ResponseHeaderTimeout: time.Second},
+			OrganizationDelete: config.OrganizationDeleteConfig{BatchSize: 1, Retention: 720 * time.Hour, Interval: time.Hour, Timeout: time.Minute},
+			Retry:              config.RetryConfig{MaxAttempts: 1, BaseDelay: time.Millisecond, MaxDelay: time.Millisecond},
+			Worker:             config.WorkerConfig{Addr: addr, DrainTimeout: drain, ChatConcurrency: 2},
+			Stream:             config.ConsumerConfig{MaxDeliveries: 3, BlockTimeout: 50 * time.Millisecond, BatchSize: 1},
 			Chat: config.ChatConfig{RunDeadline: time.Minute, FinishTimeout: 5 * time.Second, JobVisibilityTimeout: 2 * time.Minute, RunLease: 30 * time.Second,
 				RunHeartbeatTimeout: 5 * time.Second, RunStreamMaxEvents: 100, RunStreamMaxBytes: 1 << 20, RunStreamGrace: time.Minute, RelayStatusCheck: time.Second},
 			OutboxRelay:  config.OutboxRelayConfig{BatchSize: 10, PollInterval: 10 * time.Millisecond},

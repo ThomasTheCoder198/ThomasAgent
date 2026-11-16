@@ -106,6 +106,7 @@ type AppService interface {
 	// SetAgentSources replaces the Apps enabled for an Agent (R17); AgentSources reads them back.
 	SetAgentSources(ctx context.Context, agentID uuid.UUID, sourceIDs []uuid.UUID) error
 	AgentSources(ctx context.Context, agentID uuid.UUID) (appmodel.AgentSources, error)
+	PreviewAgentSources(ctx context.Context, agentID uuid.UUID, sourceIDs []uuid.UUID) (appmodel.AgentSources, error)
 	// OfferedTools is what the chat toolset builder offers an Agent: enabled, live, active, policy not off.
 	OfferedTools(ctx context.Context, agentID uuid.UUID) ([]appmodel.OfferedAppTool, error)
 	// OfferedExternalTools is the same for the Agent's enabled MCP servers, with the model-visible names set (R3).

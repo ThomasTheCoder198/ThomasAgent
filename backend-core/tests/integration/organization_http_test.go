@@ -30,6 +30,8 @@ import (
 func mountOrganizationsForTest(routes gin.IRoutes, controller *orgcontroller.OrganizationController) {
 	routes.GET("/api/v1/orgs", controller.HandleListOrganizations)
 	routes.POST("/api/v1/orgs", controller.HandleCreateOrganization)
+	routes.DELETE("/api/v1/orgs/:orgId", controller.HandleDeleteOrganization)
+	routes.POST("/api/v1/orgs/:orgId/restore", controller.HandleRestoreOrganization)
 	routes.GET("/api/v1/orgs/:orgId", controller.HandleGetOrganization)
 	routes.PATCH("/api/v1/orgs/:orgId", controller.HandleUpdateOrganization)
 	routes.POST("/api/v1/orgs/:orgId/provision", controller.HandleProvisionOrganization)
@@ -43,13 +45,13 @@ func newOrganizationRouter(t *testing.T, fake *fakeRagx) (*gin.Engine, *pgxpool.
 	logs := &bytes.Buffer{}
 	log := logger(t, logs)
 	policy := retry.NewPolicy(config.RetryConfig{MaxAttempts: 1, BaseDelay: time.Millisecond, MaxDelay: time.Millisecond})
-	service := orgservice.NewOrganizationService(pool, orgrepository.NewOrganizationRepo(), fake.caller(t, logs), policy, uuid.NewString)
+	service := orgservice.NewOrganizationService(pool, orgrepository.NewOrganizationRepo(), fake.caller(t, logs), policy, uuid.NewString, orgservice.WithDeletionRetention(720*time.Hour, time.Now))
 	router := httpx.NewRouter(httpx.NewSlogErrorLogger(log), httpx.LogAccess(log))
 	router.Use(func(ctx *gin.Context) {
 		ctx.Request = ctx.Request.WithContext(platformContext(ctx.Request.Context()))
 		ctx.Next()
 	})
-	mountOrganizationsForTest(router, orgcontroller.NewOrganizationController(service, testMaxBodyBytes, testListLimits))
+	mountOrganizationsForTest(router, orgcontroller.NewOrganizationController(service, testMaxBodyBytes, testListLimits, 720*time.Hour))
 	return router, pool, logs
 }
 

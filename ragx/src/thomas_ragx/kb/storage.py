@@ -148,10 +148,10 @@ class ObjectStorage:
         await asyncio.to_thread(self._client.remove_object, bucket, key)
 
     def _remove_prefix(self, bucket: str, prefix: str) -> None:
-        targets = [
+        targets = (
             DeleteObject(str(item.object_name))
             for item in self._client.list_objects(bucket, prefix=prefix, recursive=True)
-        ]
+        )
         # remove_objects is lazy: iterating it performs the deletes and yields only failures.
         for failure in self._client.remove_objects(bucket, targets):
             raise RuntimeError(f"object delete failed with {failure.code}")

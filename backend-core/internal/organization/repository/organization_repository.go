@@ -16,7 +16,7 @@ import (
 )
 
 const organizationColumns = `id, name, external_parsing, ragx_status, ragx_error_code, ragx_default_kb_id,
-	settings_synced, settings_version, created_at, updated_at`
+	settings_synced, settings_version, created_at, updated_at, deleted_at, purge_after, purge_started_at`
 
 // OrganizationRepo stores organizations. Rows are platform data: every method scopes by the tenant in ctx, which
 // is 'default' for the operator.
@@ -26,7 +26,7 @@ type OrganizationRepo interface {
 	GetOrganizationForUpdate(ctx context.Context, db postgres.DBTX, id string) (model.Organization, error)
 	ListOrganizations(ctx context.Context, db postgres.DBTX) ([]model.Organization, error)
 	// ListOrganizationsPage reads up to limit orgs by (lower(name), id) after the position, filtered by an ILIKE pattern on the name.
-	ListOrganizationsPage(ctx context.Context, db postgres.DBTX, after *pagination.Position, pattern *string, limit int) ([]model.Organization, error)
+	ListOrganizationsPage(ctx context.Context, db postgres.DBTX, after *pagination.Position, pattern *string, limit int, deleted ...bool) ([]model.Organization, error)
 	UpdateSettings(ctx context.Context, db postgres.DBTX, id string, settings model.Settings) (model.Organization, error)
 	MarkSynced(ctx context.Context, db postgres.DBTX, id string, returnedVersion int64, defaultKB uuid.UUID) (model.Organization, error)
 	MarkSyncFailed(ctx context.Context, db postgres.DBTX, id string, sentVersion int64, code errors.Code) (model.Organization, error)
@@ -39,7 +39,7 @@ func NewOrganizationRepo() OrganizationRepo { return organizationRepo{} }
 func scanOrganization(row pgx.Row) (model.Organization, error) {
 	var org model.Organization
 	err := row.Scan(&org.ID, &org.Name, &org.ExternalParsing, &org.RagxStatus, &org.RagxErrorCode, &org.DefaultKnowledgeBaseID,
-		&org.SettingsSynced, &org.SettingsVersion, &org.CreatedAt, &org.UpdatedAt)
+		&org.SettingsSynced, &org.SettingsVersion, &org.CreatedAt, &org.UpdatedAt, &org.DeletedAt, &org.PurgeAfter, &org.PurgeStartedAt)
 	switch {
 	case stderrors.Is(err, pgx.ErrNoRows):
 		return model.Organization{}, errors.ErrNotFound
@@ -76,18 +76,19 @@ func (organizationRepo) GetOrganizationForUpdate(ctx context.Context, db postgre
 	return scanOrganization(db.QueryRow(ctx, `SELECT `+organizationColumns+` FROM organizations WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, id, tenantID))
 }
 
-func (organizationRepo) ListOrganizationsPage(ctx context.Context, db postgres.DBTX, after *pagination.Position, pattern *string, limit int) ([]model.Organization, error) {
+func (organizationRepo) ListOrganizationsPage(ctx context.Context, db postgres.DBTX, after *pagination.Position, pattern *string, limit int, deleted ...bool) ([]model.Organization, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
 		return nil, err
 	}
+	showDeleted := len(deleted) > 0 && deleted[0]
 	var afterKey, afterID *string
 	if after != nil {
 		afterKey, afterID = &after.Key, &after.ID
 	}
 	rows, err := db.Query(ctx, `SELECT `+organizationColumns+` FROM organizations
-		WHERE tenant_id = $1 AND ($2::text IS NULL OR (lower(name), id) > (lower($2), $3::text)) AND ($4::text IS NULL OR name ILIKE $4)
-		ORDER BY lower(name), id LIMIT $5`, tenantID, afterKey, afterID, pattern, limit)
+		WHERE tenant_id = $1 AND (deleted_at IS NOT NULL) = $6 AND ($2::text IS NULL OR (lower(name), id) > (lower($2), $3::text)) AND ($4::text IS NULL OR name ILIKE $4)
+		ORDER BY lower(name), id LIMIT $5`, tenantID, afterKey, afterID, pattern, limit, showDeleted)
 	if err != nil {
 		return nil, fmt.Errorf("list organizations page: %w", err)
 	}
@@ -111,7 +112,7 @@ func (organizationRepo) ListOrganizations(ctx context.Context, db postgres.DBTX)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.Query(ctx, `SELECT `+organizationColumns+` FROM organizations WHERE tenant_id = $1 ORDER BY lower(name), id`, tenantID)
+	rows, err := db.Query(ctx, `SELECT `+organizationColumns+` FROM organizations WHERE tenant_id = $1 AND deleted_at IS NULL AND deleted_at IS NULL AND ragx_status <> 'deleting' ORDER BY lower(name), id`, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("list organizations: %w", err)
 	}
@@ -151,7 +152,7 @@ func (organizationRepo) MarkSynced(ctx context.Context, db postgres.DBTX, id str
 		settings_synced = CASE WHEN settings_version = $5 THEN true ELSE settings_synced END,
 		ragx_error_code = CASE WHEN settings_version = $5 OR ragx_status <> $4 THEN '' ELSE ragx_error_code END,
 		updated_at = now()
-		WHERE id = $1 AND tenant_id = $2 RETURNING `+organizationColumns, id, tenantID, defaultKB, model.RagxStatusReady, returnedVersion))
+		WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL AND ragx_status <> 'deleting' RETURNING `+organizationColumns, id, tenantID, defaultKB, model.RagxStatusReady, returnedVersion))
 }
 
 // MarkSyncFailed applies only to the version the failed call sent, including after settings cycle back to old values.
@@ -163,7 +164,7 @@ func (r organizationRepo) MarkSyncFailed(ctx context.Context, db postgres.DBTX, 
 	org, err := scanOrganization(db.QueryRow(ctx, `UPDATE organizations SET
 		ragx_status = CASE WHEN ragx_status = $5 THEN $5 ELSE $6 END,
 		settings_synced = false, ragx_error_code = $4, updated_at = now()
-		WHERE id = $1 AND tenant_id = $2 AND settings_version = $3
+		WHERE id = $1 AND tenant_id = $2 AND settings_version = $3 AND deleted_at IS NULL AND ragx_status <> 'deleting'
 		RETURNING `+organizationColumns, id, tenantID, sentVersion, string(code), model.RagxStatusReady, model.RagxStatusFailed))
 	if stderrors.Is(err, errors.ErrNotFound) {
 		return r.GetOrganization(ctx, db, id)

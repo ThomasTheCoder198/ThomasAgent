@@ -97,7 +97,8 @@ function ConnectAction({
   const label = reconnect ? "reconnect" : toolkit.authType === "none" ? "enable" : "connect";
   return (
     <Button
-      variant={reconnect ? "outline" : "default"}
+      // A catalog page holds twenty of these: the sticker stays the page's one primary action, so rows use outline.
+      variant="outline"
       disabled={busy}
       onClick={() =>
         onConnect(toolkit.slug, toolkit.authType !== "none", {
@@ -163,22 +164,25 @@ export function ToolkitRow(props: Props) {
   const t = useTranslations("composio");
   const { toolkit } = props;
   return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-3 py-3">
-      <ToolkitLogo name={toolkit.name} url={toolkit.logoUrl} />
-      <div className="min-w-0 flex-1 basis-48">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="truncate font-semibold" title={toolkit.name}>
-            {toolkit.name}
-          </span>
-          <span className="text-muted-foreground text-xs">{t("auth." + toolkit.authType)}</span>
-        </div>
-        {toolkit.description && (
-          <p className="text-muted-foreground truncate text-sm" title={toolkit.description}>
-            {toolkit.description}
-          </p>
-        )}
-        <div className="mt-1 empty:hidden">
-          <StateBadge toolkit={toolkit} />
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-3 py-3">
+      <div className="flex min-w-0 flex-1 basis-48 items-start gap-3">
+        {/* The logo sits on the name line, a glyph beside the name rather than a tile beside the whole entry. */}
+        <ToolkitLogo name={toolkit.name} url={toolkit.logoUrl} />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="truncate font-semibold" title={toolkit.name}>
+              {toolkit.name}
+            </span>
+            <span className="text-muted-foreground text-xs">{t("auth." + toolkit.authType)}</span>
+          </div>
+          {toolkit.description && (
+            <p className="text-muted-foreground truncate text-sm" title={toolkit.description}>
+              {toolkit.description}
+            </p>
+          )}
+          <div className="mt-1 empty:hidden">
+            <StateBadge toolkit={toolkit} />
+          </div>
         </div>
       </div>
       <RowActions {...props} />

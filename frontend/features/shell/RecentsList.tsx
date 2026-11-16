@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { LineDots } from "@/components/LineDots";
 import { ListStates } from "@/components/ListStates";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { useLiveOrgId } from "@/features/orgs/useLiveOrgId";
 import { useCursorList } from "@/hooks/useCursorList";
 import type { Locale } from "@/i18n/config";
 import { PAGE_SIZE } from "@/lib/pagination";
@@ -21,31 +22,74 @@ import {
 } from "./recents";
 import { rowLink } from "./sidebar-style";
 
+type Labels = { recents: string; recentsEmpty: string; recentsRetention: string; untitled: string };
+
 type Props = {
   recents: RecentItem[];
-  labels: { recents: string; recentsEmpty: string; recentsRetention: string; untitled: string };
+  labels: Labels;
   activeHref: string;
   /** The org the rows belong to and the cursor of the page after `recents`; without both the list does not load more. */
   orgId?: string;
   next?: string | null;
+  /** The orgs the server listed; the live org in the URL must be one of these or one the switcher has seen. */
+  orgIds?: readonly string[];
 };
 
 const getId = (item: RecentItem) => item.id;
+const NO_ORG_IDS: readonly string[] = [];
+
+/**
+ * The workspace layout stays mounted when the operator switches org, so the server's rows go stale. The list
+ * follows the live org: the server's first page while it is still that org's, otherwise a fresh fetch.
+ */
+function useLiveRecents({ recents, orgId, next, orgIds }: Props) {
+  const liveOrgId = useLiveOrgId(orgIds ?? NO_ORG_IDS, orgId ?? null) ?? undefined;
+  const serverKey = `${orgId}:${recents.map(getId).join(",")}`;
+  // Once the operator has left the server's org, its rows are no longer current even on the way back.
+  const [leftKey, setLeftKey] = useState<string | null>(null);
+  const moved = liveOrgId !== orgId;
+  if (moved && leftKey !== serverKey) setLeftKey(serverKey);
+  if (moved || leftKey === serverKey)
+    return { key: `live:${liveOrgId}`, orgId: liveOrgId, initial: undefined };
+  return { key: `server:${serverKey}`, orgId, initial: { recents, next: next ?? null } };
+}
 
 /** The server's Recent rows plus the conversations the chat surface announced since the page was drawn. */
 export function RecentsList(props: Props) {
-  // A new org or a new first page from the server starts the list over from that page.
-  const key = `${props.orgId ?? ""}:${props.recents.map(getId).join(",")}`;
-  return <RecentsRows key={key} {...props} />;
+  const { key, orgId, initial } = useLiveRecents(props);
+  return (
+    <RecentsRows
+      key={key}
+      orgId={orgId}
+      initial={initial}
+      labels={props.labels}
+      activeHref={props.activeHref}
+    />
+  );
 }
 
-function RecentsRows({ recents, labels, activeHref, orgId, next = null }: Props) {
+type RowsProps = {
+  orgId: string | undefined;
+  /** The server's first page; absent, the list fetches page one itself. */
+  initial: { recents: RecentItem[]; next: string | null } | undefined;
+  labels: Labels;
+  activeHref: string;
+};
+
+function RecentsRows({ orgId, initial, labels, activeHref }: RowsProps) {
   const locale = useLocale() as Locale;
   const fetchPage = useMemo(() => fetchRecentsPage(orgId ?? "", locale), [orgId, locale]);
   const list = useCursorList(fetchPage, {
     limit: PAGE_SIZE.recents,
     getId,
-    initial: { items: recents, page: { cursor: orgId ? next : null, limit: PAGE_SIZE.recents } },
+    enabled: Boolean(orgId),
+    initial:
+      initial || !orgId
+        ? {
+            items: initial?.recents ?? [],
+            page: { cursor: orgId ? (initial?.next ?? null) : null, limit: PAGE_SIZE.recents },
+          }
+        : undefined,
   });
   const [announced, setAnnounced] = useState<RecentItem[]>([]);
   useEffect(() => {
@@ -59,7 +103,7 @@ function RecentsRows({ recents, labels, activeHref, orgId, next = null }: Props)
     <>
       <h2 className="text-muted-foreground text-caption px-3 pt-6 pb-2 font-medium">{labels.recents}</h2>
       <ul className="scroll-quiet flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
-        {rows.length === 0 && (
+        {rows.length === 0 && list.status !== "loading" && (
           <li className="text-muted-foreground text-caption px-3 leading-snug">{labels.recentsEmpty}</li>
         )}
         {rows.map((r) => {

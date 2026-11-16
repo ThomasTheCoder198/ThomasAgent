@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Manage the selected organization's Custom Apps through core's generated contracts. The index is three tabs (Apps, Máy chủ MCP, Composio; `?tab=`, no counts) of ruled rows, five per page. A detail page has tabs Công cụ, Phiên bản, Kết nối, Lịch sử gọi. A tool row is a one-line description with a "Chi tiết" panel and a three-way policy group that saves on tap.
+Manage the selected organization's Custom Apps through core's generated contracts. The index is three tabs (Apps, Máy chủ MCP, Composio; `?tab=`, no counts) of ruled rows, five per page. A detail page has tabs Công cụ, Phiên bản, Kết nối, Lịch sử gọi. A tool row is a chevron, the name over a one-line description, and a three-way policy group that saves on tap; the chevron opens the model-facing description (a 160px scrolling window, no box), the widget switch and the facts. A caller may give a row a readable title and summary (`ToolList` `present`, used for Composio meta tools).
 
 ## Entry points
 

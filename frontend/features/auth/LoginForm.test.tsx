@@ -1,6 +1,8 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -36,6 +38,28 @@ async function fill(email: string, password: string) {
 const submit = () => fill("thomas@example.com", "correct horse battery");
 
 describe("LoginForm", () => {
+  it("uses POST and enables submit only after hydration without prefilling credentials", async () => {
+    const form = (
+      <NextIntlClientProvider locale="vi" messages={messages}>
+        <LoginForm next="/chat" />
+      </NextIntlClientProvider>
+    );
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(form);
+    document.body.append(container);
+    expect(container.querySelector("form")).toHaveAttribute("method", "post");
+    expect(container.querySelector("form")).toHaveAttribute("action", "/login");
+    expect(container.querySelector('button[type="submit"]')).toBeDisabled();
+    expect(container.querySelector('input[name="password"]')).toHaveValue("");
+    let root: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(container, form);
+    });
+    expect(container.querySelector('button[type="submit"]')).toBeEnabled();
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
   it("toasts the localized catalog message when core rejects the sign-in", async () => {
     vi.stubGlobal(
       "fetch",

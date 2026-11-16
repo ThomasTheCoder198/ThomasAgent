@@ -21,6 +21,9 @@ class FakeResources:
     async def open(self) -> None:
         self.opened = True
 
+    async def org_deleted(self, org_id: str) -> bool:
+        return False
+
     async def close(self) -> None:
         self.closed = True
 

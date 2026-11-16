@@ -36,3 +36,5 @@ go test ./tests/integration -run 'TestCustomApp' -count=1 -p 1
 
 ## FB-1b collections
 `CollectionController` handles paged tool/version/source reads and lightweight app metadata. Every collection gets configured limits and `meta.page`; agent source counts describe the whole selection while `sourceIds` is one page.
+
+`SourceOptionController.HandleList` parses shared pagination and delegates kind/search/scope validation to `SourceOptionService`; it returns the shared page envelope with typed counts. `AppController.HandlePreviewAgentToolSources` decodes the existing sourceIds DTO and delegates the read-only draft budget to AppService. Both routes inherit access logs (request_id/duration_ms), boundary error logging and RED metrics from the core router.

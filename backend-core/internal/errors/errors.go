@@ -59,7 +59,11 @@ const (
 	CodeMCPUnavailable             Code = "MCP_UNAVAILABLE"
 	CodeMethodNotAllowed           Code = "METHOD_NOT_ALLOWED"
 	CodeNotFound                   Code = "NOT_FOUND"
+	CodeOrgDeleting                Code = "ORG_DELETING"
+	CodeOrgNameTaken               Code = "ORG_NAME_TAKEN"
+	CodeOrgNotDeletable            Code = "ORG_NOT_DELETABLE"
 	CodeOrgNotProvisioned          Code = "ORG_NOT_PROVISIONED"
+	CodeOrgRestoreConflict         Code = "ORG_RESTORE_CONFLICT"
 	CodePayloadTooLarge            Code = "PAYLOAD_TOO_LARGE"
 	CodeProviderUnavailable        Code = "PROVIDER_UNAVAILABLE"
 	CodeRagxUnavailable            Code = "RAGX_UNAVAILABLE"
@@ -149,7 +153,11 @@ const (
 	ErrMCPUnavailable             NamedError = NamedError(CodeMCPUnavailable)
 	ErrMethodNotAllowed           NamedError = NamedError(CodeMethodNotAllowed)
 	ErrNotFound                   NamedError = NamedError(CodeNotFound)
+	ErrOrgDeleting                NamedError = NamedError(CodeOrgDeleting)
+	ErrOrgNameTaken               NamedError = NamedError(CodeOrgNameTaken)
+	ErrOrgNotDeletable            NamedError = NamedError(CodeOrgNotDeletable)
 	ErrOrgNotProvisioned          NamedError = NamedError(CodeOrgNotProvisioned)
+	ErrOrgRestoreConflict         NamedError = NamedError(CodeOrgRestoreConflict)
 	ErrPayloadTooLarge            NamedError = NamedError(CodePayloadTooLarge)
 	ErrProviderUnavailable        NamedError = NamedError(CodeProviderUnavailable)
 	ErrRagxUnavailable            NamedError = NamedError(CodeRagxUnavailable)
@@ -294,8 +302,16 @@ func LookupDefinition(code Code) ErrorDefinition {
 		return ErrorDefinition{HTTPStatus: 405, Retryable: false, MessageVI: "Phương thức không được hỗ trợ.", MessageEN: "This method is not allowed."}
 	case CodeNotFound:
 		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy tài nguyên.", MessageEN: "The resource was not found."}
+	case CodeOrgDeleting:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Tổ chức đang được xoá.", MessageEN: "The organization is being deleted."}
+	case CodeOrgNameTaken:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Tên này đã được tổ chức khác sử dụng. Đổi tên tổ chức đó trước khi khôi phục.", MessageEN: "Another organization uses this name. Rename it before restoring this organization."}
+	case CodeOrgNotDeletable:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Không thể xoá tổ chức nền tảng.", MessageEN: "The platform organization cannot be deleted."}
 	case CodeOrgNotProvisioned:
 		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Tổ chức chưa được khởi tạo trong ragx.", MessageEN: "The organization is not provisioned in ragx yet."}
+	case CodeOrgRestoreConflict:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Không thể khôi phục sau khi bắt đầu xoá vĩnh viễn.", MessageEN: "The organization cannot be restored after permanent deletion starts."}
 	case CodePayloadTooLarge:
 		return ErrorDefinition{HTTPStatus: 413, Retryable: false, MessageVI: "Dữ liệu gửi lên quá lớn.", MessageEN: "The request payload is too large."}
 	case CodeProviderUnavailable:

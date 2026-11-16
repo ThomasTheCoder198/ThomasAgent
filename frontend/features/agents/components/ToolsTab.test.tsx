@@ -1,9 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { useState, type ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 
+import { getSourceOptions, previewSourceOptions, type SourceOption } from "../source-options";
+import { appSources, mcpSources, composioSources, needsAttention } from "../tool-source";
 import { ApiError } from "@/lib/api/client";
 import type { Agent, AppSummary, AgentToolSources } from "@/lib/core/types";
 import messages from "@/messages/en.json";
@@ -14,10 +16,16 @@ import { combineSaveParts, type SavePart } from "../combine-save";
 import { fromAgent } from "../draft";
 import { ToolsTab } from "./ToolsTab";
 import type { MCPServer } from "@/features/tools/mcp/types";
+import { AGENT_SOURCES_PAGE_SIZE } from "../contract";
 import type { ComposioSettings } from "@/features/tools/composio/types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/useNotify", () => ({ useNotify: () => ({ success: vi.fn(), error: vi.fn() }) }));
+vi.mock("../source-options", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../source-options")>()),
+  getSourceOptions: vi.fn(),
+  previewSourceOptions: vi.fn(),
+}));
 const app = (sourceId: string, name: string, toolCount: number): AppSummary => ({
   id: sourceId,
   sourceId,
@@ -72,7 +80,68 @@ function Host({ children }: { children: (onSavePart: (part: SavePart | null) => 
   );
 }
 
-function renderTab(stored: Agent, options: Options = {}) {
+async function renderTab(stored: Agent, options: Options = {}) {
+  const initial = options.sources ?? { sourceIds: [], toolCount: 4, maxTools: 40 };
+  const all = [
+    ...appSources(options.apps ?? []),
+    ...mcpSources(options.mcpServers ?? []),
+    ...(options.composio ? composioSources(options.composio) : []),
+  ];
+  vi.mocked(getSourceOptions).mockImplementation(async (_org, _agent, line, q, scope, cursor) => {
+    const error =
+      line === "app" ? options.appsError : line === "mcp" ? options.mcpError : options.composioError;
+    if (error) throw new ApiError("INTERNAL_ERROR", error.message, 500, undefined, error.requestId);
+    const matched = all
+      .filter(
+        (row) =>
+          row.line === line &&
+          (!q || `${row.name} ${row.slug}`.toLocaleLowerCase().includes(q.toLocaleLowerCase())),
+      )
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const counts = {
+      all: matched.length,
+      enabled: matched.filter((row) => initial.sourceIds.includes(row.sourceId)).length,
+      attention: matched.filter(needsAttention).length,
+    };
+    const scoped = matched.filter(
+      (row) =>
+        scope === "all" || (scope === "on" ? initial.sourceIds.includes(row.sourceId) : needsAttention(row)),
+    );
+    const start = Number(cursor ?? 0);
+    const data: SourceOption[] = scoped.slice(start, start + AGENT_SOURCES_PAGE_SIZE).map((row) => ({
+      id: row.sourceId,
+      sourceId: row.sourceId,
+      kind: row.line === "cmp" ? "composio" : row.line,
+      name: row.name,
+      slug: row.slug ?? "",
+      toolCount: row.toolCount,
+      enabled: initial.sourceIds.includes(row.sourceId),
+      reviewCount: row.reviewCount ?? 0,
+      hasActiveVersion: !row.inactive,
+      status: row.status,
+    }));
+    return {
+      data,
+      counts,
+      page: {
+        cursor:
+          start + AGENT_SOURCES_PAGE_SIZE < scoped.length ? String(start + AGENT_SOURCES_PAGE_SIZE) : null,
+        limit: AGENT_SOURCES_PAGE_SIZE,
+      },
+    };
+  });
+  vi.mocked(previewSourceOptions).mockImplementation(async (_org, _agent, ids) => ({
+    toolCount:
+      initial.toolCount +
+      all.reduce(
+        (delta, row) =>
+          delta +
+          (Number(ids.includes(row.sourceId)) - Number(initial.sourceIds.includes(row.sourceId))) *
+            row.toolCount,
+        0,
+      ),
+    maxTools: initial.maxTools,
+  }));
   render(
     <NextIntlClientProvider locale="en" messages={messages}>
       <Host>
@@ -84,29 +153,6 @@ function renderTab(stored: Agent, options: Options = {}) {
             draft={fromAgent(stored)}
             update={() => undefined}
             errors={{}}
-            apps={
-              options.appsError ? { ok: false, ...options.appsError } : { ok: true, data: options.apps ?? [] }
-            }
-            mcpServers={
-              options.mcpError
-                ? { ok: false, ...options.mcpError }
-                : { ok: true, data: options.mcpServers ?? [] }
-            }
-            composio={
-              options.composioError
-                ? { ok: false, ...options.composioError }
-                : {
-                    ok: true,
-                    data: options.composio ?? {
-                      configured: false,
-                      hasKey: false,
-                      toolkits: [],
-                      status: "unknown",
-                      lastErrorCode: "",
-                      maxToolkits: 50,
-                    },
-                  }
-            }
             toolSources={
               options.sourcesError
                 ? { ok: false, ...options.sourcesError }
@@ -118,11 +164,31 @@ function renderTab(stored: Agent, options: Options = {}) {
       </Host>
     </NextIntlClientProvider>,
   );
+  await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
 }
 
+const mcp = (n: number, status: MCPServer["status"] = "ok", extra: Partial<MCPServer> = {}): MCPServer => ({
+  id: `m${n}`,
+  sourceId: `m${n}`,
+  slug: `srv${String(n).padStart(3, "0")}`,
+  name: `Server ${String(n).padStart(3, "0")}`,
+  status,
+  url: "https://example.com/mcp",
+  transport: "streamable_http",
+  authKind: "none",
+  hasSecret: false,
+  lastErrorCode: "",
+  lastCheckedAt: null,
+  toolCount: 1,
+  createdAt: "",
+  updatedAt: "",
+  ...extra,
+});
+const many = (count: number) => Array.from({ length: count }, (_, i) => mcp(i + 1));
+
 describe("ToolsTab", () => {
-  it("keeps KB tools visible and offers Retry when Composio cannot load", () => {
-    renderTab(agent, { composioError: { message: "down", requestId: "req_cmp" } });
+  it("keeps KB tools visible and offers Retry when Composio cannot load", async () => {
+    await renderTab(agent, { composioError: { message: "down", requestId: "req_cmp" } });
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
     expect(screen.getAllByRole("listitem")).toHaveLength(4);
     expect(screen.getByText("Could not load Composio.")).toBeVisible();
@@ -130,7 +196,7 @@ describe("ToolsTab", () => {
     expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
   });
   it("offers one Composio source with eligible count and the shared budget", async () => {
-    renderTab(agent, {
+    await renderTab(agent, {
       composio: {
         configured: true,
         hasKey: true,
@@ -150,19 +216,19 @@ describe("ToolsTab", () => {
     });
     expect(screen.getByRole("heading", { name: "Composio" })).toBeVisible();
     expect(screen.getAllByRole("switch", { name: "Composio" })).toHaveLength(1);
-    expect(screen.getByText("Off · has 2 tools")).toBeVisible();
+    expect(screen.getByText("2 tools")).toBeVisible();
     await userEvent.click(screen.getByRole("switch", { name: "Composio" }));
-    expect(screen.getByText("This Agent uses 6 of 40 tools")).toBeVisible();
+    expect(await screen.findByText("This Agent uses 6 of 40 tools")).toBeVisible();
   });
-  it("names each Manage link by its source: the visible word first, then which source", () => {
-    renderTab(agent, { apps: [app("s1", "Notes", 2), app("s2", "Mail", 3)] });
+  it("names each Manage link by its source: the visible word first, then which source", async () => {
+    await renderTab(agent, { apps: [app("s1", "Notes", 2), app("s2", "Mail", 3)] });
     expect(screen.getByRole("link", { name: "Manage: Notes" })).toBeVisible();
     expect(screen.getByRole("link", { name: "Manage: Mail" })).toBeVisible();
   });
   it.each(["unknown", "unavailable", "rejected"] as const)(
     "disables Composio when %s and retains selection",
-    (status) => {
-      renderTab(agent, {
+    async (status) => {
+      await renderTab(agent, {
         composio: {
           configured: true,
           hasKey: true,
@@ -176,17 +242,22 @@ describe("ToolsTab", () => {
       });
       expect(screen.getByRole("switch", { name: "Composio" })).toBeDisabled();
       expect(screen.getByRole("switch", { name: "Composio" })).toBeChecked();
-      expect(screen.getByRole("link", { name: "Manage: Composio" })).toHaveAttribute("href", "/tools");
+      expect(screen.getByRole("link", { name: "Manage: Composio" })).toHaveAttribute(
+        "href",
+        "/tools?tab=composio",
+      );
     },
   );
-  it("offers both source types in an empty catalog", () => {
-    renderTab(agent);
-    expect(screen.getByRole("link", { name: "Add an MCP server" })).toHaveAttribute("href", "/tools");
+  it("offers both source types in an empty catalog", async () => {
+    await renderTab(agent);
+    expect(screen.getByRole("link", { name: "Add an MCP server" })).toHaveAttribute("href", "/tools?tab=mcp");
   });
-  it("keeps KB tools visible but prevents editing an incompletely loaded source catalog", () => {
-    renderTab(agent, { apps: [app("s1", "Sample", 2)], mcpError: { message: "down", requestId: "req_mcp" } });
-    expect(screen.queryByRole("switch")).not.toBeInTheDocument();
-    expect(screen.getAllByRole("listitem")).toHaveLength(4);
+  it("keeps Apps editable when only MCP servers fail, with Retry and the request ID in that group", async () => {
+    await renderTab(agent, {
+      apps: [app("s1", "Sample", 2)],
+      mcpError: { message: "down", requestId: "req_mcp" },
+    });
+    expect(screen.getByRole("switch", { name: "Sample" })).toBeEnabled();
     expect(screen.getByText("Could not load MCP servers.")).toBeVisible();
     expect(screen.getByText(/req_mcp/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
@@ -209,7 +280,7 @@ describe("ToolsTab", () => {
       updatedAt: "",
     });
     const save = vi.fn().mockResolvedValue({ sourceIds: ["down", "ready"], toolCount: 8, maxTools: 40 });
-    renderTab(agent, {
+    await renderTab(agent, {
       apps: [app("s1", "Sample", 1)],
       mcpServers: [server("ready", "ok"), server("down", "unreachable"), server("auth", "auth_required")],
       sources: { sourceIds: ["down"], toolCount: 6, maxTools: 40 },
@@ -223,32 +294,33 @@ describe("ToolsTab", () => {
     expect(screen.getByText("Authentication required")).toBeVisible();
     expect(screen.getByRole("link", { name: "Manage: ready" })).toHaveAttribute("href", "/tools/mcp/ready");
     await userEvent.click(screen.getByRole("switch", { name: "ready" }));
-    expect(screen.getByText("This Agent uses 8 of 40 tools")).toBeVisible();
+    expect(await screen.findByText("This Agent uses 8 of 40 tools")).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(save).toHaveBeenCalledWith(["down", "ready"]);
   });
-  it("lists the org's apps with a switch each and the tool budget", () => {
-    renderTab(agent, {
+  it("lists the org's apps with a switch each and the tool budget", async () => {
+    await renderTab(agent, {
       apps: [app("s1", "Sample", 2), app("s2", "CRM", 5)],
       sources: { sourceIds: ["s1"], toolCount: 6, maxTools: 40 },
     });
     expect(screen.getByRole("switch", { name: "Sample" })).toBeChecked();
     expect(screen.getByRole("switch", { name: "CRM" })).not.toBeChecked();
-    expect(screen.getByText("This Agent uses 6 of 40 tools")).toBeInTheDocument();
+    expect(await screen.findByText("This Agent uses 6 of 40 tools")).toBeInTheDocument();
   });
-  it("shows a per-source line that says what the switch does, and a warning meter near the cap", async () => {
-    renderTab(agent, { apps: [app("s1", "Big", 30)] });
-    expect(screen.getByText("Off · has 30 tools")).toBeVisible();
+  it("shows each source's tool count, and a warning meter near the cap", async () => {
+    await renderTab(agent, { apps: [app("s1", "Big", 30)] });
+    expect(screen.getByText("30 tools")).toBeVisible();
     await userEvent.click(screen.getByRole("switch", { name: "Big" }));
-    expect(screen.getByText("On · adds 30 tools")).toBeVisible();
-    expect(screen.getByRole("meter", { name: "This Agent uses 34 of 40 tools" })).toBeVisible();
+    expect(await screen.findByRole("meter", { name: "This Agent uses 34 of 40 tools" })).toBeVisible();
     expect(screen.getByText("Close to the limit of 40 tools per Agent.")).toBeVisible();
   });
   it("previews the count and refuses to save over the cap", async () => {
-    renderTab(agent, { apps: [app("s1", "Big", 37)] });
+    await renderTab(agent, { apps: [app("s1", "Big", 37)] });
     await userEvent.click(screen.getByRole("switch", { name: "Big" }));
-    expect(screen.getByText("1 tool over the limit of 40: turn a source off to save.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    expect(
+      await screen.findByText("1 tool over the limit of 40: turn a source off to save."),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled());
   });
   it("shows the server's TOO_MANY_TOOLS field error and keeps the selection", async () => {
     const save = vi
@@ -262,23 +334,23 @@ describe("ToolsTab", () => {
           "req_12345678",
         ),
       );
-    renderTab(agent, { apps: [app("s1", "Sample", 2)], save });
+    await renderTab(agent, { apps: [app("s1", "Sample", 2)], save });
     await userEvent.click(screen.getByRole("switch", { name: "Sample" }));
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Too many tools for one Agent (limit 40).")).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Sample" })).toBeChecked();
   });
-  it("shows an empty state that links to the Tools page", () => {
-    renderTab(agent);
-    expect(screen.getByRole("link", { name: "Add a Custom App" })).toHaveAttribute("href", "/tools");
+  it("shows an empty state that links to the Tools page", async () => {
+    await renderTab(agent);
+    expect(screen.getByRole("link", { name: "Add a Custom App" })).toHaveAttribute("href", "/tools?tab=apps");
   });
-  it("keeps the KB list and shows a load error for apps separately", () => {
-    renderTab(agent, { appsError: { message: "down", requestId: "req_12345678" } });
+  it("keeps the KB list and shows a load error for apps separately", async () => {
+    await renderTab(agent, { appsError: { message: "down", requestId: "req_12345678" } });
     expect(screen.getAllByRole("listitem")).toHaveLength(4);
     expect(screen.getByText(/req_12345678/)).toBeInTheDocument();
   });
-  it("disables app editing when sources fail and offers retry", () => {
-    renderTab(agent, {
+  it("disables app editing when sources fail and offers retry", async () => {
+    await renderTab(agent, {
       apps: [app("s1", "Sample", 2)],
       sourcesError: { message: "down", requestId: "req_sources" },
     });
@@ -286,14 +358,94 @@ describe("ToolsTab", () => {
     expect(screen.getByText(/req_sources/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
   });
-  it("lists the four KB tools while the KB exists", () => {
-    renderTab(agent);
+  it("lists the four KB tools while the KB exists", async () => {
+    await renderTab(agent);
     expect(screen.getAllByRole("listitem")).toHaveLength(4);
   });
 
-  it("lists no tool for an Agent whose KB is gone, and says why (R8)", () => {
-    renderTab({ ...agent, kbMissing: true });
+  it("lists no tool for an Agent whose KB is gone, and says why (R8)", async () => {
+    await renderTab({ ...agent, kbMissing: true });
     expect(screen.queryAllByRole("listitem")).toHaveLength(0);
     expect(screen.getByText("These tools return once you pick a Knowledge Base.")).toBeInTheDocument();
+  });
+
+  it("shows no search or scope for a few sources", async () => {
+    await renderTab(agent, { mcpServers: many(3) });
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.getByText("0 of 3 on")).toBeVisible();
+  });
+  it("pages a large MCP group and keeps a toggle across pages", async () => {
+    await renderTab(agent, { mcpServers: many(57) });
+    expect(screen.getAllByRole("switch")).toHaveLength(AGENT_SOURCES_PAGE_SIZE);
+    expect(screen.getByText("Page 1 of 6")).toBeVisible();
+    await userEvent.click(screen.getByRole("switch", { name: "Server 001" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    expect(await screen.findByRole("switch", { name: "Server 011" })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Server 001" })).toBeChecked());
+    expect(screen.getByText("Unsaved")).toBeVisible();
+    expect(screen.getByText("0 of 57 on")).toBeVisible();
+  });
+  it("searches name and slug and says when nothing matches", async () => {
+    await renderTab(agent, { mcpServers: many(57) });
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search tool sources" }), "srv042");
+    await waitFor(() => expect(screen.getAllByRole("switch")).toHaveLength(1));
+    expect(screen.getByRole("switch", { name: "Server 042" })).toBeVisible();
+    await userEvent.clear(screen.getByRole("searchbox", { name: "Search tool sources" }));
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search tool sources" }), "nope");
+    expect(await screen.findByText("No source matches this search.")).toBeVisible();
+  });
+  it("scopes to sources that are on, keeping one just switched off until saved", async () => {
+    await renderTab(agent, {
+      mcpServers: many(30),
+      sources: { sourceIds: ["m7"], toolCount: 5, maxTools: 40 },
+    });
+    await userEvent.click(screen.getByRole("radio", { name: "On · 1" }));
+    await waitFor(() => expect(screen.getAllByRole("switch")).toHaveLength(1));
+    await userEvent.click(screen.getByRole("switch", { name: "Server 007" }));
+    expect(screen.getByRole("switch", { name: "Server 007" })).not.toBeChecked();
+    expect(screen.getByText("Unsaved")).toBeVisible();
+  });
+  it("gathers the servers that need a look: unhealthy, unchecked or waiting for review", async () => {
+    const review = mcp(2, "ok", {
+      tools: [
+        { id: "t1", policy: "auto", needsReview: true },
+        { id: "t2", policy: "auto", needsReview: true },
+      ] as MCPServer["tools"],
+    });
+    await renderTab(agent, {
+      mcpServers: [...many(12).slice(2), mcp(1, "auth_required"), review, mcp(99, "unknown")],
+    });
+    await userEvent.click(screen.getByRole("radio", { name: "Needs attention · 3" }));
+    await waitFor(() => expect(screen.getAllByRole("switch")).toHaveLength(3));
+    expect(screen.getByText("2 tools need review")).toBeVisible();
+    expect(screen.getByText("Authentication required")).toBeVisible();
+    expect(screen.getByText("Not checked")).toBeVisible();
+  });
+
+  it("keeps a newly enabled draft visible in On across server pages and search", async () => {
+    const save = vi.fn().mockResolvedValue({ sourceIds: ["m11"], toolCount: 5, maxTools: 40 });
+    await renderTab(agent, { mcpServers: many(30), save });
+    await userEvent.click(screen.getByRole("button", { name: "Next page" }));
+    await userEvent.click(await screen.findByRole("switch", { name: "Server 011" }));
+    await userEvent.click(screen.getByRole("radio", { name: "On · 0" }));
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Server 011" })).toBeEnabled());
+    expect(screen.getByRole("switch", { name: "Server 011" })).toBeChecked();
+    expect(screen.getByText("Unsaved")).toBeVisible();
+    await userEvent.type(screen.getByRole("searchbox"), "srv011");
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Server 011" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(save).toHaveBeenCalledWith(["m11"]);
+  });
+
+  it("orders sources by name with the app's collation, Vietnamese names included", async () => {
+    await renderTab(agent, {
+      apps: [app("s1", "Zalo", 1), app("s2", "Đơn hàng", 1), app("s3", "Bán hàng", 1)],
+    });
+    expect(screen.getAllByRole("switch").map((item) => item.getAttribute("aria-label"))).toEqual([
+      "Bán hàng",
+      "Đơn hàng",
+      "Zalo",
+    ]);
   });
 });

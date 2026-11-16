@@ -13,7 +13,8 @@
   /* Form controls retain their white fill. */
   --field: #ffffff;
   --card-foreground: var(--foreground);
-  --popover: #ffffff;
+  /* Floating layers are warm paper like the page, not the cold white of form fields (owner 2026-11-11). */
+  --popover: #faf3e4;
   --popover-foreground: var(--foreground);
   --primary: #5558e6;
   --primary-hover: #4f46e5;
@@ -32,9 +33,12 @@
   --destructive-foreground: #ffffff;
   --success: #1c9c4a;
   --warning: #f4b400;
-  --border: #1d1a15;
+  /* Containers and floating layers wear the soft hairline, never ink (owner 2026-11-11). Ink stays on --outline: the
+     primary button's sticker and the composer. */
+  --border: var(--divider);
   --divider: color-mix(in srgb, #1d1a15 18%, transparent);
-  --input: #1d1a15;
+  /* A field edge must stay 3:1 against its surround (WCAG 1.4.11), so fields get a warm mid-brown, not the hairline. */
+  --input: #8a7d67;
   --outline: #1d1a15;
   /* Brand violet and error red as pure paint: rings, focus borders, dots, bars, the os stripe. Never text or a
      fill that carries text (white on #6366f1 is 4.47:1, #d93b30 on paper 3.75:1): those keep --primary / --destructive. */
@@ -317,10 +321,6 @@
   ::placeholder {
     color: var(--muted-foreground);
     opacity: 1;
-  }
-
-  a {
-    text-underline-offset: 3px;
   }
 
   * {

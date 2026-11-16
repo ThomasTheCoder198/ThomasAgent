@@ -117,7 +117,11 @@ export interface paths {
         /** Create or update an org space (scope org:provision); creates the default KB once */
         put: operations["provisionOrg"];
         post?: never;
-        delete?: never;
+        /**
+         * Purge an org space (scope org:provision)
+         * @description oid must match the path. Returns 202 while durable purge runs; repeat DELETE until 404 confirms completion. Removes KB rows, tenant-filtered Qdrant points, MinIO org prefixes and queued Redis entries. Shared model collections and Phoenix are retained. A platform tombstone containing only id and created_at prevents late provisioning from recreating the org. This is the only record retained for the deleted org; it never makes the org visible. KB, file, manifest, jobs and tool reads for a tombstoned org return 404.
+         */
+        delete: operations["deleteOrg"];
         options?: never;
         head?: never;
         patch?: never;
@@ -925,6 +929,32 @@ export interface operations {
                         meta: components["schemas"]["Meta"];
                     };
                 };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    deleteOrg: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Request-Id"?: components["parameters"]["RequestId"];
+            };
+            path: {
+                orgId: components["parameters"]["OrgId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Purge accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];

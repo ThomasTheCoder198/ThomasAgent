@@ -15,7 +15,7 @@ const NO_CONTENT = 204;
 export type Page = FilePage;
 
 type ErrorBody = { code: string; message: string; details?: Record<string, unknown>; requestId?: string };
-type Envelope<T> = { data?: T; error?: ErrorBody; meta?: { page?: Page } };
+type Envelope<T> = { data?: T; error?: ErrorBody; meta?: { page?: Page; counts?: unknown } };
 
 export class ApiError extends Error {
   constructor(
@@ -75,7 +75,10 @@ function buildHeaders(init: RequestInit | undefined, locale: Locale): Headers {
   return headers;
 }
 
-export async function parseEnvelope<T>(res: Response, locale: Locale): Promise<{ data: T; page?: Page }> {
+export async function parseEnvelope<T>(
+  res: Response,
+  locale: Locale,
+): Promise<{ data: T; page?: Page; counts?: unknown }> {
   // Ragx deletes answer 204 and core's app proxy passes it through unchanged.
   if (res.status === NO_CONTENT) return { data: undefined as T };
   let body: Envelope<T>;
@@ -84,7 +87,10 @@ export async function parseEnvelope<T>(res: Response, locale: Locale): Promise<{
   } catch {
     throw networkError(locale);
   }
-  if (res.ok && body.data !== undefined) return { data: body.data, page: body.meta?.page };
+  if (res.ok && body.data !== undefined) {
+    const { page, counts } = body.meta ?? {};
+    return { data: body.data, page, counts };
+  }
   const e = body.error;
   if (!e || !isErrorCode(e.code)) throw networkError(locale);
   throw new ApiError(
@@ -144,6 +150,19 @@ export async function apiFetchPage<T>(path: string, init?: FetchInit): Promise<{
   const locale = init?.locale ?? defaultLocale;
   const { data, page } = await parseEnvelope<T>(await send(path, init, locale), locale);
   return { data, page: page ?? { cursor: null, limit: 0 } };
+}
+
+export async function apiFetchPageCounts<T, Counts>(
+  path: string,
+  init?: FetchInit,
+): Promise<{ data: T; page: Page; counts: Counts }> {
+  const locale = init?.locale ?? defaultLocale;
+  const result = await parseEnvelope<T>(await send(path, init, locale), locale);
+  return {
+    data: result.data,
+    page: result.page ?? { cursor: null, limit: 0 },
+    counts: result.counts as Counts,
+  };
 }
 
 /** The message for a failed call; appends the request id so the user can quote it to the operator. */

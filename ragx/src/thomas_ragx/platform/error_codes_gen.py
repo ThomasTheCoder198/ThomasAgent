@@ -59,7 +59,11 @@ class ErrorCode(StrEnum):
     MCP_UNAVAILABLE = "MCP_UNAVAILABLE"
     METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED"
     NOT_FOUND = "NOT_FOUND"
+    ORG_DELETING = "ORG_DELETING"
+    ORG_NAME_TAKEN = "ORG_NAME_TAKEN"
+    ORG_NOT_DELETABLE = "ORG_NOT_DELETABLE"
     ORG_NOT_PROVISIONED = "ORG_NOT_PROVISIONED"
+    ORG_RESTORE_CONFLICT = "ORG_RESTORE_CONFLICT"
     PAYLOAD_TOO_LARGE = "PAYLOAD_TOO_LARGE"
     PROVIDER_UNAVAILABLE = "PROVIDER_UNAVAILABLE"
     RAGX_UNAVAILABLE = "RAGX_UNAVAILABLE"
@@ -157,7 +161,11 @@ ERROR_DEFINITIONS: Final[dict[ErrorCode, ErrorDefinition]] = {
     ErrorCode.MCP_UNAVAILABLE: ErrorDefinition(http_status=502, retryable=False, message_vi="Không kết nối được máy chủ MCP.", message_en="The MCP server cannot be reached."),
     ErrorCode.METHOD_NOT_ALLOWED: ErrorDefinition(http_status=405, retryable=False, message_vi="Phương thức không được hỗ trợ.", message_en="This method is not allowed."),
     ErrorCode.NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy tài nguyên.", message_en="The resource was not found."),
+    ErrorCode.ORG_DELETING: ErrorDefinition(http_status=409, retryable=False, message_vi="Tổ chức đang được xoá.", message_en="The organization is being deleted."),
+    ErrorCode.ORG_NAME_TAKEN: ErrorDefinition(http_status=409, retryable=False, message_vi="Tên này đã được tổ chức khác sử dụng. Đổi tên tổ chức đó trước khi khôi phục.", message_en="Another organization uses this name. Rename it before restoring this organization."),
+    ErrorCode.ORG_NOT_DELETABLE: ErrorDefinition(http_status=409, retryable=False, message_vi="Không thể xoá tổ chức nền tảng.", message_en="The platform organization cannot be deleted."),
     ErrorCode.ORG_NOT_PROVISIONED: ErrorDefinition(http_status=409, retryable=False, message_vi="Tổ chức chưa được khởi tạo trong ragx.", message_en="The organization is not provisioned in ragx yet."),
+    ErrorCode.ORG_RESTORE_CONFLICT: ErrorDefinition(http_status=409, retryable=False, message_vi="Không thể khôi phục sau khi bắt đầu xoá vĩnh viễn.", message_en="The organization cannot be restored after permanent deletion starts."),
     ErrorCode.PAYLOAD_TOO_LARGE: ErrorDefinition(http_status=413, retryable=False, message_vi="Dữ liệu gửi lên quá lớn.", message_en="The request payload is too large."),
     ErrorCode.PROVIDER_UNAVAILABLE: ErrorDefinition(http_status=503, retryable=True, message_vi="Dịch vụ bên ngoài đang không khả dụng.", message_en="An upstream provider is unavailable."),
     ErrorCode.RAGX_UNAVAILABLE: ErrorDefinition(http_status=503, retryable=True, message_vi="Dịch vụ tài liệu đang không khả dụng. Vui lòng thử lại.", message_en="The document service is unavailable. Please try again."),

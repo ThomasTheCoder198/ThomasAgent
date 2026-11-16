@@ -1,5 +1,9 @@
 # Non-secret core defaults. Environment variables override these values.
 CORE_ENV: dev
+CORE_ORG_DELETE_BATCH_SIZE: "500"
+CORE_ORG_DELETE_RETENTION: "720h"
+CORE_ORG_DELETE_INTERVAL: "1m"
+CORE_ORG_DELETE_TIMEOUT: "30s"
 CORE_SERVICE_NAME: thomas-core
 CORE_HTTP_ADDR: ":8080"
 CORE_WORKER_ADDR: ":9465"

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "@/messages/en.json";
+import { useHydrated } from "@/hooks/useHydrated";
 import { McpStatus } from "./McpStatus";
 import { McpSecretDialog } from "./McpSecretDialog";
 import { McpServerDetail } from "./McpServerDetail";
@@ -19,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   discover: vi.fn(),
   oauth: vi.fn(),
 }));
+vi.mock("@/hooks/useHydrated", () => ({ useHydrated: vi.fn(() => true) }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: mocks.refresh, push: mocks.push, replace: vi.fn() }),
 }));
@@ -65,7 +67,23 @@ async function showConnection(patch: Partial<MCPServer> = {}, oauth?: string) {
 describe("MCP controls", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(useHydrated).mockReturnValue(true);
     toolPages.source.mockResolvedValue({ items: [], next: null });
+  });
+  it("uses POST and guards secret submission until hydrated", async () => {
+    vi.mocked(useHydrated).mockReturnValue(false);
+    const { rerender } = show(<McpSecretDialog orgId="o1" server={server} />);
+    await userEvent.click(screen.getByRole("button", { name: "Replace secret" }));
+    const save = screen.getByRole("button", { name: "Save secret" });
+    expect(save.closest("form")).toHaveAttribute("method", "post");
+    expect(save).toBeDisabled();
+    vi.mocked(useHydrated).mockReturnValue(true);
+    rerender(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <McpSecretDialog orgId="o1" server={server} />
+      </NextIntlClientProvider>,
+    );
+    expect(save).toBeEnabled();
   });
   it.each([
     ["auth_required", "Reconnect"],

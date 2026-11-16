@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { remarkCitations } from "./remark-citations";
+import { CITE_GROUP_CLASS, remarkCitations } from "./remark-citations";
 
 type TestNode = { type: string; value?: string; children?: TestNode[]; data?: Record<string, unknown> };
 
@@ -45,7 +45,7 @@ describe("remarkCitations", () => {
     remarkCitations({ known: new Set([5]) })(tree);
     const [free, grouped] = inline(tree);
     expect(free).toEqual({ type: "text", value: "không phụ thuộc thời " });
-    expect(grouped?.data).toMatchObject({ hName: "span", hProperties: { className: ["whitespace-nowrap"] } });
+    expect(grouped?.data).toMatchObject({ hName: "span", hProperties: { className: [CITE_GROUP_CLASS] } });
     expect(grouped?.children?.map((c) => c.value ?? c.type)).toEqual(["hạn.", "citeRef"]);
   });
 

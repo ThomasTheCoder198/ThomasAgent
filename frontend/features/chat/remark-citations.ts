@@ -19,7 +19,11 @@ type Node = {
 export type SectionOf = (n: number) => string | undefined;
 
 export const CITE_TAG = "cite-ref";
-export const CITE_GROUP_CLASS = "whitespace-nowrap";
+/**
+ * The last word and its pills stay on one line, so a pill is never orphaned. Below md a cluster of several pills can be
+ * wider than the column, so there the line may break between pills (the no-break space still glues the word to the first).
+ */
+export const CITE_GROUP_CLASS = "whitespace-nowrap max-md:whitespace-normal";
 const MARKER = /\[(\d+)(?:\.(\d+))?\]/g;
 const LAST_WORD = /(\S+)(\s*)$/;
 const NO_BREAK_SPACE = " ";

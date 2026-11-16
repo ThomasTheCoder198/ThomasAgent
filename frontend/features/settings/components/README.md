@@ -33,3 +33,5 @@ bun run test -- features/settings/components
 ## Conventions
 
 Core frontend design: `ifixai.ai-design.md`. Shared API shapes come from generated contracts; user-facing messages live in `messages/`.
+
+`ProviderDialog` uses `method="post"` and disables both save actions until hydration so API keys cannot enter a native GET query. API key drafts remain write-only.

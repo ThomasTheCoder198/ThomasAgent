@@ -47,7 +47,9 @@ export function ChatHeader({ title, agentName, choice, runId, onInspect }: Props
           </Badge>
         )
       )}
-      {runId && <span className="tabular text-muted-foreground shrink-0 text-xs">{runId}</span>}
+      {runId && (
+        <span className="tabular text-muted-foreground hidden shrink-0 text-xs sm:inline">{runId}</span>
+      )}
       {onInspect && (
         <Button
           variant="ghost"

@@ -120,4 +120,31 @@ describe("PreviewView", () => {
       expect(hits()).toEqual(["true", "true", "true"]);
     });
   });
+
+  it("draws a Markdown block as a table with real cells and bold as bold, not as raw pipes and asterisks", () => {
+    const md = {
+      ...preview,
+      blocks: [
+        {
+          blockId: "t",
+          nodeId: "n",
+          type: "table" as const,
+          text: ["| Feature | Version |", "| --- | --- |", "| Legacy route | v3.0 |"].join("\n"),
+          locator: { kind: "text_lines" as const },
+        },
+        {
+          blockId: "p",
+          nodeId: "n",
+          type: "text" as const,
+          text: "**Why deferred:** simpler",
+          locator: { kind: "text_lines" as const },
+        },
+      ],
+    };
+    wrap(<PreviewView preview={md} citations={[]} selected={undefined} onSelect={vi.fn()} />);
+    expect(screen.getByRole("columnheader", { name: "Feature" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Legacy route" })).toBeInTheDocument();
+    expect(screen.getByText("Why deferred:").tagName).toBe("STRONG");
+    expect(screen.queryByText(/\|/)).toBeNull();
+  });
 });

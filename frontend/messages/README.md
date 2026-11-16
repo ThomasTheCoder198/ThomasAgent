@@ -27,3 +27,11 @@ bun run test -- messages
 ## Conventions
 
 Core frontend design: `ifixai.ai-design.md`. Shared API shapes come from generated contracts; user-facing messages live in `messages/`.
+
+## Organization deletion
+
+orgs contains English/Vietnamese delete confirmation, exact-name validation, accepted feedback and deleting status copy.
+
+## Organization restore window (2026-11-14)
+
+Organization deletion/restore copy is available in English and Vietnamese; deletion days come from API retention seconds.

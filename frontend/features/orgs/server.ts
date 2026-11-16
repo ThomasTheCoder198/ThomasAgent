@@ -63,7 +63,9 @@ export async function getCurrentOrg(): Promise<CurrentOrg> {
     (id, i, all): id is string => !!id && all.indexOf(id) === i,
   );
   const found = await Promise.all(candidates.map((id) => serverFetchResult<Organization>(ORG_PATHS.org(id))));
-  const picked = found.find((result) => result.ok);
+  const picked = found.find(
+    (result) => result.ok && !result.data.deletedAt && result.data.ragxStatus !== "deleting",
+  );
   const org = picked?.ok ? picked.data : resolveCurrentOrg(loaded.data.orgs, null, null);
   return { org, orgs: loaded.data.orgs, orgsNext: loaded.data.nextCursor, failed: false };
 }

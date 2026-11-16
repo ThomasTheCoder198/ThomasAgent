@@ -16,7 +16,7 @@ export function FileWidget({ widget }: { widget: WidgetOf<"file"> }) {
             href={widget.url}
             target="_blank"
             rel={WIDGET_LINK_REL}
-            className="text-link inline-flex min-h-11 items-center hover:underline md:min-h-0"
+            className="text-link inline-flex min-h-11 items-center transition-colors hover:text-foreground md:min-h-0"
           >
             {widget.name}
           </a>

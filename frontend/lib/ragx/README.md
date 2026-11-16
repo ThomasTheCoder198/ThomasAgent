@@ -33,3 +33,7 @@ cd frontend
 node node_modules/typescript/bin/tsc --noEmit -p .
 bun run test -- lib/ragx
 ```
+
+## Organization deletion
+
+Generated deleteOrg documents 202 acceptance and 404 completion, signed org scope and the id/timestamp-only tombstone exception. Browser org deletion calls core, not ragx directly.

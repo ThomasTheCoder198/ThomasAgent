@@ -12,6 +12,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 )
 
 // Request fields the operator's settings calls report errors on.
@@ -282,16 +283,63 @@ func (s *AppServiceImpl) checkSources(ctx context.Context, tx pgx.Tx, ids []uuid
 			return errors.ErrAppNotFound
 		}
 	}
-	offered, err := s.sources.OfferedForSources(ctx, tx, ids)
+	count, err := s.countSourceTools(ctx, tx, ids)
 	if err != nil {
 		return err
 	}
-	external, err := s.sources.OfferedExternalForSources(ctx, tx, ids)
-	if err != nil {
-		return err
-	}
-	if s.kbToolCount()+len(offered)+len(external) > s.maxTools {
+	if count > s.maxTools {
 		return errors.FieldError(fieldSourceIDs, errors.FieldCodeTooManyTools)
+	}
+	return nil
+}
+
+func (s *AppServiceImpl) countSourceTools(ctx context.Context, db postgres.DBTX, ids []uuid.UUID) (int, error) {
+	if len(ids) == 0 {
+		return s.kbToolCount(), nil
+	}
+	offered, err := s.sources.OfferedForSources(ctx, db, ids)
+	if err != nil {
+		return 0, err
+	}
+	external, err := s.sources.OfferedExternalForSources(ctx, db, ids)
+	if err != nil {
+		return 0, err
+	}
+	return s.kbToolCount() + len(offered) + len(external), nil
+}
+
+func (s *AppServiceImpl) PreviewAgentSources(ctx context.Context, agentID uuid.UUID, sourceIDs []uuid.UUID) (appmodel.AgentSources, error) {
+	if _, err := s.agents.Get(ctx, agentID); err != nil {
+		return appmodel.AgentSources{}, err
+	}
+	ids := uniqueIDs(sourceIDs)
+	var count int
+	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
+		if err := s.validatePreviewSources(ctx, tx, ids); err != nil {
+			return err
+		}
+		var err error
+		count, err = s.countSourceTools(ctx, tx, ids)
+		return err
+	})
+	return appmodel.AgentSources{SourceIDs: ids, ToolCount: count, MaxTools: s.maxTools}, err
+}
+
+func (s *AppServiceImpl) validatePreviewSources(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	states, err := s.sources.SourceStates(ctx, tx, ids)
+	if err != nil {
+		return err
+	}
+	if len(states) != len(ids) {
+		return errors.FieldError(fieldSourceIDs, errors.FieldCodeInvalid)
+	}
+	for _, state := range states {
+		if !state.Live {
+			return errors.ErrAppNotFound
+		}
 	}
 	return nil
 }
@@ -307,19 +355,11 @@ func (s *AppServiceImpl) AgentSources(ctx context.Context, agentID uuid.UUID) (a
 		if err != nil {
 			return err
 		}
-		offered := 0
-		if len(ids) > 0 {
-			tools, err := s.sources.OfferedForSources(ctx, tx, ids)
-			if err != nil {
-				return err
-			}
-			external, err := s.sources.OfferedExternalForSources(ctx, tx, ids)
-			if err != nil {
-				return err
-			}
-			offered = len(tools) + len(external)
+		count, err := s.countSourceTools(ctx, tx, ids)
+		if err != nil {
+			return err
 		}
-		out = appmodel.AgentSources{SourceIDs: append([]uuid.UUID{}, ids...), ToolCount: s.kbToolCount() + offered, MaxTools: s.maxTools}
+		out = appmodel.AgentSources{SourceIDs: append([]uuid.UUID{}, ids...), ToolCount: count, MaxTools: s.maxTools}
 		return nil
 	})
 	return out, err

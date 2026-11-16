@@ -53,6 +53,8 @@ const EXPECTED_STATUS_BY_ROUTE = {
   "GET /api/v1/orgs/{orgId}": 200,
   "PATCH /api/v1/orgs/{orgId}": 200,
   "POST /api/v1/orgs/{orgId}/provision": 200,
+  // Keep the shared smoke-test org: this request deliberately uses a mismatched confirmName.
+  "DELETE /api/v1/orgs/{orgId}": 400,
   "GET /api/v1/orgs/{orgId}/agents": 200,
   "POST /api/v1/orgs/{orgId}/agents": 201,
   "GET /api/v1/orgs/{orgId}/agents/{agentId}": 200,
@@ -79,8 +81,8 @@ const ORGANIZATIONS_FOLDER = "Organizations";
 const ORG_MODEL_ROLES_PREFIX = "/api/v1/orgs/{orgId}/model-roles";
 const CREATE_ORGANIZATION_ROUTE = "POST /api/v1/orgs";
 const LIST_ORGANIZATIONS_ROUTE = "GET /api/v1/orgs";
-// Organizations cannot be deleted, so every run shares one: the list request finds it, and the create request is
-// skipped when it exists. The name is unique per tenant, so a second create would answer 409.
+// Every smoke run shares one org; DELETE exercises confirmation validation. The list finds the shared org and
+// create is skipped when it exists, since a second create would conflict with the tenant's unique name.
 const SHARED_ORGANIZATION_NAME = "API test (shared)";
 // The model and provider are deleted again once the role stops pinning them; these copies expect the success status.
 const CLEANUP_SUFFIX = " (cleanup)";

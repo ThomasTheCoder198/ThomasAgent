@@ -145,7 +145,7 @@ function ChartData({ widget }: { widget: WidgetOf<"chart"> }) {
   const locale = useLocale();
   return (
     <details className="text-muted-foreground text-xs">
-      <summary className="focus-visible:outline-ring flex min-h-11 cursor-pointer items-center underline md:min-h-0">
+      <summary className="focus-visible:outline-ring flex min-h-11 cursor-pointer items-center md:min-h-0">
         {t("chartData")}
       </summary>
       <Table aria-label={t("chartData")}>

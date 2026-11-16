@@ -95,3 +95,13 @@ The platform key replaces per-org vault credentials (FB-4b). Configuration and m
 
 
 CORE_WIDGET_CONVERSATIONS_LIST_LIMIT defaults to 20 and must be positive. It sets both the default and maximum public conversation list page size.
+
+
+## Organization deletion
+
+OrganizationDelete.BatchSize (CORE_ORG_DELETE_BATCH_SIZE, default 500, positive) bounds tenant SQL cleanup batches; the default lives only in config.yaml.
+
+
+## Organization restore window (2026-11-14)
+
+Organization deletion uses CORE_ORG_DELETE_RETENTION (720h), INTERVAL (1m), TIMEOUT (30s), and BATCH_SIZE (500) from typed config.yaml; each is positive and environment overrides are supported.

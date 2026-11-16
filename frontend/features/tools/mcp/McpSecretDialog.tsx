@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
+import { useHydrated } from "@/hooks/useHydrated";
 import type { Locale } from "@/i18n/config";
 import { useNotify } from "@/lib/useNotify";
 import { fieldErrors } from "../format";
@@ -21,6 +22,7 @@ import type { MCPServer } from "./types";
 import { MCP_SECRET_MAX_BYTES } from "./validation";
 import { McpFieldErrors } from "./McpFieldErrors";
 export function McpSecretDialog({ orgId, server }: { orgId: string; server: MCPServer }) {
+  const hydrated = useHydrated();
   const t = useTranslations("mcp"),
     locale = useLocale() as Locale,
     router = useRouter(),
@@ -70,7 +72,7 @@ export function McpSecretDialog({ orgId, server }: { orgId: string; server: MCPS
       <DialogContent className="max-h-(--layer-height) overflow-y-auto">
         <DialogTitle>{t(server.hasSecret ? "replaceSecret" : "setSecret")}</DialogTitle>
         <DialogDescription>{t("secretHint")}</DialogDescription>
-        <form onSubmit={(event) => void submit(event)} className="grid gap-4">
+        <form method="post" onSubmit={(event) => void submit(event)} className="grid gap-4">
           <Label htmlFor={id} required>
             {t("headerValue")}
           </Label>
@@ -89,7 +91,7 @@ export function McpSecretDialog({ orgId, server }: { orgId: string; server: MCPS
             <Button type="button" variant="outline" disabled={pending} onClick={() => close(false)}>
               {t("cancel")}
             </Button>
-            <Button type="submit" pending={pending}>
+            <Button type="submit" disabled={!hydrated} pending={pending}>
               {t("saveSecret")}
             </Button>
           </DialogFooter>

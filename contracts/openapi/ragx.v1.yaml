@@ -140,6 +140,26 @@ paths:
         "200": { $ref: "#/components/responses/Health" }
         "503": { $ref: "#/components/responses/Error" }
   /v1/orgs/{orgId}:
+    delete:
+      tags: [orgs]
+      operationId: deleteOrg
+      summary: Purge an org space (scope org:provision)
+      description: >-
+        oid must match the path. Returns 202 while durable purge runs; repeat DELETE until 404
+        confirms completion. Removes KB rows, tenant-filtered Qdrant points, MinIO org prefixes and
+        queued Redis entries. Shared model collections and Phoenix are retained. A platform tombstone
+        containing only id and created_at prevents late provisioning from recreating the org.
+        This is the only record retained for the deleted org; it never makes the org visible.
+        KB, file, manifest, jobs and tool reads for a tombstoned org return 404.
+      parameters:
+        - $ref: "#/components/parameters/OrgId"
+        - $ref: "#/components/parameters/RequestId"
+      responses:
+        "202": { description: Purge accepted }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
     put:
       tags: [orgs]
       operationId: provisionOrg

@@ -101,6 +101,18 @@ const routes: Route[] = [
     handler: (q: IncomingMessage, r: ServerResponse, [o, id]: string[]) =>
       agentToolSources(q, r, orgOf(o), idOf(id)),
   })),
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/agents/([^/]+)/source-options$`),
+    handler: (q: IncomingMessage, r: ServerResponse, [o, id]: string[]) =>
+      agentToolSources(q, r, orgOf(o), idOf(id)),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^${ORG}/agents/([^/]+)/tool-sources/preview$`),
+    handler: (q: IncomingMessage, r: ServerResponse, [o, id]: string[]) =>
+      agentToolSources(q, r, orgOf(o), idOf(id)),
+  },
   { method: "GET", pattern: /^\/api\/v1\/apps\/signing-keys$/, handler: tools.signingKeys },
   {
     method: "GET",

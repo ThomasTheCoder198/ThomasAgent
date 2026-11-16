@@ -1,7 +1,10 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import type { AgentToolSources, AppSummary } from "@/lib/core/types";
 import { useAgentToolSources } from "./useAgentToolSources";
+import { previewSourceOptions } from "./source-options";
+
+vi.mock("./source-options", () => ({ previewSourceOptions: vi.fn() }));
 
 const { save, refresh, notify } = vi.hoisted(() => ({
   save: vi.fn(),
@@ -17,7 +20,10 @@ const apps = [
   { sourceId: "s1", toolCount: 2 },
   { sourceId: "s2", toolCount: 5 },
 ] as AppSummary[];
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(previewSourceOptions).mockResolvedValue({ toolCount: 12, maxTools: 40 });
+});
 it("does not toggle unavailable sources even through the draft API", () => {
   const { result } = renderHook(() =>
     useAgentToolSources("o1", "a1", [{ sourceId: "mcp", toolCount: 2, disabled: true }], {
@@ -30,7 +36,8 @@ it("does not toggle unavailable sources even through the draft API", () => {
   expect(result.current.sourceIds).toEqual(["mcp"]);
   expect(result.current.dirty).toBe(false);
 });
-it("adopts refreshed server budgets when clean while preserving unsaved selections", () => {
+it("adopts refreshed server budgets when clean while preserving unsaved selections", async () => {
+  vi.mocked(previewSourceOptions).mockResolvedValue({ toolCount: 17, maxTools: 42 });
   const { result, rerender } = renderHook(({ fresh }) => useAgentToolSources("o1", "a1", apps, fresh), {
     initialProps: { fresh: initial },
   });
@@ -39,15 +46,16 @@ it("adopts refreshed server budgets when clean while preserving unsaved selectio
   act(() => result.current.toggle("s2"));
   rerender({ fresh: { ...initial, toolCount: 10, maxTools: 42 } });
   expect(result.current.sourceIds).toContain("s2");
-  expect(result.current.toolCount).toBe(17);
+  await waitFor(() => expect(result.current.toolCount).toBe(17));
   act(() => result.current.discard());
   expect(result.current.toolCount).toBe(10);
 });
-it("previews added and removed sources from the server baseline and discards", () => {
+it("previews added and removed sources from the server baseline and discards", async () => {
   const { result } = renderHook(() => useAgentToolSources("o1", "a1", apps, initial));
   act(() => result.current.toggle("s1"));
   act(() => result.current.toggle("s2"));
-  expect(result.current.toolCount).toBe(12);
+  expect(result.current.toolCount).toBe(9);
+  await waitFor(() => expect(result.current.toolCount).toBe(12));
   expect(result.current.sourceIds).toContain("unlisted");
   act(() => result.current.discard());
   expect(result.current.dirty).toBe(false);
@@ -84,8 +92,10 @@ it("freezes edits and prevents duplicate saves; adopts the authoritative respons
   expect(refresh).toHaveBeenCalledTimes(1);
 });
 it("blocks over-cap requests even when persist is called directly", async () => {
+  vi.mocked(previewSourceOptions).mockResolvedValue({ toolCount: 14, maxTools: 10 });
   const { result } = renderHook(() => useAgentToolSources("o1", "a1", apps, { ...initial, maxTools: 10 }));
   act(() => result.current.toggle("s2"));
+  await waitFor(() => expect(result.current.canSave).toBe(false));
   await act(() => result.current.persist());
   expect(save).not.toHaveBeenCalled();
 });

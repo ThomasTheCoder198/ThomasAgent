@@ -55,9 +55,16 @@ export type ToolStation = {
 export type SteerStation = { kind: "steer"; id: string; text: string };
 export type Station = ReasoningStation | StatusStation | ToolStation | SteerStation;
 
-export type Segment =
-  | { kind: "steps"; id: string; stations: Station[] }
-  | { kind: "text"; id: string; text: string; streaming: boolean };
+export type Segment = { kind: "steps"; id: string; stations: Station[] } | TextSegment;
+type TextSegment = { kind: "text"; id: string; text: string; streaming: boolean };
+
+/**
+ * Text the model wrote between tool rounds. It is part of the work, not of the answer: it sits in the one trail,
+ * in order, and is not a station of any line (no tool ran, nothing was thought), so it is not in `RunView.stations`.
+ */
+export type NarrationStep = { kind: "narration"; id: string; text: string };
+/** One row of the work trail: a station or the model's narration between rounds. */
+export type WorkStep = Station | NarrationStep;
 
 export type Citation = {
   n: number;
@@ -315,6 +322,44 @@ export function settledSegments(segments: Segment[], streaming: boolean): Segmen
   return warnings.length ? [...previous, { ...last, stations: warnings }] : previous;
 }
 
+/** A markdown table's header rule (`| --- | :-: |`, also without outer pipes), the one line every GFM table has. */
+const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/m;
+/** A line that opens a block: table row, ATX heading, list item or code fence. */
+const BLOCK_START = /^\s{0,3}(?:\||#{1,6}\s|[-*+]\s|\d+[.)]\s|```|~~~)/m;
+
+/**
+ * Whether a text part the model wrote before a later tool round is short interim talk ("let me look closer") rather
+ * than answer content. Anything that cites a known source or lays out a block (table, list, heading, fence) is
+ * content the reader must see outside the folded trail, with its citation pills and code blocks.
+ */
+export function isNarration(text: string, knownCitations: ReadonlySet<number>): boolean {
+  if (citedNumbers([text], knownCitations).length > 0) return false;
+  return !TABLE_RULE.test(text) && !BLOCK_START.test(text);
+}
+
+/**
+ * One assistant turn is one work trail and its answer. The work holds every station of the turn, in order, and the
+ * interim talk between tool rounds (`isNarration`); the answer is every other text part, in order, the final one
+ * included. The model's text parts cut the stored stations into several segments, but the reader sees one trail,
+ * live and after a reload alike.
+ */
+export function splitTurn(
+  segments: readonly Segment[],
+  knownCitations: ReadonlySet<number>,
+): { work: WorkStep[]; answer: TextSegment[] } {
+  const lastSteps = segments.findLastIndex((s) => s.kind === "steps");
+  const work: WorkStep[] = [];
+  const answer: TextSegment[] = [];
+  segments.forEach((segment, index) => {
+    if (segment.kind === "steps") work.push(...segment.stations);
+    // Only text a later round follows can be narration; the text after the last station is the answer.
+    else if (index < lastSteps && isNarration(segment.text, knownCitations))
+      work.push({ kind: "narration", id: `narration-${segment.id}`, text: segment.text });
+    else answer.push(segment);
+  });
+  return { work, answer };
+}
+
 /**
  * A busy run with nothing live to look at: the model is working on its next step. True before the first part, and
  * after a finished reasoning or tool station or a steer note; false while reasoning streams, a tool runs or text
@@ -354,7 +399,7 @@ export function travelled(stations: readonly Station[]): Station[] {
 }
 
 /** A run is paused, not finished, while any tool waits for the owner's answer. */
-export function isAwaitingApproval(stations: readonly Station[]): boolean {
+export function isAwaitingApproval(stations: readonly WorkStep[]): boolean {
   return stations.some((s) => s.kind === "tool" && s.state === "awaiting");
 }
 

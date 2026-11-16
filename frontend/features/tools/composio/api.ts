@@ -21,9 +21,6 @@ export const refreshComposio = (orgId: string, locale: Locale) =>
   });
 export const listComposioAccounts = (orgId: string, locale: Locale) =>
   apiFetch<ComposioAccount[]>(TOOLS_PATHS.composio(orgId) + "/accounts", { locale });
-export async function deleteComposio(orgId: string, locale: Locale): Promise<void> {
-  await apiFetch(TOOLS_PATHS.composio(orgId), { method: "DELETE", locale });
-}
 /** Enables the toolkit for the org and returns the one link to open (none for a toolkit that needs no account). */
 export const connectToolkit = (orgId: string, slug: string, locale: Locale) =>
   apiFetch<ComposioConnect>(TOOLS_PATHS.composioToolkit(orgId, slug) + "/connect", {

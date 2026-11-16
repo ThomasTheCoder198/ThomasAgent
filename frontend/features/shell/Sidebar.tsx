@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Search, SquarePen } from "lucide-react";
+import { SquarePen } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -28,8 +28,6 @@ export type NavItem = {
 export type { RecentItem } from "./recents";
 export type SidebarLabels = {
   newChat: string;
-  search: string;
-  searchSoon: string;
   recents: string;
   recentsEmpty: string;
   /** Conversations are deleted after 30 days without activity (core job, Task 2a-7). */
@@ -46,6 +44,8 @@ type Props = {
   /** Org of `recents` and the cursor of its next page; the list scrolls on from there. */
   recentsOrgId?: string;
   recentsNext?: string | null;
+  /** The orgs the server listed, so the recents can follow an org switch the layout did not re-render for. */
+  recentsOrgIds?: readonly string[];
   user: SessionUser;
   labels: SidebarLabels;
   activeHref: string;
@@ -66,25 +66,12 @@ const RAIL_CENTER =
 
 function PrimaryActions({ labels }: Pick<Props, "labels">) {
   return (
-    <div className="flex flex-col gap-2">
-      <Button asChild className={cn("w-full", "md:group-data-[collapsed=true]/shell:px-0")}>
-        <Link href={NEW_CHAT_HREF} title={labels.newChat}>
-          <SquarePen aria-hidden />
-          <span className={RAIL_TEXT}>{labels.newChat}</span>
-        </Link>
-      </Button>
-      {/* A disabled button swallows pointer events, so the tooltip hangs on its wrapper. */}
-      <span title={labels.searchSoon} className="block">
-        <Button
-          variant="ghost"
-          disabled
-          className={cn("text-muted-foreground w-full justify-start px-3", RAIL_CENTER)}
-        >
-          <Search aria-hidden />
-          <span className={RAIL_TEXT}>{labels.search}</span>
-        </Button>
-      </span>
-    </div>
+    <Button asChild className={cn("w-full", "md:group-data-[collapsed=true]/shell:px-0")}>
+      <Link href={NEW_CHAT_HREF} title={labels.newChat}>
+        <SquarePen aria-hidden />
+        <span className={RAIL_TEXT}>{labels.newChat}</span>
+      </Link>
+    </Button>
   );
 }
 
@@ -119,6 +106,7 @@ export function Sidebar({
   recents,
   recentsOrgId,
   recentsNext,
+  recentsOrgIds,
   user,
   labels,
   activeHref,
@@ -179,6 +167,7 @@ export function Sidebar({
           recents={recents}
           orgId={recentsOrgId}
           next={recentsNext}
+          orgIds={recentsOrgIds}
           labels={labels}
           activeHref={activeHref}
         />

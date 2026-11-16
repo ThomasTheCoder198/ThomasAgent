@@ -4,6 +4,7 @@ import type { AppSummary, AppTool, AppVersion, ToolCall } from "@/lib/core/types
 import { pageQuery, type FetchPage } from "@/lib/pagination";
 import { cursorSource } from "@/hooks/usePagedList";
 import { TOOLS_PATHS, TOOLS_PAGE_SIZE } from "./contract";
+import { COMPOSIO_META_TOOLS_PAGE_SIZE } from "./composio/constants";
 import type { ComposioToolkit } from "./composio/types";
 import type { MCPServer } from "./mcp/types";
 
@@ -39,7 +40,10 @@ export function composioToolkitsFetcher(
     );
 }
 export const composioToolsSource = (orgId: string, locale: Locale) =>
-  cursorSource<AppTool>(pageFetcher(`${TOOLS_PATHS.composio(orgId)}/tools`, locale), TOOLS_PAGE_SIZE);
+  cursorSource<AppTool>(
+    pageFetcher(`${TOOLS_PATHS.composio(orgId)}/tools`, locale),
+    COMPOSIO_META_TOOLS_PAGE_SIZE,
+  );
 export const appToolsSource = (orgId: string, appId: string, locale: Locale) =>
   cursorSource<AppTool>(pageFetcher(`${TOOLS_PATHS.app(orgId, appId)}/tools`, locale), TOOLS_PAGE_SIZE);
 export const appVersionsSource = (orgId: string, appId: string, locale: Locale) =>

@@ -29,6 +29,7 @@ import (
 	mcpclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/client"
 	mcprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/repository"
 	mcpservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/service"
+	orgservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/apptoken"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
@@ -47,7 +48,7 @@ import (
 const (
 	// workerLoopCount is the number of background loops serveWorker starts next to the probe server: the outbox
 	// relay, the periodic jobs and the chat.runs consumer.
-	workerLoopCount = 3
+	workerLoopCount = 4
 	// chatRunsGroup is the consumer group every worker replica joins on chat.runs.
 	chatRunsGroup = "chat-run-workers"
 	// chatConsumerDependency is the readiness check that the chat.runs group exists.
@@ -99,8 +100,9 @@ func (rt *coreRuntime) workerJobs(pool *pgxpool.Pool, refresh *mcpservice.MCPRef
 	auth := authservice.NewAuthService(authrepository.NewUserRepo(pool), authrepository.NewSessionRepo(pool, rt.cfg.Auth.SessionTouchInterval), pool, rt.cfg.Auth, time.Now)
 	retention := convservice.NewRetentionService(pool, convrepository.NewConversationRepo(), rt.cfg.Conversation, time.Now)
 	approvals := approvalservice.NewApprovalService(approvalrepository.NewApprovalRepo(), pool, rt.newChatStore(pool), rt.log)
+	orgRetention := orgservice.NewRetentionService(pool, time.Now, rt.cfg.OrganizationDelete.BatchSize)
 	auditRetention := audit.NewRetention(pool, rt.cfg.Audit, time.Now, rt.log)
-	jobs := []periodic.Job{rt.sessionPurgeJob(auth), rt.conversationPurgeJob(retention), rt.approvalSweepJob(approvals), {
+	jobs := []periodic.Job{{Name: orgservice.OrganizationPurgeJob, Interval: rt.cfg.OrganizationDelete.Interval, Timeout: rt.cfg.OrganizationDelete.Timeout, Run: orgRetention.EnqueueDue}, rt.sessionPurgeJob(auth), rt.conversationPurgeJob(retention), rt.approvalSweepJob(approvals), {
 		Name: audit.ToolCallPurgeJob, Interval: rt.cfg.Audit.RetentionInterval, Timeout: rt.cfg.Audit.RetentionTimeout, Run: auditRetention.PurgeToolCalls,
 	}, {
 		Name: mcpservice.MCPRefreshJobName, Interval: rt.cfg.MCP.RefreshInterval, Timeout: rt.cfg.MCP.RefreshInterval, Run: refresh.Run,
@@ -173,9 +175,8 @@ func (rt *coreRuntime) runWorker(ctx context.Context) error {
 // ends or the listener fails. Either way the background loops are stopped and drained before it returns, because the
 // caller closes the database pool right after.
 func (rt *coreRuntime) serveWorker(ctx context.Context, pool *pgxpool.Pool, redisClient *redis.Client, jobs []periodic.Job, executor chatworker.Executor) error {
-	chatConsumer, chatHandler := rt.chatRunConsumer(pool, redisClient, executor)
-	// The group exists before the probe server answers, so readiness means "can read chat jobs".
-	if err := chatConsumer.EnsureGroup(ctx); err != nil {
+	chatConsumer, chatHandler, deleteConsumer, deleteHandler, err := rt.workerConsumers(ctx, pool, redisClient, executor)
+	if err != nil {
 		return err
 	}
 	relay := &platformjobs.OutboxRelay{Pool: pool, Redis: redisClient, BatchSize: rt.cfg.OutboxRelay.BatchSize, PollInterval: rt.cfg.OutboxRelay.PollInterval, StreamMaxLen: rt.cfg.OutboxRelay.StreamMaxLen, Log: rt.log, Metrics: rt.metrics}
@@ -192,6 +193,7 @@ func (rt *coreRuntime) serveWorker(ctx context.Context, pool *pgxpool.Pool, redi
 	loops.Add(workerLoopCount)
 	go func() { defer loops.Done(); reportLoopFailure(loopFailed, relay.Run(loopCtx)) }()
 	go func() { defer loops.Done(); reportLoopFailure(loopFailed, runner.Run(loopCtx, jobs)) }()
+	go func() { defer loops.Done(); reportLoopFailure(loopFailed, deleteConsumer.Run(loopCtx, deleteHandler)) }()
 	go func() {
 		defer loops.Done()
 		reportLoopFailure(loopFailed, chatConsumer.Run(loopCtx, chatHandler.Handle))

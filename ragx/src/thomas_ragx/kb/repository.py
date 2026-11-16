@@ -43,11 +43,13 @@ def to_kb(row: DictRow) -> KnowledgeBase:
 async def upsert_org(
     conn: Connection, org_id: str, name: str, external_parsing: bool, settings_version: int
 ) -> None:
+    if await org_deleted(conn, org_id):
+        raise AppError(ErrorCode.ORG_DELETING)
     await conn.execute(
         b"INSERT INTO orgs (id, name, external_parsing, settings_version) VALUES (%s, %s, %s, %s) "
         b"ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, "
         b"external_parsing = EXCLUDED.external_parsing, settings_version = EXCLUDED.settings_version, "
-        b"updated_at = now() WHERE orgs.settings_version < EXCLUDED.settings_version",
+        b"updated_at = now() WHERE orgs.settings_version < EXCLUDED.settings_version AND NOT orgs.deleting",
         (org_id, name, external_parsing, settings_version),
     )
 
@@ -57,7 +59,19 @@ async def lock_org(conn: Connection, org_id: str) -> DictRow | None:
 
 
 async def org_exists(conn: Connection, org_id: str) -> bool:
-    return await (await conn.execute(b"SELECT 1 FROM orgs WHERE id = %s", (org_id,))).fetchone() is not None
+    return (
+        await (
+            await conn.execute(b"SELECT 1 FROM orgs WHERE id = %s AND NOT deleting FOR SHARE", (org_id,))
+        ).fetchone()
+        is not None
+    )
+
+
+async def org_deleted(conn: Connection, org_id: str) -> bool:
+    return (
+        await (await conn.execute(b"SELECT 1 FROM deleted_orgs WHERE id = %s", (org_id,))).fetchone()
+        is not None
+    )
 
 
 async def default_kb_id(conn: Connection, org_id: str) -> UUID | None:

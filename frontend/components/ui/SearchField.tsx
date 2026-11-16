@@ -3,6 +3,8 @@
 import { Loader2, Search, X } from "lucide-react";
 import { useRef, type ComponentProps } from "react";
 
+import { cn } from "@/lib/cn";
+
 import { Button } from "./Button";
 import { Input } from "./Input";
 
@@ -11,14 +13,29 @@ type Props = Omit<ComponentProps<typeof Input>, "value" | "onChange" | "type"> &
   onValueChange: (value: string) => void;
   clearLabel: string;
   busy?: boolean;
+  /** Draws the field's own stroke for use on a page; without it the field is a flat row inside a menu. */
+  framed?: boolean;
 };
 
-/** A flat menu row: focus belongs to the whole field, with no nested input outline. */
-export function SearchField({ value, onValueChange, clearLabel, busy, ...props }: Props) {
+/**
+ * One search field for menus (flat) and pages (`framed`). Focus is quiet on purpose (owner 2026-11-11): the stroke
+ * and the glass turn to ink, with no violet ring; the caret already says where typing goes.
+ */
+export function SearchField({ value, onValueChange, clearLabel, busy, framed, className, ...props }: Props) {
   const input = useRef<HTMLInputElement>(null);
   return (
-    <div className="focus-within:ring-brand flex min-h-10 items-center gap-2 rounded-sm px-3 focus-within:ring-2 focus-within:ring-inset max-md:min-h-11">
-      <Search aria-hidden className="text-muted-foreground size-4 shrink-0" />
+    <div
+      className={cn(
+        "group/search flex min-h-10 items-center gap-2 rounded-sm px-3 max-md:min-h-11",
+        framed &&
+          "border-input bg-field focus-within:border-foreground border transition-colors duration-150",
+        className,
+      )}
+    >
+      <Search
+        aria-hidden
+        className="text-muted-foreground group-focus-within/search:text-foreground size-4 shrink-0 transition-colors duration-150"
+      />
       <Input
         {...props}
         ref={input}

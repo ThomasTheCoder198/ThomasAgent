@@ -54,3 +54,8 @@ HTTP RED metrics use `ragx_http_requests_total` and `ragx_http_request_duration_
 `X-Request-Id` is accepted only when it matches the shared pattern. Otherwise the middleware generates a new `req_` id; the rejected value is never logged. Completion logs include monotonic elapsed `duration_ms` and add `request_id_source` for generated ids and `client_request_id_rejected` when a client value was rejected.
 
 KB creation accepts optional `describeImages` (default false); KB responses echo the stored snapshot. The controller passes this setting to the service; org identity still comes only from the signed caller. See `tests/integration/test_ingest_figures.py` for API-to-ingest coverage.
+
+
+## Organization deletion
+
+orgs.delete_org serves signed DELETE /v1/orgs/{orgId}: 403 for oid/path mismatch, 202 for durable purge acceptance and 404 after completion. Existing HTTP access logs, request IDs and RED metrics cover this boundary.

@@ -1,11 +1,23 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { LOGIN_ROUTE, SESSION_COOKIE } from "@/features/auth/paths";
-import { CURRENT_ORG_COOKIE } from "@/features/orgs/contract";
+import { CURRENT_ORG_COOKIE, CURRENT_ORG_COOKIE_OPTIONS } from "@/features/orgs/contract";
 import { orgIdFromPath } from "@/features/orgs/current";
 import { PATHNAME_HEADER } from "@/lib/request-path";
 
 export function proxy(request: NextRequest) {
+  if (request.nextUrl.pathname === LOGIN_ROUTE) {
+    const hasCredentials =
+      request.nextUrl.searchParams.has("email") || request.nextUrl.searchParams.has("password");
+    if (hasCredentials || request.method === "POST") {
+      // Discard native submissions without reading their body; 303 changes the follow-up to GET.
+      const response = NextResponse.redirect(new URL(LOGIN_ROUTE, request.url), HTTP_SEE_OTHER);
+      response.headers.set("Cache-Control", "no-store");
+      response.headers.set("Referrer-Policy", "no-referrer");
+      return response;
+    }
+    return NextResponse.next();
+  }
   if (!request.cookies.has(SESSION_COOKIE)) {
     const url = new URL(LOGIN_ROUTE, request.url);
     url.searchParams.set("next", request.nextUrl.pathname);
@@ -18,20 +30,13 @@ export function proxy(request: NextRequest) {
   const orgId = orgIdFromPath(request.nextUrl.pathname);
   if (orgId) {
     // Remember the org for pages outside /orgs (the sidebar link, /knowledge-bases); core still checks every request.
-    response.cookies.set(CURRENT_ORG_COOKIE, orgId, {
-      path: "/",
-      sameSite: "lax",
-      httpOnly: true,
-      maxAge: CURRENT_ORG_MAX_AGE_SECONDS,
-    });
+    response.cookies.set(CURRENT_ORG_COOKIE, orgId, CURRENT_ORG_COOKIE_OPTIONS);
   }
   return response;
 }
 
-const SECONDS_PER_DAY = 86_400;
-const DAYS_PER_YEAR = 365;
-const CURRENT_ORG_MAX_AGE_SECONDS = SECONDS_PER_DAY * DAYS_PER_YEAR;
+const HTTP_SEE_OTHER = 303;
 
 export const config = {
-  matcher: ["/((?!api|login|_next/static|_next/image|favicon.ico|robots.txt).*)"],
+  matcher: ["/login", "/((?!api|login|_next/static|_next/image|favicon.ico|robots.txt).*)"],
 };

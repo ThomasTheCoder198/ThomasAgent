@@ -34,3 +34,16 @@ export function toAgentRow(agent: Agent, models: ChatModelNames): AgentRow {
     (agent.modelOverrides as Record<string, string> | undefined)?.["chat.default"] ?? models.defaultModelId;
   return { agent, chatModel: (id && models.names[id]) || "" };
 }
+
+/**
+ * Rows per page in each source group of the Tools tab. A selection list, not a Tools index: ten keeps a group within
+ * one desktop viewport while 50+ servers stay a handful of pages (design note 2026-11-12).
+ */
+export const AGENT_SOURCES_PAGE_SIZE = 10;
+/** Shared by real rows, skeletons and the page-height reservation. */
+export const AGENT_SOURCE_ROW_MIN_HEIGHT_PX = 64;
+/** Search and the scope filter appear once the sources no longer fit one page of a group. */
+export const AGENT_SOURCES_FILTER_MIN = AGENT_SOURCES_PAGE_SIZE;
+/** Scopes of the source filter: every source, the ones on for this Agent (draft), the ones that need a look. */
+export const AGENT_SOURCE_SCOPES = ["all", "on", "attention"] as const;
+export type AgentSourceScope = (typeof AGENT_SOURCE_SCOPES)[number];

@@ -33,3 +33,7 @@ bun run test -- features/knowledge-bases/components
 ## Conventions
 
 Core frontend design: `ifixai.ai-design.md`. Shared API shapes come from generated contracts; user-facing messages live in `messages/`.
+
+## Organization restore window (2026-11-14)
+
+OrgStatusStation test fixtures include the organization lifecycle fields from the generated core contract.

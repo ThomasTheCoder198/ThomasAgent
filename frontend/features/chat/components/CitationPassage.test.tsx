@@ -57,7 +57,7 @@ it("fetches only after opening and reuses the preview for other blocks", async (
   const view = render(wrap(<CitationPill source={source} block={2} onSelect={vi.fn()} />));
   expect(fetchMock).not.toHaveBeenCalled();
   await userEvent.hover(screen.getByRole("button"));
-  expect(await screen.findByText("Apply five days ahead.")).toHaveProperty("tagName", "MARK");
+  expect((await screen.findByText("Apply five days ahead.")).closest("mark")).toBeInTheDocument();
   expect(screen.queryByText("Twelve days of leave.")).not.toBeInTheDocument();
   view.unmount();
   render(wrap(<CitationPassage source={source} />));
@@ -69,7 +69,7 @@ it("uses a stored snippet without fetching", () => {
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
   render(wrap(<CitationPassage source={{ ...source, snippet: "Stored passage" }} />));
-  expect(screen.getByText("Stored passage")).toHaveProperty("tagName", "MARK");
+  expect(screen.getByText("Stored passage").closest("mark")).toBeInTheDocument();
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
@@ -77,9 +77,32 @@ it("uses retrieval blocks in memory and honors block k without fetching", () => 
   const fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
   render(wrap(<CitationPassage source={{ ...source, blocks: preview.blocks }} block={2} />));
-  expect(screen.getByText("Apply five days ahead.")).toHaveProperty("tagName", "MARK");
+  expect(screen.getByText("Apply five days ahead.").closest("mark")).toBeInTheDocument();
   expect(screen.queryByText("Twelve days of leave.")).not.toBeInTheDocument();
   expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("draws a table block and bold as Markdown in the passage, not as raw pipes and asterisks", () => {
+  const table = ["| Term | 2026 |", "| --- | --- |", "| Refund window | 14 days |"].join("\n");
+  render(
+    wrap(
+      <CitationPassage
+        source={{
+          ...source,
+          blocks: [
+            { blockId: "a", text: table },
+            { blockId: "b", text: "**Why deferred:** simpler" },
+          ],
+        }}
+      />,
+    ),
+  );
+  expect(screen.getByRole("columnheader", { name: "Term" })).toBeInTheDocument();
+  expect(screen.getByRole("cell", { name: "Refund window" })).toBeInTheDocument();
+  expect(screen.getByText("Why deferred:").tagName).toBe("STRONG");
+  expect(screen.queryByText(/\|/)).toBeNull();
+  // The table scrolls inside its own wrapper, so a wide one never widens the popover.
+  expect(screen.getByRole("table").parentElement).toHaveClass("overflow-x-auto");
 });
 
 it.each(["error", "stale", "missing"])("retains fallback for %s preview", async (kind) => {

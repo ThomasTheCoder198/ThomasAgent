@@ -8,6 +8,7 @@ from qdrant_client import AsyncQdrantClient
 from redis.asyncio import Redis
 
 from thomas_ragx.db.pool import Pool, create_pool
+from thomas_ragx.kb import repository as kbs
 from thomas_ragx.kb.storage import ObjectStorage, create_storage
 from thomas_ragx.platform.config import Config
 
@@ -71,6 +72,10 @@ class Resources:
     async def _qdrant(self) -> bool:
         await self.qdrant.get_collections()
         return True
+
+    async def org_deleted(self, org_id: str) -> bool:
+        async with self.pool.connection() as conn:
+            return await kbs.org_deleted(conn, org_id)
 
     async def _redis(self) -> bool:
         return bool(await self.redis.ping())

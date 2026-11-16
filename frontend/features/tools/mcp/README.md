@@ -26,3 +26,5 @@ Test reads live availability; Refresh stores definitions. Changed definitions ne
 
 OAuth actions use `authKind` and `status`: `auth_required` and `ok` show Reconnect even when `hasSecret`
 is false, because OAuth tokens are separate from the header secret. Unchecked servers show Connect.
+
+`McpSecretDialog` uses `method="post"` and keeps submit disabled until hydration. Registration accepts only the header name; the secret value is entered separately in this dialog.

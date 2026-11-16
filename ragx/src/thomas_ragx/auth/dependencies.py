@@ -58,6 +58,8 @@ def require_scope(scope: str) -> Callable[[Request], Awaitable[Caller]]:
         if caller.scope != scope:
             log.warning("app token scope denied", required_scope=scope, token_scope=caller.scope)
             raise AppError(ErrorCode.FORBIDDEN)
+        if scope != SCOPE_ORG_PROVISION and await request.app.state.resources.org_deleted(caller.org_id):
+            raise AppError(ErrorCode.NOT_FOUND)
         return caller
 
     return dependency

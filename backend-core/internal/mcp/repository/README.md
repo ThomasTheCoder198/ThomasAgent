@@ -25,3 +25,13 @@ go test ./tests/integration -run TestMCPServerAPI -count=1 -p 1 -timeout 20m
 - A unique violation on insert is `MCP_SERVER_SLUG_TAKEN` (the partial unique index covers live rows of a tenant). The service runs it in the same transaction as the `tool_sources` insert, so a refused create leaves no source row.
 - `toolCount` is a `COUNT` over the source's `tools` that are not `missing`; `header_name` and `last_error_code` are NULL in the table and empty strings in the model.
 - `OAuthStateRepo` (`oauth_state_repository.go`, 3b.4-2): `Insert`, `Consume` (delete-returning by state and user; the one method that does not scope by the ctx tenant, because the callback learns the tenant from the row), `DeleteExpired`, `DeleteForServer`. `OAuthTokenRepo` (`oauth_token_repository.go`): `Get`, `Upsert`, `Delete` over the token references. `OAuthClientRepo.Delete` returns the removed row so its client secret can be deleted.
+
+
+## Organization deletion
+
+RefreshCandidates excludes organizations in deleting state; tenant write fencing also rejects an already selected refresh that races deletion.
+
+
+## Organization restore window (2026-11-14)
+
+Refresh candidates exclude deleted_at organizations as well as started purges.

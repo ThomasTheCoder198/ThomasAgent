@@ -73,3 +73,13 @@ Public widget regression coverage includes real Redis script rejection (429 plus
 `widget_chat_test.go` (`TestWidgetChat_*`, `TestWidgetUsage_*`): the real public chat route (`PublicChatService` over the real `ChatService`, relay and worker) on the chat HTTP fixture, with a token stub for the visitor. It covers a streamed and stored widget run (`channel='widget'`, `user_id` NULL, ledger rows with `widget_id`/`visitor_id`), another visitor's or an unknown conversation (404, nothing created), one running run per visitor and a visitor-owned stop, the per-visitor 429 with `Retry-After`, an app session that cannot reach a visitor's conversation, and a ledger write after an erase (NULL visitor). Run: `TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run 'TestWidgetChat_|TestWidgetUsage_' -p 1 -count=1`.
 
 Concurrency regressions hold the visitor row lock until both Begin requests wait, then assert exactly one run. A usage insert concurrent with erase must retain the cost with a NULL visitor. These checks use disposable testcontainers only.
+
+
+## Organization deletion
+
+organization_delete_test.go verifies signed core-to-ragx purge, default/confirmName/operator guards, run/approval cancellation, billing retention, tenant table/secret/Redis isolation, idempotency, interrupted-batch recovery and migration up/down/up against disposable testcontainers only.
+
+
+## Organization restore window (2026-11-14)
+
+OrganizationSoftDelete tests cover preserved rows, late write/delete fences, retention exclusion, access isolation, name reuse/restore conflicts, injected-clock deadlines, stale deliveries and concurrent restore/purge-start. OrganizationDelete tests exercise the unchanged purge after scheduler enqueue, including migration down/up in testcontainers.

@@ -60,6 +60,7 @@ type Consumer struct {
 	DrainTimeout      time.Duration
 	Log               *slog.Logger
 	Metrics           JobRecorder
+	Retryable         func(error) bool
 
 	inFlight inFlightSet
 }
@@ -236,7 +237,7 @@ func (c *Consumer) handle(ctx context.Context, raw redis.XMessage, handler Handl
 		c.Log.InfoContext(ctx, "job handled", "stream", c.Stream, "id", raw.ID, "outbox_id", msg.OutboxID, "deliveries", deliveries, logging.FieldDurationMS, elapsed)
 		return
 	}
-	if deliveries >= int64(c.MaxDeliveries) {
+	if deliveries >= int64(c.MaxDeliveries) || (c.Retryable != nil && !c.Retryable(herr)) {
 		c.deadLetter(ctx, msg, herr, took)
 		return
 	}

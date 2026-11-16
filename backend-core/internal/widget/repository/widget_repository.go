@@ -78,7 +78,8 @@ func (widgetRepo) GetByAgentForUpdate(ctx context.Context, db postgres.DBTX, age
 }
 
 func (widgetRepo) GetByKey(ctx context.Context, db postgres.DBTX, publicKey string) (model.Widget, error) {
-	return scanWidget(db.QueryRow(ctx, `SELECT `+widgetColumns+` FROM widgets WHERE public_key = $1`, publicKey))
+	return scanWidget(db.QueryRow(ctx, `SELECT `+widgetColumns+` FROM widgets WHERE public_key = $1
+	AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = widgets.tenant_id AND o.deleted_at IS NULL AND o.ragx_status <> 'deleting')`, publicKey))
 }
 
 func (widgetRepo) Insert(ctx context.Context, db postgres.DBTX, w model.Widget) (model.Widget, error) {

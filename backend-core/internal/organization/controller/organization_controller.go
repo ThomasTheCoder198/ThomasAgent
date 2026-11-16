@@ -2,26 +2,38 @@ package controller
 
 import (
 	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/middleware"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
+
+const queryDeleted = "deleted"
 
 // OrganizationController serves /api/v1/orgs. The path id goes to the service as a string: a malformed id must be
 // NOT_FOUND, not VALIDATION_FAILED, so httpx.PathUUID is not used.
 type OrganizationController struct {
 	organizationService service.OrganizationService
 	maxBodyBytes        int64
+	retention           time.Duration
 	limits              pagination.Limits
 }
 
-func NewOrganizationController(organizationService service.OrganizationService, maxBodyBytes int64, limits pagination.Limits) *OrganizationController {
-	return &OrganizationController{organizationService: organizationService, maxBodyBytes: maxBodyBytes, limits: limits}
+func NewOrganizationController(organizationService service.OrganizationService, maxBodyBytes int64, limits pagination.Limits, retention ...time.Duration) *OrganizationController {
+	c := &OrganizationController{organizationService: organizationService, maxBodyBytes: maxBodyBytes, limits: limits}
+	if len(retention) > 0 {
+		c.retention = retention[0]
+	}
+	return c
 }
 
 func (c *OrganizationController) HandleListOrganizations(ctx *gin.Context) {
@@ -30,8 +42,20 @@ func (c *OrganizationController) HandleListOrganizations(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	page, err := c.organizationService.ListOrganizationsPage(ctx.Request.Context(), params, ctx.Query(pagination.QueryText))
-	httpx.RespondPage(ctx, http.StatusOK, dto.NewOrganizationResponses(page.Items), page.Info(params), err)
+	deleted := false
+	if raw, ok := ctx.GetQuery(queryDeleted); ok {
+		deleted, err = strconv.ParseBool(raw)
+		if err != nil {
+			httpx.Fail(ctx, errors.FieldError(queryDeleted, errors.FieldCodeInvalid))
+			return
+		}
+	}
+	page, err := c.organizationService.ListOrganizationsPage(ctx.Request.Context(), params, ctx.Query(pagination.QueryText), deleted)
+	responses := dto.NewOrganizationResponses(page.Items)
+	for i := range responses {
+		responses[i].DeleteRetentionSeconds = c.retention.Seconds()
+	}
+	httpx.RespondPage(ctx, http.StatusOK, responses, page.Info(params), err)
 }
 
 func (c *OrganizationController) HandleCreateOrganization(ctx *gin.Context) {
@@ -41,12 +65,17 @@ func (c *OrganizationController) HandleCreateOrganization(ctx *gin.Context) {
 		return
 	}
 	org, err := c.organizationService.CreateOrganization(ctx.Request.Context(), request.ToInput())
-	httpx.Respond(ctx, http.StatusCreated, dto.NewOrganizationResponse(org), err)
+	httpx.Respond(ctx, http.StatusCreated, c.response(org), err)
 }
 
 func (c *OrganizationController) HandleGetOrganization(ctx *gin.Context) {
 	org, err := c.organizationService.GetOrganization(ctx.Request.Context(), ctx.Param(middleware.PathParamOrgID))
-	httpx.Respond(ctx, http.StatusOK, dto.NewOrganizationResponse(org), err)
+	httpx.Respond(ctx, http.StatusOK, c.response(org), err)
+}
+
+func (c *OrganizationController) HandleDeleteOrganization(ctx *gin.Context) {
+	org, err := c.organizationService.DeleteOrganization(ctx.Request.Context(), ctx.Param(middleware.PathParamOrgID), ctx.Query(service.FieldConfirmName))
+	httpx.Respond(ctx, http.StatusAccepted, c.response(org), err)
 }
 
 func (c *OrganizationController) HandleUpdateOrganization(ctx *gin.Context) {
@@ -56,11 +85,22 @@ func (c *OrganizationController) HandleUpdateOrganization(ctx *gin.Context) {
 		return
 	}
 	org, err := c.organizationService.UpdateOrganization(ctx.Request.Context(), ctx.Param(middleware.PathParamOrgID), request.ToPatch())
-	httpx.Respond(ctx, http.StatusOK, dto.NewOrganizationResponse(org), err)
+	httpx.Respond(ctx, http.StatusOK, c.response(org), err)
 }
 
 // HandleProvisionOrganization answers 200 with the org's real state, even when ragx failed (ruling P1).
 func (c *OrganizationController) HandleProvisionOrganization(ctx *gin.Context) {
 	org, err := c.organizationService.ProvisionOrganization(ctx.Request.Context(), ctx.Param(middleware.PathParamOrgID))
-	httpx.Respond(ctx, http.StatusOK, dto.NewOrganizationResponse(org), err)
+	httpx.Respond(ctx, http.StatusOK, c.response(org), err)
+}
+
+func (c *OrganizationController) response(org model.Organization) dto.OrganizationResponse {
+	response := dto.NewOrganizationResponse(org)
+	response.DeleteRetentionSeconds = c.retention.Seconds()
+	return response
+}
+
+func (c *OrganizationController) HandleRestoreOrganization(ctx *gin.Context) {
+	org, err := c.organizationService.RestoreOrganization(ctx.Request.Context(), ctx.Param(middleware.PathParamOrgID))
+	httpx.Respond(ctx, http.StatusOK, c.response(org), err)
 }

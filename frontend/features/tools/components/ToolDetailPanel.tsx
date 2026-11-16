@@ -50,10 +50,10 @@ function ToolFacts({ tool }: { tool: AppTool }) {
       : []),
   ];
   return (
-    <dl className="text-muted-foreground flex flex-wrap gap-x-6 gap-y-1 text-sm">
+    <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
       {facts.map(([label, fact]) => (
         <div key={label} className="flex gap-2">
-          <dt>{label}</dt>
+          <dt className="text-muted-foreground">{label}</dt>
           <dd>{isToolMissing(tool) ? t("unavailable") : fact}</dd>
         </div>
       ))}
@@ -61,12 +61,28 @@ function ToolFacts({ tool }: { tool: AppTool }) {
   );
 }
 
-/** What "Chi tiết" opens under a tool row: the full description, the widget switch and the read-only facts. */
+/**
+ * What the row's chevron opens, set under the row's text with no box of its own: the description exactly as the
+ * model receives it (a long one scrolls inside a short window instead of pushing the list away), the widget switch
+ * and the read-only facts.
+ */
 export function ToolDetailPanel({ id, tool, disabled, save }: Props) {
+  const t = useTranslations("tools");
   const external = tool.source === "mcp" || tool.source === "composio";
   return (
-    <div id={id} className="bg-secondary mb-3 flex min-w-0 flex-col gap-2 rounded-sm p-3">
-      {tool.description && <p className="text-sm break-words">{tool.description}</p>}
+    <div id={id} className="flex min-w-0 flex-col gap-3 pt-3 pb-1 md:pl-10">
+      {tool.description && (
+        <div className="min-w-0">
+          <p className="text-muted-foreground text-xs font-medium">{t("modelDescription")}</p>
+          <p
+            // A scrolling region has to be reachable from the keyboard.
+            tabIndex={0}
+            className="scroll-quiet mt-1 max-h-40 max-w-prose overflow-y-auto pr-2 text-sm break-words whitespace-pre-line"
+          >
+            {tool.description.trim()}
+          </p>
+        </div>
+      )}
       {!external && <PublicControl tool={tool} disabled={disabled} save={save} />}
       <ToolFacts tool={tool} />
     </div>

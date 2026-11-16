@@ -15,6 +15,13 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
   usePathname: () => nav.pathname,
 }));
+const switching = vi.hoisted(() => ({ switchOrg: vi.fn() }));
+vi.mock("./actions", () => switching);
+const notified = vi.hoisted(() => ({ problem: vi.fn() }));
+vi.mock("@/lib/notify", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/notify")>()),
+  notifyProblem: notified.problem,
+}));
 const listPage = vi.hoisted(() => vi.fn());
 vi.mock("./api", () => ({
   listOrganizationsPage: () => listPage,
@@ -26,6 +33,10 @@ vi.mock("./api", () => ({
 const demo: Organization = {
   id: "o1",
   name: "Công ty Demo",
+  deletedAt: null,
+  purgeAfter: null,
+  purgeStartedAt: null,
+  deleteRetentionSeconds: 604800,
   externalParsing: true,
   ragxStatus: "ready",
   ragxErrorCode: null,
@@ -47,6 +58,8 @@ describe("OrgPlate", () => {
   beforeEach(() => {
     nav.pathname = "/chat";
     listPage.mockReset();
+    switching.switchOrg.mockReset();
+    notified.problem.mockReset();
   });
 
   afterEach(() => vi.unstubAllGlobals());
@@ -69,7 +82,7 @@ describe("OrgPlate", () => {
       </NextIntlClientProvider>,
     );
     await userEvent.click(screen.getByRole("button", { name: /Organization: Org 1/ }));
-    expect(await screen.findAllByRole("menuitem")).toHaveLength(5 + 2);
+    expect(await screen.findAllByRole("menuitem")).toHaveLength(5 + 3);
     expect(screen.getByRole("searchbox", { name: "Search organizations" })).toBeInTheDocument();
     act(() => io.show());
     expect(await screen.findByRole("menuitem", { name: /Org 6/ })).toBeInTheDocument();
@@ -126,6 +139,61 @@ describe("OrgPlate", () => {
     await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   });
 
+  describe("picking an org", () => {
+    const beta = { ...demo, id: "o2", name: "Beta" };
+    const open = async () => {
+      render(
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <OrgPlate orgs={[demo, beta]} current={demo} />
+        </NextIntlClientProvider>,
+      );
+      await userEvent.click(screen.getByRole("button", { name: /Organization: Công ty Demo/ }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: /Beta/ }));
+    };
+
+    it("opens a new chat in the picked org from a chat page", async () => {
+      switching.switchOrg.mockReturnValue(new Promise(() => undefined));
+      nav.pathname = "/chat/c1";
+      await open();
+      expect(switching.switchOrg).toHaveBeenCalledWith("o2", "chat");
+      expect(screen.getByRole("menu")).toBeInTheDocument(); // pending: the menu stays open on a spinner
+    });
+
+    it("keeps the operator in the Knowledge Base section", async () => {
+      switching.switchOrg.mockReturnValue(new Promise(() => undefined));
+      nav.pathname = "/orgs/o1/knowledge-bases";
+      await open();
+      expect(switching.switchOrg).toHaveBeenCalledWith("o2", "knowledge-bases");
+    });
+
+    it("reports a refused switch and closes the menu", async () => {
+      switching.switchOrg.mockResolvedValue({ ok: false, requestId: "req-1" });
+      await open();
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+      expect(notified.problem).toHaveBeenCalledWith(
+        messages.orgs.switchFailed,
+        expect.stringContaining("req-1"),
+      );
+    });
+
+    it("treats the action's redirect rejection as success: no toast, the menu closes", async () => {
+      switching.switchOrg.mockRejectedValue(
+        Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;push;/chat;307;" }),
+      );
+      await open();
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+      expect(notified.problem).not.toHaveBeenCalled();
+    });
+
+    it("does nothing but close the menu when the current org is picked", async () => {
+      render(plate());
+      await userEvent.click(screen.getByRole("button", { name: /Organization: Công ty Demo/ }));
+      await userEvent.click(await screen.findByRole("menuitem", { name: /Công ty Demo/ }));
+      expect(switching.switchOrg).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    });
+  });
+
   it("offers no search when everything fits on one page", async () => {
     render(plate());
     await userEvent.click(screen.getByRole("button", { name: /Organization: Công ty Demo/ }));
@@ -178,12 +246,27 @@ describe("OrgPlate", () => {
     render(plate());
     await userEvent.click(screen.getByRole("button", { name: /Organization: Công ty Demo/ }));
     const items = await screen.findAllByRole("menuitem");
-    expect(items.map((item) => item.textContent)).toEqual([
+    // An org row also holds its initial and status word, so it is identified by its title (the name).
+    expect(items.map((item) => item.getAttribute("title") ?? item.textContent)).toEqual([
       demo.name,
       messages.orgs.settings,
       messages.orgs.new,
+      messages.orgs.deletedTitle,
     ]);
     expect(document.querySelector('a[target="_blank"]')).toBeNull();
     expect(messages.orgs).not.toHaveProperty("ragxModels");
   });
+});
+
+it("shows a restored organization when refreshed server props arrive while the menu is open", async () => {
+  const wrap = (orgs: Organization[]) => (
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <OrgPlate orgs={orgs} current={demo} />
+    </NextIntlClientProvider>
+  );
+  const view = render(wrap([demo]));
+  await userEvent.click(screen.getByRole("button", { name: /Organization: Công ty Demo/ }));
+  expect(screen.queryByRole("menuitem", { name: /Restored org/ })).not.toBeInTheDocument();
+  view.rerender(wrap([demo, { ...demo, id: "restored", name: "Restored org" }]));
+  expect(await screen.findByRole("menuitem", { name: /Restored org/ })).toBeInTheDocument();
 });

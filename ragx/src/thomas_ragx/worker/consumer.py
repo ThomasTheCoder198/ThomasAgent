@@ -9,6 +9,7 @@ import structlog
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 
+from thomas_ragx.db.outbox import PURGE_KIND_ORG
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.request_id import is_valid_request_id, new_job_id
 from thomas_ragx.platform.timing import elapsed_ms
@@ -86,6 +87,7 @@ class StreamConsumer:
         metrics: JobRecorder | None = None,
         on_dead_letter: DeadLetterHook | None = None,
         retry_delay: Callable[[int], float] = no_delay,
+        is_org_deleted: Callable[[str], Awaitable[bool]] | None = None,
     ) -> None:
         self.stream = stream
         self._redis = redis
@@ -97,6 +99,16 @@ class StreamConsumer:
         self._metrics = metrics
         self._on_dead_letter = on_dead_letter
         self._retry_delay = retry_delay
+        self._is_org_deleted = is_org_deleted
+
+    async def _discard_deleted(self, message: StreamMessage | None, key: str, entry_id: str | bytes) -> bool:
+        if self._is_org_deleted is None or message is None or message.payload.get("kind") == PURGE_KIND_ORG:
+            return False
+        if not await self._is_org_deleted(message.org_id):
+            return False
+        await self._redis.xdel(key, entry_id)
+        await self._redis.xack(self.stream, CONSUMER_GROUP, message.entry_id)
+        return True
 
     def _observe(self, outcome: str, started: float) -> None:
         if self._metrics is not None:
@@ -162,7 +174,8 @@ class StreamConsumer:
                     payload=json.loads(fields.get(FIELD_PAYLOAD, "{}")),
                     deliveries=deliveries,
                 )
-                await handler(message)
+                if not await self._discard_deleted(message, self.stream, entry_id):
+                    await handler(message)
             except Exception as exc:  # Retryable failures retry; the rest dead-letter now (ruling A12)
                 await self._failed(entry_id, fields, request_id, deliveries, exc, started, message)
                 return
@@ -181,6 +194,10 @@ class StreamConsumer:
         message: StreamMessage | None,
     ) -> None:
         code = _error_code(exc)
+        if await self._discard_deleted(message, self.stream, entry_id):
+            self._observe(OUTCOME_SUCCESS, started)
+            log.info("deleted org job discarded", id=entry_id, duration_ms=elapsed_ms(started))
+            return
         if deliveries < self._max_deliveries and _should_retry(exc):
             self._observe(OUTCOME_RETRY, started)
             log.warning(
@@ -191,13 +208,14 @@ class StreamConsumer:
                 duration_ms=elapsed_ms(started),
             )
             await asyncio.sleep(self._retry_delay(deliveries))  # backoff + jitter (rule 5)
-            await self._redis.xadd(
+            retry_id = await self._redis.xadd(
                 self.stream,
                 {name: value for name, value in [*fields.items(), (FIELD_ATTEMPT, str(deliveries + 1))]},
             )
+            await self._discard_deleted(message, self.stream, retry_id)
             await self._redis.xack(self.stream, CONSUMER_GROUP, entry_id)
             return
-        await self._redis.xadd(
+        dead_letter_id = await self._redis.xadd(
             self.stream + DEAD_LETTER_SUFFIX,
             {
                 FIELD_PAYLOAD: fields.get(FIELD_PAYLOAD, ""),
@@ -209,6 +227,7 @@ class StreamConsumer:
                 FIELD_ORIGINAL_ID: entry_id,
             },
         )
+        await self._discard_deleted(message, self.stream + DEAD_LETTER_SUFFIX, dead_letter_id)
         if self._on_dead_letter is not None and message is not None:
             try:
                 await self._on_dead_letter(message, code)

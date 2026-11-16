@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -26,23 +27,45 @@ type RagxProvisioner interface {
 type OrganizationService interface {
 	// ListOrganizations returns every org (internal callers: eval setup); the API pages with ListOrganizationsPage.
 	ListOrganizations(ctx context.Context) ([]model.Organization, error)
-	ListOrganizationsPage(ctx context.Context, params pagination.Params, q string) (pagination.Page[model.Organization], error)
+	ListOrganizationsPage(ctx context.Context, params pagination.Params, q string, deleted ...bool) (pagination.Page[model.Organization], error)
 	GetOrganization(ctx context.Context, id string) (model.Organization, error)
 	CreateOrganization(ctx context.Context, input model.OrganizationInput) (model.Organization, error)
 	UpdateOrganization(ctx context.Context, id string, patch model.OrganizationPatch) (model.Organization, error)
 	ProvisionOrganization(ctx context.Context, id string) (model.Organization, error)
+	DeleteOrganization(ctx context.Context, id, confirmName string) (model.Organization, error)
+	RestoreOrganization(ctx context.Context, id string) (model.Organization, error)
 }
 
 type OrganizationServiceImpl struct {
-	pool   *pgxpool.Pool
-	repo   repository.OrganizationRepo
-	ragx   RagxProvisioner
-	policy retry.Policy
-	newID  func() string
+	pool      *pgxpool.Pool
+	repo      repository.OrganizationRepo
+	ragx      RagxProvisioner
+	policy    retry.Policy
+	newID     func() string
+	retention time.Duration
+	now       func() time.Time
+	stopper   OrganizationWorkStopper
 }
 
-func NewOrganizationService(pool *pgxpool.Pool, repo repository.OrganizationRepo, provisioner RagxProvisioner, policy retry.Policy, newID func() string) OrganizationService {
-	return &OrganizationServiceImpl{pool: pool, repo: repo, ragx: provisioner, policy: policy, newID: newID}
+type OrganizationWorkStopper interface {
+	StopOrganization(context.Context, string) error
+}
+type OrganizationOption func(*OrganizationServiceImpl)
+
+func WithDeletionRetention(retention time.Duration, now func() time.Time) OrganizationOption {
+	return func(s *OrganizationServiceImpl) { s.retention = retention; s.now = now }
+}
+
+func WithWorkStopper(stopper OrganizationWorkStopper) OrganizationOption {
+	return func(s *OrganizationServiceImpl) { s.stopper = stopper }
+}
+
+func NewOrganizationService(pool *pgxpool.Pool, repo repository.OrganizationRepo, provisioner RagxProvisioner, policy retry.Policy, newID func() string, options ...OrganizationOption) OrganizationService {
+	s := &OrganizationServiceImpl{pool: pool, repo: repo, ragx: provisioner, policy: policy, newID: newID, now: time.Now}
+	for _, option := range options {
+		option(s)
+	}
+	return s
 }
 
 const (
@@ -60,7 +83,7 @@ func (s *OrganizationServiceImpl) ListOrganizations(ctx context.Context) ([]mode
 	return s.repo.ListOrganizations(ctx, s.pool)
 }
 
-func (s *OrganizationServiceImpl) ListOrganizationsPage(ctx context.Context, params pagination.Params, q string) (pagination.Page[model.Organization], error) {
+func (s *OrganizationServiceImpl) ListOrganizationsPage(ctx context.Context, params pagination.Params, q string, deleted ...bool) (pagination.Page[model.Organization], error) {
 	var after *pagination.Position
 	if params.Cursor != "" {
 		pos, err := pagination.Decode(params.Cursor)
@@ -69,7 +92,7 @@ func (s *OrganizationServiceImpl) ListOrganizationsPage(ctx context.Context, par
 		}
 		after = &pos
 	}
-	rows, err := s.repo.ListOrganizationsPage(ctx, s.pool, after, pagination.SearchPattern(q), params.Fetch())
+	rows, err := s.repo.ListOrganizationsPage(ctx, s.pool, after, pagination.SearchPattern(q), params.Fetch(), deleted...)
 	if err != nil {
 		return pagination.Page[model.Organization]{}, errors.Normalize(err)
 	}
@@ -133,6 +156,9 @@ func (s *OrganizationServiceImpl) savePatch(ctx context.Context, id string, patc
 		if err != nil {
 			return err
 		}
+		if current.DeletedAt != nil || current.RagxStatus == model.RagxStatusDeleting {
+			return errors.ErrOrgDeleting
+		}
 		saved = current
 		settings, err := mergeSettings(current.Settings, patch)
 		if err != nil || settings == current.Settings {
@@ -177,11 +203,31 @@ func (s *OrganizationServiceImpl) ProvisionOrganization(ctx context.Context, id 
 // becomes the org's state, never this call's error: the row exists, so the caller always gets its real state
 // (spec §14.4). Only a failed state write is an error.
 func (s *OrganizationServiceImpl) provision(ctx context.Context, org model.Organization) (model.Organization, error) {
+	if org.DeletedAt != nil || org.RagxStatus == model.RagxStatusDeleting {
+		return model.Organization{}, errors.ErrOrgDeleting
+	}
+	connection, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return model.Organization{}, err
+	}
+	defer connection.Release()
+	deletion := repository.NewDeletionRepo()
+	if err := deletion.LockProvision(ctx, connection, org.ID); err != nil {
+		return model.Organization{}, err
+	}
+	defer func() { _ = deletion.UnlockProvision(context.WithoutCancel(ctx), connection, org.ID) }()
+	current, err := s.repo.GetOrganization(ctx, connection, org.ID)
+	if err != nil {
+		return model.Organization{}, err
+	}
+	if current.DeletedAt != nil || current.RagxStatus == model.RagxStatusDeleting {
+		return model.Organization{}, errors.ErrOrgDeleting
+	}
 	// Ruling P4: a closed browser tab must not leave the outcome unrecorded; each attempt has its own ragx timeout.
 	detached := context.WithoutCancel(ctx)
 	sentVersion := org.SettingsVersion
 	var answer ragx.Org
-	err := retry.Do(tenant.WithID(detached, org.ID), s.policy, func(callCtx context.Context) error {
+	err = retry.Do(tenant.WithID(detached, org.ID), s.policy, func(callCtx context.Context) error {
 		var callErr error
 		answer, callErr = s.ragx.ProvisionOrg(callCtx, org.Name, org.ExternalParsing, sentVersion)
 		return callErr

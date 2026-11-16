@@ -1,3 +1,3 @@
-/** 40px rows (44px below md); the current page is a card with a 1px outline, a violet icon and a sliding violet bar. */
+/** 40px rows (44px below md); no outline: the current page is a sand fill with a violet icon and a sliding violet bar. */
 export const rowLink =
-  "group/row hover:bg-sidebar-accent aria-[current=page]:bg-card aria-[current=page]:border-outline relative flex min-h-10 items-center rounded-md border border-transparent text-sm transition-colors duration-150 max-md:min-h-11";
+  "group/row not-aria-[current=page]:hover:bg-sidebar-accent/60 aria-[current=page]:bg-sidebar-accent relative flex min-h-10 items-center rounded-md text-sm transition-colors duration-150 max-md:min-h-11";

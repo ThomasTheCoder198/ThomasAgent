@@ -1225,6 +1225,192 @@
           }
         },
         {
+          "name": "Page the tool sources available to an Agent",
+          "request": {
+            "name": "Page the tool sources available to an Agent",
+            "description": {
+              "content": "Live sources ordered by name then id. Search matches literal name or slug, ignoring case and accents, including Vietnamese đ/Đ mapped to d. Enabled means in the stored selection. Attention means any non-ok MCP or Composio status (including unknown/never checked), tools needing review that are not missing, or an App without an active version. Counts cover this kind and q before scope or cursor filtering. Tool counts reuse the PUT cap eligibility: live active App tools present in its active manifest with non-off policy; external tools non-off, not missing and not waiting for review. Runtime schema validation may additionally drop invalid definitions.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "agents",
+                ":agentId",
+                "source-options"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required)  (This can only be one of app,mcp,composio)",
+                    "type": "text/plain"
+                  },
+                  "key": "kind",
+                  "value": "app"
+                },
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "Literal name or slug contains filter, ignoring case and accents (Vietnamese đ/Đ maps to d).",
+                    "type": "text/plain"
+                  },
+                  "key": "q",
+                  "value": ""
+                },
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": " (This can only be one of all,enabled,attention)",
+                    "type": "text/plain"
+                  },
+                  "key": "scope",
+                  "value": ""
+                },
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "Opaque cursor: the previous page's meta.page.cursor. Omit for the first page.",
+                    "type": "text/plain"
+                  },
+                  "key": "cursor",
+                  "value": ""
+                },
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`.",
+                    "type": "text/plain"
+                  },
+                  "key": "limit",
+                  "value": ""
+                }
+              ],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "{{agentId}}",
+                  "key": "agentId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Count an unsaved tool-source selection",
+          "request": {
+            "name": "Count an unsaved tool-source selection",
+            "description": {
+              "content": "Uses the same count as PUT validation including KB tools, without storing changes or rejecting an over-cap count.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "agents",
+                ":agentId",
+                "tool-sources",
+                "preview"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "{{agentId}}",
+                  "key": "agentId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sourceIds\": []\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
           "name": "The Apps enabled for an Agent",
           "request": {
             "name": "The Apps enabled for an Agent",
@@ -2720,7 +2906,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "5l376dx2jyqxbc9iht16ur682ifons5ncfwe3idc6rsqy842f_bldq4i53694_o",
+                  "value": "gmail",
                   "key": "slug",
                   "disabled": false,
                   "description": {
@@ -2784,7 +2970,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "5l376dx2jyqxbc9iht16ur682ifons5ncfwe3idc6rsqy842f_bldq4i53694_o",
+                  "value": "gmail",
                   "key": "slug",
                   "disabled": false,
                   "description": {
@@ -2848,7 +3034,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "5l376dx2jyqxbc9iht16ur682ifons5ncfwe3idc6rsqy842f_bldq4i53694_o",
+                  "value": "gmail",
                   "key": "slug",
                   "disabled": false,
                   "description": {
@@ -5519,7 +5705,7 @@
           "request": {
             "name": "list Organizations",
             "description": {
-              "content": "Organizations by name, one cursor page at a time.",
+              "content": "Active organizations by name; deleted=true lists soft-deleted and purging organizations. Both use the same cursor pagination and search.",
               "type": "text/plain"
             },
             "url": {
@@ -5557,6 +5743,15 @@
                     "type": "text/plain"
                   },
                   "key": "q",
+                  "value": ""
+                },
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "List deleted organizations instead of active ones.",
+                    "type": "text/plain"
+                  },
+                  "key": "deleted",
                   "value": ""
                 }
               ],
@@ -5655,6 +5850,76 @@
                 "exec": [
                   "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(201));",
                   "if (pm.response.code === 201) pm.collectionVariables.set('orgId', pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "delete Organization",
+          "request": {
+            "name": "delete Organization",
+            "description": {
+              "content": "Operator only. Exact current confirmName is required. Atomically cancels work, sets deletedAt and purgeAfter using configured retention, and audits. Returns 202; repeated deletion is idempotent. Org-scoped calls return ORG_DELETING (409). No data is purged and ragx is not called until the retention scheduler starts the existing durable purge, after which restore is refused.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  },
+                  "key": "confirmName",
+                  "value": "Acme"
+                }
+              ],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(400));"
                 ]
               }
             }
@@ -5789,6 +6054,57 @@
               }
             }
           ],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "restore Organization",
+          "request": {
+            "name": "restore Organization",
+            "description": {
+              "content": "Operator only; clears deletedAt and purgeAfter before purge starts, without calling ragx. ORG_RESTORE_CONFLICT after purge starts; ORG_NAME_TAKEN if an active org now uses the name. Idempotent when already active; 404 after purge finishes.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "restore"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
           "protocolProfileBehavior": {
             "disableBodyPruning": true
           }

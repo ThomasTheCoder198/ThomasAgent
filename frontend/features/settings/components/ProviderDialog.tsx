@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/Dialog";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import type { Provider } from "@/features/registry/types";
+import { useHydrated } from "@/hooks/useHydrated";
 import type { Locale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/client";
 import { ErrorCode } from "@/lib/errors/codes.gen";
@@ -39,6 +40,7 @@ export function ProviderDialog({ provider, onOpenChange }: Props) {
   const locale = useLocale() as Locale;
   const router = useRouter();
   const notify = useNotify();
+  const hydrated = useHydrated();
   // A new provider that was saved but failed its test stays open for correction; later saves then update it.
   const [created, setCreated] = useState<Provider>();
   const target = provider ?? created;
@@ -116,7 +118,7 @@ export function ProviderDialog({ provider, onOpenChange }: Props) {
           title={editing ? t("editProvider") : t("addProvider")}
           description={t("addProviderBody")}
         />
-        <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
+        <form method="post" onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-4">
           <fieldset disabled={saving} className="flex min-w-0 flex-col gap-4">
             <ProviderFormFields
               fields={fields}
@@ -138,12 +140,12 @@ export function ProviderDialog({ provider, onOpenChange }: Props) {
             <Button
               type="button"
               variant="secondary"
-              disabled={saving}
+              disabled={!hydrated || saving}
               onClick={(event) => void submit(event, true)}
             >
               {t("saveAndTest")}
             </Button>
-            <Button type="submit" pending={saving}>
+            <Button type="submit" disabled={!hydrated} pending={saving}>
               {!editing && sync ? t("saveAndSync") : t("saveProvider")}
             </Button>
           </DialogFooter>

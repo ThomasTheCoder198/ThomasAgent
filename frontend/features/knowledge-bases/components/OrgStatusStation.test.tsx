@@ -21,6 +21,10 @@ vi.mock("@/features/orgs/api", () => ({
 const org = (over: Partial<Organization>): Organization => ({
   id: "o1",
   name: "Beta",
+  deletedAt: null,
+  purgeAfter: null,
+  purgeStartedAt: null,
+  deleteRetentionSeconds: 604800,
   externalParsing: true,
   ragxStatus: "pending",
   ragxErrorCode: null,

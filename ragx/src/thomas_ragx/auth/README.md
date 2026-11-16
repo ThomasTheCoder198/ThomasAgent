@@ -33,3 +33,8 @@ uv run pytest -q tests/unit/test_app_token.py tests/unit/test_app_token_dependen
 
 - `unknown_kid` → `RAG_CORE_PUBLIC_KEYS` lacks core's current kid → update the pinned keys.
 - `expired` or `not_yet_valid` on every call → server clocks differ by more than the leeway → synchronize clocks with NTP.
+
+
+## Organization deletion
+
+Scoped authentication rejects tombstoned organizations with NOT_FOUND before KB/file/manifest/jobs/tool reads; org lifecycle provisioning/deletion retains its dedicated behavior.

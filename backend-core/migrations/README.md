@@ -95,3 +95,17 @@ Version 3 uses length-prefixed AAD; the new migration keeps the version 3 check 
 ## Platform Composio credential
 
 The platform key replaces per-org vault credentials (FB-4b). Configuration and migration behavior: [Composio service](../internal/composio/service/README.md#platform-composio-credential-2026-11-05).
+
+`20261113000001_unaccent_search.sql` enables `public.unaccent` and adds the immutable, explicit-dictionary `public.f_unaccent_fold(text)` for case/accent-insensitive source-picker search, including Vietnamese đ/Đ → d. Down drops the wrapper and retains the shared extension because it may predate this migration or have other consumers. Dictionary rule changes require rebuilding any future expression indexes.
+
+
+## Organization deletion
+
+20261113000010_organization_delete.sql adds deleting status, platform billing snapshots, and a tenant write fence that serializes with the org row. Its down migration removes only these additions; rollback evidence must use a throwaway database, never the shared dev DB.
+
+The lifecycle status remains in 20261113000010; the billing snapshot and tenant write fence are a separate expand migration 20261113000011_organization_delete_storage.sql. This supports shared dev databases that applied the earlier status-only migration while implementation was underway, without rolling them back.
+
+
+## Organization restore window (2026-11-14)
+
+20261114000001 adds organization soft-delete/deadline/purge-start timestamps and partial active-name uniqueness. 20261114000002 extends the tenant fence to late DELETEs during the restore window; purge deletes remain permitted after the durable start marker. Downs are tested only in disposable databases.

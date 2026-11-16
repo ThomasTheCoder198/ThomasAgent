@@ -47,9 +47,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(toggle).toHaveCount(1);
       await expect(toggle).toBeEnabled();
       await expect(
-        page
-          .getByRole("region", { name: "Composio", exact: true })
-          .getByText("Đang tắt · có 4 công cụ", { exact: true }),
+        page.getByRole("region", { name: "Composio", exact: true }).getByText("4 công cụ", { exact: true }),
       ).toBeVisible();
       await toggle.click();
       await expect(
@@ -77,7 +75,10 @@ for (const theme of ["light", "dark"] as const) {
       await page.reload();
       await expect(toggle).toBeDisabled();
       await expect(toggle).toBeChecked();
-      await expect(page.getByRole("link", { name: "Quản lý: Composio" })).toHaveAttribute("href", "/tools");
+      await expect(page.getByRole("link", { name: "Quản lý: Composio" })).toHaveAttribute(
+        "href",
+        "/tools?tab=composio",
+      );
       expect((await page.request.post(`${prefix}/composio/refresh`, { headers })).ok()).toBe(true);
       await page.goto("/tools");
       const panel = page

@@ -7,7 +7,7 @@ from uuid import UUID
 from psycopg import errors as pg_errors
 
 from thomas_ragx.auth.caller import Caller
-from thomas_ragx.db.outbox import PURGE_KIND_KB, STREAM_KB_PURGE_REQUESTED, enqueue_outbox
+from thomas_ragx.db.outbox import PURGE_KIND_KB, PURGE_KIND_ORG, STREAM_KB_PURGE_REQUESTED, enqueue_outbox
 from thomas_ragx.db.pool import Pool
 from thomas_ragx.kb import repository
 from thomas_ragx.kb.model import DEFAULT_KB_NAME, KnowledgeBase, Org
@@ -44,6 +44,8 @@ def decode_kb_cursor(value: str) -> tuple[bool, str, UUID]:
 
 
 async def require_org(conn: Connection, org_id: str) -> None:
+    if await repository.org_deleted(conn, org_id):
+        raise AppError(ErrorCode.NOT_FOUND)
     if not await repository.org_exists(conn, org_id):
         raise AppError(ErrorCode.ORG_NOT_PROVISIONED)
 
@@ -106,6 +108,7 @@ class KnowledgeBaseService:
         if org_id != caller.org_id:
             raise AppError(ErrorCode.FORBIDDEN)
         async with self._transaction() as conn:
+            await conn.execute(b"SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (caller.org_id,))
             await repository.upsert_org(conn, org_id, name, external_parsing, settings_version)
             # The row lock serializes concurrent first provisions; the partial unique index is the backstop.
             org_row = await repository.lock_org(conn, org_id)
@@ -128,6 +131,27 @@ class KnowledgeBaseService:
             rows = await repository.list_kbs(conn, caller.org_id, after, params.fetch_limit)
         page, more = split_page(rows, params.limit)
         return page, (encode_kb_cursor(page[-1]) if more else None), params.limit
+
+    async def delete_org(self, caller: Caller, org_id: str, request_id: str) -> None:
+        if org_id != caller.org_id:
+            raise AppError(ErrorCode.FORBIDDEN)
+        async with self._transaction() as conn:
+            await conn.execute(b"SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (caller.org_id,))
+            org = await repository.lock_org(conn, caller.org_id)
+            if org is None:
+                raise AppError(ErrorCode.NOT_FOUND)
+            await conn.execute(
+                b"INSERT INTO deleted_orgs (id) VALUES (%s) ON CONFLICT DO NOTHING", (caller.org_id,)
+            )
+            await conn.execute(b"UPDATE orgs SET deleting = true WHERE id = %s", (caller.org_id,))
+            # Wait for any publication holding a KB lock before suppressing subsequent ingest claims.
+            await conn.execute(
+                b"UPDATE knowledge_bases SET deleted_at = COALESCE(deleted_at, now()) WHERE org_id = %s",
+                (caller.org_id,),
+            )
+            await enqueue_outbox(
+                conn, caller.org_id, STREAM_KB_PURGE_REQUESTED, {"kind": PURGE_KIND_ORG}, request_id
+            )
 
     async def create(
         self,

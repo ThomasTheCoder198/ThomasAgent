@@ -37,5 +37,19 @@ export const COMPOSIO_POPUP_FEATURES = "popup,width=520,height=720";
 export const COMPOSIO_CALLBACK_PATH = "/tools/composio/connected";
 /** What that page posts to its opener (same origin only). */
 export const COMPOSIO_CONNECTED_MESSAGE = "thomas:composio-connected";
-/** The catalog logo box, in px. */
-export const COMPOSIO_LOGO_PX = 40;
+/**
+ * The Tool Router's meta tools, which have a readable title and summary in the message catalog (`composio.meta.*`).
+ * A name Composio adds later is simply shown as it arrives.
+ */
+export const COMPOSIO_META_TOOLS = [
+  "COMPOSIO_SEARCH_TOOLS",
+  "COMPOSIO_GET_TOOL_SCHEMAS",
+  "COMPOSIO_MANAGE_CONNECTIONS",
+  "COMPOSIO_MULTI_EXECUTE_TOOL",
+  "COMPOSIO_REMOTE_BASH_TOOL",
+  "COMPOSIO_REMOTE_WORKBENCH",
+] as const;
+/** Meta tools per page: the whole set fits one page, so the list needs no pager. */
+export const COMPOSIO_META_TOOLS_PAGE_SIZE = 10;
+/** The catalog logo box, in px: the height of the name line (15px text at 1.6), so a logo reads as a glyph, not a tile. */
+export const COMPOSIO_LOGO_PX = 24;

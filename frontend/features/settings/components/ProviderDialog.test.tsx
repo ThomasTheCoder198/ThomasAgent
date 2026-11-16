@@ -6,10 +6,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import { ErrorCode } from "@/lib/errors/codes.gen";
 import messages from "@/messages/en.json";
+import { useHydrated } from "@/hooks/useHydrated";
 
 import { ProviderDialog } from "./ProviderDialog";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("@/hooks/useHydrated", () => ({ useHydrated: vi.fn(() => true) }));
 const createProvider = vi.fn().mockResolvedValue({ id: "p9", name: "Mine" });
 const testProvider = vi.fn().mockResolvedValue({ ok: true, modelCount: 0 });
 const syncProvider = vi.fn().mockResolvedValue({ added: 3, updated: 0, skipped: 0 });
@@ -30,7 +32,26 @@ const wrap = (node: React.ReactNode) =>
   );
 
 describe("ProviderDialog", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(useHydrated).mockReturnValue(true);
+  });
+  it("uses POST and guards both save actions until hydrated", () => {
+    vi.mocked(useHydrated).mockReturnValue(false);
+    const { rerender } = wrap(<ProviderDialog onOpenChange={vi.fn()} />);
+    const save = screen.getByRole("button", { name: messages.settings.saveAndSync });
+    expect(save.closest("form")).toHaveAttribute("method", "post");
+    expect(save).toBeDisabled();
+    expect(screen.getByRole("button", { name: messages.settings.saveAndTest })).toBeDisabled();
+    vi.mocked(useHydrated).mockReturnValue(true);
+    rerender(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        <ProviderDialog onOpenChange={vi.fn()} />
+      </NextIntlClientProvider>,
+    );
+    expect(save).toBeEnabled();
+    expect(screen.getByRole("button", { name: messages.settings.saveAndTest })).toBeEnabled();
+  });
   it("shows the editable default URL for built-in kinds and creates then syncs", async () => {
     wrap(<ProviderDialog onOpenChange={vi.fn()} />);
     expect(screen.getByRole("textbox", { name: messages.settings.baseUrl })).toHaveValue(

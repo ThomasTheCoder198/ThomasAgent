@@ -36,3 +36,5 @@ go test ./internal/customapp/model -count=1
 
 M3b 3b.2-3: `Tool` also carries `Kind` (`SourceKind`: `app|mcp|composio`), `NeedsReview` and `Missing`; it stays comparable, so the rich definition lives in `ExternalToolRow` (`Description`, `InputSchema`, `Annotations`, `ServerID`, `ServerSlug`) and `ToolView.External`. `ToolUpdate.Reviewed` confirms a changed MCP or Composio tool.
 - `OfferedExternalTool.Toolkits` (3b.5-3): the org's enabled Composio toolkits, for the audit row of a Composio call; empty for MCP. A Composio tool has no server row (`ServerID` is its source id, `ServerSlug` `composio`). `ToolSourceRef.Toolkits` is the same for a call that never ran.
+
+`source_options.go` defines source-option queries, stored-selection scope constants, metadata rows and unscoped per-kind counts. App active-version presence is nullable for external sources; external status is absent for Apps.

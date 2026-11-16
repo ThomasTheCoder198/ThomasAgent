@@ -707,6 +707,11 @@ type GetManifestParams struct {
 	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
 }
 
+// DeleteOrgParams defines parameters for DeleteOrg.
+type DeleteOrgParams struct {
+	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
+}
+
 // ProvisionOrgParams defines parameters for ProvisionOrg.
 type ProvisionOrgParams struct {
 	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
@@ -963,6 +968,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/manifest (the `GetManifest` operationId).
 	GetManifest(ctx context.Context, params *GetManifestParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteOrg Purge an org space (scope org:provision)
+	//
+	// oid must match the path. Returns 202 while durable purge runs; repeat DELETE until 404 confirms completion. Removes KB rows, tenant-filtered Qdrant points, MinIO org prefixes and queued Redis entries. Shared model collections and Phoenix are retained. A platform tombstone containing only id and created_at prevents late provisioning from recreating the org. This is the only record retained for the deleted org; it never makes the org visible. KB, file, manifest, jobs and tool reads for a tombstoned org return 404.
+	//
+	// Corresponds with DELETE /v1/orgs/{orgId} (the `DeleteOrg` operationId).
+	DeleteOrg(ctx context.Context, orgId OrgId, params *DeleteOrgParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ProvisionOrgWithBody Create or update an org space (scope org:provision); creates the default KB once
 	//
@@ -1386,6 +1398,23 @@ func (c *Client) CreateUpload(ctx context.Context, kbId KbId, params *CreateUplo
 // Corresponds with GET /v1/manifest (the `GetManifest` operationId).
 func (c *Client) GetManifest(ctx context.Context, params *GetManifestParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetManifestRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteOrg Purge an org space (scope org:provision)
+//
+// oid must match the path. Returns 202 while durable purge runs; repeat DELETE until 404 confirms completion. Removes KB rows, tenant-filtered Qdrant points, MinIO org prefixes and queued Redis entries. Shared model collections and Phoenix are retained. A platform tombstone containing only id and created_at prevents late provisioning from recreating the org. This is the only record retained for the deleted org; it never makes the org visible. KB, file, manifest, jobs and tool reads for a tombstoned org return 404.
+//
+// Corresponds with DELETE /v1/orgs/{orgId} (the `DeleteOrg` operationId).
+func (c *Client) DeleteOrg(ctx context.Context, orgId OrgId, params *DeleteOrgParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteOrgRequest(c.Server, orgId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -2645,6 +2674,55 @@ func NewGetManifestRequest(server string, params *GetManifestParams) (*http.Requ
 	return req, nil
 }
 
+// NewDeleteOrgRequest constructs an http.Request for the DeleteOrg method
+func NewDeleteOrgRequest(server string, orgId OrgId, params *DeleteOrgParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "orgId", orgId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/orgs/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.XRequestId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Request-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewProvisionOrgRequest calls the generic ProvisionOrg builder with application/json body
 func NewProvisionOrgRequest(server string, orgId OrgId, params *ProvisionOrgParams, body ProvisionOrgJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -3131,6 +3209,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/manifest (the `GetManifest` operationId).
 	GetManifestWithResponse(ctx context.Context, params *GetManifestParams, reqEditors ...RequestEditorFn) (*GetManifestResponse, error)
+
+	// DeleteOrgWithResponse Purge an org space (scope org:provision)
+	//
+	// oid must match the path. Returns 202 while durable purge runs; repeat DELETE until 404 confirms completion. Removes KB rows, tenant-filtered Qdrant points, MinIO org prefixes and queued Redis entries. Shared model collections and Phoenix are retained. A platform tombstone containing only id and created_at prevents late provisioning from recreating the org. This is the only record retained for the deleted org; it never makes the org visible. KB, file, manifest, jobs and tool reads for a tombstoned org return 404.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/orgs/{orgId} (the `DeleteOrg` operationId).
+	DeleteOrgWithResponse(ctx context.Context, orgId OrgId, params *DeleteOrgParams, reqEditors ...RequestEditorFn) (*DeleteOrgResponse, error)
 
 	// ProvisionOrgWithBodyWithResponse Create or update an org space (scope org:provision); creates the default KB once
 	//
@@ -4482,6 +4569,68 @@ func (r GetManifestResponse) ContentType() string {
 	return ""
 }
 
+type DeleteOrgResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r DeleteOrgResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteOrgResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r DeleteOrgResponse) GetJSON403() *Error {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r DeleteOrgResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteOrgResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteOrgResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteOrgResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteOrgResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ProvisionOrgResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -5238,6 +5387,21 @@ func (c *ClientWithResponses) GetManifestWithResponse(ctx context.Context, param
 		return nil, err
 	}
 	return ParseGetManifestResponse(rsp)
+}
+
+// DeleteOrgWithResponse Purge an org space (scope org:provision)
+//
+// oid must match the path. Returns 202 while durable purge runs; repeat DELETE until 404 confirms completion. Removes KB rows, tenant-filtered Qdrant points, MinIO org prefixes and queued Redis entries. Shared model collections and Phoenix are retained. A platform tombstone containing only id and created_at prevents late provisioning from recreating the org. This is the only record retained for the deleted org; it never makes the org visible. KB, file, manifest, jobs and tool reads for a tombstoned org return 404.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/orgs/{orgId} (the `DeleteOrg` operationId).
+func (c *ClientWithResponses) DeleteOrgWithResponse(ctx context.Context, orgId OrgId, params *DeleteOrgParams, reqEditors ...RequestEditorFn) (*DeleteOrgResponse, error) {
+	rsp, err := c.DeleteOrg(ctx, orgId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteOrgResponse(rsp)
 }
 
 // ProvisionOrgWithBodyWithResponse Create or update an org space (scope org:provision); creates the default KB once
@@ -6347,6 +6511,56 @@ func ParseGetManifestResponse(rsp *http.Response) (*GetManifestResponse, error) 
 	return response, nil
 }
 
+// ParseDeleteOrgResponse parses an HTTP response from a DeleteOrgWithResponse call
+func ParseDeleteOrgResponse(rsp *http.Response) (*DeleteOrgResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteOrgResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 202:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseProvisionOrgResponse parses an HTTP response from a ProvisionOrgWithResponse call
 func ParseProvisionOrgResponse(rsp *http.Response) (*ProvisionOrgResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -6721,88 +6935,93 @@ func ParseKbSearchResponse(rsp *http.Response) (*KbSearchResponse, error) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"XuUFf8UDw5PzYF7m1Ipn+tjVzfnN/w8A",
+	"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",
+	"ouT5M11IeXdx938DAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

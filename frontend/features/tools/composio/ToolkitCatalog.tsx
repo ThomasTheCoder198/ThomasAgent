@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 
-import { Input } from "@/components/ui/Input";
+import { SearchField } from "@/components/ui/SearchField";
 import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/Select";
 import { PagedList } from "../components/PagedList";
@@ -145,6 +145,7 @@ function CatalogList({
  */
 export function ToolkitCatalog({ orgId, enabledToolkits, maxToolkits }: Props) {
   const t = useTranslations("composio");
+  const common = useTranslations("common");
   const router = useRouter();
   const [q, setQ] = useState("");
   const search = useDebouncedSearch(q.trim());
@@ -164,16 +165,17 @@ export function ToolkitCatalog({ orgId, enabledToolkits, maxToolkits }: Props) {
   return (
     <div className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-center gap-3">
-        <Input
-          type="search"
+        <SearchField
+          framed
           value={q}
-          onChange={(event) => setQ(event.target.value)}
+          onValueChange={setQ}
+          clearLabel={common("clearSearch")}
           aria-label={t("searchLabel")}
           placeholder={t("searchPlaceholder")}
-          className="min-w-48 flex-1 basis-64"
+          className="h-10 min-w-48 flex-1 basis-64 max-md:h-11 [&_input]:h-full [&_input]:max-md:min-h-0"
         />
         <Select value={category} onValueChange={setCategory}>
-          <SelectTrigger aria-label={t("categoryLabel")} className="min-w-44">
+          <SelectTrigger aria-label={t("categoryLabel")} className="min-w-44 max-sm:w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

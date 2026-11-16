@@ -213,7 +213,8 @@ func (conversationRepo) DeleteConversation(ctx context.Context, db postgres.DBTX
 // PurgeInactiveAcrossTenants is reserved for the system job; request paths remain tenant and user scoped.
 func (conversationRepo) PurgeInactiveAcrossTenants(ctx context.Context, db postgres.DBTX, cutoff time.Time, batch int) (int64, error) {
 	tag, err := db.Exec(ctx, `DELETE FROM conversations WHERE id IN (
-		SELECT c.id FROM conversations c WHERE c.channel = 'app' AND c.updated_at < $1 AND NOT EXISTS (
+		SELECT c.id FROM conversations c WHERE c.channel = 'app' AND c.updated_at < $1
+ AND NOT EXISTS (SELECT 1 FROM organizations o WHERE o.id=c.tenant_id AND o.deleted_at IS NOT NULL) AND NOT EXISTS (
 			SELECT 1 FROM runs r WHERE r.conversation_id = c.id AND r.status = 'running')
 		ORDER BY c.updated_at LIMIT $2 FOR UPDATE SKIP LOCKED)`, cutoff, batch)
 	if err != nil {

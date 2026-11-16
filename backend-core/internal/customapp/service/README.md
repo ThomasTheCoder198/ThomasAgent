@@ -39,3 +39,10 @@ App list cursors validate their decoded UUID before opening a transaction; a mal
 
 ## FB-1b collections
 `CollectionService` checks the live parent, validates cursor ids, reads SQL pages and hydrates only that page with the active manifest or stored external definitions. MCP model names use all sibling names so paging cannot rename tools. Agent source page counts use the existing complete internal selection reader.
+
+`SourceOptionService` validates kind, stored-selection scope and name/id cursor before reading, then asks its consumer-declared repository for counts/existence and one limit+1 page. `PreviewAgentSources` checks Agent/source tenancy and liveness without modifying enablement; `countSourceTools` is shared by preview, PUT cap validation and stored GET, including the existing KB count. Over-cap previews succeed so the editor can display the excess.
+
+
+## Organization deletion
+
+The source-option query validation and preview-source validation are split into focused helpers without changing validation order, defaults, enabled scopes or tool-budget preview behavior (lint-only refactor requested by the coordinator).

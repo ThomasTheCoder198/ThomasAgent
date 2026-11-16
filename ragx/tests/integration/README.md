@@ -40,3 +40,8 @@ Images match deploy/ragx; the pool fixture truncates every table before each tes
 The session Qdrant fixture uses `qdrant/qdrant:v1.19.1-unprivileged` and a 30-second client timeout; each test clears collections. `api_client` accepts `qdrant_url`, otherwise its Qdrant endpoint is unreachable.
 
 test_roles_cleanup.py checks the admin role list and validation redirect, plus migration 0009 up/down/up on disposable Postgres; rerank assignments survive and down does not recreate deleted decision assignments.
+
+
+## Organization deletion
+
+test_org_delete.py drives signed API deletion and the real purge adapter against disposable Postgres/Redis/Qdrant/MinIO; org B survives, orphan points disappear, and tombstoned reads are 404.

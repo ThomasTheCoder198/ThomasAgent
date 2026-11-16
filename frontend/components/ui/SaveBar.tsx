@@ -37,7 +37,7 @@ export function SaveBar({ dirty, canSave, errorMessage, saving, onSave, onDiscar
           dirty ? "translate-y-0 opacity-100" : "translate-y-full opacity-0",
         )}
       >
-        <div className="bg-card border-outline shadow-lift pointer-events-auto mx-auto flex max-w-5xl flex-wrap items-center gap-3 rounded-lg border px-4 py-3">
+        <div className="bg-card border-border shadow-lift pointer-events-auto mx-auto flex max-w-5xl flex-wrap items-center gap-3 rounded-lg border px-4 py-3">
           <div aria-live="polite" className="min-w-0">
             {dirty &&
               (errorMessage ? (

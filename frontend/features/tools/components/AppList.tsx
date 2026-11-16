@@ -23,7 +23,7 @@ export function AppList({ orgId }: { orgId: string }) {
       skeleton={<Skeleton className="h-14 w-full" />}
       empty={
         <EmptyState title={t("empty")} body={t("emptyBody")} line="app" level="h2">
-          <a href={APP_CONTRACT_URL} className="text-link underline">
+          <a href={APP_CONTRACT_URL} className="text-link font-medium">
             {t("contract")}
           </a>
         </EmptyState>

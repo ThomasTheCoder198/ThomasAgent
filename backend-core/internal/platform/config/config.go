@@ -27,6 +27,13 @@ type RetryConfig struct {
 	MaxDelay    time.Duration `env:"MAX_DELAY"`
 }
 
+type OrganizationDeleteConfig struct {
+	BatchSize int           `env:"BATCH_SIZE"`
+	Retention time.Duration `env:"RETENTION"`
+	Interval  time.Duration `env:"INTERVAL"`
+	Timeout   time.Duration `env:"TIMEOUT"`
+}
+
 type BreakerConfig struct {
 	FailureThreshold uint32        `env:"FAILURE_THRESHOLD"`
 	OpenTimeout      time.Duration `env:"OPEN_TIMEOUT"`
@@ -743,34 +750,35 @@ func (c PasswordHashConfig) validate() []error {
 }
 
 type Config struct {
-	ProviderMaxRemoteModels  int                  `env:"PROVIDER_MAX_REMOTE_MODELS"`
-	ProviderMaxBreakers      int                  `env:"PROVIDER_MAX_BREAKERS"`
-	ProviderHTTPTimeout      time.Duration        `env:"PROVIDER_HTTP_TIMEOUT"`
-	ProviderBreaker          BreakerConfig        `envPrefix:"PROVIDER_BREAKER_"`
-	ProviderMaxResponseBytes int64                `env:"PROVIDER_MAX_RESPONSE_BYTES"`
-	ProviderPrivateAllowlist []string             `env:"PROVIDER_PRIVATE_ALLOWLIST" envSeparator:","`
-	Auth                     AuthConfig           `envPrefix:"AUTH_"`
-	Vault                    VaultConfig          `envPrefix:"VAULT_"`
-	App                      AppConfig            `envPrefix:"APP_"`
-	Ragx                     RagxConfig           `envPrefix:"RAGX_"`
-	CustomApp                CustomAppConfig      `envPrefix:"CUSTOM_APP_"`
-	ToolApproval             ApprovalConfig       `envPrefix:"TOOL_APPROVAL_"`
-	Conversation             ConversationConfig   `envPrefix:"CONVERSATION_"`
-	Pagination               PaginationConfig     `envPrefix:"PAGINATION_"`
-	HTTP                     HTTPConfig           `envPrefix:"HTTP_"`
-	Metrics                  MetricsConfig        `envPrefix:"METRICS_"`
-	LLMLog                   LLMLogConfig         `envPrefix:"LLM_LOG_"`
-	LLM                      LLMConfig            `envPrefix:"LLM_"`
-	Chat                     ChatConfig           `envPrefix:"CHAT_"`
-	Traces                   TracesConfig         `envPrefix:"TRACES_"`
-	Budget                   BudgetConfig         `envPrefix:"BUDGET_"`
-	Eval                     EvalConfig           `envPrefix:"EVAL_"`
-	Usage                    UsageConfig          `envPrefix:"USAGE_"`
-	Jobs                     JobsConfig           `envPrefix:"JOBS_"`
-	MCP                      MCPConfig            `envPrefix:"MCP_"`
-	Composio                 ComposioConfig       `envPrefix:"COMPOSIO_"`
-	Audit                    AuditRetentionConfig `envPrefix:"AUDIT_"`
-	Widget                   WidgetConfig         `envPrefix:"WIDGET_"`
+	OrganizationDelete       OrganizationDeleteConfig `envPrefix:"ORG_DELETE_"`
+	ProviderMaxRemoteModels  int                      `env:"PROVIDER_MAX_REMOTE_MODELS"`
+	ProviderMaxBreakers      int                      `env:"PROVIDER_MAX_BREAKERS"`
+	ProviderHTTPTimeout      time.Duration            `env:"PROVIDER_HTTP_TIMEOUT"`
+	ProviderBreaker          BreakerConfig            `envPrefix:"PROVIDER_BREAKER_"`
+	ProviderMaxResponseBytes int64                    `env:"PROVIDER_MAX_RESPONSE_BYTES"`
+	ProviderPrivateAllowlist []string                 `env:"PROVIDER_PRIVATE_ALLOWLIST" envSeparator:","`
+	Auth                     AuthConfig               `envPrefix:"AUTH_"`
+	Vault                    VaultConfig              `envPrefix:"VAULT_"`
+	App                      AppConfig                `envPrefix:"APP_"`
+	Ragx                     RagxConfig               `envPrefix:"RAGX_"`
+	CustomApp                CustomAppConfig          `envPrefix:"CUSTOM_APP_"`
+	ToolApproval             ApprovalConfig           `envPrefix:"TOOL_APPROVAL_"`
+	Conversation             ConversationConfig       `envPrefix:"CONVERSATION_"`
+	Pagination               PaginationConfig         `envPrefix:"PAGINATION_"`
+	HTTP                     HTTPConfig               `envPrefix:"HTTP_"`
+	Metrics                  MetricsConfig            `envPrefix:"METRICS_"`
+	LLMLog                   LLMLogConfig             `envPrefix:"LLM_LOG_"`
+	LLM                      LLMConfig                `envPrefix:"LLM_"`
+	Chat                     ChatConfig               `envPrefix:"CHAT_"`
+	Traces                   TracesConfig             `envPrefix:"TRACES_"`
+	Budget                   BudgetConfig             `envPrefix:"BUDGET_"`
+	Eval                     EvalConfig               `envPrefix:"EVAL_"`
+	Usage                    UsageConfig              `envPrefix:"USAGE_"`
+	Jobs                     JobsConfig               `envPrefix:"JOBS_"`
+	MCP                      MCPConfig                `envPrefix:"MCP_"`
+	Composio                 ComposioConfig           `envPrefix:"COMPOSIO_"`
+	Audit                    AuditRetentionConfig     `envPrefix:"AUDIT_"`
+	Widget                   WidgetConfig             `envPrefix:"WIDGET_"`
 	// PhoenixURL is the browser-facing Phoenix base the Run Inspector links traces to (R8); empty means no link.
 	PhoenixURL                        string            `env:"PHOENIX_URL"`
 	Environment                       string            `env:"ENV"`
@@ -926,6 +934,12 @@ func (c Config) validate() error {
 // validateIntegrations groups the sections that sit next to the chat runtime: Composio, audit retention, the widget.
 func (c Config) validateIntegrations() []error {
 	var errs []error
+	if c.OrganizationDelete.Retention <= 0 || c.OrganizationDelete.Interval <= 0 || c.OrganizationDelete.Timeout <= 0 {
+		errs = append(errs, errors.New("CORE_ORG_DELETE_RETENTION, INTERVAL and TIMEOUT must be positive"))
+	}
+	if c.OrganizationDelete.BatchSize < 1 {
+		errs = append(errs, errors.New("CORE_ORG_DELETE_BATCH_SIZE must be positive"))
+	}
 	errs = append(errs, c.Composio.validate(c.MCP.PrivateAllowlist)...)
 	errs = append(errs, c.Audit.validate()...)
 	return append(errs, c.Widget.validate()...)

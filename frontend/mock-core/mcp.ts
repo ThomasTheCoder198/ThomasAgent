@@ -26,6 +26,12 @@ export function mcpSourcesOf(orgId: string) {
   return [...servers.values()]
     .filter((row) => row.orgId === orgId)
     .map(({ server }) => ({
+      id: server.id,
+      kind: "mcp" as const,
+      name: server.name,
+      slug: server.slug,
+      status: server.status,
+      reviewCount: (server.tools ?? []).filter((tool) => tool.needsReview && !tool.missing).length,
       sourceId: server.sourceId,
       toolCount: (server.tools ?? []).filter(
         (tool) => tool.policy !== "off" && !tool.needsReview && !tool.missing,

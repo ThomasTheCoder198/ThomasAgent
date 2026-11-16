@@ -29,3 +29,5 @@ npx vitest run lib/api
 ## Common failures
 
 - `CLIENT_NETWORK_ERROR` for every call → core down or `WEB_CORE_URL` wrong → use `bun run dev:mock` for fake core, or check that real core is running at `WEB_CORE_URL` (default `http://localhost:8080`) with `bun run dev`.
+
+`apiFetchPageCounts<T, Counts>` preserves endpoint-specific meta.counts beside the existing data/page result, using the same request, CSRF, request-ID and catalog-error handling. The Agent source-option picker consumes generated count types through this helper.

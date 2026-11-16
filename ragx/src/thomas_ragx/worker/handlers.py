@@ -1,9 +1,11 @@
-from typing import Final
+import re
+from typing import Final, cast
 from uuid import UUID
 
 import structlog
+from redis.asyncio import Redis
 
-from thomas_ragx.db.outbox import PURGE_KIND_FILE, PURGE_KIND_KB
+from thomas_ragx.db.outbox import KNOWN_STREAMS, PURGE_KIND_FILE, PURGE_KIND_KB, PURGE_KIND_ORG
 from thomas_ragx.db.pool import Pool
 from thomas_ragx.ingest.job import IngestJob
 from thomas_ragx.ingest.pipeline import IngestPipeline
@@ -61,14 +63,35 @@ class IngestHandler:
         await self._pipeline.run(IngestJob.from_message(message))
 
 
+class DeletedOrgGuard:
+    def __init__(self, pool: Pool) -> None:
+        self._pool = pool
+
+    async def __call__(self, org_id: str) -> bool:
+        async with self._pool.connection() as conn:
+            return await kbs.org_deleted(conn, org_id)
+
+
 class PurgeHandler:
-    def __init__(self, pool: Pool, storage: ObjectStorage, store: QdrantStore) -> None:
+    def __init__(
+        self,
+        pool: Pool,
+        storage: ObjectStorage,
+        store: QdrantStore,
+        redis: Redis | None = None,
+        redis_batch_size: int = 1,
+    ) -> None:
         self._pool = pool
         self._storage = storage
         self._store = store
+        self._redis = redis
+        self._redis_batch_size = redis_batch_size
 
     async def __call__(self, message: StreamMessage) -> None:
         kind = message.payload.get(FIELD_KIND)
+        if kind == PURGE_KIND_ORG:
+            await self._purge_org(message.org_id)
+            return
         kb_id = _uuid_field(message, FIELD_KB_ID)
         if kind == PURGE_KIND_FILE:
             await self._purge_file(message.org_id, kb_id, _uuid_field(message, FIELD_FILE_ID))
@@ -96,3 +119,45 @@ class PurgeHandler:
             await self._storage.remove_prefix(PREVIEW_BUCKET, kb_prefix(org_id, kb_id))
             await kbs.delete_kb_row(conn, org_id, kb_id)
         log.info("knowledge base purged", kb_id=str(kb_id))
+
+    async def _purge_org(self, org_id: str) -> None:
+        while True:
+            async with self._pool.connection() as conn:
+                row = await (
+                    await conn.execute(
+                        b"SELECT id FROM knowledge_bases WHERE org_id = %s ORDER BY id LIMIT 1", (org_id,)
+                    )
+                ).fetchone()
+            if row is None:
+                break
+            await self._purge_kb(org_id, row["id"])
+        await self._store.delete_org_points(org_id)
+        # Presigned uploads and failed ingests may leave objects outside the surviving KB rows.
+        await self._storage.remove_prefix(RAW_BUCKET, f"{org_id}/")
+        await self._storage.remove_prefix(PREVIEW_BUCKET, f"{org_id}/")
+        await self._purge_org_redis(org_id)
+        async with self._pool.connection() as conn, conn.transaction():
+            await conn.execute(b"DELETE FROM idempotency_keys WHERE org_id = %s", (org_id,))
+            await conn.execute(b"DELETE FROM outbox WHERE org_id = %s", (org_id,))
+            # Cache entries have no tenant attribution. Invalidating the shared derived cache leaves
+            # other orgs' durable documents/vectors intact and avoids retaining this org's embeddings.
+            await conn.execute(b"DELETE FROM embedding_cache")
+            await conn.execute(b"DELETE FROM orgs WHERE id = %s", (org_id,))
+        log.info("organization purged", org_id=org_id)
+
+    async def _purge_org_redis(self, org_id: str) -> None:
+        if self._redis is not None:
+            for stream in KNOWN_STREAMS:
+                for key in (stream, stream + ".dlq"):
+                    cursor = "-"
+                    while entries := cast(
+                        list[tuple[str, dict[str, str]]],
+                        await self._redis.xrange(key, min=cursor, count=self._redis_batch_size),
+                    ):
+                        for entry_id, fields in entries:
+                            if fields.get("org_id") == org_id:
+                                await self._redis.xdel(key, entry_id)
+                        cursor = "(" + entries[-1][0]
+            async for key in self._redis.scan_iter(match=f"*{org_id}*"):
+                if org_id in re.split(r"[:/{}]", key):
+                    await self._redis.unlink(key)

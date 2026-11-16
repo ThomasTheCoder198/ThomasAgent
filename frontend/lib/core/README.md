@@ -36,3 +36,11 @@ cd frontend
 node node_modules/typescript/bin/tsc --noEmit -p .
 bun run test -- lib/core
 ```
+
+## Organization deletion
+
+Generated Organization.ragxStatus includes deleting, and deleteOrganization requires confirmName and returns 202 with the organization.
+
+## Organization restore window (2026-11-14)
+
+Generated organization types include restore, deleted listing and lifecycle timestamps/retention seconds.

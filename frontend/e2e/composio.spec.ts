@@ -20,9 +20,7 @@ test.beforeEach(async ({ page, request }, info) => {
 test.afterEach(async ({ request }) => {
   if (orgId) await request.post(`${mockUrl}/__mock/composio-reset?orgId=${orgId}`);
 });
-test("platform configuration, toolkits, refresh, policies, accounts and org removal", async ({
-  page,
-}, info) => {
+test("platform configuration, toolkits, refresh, policies and accounts", async ({ page }, info) => {
   const errors: string[] = [],
     failures: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -47,18 +45,16 @@ test("platform configuration, toolkits, refresh, policies, accounts and org remo
   await expect(page.getByText("Đã làm mới công cụ", { exact: true }).last()).toBeVisible();
   const policyOf = (name: string) =>
     panel.getByRole("radiogroup", { name: new RegExp(`Chính sách · ${name}$`) });
-  // Six meta tools: five on the first page (sorted by name), the sixth after Trang sau.
-  const nav = panel.getByRole("navigation", { name: "Phân trang" }).first();
+  // The six meta tools share one page, each under its readable title.
+  await expect(panel.getByRole("heading", { name: "Chạy công cụ", exact: true })).toBeVisible();
   const policy = policyOf("COMPOSIO_MULTI_EXECUTE_TOOL");
   await expect(policy.getByRole("radio", { name: "Hỏi trước" })).toBeChecked();
   for (const name of ["COMPOSIO_GET_TOOL_SCHEMAS", "COMPOSIO_MANAGE_CONNECTIONS"])
     await expect(policyOf(name).getByRole("radio", { name: "Tự động" })).toBeChecked();
   await expect(policyOf("COMPOSIO_REMOTE_BASH_TOOL").getByRole("radio", { name: "Tắt" })).toBeChecked();
-  await expect(policyOf("COMPOSIO_SEARCH_TOOLS")).toHaveCount(0);
   await page.screenshot({ path: `${SHOTS}/composio-${info.project.name}.png`, fullPage: true });
   await policy.getByRole("radio", { name: "Tắt" }).click();
   await expect(policy.getByRole("radio", { name: "Tắt" })).toBeChecked();
-  await nav.getByRole("button", { name: "Trang sau" }).click();
   await expect(policyOf("COMPOSIO_SEARCH_TOOLS").getByRole("radio", { name: "Tự động" })).toBeChecked();
   const response = await page.request.get(`/api/v1/orgs/${orgId}/composio`);
   const settings = (await response.json()).data;
@@ -83,15 +79,8 @@ test("platform configuration, toolkits, refresh, policies, accounts and org remo
   const disconnect = page.getByRole("alertdialog");
   await disconnect.getByRole("button", { name: "Ngắt kết nối", exact: true }).click();
   await expect(disconnect).toHaveCount(0);
-  await panel.getByRole("button", { name: "Gỡ Composio khỏi tổ chức", exact: true }).click();
-  const confirmation = page.getByRole("alertdialog");
-  await expect(confirmation.getByRole("heading", { name: "Gỡ Composio khỏi tổ chức" })).toBeVisible();
-  await expect(confirmation).toContainText(
-    "Key nền tảng không bị ảnh hưởng và các tổ chức khác vẫn giữ nguyên.",
-  );
-  await expect(confirmation.getByRole("button", { name: "Huỷ", exact: true })).toBeFocused();
-  await confirmation.getByRole("button", { name: "Xoá", exact: true }).click();
-  await expect(page.getByText("Đã gỡ Composio khỏi tổ chức", { exact: true }).last()).toBeVisible();
+  // The platform owns the key, so the tab offers nothing to remove.
+  await expect(panel.getByRole("button", { name: /Gỡ Composio/ })).toHaveCount(0);
   await expect(panel.locator('input[type="password"]')).toHaveCount(0);
   expect(errors).toEqual([]);
   expect(failures).toEqual([]);

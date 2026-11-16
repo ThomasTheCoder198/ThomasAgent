@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 
 import { ListStates } from "@/components/ListStates";
-import { Input } from "@/components/ui/Input";
+import { SearchField } from "@/components/ui/SearchField";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { KB_TOOL_NAMES } from "@/features/chat/contract";
 import { EmptyState } from "@/features/shell/EmptyState";
@@ -37,6 +37,7 @@ const getId = (agent: Agent) => agent.id;
  */
 export function AgentList({ orgId, agents, next, models }: Props) {
   const t = useTranslations("agents");
+  const common = useTranslations("common");
   const locale = useLocale() as Locale;
   const [q, setQ] = useState("");
   const fetchPage = useMemo(() => listAgentsPage(orgId, locale), [orgId, locale]);
@@ -53,10 +54,11 @@ export function AgentList({ orgId, agents, next, models }: Props) {
     <>
       {searchable && (
         <div className="pb-3">
-          <Input
-            type="search"
+          <SearchField
+            framed
             value={q}
-            onChange={(event) => setQ(event.target.value)}
+            onValueChange={setQ}
+            clearLabel={common("clearSearch")}
             aria-label={t("searchLabel")}
             placeholder={t("searchPlaceholder")}
           />

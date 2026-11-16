@@ -17,8 +17,6 @@ const render = (ui: ReactElement) =>
 
 const labels = {
   newChat: "Hội thoại mới",
-  search: "Tìm kiếm",
-  searchSoon: "Tìm kiếm có ở M2",
   recents: "Gần đây",
   recentsEmpty: "Hội thoại gần đây sẽ hiện ở đây.",
   recentsRetention: "Hội thoại tự xoá sau 30 ngày không hoạt động",
@@ -115,10 +113,10 @@ describe("Sidebar", () => {
     );
   });
 
-  it("offers New chat as a link and keeps search disabled until the palette exists", () => {
+  it("offers New chat as a link and shows no search control until conversation search exists", () => {
     render(<Sidebar items={[]} recents={[]} user={user} labels={labels} activeHref="/chat" />);
     expect(screen.getByRole("link", { name: labels.newChat })).toHaveAttribute("href", "/chat");
-    expect(screen.getByRole("button", { name: new RegExp(labels.search) })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: /Tìm kiếm/ })).not.toBeInTheDocument();
   });
 
   it("keeps the brand and owner name as real text for the folded rail", () => {

@@ -29,7 +29,7 @@ export function CardsWidget({ widget }: { widget: WidgetOf<"cards"> }) {
                   href={item.url}
                   target="_blank"
                   rel={WIDGET_LINK_REL}
-                  className="text-link inline-flex min-h-11 items-center font-medium hover:underline md:min-h-0"
+                  className="text-link inline-flex min-h-11 items-center font-medium transition-colors hover:text-foreground md:min-h-0"
                 >
                   {item.title}
                 </a>

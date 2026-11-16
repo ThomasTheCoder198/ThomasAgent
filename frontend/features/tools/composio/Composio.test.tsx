@@ -4,14 +4,13 @@ import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, expect, it, vi } from "vitest";
 import messages from "@/messages/en.json";
 import { ComposioPanel } from "./ComposioPanel";
-import { COMPOSIO_CONNECTED_MESSAGE } from "./constants";
+import { COMPOSIO_CONNECTED_MESSAGE, COMPOSIO_CONNECT_WINDOW_MS, COMPOSIO_STATE_POLL_MS } from "./constants";
 import type { ComposioSettings, ComposioToolkit } from "./types";
 // Per-keystroke delays make typing time out under full-suite load; the tests need no pacing.
 const userEvent = defaultUser.setup({ delay: null });
 const mocks = vi.hoisted(() => ({
   discover: vi.fn(),
   tools: vi.fn(),
-  remove: vi.fn(),
   refresh: vi.fn(),
   success: vi.fn(),
   error: vi.fn(),
@@ -25,7 +24,6 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }
 vi.mock("@/lib/useNotify", () => ({ useNotify: () => ({ success: mocks.success, error: mocks.error }) }));
 vi.mock("./api", () => ({
   refreshComposio: mocks.discover,
-  deleteComposio: mocks.remove,
   connectToolkit: mocks.connect,
   getToolkitStatus: mocks.status,
   disconnectToolkit: mocks.disconnect,
@@ -167,6 +165,67 @@ it("connects in one click: opens the link in the popup, then shows Connected whe
   expect(within(rowOf("GMAIL")).getByText("me@example.test")).toBeInTheDocument();
   expect(mocks.refresh).toHaveBeenCalled();
 });
+const LINK = { url: "https://connect.composio.dev/link/x", expiresAt: "2026-11-10T10:10:00Z" };
+async function startConnectThenClosePopup(statusAtEnd: { state: string }) {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const popup = stubPopup();
+  mocks.connect.mockResolvedValue(LINK);
+  mocks.status.mockResolvedValue(statusAtEnd);
+  show();
+  await screen.findByText("GMAIL");
+  await userEvent.click(within(rowOf("GMAIL")).getByRole("button", { name: "Connect" }));
+  await within(rowOf("GMAIL")).findByRole("status");
+  popup.closed = true;
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(COMPOSIO_STATE_POLL_MS);
+  });
+}
+it("withdraws the toolkit when the popup closes without an account", async () => {
+  await startConnectThenClosePopup({ state: "available" });
+  await waitFor(() => expect(mocks.disconnect).toHaveBeenCalledWith("o1", "gmail", "en"));
+  await waitFor(() => expect(within(rowOf("GMAIL")).getByRole("button", { name: "Connect" })).toBeEnabled());
+  expect(mocks.refresh).toHaveBeenCalled();
+  vi.useRealTimers();
+});
+it("never withdraws a toolkit that has an account when the popup closes", async () => {
+  await startConnectThenClosePopup({ state: "needs_reauth" });
+  await waitFor(() => expect(within(rowOf("GMAIL")).getByText("Needs re-auth")).toBeInTheDocument());
+  expect(mocks.disconnect).not.toHaveBeenCalled();
+  vi.useRealTimers();
+});
+it("withdraws the toolkit when the wait times out without an account", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
+  stubPopup();
+  mocks.connect.mockResolvedValue(LINK);
+  mocks.status.mockResolvedValue({ state: "available" });
+  show();
+  await screen.findByText("GMAIL");
+  await userEvent.click(within(rowOf("GMAIL")).getByRole("button", { name: "Connect" }));
+  await within(rowOf("GMAIL")).findByRole("status");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(COMPOSIO_CONNECT_WINDOW_MS + COMPOSIO_STATE_POLL_MS);
+  });
+  await waitFor(() => expect(mocks.disconnect).toHaveBeenCalledWith("o1", "gmail", "en"));
+  vi.useRealTimers();
+});
+it("withdraws on Cancel only when the live state has no account", async () => {
+  stubPopup();
+  mocks.connect.mockResolvedValue(LINK);
+  mocks.status.mockResolvedValue({ state: "available" });
+  show();
+  await screen.findByText("GMAIL");
+  await userEvent.click(within(rowOf("GMAIL")).getByRole("button", { name: "Connect" }));
+  await userEvent.click(await within(rowOf("GMAIL")).findByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(mocks.disconnect).toHaveBeenCalledWith("o1", "gmail", "en"));
+
+  mocks.disconnect.mockClear();
+  mocks.status.mockResolvedValue({ state: "connected" });
+  await waitFor(() => expect(within(rowOf("GMAIL")).getByRole("button", { name: "Connect" })).toBeEnabled());
+  await userEvent.click(within(rowOf("GMAIL")).getByRole("button", { name: "Connect" }));
+  await userEvent.click(await within(rowOf("GMAIL")).findByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(mocks.status).toHaveBeenCalledTimes(2));
+  expect(mocks.disconnect).not.toHaveBeenCalled();
+});
 it("ignores a message from another origin", async () => {
   const popup = stubPopup();
   mocks.connect.mockResolvedValue({
@@ -242,24 +301,38 @@ it("confirms a disconnect in a destructive dialog and keeps it open when it fail
   expect(mocks.disconnect).toHaveBeenCalledWith("o1", "github", "en");
   expect(within(rowOf("GITHUB")).getByRole("button", { name: "Connect" })).toBeInTheDocument();
 });
-it.each(["ok", "unavailable", "rejected", "unknown"] as const)(
-  "shows %s status and can refresh tools",
+it.each(["unavailable", "rejected"] as const)("reports the %s status as an alert", (status) => {
+  show({ ...ready, status });
+  expect(screen.getByRole("alert")).toHaveTextContent(messages.composio.status[status]);
+});
+it.each(["ok", "unknown"] as const)(
+  "says nothing about the platform when the status is %s, and can refresh tools",
   async (status) => {
     show({ ...ready, status });
-    expect(
-      screen.getByText(messages.composio.status[status], { selector: 'p[role="status"]' }),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Refresh tools" }));
     await waitFor(() => expect(mocks.discover).toHaveBeenCalledWith("o1", "en"));
   },
 );
-it("confirms removal and keeps the dialog open on failure", async () => {
-  mocks.remove.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(undefined);
+it("gives a meta tool its readable title and summary, keeping the model's name beside it", async () => {
+  mocks.tools.mockResolvedValue({
+    items: [
+      {
+        id: "t1",
+        name: "COMPOSIO_SEARCH_TOOLS",
+        modelName: "COMPOSIO_SEARCH_TOOLS",
+        description: "Model-facing text",
+        policy: "auto",
+        source: "composio",
+      },
+    ],
+    next: null,
+  });
   show();
-  await userEvent.click(screen.getByRole("button", { name: messages.composio.removeComposio }));
-  await userEvent.click(screen.getByRole("button", { name: "Remove" }));
-  await waitFor(() => expect(mocks.error).toHaveBeenCalled());
-  expect(screen.getByRole("alertdialog")).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "Remove" }));
-  await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+  expect(
+    await screen.findByRole("heading", { name: messages.composio.meta.COMPOSIO_SEARCH_TOOLS.title }),
+  ).toBeVisible();
+  expect(screen.getByText(messages.composio.meta.COMPOSIO_SEARCH_TOOLS.summary)).toBeVisible();
+  expect(screen.getByText("COMPOSIO_SEARCH_TOOLS")).toBeVisible();
 });

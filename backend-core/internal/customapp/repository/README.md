@@ -38,3 +38,7 @@ M3b 3b.2-3: tool rows also read `needs_review`, `missing` and the source kind. `
 
 ## FB-1b collections
 `CollectionRepo` bounds collection rows in SQL by `(name,id)` / `(version,id)` using limit+1 requested by the service. Parent lookup enforces the tenant and live source. MCP sibling names are read without full definitions to preserve model-name collision handling across page boundaries.
+
+`SourceOptionRepo` returns source-picker metadata/counts in two queries total, ordered by `(name,id)` and scoped by the context tenant. Shared `offeredAppFrom`, `offeredMCPFrom`, `offeredComposioFrom` clauses supply both runtime offer reads and grouped picker tool counts; review counts exclude missing tools. Counts apply the same literal folded LIKE name/slug query before scope/cursor, and include the Agent existence check even for an empty result. No per-source requests or tool definitions in Go are needed.
+
+Source-option name/slug matching uses `public.f_unaccent_fold` on both fields and the escaped LIKE pattern, ignoring case and Vietnamese accents (including đ/Đ). The unaccent extension is installed by migration 20261113000001; counts and pages share the same predicate.

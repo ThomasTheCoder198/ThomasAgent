@@ -11,7 +11,7 @@ export function Breadcrumb({ items }: { items: readonly { href: string; label: s
             <Link
               href={item.href}
               title={item.label}
-              className="focus-visible:ring-ring inline-flex min-h-11 min-w-0 items-center rounded-sm hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:outline-none md:min-h-0"
+              className="focus-visible:ring-ring hover:text-foreground inline-flex min-h-11 min-w-0 items-center rounded-sm transition-colors focus-visible:ring-2 focus-visible:outline-none md:min-h-0"
             >
               <span className="truncate">{item.label}</span>
             </Link>

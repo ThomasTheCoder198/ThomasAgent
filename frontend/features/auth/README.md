@@ -29,3 +29,5 @@ npm run e2e -- e2e/login.spec.ts
 ## Common failures
 
 - Redirect loop to `/login` → core is unreachable or the cookie is not first-party → keep `/api/v1` on the same origin via the rewrite.
+
+Secret forms use native POST as a fallback and keep submit disabled until hydration (`hooks/useHydrated`). Login posts only to `/login` natively; the proxy discards that body and redirects to a clean GET. Credentials are never read from the URL.

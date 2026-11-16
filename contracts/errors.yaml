@@ -1,5 +1,21 @@
 version: 1
 errors:
+  - code: ORG_RESTORE_CONFLICT
+    status: 409
+    retryable: false
+    message: { vi: "Không thể khôi phục sau khi bắt đầu xoá vĩnh viễn.", en: "The organization cannot be restored after permanent deletion starts." }
+  - code: ORG_NAME_TAKEN
+    status: 409
+    retryable: false
+    message: { vi: "Tên này đã được tổ chức khác sử dụng. Đổi tên tổ chức đó trước khi khôi phục.", en: "Another organization uses this name. Rename it before restoring this organization." }
+  - code: ORG_NOT_DELETABLE
+    status: 409
+    retryable: false
+    message: { vi: "Không thể xoá tổ chức nền tảng.", en: "The platform organization cannot be deleted." }
+  - code: ORG_DELETING
+    status: 409
+    retryable: false
+    message: { vi: "Tổ chức đang được xoá.", en: "The organization is being deleted." }
   - code: INTERNAL_ERROR
     status: 500
     retryable: false

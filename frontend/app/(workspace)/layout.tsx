@@ -24,6 +24,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
   const { recents, next: recentsNext } = current
     ? await listRecentsPage(current.id)
     : { recents: [], next: null };
+  const orgIds = orgs.map((org) => org.id);
   const items: NavItem[] = [
     { href: "/agents", label: t("shell.agents"), icon: Bot },
     {
@@ -32,7 +33,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
       label: t("shell.knowledgeBases"),
       icon: LibraryBig,
       lines: ["kb"],
-      orgScope: { orgIds: orgs.map((org) => org.id), serverOrgId: current?.id ?? null },
+      orgScope: { orgIds, serverOrgId: current?.id ?? null },
     },
     { href: "/tools", label: t("shell.tools"), icon: Waypoints, lines: ["app", "mcp", "cmp"] },
     { href: "/usage", label: t("shell.usage"), icon: BarChart3 },
@@ -54,6 +55,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
           recents={recents}
           recentsOrgId={current?.id}
           recentsNext={recentsNext}
+          recentsOrgIds={orgIds}
           user={user}
           activeHref={path}
           footer={<UserMenu />}
@@ -61,8 +63,6 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
           toggle={<CollapseButton />}
           labels={{
             newChat: t("shell.newChat"),
-            search: t("shell.search"),
-            searchSoon: t("shell.searchSoon"),
             recents: t("shell.recents"),
             recentsEmpty: t("empty.recentsEmpty"),
             recentsRetention: t("shell.recentsRetention"),

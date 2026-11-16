@@ -76,3 +76,13 @@ The worker injects the dense-text PDF router into `ParseService` only when
 `RAG_PDF_LOCAL_FIRST_ENABLED` is true (default false). Its character coverage and table
 thresholds come from typed `pdf_local_*` config; see `parsing/README.md` for routing
 and rescue rules. Existing ingest step duration and file outcome metrics cover both routes.
+
+
+## Organization deletion
+
+PurgeHandler handles kind=org asynchronously and resumes after each KB: removes tenant-and-KB-filtered Qdrant points in shared collections, raw/preview MinIO org prefixes, SQL file/document/KB/idempotency/outbox rows, exact org Redis keys and matching stream/DLQ entries, and finally the org row. Other org points/objects survive. The tenantless embedding cache is invalidated to remove derived vectors; registry/admin data and Phoenix are retained.
+
+
+## Organization deletion
+
+DeletedOrgGuard prevents queued ingest from starting and removes retries or dead letters created by an in-flight failure racing deletion. The stream boundary still logs and measures each outcome. Redis purge uses the typed stream batch size.

@@ -63,7 +63,7 @@ function SyncButton({ onSync }: { onSync: () => Promise<void> }) {
       type="button"
       onClick={() => void run()}
       disabled={pending}
-      className="hover:text-foreground inline-flex min-h-8 items-center gap-1.5 underline-offset-4 hover:underline disabled:opacity-60 max-md:min-h-11"
+      className="hover:text-foreground inline-flex min-h-8 items-center gap-1.5 transition-colors disabled:opacity-60 max-md:min-h-11"
     >
       <RefreshCw aria-hidden className={cn("size-3.5", pending && "animate-spin")} />
       {t("syncList")}

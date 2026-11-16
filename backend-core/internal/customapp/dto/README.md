@@ -24,3 +24,5 @@ go test ./tests/integration -run 'TestCustomApp' -count=1 -p 1
 `AppDetailResponse.audience` is the app id, the `aud` an App must accept (R10). `ToolResponse.public` is the operator's switch and `manifestPublic` the author's ceiling; `inActiveVersion` is false for a tool the active version dropped (its definition fields are then empty).
 
 M3b 3b.2-3: `UpdateToolRequest` also takes `reviewed`. `ToolResponse` adds `source`, `needsReview`, `missing` and `annotations` (all omitted for App tools); an MCP tool reports `failureMode: "skip"`, `readOnly`/`idempotent` from the server's hints and `inActiveVersion = !missing`.
+
+`source_option_dto.go` maps picker rows to sourceId/kind/name/slug/enabled/status/toolCount/reviewCount, with the management id and App-only hasActiveVersion. SourceCountsResponse lives in meta.counts beside the shared meta.page; ToolSourcesPreviewResponse returns only toolCount/maxTools.

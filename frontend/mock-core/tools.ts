@@ -27,6 +27,12 @@ export function appSourcesOf(orgId: string) {
   return [...apps.values()]
     .filter((row) => row.orgId === orgId)
     .map(({ detail }) => ({
+      id: detail.app.id,
+      kind: "app" as const,
+      name: detail.app.name,
+      slug: detail.app.slug,
+      hasActiveVersion: Boolean(detail.app.activeVersionId),
+      reviewCount: 0,
       sourceId: detail.sourceId,
       toolCount: detail.tools.filter((tool) => tool.inActiveVersion && tool.policy !== "off").length,
     }));

@@ -296,8 +296,9 @@ type WidgetServices struct {
 }
 
 type ServiceContainer struct {
-	CollectionService appservice.CollectionService
-	AgentService      agentservice.AgentService
+	SourceOptionService appservice.SourceOptionService
+	CollectionService   appservice.CollectionService
+	AgentService        agentservice.AgentService
 	WidgetServices
 	ConversationService convservice.ConversationService
 	RetentionService    convservice.RetentionService
@@ -465,7 +466,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 	}
 	modelCache := rt.newModelCacheService(pool, redisClient, repositories)
 	providerService, resolveService := newModelServices(pool, cipher, clients, repositories, modelCache)
-	organizationService := orgservice.NewOrganizationService(pool, repositories.OrganizationRepo, clients.Ragx, rt.provisionPolicy(), uuid.NewString)
+	organizationService := rt.newOrganizationService(pool, redisClient, clients, repositories)
 	agentService := agentservice.NewAgentService(pool, repositories.AgentRepo, clients.Ragx, resolveService, rt.log)
 	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, repositories.CustomToolRepo, rt.cfg.Chat.FinishTimeout, rt.log)
 	ledger, budgetService := newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories)
@@ -481,30 +482,31 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		WidgetServices: rt.newWidgetServices(pool, redisClient, repositories, chatService, clients.Ragx, budgetService),
 		ConversationService: convservice.NewConversationService(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo,
 			repositories.AgentRepo, clients.Ragx, rt.cfg.Conversation, rt.log),
-		RetentionService:  convservice.NewRetentionService(pool, repositories.ConversationRepo, rt.cfg.Conversation, time.Now),
-		ChatStore:         chatStore,
-		RunService:        runService,
-		ChatService:       chatService,
-		SteerService:      chatservice.NewSteerService(chatStore, control.NewBus(redisClient), rt.cfg.Chat, rt.log),
-		AuthService:       authService,
-		ProviderService:   providerService,
-		LLMModelService:   llmservice.NewLLMModelService(pool, repositories.LLMModelRepo, repositories.RoleRepo, modelCache),
-		ModelSyncService:  llmservice.NewModelSyncService(pool, providerService, repositories.LLMModelRepo, clients.ModelCatalog, rt.cfg.ProviderMaxRemoteModels, modelCache),
-		RoleService:       llmservice.NewRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
-		ResolveService:    resolveService,
-		ModelProbeService: llmservice.NewModelProbeService(resolveService, clients.ProbeRegistry, clients.CallLog, ledger, rt.cfg.LLM.ProbeTimeout, rt.log),
-		OrgRoleService:    llmservice.NewOrgRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
-		BudgetService:     budgetService,
-		UsageService:      usageservice.NewUsageService(pool, repositories.UsageRepo, rt.cfg.Usage, time.Now),
-		InspectorService:  inspectorservice.NewInspectorService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.UsageRepo, rt.cfg.PhoenixURL),
-		CandidateService:  evalservice.NewCandidateService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.MessageRepo, repositories.CandidateRepo, rt.cfg.Eval.CandidateMaxRunes, time.Now),
-		DeadLetterService: jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx),
-		CustomAppService:  customAppService,
-		CollectionService: appservice.NewCollectionService(pool, apprepository.NewCollectionRepo(), customAppService),
-		MCPServerService:  mcpServerService,
-		MCPSyncService:    mcpSyncService,
-		MCPOAuthService:   mcpOAuthService,
-		ComposioService:   rt.newComposioService(pool, cipher, clients, repositories),
+		RetentionService:    convservice.NewRetentionService(pool, repositories.ConversationRepo, rt.cfg.Conversation, time.Now),
+		ChatStore:           chatStore,
+		RunService:          runService,
+		ChatService:         chatService,
+		SteerService:        chatservice.NewSteerService(chatStore, control.NewBus(redisClient), rt.cfg.Chat, rt.log),
+		AuthService:         authService,
+		ProviderService:     providerService,
+		LLMModelService:     llmservice.NewLLMModelService(pool, repositories.LLMModelRepo, repositories.RoleRepo, modelCache),
+		ModelSyncService:    llmservice.NewModelSyncService(pool, providerService, repositories.LLMModelRepo, clients.ModelCatalog, rt.cfg.ProviderMaxRemoteModels, modelCache),
+		RoleService:         llmservice.NewRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
+		ResolveService:      resolveService,
+		ModelProbeService:   llmservice.NewModelProbeService(resolveService, clients.ProbeRegistry, clients.CallLog, ledger, rt.cfg.LLM.ProbeTimeout, rt.log),
+		OrgRoleService:      llmservice.NewOrgRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
+		BudgetService:       budgetService,
+		UsageService:        usageservice.NewUsageService(pool, repositories.UsageRepo, rt.cfg.Usage, time.Now),
+		InspectorService:    inspectorservice.NewInspectorService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.UsageRepo, rt.cfg.PhoenixURL),
+		CandidateService:    evalservice.NewCandidateService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.MessageRepo, repositories.CandidateRepo, rt.cfg.Eval.CandidateMaxRunes, time.Now),
+		DeadLetterService:   jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx),
+		CustomAppService:    customAppService,
+		CollectionService:   appservice.NewCollectionService(pool, apprepository.NewCollectionRepo(), customAppService),
+		SourceOptionService: appservice.NewSourceOptionService(pool, apprepository.NewSourceOptionRepo()),
+		MCPServerService:    mcpServerService,
+		MCPSyncService:      mcpSyncService,
+		MCPOAuthService:     mcpOAuthService,
+		ComposioService:     rt.newComposioService(pool, cipher, clients, repositories),
 
 		OrganizationService: organizationService,
 		AppProxyService:     proxyservice.NewAppProxyService(clients.Ragx),
@@ -512,10 +514,11 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 }
 
 type ControllerContainer struct {
-	CollectionController *appcontroller.CollectionController
-	AgentController      *agentcontroller.AgentController
-	WidgetController     *widgetcontroller.WidgetController
-	VisitorController    *widgetcontroller.VisitorController
+	SourceOptionController *appcontroller.SourceOptionController
+	CollectionController   *appcontroller.CollectionController
+	AgentController        *agentcontroller.AgentController
+	WidgetController       *widgetcontroller.WidgetController
+	VisitorController      *widgetcontroller.VisitorController
 	// PublicWidgetController is nil unless CORE_WIDGET_ENABLED.
 	PublicWidgetController *widgetcontroller.PublicWidgetController
 	// PublicChatController is nil unless CORE_WIDGET_ENABLED.
@@ -552,7 +555,6 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 	}
 	maxBodyBytes := rt.cfg.HTTP.MaxBodyBytes
 	listLimits := pagination.Limits{Default: rt.cfg.Pagination.DefaultLimit, Max: rt.cfg.Pagination.MaxLimit}
-	toolCallLimits := pagination.Limits{Default: rt.cfg.CustomApp.ToolCallsPageLimit, Max: rt.cfg.CustomApp.ToolCallsPageMax}
 	var publicWidget *widgetcontroller.PublicWidgetController
 	var publicChat *widgetcontroller.PublicChatController
 	if services.PublicWidgetService != nil {
@@ -560,8 +562,8 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 		publicWidget = widgetcontroller.NewPublicWidgetController(services.PublicWidgetService, clientIPs, maxBodyBytes)
 		publicChat = widgetcontroller.NewPublicChatController(services.PublicChatService, clientIPs, rt.cfg.HTTP, maxBodyBytes)
 	}
-	return ControllerContainer{
-		CollectionController: appcontroller.NewCollectionController(services.CollectionService, listLimits), AgentController: agentcontroller.NewAgentController(services.AgentService, maxBodyBytes, listLimits),
+	controllers := ControllerContainer{
+		AgentController:        agentcontroller.NewAgentController(services.AgentService, maxBodyBytes, listLimits),
 		WidgetController:       widgetcontroller.NewWidgetController(services.WidgetService, maxBodyBytes),
 		VisitorController:      widgetcontroller.NewVisitorController(services.VisitorService, listLimits, pagination.Limits{Default: rt.cfg.Conversation.PageDefaultLimit, Max: rt.cfg.Conversation.PageMaxLimit}, pagination.Limits{Default: rt.cfg.Widget.ConversationsListLimit, Max: rt.cfg.Widget.ConversationsListLimit}),
 		PublicWidgetController: publicWidget,
@@ -587,15 +589,23 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 		InspectorController:  inspectorcontroller.NewInspectorController(services.InspectorService),
 		CandidateController:  evalcontroller.NewCandidateController(services.CandidateService, rt.cfg.Conversation, maxBodyBytes),
 		JobsController:       jobscontroller.NewJobsController(services.DeadLetterService, maxBodyBytes, pagination.Limits{Default: rt.cfg.Jobs.DeadLetterPageLimit, Max: rt.cfg.Jobs.DeadLetterPageLimit}),
-		CustomAppController:  appcontroller.NewAppController(services.CustomAppService, rt.cfg.CustomApp.ManifestMaxBytes, listLimits, toolCallLimits),
 		SigningKeyController: appcontroller.NewSigningKeyController(clients.Signer, rt.cfg.App.JWKSMaxAge),
 		MCPServerController:  mcpcontroller.NewMCPServerController(services.MCPServerService, services.MCPSyncService, maxBodyBytes, listLimits, mcpcontroller.WithOAuth(services.MCPOAuthService)),
 		MCPOAuthController:   mcpcontroller.NewOAuthController(services.MCPOAuthService),
 		ComposioController:   composiocontroller.NewComposioController(services.ComposioService, maxBodyBytes, listLimits),
 
-		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes, listLimits),
+		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes, listLimits, rt.cfg.OrganizationDelete.Retention),
 		AppProxyController:     proxycontroller.NewAppProxyController(services.AppProxyService, maxBodyBytes),
-	}, nil
+	}
+	rt.initCustomAppControllers(&controllers, services, listLimits)
+	return controllers, nil
+}
+
+func (rt *coreRuntime) initCustomAppControllers(controllers *ControllerContainer, services ServiceContainer, limits pagination.Limits) {
+	toolLimits := pagination.Limits{Default: rt.cfg.CustomApp.ToolCallsPageLimit, Max: rt.cfg.CustomApp.ToolCallsPageMax}
+	controllers.SourceOptionController = appcontroller.NewSourceOptionController(services.SourceOptionService, limits)
+	controllers.CollectionController = appcontroller.NewCollectionController(services.CollectionService, limits)
+	controllers.CustomAppController = appcontroller.NewAppController(services.CustomAppService, rt.cfg.CustomApp.ManifestMaxBytes, limits, toolLimits)
 }
 
 // newWidgetService is the operator's widget registry. The Agent check reads the agent repository directly (no ragx KB

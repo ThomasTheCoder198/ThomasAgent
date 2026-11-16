@@ -28,6 +28,8 @@ from qdrant_client.models import (
 )
 
 from thomas_ragx.ingest.chunker import Chunk, point_id_for
+from thomas_ragx.platform.error_codes_gen import ErrorCode
+from thomas_ragx.platform.errors import AppError
 
 DENSE_VECTOR: Final = "dense"
 SPARSE_VECTOR: Final = "bm25"
@@ -143,6 +145,13 @@ class QdrantStore:
 
     async def delete_kb_points(self, name: str, org_id: str, kb_id: UUID) -> None:
         await self._delete(name, tenant_filter(org_id, kb_id))
+
+    async def delete_org_points(self, org_id: str) -> None:
+        if not org_id:
+            raise AppError(ErrorCode.VALIDATION_FAILED)
+        # Organization deletion also removes orphaned points whose KB row no longer exists.
+        for collection in (await self._client.get_collections()).collections:
+            await self._delete(collection.name, Filter(must=[_match(FIELD_ORG, org_id)]))
 
     async def replace_file_points(self, name: str, owner: PointOwner, points: Sequence[PointStruct]) -> None:
         """Delete then upsert (ruling B3): a re-ingest with fewer chunks leaves no orphans."""

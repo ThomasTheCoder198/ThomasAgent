@@ -12,6 +12,7 @@ STREAM_KB_PURGE_REQUESTED: Final = "thomas.kb.purge.requested"
 KNOWN_STREAMS: Final = (STREAM_INGEST_REQUESTED, STREAM_KB_PURGE_REQUESTED)
 PURGE_KIND_KB: Final = "kb"
 PURGE_KIND_FILE: Final = "file"
+PURGE_KIND_ORG: Final = "org"
 
 
 async def enqueue_outbox(

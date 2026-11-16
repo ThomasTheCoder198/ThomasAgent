@@ -26,6 +26,10 @@ vi.mock("./api", () => ({
 const org = (over: Partial<Organization>): Organization => ({
   id: "o1",
   name: "Beta",
+  deletedAt: null,
+  purgeAfter: null,
+  purgeStartedAt: null,
+  deleteRetentionSeconds: 604800,
   externalParsing: true,
   ragxStatus: "ready",
   ragxErrorCode: null,
@@ -183,6 +187,7 @@ describe("OrgDialog settings", () => {
   it("shows no Retry when ready and synced", () => {
     renderEdit(org({}));
     expect(screen.queryByRole("button", { name: messages.orgs.retry })).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });
 

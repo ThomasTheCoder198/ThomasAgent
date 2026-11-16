@@ -24,3 +24,5 @@ bun run lint
 ## Conventions
 
 Follow `frontend/AGENTS.md` and the core design system `ifixai.ai-design.md`. Keep loading and failure states consistent with the feature module.
+
+`proxy.ts` handles `/login` before rendering: native POST bodies are discarded with a 303 to `/login`; URLs containing `email` or `password` redirect there without any query. Redirect responses use `no-store` and `no-referrer`. Existing credential-bearing requests may already have reached upstream access logs; this cannot erase old logs or browser history.

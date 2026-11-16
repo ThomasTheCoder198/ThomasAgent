@@ -14,9 +14,10 @@ import (
 type RagxStatus string
 
 const (
-	RagxStatusPending RagxStatus = "pending"
-	RagxStatusReady   RagxStatus = "ready"
-	RagxStatusFailed  RagxStatus = "failed"
+	RagxStatusPending  RagxStatus = "pending"
+	RagxStatusReady    RagxStatus = "ready"
+	RagxStatusFailed   RagxStatus = "failed"
+	RagxStatusDeleting RagxStatus = "deleting"
 
 	// NameMaxLength is ragx's OrgProvision.name maxLength (contracts/openapi/ragx.v1.yaml).
 	NameMaxLength = 200
@@ -30,7 +31,10 @@ type Settings struct {
 }
 
 type Organization struct {
-	ID string
+	DeletedAt      *time.Time
+	PurgeAfter     *time.Time
+	PurgeStartedAt *time.Time
+	ID             string
 	Settings
 	RagxStatus             RagxStatus
 	RagxErrorCode          string

@@ -15,12 +15,12 @@ const GroupState = createContext<{ value: string | undefined; groupId: string }>
 });
 
 /**
- * Inner corner = track radius - track border (1px) - track padding (2px), so the pill sits concentric in the track.
- * The track owns the group's only border; the selected segment is a fill, never a second bordered box.
+ * Inner corner = track radius - track padding (2px), so the pill sits concentric in the track.
+ * The track is a fill with no border (owner 2026-11-11); the selected segment is a card-filled pill on it.
  */
-const SEGMENT_RADIUS = "rounded-[calc(var(--radius-md)-3px)]";
+const SEGMENT_RADIUS = "rounded-[calc(var(--radius-md)-2px)]";
 
-/** A segmented choice: one bordered track, and a card-filled pill that slides to the selected segment. */
+/** A segmented choice: one filled track, and a card-filled pill that slides to the selected segment. */
 export function ToggleGroup({ className, ...props }: ComponentProps<typeof ToggleGroupPrimitive.Root>) {
   const groupId = useId();
   const value = props.type === "single" ? props.value : undefined;
@@ -29,7 +29,7 @@ export function ToggleGroup({ className, ...props }: ComponentProps<typeof Toggl
       <ToggleGroupPrimitive.Root
         data-slot="toggle-group"
         className={cn(
-          "border-border bg-secondary flex w-fit max-w-full items-center gap-0.5 overflow-x-auto rounded-md border p-0.5",
+          "bg-muted flex w-fit max-w-full items-center gap-0.5 overflow-x-auto rounded-md p-0.5",
           className,
         )}
         {...props}

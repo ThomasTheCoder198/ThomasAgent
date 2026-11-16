@@ -9,6 +9,7 @@ import type { FilePreview, PreviewBlock } from "@/lib/ragx/types";
 import { citedSource } from "../citation-source";
 import { CitationPill } from "../components/CitationPill";
 import type { Citation } from "../run-view";
+import { MarkdownBlock } from "./MarkdownBlock";
 
 type Props = {
   preview: FilePreview;
@@ -19,8 +20,7 @@ type Props = {
   onSelect: (n: number) => void;
 };
 
-const PREFORMATTED = new Set<PreviewBlock["type"]>(["table", "code", "formula"]);
-
+const PREFORMATTED = new Set<PreviewBlock["type"]>(["code", "formula"]);
 /**
  * blockIds keep ragx's label order, so [n.k] is entry k-1; a k that points nowhere keeps the whole source lit.
  */
@@ -54,7 +54,7 @@ export function PreviewView({ preview, citations, selected, selectedBlock, onSel
   }, [selected, selectedBlock, preview.fileId]);
 
   return (
-    <div className="bg-page text-page-ink shadow-page text-caption relative rounded-sm px-6 pt-6 pb-8 leading-relaxed">
+    <div className="bg-page text-page-ink shadow-page text-caption relative min-w-0 rounded-sm px-4 pt-4 pb-6 leading-relaxed @lg:px-6 @lg:pt-6 @lg:pb-8">
       {changed && <p className="text-muted-foreground text-caption mb-4">{t("changed")}</p>}
       {preview.blocks.map((block) => {
         const tags = current.filter((c) => c.locator?.blockIds.includes(block.blockId));
@@ -97,5 +97,5 @@ function BlockText({ block }: { block: PreviewBlock }) {
   if (PREFORMATTED.has(block.type))
     return <pre className="tabular overflow-x-auto text-xs whitespace-pre-wrap">{block.text}</pre>;
   if (block.type === "caption") return <p className="text-xs italic opacity-80">{block.text}</p>;
-  return <p>{block.text}</p>;
+  return <MarkdownBlock text={block.text} />;
 }

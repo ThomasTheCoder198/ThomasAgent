@@ -24,11 +24,11 @@ export const buttonVariants = cva(
       variant: {
         default:
           "border-outline bg-primary text-primary-foreground shadow-sticker hover:bg-primary-hover hover:shadow-sticker-lg active:shadow-none border-[1.5px]",
-        outline: "border-outline text-foreground hover:bg-accent border bg-transparent",
+        outline: "border-input text-foreground hover:bg-accent border bg-transparent",
         secondary: "bg-secondary text-secondary-foreground hover:bg-muted",
         ghost: "text-foreground hover:bg-accent",
         destructive: "bg-destructive-solid text-destructive-foreground hover:bg-destructive-solid/90",
-        link: "text-link underline-offset-4 hover:underline",
+        link: "text-link hover:text-foreground",
       },
       size: {
         sm: "h-8 px-3",

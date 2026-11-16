@@ -26,6 +26,7 @@ type PageInfo struct {
 type ResponseMeta struct {
 	RequestID string    `json:"requestId"`
 	Page      *PageInfo `json:"page,omitempty"`
+	Counts    any       `json:"counts,omitempty"`
 }
 
 type ErrorDetail struct {
@@ -67,11 +68,15 @@ func Respond(c *gin.Context, status int, data any, err error) {
 
 // RespondPage is Respond for a cursor-paged list.
 func RespondPage(c *gin.Context, status int, data any, page PageInfo, err error) {
+	RespondPageWithCounts(c, status, data, page, nil, err)
+}
+
+func RespondPageWithCounts(c *gin.Context, status int, data any, page PageInfo, counts any, err error) {
 	if err != nil {
 		Fail(c, err)
 		return
 	}
-	writeJSON(c.Writer, status, successResponse{Data: data, Meta: ResponseMeta{RequestID: requestid.FromContext(c.Request.Context()), Page: &page}})
+	writeJSON(c.Writer, status, successResponse{Data: data, Meta: ResponseMeta{RequestID: requestid.FromContext(c.Request.Context()), Page: &page, Counts: counts}})
 }
 
 func withErrorLogger(ctx context.Context, l ErrorLogger) context.Context {

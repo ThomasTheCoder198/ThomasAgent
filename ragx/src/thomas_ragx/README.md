@@ -39,3 +39,11 @@ CLI bootstrap initializes logging with Config's service and `environment` before
 The `serve` and worker process entry points install LiteLLM OpenInference instrumentation after applying the trace content policy and installing the process tracer provider. Hidden content omits embedding text/vectors as well as generic input/output values.
 
 `Resources` owns and closes Qdrant alongside Postgres and Redis. Readiness probes `get_collections`; bootstrap prepares dense/BM25 collections for every live knowledge base.
+
+
+## Organization deletion
+
+Resources.org_deleted delegates the tombstone lookup to the KB repository for authenticated org visibility; it returns only existence, never retained metadata.
+
+
+Authenticated org visibility and worker retry fencing consult the repository tombstone lookup; retained rows have only id and created_at and never make a deleted org readable.

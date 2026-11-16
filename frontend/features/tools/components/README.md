@@ -6,7 +6,7 @@ Compose the Tools index/detail with existing workspace and shadcn primitives, fo
 
 ## Entry points
 
-`SourceTabs` is the index tab bar (`?tab=`); `AppList` and `SourceRow` draw the ruled rows; `AppDetail` is the header plus tabs; `PagedList` is the shared page-of-five list with Pager and a failure/retry row; `ToolList`/`ToolRow` show a tool (one-line description; "Chi tiết" opens `ToolDetailPanel` with the full text, widget switch and facts) with a `ToggleGroup` policy (radiogroup `Chính sách · {tool}`; a tap on the selected item is ignored); `VersionList` activates immutable versions; `ToolCallList` pages metadata-only calls; dialogs own manifest/delete mutations; `ConnectionFacts` copies public data. `AppListSkeleton` mirrors route content.
+`SourceTabs` is the index tab bar (`?tab=`); `AppList` and `SourceRow` draw the ruled rows; `AppDetail` is the header plus tabs; `PagedList` is the shared page-of-five list with Pager and a failure/retry row (rows divided by soft `divider` hairlines only, no outer ink rule; 2026-11-12); `ToolList`/`ToolRow` show a tool (a chevron, the name over a one-line description, optional readable title via `presentation`; the chevron opens `ToolDetailPanel` with the full text, widget switch and facts) with a `ToggleGroup` policy (radiogroup `Chính sách · {tool}`; a tap on the selected item is ignored); `VersionList` activates immutable versions; `ToolCallList` pages metadata-only calls; dialogs own manifest/delete mutations; `ConnectionFacts` copies public data. `AppListSkeleton` mirrors route content.
 
 ## Dependencies
 

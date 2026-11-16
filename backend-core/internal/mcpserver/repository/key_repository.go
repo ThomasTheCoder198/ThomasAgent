@@ -173,7 +173,8 @@ func (keyRepo) CountActive(ctx context.Context, db postgres.DBTX, agentID uuid.U
 }
 
 func (keyRepo) GetByHash(ctx context.Context, db postgres.DBTX, hash []byte) (model.Key, error) {
-	return scanKey(db.QueryRow(ctx, `SELECT `+keyColumns+` FROM agent_mcp_keys WHERE key_hash = $1`, hash))
+	return scanKey(db.QueryRow(ctx, `SELECT `+keyColumns+` FROM agent_mcp_keys WHERE key_hash = $1
+		AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = agent_mcp_keys.tenant_id AND o.deleted_at IS NULL AND o.ragx_status <> 'deleting')`, hash))
 }
 
 func (keyRepo) TouchLastUsed(ctx context.Context, db postgres.DBTX, keyID uuid.UUID, olderThan time.Time) error {

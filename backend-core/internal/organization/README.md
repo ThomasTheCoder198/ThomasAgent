@@ -75,7 +75,7 @@ The table policy is applied to all rows whose tenant_id is the deleted org. Plat
 | `composio_connections` | Hard delete in committed batches | Retain default tenant rows |
 | `conversations` | Hard delete in committed batches | Retain default tenant rows |
 | `eval_candidates` | Hard delete in committed batches | Retain default tenant rows |
-| `llm_usage` | Move accounting to default in batches; erase run/conversation/widget/visitor/provider/request ids and replace call keys | Keep time, token/cost/model/role accounting for platform billing and budgets; no tenant/user correlations |
+| `llm_usage` | Move accounting to default in batches; erase run/conversation/widget/visitor/MCP key/provider/request ids and replace call keys | Keep time, token/cost/model/role accounting for platform billing and budgets; no tenant/user correlations |
 | `mcp_oauth_clients` | Hard delete in committed batches | Retain default tenant rows |
 | `mcp_oauth_states` | Hard delete in committed batches | Retain default tenant rows |
 | `mcp_oauth_tokens` | Hard delete in committed batches | Retain default tenant rows |

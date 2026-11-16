@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
+	mcprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/repository"
 	orgclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/client"
 	orgcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/controller"
 	orgrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/repository"
@@ -68,7 +69,13 @@ func TestOrganizationDeleteHTTP_DurablePurgeAndIsolation(t *testing.T) {
 			require.NoError(t, err)
 			_, err = pool.Exec(ctx, `INSERT INTO approvals(id,tenant_id,run_id,conversation_id,tool_call_id,tool_name,input_sha256,status,expires_at) VALUES('approval',$1,$2,$3,'call','tool','sha','pending',now()+interval '1 minute')`, id, runID, conversationID)
 			require.NoError(t, err)
-			_, err = pool.Exec(ctx, `INSERT INTO llm_usage(call_key,tenant_id,run_id,conversation_id,provider,model_ref,role,cost_usd,cost_source,outcome,request_id) VALUES('billable',$1,$2,$3,'openrouter','test-model','chat.fast',0.25,'provider','success','req_org-delete-billing')`, id, runID, conversationID)
+			mcpKeyHash := []byte("0123456789abcdef0123456789abcdef")
+			mcpKeyID := uuid.New()
+			_, err = pool.Exec(ctx, `INSERT INTO agent_mcp_keys(id,tenant_id,agent_id,name,key_prefix,key_hash) VALUES($1,$2,$3,'purge key','mcp_abcd',$4)`, mcpKeyID, id, agentID, mcpKeyHash)
+			require.NoError(t, err)
+			_, err = pool.Exec(ctx, `INSERT INTO conversations(id,tenant_id,agent_id,channel,mcp_key_id) VALUES($1,$2,$3,'mcp',$4)`, uuid.New(), id, agentID, mcpKeyID)
+			require.NoError(t, err)
+			_, err = pool.Exec(ctx, `INSERT INTO llm_usage(call_key,tenant_id,run_id,conversation_id,provider,model_ref,role,cost_usd,cost_source,outcome,request_id,mcp_key_id) VALUES('billable',$1,$2,$3,'openrouter','test-model','chat.fast',0.25,'provider','success','req_org-delete-billing',$4)`, id, runID, conversationID, mcpKeyID)
 			require.NoError(t, err)
 			wrong := send(router, http.MethodDelete, "/api/v1/orgs/"+id+"?confirmName=wrong", "", nil)
 			require.Equal(t, http.StatusBadRequest, wrong.Code, wrong.Body.String())
@@ -80,6 +87,10 @@ func TestOrganizationDeleteHTTP_DurablePurgeAndIsolation(t *testing.T) {
 				require.Equal(t, "ready", dataOf(t, accepted)["ragxStatus"])
 				require.NotNil(t, dataOf(t, accepted)["deletedAt"])
 			}
+			_, err = mcprepository.NewKeyRepo().GetByHash(ctx, pool, mcpKeyHash)
+			require.Error(t, err, "a soft-deleted org's MCP key no longer authenticates")
+			_, err = pool.Exec(ctx, `UPDATE agent_mcp_keys SET last_used_at=now() WHERE id=$1`, mcpKeyID)
+			require.Error(t, err, "late key writes are fenced during the restore window")
 			provision := send(router, http.MethodPost, "/api/v1/orgs/"+id+"/provision", "", nil)
 			require.Equal(t, http.StatusConflict, provision.Code)
 			var runStatus, approvalStatus string
@@ -145,7 +156,7 @@ func TestOrganizationDeleteHTTP_DurablePurgeAndIsolation(t *testing.T) {
 			require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM agents WHERE tenant_id=$1`, otherID).Scan(&untouched))
 			require.Equal(t, 1, untouched)
 			var retained int
-			require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM llm_usage WHERE tenant_id='default' AND cost_usd=0.25 AND run_id IS NULL AND conversation_id IS NULL AND request_id='' AND call_key LIKE 'deleted-usage:%'`).Scan(&retained))
+			require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM llm_usage WHERE tenant_id='default' AND cost_usd=0.25 AND run_id IS NULL AND conversation_id IS NULL AND mcp_key_id IS NULL AND request_id='' AND call_key LIKE 'deleted-usage:%'`).Scan(&retained))
 			require.Equal(t, 1, retained)
 			require.Equal(t, int64(0), cache.Exists(ctx, "org:"+id+":cached").Val())
 			require.Equal(t, int64(1), cache.Exists(ctx, "org:"+otherID+":cached").Val())

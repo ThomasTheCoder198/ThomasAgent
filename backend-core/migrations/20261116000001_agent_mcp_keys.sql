@@ -28,6 +28,8 @@ CREATE TABLE agent_mcp_keys (
     CONSTRAINT ck_agent_mcp_keys_daily_cap_usd CHECK (daily_cap_usd IS NULL OR daily_cap_usd > 0)
 );
 CREATE INDEX idx_agent_mcp_keys_tenant_agent_created ON agent_mcp_keys (tenant_id, agent_id, created_at, id);
+-- Org deletion fence (20261114000002): a key of a deleted or purging org takes no late write. The trigger goes with the table on down.
+CREATE TRIGGER refuse_deleting_tenant_write BEFORE INSERT OR UPDATE OR DELETE ON agent_mcp_keys FOR EACH ROW EXECUTE FUNCTION refuse_deleting_tenant_write();
 
 ALTER TABLE conversations
     ADD COLUMN mcp_key_id uuid NULL,

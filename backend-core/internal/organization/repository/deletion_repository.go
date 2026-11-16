@@ -158,7 +158,7 @@ func (DeletionRepo) DeleteBatch(ctx context.Context, db postgres.DBTX, table str
 	name := pgx.Identifier{"public", table}.Sanitize()
 	if table == "llm_usage" {
 		tag, err := db.Exec(ctx, `UPDATE llm_usage SET tenant_id = $3, call_key = 'deleted-usage:' || id::text,
-			run_id = NULL, conversation_id = NULL, provider_id = NULL, request_id = '', widget_id = NULL, visitor_id = NULL
+			run_id = NULL, conversation_id = NULL, provider_id = NULL, request_id = '', widget_id = NULL, visitor_id = NULL, mcp_key_id = NULL
 			WHERE ctid IN (SELECT ctid FROM llm_usage WHERE tenant_id = $1 LIMIT $2)`, id, limit, tenant.PlatformID)
 		return tag.RowsAffected(), err
 	}

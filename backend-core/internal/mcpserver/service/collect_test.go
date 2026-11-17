@@ -41,6 +41,28 @@ func TestCollect_AnswerAndCitedSourcesOnly(t *testing.T) {
 	require.Equal(t, "conv-1", out.ConversationID)
 }
 
+func collectAnswer(t *testing.T, answer string) []int {
+	t.Helper()
+	c := &collector{}
+	feed(c, source("S1", "", "a.md", nil), source("S2", "", "b.md", nil), source("S3", "", "c.md", nil),
+		chatmodel.TextStart{ID: "t"}, chatmodel.TextDelta{ID: "t", Delta: answer}, chatmodel.TextEnd{ID: "t"}, chatmodel.Finish{})
+	out, err := c.result("r", "c")
+	require.NoError(t, err)
+	ns := []int{}
+	for _, s := range out.Sources {
+		ns = append(ns, s.N)
+	}
+	return ns
+}
+
+func TestCollect_BlockCitationsCountTheirSource(t *testing.T) {
+	require.Equal(t, []int{1, 3}, collectAnswer(t, "Yes [1.1][1.2] and [3.2]."))
+}
+
+func TestCollect_SourceCitedAsWholeAndAsBlockAppearsOnce(t *testing.T) {
+	require.Equal(t, []int{2}, collectAnswer(t, "A [2] and B [2.4]."))
+}
+
 func TestCollect_SourceWithoutPage(t *testing.T) {
 	c := &collector{}
 	feed(c, source("S1", "", "guide.docx", nil),

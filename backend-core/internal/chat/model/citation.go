@@ -2,9 +2,14 @@ package model
 
 import (
 	"encoding/json"
+	"regexp"
 
 	"github.com/google/uuid"
 )
+
+// CitationMarker matches a model citation, [n] or [n.k] (R10 labels): group 1 is the source number, group 2 the block.
+// One pattern for the citation check and for callers that only need the cited sources.
+var CitationMarker = regexp.MustCompile(`\[(\d+)(?:\.(\d+))?\]`)
 
 // CitationLocator is providerMetadata.thomas of a source-document part (index wire contracts). Locators are ragx's
 // Locator objects passed through as they came.

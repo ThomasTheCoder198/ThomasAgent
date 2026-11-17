@@ -3,7 +3,6 @@ package service
 import (
 	"fmt"
 	"net/http"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,9 +19,6 @@ const (
 	pageLabelVI         = "trang"
 	pageLabelEN         = "page"
 )
-
-// citationMark finds the [n] marks the model writes; only the sources it cites are returned to the caller.
-var citationMark = regexp.MustCompile(`\[(\d+)\]`)
 
 // collector folds the events of one run into the caller's result. It is not safe for concurrent use: Follow emits from
 // one goroutine.
@@ -86,7 +82,7 @@ func (c *collector) result(requestID, conversationID string) (dto.AskOutput, err
 // citedSources keeps the sources the answer cites, in number order, and only the three fields a caller may see.
 func (c *collector) citedSources(answer string) []dto.AskSource {
 	cited := map[int]bool{}
-	for _, m := range citationMark.FindAllStringSubmatch(answer, -1) {
+	for _, m := range chatmodel.CitationMarker.FindAllStringSubmatch(answer, -1) {
 		if n, err := strconv.Atoi(m[1]); err == nil {
 			cited[n] = true
 		}

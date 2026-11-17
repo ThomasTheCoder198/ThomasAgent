@@ -27,8 +27,6 @@ const (
 )
 
 var (
-	// citationMarker is a model citation, [n] or [n.k] (R10 labels).
-	citationMarker = regexp.MustCompile(`\[(\d+)(?:\.(\d+))?\]`)
 	// markerWithSpace removes a marker and the space before it, so "đổi trả [2.1]." reads "đổi trả.".
 	markerWithSpace = regexp.MustCompile(`\s*\[\d+(?:\.\d+)?\]`)
 	// leadingMarkers are markers written after the previous sentence's full stop.
@@ -123,7 +121,7 @@ func (r *run) appendPairs(pairs []CitationPair, claim, text string) []CitationPa
 		return pairs
 	}
 	seen := map[string]bool{}
-	for _, match := range citationMarker.FindAllStringSubmatch(text, -1) {
+	for _, match := range model.CitationMarker.FindAllStringSubmatch(text, -1) {
 		if len(pairs) >= r.svc.deps.Config.CitationMaxPairs {
 			return pairs
 		}

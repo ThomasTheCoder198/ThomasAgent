@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	stderrors "errors"
-	"slices"
 
 	"github.com/firebase/genkit/go/ai"
 
@@ -141,10 +140,11 @@ func (r *run) routeFast(messages []*ai.Message) bool {
 	return r.fastPath(decision)
 }
 
-// fastPath is the fast-path predicate: a calibrated verdict for a fast route that reaches that route's threshold. A
-// kb or tool verdict never qualifies, whatever the thresholds; an uncalibrated confidence is never trusted.
+// fastPath is the fast-path predicate: a calibrated verdict for a fast route whose FastScore (the probability of
+// smalltalk plus out_of_scope) reaches that route's threshold. A kb or tool verdict never qualifies, whatever the
+// thresholds; an uncalibrated score is never trusted.
 func (r *run) fastPath(d RouteDecision) bool {
-	return d.Calibrated && slices.Contains(fastRoutes, d.Route) && d.Confidence >= r.svc.deps.Config.RouterThresholdFor(d.Route)
+	return d.Calibrated && d.FastRoute() && d.FastScore() >= r.svc.deps.Config.RouterThresholdFor(d.Route)
 }
 
 // lastUserText is the newest user message: the question the router judges.

@@ -45,11 +45,31 @@ type RouteInput struct {
 	KBName            string
 }
 
-// RouteDecision is a verdict. Calibrated says whether Confidence is a probability the router may trust (R16).
+// RouteDecision is a verdict. Calibrated says whether the numbers are probabilities the router may trust (R16).
+// Confidence is how concentrated the distribution is, not the probability of Route; Probabilities is the
+// distribution itself and is empty when the decider reports none.
 type RouteDecision struct {
-	Route      string
-	Confidence float64
-	Calibrated bool
+	Route         string
+	Confidence    float64
+	Calibrated    bool
+	Probabilities map[string]float64
+}
+
+// FastRoute reports whether the verdict's route is one the fast path may answer: kb and tool never are.
+func (d RouteDecision) FastRoute() bool { return slices.Contains(fastRoutes, d.Route) }
+
+// FastScore is how sure the decider is that no retrieval or tool is needed. smalltalk and out_of_scope lead to the
+// same fast path, so a message split between them ("4 + 4 bằng mấy") counts both; confidence would read that split as
+// doubt. Without a distribution it falls back to Confidence, the pre-distribution rule.
+func (d RouteDecision) FastScore() float64 {
+	if len(d.Probabilities) == 0 {
+		return d.Confidence
+	}
+	var mass float64
+	for _, route := range fastRoutes {
+		mass += d.Probabilities[route]
+	}
+	return mass
 }
 
 type CitationPair struct {
@@ -95,7 +115,11 @@ func (d systemoneDecider) Route(ctx context.Context, in RouteInput) (RouteDecisi
 	if err != nil {
 		return RouteDecision{}, usage, genkitx.ToAppError(err)
 	}
-	return RouteDecision{Route: string(out.Route.Choice), Confidence: out.Route.Confidence, Calibrated: true}, usage, nil
+	probabilities := make(map[string]float64, len(out.Route.Probabilities))
+	for route, probability := range out.Route.Probabilities {
+		probabilities[string(route)] = probability
+	}
+	return RouteDecision{Route: string(out.Route.Choice), Confidence: out.Route.Confidence, Calibrated: true, Probabilities: probabilities}, usage, nil
 }
 
 func (d systemoneDecider) CheckCitations(ctx context.Context, pairs []CitationPair) ([]float64, genkitx.Usage, error) {

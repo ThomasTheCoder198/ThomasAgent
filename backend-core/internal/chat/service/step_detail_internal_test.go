@@ -42,6 +42,11 @@ func TestStepDetail_RouterCarriesConfidence(t *testing.T) {
 		string(jsonForDetail(routerDetail{Route: "smalltalk", Confidence: 0.93, Calibrated: true})))
 }
 
+func TestStepDetail_RouterCarriesTheDistribution(t *testing.T) {
+	detail := routerDetail{Route: "out_of_scope", Confidence: 0.45, Calibrated: true, Probabilities: map[string]float64{"out_of_scope": 0.5, "smalltalk": 0.4}}
+	require.JSONEq(t, `{"route":"out_of_scope","confidence":0.45,"calibrated":true,"probabilities":{"out_of_scope":0.5,"smalltalk":0.4}}`, string(jsonForDetail(detail)))
+}
+
 func TestStepDetail_ToolCarriesCallIDAndTrace(t *testing.T) {
 	detail := toolDetail{ToolCallID: "call_1", RagxTraceID: "0af7651916cd43dd8448eb211c80319c"}
 	got, err := json.Marshal(detail)

@@ -180,8 +180,7 @@ func routePoint(decisions []routed, threshold float64) model.RoutePoint {
 }
 
 func takesFastPath(decision chatservice.RouteDecision, threshold float64) bool {
-	return decision.Calibrated && decision.Confidence >= threshold &&
-		(decision.Route == chatservice.RouteSmalltalk || decision.Route == chatservice.RouteOutOfScope)
+	return decision.Calibrated && decision.FastRoute() && decision.FastScore() >= threshold
 }
 
 // fastRoute reports whether the fast path is the right one for the item: A1 and A4 need no retrieval.

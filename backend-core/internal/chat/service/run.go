@@ -670,9 +670,10 @@ func (r *run) nextCallKey() string {
 type stepDetail interface{}
 
 type routerDetail struct {
-	Route      string  `json:"route"`
-	Confidence float64 `json:"confidence"`
-	Calibrated bool    `json:"calibrated"`
+	Route         string             `json:"route"`
+	Confidence    float64            `json:"confidence"`
+	Calibrated    bool               `json:"calibrated"`
+	Probabilities map[string]float64 `json:"probabilities,omitempty"`
 }
 type promptRunes struct {
 	System  int `json:"system"`

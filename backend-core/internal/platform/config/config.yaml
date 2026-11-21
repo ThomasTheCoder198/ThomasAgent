@@ -105,6 +105,7 @@ CORE_CHAT_HISTORY_TURNS: "20"
 CORE_CHAT_COMPACTION_RATIO: "0.7"
 CORE_CHAT_COMPACTION_KEEP_TURNS: "4"
 CORE_CHAT_COMPACTION_MAX_PAGES: "4"
+# Minimum probability of smalltalk + out_of_scope together for the fast path (not the plugin's confidence).
 CORE_CHAT_ROUTER_THRESHOLD: "0.85"
 # Per-route override of the threshold above; "0" = use CORE_CHAT_ROUTER_THRESHOLD.
 CORE_CHAT_ROUTER_THRESHOLD_SMALLTALK: "0"

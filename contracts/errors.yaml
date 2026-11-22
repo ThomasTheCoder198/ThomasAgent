@@ -393,3 +393,47 @@ errors:
     status: 402
     retryable: false
     message: { vi: "Đã hết ngân sách chi tiêu cho lời gọi MCP. Vui lòng quay lại sau.", en: "The spending budget for MCP calls is used up. Please come back later." }
+  - code: ATTACHMENT_NOT_FOUND
+    status: 404
+    retryable: false
+    message: {"vi": "Không tìm thấy tệp đính kèm.", "en": "The attachment was not found."}
+  - code: ATTACHMENT_NOT_READY
+    status: 409
+    retryable: true
+    message: {"vi": "Tệp đính kèm chưa sẵn sàng.", "en": "The attachment is not ready."}
+  - code: ATTACHMENT_LIMIT_REACHED
+    status: 409
+    retryable: false
+    message: {"vi": "Đã đạt giới hạn tệp đính kèm.", "en": "The attachment limit was reached."}
+  - code: ATTACHMENT_FAILED
+    status: 422
+    retryable: false
+    message: {"vi": "Không thể xử lý tệp đính kèm.", "en": "The attachment could not be processed."}
+  - code: ATTACHMENT_VISION_UNAVAILABLE
+    status: 409
+    retryable: false
+    message: {"vi": "Không có mô hình đọc ảnh.", "en": "No vision model is available."}
+  - code: GOOGLE_NOT_CONNECTED
+    status: 409
+    retryable: false
+    message: {"vi": "Chưa kết nối Google.", "en": "Google is not connected."}
+  - code: GOOGLE_AUTH_REQUIRED
+    status: 409
+    retryable: false
+    message: {"vi": "Vui lòng kết nối lại Google.", "en": "Please reconnect Google."}
+  - code: GOOGLE_OAUTH_FAILED
+    status: 400
+    retryable: false
+    message: {"vi": "Kết nối Google thất bại.", "en": "Google authorization failed."}
+  - code: GOOGLE_FILE_NOT_SUPPORTED
+    status: 422
+    retryable: false
+    message: {"vi": "Không hỗ trợ tệp Google này.", "en": "This Google file is not supported."}
+  - code: KB_SOURCE_NOT_FOUND
+    status: 404
+    retryable: false
+    message: {"vi": "Không tìm thấy nguồn tri thức.", "en": "The knowledge base source was not found."}
+  - code: KB_SOURCE_CONFLICT
+    status: 409
+    retryable: false
+    message: {"vi": "Nguồn đã có trong kho tri thức.", "en": "The source already exists in this knowledge base."}

@@ -130,6 +130,7 @@ Payload, in this order:
 | `ch` | The channel: `app` (signed-in user), `widget` (public visitor) or `mcp` (an outside app calling the Agent over MCP). |
 | `aid` | The Agent id that made the call. |
 | `vid` | The visitor id when `ch` is `widget`; the MCP key id (a UUID) when `ch` is `mcp`. Required for both, absent for `app`. |
+| `cv` | Optional conversation UUID, set by core from the route or run, never tool input. Ragx attachment routes require it. |
 | `scp` | `tool:<name>`, using the manifest tool name (no `app_<id>_` prefix). |
 | `rid` | The request id, equal to `X-Request-Id`. |
 | `jti` | A unique token id. |
@@ -204,3 +205,5 @@ Khách vãng lai không đáng tin: claim `ch=widget` và `vid` chỉ cho biết
 - Verify the token on every call (section 3). Do not log the token.
 - A non-`readOnly` tool changes data. Dedupe it on `Idempotency-Key` (section 2).
 - Core refuses private addresses such as loopback unless the operator allowlisted the exact `host:port`. Link-local ranges `169.254.0.0/16` and `fe80::/10` remain blocked even when allowlisted.
+
+Ragx attachment scopes are `attachment:read`, `attachment:write`, and `tool:attachment_search`. They require a valid `cv` UUID and reject `kb`; copy-to-kb instead requires `kb:write`, `cv`, and `kb`. Attachment search accepts only `{query}`.

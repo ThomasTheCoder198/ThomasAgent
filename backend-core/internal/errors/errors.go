@@ -5,205 +5,227 @@ package errors
 type Code string
 
 const (
-	CodeAgentKbInvalid             Code = "AGENT_KB_INVALID"
-	CodeAgentNotFound              Code = "AGENT_NOT_FOUND"
-	CodeAppDestinationRejected     Code = "APP_DESTINATION_REJECTED"
-	CodeAppNotFound                Code = "APP_NOT_FOUND"
-	CodeAppResponseInvalid         Code = "APP_RESPONSE_INVALID"
-	CodeAppTokenInvalid            Code = "APP_TOKEN_INVALID"
-	CodeAppToolFailed              Code = "APP_TOOL_FAILED"
-	CodeAppUnavailable             Code = "APP_UNAVAILABLE"
-	CodeAppVersionExists           Code = "APP_VERSION_EXISTS"
-	CodeAppVersionNotFound         Code = "APP_VERSION_NOT_FOUND"
-	CodeAuthCsrfInvalid            Code = "AUTH_CSRF_INVALID"
-	CodeAuthInvalidCredentials     Code = "AUTH_INVALID_CREDENTIALS"
-	CodeAuthSessionExpired         Code = "AUTH_SESSION_EXPIRED"
-	CodeBudgetDailyExceeded        Code = "BUDGET_DAILY_EXCEEDED"
-	CodeClientNetworkError         Code = "CLIENT_NETWORK_ERROR"
-	CodeComposioNotConfigured      Code = "COMPOSIO_NOT_CONFIGURED"
-	CodeComposioRejected           Code = "COMPOSIO_REJECTED"
-	CodeComposioToolkitLimit       Code = "COMPOSIO_TOOLKIT_LIMIT"
-	CodeComposioToolkitNotFound    Code = "COMPOSIO_TOOLKIT_NOT_FOUND"
-	CodeComposioUnavailable        Code = "COMPOSIO_UNAVAILABLE"
-	CodeConflict                   Code = "CONFLICT"
-	CodeConversationNotFound       Code = "CONVERSATION_NOT_FOUND"
-	CodeDeadLetterNotFound         Code = "DEAD_LETTER_NOT_FOUND"
-	CodeDeadLetterNotReplayable    Code = "DEAD_LETTER_NOT_REPLAYABLE"
-	CodeDependencyTimeout          Code = "DEPENDENCY_TIMEOUT"
-	CodeForbidden                  Code = "FORBIDDEN"
-	CodeIngestContentChanged       Code = "INGEST_CONTENT_CHANGED"
-	CodeIngestEmbeddingMismatch    Code = "INGEST_EMBEDDING_MISMATCH"
-	CodeIngestNoText               Code = "INGEST_NO_TEXT"
-	CodeIngestParseFailed          Code = "INGEST_PARSE_FAILED"
-	CodeInternalError              Code = "INTERNAL_ERROR"
-	CodeInternalTokenInvalid       Code = "INTERNAL_TOKEN_INVALID"
-	CodeKbFileNotFound             Code = "KB_FILE_NOT_FOUND"
-	CodeKbNodeNotFound             Code = "KB_NODE_NOT_FOUND"
-	CodeKbNotFound                 Code = "KB_NOT_FOUND"
-	CodeLLMModelCapabilityMismatch Code = "LLM_MODEL_CAPABILITY_MISMATCH"
-	CodeLLMModelInUse              Code = "LLM_MODEL_IN_USE"
-	CodeLLMModelNotFound           Code = "LLM_MODEL_NOT_FOUND"
-	CodeLLMNameTaken               Code = "LLM_NAME_TAKEN"
-	CodeLLMProviderNotFound        Code = "LLM_PROVIDER_NOT_FOUND"
-	CodeLLMProviderRejected        Code = "LLM_PROVIDER_REJECTED"
-	CodeLLMProviderSyncUnsupported Code = "LLM_PROVIDER_SYNC_UNSUPPORTED"
-	CodeLLMProviderUnreachable     Code = "LLM_PROVIDER_UNREACHABLE"
-	CodeLLMRoleNotAssigned         Code = "LLM_ROLE_NOT_ASSIGNED"
-	CodeMCPAuthRequired            Code = "MCP_AUTH_REQUIRED"
-	CodeMCPBudgetExceeded          Code = "MCP_BUDGET_EXCEEDED"
-	CodeMCPDestinationRejected     Code = "MCP_DESTINATION_REJECTED"
-	CodeMCPKeyInvalid              Code = "MCP_KEY_INVALID"
-	CodeMCPKeyLimitReached         Code = "MCP_KEY_LIMIT_REACHED"
-	CodeMCPKeyNameConflict         Code = "MCP_KEY_NAME_CONFLICT"
-	CodeMCPKeyNotFound             Code = "MCP_KEY_NOT_FOUND"
-	CodeMCPKeyRunLimit             Code = "MCP_KEY_RUN_LIMIT"
-	CodeMCPOAuthFailed             Code = "MCP_OAUTH_FAILED"
-	CodeMCPResponseInvalid         Code = "MCP_RESPONSE_INVALID"
-	CodeMCPServerDisabled          Code = "MCP_SERVER_DISABLED"
-	CodeMCPServerNotFound          Code = "MCP_SERVER_NOT_FOUND"
-	CodeMCPServerSlugTaken         Code = "MCP_SERVER_SLUG_TAKEN"
-	CodeMCPToolFailed              Code = "MCP_TOOL_FAILED"
-	CodeMCPUnavailable             Code = "MCP_UNAVAILABLE"
-	CodeMethodNotAllowed           Code = "METHOD_NOT_ALLOWED"
-	CodeNotFound                   Code = "NOT_FOUND"
-	CodeOrgDeleting                Code = "ORG_DELETING"
-	CodeOrgNameTaken               Code = "ORG_NAME_TAKEN"
-	CodeOrgNotDeletable            Code = "ORG_NOT_DELETABLE"
-	CodeOrgNotProvisioned          Code = "ORG_NOT_PROVISIONED"
-	CodeOrgRestoreConflict         Code = "ORG_RESTORE_CONFLICT"
-	CodePayloadTooLarge            Code = "PAYLOAD_TOO_LARGE"
-	CodeProviderUnavailable        Code = "PROVIDER_UNAVAILABLE"
-	CodeRagxUnavailable            Code = "RAGX_UNAVAILABLE"
-	CodeRateLimited                Code = "RATE_LIMITED"
-	CodeRunAlreadyActive           Code = "RUN_ALREADY_ACTIVE"
-	CodeRunBudgetExceeded          Code = "RUN_BUDGET_EXCEEDED"
-	CodeRunDeadlineExceeded        Code = "RUN_DEADLINE_EXCEEDED"
-	CodeRunInterrupted             Code = "RUN_INTERRUPTED"
-	CodeRunNotActive               Code = "RUN_NOT_ACTIVE"
-	CodeRunOutputTooLarge          Code = "RUN_OUTPUT_TOO_LARGE"
-	CodeRunStepLimit               Code = "RUN_STEP_LIMIT"
-	CodeRunStreamIncomplete        Code = "RUN_STREAM_INCOMPLETE"
-	CodeRunToolAborted             Code = "RUN_TOOL_ABORTED"
-	CodeSteerQueueFull             Code = "STEER_QUEUE_FULL"
-	CodeToolApprovalClosed         Code = "TOOL_APPROVAL_CLOSED"
-	CodeToolApprovalDenied         Code = "TOOL_APPROVAL_DENIED"
-	CodeToolApprovalExpired        Code = "TOOL_APPROVAL_EXPIRED"
-	CodeToolApprovalNotFound       Code = "TOOL_APPROVAL_NOT_FOUND"
-	CodeToolNeedsReview            Code = "TOOL_NEEDS_REVIEW"
-	CodeToolNotFound               Code = "TOOL_NOT_FOUND"
-	CodeUnauthenticated            Code = "UNAUTHENTICATED"
-	CodeUnsupportedMediaType       Code = "UNSUPPORTED_MEDIA_TYPE"
-	CodeValidationFailed           Code = "VALIDATION_FAILED"
-	CodeVisitorIdentityRequired    Code = "VISITOR_IDENTITY_REQUIRED"
-	CodeVisitorNotFound            Code = "VISITOR_NOT_FOUND"
-	CodeVisitorRunInProgress       Code = "VISITOR_RUN_IN_PROGRESS"
-	CodeVisitorTokenInvalid        Code = "VISITOR_TOKEN_INVALID"
-	CodeWidgetAlreadyExists        Code = "WIDGET_ALREADY_EXISTS"
-	CodeWidgetBudgetExceeded       Code = "WIDGET_BUDGET_EXCEEDED"
-	CodeWidgetNotFound             Code = "WIDGET_NOT_FOUND"
-	CodeWidgetOriginInvalid        Code = "WIDGET_ORIGIN_INVALID"
-	CodeWidgetOriginNotAllowed     Code = "WIDGET_ORIGIN_NOT_ALLOWED"
+	CodeAgentKbInvalid              Code = "AGENT_KB_INVALID"
+	CodeAgentNotFound               Code = "AGENT_NOT_FOUND"
+	CodeAppDestinationRejected      Code = "APP_DESTINATION_REJECTED"
+	CodeAppNotFound                 Code = "APP_NOT_FOUND"
+	CodeAppResponseInvalid          Code = "APP_RESPONSE_INVALID"
+	CodeAppTokenInvalid             Code = "APP_TOKEN_INVALID"
+	CodeAppToolFailed               Code = "APP_TOOL_FAILED"
+	CodeAppUnavailable              Code = "APP_UNAVAILABLE"
+	CodeAppVersionExists            Code = "APP_VERSION_EXISTS"
+	CodeAppVersionNotFound          Code = "APP_VERSION_NOT_FOUND"
+	CodeAttachmentFailed            Code = "ATTACHMENT_FAILED"
+	CodeAttachmentLimitReached      Code = "ATTACHMENT_LIMIT_REACHED"
+	CodeAttachmentNotFound          Code = "ATTACHMENT_NOT_FOUND"
+	CodeAttachmentNotReady          Code = "ATTACHMENT_NOT_READY"
+	CodeAttachmentVisionUnavailable Code = "ATTACHMENT_VISION_UNAVAILABLE"
+	CodeAuthCsrfInvalid             Code = "AUTH_CSRF_INVALID"
+	CodeAuthInvalidCredentials      Code = "AUTH_INVALID_CREDENTIALS"
+	CodeAuthSessionExpired          Code = "AUTH_SESSION_EXPIRED"
+	CodeBudgetDailyExceeded         Code = "BUDGET_DAILY_EXCEEDED"
+	CodeClientNetworkError          Code = "CLIENT_NETWORK_ERROR"
+	CodeComposioNotConfigured       Code = "COMPOSIO_NOT_CONFIGURED"
+	CodeComposioRejected            Code = "COMPOSIO_REJECTED"
+	CodeComposioToolkitLimit        Code = "COMPOSIO_TOOLKIT_LIMIT"
+	CodeComposioToolkitNotFound     Code = "COMPOSIO_TOOLKIT_NOT_FOUND"
+	CodeComposioUnavailable         Code = "COMPOSIO_UNAVAILABLE"
+	CodeConflict                    Code = "CONFLICT"
+	CodeConversationNotFound        Code = "CONVERSATION_NOT_FOUND"
+	CodeDeadLetterNotFound          Code = "DEAD_LETTER_NOT_FOUND"
+	CodeDeadLetterNotReplayable     Code = "DEAD_LETTER_NOT_REPLAYABLE"
+	CodeDependencyTimeout           Code = "DEPENDENCY_TIMEOUT"
+	CodeForbidden                   Code = "FORBIDDEN"
+	CodeGoogleAuthRequired          Code = "GOOGLE_AUTH_REQUIRED"
+	CodeGoogleFileNotSupported      Code = "GOOGLE_FILE_NOT_SUPPORTED"
+	CodeGoogleNotConnected          Code = "GOOGLE_NOT_CONNECTED"
+	CodeGoogleOAuthFailed           Code = "GOOGLE_OAUTH_FAILED"
+	CodeIngestContentChanged        Code = "INGEST_CONTENT_CHANGED"
+	CodeIngestEmbeddingMismatch     Code = "INGEST_EMBEDDING_MISMATCH"
+	CodeIngestNoText                Code = "INGEST_NO_TEXT"
+	CodeIngestParseFailed           Code = "INGEST_PARSE_FAILED"
+	CodeInternalError               Code = "INTERNAL_ERROR"
+	CodeInternalTokenInvalid        Code = "INTERNAL_TOKEN_INVALID"
+	CodeKbFileNotFound              Code = "KB_FILE_NOT_FOUND"
+	CodeKbNodeNotFound              Code = "KB_NODE_NOT_FOUND"
+	CodeKbNotFound                  Code = "KB_NOT_FOUND"
+	CodeKbSourceConflict            Code = "KB_SOURCE_CONFLICT"
+	CodeKbSourceNotFound            Code = "KB_SOURCE_NOT_FOUND"
+	CodeLLMModelCapabilityMismatch  Code = "LLM_MODEL_CAPABILITY_MISMATCH"
+	CodeLLMModelInUse               Code = "LLM_MODEL_IN_USE"
+	CodeLLMModelNotFound            Code = "LLM_MODEL_NOT_FOUND"
+	CodeLLMNameTaken                Code = "LLM_NAME_TAKEN"
+	CodeLLMProviderNotFound         Code = "LLM_PROVIDER_NOT_FOUND"
+	CodeLLMProviderRejected         Code = "LLM_PROVIDER_REJECTED"
+	CodeLLMProviderSyncUnsupported  Code = "LLM_PROVIDER_SYNC_UNSUPPORTED"
+	CodeLLMProviderUnreachable      Code = "LLM_PROVIDER_UNREACHABLE"
+	CodeLLMRoleNotAssigned          Code = "LLM_ROLE_NOT_ASSIGNED"
+	CodeMCPAuthRequired             Code = "MCP_AUTH_REQUIRED"
+	CodeMCPBudgetExceeded           Code = "MCP_BUDGET_EXCEEDED"
+	CodeMCPDestinationRejected      Code = "MCP_DESTINATION_REJECTED"
+	CodeMCPKeyInvalid               Code = "MCP_KEY_INVALID"
+	CodeMCPKeyLimitReached          Code = "MCP_KEY_LIMIT_REACHED"
+	CodeMCPKeyNameConflict          Code = "MCP_KEY_NAME_CONFLICT"
+	CodeMCPKeyNotFound              Code = "MCP_KEY_NOT_FOUND"
+	CodeMCPKeyRunLimit              Code = "MCP_KEY_RUN_LIMIT"
+	CodeMCPOAuthFailed              Code = "MCP_OAUTH_FAILED"
+	CodeMCPResponseInvalid          Code = "MCP_RESPONSE_INVALID"
+	CodeMCPServerDisabled           Code = "MCP_SERVER_DISABLED"
+	CodeMCPServerNotFound           Code = "MCP_SERVER_NOT_FOUND"
+	CodeMCPServerSlugTaken          Code = "MCP_SERVER_SLUG_TAKEN"
+	CodeMCPToolFailed               Code = "MCP_TOOL_FAILED"
+	CodeMCPUnavailable              Code = "MCP_UNAVAILABLE"
+	CodeMethodNotAllowed            Code = "METHOD_NOT_ALLOWED"
+	CodeNotFound                    Code = "NOT_FOUND"
+	CodeOrgDeleting                 Code = "ORG_DELETING"
+	CodeOrgNameTaken                Code = "ORG_NAME_TAKEN"
+	CodeOrgNotDeletable             Code = "ORG_NOT_DELETABLE"
+	CodeOrgNotProvisioned           Code = "ORG_NOT_PROVISIONED"
+	CodeOrgRestoreConflict          Code = "ORG_RESTORE_CONFLICT"
+	CodePayloadTooLarge             Code = "PAYLOAD_TOO_LARGE"
+	CodeProviderUnavailable         Code = "PROVIDER_UNAVAILABLE"
+	CodeRagxUnavailable             Code = "RAGX_UNAVAILABLE"
+	CodeRateLimited                 Code = "RATE_LIMITED"
+	CodeRunAlreadyActive            Code = "RUN_ALREADY_ACTIVE"
+	CodeRunBudgetExceeded           Code = "RUN_BUDGET_EXCEEDED"
+	CodeRunDeadlineExceeded         Code = "RUN_DEADLINE_EXCEEDED"
+	CodeRunInterrupted              Code = "RUN_INTERRUPTED"
+	CodeRunNotActive                Code = "RUN_NOT_ACTIVE"
+	CodeRunOutputTooLarge           Code = "RUN_OUTPUT_TOO_LARGE"
+	CodeRunStepLimit                Code = "RUN_STEP_LIMIT"
+	CodeRunStreamIncomplete         Code = "RUN_STREAM_INCOMPLETE"
+	CodeRunToolAborted              Code = "RUN_TOOL_ABORTED"
+	CodeSteerQueueFull              Code = "STEER_QUEUE_FULL"
+	CodeToolApprovalClosed          Code = "TOOL_APPROVAL_CLOSED"
+	CodeToolApprovalDenied          Code = "TOOL_APPROVAL_DENIED"
+	CodeToolApprovalExpired         Code = "TOOL_APPROVAL_EXPIRED"
+	CodeToolApprovalNotFound        Code = "TOOL_APPROVAL_NOT_FOUND"
+	CodeToolNeedsReview             Code = "TOOL_NEEDS_REVIEW"
+	CodeToolNotFound                Code = "TOOL_NOT_FOUND"
+	CodeUnauthenticated             Code = "UNAUTHENTICATED"
+	CodeUnsupportedMediaType        Code = "UNSUPPORTED_MEDIA_TYPE"
+	CodeValidationFailed            Code = "VALIDATION_FAILED"
+	CodeVisitorIdentityRequired     Code = "VISITOR_IDENTITY_REQUIRED"
+	CodeVisitorNotFound             Code = "VISITOR_NOT_FOUND"
+	CodeVisitorRunInProgress        Code = "VISITOR_RUN_IN_PROGRESS"
+	CodeVisitorTokenInvalid         Code = "VISITOR_TOKEN_INVALID"
+	CodeWidgetAlreadyExists         Code = "WIDGET_ALREADY_EXISTS"
+	CodeWidgetBudgetExceeded        Code = "WIDGET_BUDGET_EXCEEDED"
+	CodeWidgetNotFound              Code = "WIDGET_NOT_FOUND"
+	CodeWidgetOriginInvalid         Code = "WIDGET_ORIGIN_INVALID"
+	CodeWidgetOriginNotAllowed      Code = "WIDGET_ORIGIN_NOT_ALLOWED"
 )
 
 const (
-	ErrAgentKbInvalid             NamedError = NamedError(CodeAgentKbInvalid)
-	ErrAgentNotFound              NamedError = NamedError(CodeAgentNotFound)
-	ErrAppDestinationRejected     NamedError = NamedError(CodeAppDestinationRejected)
-	ErrAppNotFound                NamedError = NamedError(CodeAppNotFound)
-	ErrAppResponseInvalid         NamedError = NamedError(CodeAppResponseInvalid)
-	ErrAppTokenInvalid            NamedError = NamedError(CodeAppTokenInvalid)
-	ErrAppToolFailed              NamedError = NamedError(CodeAppToolFailed)
-	ErrAppUnavailable             NamedError = NamedError(CodeAppUnavailable)
-	ErrAppVersionExists           NamedError = NamedError(CodeAppVersionExists)
-	ErrAppVersionNotFound         NamedError = NamedError(CodeAppVersionNotFound)
-	ErrAuthCsrfInvalid            NamedError = NamedError(CodeAuthCsrfInvalid)
-	ErrAuthInvalidCredentials     NamedError = NamedError(CodeAuthInvalidCredentials)
-	ErrAuthSessionExpired         NamedError = NamedError(CodeAuthSessionExpired)
-	ErrBudgetDailyExceeded        NamedError = NamedError(CodeBudgetDailyExceeded)
-	ErrClientNetworkError         NamedError = NamedError(CodeClientNetworkError)
-	ErrComposioNotConfigured      NamedError = NamedError(CodeComposioNotConfigured)
-	ErrComposioRejected           NamedError = NamedError(CodeComposioRejected)
-	ErrComposioToolkitLimit       NamedError = NamedError(CodeComposioToolkitLimit)
-	ErrComposioToolkitNotFound    NamedError = NamedError(CodeComposioToolkitNotFound)
-	ErrComposioUnavailable        NamedError = NamedError(CodeComposioUnavailable)
-	ErrConflict                   NamedError = NamedError(CodeConflict)
-	ErrConversationNotFound       NamedError = NamedError(CodeConversationNotFound)
-	ErrDeadLetterNotFound         NamedError = NamedError(CodeDeadLetterNotFound)
-	ErrDeadLetterNotReplayable    NamedError = NamedError(CodeDeadLetterNotReplayable)
-	ErrDependencyTimeout          NamedError = NamedError(CodeDependencyTimeout)
-	ErrForbidden                  NamedError = NamedError(CodeForbidden)
-	ErrIngestContentChanged       NamedError = NamedError(CodeIngestContentChanged)
-	ErrIngestEmbeddingMismatch    NamedError = NamedError(CodeIngestEmbeddingMismatch)
-	ErrIngestNoText               NamedError = NamedError(CodeIngestNoText)
-	ErrIngestParseFailed          NamedError = NamedError(CodeIngestParseFailed)
-	ErrInternalError              NamedError = NamedError(CodeInternalError)
-	ErrInternalTokenInvalid       NamedError = NamedError(CodeInternalTokenInvalid)
-	ErrKbFileNotFound             NamedError = NamedError(CodeKbFileNotFound)
-	ErrKbNodeNotFound             NamedError = NamedError(CodeKbNodeNotFound)
-	ErrKbNotFound                 NamedError = NamedError(CodeKbNotFound)
-	ErrLLMModelCapabilityMismatch NamedError = NamedError(CodeLLMModelCapabilityMismatch)
-	ErrLLMModelInUse              NamedError = NamedError(CodeLLMModelInUse)
-	ErrLLMModelNotFound           NamedError = NamedError(CodeLLMModelNotFound)
-	ErrLLMNameTaken               NamedError = NamedError(CodeLLMNameTaken)
-	ErrLLMProviderNotFound        NamedError = NamedError(CodeLLMProviderNotFound)
-	ErrLLMProviderRejected        NamedError = NamedError(CodeLLMProviderRejected)
-	ErrLLMProviderSyncUnsupported NamedError = NamedError(CodeLLMProviderSyncUnsupported)
-	ErrLLMProviderUnreachable     NamedError = NamedError(CodeLLMProviderUnreachable)
-	ErrLLMRoleNotAssigned         NamedError = NamedError(CodeLLMRoleNotAssigned)
-	ErrMCPAuthRequired            NamedError = NamedError(CodeMCPAuthRequired)
-	ErrMCPBudgetExceeded          NamedError = NamedError(CodeMCPBudgetExceeded)
-	ErrMCPDestinationRejected     NamedError = NamedError(CodeMCPDestinationRejected)
-	ErrMCPKeyInvalid              NamedError = NamedError(CodeMCPKeyInvalid)
-	ErrMCPKeyLimitReached         NamedError = NamedError(CodeMCPKeyLimitReached)
-	ErrMCPKeyNameConflict         NamedError = NamedError(CodeMCPKeyNameConflict)
-	ErrMCPKeyNotFound             NamedError = NamedError(CodeMCPKeyNotFound)
-	ErrMCPKeyRunLimit             NamedError = NamedError(CodeMCPKeyRunLimit)
-	ErrMCPOAuthFailed             NamedError = NamedError(CodeMCPOAuthFailed)
-	ErrMCPResponseInvalid         NamedError = NamedError(CodeMCPResponseInvalid)
-	ErrMCPServerDisabled          NamedError = NamedError(CodeMCPServerDisabled)
-	ErrMCPServerNotFound          NamedError = NamedError(CodeMCPServerNotFound)
-	ErrMCPServerSlugTaken         NamedError = NamedError(CodeMCPServerSlugTaken)
-	ErrMCPToolFailed              NamedError = NamedError(CodeMCPToolFailed)
-	ErrMCPUnavailable             NamedError = NamedError(CodeMCPUnavailable)
-	ErrMethodNotAllowed           NamedError = NamedError(CodeMethodNotAllowed)
-	ErrNotFound                   NamedError = NamedError(CodeNotFound)
-	ErrOrgDeleting                NamedError = NamedError(CodeOrgDeleting)
-	ErrOrgNameTaken               NamedError = NamedError(CodeOrgNameTaken)
-	ErrOrgNotDeletable            NamedError = NamedError(CodeOrgNotDeletable)
-	ErrOrgNotProvisioned          NamedError = NamedError(CodeOrgNotProvisioned)
-	ErrOrgRestoreConflict         NamedError = NamedError(CodeOrgRestoreConflict)
-	ErrPayloadTooLarge            NamedError = NamedError(CodePayloadTooLarge)
-	ErrProviderUnavailable        NamedError = NamedError(CodeProviderUnavailable)
-	ErrRagxUnavailable            NamedError = NamedError(CodeRagxUnavailable)
-	ErrRateLimited                NamedError = NamedError(CodeRateLimited)
-	ErrRunAlreadyActive           NamedError = NamedError(CodeRunAlreadyActive)
-	ErrRunBudgetExceeded          NamedError = NamedError(CodeRunBudgetExceeded)
-	ErrRunDeadlineExceeded        NamedError = NamedError(CodeRunDeadlineExceeded)
-	ErrRunInterrupted             NamedError = NamedError(CodeRunInterrupted)
-	ErrRunNotActive               NamedError = NamedError(CodeRunNotActive)
-	ErrRunOutputTooLarge          NamedError = NamedError(CodeRunOutputTooLarge)
-	ErrRunStepLimit               NamedError = NamedError(CodeRunStepLimit)
-	ErrRunStreamIncomplete        NamedError = NamedError(CodeRunStreamIncomplete)
-	ErrRunToolAborted             NamedError = NamedError(CodeRunToolAborted)
-	ErrSteerQueueFull             NamedError = NamedError(CodeSteerQueueFull)
-	ErrToolApprovalClosed         NamedError = NamedError(CodeToolApprovalClosed)
-	ErrToolApprovalDenied         NamedError = NamedError(CodeToolApprovalDenied)
-	ErrToolApprovalExpired        NamedError = NamedError(CodeToolApprovalExpired)
-	ErrToolApprovalNotFound       NamedError = NamedError(CodeToolApprovalNotFound)
-	ErrToolNeedsReview            NamedError = NamedError(CodeToolNeedsReview)
-	ErrToolNotFound               NamedError = NamedError(CodeToolNotFound)
-	ErrUnauthenticated            NamedError = NamedError(CodeUnauthenticated)
-	ErrUnsupportedMediaType       NamedError = NamedError(CodeUnsupportedMediaType)
-	ErrValidationFailed           NamedError = NamedError(CodeValidationFailed)
-	ErrVisitorIdentityRequired    NamedError = NamedError(CodeVisitorIdentityRequired)
-	ErrVisitorNotFound            NamedError = NamedError(CodeVisitorNotFound)
-	ErrVisitorRunInProgress       NamedError = NamedError(CodeVisitorRunInProgress)
-	ErrVisitorTokenInvalid        NamedError = NamedError(CodeVisitorTokenInvalid)
-	ErrWidgetAlreadyExists        NamedError = NamedError(CodeWidgetAlreadyExists)
-	ErrWidgetBudgetExceeded       NamedError = NamedError(CodeWidgetBudgetExceeded)
-	ErrWidgetNotFound             NamedError = NamedError(CodeWidgetNotFound)
-	ErrWidgetOriginInvalid        NamedError = NamedError(CodeWidgetOriginInvalid)
-	ErrWidgetOriginNotAllowed     NamedError = NamedError(CodeWidgetOriginNotAllowed)
+	ErrAgentKbInvalid              NamedError = NamedError(CodeAgentKbInvalid)
+	ErrAgentNotFound               NamedError = NamedError(CodeAgentNotFound)
+	ErrAppDestinationRejected      NamedError = NamedError(CodeAppDestinationRejected)
+	ErrAppNotFound                 NamedError = NamedError(CodeAppNotFound)
+	ErrAppResponseInvalid          NamedError = NamedError(CodeAppResponseInvalid)
+	ErrAppTokenInvalid             NamedError = NamedError(CodeAppTokenInvalid)
+	ErrAppToolFailed               NamedError = NamedError(CodeAppToolFailed)
+	ErrAppUnavailable              NamedError = NamedError(CodeAppUnavailable)
+	ErrAppVersionExists            NamedError = NamedError(CodeAppVersionExists)
+	ErrAppVersionNotFound          NamedError = NamedError(CodeAppVersionNotFound)
+	ErrAttachmentFailed            NamedError = NamedError(CodeAttachmentFailed)
+	ErrAttachmentLimitReached      NamedError = NamedError(CodeAttachmentLimitReached)
+	ErrAttachmentNotFound          NamedError = NamedError(CodeAttachmentNotFound)
+	ErrAttachmentNotReady          NamedError = NamedError(CodeAttachmentNotReady)
+	ErrAttachmentVisionUnavailable NamedError = NamedError(CodeAttachmentVisionUnavailable)
+	ErrAuthCsrfInvalid             NamedError = NamedError(CodeAuthCsrfInvalid)
+	ErrAuthInvalidCredentials      NamedError = NamedError(CodeAuthInvalidCredentials)
+	ErrAuthSessionExpired          NamedError = NamedError(CodeAuthSessionExpired)
+	ErrBudgetDailyExceeded         NamedError = NamedError(CodeBudgetDailyExceeded)
+	ErrClientNetworkError          NamedError = NamedError(CodeClientNetworkError)
+	ErrComposioNotConfigured       NamedError = NamedError(CodeComposioNotConfigured)
+	ErrComposioRejected            NamedError = NamedError(CodeComposioRejected)
+	ErrComposioToolkitLimit        NamedError = NamedError(CodeComposioToolkitLimit)
+	ErrComposioToolkitNotFound     NamedError = NamedError(CodeComposioToolkitNotFound)
+	ErrComposioUnavailable         NamedError = NamedError(CodeComposioUnavailable)
+	ErrConflict                    NamedError = NamedError(CodeConflict)
+	ErrConversationNotFound        NamedError = NamedError(CodeConversationNotFound)
+	ErrDeadLetterNotFound          NamedError = NamedError(CodeDeadLetterNotFound)
+	ErrDeadLetterNotReplayable     NamedError = NamedError(CodeDeadLetterNotReplayable)
+	ErrDependencyTimeout           NamedError = NamedError(CodeDependencyTimeout)
+	ErrForbidden                   NamedError = NamedError(CodeForbidden)
+	ErrGoogleAuthRequired          NamedError = NamedError(CodeGoogleAuthRequired)
+	ErrGoogleFileNotSupported      NamedError = NamedError(CodeGoogleFileNotSupported)
+	ErrGoogleNotConnected          NamedError = NamedError(CodeGoogleNotConnected)
+	ErrGoogleOAuthFailed           NamedError = NamedError(CodeGoogleOAuthFailed)
+	ErrIngestContentChanged        NamedError = NamedError(CodeIngestContentChanged)
+	ErrIngestEmbeddingMismatch     NamedError = NamedError(CodeIngestEmbeddingMismatch)
+	ErrIngestNoText                NamedError = NamedError(CodeIngestNoText)
+	ErrIngestParseFailed           NamedError = NamedError(CodeIngestParseFailed)
+	ErrInternalError               NamedError = NamedError(CodeInternalError)
+	ErrInternalTokenInvalid        NamedError = NamedError(CodeInternalTokenInvalid)
+	ErrKbFileNotFound              NamedError = NamedError(CodeKbFileNotFound)
+	ErrKbNodeNotFound              NamedError = NamedError(CodeKbNodeNotFound)
+	ErrKbNotFound                  NamedError = NamedError(CodeKbNotFound)
+	ErrKbSourceConflict            NamedError = NamedError(CodeKbSourceConflict)
+	ErrKbSourceNotFound            NamedError = NamedError(CodeKbSourceNotFound)
+	ErrLLMModelCapabilityMismatch  NamedError = NamedError(CodeLLMModelCapabilityMismatch)
+	ErrLLMModelInUse               NamedError = NamedError(CodeLLMModelInUse)
+	ErrLLMModelNotFound            NamedError = NamedError(CodeLLMModelNotFound)
+	ErrLLMNameTaken                NamedError = NamedError(CodeLLMNameTaken)
+	ErrLLMProviderNotFound         NamedError = NamedError(CodeLLMProviderNotFound)
+	ErrLLMProviderRejected         NamedError = NamedError(CodeLLMProviderRejected)
+	ErrLLMProviderSyncUnsupported  NamedError = NamedError(CodeLLMProviderSyncUnsupported)
+	ErrLLMProviderUnreachable      NamedError = NamedError(CodeLLMProviderUnreachable)
+	ErrLLMRoleNotAssigned          NamedError = NamedError(CodeLLMRoleNotAssigned)
+	ErrMCPAuthRequired             NamedError = NamedError(CodeMCPAuthRequired)
+	ErrMCPBudgetExceeded           NamedError = NamedError(CodeMCPBudgetExceeded)
+	ErrMCPDestinationRejected      NamedError = NamedError(CodeMCPDestinationRejected)
+	ErrMCPKeyInvalid               NamedError = NamedError(CodeMCPKeyInvalid)
+	ErrMCPKeyLimitReached          NamedError = NamedError(CodeMCPKeyLimitReached)
+	ErrMCPKeyNameConflict          NamedError = NamedError(CodeMCPKeyNameConflict)
+	ErrMCPKeyNotFound              NamedError = NamedError(CodeMCPKeyNotFound)
+	ErrMCPKeyRunLimit              NamedError = NamedError(CodeMCPKeyRunLimit)
+	ErrMCPOAuthFailed              NamedError = NamedError(CodeMCPOAuthFailed)
+	ErrMCPResponseInvalid          NamedError = NamedError(CodeMCPResponseInvalid)
+	ErrMCPServerDisabled           NamedError = NamedError(CodeMCPServerDisabled)
+	ErrMCPServerNotFound           NamedError = NamedError(CodeMCPServerNotFound)
+	ErrMCPServerSlugTaken          NamedError = NamedError(CodeMCPServerSlugTaken)
+	ErrMCPToolFailed               NamedError = NamedError(CodeMCPToolFailed)
+	ErrMCPUnavailable              NamedError = NamedError(CodeMCPUnavailable)
+	ErrMethodNotAllowed            NamedError = NamedError(CodeMethodNotAllowed)
+	ErrNotFound                    NamedError = NamedError(CodeNotFound)
+	ErrOrgDeleting                 NamedError = NamedError(CodeOrgDeleting)
+	ErrOrgNameTaken                NamedError = NamedError(CodeOrgNameTaken)
+	ErrOrgNotDeletable             NamedError = NamedError(CodeOrgNotDeletable)
+	ErrOrgNotProvisioned           NamedError = NamedError(CodeOrgNotProvisioned)
+	ErrOrgRestoreConflict          NamedError = NamedError(CodeOrgRestoreConflict)
+	ErrPayloadTooLarge             NamedError = NamedError(CodePayloadTooLarge)
+	ErrProviderUnavailable         NamedError = NamedError(CodeProviderUnavailable)
+	ErrRagxUnavailable             NamedError = NamedError(CodeRagxUnavailable)
+	ErrRateLimited                 NamedError = NamedError(CodeRateLimited)
+	ErrRunAlreadyActive            NamedError = NamedError(CodeRunAlreadyActive)
+	ErrRunBudgetExceeded           NamedError = NamedError(CodeRunBudgetExceeded)
+	ErrRunDeadlineExceeded         NamedError = NamedError(CodeRunDeadlineExceeded)
+	ErrRunInterrupted              NamedError = NamedError(CodeRunInterrupted)
+	ErrRunNotActive                NamedError = NamedError(CodeRunNotActive)
+	ErrRunOutputTooLarge           NamedError = NamedError(CodeRunOutputTooLarge)
+	ErrRunStepLimit                NamedError = NamedError(CodeRunStepLimit)
+	ErrRunStreamIncomplete         NamedError = NamedError(CodeRunStreamIncomplete)
+	ErrRunToolAborted              NamedError = NamedError(CodeRunToolAborted)
+	ErrSteerQueueFull              NamedError = NamedError(CodeSteerQueueFull)
+	ErrToolApprovalClosed          NamedError = NamedError(CodeToolApprovalClosed)
+	ErrToolApprovalDenied          NamedError = NamedError(CodeToolApprovalDenied)
+	ErrToolApprovalExpired         NamedError = NamedError(CodeToolApprovalExpired)
+	ErrToolApprovalNotFound        NamedError = NamedError(CodeToolApprovalNotFound)
+	ErrToolNeedsReview             NamedError = NamedError(CodeToolNeedsReview)
+	ErrToolNotFound                NamedError = NamedError(CodeToolNotFound)
+	ErrUnauthenticated             NamedError = NamedError(CodeUnauthenticated)
+	ErrUnsupportedMediaType        NamedError = NamedError(CodeUnsupportedMediaType)
+	ErrValidationFailed            NamedError = NamedError(CodeValidationFailed)
+	ErrVisitorIdentityRequired     NamedError = NamedError(CodeVisitorIdentityRequired)
+	ErrVisitorNotFound             NamedError = NamedError(CodeVisitorNotFound)
+	ErrVisitorRunInProgress        NamedError = NamedError(CodeVisitorRunInProgress)
+	ErrVisitorTokenInvalid         NamedError = NamedError(CodeVisitorTokenInvalid)
+	ErrWidgetAlreadyExists         NamedError = NamedError(CodeWidgetAlreadyExists)
+	ErrWidgetBudgetExceeded        NamedError = NamedError(CodeWidgetBudgetExceeded)
+	ErrWidgetNotFound              NamedError = NamedError(CodeWidgetNotFound)
+	ErrWidgetOriginInvalid         NamedError = NamedError(CodeWidgetOriginInvalid)
+	ErrWidgetOriginNotAllowed      NamedError = NamedError(CodeWidgetOriginNotAllowed)
 )
 
 func LookupDefinition(code Code) ErrorDefinition {
@@ -228,6 +250,16 @@ func LookupDefinition(code Code) ErrorDefinition {
 		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Phiên bản này đã tồn tại với nội dung khác. Hãy tăng số phiên bản.", MessageEN: "This version already exists with different content. Bump the version."}
 	case CodeAppVersionNotFound:
 		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy phiên bản ứng dụng.", MessageEN: "App version not found."}
+	case CodeAttachmentFailed:
+		return ErrorDefinition{HTTPStatus: 422, Retryable: false, MessageVI: "Không thể xử lý tệp đính kèm.", MessageEN: "The attachment could not be processed."}
+	case CodeAttachmentLimitReached:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Đã đạt giới hạn tệp đính kèm.", MessageEN: "The attachment limit was reached."}
+	case CodeAttachmentNotFound:
+		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy tệp đính kèm.", MessageEN: "The attachment was not found."}
+	case CodeAttachmentNotReady:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: true, MessageVI: "Tệp đính kèm chưa sẵn sàng.", MessageEN: "The attachment is not ready."}
+	case CodeAttachmentVisionUnavailable:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Không có mô hình đọc ảnh.", MessageEN: "No vision model is available."}
 	case CodeAuthCsrfInvalid:
 		return ErrorDefinition{HTTPStatus: 403, Retryable: false, MessageVI: "Yêu cầu không hợp lệ, vui lòng tải lại trang.", MessageEN: "Invalid request, please reload the page."}
 	case CodeAuthInvalidCredentials:
@@ -260,6 +292,14 @@ func LookupDefinition(code Code) ErrorDefinition {
 		return ErrorDefinition{HTTPStatus: 504, Retryable: true, MessageVI: "Dịch vụ phụ thuộc phản hồi quá chậm.", MessageEN: "A dependency timed out."}
 	case CodeForbidden:
 		return ErrorDefinition{HTTPStatus: 403, Retryable: false, MessageVI: "Bạn không có quyền thực hiện thao tác này.", MessageEN: "You are not allowed to do this."}
+	case CodeGoogleAuthRequired:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Vui lòng kết nối lại Google.", MessageEN: "Please reconnect Google."}
+	case CodeGoogleFileNotSupported:
+		return ErrorDefinition{HTTPStatus: 422, Retryable: false, MessageVI: "Không hỗ trợ tệp Google này.", MessageEN: "This Google file is not supported."}
+	case CodeGoogleNotConnected:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Chưa kết nối Google.", MessageEN: "Google is not connected."}
+	case CodeGoogleOAuthFailed:
+		return ErrorDefinition{HTTPStatus: 400, Retryable: false, MessageVI: "Kết nối Google thất bại.", MessageEN: "Google authorization failed."}
 	case CodeIngestContentChanged:
 		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Nội dung tệp đã thay đổi sau khi tải lên. Vui lòng tải lại.", MessageEN: "The file changed after upload. Please upload it again."}
 	case CodeIngestEmbeddingMismatch:
@@ -278,6 +318,10 @@ func LookupDefinition(code Code) ErrorDefinition {
 		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy mục tài liệu.", MessageEN: "Document section not found."}
 	case CodeKbNotFound:
 		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy Knowledge Base.", MessageEN: "Knowledge Base not found."}
+	case CodeKbSourceConflict:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Nguồn đã có trong kho tri thức.", MessageEN: "The source already exists in this knowledge base."}
+	case CodeKbSourceNotFound:
+		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy nguồn tri thức.", MessageEN: "The knowledge base source was not found."}
 	case CodeLLMModelCapabilityMismatch:
 		return ErrorDefinition{HTTPStatus: 422, Retryable: false, MessageVI: "Model không có khả năng cần cho vai trò này.", MessageEN: "The model lacks a capability this role requires."}
 	case CodeLLMModelInUse:

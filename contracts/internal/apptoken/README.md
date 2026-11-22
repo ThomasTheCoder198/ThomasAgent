@@ -28,3 +28,5 @@ Payload field order is `iss, aud, oid, kb, ch, aid, vid, scp, rid, jti, iat, exp
 ## Common failures
 
 - Stale vector → run `task gen`.
+
+M5 attachment contracts: `chat-attachment.json` defines limits and dotted extensions shared with KB upload. App-token `attachment[]` and `attachmentInvalid[]` hold the cv UUID and required-conversation vectors separately from legacy verifier cases until attachment support lands. Scopes: `attachment:read`, `attachment:write`, `tool:attachment_search`. Core attachment and Google operations carry `x-status: planned`; remove it when each route is registered. AgentCreate and AgentPatch accept attachmentPolicy; AgentInput names the shared input contract.

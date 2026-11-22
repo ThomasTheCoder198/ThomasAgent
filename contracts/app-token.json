@@ -1,4 +1,33 @@
 {
+  "attachment": [
+    {
+      "name": "attachment read carries conversation",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6InRob21hcy1hcHArand0Iiwia2lkIjoidGVzdC0xIn0.eyJjdiI6IjFkNDg2MDdlLWNiMDItNGFjMC1hYTNlLTk5NzAyMzY2NzFkZiIsImlzcyI6InRob21hcy1jb3JlIiwiYXVkIjoicmFneCIsIm9pZCI6Im9yZy1hbHBoYSIsInNjcCI6ImF0dGFjaG1lbnQ6cmVhZCIsInJpZCI6InJlcV8zZjJiOGMxZS05ZDRhLTRiN2UtOGYyMS0wYzZkNWU0YTNiMjEiLCJqdGkiOiJqdGktMDAwMSIsImlhdCI6MTc5MDk5OTk5NSwiZXhwIjoxNzkxMDAwMDU1fQ.WziaI6be_89hcBJ_9lhfbqBPybH5Cp6T8xyZrD4WZ90A9j3_P8JEED91e9i9TlAU2k6DCSlFXU_aWitdT0k1DQ",
+      "claims": {
+        "cv": "1d48607e-cb02-4ac0-aa3e-9970236671df",
+        "iss": "thomas-core",
+        "aud": "ragx",
+        "oid": "org-alpha",
+        "scp": "attachment:read",
+        "rid": "req_3f2b8c1e-9d4a-4b7e-8f21-0c6d5e4a3b21",
+        "jti": "jti-0001",
+        "iat": 1790999995,
+        "exp": 1791000055
+      }
+    }
+  ],
+  "attachmentInvalid": [
+    {
+      "name": "attachment read with invalid conversation",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6InRob21hcy1hcHArand0Iiwia2lkIjoidGVzdC0xIn0.eyJjdiI6Im5vdC1hLXV1aWQiLCJpc3MiOiJ0aG9tYXMtY29yZSIsImF1ZCI6InJhZ3giLCJvaWQiOiJvcmctYWxwaGEiLCJzY3AiOiJhdHRhY2htZW50OnJlYWQiLCJyaWQiOiJyZXFfM2YyYjhjMWUtOWQ0YS00YjdlLThmMjEtMGM2ZDVlNGEzYjIxIiwianRpIjoianRpLTAwMDEiLCJpYXQiOjE3OTA5OTk5OTUsImV4cCI6MTc5MTAwMDA1NX0.VBqpaErShi3VV6h6IZsmoo0-dezgPLzeITP2ahRrxOTRd0MsKl7A3VK9h0pyjiZ2qSFIfDpAHRJ8FKXde_HPDg",
+      "reason": "invalid_claim"
+    },
+    {
+      "name": "attachment read without conversation",
+      "token": "eyJhbGciOiJFZERTQSIsInR5cCI6InRob21hcy1hcHArand0Iiwia2lkIjoidGVzdC0xIn0.eyJpc3MiOiJ0aG9tYXMtY29yZSIsImF1ZCI6InJhZ3giLCJvaWQiOiJvcmctYWxwaGEiLCJzY3AiOiJhdHRhY2htZW50OnJlYWQiLCJyaWQiOiJyZXFfM2YyYjhjMWUtOWQ0YS00YjdlLThmMjEtMGM2ZDVlNGEzYjIxIiwianRpIjoianRpLTAwMDEiLCJpYXQiOjE3OTA5OTk5OTUsImV4cCI6MTc5MTAwMDA1NX0.AC9DXBN8kRM9BINnW9V6epxkxdXno5TsjFsRdM0wDdvrykfS_QVgbKlh4h-p3rNbkeqNL0xRd0osaS6nQflOAw",
+      "reason": "missing_claim"
+    }
+  ],
   "algorithm": "EdDSA",
   "type": "thomas-app+jwt",
   "issuer": "thomas-core",

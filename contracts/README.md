@@ -110,3 +110,7 @@ Organization DELETE is now restorable; the core contract defines deleted=true li
 
 ## Agent MCP keys
 The `MCP keys` tag documents the operator API for per-Agent MCP bearer keys. The secret appears only in the `201` response of `createAgentMcpKey`. Seven `MCP_*` codes cover key, server and budget errors (`MCP_KEY_INVALID` is the single 401 for every authentication failure). App tokens gain channel `mcp`, where `vid` carries the key id.
+
+M5 attachment contracts: `chat-attachment.json` defines limits and dotted extensions shared with KB upload. App-token `attachment[]` and `attachmentInvalid[]` hold the cv UUID and required-conversation vectors separately from legacy verifier cases until attachment support lands. Scopes: `attachment:read`, `attachment:write`, `tool:attachment_search`. Core attachment and Google operations carry `x-status: planned`; remove it when each route is registered. AgentCreate and AgentPatch accept attachmentPolicy; AgentInput names the shared input contract.
+
+Google callback uses the web origin through the Next rewrite: CORE_GOOGLE_REDIRECT_URL defaults to http://localhost:3000/api/v1/google/oauth/callback; CORE_GOOGLE_CONNECTED_URL defaults to http://localhost:3000/google/connected. Save-to-KB returns SavedToKb; attachment citations use optional attachmentId and omit kbId (or use an empty value). GoogleConnection.configured is required; Picker credentials include expiresAt.

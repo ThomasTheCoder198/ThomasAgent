@@ -22,6 +22,78 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AttachmentContentMode.
+const (
+	AttachmentContentModeImage   AttachmentContentMode = "image"
+	AttachmentContentModeIndexed AttachmentContentMode = "indexed"
+	AttachmentContentModeInline  AttachmentContentMode = "inline"
+)
+
+// Valid indicates whether the value is a known member of the AttachmentContentMode enum.
+func (e AttachmentContentMode) Valid() bool {
+	switch e {
+	case AttachmentContentModeImage:
+		return true
+	case AttachmentContentModeIndexed:
+		return true
+	case AttachmentContentModeInline:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChatAttachmentMode.
+const (
+	ChatAttachmentModeImage       ChatAttachmentMode = "image"
+	ChatAttachmentModeIndexed     ChatAttachmentMode = "indexed"
+	ChatAttachmentModeInline      ChatAttachmentMode = "inline"
+	ChatAttachmentModeLessThannil ChatAttachmentMode = "<nil>"
+)
+
+// Valid indicates whether the value is a known member of the ChatAttachmentMode enum.
+func (e ChatAttachmentMode) Valid() bool {
+	switch e {
+	case ChatAttachmentModeImage:
+		return true
+	case ChatAttachmentModeIndexed:
+		return true
+	case ChatAttachmentModeInline:
+		return true
+	case ChatAttachmentModeLessThannil:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChatAttachmentStatus.
+const (
+	ChatAttachmentStatusExpired    ChatAttachmentStatus = "expired"
+	ChatAttachmentStatusFailed     ChatAttachmentStatus = "failed"
+	ChatAttachmentStatusProcessing ChatAttachmentStatus = "processing"
+	ChatAttachmentStatusReady      ChatAttachmentStatus = "ready"
+	ChatAttachmentStatusUploading  ChatAttachmentStatus = "uploading"
+)
+
+// Valid indicates whether the value is a known member of the ChatAttachmentStatus enum.
+func (e ChatAttachmentStatus) Valid() bool {
+	switch e {
+	case ChatAttachmentStatusExpired:
+		return true
+	case ChatAttachmentStatusFailed:
+		return true
+	case ChatAttachmentStatusProcessing:
+		return true
+	case ChatAttachmentStatusReady:
+		return true
+	case ChatAttachmentStatusUploading:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeadLetterStream.
 const (
 	DeadLetterStreamThomasIngestRequested  DeadLetterStream = "thomas.ingest.requested"
@@ -76,39 +148,57 @@ func (e FilePreviewProvider) Valid() bool {
 	}
 }
 
+// Defines values for KBImportInputExtension.
+const (
+	Md   KBImportInputExtension = "md"
+	Xlsx KBImportInputExtension = "xlsx"
+)
+
+// Valid indicates whether the value is a known member of the KBImportInputExtension enum.
+func (e KBImportInputExtension) Valid() bool {
+	switch e {
+	case Md:
+		return true
+	case Xlsx:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for KbFileStatus.
 const (
-	Chunking  KbFileStatus = "chunking"
-	Degraded  KbFileStatus = "degraded"
-	Embedding KbFileStatus = "embedding"
-	Enriching KbFileStatus = "enriching"
-	Failed    KbFileStatus = "failed"
-	Indexing  KbFileStatus = "indexing"
-	Parsing   KbFileStatus = "parsing"
-	Pending   KbFileStatus = "pending"
-	Ready     KbFileStatus = "ready"
+	KbFileStatusChunking  KbFileStatus = "chunking"
+	KbFileStatusDegraded  KbFileStatus = "degraded"
+	KbFileStatusEmbedding KbFileStatus = "embedding"
+	KbFileStatusEnriching KbFileStatus = "enriching"
+	KbFileStatusFailed    KbFileStatus = "failed"
+	KbFileStatusIndexing  KbFileStatus = "indexing"
+	KbFileStatusParsing   KbFileStatus = "parsing"
+	KbFileStatusPending   KbFileStatus = "pending"
+	KbFileStatusReady     KbFileStatus = "ready"
 )
 
 // Valid indicates whether the value is a known member of the KbFileStatus enum.
 func (e KbFileStatus) Valid() bool {
 	switch e {
-	case Chunking:
+	case KbFileStatusChunking:
 		return true
-	case Degraded:
+	case KbFileStatusDegraded:
 		return true
-	case Embedding:
+	case KbFileStatusEmbedding:
 		return true
-	case Enriching:
+	case KbFileStatusEnriching:
 		return true
-	case Failed:
+	case KbFileStatusFailed:
 		return true
-	case Indexing:
+	case KbFileStatusIndexing:
 		return true
-	case Parsing:
+	case KbFileStatusParsing:
 		return true
-	case Pending:
+	case KbFileStatusPending:
 		return true
-	case Ready:
+	case KbFileStatusReady:
 		return true
 	default:
 		return false
@@ -244,6 +334,60 @@ func (e DiscardDeadLetterParamsStream) Valid() bool {
 	}
 }
 
+// AttachmentContent defines model for AttachmentContent.
+type AttachmentContent struct {
+	Markdown      *string               `json:"markdown"`
+	Mode          AttachmentContentMode `json:"mode"`
+	PageCount     *int                  `json:"pageCount"`
+	TokenEstimate int                   `json:"tokenEstimate"`
+}
+
+// AttachmentContentMode defines model for AttachmentContent.Mode.
+type AttachmentContentMode string
+
+// AttachmentSearchInput defines model for AttachmentSearchInput.
+type AttachmentSearchInput struct {
+	Query string `json:"query"`
+}
+
+// AttachmentUploadInput defines model for AttachmentUploadInput.
+type AttachmentUploadInput struct {
+	AttachmentId openapi_types.UUID `json:"attachmentId"`
+	Name         string             `json:"name"`
+	SizeBytes    int                `json:"sizeBytes"`
+}
+
+// ChatAttachment defines model for ChatAttachment.
+type ChatAttachment struct {
+	ConversationId openapi_types.UUID   `json:"conversationId"`
+	CreatedAt      time.Time            `json:"createdAt"`
+	ErrorCode      *string              `json:"errorCode"`
+	ExpiresAt      time.Time            `json:"expiresAt"`
+	Id             openapi_types.UUID   `json:"id"`
+	MediaType      string               `json:"mediaType"`
+	Mode           *ChatAttachmentMode  `json:"mode"`
+	Name           string               `json:"name"`
+	PageCount      *int                 `json:"pageCount"`
+	SizeBytes      int                  `json:"sizeBytes"`
+	Status         ChatAttachmentStatus `json:"status"`
+}
+
+// ChatAttachmentMode defines model for ChatAttachment.Mode.
+type ChatAttachmentMode string
+
+// ChatAttachmentStatus defines model for ChatAttachment.Status.
+type ChatAttachmentStatus string
+
+// ChatAttachmentUpload defines model for ChatAttachmentUpload.
+type ChatAttachmentUpload struct {
+	Attachment ChatAttachment `json:"attachment"`
+	ExpiresAt  time.Time      `json:"expiresAt"`
+	Upload     struct {
+		Fields map[string]string `json:"fields"`
+		Url    string            `json:"url"`
+	} `json:"upload"`
+}
+
 // DeadLetter defines model for DeadLetter.
 type DeadLetter struct {
 	Deliveries int              `json:"deliveries"`
@@ -309,6 +453,18 @@ type IngestSummary struct {
 	ByStatus        map[string]int `json:"byStatus"`
 	OldestPendingAt *time.Time     `json:"oldestPendingAt"`
 }
+
+// KBImportInput defines model for KBImportInput.
+type KBImportInput struct {
+	AccessToken string                 `json:"accessToken"`
+	Extension   KBImportInputExtension `json:"extension"`
+	Name        string                 `json:"name"`
+	SourceRef   string                 `json:"sourceRef"`
+	SourceUrl   string                 `json:"sourceUrl"`
+}
+
+// KBImportInputExtension defines model for KBImportInput.Extension.
+type KBImportInputExtension string
 
 // KbDocument defines model for KbDocument.
 type KbDocument struct {
@@ -608,6 +764,41 @@ type KnowledgeBaseResponse struct {
 	Meta Meta          `json:"meta"`
 }
 
+// PresignAttachmentParams defines parameters for PresignAttachment.
+type PresignAttachmentParams struct {
+	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
+}
+
+// DeleteAttachmentParams defines parameters for DeleteAttachment.
+type DeleteAttachmentParams struct {
+	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
+}
+
+// GetAttachmentParams defines parameters for GetAttachment.
+type GetAttachmentParams struct {
+	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
+}
+
+// ConfirmAttachmentParams defines parameters for ConfirmAttachment.
+type ConfirmAttachmentParams struct {
+	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
+}
+
+// GetAttachmentContentParams defines parameters for GetAttachmentContent.
+type GetAttachmentContentParams struct {
+	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
+}
+
+// CopyAttachmentToKBParams defines parameters for CopyAttachmentToKB.
+type CopyAttachmentToKBParams struct {
+	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
+}
+
+// GetAttachmentImageParams defines parameters for GetAttachmentImage.
+type GetAttachmentImageParams struct {
+	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
+}
+
 // ListDeadLettersParams defines parameters for ListDeadLetters.
 type ListDeadLettersParams struct {
 	Stream     *ListDeadLettersParamsStream `form:"stream,omitempty" json:"stream,omitempty"`
@@ -697,6 +888,11 @@ type RetryFileParams struct {
 	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
 }
 
+// ImportKBFileParams defines parameters for ImportKBFile.
+type ImportKBFileParams struct {
+	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
+}
+
 // CreateUploadParams defines parameters for CreateUpload.
 type CreateUploadParams struct {
 	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
@@ -714,6 +910,11 @@ type DeleteOrgParams struct {
 
 // ProvisionOrgParams defines parameters for ProvisionOrg.
 type ProvisionOrgParams struct {
+	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
+}
+
+// AttachmentSearchParams defines parameters for AttachmentSearch.
+type AttachmentSearchParams struct {
 	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
 }
 
@@ -737,6 +938,9 @@ type KbSearchParams struct {
 	XRequestId *RequestId `json:"X-Request-Id,omitempty"`
 }
 
+// PresignAttachmentJSONRequestBody defines body for PresignAttachment for application/json ContentType.
+type PresignAttachmentJSONRequestBody = AttachmentUploadInput
+
 // ReplayDeadLettersJSONRequestBody defines body for ReplayDeadLetters for application/json ContentType.
 type ReplayDeadLettersJSONRequestBody = DeadLetterReplay
 
@@ -746,11 +950,17 @@ type CreateKnowledgeBaseJSONRequestBody = KnowledgeBaseWrite
 // RenameKnowledgeBaseJSONRequestBody defines body for RenameKnowledgeBase for application/json ContentType.
 type RenameKnowledgeBaseJSONRequestBody = KnowledgeBaseRename
 
+// ImportKBFileJSONRequestBody defines body for ImportKBFile for application/json ContentType.
+type ImportKBFileJSONRequestBody = KBImportInput
+
 // CreateUploadJSONRequestBody defines body for CreateUpload for application/json ContentType.
 type CreateUploadJSONRequestBody = UploadRequest
 
 // ProvisionOrgJSONRequestBody defines body for ProvisionOrg for application/json ContentType.
 type ProvisionOrgJSONRequestBody = OrgProvision
+
+// AttachmentSearchJSONRequestBody defines body for AttachmentSearch for application/json ContentType.
+type AttachmentSearchJSONRequestBody = AttachmentSearchInput
 
 // KbListDocumentsJSONRequestBody defines body for KbListDocuments for application/json ContentType.
 type KbListDocumentsJSONRequestBody = KbListDocumentsInput
@@ -847,6 +1057,66 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /readyz (the `GetReadiness` operationId).
 	GetReadiness(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PresignAttachmentWithBody presignAttachment (scope attachment:write)
+	//
+	// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/attachments/uploads (the `PresignAttachment` operationId).
+	PresignAttachmentWithBody(ctx context.Context, params *PresignAttachmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PresignAttachment presignAttachment (scope attachment:write)
+	//
+	// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/attachments/uploads (the `PresignAttachment` operationId).
+	PresignAttachment(ctx context.Context, params *PresignAttachmentParams, body PresignAttachmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteAttachment deleteAttachment (scope attachment:write)
+	//
+	// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+	//
+	// Corresponds with DELETE /v1/attachments/{id} (the `DeleteAttachment` operationId).
+	DeleteAttachment(ctx context.Context, id openapi_types.UUID, params *DeleteAttachmentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAttachment getAttachment (scope attachment:read)
+	//
+	// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+	//
+	// Corresponds with GET /v1/attachments/{id} (the `GetAttachment` operationId).
+	GetAttachment(ctx context.Context, id openapi_types.UUID, params *GetAttachmentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ConfirmAttachment confirmAttachment (scope attachment:write)
+	//
+	// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+	//
+	// Corresponds with POST /v1/attachments/{id}/confirm (the `ConfirmAttachment` operationId).
+	ConfirmAttachment(ctx context.Context, id openapi_types.UUID, params *ConfirmAttachmentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAttachmentContent getAttachmentContent (scope attachment:read)
+	//
+	// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+	//
+	// Corresponds with GET /v1/attachments/{id}/content (the `GetAttachmentContent` operationId).
+	GetAttachmentContent(ctx context.Context, id openapi_types.UUID, params *GetAttachmentContentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CopyAttachmentToKB copyAttachmentToKB (scope kb:write)
+	//
+	// Requires both cv and kb, using the signed oid; copies into the Agent KB with SHA256 deduplication.
+	//
+	// Corresponds with POST /v1/attachments/{id}/copy-to-kb (the `CopyAttachmentToKB` operationId).
+	CopyAttachmentToKB(ctx context.Context, id openapi_types.UUID, params *CopyAttachmentToKBParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAttachmentImage getAttachmentImage (scope attachment:read)
+	//
+	// Requires cv, rejects kb. Images only; maximum RAG_ATTACHMENT_IMAGE_MAX_BYTES (5242880), otherwise 409 ATTACHMENT_FAILED.
+	//
+	// Corresponds with GET /v1/attachments/{id}/image (the `GetAttachmentImage` operationId).
+	GetAttachmentImage(ctx context.Context, id openapi_types.UUID, params *GetAttachmentImageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListDeadLetters List this org's dead letters (scope jobs:admin)
 	//
@@ -950,6 +1220,24 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/knowledge-bases/{kbId}/files/{fileId}/retry (the `RetryFile` operationId).
 	RetryFile(ctx context.Context, kbId KbId, fileId FileId, params *RetryFileParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ImportKBFileWithBody importKBFile (scope kb:write)
+	//
+	// Requires kb:write and the signed oid. Google source URL must pass the SSRF allowlist. Access token is short-lived and must never be logged; imports as a new file version.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/knowledge-bases/{kbId}/imports (the `ImportKBFile` operationId).
+	ImportKBFileWithBody(ctx context.Context, kbId openapi_types.UUID, params *ImportKBFileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ImportKBFile importKBFile (scope kb:write)
+	//
+	// Requires kb:write and the signed oid. Google source URL must pass the SSRF allowlist. Access token is short-lived and must never be logged; imports as a new file version.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/knowledge-bases/{kbId}/imports (the `ImportKBFile` operationId).
+	ImportKBFile(ctx context.Context, kbId openapi_types.UUID, params *ImportKBFileParams, body ImportKBFileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateUploadWithBody Start a presigned upload (scope kb:write). Creates an 'uploading' file (hidden from every read until confirmed) and returns a MinIO POST policy for exactly sizeBytes, signed for the public storage endpoint.
 	//
 	// Takes any type of body and a specified content type.
@@ -989,6 +1277,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /v1/orgs/{orgId} (the `ProvisionOrg` operationId).
 	ProvisionOrg(ctx context.Context, orgId OrgId, params *ProvisionOrgParams, body ProvisionOrgJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AttachmentSearchWithBody attachmentSearch (scope tool:attachment_search)
+	//
+	// Requires cv, rejects kb. Closed query-only input. Searches only org_id and conversation_id; result fileId is the attachment UUID.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/tools/attachment_search (the `AttachmentSearch` operationId).
+	AttachmentSearchWithBody(ctx context.Context, params *AttachmentSearchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AttachmentSearch attachmentSearch (scope tool:attachment_search)
+	//
+	// Requires cv, rejects kb. Closed query-only input. Searches only org_id and conversation_id; result fileId is the attachment UUID.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/tools/attachment_search (the `AttachmentSearch` operationId).
+	AttachmentSearch(ctx context.Context, params *AttachmentSearchParams, body AttachmentSearchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// KbListDocumentsWithBody Read from the token's KB (scope tool:kb_list_documents; KB from the kb claim)
 	//
@@ -1067,6 +1373,146 @@ func (c *Client) GetLiveness(ctx context.Context, reqEditors ...RequestEditorFn)
 // Corresponds with GET /readyz (the `GetReadiness` operationId).
 func (c *Client) GetReadiness(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetReadinessRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PresignAttachmentWithBody presignAttachment (scope attachment:write)
+//
+// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/attachments/uploads (the `PresignAttachment` operationId).
+func (c *Client) PresignAttachmentWithBody(ctx context.Context, params *PresignAttachmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPresignAttachmentRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PresignAttachment presignAttachment (scope attachment:write)
+//
+// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/attachments/uploads (the `PresignAttachment` operationId).
+func (c *Client) PresignAttachment(ctx context.Context, params *PresignAttachmentParams, body PresignAttachmentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPresignAttachmentRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteAttachment deleteAttachment (scope attachment:write)
+//
+// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+//
+// Corresponds with DELETE /v1/attachments/{id} (the `DeleteAttachment` operationId).
+func (c *Client) DeleteAttachment(ctx context.Context, id openapi_types.UUID, params *DeleteAttachmentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteAttachmentRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAttachment getAttachment (scope attachment:read)
+//
+// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+//
+// Corresponds with GET /v1/attachments/{id} (the `GetAttachment` operationId).
+func (c *Client) GetAttachment(ctx context.Context, id openapi_types.UUID, params *GetAttachmentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAttachmentRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ConfirmAttachment confirmAttachment (scope attachment:write)
+//
+// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+//
+// Corresponds with POST /v1/attachments/{id}/confirm (the `ConfirmAttachment` operationId).
+func (c *Client) ConfirmAttachment(ctx context.Context, id openapi_types.UUID, params *ConfirmAttachmentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewConfirmAttachmentRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAttachmentContent getAttachmentContent (scope attachment:read)
+//
+// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+//
+// Corresponds with GET /v1/attachments/{id}/content (the `GetAttachmentContent` operationId).
+func (c *Client) GetAttachmentContent(ctx context.Context, id openapi_types.UUID, params *GetAttachmentContentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAttachmentContentRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CopyAttachmentToKB copyAttachmentToKB (scope kb:write)
+//
+// Requires both cv and kb, using the signed oid; copies into the Agent KB with SHA256 deduplication.
+//
+// Corresponds with POST /v1/attachments/{id}/copy-to-kb (the `CopyAttachmentToKB` operationId).
+func (c *Client) CopyAttachmentToKB(ctx context.Context, id openapi_types.UUID, params *CopyAttachmentToKBParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCopyAttachmentToKBRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAttachmentImage getAttachmentImage (scope attachment:read)
+//
+// Requires cv, rejects kb. Images only; maximum RAG_ATTACHMENT_IMAGE_MAX_BYTES (5242880), otherwise 409 ATTACHMENT_FAILED.
+//
+// Corresponds with GET /v1/attachments/{id}/image (the `GetAttachmentImage` operationId).
+func (c *Client) GetAttachmentImage(ctx context.Context, id openapi_types.UUID, params *GetAttachmentImageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAttachmentImageRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1359,6 +1805,44 @@ func (c *Client) RetryFile(ctx context.Context, kbId KbId, fileId FileId, params
 	return c.Client.Do(req)
 }
 
+// ImportKBFileWithBody importKBFile (scope kb:write)
+//
+// Requires kb:write and the signed oid. Google source URL must pass the SSRF allowlist. Access token is short-lived and must never be logged; imports as a new file version.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/knowledge-bases/{kbId}/imports (the `ImportKBFile` operationId).
+func (c *Client) ImportKBFileWithBody(ctx context.Context, kbId openapi_types.UUID, params *ImportKBFileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportKBFileRequestWithBody(c.Server, kbId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ImportKBFile importKBFile (scope kb:write)
+//
+// Requires kb:write and the signed oid. Google source URL must pass the SSRF allowlist. Access token is short-lived and must never be logged; imports as a new file version.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/knowledge-bases/{kbId}/imports (the `ImportKBFile` operationId).
+func (c *Client) ImportKBFile(ctx context.Context, kbId openapi_types.UUID, params *ImportKBFileParams, body ImportKBFileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewImportKBFileRequest(c.Server, kbId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CreateUploadWithBody Start a presigned upload (scope kb:write). Creates an 'uploading' file (hidden from every read until confirmed) and returns a MinIO POST policy for exactly sizeBytes, signed for the public storage endpoint.
 //
 // Takes any type of body and a specified content type.
@@ -1449,6 +1933,44 @@ func (c *Client) ProvisionOrgWithBody(ctx context.Context, orgId OrgId, params *
 // Corresponds with PUT /v1/orgs/{orgId} (the `ProvisionOrg` operationId).
 func (c *Client) ProvisionOrg(ctx context.Context, orgId OrgId, params *ProvisionOrgParams, body ProvisionOrgJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewProvisionOrgRequest(c.Server, orgId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AttachmentSearchWithBody attachmentSearch (scope tool:attachment_search)
+//
+// Requires cv, rejects kb. Closed query-only input. Searches only org_id and conversation_id; result fileId is the attachment UUID.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/tools/attachment_search (the `AttachmentSearch` operationId).
+func (c *Client) AttachmentSearchWithBody(ctx context.Context, params *AttachmentSearchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAttachmentSearchRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AttachmentSearch attachmentSearch (scope tool:attachment_search)
+//
+// Requires cv, rejects kb. Closed query-only input. Searches only org_id and conversation_id; result fileId is the attachment UUID.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/tools/attachment_search (the `AttachmentSearch` operationId).
+func (c *Client) AttachmentSearch(ctx context.Context, params *AttachmentSearchParams, body AttachmentSearchJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAttachmentSearchRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1644,6 +2166,355 @@ func NewGetReadinessRequest(server string) (*http.Request, error) {
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPresignAttachmentRequest calls the generic PresignAttachment builder with application/json body
+func NewPresignAttachmentRequest(server string, params *PresignAttachmentParams, body PresignAttachmentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPresignAttachmentRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewPresignAttachmentRequestWithBody constructs an http.Request for the PresignAttachment method, with any body, and a specified content type
+func NewPresignAttachmentRequestWithBody(server string, params *PresignAttachmentParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/attachments/uploads")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XRequestId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Request-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewDeleteAttachmentRequest constructs an http.Request for the DeleteAttachment method
+func NewDeleteAttachmentRequest(server string, id openapi_types.UUID, params *DeleteAttachmentParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/attachments/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.XRequestId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Request-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetAttachmentRequest constructs an http.Request for the GetAttachment method
+func NewGetAttachmentRequest(server string, id openapi_types.UUID, params *GetAttachmentParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/attachments/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.XRequestId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Request-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewConfirmAttachmentRequest constructs an http.Request for the ConfirmAttachment method
+func NewConfirmAttachmentRequest(server string, id openapi_types.UUID, params *ConfirmAttachmentParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/attachments/%s/confirm", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.XRequestId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Request-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetAttachmentContentRequest constructs an http.Request for the GetAttachmentContent method
+func NewGetAttachmentContentRequest(server string, id openapi_types.UUID, params *GetAttachmentContentParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/attachments/%s/content", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.XRequestId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Request-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewCopyAttachmentToKBRequest constructs an http.Request for the CopyAttachmentToKB method
+func NewCopyAttachmentToKBRequest(server string, id openapi_types.UUID, params *CopyAttachmentToKBParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/attachments/%s/copy-to-kb", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.XRequestId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Request-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetAttachmentImageRequest constructs an http.Request for the GetAttachmentImage method
+func NewGetAttachmentImageRequest(server string, id openapi_types.UUID, params *GetAttachmentImageParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/attachments/%s/image", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.XRequestId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Request-Id", headerParam0)
+		}
+
 	}
 
 	return req, nil
@@ -2570,6 +3441,68 @@ func NewRetryFileRequest(server string, kbId KbId, fileId FileId, params *RetryF
 	return req, nil
 }
 
+// NewImportKBFileRequest calls the generic ImportKBFile builder with application/json body
+func NewImportKBFileRequest(server string, kbId openapi_types.UUID, params *ImportKBFileParams, body ImportKBFileJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewImportKBFileRequestWithBody(server, kbId, params, "application/json", bodyReader)
+}
+
+// NewImportKBFileRequestWithBody constructs an http.Request for the ImportKBFile method, with any body, and a specified content type
+func NewImportKBFileRequestWithBody(server string, kbId openapi_types.UUID, params *ImportKBFileParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "kbId", kbId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/knowledge-bases/%s/imports", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XRequestId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Request-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewCreateUploadRequest calls the generic CreateUpload builder with application/json body
 func NewCreateUploadRequest(server string, kbId KbId, params *CreateUploadParams, body CreateUploadJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -2761,6 +3694,61 @@ func NewProvisionOrgRequestWithBody(server string, orgId OrgId, params *Provisio
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.XRequestId != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Request-Id", *params.XRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("X-Request-Id", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewAttachmentSearchRequest calls the generic AttachmentSearch builder with application/json body
+func NewAttachmentSearchRequest(server string, params *AttachmentSearchParams, body AttachmentSearchJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAttachmentSearchRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewAttachmentSearchRequestWithBody constructs an http.Request for the AttachmentSearch method, with any body, and a specified content type
+func NewAttachmentSearchRequestWithBody(server string, params *AttachmentSearchParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/tools/attachment_search")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -3063,6 +4051,78 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /readyz (the `GetReadiness` operationId).
 	GetReadinessWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetReadinessResponse, error)
 
+	// PresignAttachmentWithBodyWithResponse presignAttachment (scope attachment:write)
+	//
+	// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/attachments/uploads (the `PresignAttachment` operationId).
+	PresignAttachmentWithBodyWithResponse(ctx context.Context, params *PresignAttachmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PresignAttachmentResponse, error)
+
+	// PresignAttachmentWithResponse presignAttachment (scope attachment:write)
+	//
+	// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/attachments/uploads (the `PresignAttachment` operationId).
+	PresignAttachmentWithResponse(ctx context.Context, params *PresignAttachmentParams, body PresignAttachmentJSONRequestBody, reqEditors ...RequestEditorFn) (*PresignAttachmentResponse, error)
+
+	// DeleteAttachmentWithResponse deleteAttachment (scope attachment:write)
+	//
+	// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/attachments/{id} (the `DeleteAttachment` operationId).
+	DeleteAttachmentWithResponse(ctx context.Context, id openapi_types.UUID, params *DeleteAttachmentParams, reqEditors ...RequestEditorFn) (*DeleteAttachmentResponse, error)
+
+	// GetAttachmentWithResponse getAttachment (scope attachment:read)
+	//
+	// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/attachments/{id} (the `GetAttachment` operationId).
+	GetAttachmentWithResponse(ctx context.Context, id openapi_types.UUID, params *GetAttachmentParams, reqEditors ...RequestEditorFn) (*GetAttachmentResponse, error)
+
+	// ConfirmAttachmentWithResponse confirmAttachment (scope attachment:write)
+	//
+	// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/attachments/{id}/confirm (the `ConfirmAttachment` operationId).
+	ConfirmAttachmentWithResponse(ctx context.Context, id openapi_types.UUID, params *ConfirmAttachmentParams, reqEditors ...RequestEditorFn) (*ConfirmAttachmentResponse, error)
+
+	// GetAttachmentContentWithResponse getAttachmentContent (scope attachment:read)
+	//
+	// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/attachments/{id}/content (the `GetAttachmentContent` operationId).
+	GetAttachmentContentWithResponse(ctx context.Context, id openapi_types.UUID, params *GetAttachmentContentParams, reqEditors ...RequestEditorFn) (*GetAttachmentContentResponse, error)
+
+	// CopyAttachmentToKBWithResponse copyAttachmentToKB (scope kb:write)
+	//
+	// Requires both cv and kb, using the signed oid; copies into the Agent KB with SHA256 deduplication.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/attachments/{id}/copy-to-kb (the `CopyAttachmentToKB` operationId).
+	CopyAttachmentToKBWithResponse(ctx context.Context, id openapi_types.UUID, params *CopyAttachmentToKBParams, reqEditors ...RequestEditorFn) (*CopyAttachmentToKBResponse, error)
+
+	// GetAttachmentImageWithResponse getAttachmentImage (scope attachment:read)
+	//
+	// Requires cv, rejects kb. Images only; maximum RAG_ATTACHMENT_IMAGE_MAX_BYTES (5242880), otherwise 409 ATTACHMENT_FAILED.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/attachments/{id}/image (the `GetAttachmentImage` operationId).
+	GetAttachmentImageWithResponse(ctx context.Context, id openapi_types.UUID, params *GetAttachmentImageParams, reqEditors ...RequestEditorFn) (*GetAttachmentImageResponse, error)
+
 	// ListDeadLettersWithResponse List this org's dead letters (scope jobs:admin)
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -3189,6 +4249,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/knowledge-bases/{kbId}/files/{fileId}/retry (the `RetryFile` operationId).
 	RetryFileWithResponse(ctx context.Context, kbId KbId, fileId FileId, params *RetryFileParams, reqEditors ...RequestEditorFn) (*RetryFileResponse, error)
 
+	// ImportKBFileWithBodyWithResponse importKBFile (scope kb:write)
+	//
+	// Requires kb:write and the signed oid. Google source URL must pass the SSRF allowlist. Access token is short-lived and must never be logged; imports as a new file version.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/knowledge-bases/{kbId}/imports (the `ImportKBFile` operationId).
+	ImportKBFileWithBodyWithResponse(ctx context.Context, kbId openapi_types.UUID, params *ImportKBFileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportKBFileResponse, error)
+
+	// ImportKBFileWithResponse importKBFile (scope kb:write)
+	//
+	// Requires kb:write and the signed oid. Google source URL must pass the SSRF allowlist. Access token is short-lived and must never be logged; imports as a new file version.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/knowledge-bases/{kbId}/imports (the `ImportKBFile` operationId).
+	ImportKBFileWithResponse(ctx context.Context, kbId openapi_types.UUID, params *ImportKBFileParams, body ImportKBFileJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportKBFileResponse, error)
+
 	// CreateUploadWithBodyWithResponse Start a presigned upload (scope kb:write). Creates an 'uploading' file (hidden from every read until confirmed) and returns a MinIO POST policy for exactly sizeBytes, signed for the public storage endpoint.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -3232,6 +4310,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /v1/orgs/{orgId} (the `ProvisionOrg` operationId).
 	ProvisionOrgWithResponse(ctx context.Context, orgId OrgId, params *ProvisionOrgParams, body ProvisionOrgJSONRequestBody, reqEditors ...RequestEditorFn) (*ProvisionOrgResponse, error)
+
+	// AttachmentSearchWithBodyWithResponse attachmentSearch (scope tool:attachment_search)
+	//
+	// Requires cv, rejects kb. Closed query-only input. Searches only org_id and conversation_id; result fileId is the attachment UUID.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/tools/attachment_search (the `AttachmentSearch` operationId).
+	AttachmentSearchWithBodyWithResponse(ctx context.Context, params *AttachmentSearchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AttachmentSearchResponse, error)
+
+	// AttachmentSearchWithResponse attachmentSearch (scope tool:attachment_search)
+	//
+	// Requires cv, rejects kb. Closed query-only input. Searches only org_id and conversation_id; result fileId is the attachment UUID.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/tools/attachment_search (the `AttachmentSearch` operationId).
+	AttachmentSearchWithResponse(ctx context.Context, params *AttachmentSearchParams, body AttachmentSearchJSONRequestBody, reqEditors ...RequestEditorFn) (*AttachmentSearchResponse, error)
 
 	// KbListDocumentsWithBodyWithResponse Read from the token's KB (scope tool:kb_list_documents; KB from the kb claim)
 	//
@@ -3373,6 +4469,505 @@ func (r GetReadinessResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetReadinessResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PresignAttachmentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *struct {
+		Data ChatAttachmentUpload `json:"data"`
+		Meta Meta                 `json:"meta"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r PresignAttachmentResponse) GetJSON201() *struct {
+	Data ChatAttachmentUpload `json:"data"`
+	Meta Meta                 `json:"meta"`
+} {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PresignAttachmentResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r PresignAttachmentResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PresignAttachmentResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r PresignAttachmentResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r PresignAttachmentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PresignAttachmentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PresignAttachmentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PresignAttachmentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteAttachmentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r DeleteAttachmentResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteAttachmentResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r DeleteAttachmentResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r DeleteAttachmentResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteAttachmentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteAttachmentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteAttachmentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteAttachmentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAttachmentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data ChatAttachment `json:"data"`
+		Meta Meta           `json:"meta"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAttachmentResponse) GetJSON200() *struct {
+	Data ChatAttachment `json:"data"`
+	Meta Meta           `json:"meta"`
+} {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetAttachmentResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetAttachmentResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetAttachmentResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r GetAttachmentResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAttachmentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAttachmentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAttachmentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAttachmentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ConfirmAttachmentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data ChatAttachment `json:"data"`
+		Meta Meta           `json:"meta"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ConfirmAttachmentResponse) GetJSON200() *struct {
+	Data ChatAttachment `json:"data"`
+	Meta Meta           `json:"meta"`
+} {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ConfirmAttachmentResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ConfirmAttachmentResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ConfirmAttachmentResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r ConfirmAttachmentResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r ConfirmAttachmentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ConfirmAttachmentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ConfirmAttachmentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ConfirmAttachmentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAttachmentContentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data AttachmentContent `json:"data"`
+		Meta Meta              `json:"meta"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAttachmentContentResponse) GetJSON200() *struct {
+	Data AttachmentContent `json:"data"`
+	Meta Meta              `json:"meta"`
+} {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetAttachmentContentResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetAttachmentContentResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetAttachmentContentResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r GetAttachmentContentResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAttachmentContentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAttachmentContentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAttachmentContentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAttachmentContentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CopyAttachmentToKBResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *struct {
+		Data KbFile `json:"data"`
+		Meta Meta   `json:"meta"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r CopyAttachmentToKBResponse) GetJSON202() *struct {
+	Data KbFile `json:"data"`
+	Meta Meta   `json:"meta"`
+} {
+	return r.JSON202
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CopyAttachmentToKBResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CopyAttachmentToKBResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r CopyAttachmentToKBResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CopyAttachmentToKBResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r CopyAttachmentToKBResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CopyAttachmentToKBResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CopyAttachmentToKBResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CopyAttachmentToKBResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAttachmentImageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetAttachmentImageResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetAttachmentImageResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetAttachmentImageResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r GetAttachmentImageResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAttachmentImageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAttachmentImageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAttachmentImageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAttachmentImageResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -4412,6 +6007,81 @@ func (r RetryFileResponse) ContentType() string {
 	return ""
 }
 
+type ImportKBFileResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *struct {
+		Data KbFile `json:"data"`
+		Meta Meta   `json:"meta"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r ImportKBFileResponse) GetJSON202() *struct {
+	Data KbFile `json:"data"`
+	Meta Meta   `json:"meta"`
+} {
+	return r.JSON202
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ImportKBFileResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ImportKBFileResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r ImportKBFileResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r ImportKBFileResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r ImportKBFileResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ImportKBFileResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ImportKBFileResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ImportKBFileResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateUploadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4700,6 +6370,81 @@ func (r ProvisionOrgResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ProvisionOrgResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AttachmentSearchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data KbSearchOutput `json:"data"`
+		Meta Meta           `json:"meta"`
+	}
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Error
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *Error
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AttachmentSearchResponse) GetJSON200() *struct {
+	Data KbSearchOutput `json:"data"`
+	Meta Meta           `json:"meta"`
+} {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AttachmentSearchResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AttachmentSearchResponse) GetJSON401() *Error {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AttachmentSearchResponse) GetJSON404() *Error {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r AttachmentSearchResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r AttachmentSearchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AttachmentSearchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AttachmentSearchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AttachmentSearchResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -5116,6 +6861,126 @@ func (c *ClientWithResponses) GetReadinessWithResponse(ctx context.Context, reqE
 	return ParseGetReadinessResponse(rsp)
 }
 
+// PresignAttachmentWithBodyWithResponse presignAttachment (scope attachment:write)
+//
+// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/attachments/uploads (the `PresignAttachment` operationId).
+func (c *ClientWithResponses) PresignAttachmentWithBodyWithResponse(ctx context.Context, params *PresignAttachmentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PresignAttachmentResponse, error) {
+	rsp, err := c.PresignAttachmentWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePresignAttachmentResponse(rsp)
+}
+
+// PresignAttachmentWithResponse presignAttachment (scope attachment:write)
+//
+// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/attachments/uploads (the `PresignAttachment` operationId).
+func (c *ClientWithResponses) PresignAttachmentWithResponse(ctx context.Context, params *PresignAttachmentParams, body PresignAttachmentJSONRequestBody, reqEditors ...RequestEditorFn) (*PresignAttachmentResponse, error) {
+	rsp, err := c.PresignAttachment(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePresignAttachmentResponse(rsp)
+}
+
+// DeleteAttachmentWithResponse deleteAttachment (scope attachment:write)
+//
+// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/attachments/{id} (the `DeleteAttachment` operationId).
+func (c *ClientWithResponses) DeleteAttachmentWithResponse(ctx context.Context, id openapi_types.UUID, params *DeleteAttachmentParams, reqEditors ...RequestEditorFn) (*DeleteAttachmentResponse, error) {
+	rsp, err := c.DeleteAttachment(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteAttachmentResponse(rsp)
+}
+
+// GetAttachmentWithResponse getAttachment (scope attachment:read)
+//
+// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/attachments/{id} (the `GetAttachment` operationId).
+func (c *ClientWithResponses) GetAttachmentWithResponse(ctx context.Context, id openapi_types.UUID, params *GetAttachmentParams, reqEditors ...RequestEditorFn) (*GetAttachmentResponse, error) {
+	rsp, err := c.GetAttachment(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAttachmentResponse(rsp)
+}
+
+// ConfirmAttachmentWithResponse confirmAttachment (scope attachment:write)
+//
+// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/attachments/{id}/confirm (the `ConfirmAttachment` operationId).
+func (c *ClientWithResponses) ConfirmAttachmentWithResponse(ctx context.Context, id openapi_types.UUID, params *ConfirmAttachmentParams, reqEditors ...RequestEditorFn) (*ConfirmAttachmentResponse, error) {
+	rsp, err := c.ConfirmAttachment(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseConfirmAttachmentResponse(rsp)
+}
+
+// GetAttachmentContentWithResponse getAttachmentContent (scope attachment:read)
+//
+// Requires a cv conversation UUID and rejects kb. Organization comes only from oid.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/attachments/{id}/content (the `GetAttachmentContent` operationId).
+func (c *ClientWithResponses) GetAttachmentContentWithResponse(ctx context.Context, id openapi_types.UUID, params *GetAttachmentContentParams, reqEditors ...RequestEditorFn) (*GetAttachmentContentResponse, error) {
+	rsp, err := c.GetAttachmentContent(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAttachmentContentResponse(rsp)
+}
+
+// CopyAttachmentToKBWithResponse copyAttachmentToKB (scope kb:write)
+//
+// Requires both cv and kb, using the signed oid; copies into the Agent KB with SHA256 deduplication.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/attachments/{id}/copy-to-kb (the `CopyAttachmentToKB` operationId).
+func (c *ClientWithResponses) CopyAttachmentToKBWithResponse(ctx context.Context, id openapi_types.UUID, params *CopyAttachmentToKBParams, reqEditors ...RequestEditorFn) (*CopyAttachmentToKBResponse, error) {
+	rsp, err := c.CopyAttachmentToKB(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCopyAttachmentToKBResponse(rsp)
+}
+
+// GetAttachmentImageWithResponse getAttachmentImage (scope attachment:read)
+//
+// Requires cv, rejects kb. Images only; maximum RAG_ATTACHMENT_IMAGE_MAX_BYTES (5242880), otherwise 409 ATTACHMENT_FAILED.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/attachments/{id}/image (the `GetAttachmentImage` operationId).
+func (c *ClientWithResponses) GetAttachmentImageWithResponse(ctx context.Context, id openapi_types.UUID, params *GetAttachmentImageParams, reqEditors ...RequestEditorFn) (*GetAttachmentImageResponse, error) {
+	rsp, err := c.GetAttachmentImage(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAttachmentImageResponse(rsp)
+}
+
 // ListDeadLettersWithResponse List this org's dead letters (scope jobs:admin)
 //
 // Returns a wrapper object for the known response body format(s).
@@ -5350,6 +7215,36 @@ func (c *ClientWithResponses) RetryFileWithResponse(ctx context.Context, kbId Kb
 	return ParseRetryFileResponse(rsp)
 }
 
+// ImportKBFileWithBodyWithResponse importKBFile (scope kb:write)
+//
+// Requires kb:write and the signed oid. Google source URL must pass the SSRF allowlist. Access token is short-lived and must never be logged; imports as a new file version.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/knowledge-bases/{kbId}/imports (the `ImportKBFile` operationId).
+func (c *ClientWithResponses) ImportKBFileWithBodyWithResponse(ctx context.Context, kbId openapi_types.UUID, params *ImportKBFileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ImportKBFileResponse, error) {
+	rsp, err := c.ImportKBFileWithBody(ctx, kbId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportKBFileResponse(rsp)
+}
+
+// ImportKBFileWithResponse importKBFile (scope kb:write)
+//
+// Requires kb:write and the signed oid. Google source URL must pass the SSRF allowlist. Access token is short-lived and must never be logged; imports as a new file version.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/knowledge-bases/{kbId}/imports (the `ImportKBFile` operationId).
+func (c *ClientWithResponses) ImportKBFileWithResponse(ctx context.Context, kbId openapi_types.UUID, params *ImportKBFileParams, body ImportKBFileJSONRequestBody, reqEditors ...RequestEditorFn) (*ImportKBFileResponse, error) {
+	rsp, err := c.ImportKBFile(ctx, kbId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseImportKBFileResponse(rsp)
+}
+
 // CreateUploadWithBodyWithResponse Start a presigned upload (scope kb:write). Creates an 'uploading' file (hidden from every read until confirmed) and returns a MinIO POST policy for exactly sizeBytes, signed for the public storage endpoint.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -5428,6 +7323,36 @@ func (c *ClientWithResponses) ProvisionOrgWithResponse(ctx context.Context, orgI
 		return nil, err
 	}
 	return ParseProvisionOrgResponse(rsp)
+}
+
+// AttachmentSearchWithBodyWithResponse attachmentSearch (scope tool:attachment_search)
+//
+// Requires cv, rejects kb. Closed query-only input. Searches only org_id and conversation_id; result fileId is the attachment UUID.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/tools/attachment_search (the `AttachmentSearch` operationId).
+func (c *ClientWithResponses) AttachmentSearchWithBodyWithResponse(ctx context.Context, params *AttachmentSearchParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AttachmentSearchResponse, error) {
+	rsp, err := c.AttachmentSearchWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAttachmentSearchResponse(rsp)
+}
+
+// AttachmentSearchWithResponse attachmentSearch (scope tool:attachment_search)
+//
+// Requires cv, rejects kb. Closed query-only input. Searches only org_id and conversation_id; result fileId is the attachment UUID.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/tools/attachment_search (the `AttachmentSearch` operationId).
+func (c *ClientWithResponses) AttachmentSearchWithResponse(ctx context.Context, params *AttachmentSearchParams, body AttachmentSearchJSONRequestBody, reqEditors ...RequestEditorFn) (*AttachmentSearchResponse, error) {
+	rsp, err := c.AttachmentSearch(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAttachmentSearchResponse(rsp)
 }
 
 // KbListDocumentsWithBodyWithResponse Read from the token's KB (scope tool:kb_list_documents; KB from the kb claim)
@@ -5587,6 +7512,388 @@ func ParseGetReadinessResponse(rsp *http.Response) (*GetReadinessResponse, error
 			return nil, err
 		}
 		response.JSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePresignAttachmentResponse parses an HTTP response from a PresignAttachmentWithResponse call
+func ParsePresignAttachmentResponse(rsp *http.Response) (*PresignAttachmentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PresignAttachmentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest struct {
+			Data ChatAttachmentUpload `json:"data"`
+			Meta Meta                 `json:"meta"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteAttachmentResponse parses an HTTP response from a DeleteAttachmentWithResponse call
+func ParseDeleteAttachmentResponse(rsp *http.Response) (*DeleteAttachmentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteAttachmentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAttachmentResponse parses an HTTP response from a GetAttachmentWithResponse call
+func ParseGetAttachmentResponse(rsp *http.Response) (*GetAttachmentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAttachmentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data ChatAttachment `json:"data"`
+			Meta Meta           `json:"meta"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseConfirmAttachmentResponse parses an HTTP response from a ConfirmAttachmentWithResponse call
+func ParseConfirmAttachmentResponse(rsp *http.Response) (*ConfirmAttachmentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ConfirmAttachmentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data ChatAttachment `json:"data"`
+			Meta Meta           `json:"meta"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAttachmentContentResponse parses an HTTP response from a GetAttachmentContentWithResponse call
+func ParseGetAttachmentContentResponse(rsp *http.Response) (*GetAttachmentContentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAttachmentContentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data AttachmentContent `json:"data"`
+			Meta Meta              `json:"meta"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCopyAttachmentToKBResponse parses an HTTP response from a CopyAttachmentToKBWithResponse call
+func ParseCopyAttachmentToKBResponse(rsp *http.Response) (*CopyAttachmentToKBResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CopyAttachmentToKBResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest struct {
+			Data KbFile `json:"data"`
+			Meta Meta   `json:"meta"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAttachmentImageResponse parses an HTTP response from a GetAttachmentImageWithResponse call
+func ParseGetAttachmentImageResponse(rsp *http.Response) (*GetAttachmentImageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAttachmentImageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -6390,6 +8697,63 @@ func ParseRetryFileResponse(rsp *http.Response) (*RetryFileResponse, error) {
 	return response, nil
 }
 
+// ParseImportKBFileResponse parses an HTTP response from a ImportKBFileWithResponse call
+func ParseImportKBFileResponse(rsp *http.Response) (*ImportKBFileResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ImportKBFileResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest struct {
+			Data KbFile `json:"data"`
+			Meta Meta   `json:"meta"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCreateUploadResponse parses an HTTP response from a CreateUploadWithResponse call
 func ParseCreateUploadResponse(rsp *http.Response) (*CreateUploadResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -6612,6 +8976,63 @@ func ParseProvisionOrgResponse(rsp *http.Response) (*ProvisionOrgResponse, error
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAttachmentSearchResponse parses an HTTP response from a AttachmentSearchWithResponse call
+func ParseAttachmentSearchResponse(rsp *http.Response) (*AttachmentSearchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AttachmentSearchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data KbSearchOutput `json:"data"`
+			Meta Meta           `json:"meta"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	}
 
@@ -6935,93 +9356,109 @@ func ParseKbSearchResponse(rsp *http.Response) (*KbSearchResponse, error) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"ouT5M11IeXdx938DAA==",
+	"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",
+	"zFSdB5N8ayx7psso3F3c/f8A",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

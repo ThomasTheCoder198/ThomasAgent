@@ -4,6 +4,235 @@
  */
 
 export interface paths {
+    "/api/v1/orgs/{orgId}/conversations/{conversationId}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        /** listChatAttachments */
+        get: operations["listChatAttachments"];
+        put?: never;
+        /**
+         * createChatAttachment
+         * @description App channel only. Checks caller ownership; foreign conversations return 404 CONVERSATION_NOT_FOUND. VALIDATION_FAILED details.fields: name required|invalid; sizeBytes required|too_large|invalid. UNSUPPORTED_MEDIA_TYPE for refused extensions; ATTACHMENT_LIMIT_REACHED (details.scope message|conversation) for count limits; PAYLOAD_TOO_LARGE for oversized files.
+         */
+        post: operations["createChatAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/conversations/{conversationId}/attachments/{attachmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                conversationId: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        /** getChatAttachment */
+        get: operations["getChatAttachment"];
+        put?: never;
+        post?: never;
+        /** deleteChatAttachment */
+        delete: operations["deleteChatAttachment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/conversations/{conversationId}/attachments/{attachmentId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                conversationId: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** confirmChatAttachment */
+        post: operations["confirmChatAttachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/conversations/{conversationId}/attachments/{attachmentId}/save-to-kb": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                conversationId: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** saveChatAttachmentToKB */
+        post: operations["saveChatAttachmentToKB"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/google/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        /** getGoogleConnection */
+        get: operations["getGoogleConnection"];
+        put?: never;
+        post?: never;
+        /** deleteGoogleConnection */
+        delete: operations["deleteGoogleConnection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/google/oauth/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** startGoogleOAuth */
+        post: operations["startGoogleOAuth"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/google/picker-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        /** getGooglePickerConfig */
+        get: operations["getGooglePickerConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/knowledge-bases/{kbId}/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                kbId: string;
+            };
+            cookie?: never;
+        };
+        /** listKbSources */
+        get: operations["listKbSources"];
+        put?: never;
+        /** createKbSource */
+        post: operations["createKbSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/knowledge-bases/{kbId}/sources/{sourceId}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                kbId: string;
+                sourceId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** syncKbSource */
+        post: operations["syncKbSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/knowledge-bases/{kbId}/sources/{sourceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                kbId: string;
+                sourceId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** deleteKbSource */
+        delete: operations["deleteKbSource"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/google/oauth/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Complete Google OAuth
+         * @description Tenant from the stored OAuth state, never client input. Session only. CORE_GOOGLE_REDIRECT_URL defaults to http://localhost:3000/api/v1/google/oauth/callback (web origin, forwarded by Next rewrite). Redirects to CORE_GOOGLE_CONNECTED_URL, default http://localhost:3000/google/connected.
+         */
+        get: operations["googleOAuthCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/widget/loader.js": {
         parameters: {
             query?: never;
@@ -2208,6 +2437,103 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SavedToKb: {
+            /** Format: uuid */
+            fileId: string;
+            /** Format: uuid */
+            kbId: string;
+            kbName: string;
+            fileName: string;
+            status: string;
+        };
+        ChatAttachment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            conversationId: string;
+            name: string;
+            mediaType: string;
+            sizeBytes: number;
+            /** @enum {string} */
+            status: "uploading" | "processing" | "ready" | "failed" | "expired";
+            /** @enum {string|null} */
+            mode: "inline" | "indexed" | "image" | null;
+            pageCount: number | null;
+            errorCode: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        ChatAttachmentUpload: {
+            attachment: components["schemas"]["ChatAttachment"];
+            upload: {
+                /** Format: uri */
+                url: string;
+                fields: {
+                    [key: string]: string;
+                };
+            };
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        ChatAttachmentInput: {
+            name: string;
+            sizeBytes: number;
+        };
+        GoogleConnection: {
+            /** @enum {string} */
+            status: "connected" | "revoked" | "none";
+            email: string | null;
+            /** Format: date-time */
+            connectedAt: string | null;
+            configured: boolean;
+        };
+        GoogleAuthStart: {
+            /** Format: uri */
+            authorizationUrl: string;
+        };
+        GooglePickerConfig: {
+            apiKey: string;
+            appId: string;
+            clientId: string;
+            /** @description Short-lived drive.file access token; never a refresh token. */
+            accessToken: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        KbSource: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            kbId: string;
+            /** @enum {string} */
+            kind: "google_doc" | "google_sheet";
+            driveFileId: string;
+            name: string;
+            /** Format: uuid */
+            fileId: string | null;
+            /** @enum {string} */
+            status: "syncing" | "ready" | "failed" | "auth_required";
+            errorCode: string | null;
+            /** Format: date-time */
+            modifiedTime: string | null;
+            /** Format: date-time */
+            lastSyncedAt: string | null;
+        };
+        KbSourceInput: {
+            driveFileId: string;
+        };
+        AgentInput: {
+            name: string;
+            /** Format: uuid */
+            kbId: string;
+            /**
+             * @default auto
+             * @enum {string}
+             */
+            attachmentPolicy: "auto" | "always_extract" | "native_when_supported";
+        };
         /** @description Agent model pins; only these roles can be pinned (ruling A2-10). */
         ModelOverrides: {
             /** Format: uuid */
@@ -2218,6 +2544,8 @@ export interface components {
             vision?: string;
         };
         Agent: {
+            /** @description Defaults to auto when omitted. */
+            attachmentPolicy?: "auto" | "always_extract" | "native_when_supported";
             /** Format: uuid */
             id: string;
             name: string;
@@ -2236,6 +2564,8 @@ export interface components {
             updatedAt: string;
         };
         AgentCreate: {
+            /** @description Defaults to auto when omitted. */
+            attachmentPolicy?: "auto" | "always_extract" | "native_when_supported";
             name: string;
             description?: string;
             instructions?: string;
@@ -2244,6 +2574,8 @@ export interface components {
             modelOverrides?: components["schemas"]["ModelOverrides"];
         };
         AgentPatch: {
+            /** @description Defaults to auto when omitted. */
+            attachmentPolicy?: "auto" | "always_extract" | "native_when_supported";
             name?: string;
             description?: string;
             instructions?: string;
@@ -2536,7 +2868,7 @@ export interface components {
              * @description The composer's model for this run; it must have the chat and tools capabilities
              */
             modelId?: string;
-            /** @description submit-message only. Either a user message (role user; text parts are the only part type accepted until attachments, M5) or, to answer the approvals of a run parked on an `ask` tool (M3a R1), the assistant message the run stored (role assistant). That continuation carries `messageId` equal to message.id and, for every pending approval of the parked run, one tool part (`dynamic-tool` or `tool-<name>`) with `toolCallId`, `state: approval-responded` and `approval {id, approved, reason?}`; `reason: always-allow` with `approved: true` also sets the tool's policy to `auto`. A missing decision is VALIDATION_FAILED (message.parts, APPROVAL_MISSING), never a denial. The browser's `input` or `output` of a tool part is ignored: the App only receives the input the run parked with. */
+            /** @description submit-message only. Either a user message (role user; text and file parts; file url must be attachment:<uuid>, with mediaType and filename; files are app channel only) or, to answer the approvals of a run parked on an `ask` tool (M3a R1), the assistant message the run stored (role assistant). That continuation carries `messageId` equal to message.id and, for every pending approval of the parked run, one tool part (`dynamic-tool` or `tool-<name>`) with `toolCallId`, `state: approval-responded` and `approval {id, approved, reason?}`; `reason: always-allow` with `approved: true` also sets the tool's policy to `auto`. A missing decision is VALIDATION_FAILED (message.parts, APPROVAL_MISSING), never a denial. The browser's `input` or `output` of a tool part is ignored: the App only receives the input the run parked with. */
             message?: {
                 id: string;
                 /** @enum {string} */
@@ -2583,9 +2915,14 @@ export interface components {
         };
         /** @description providerMetadata.thomas of a source-document stream part. Locators are ragx's Locator objects passed through as they came. */
         CitationLocator: {
+            /**
+             * Format: uuid
+             * @description Attachment source id; kbId is absent or empty for attachment sources.
+             */
+            attachmentId?: string;
             /** Format: uuid */
             fileId: string;
-            /** Format: uuid */
+            /** @description Knowledge base UUID for KB sources; absent or empty for attachment sources. */
             kbId: string;
             fileName: string;
             /** @description The ingested version the cited blocks belong to; absent when unknown */
@@ -3840,6 +4177,443 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listChatAttachments: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                orgId: string;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["ChatAttachment"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createChatAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatAttachmentInput"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["ChatAttachmentUpload"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getChatAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                conversationId: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["ChatAttachment"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteChatAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                conversationId: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    confirmChatAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                conversationId: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["ChatAttachment"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    saveChatAttachmentToKB: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                conversationId: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["SavedToKb"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getGoogleConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["GoogleConnection"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteGoogleConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            default: components["responses"]["Error"];
+        };
+    };
+    startGoogleOAuth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["GoogleAuthStart"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getGooglePickerConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["GooglePickerConfig"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            default: components["responses"]["Error"];
+        };
+    };
+    listKbSources: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                orgId: string;
+                kbId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["KbSource"][];
+                    } & {
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createKbSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                kbId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbSourceInput"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["KbSource"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            default: components["responses"]["Error"];
+        };
+    };
+    syncKbSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                kbId: string;
+                sourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteKbSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orgId: string;
+                kbId: string;
+                sourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            default: components["responses"]["Error"];
+        };
+    };
+    googleOAuthCallback: {
+        parameters: {
+            query: {
+                state: string;
+                code?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to operator UI */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            default: components["responses"]["Error"];
+        };
+    };
     getWidgetLoader: {
         parameters: {
             query?: never;

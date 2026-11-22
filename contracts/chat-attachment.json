@@ -1,0 +1,22 @@
+{
+  "maxPerMessage": 20,
+  "maxPerConversation": 100,
+  "maxFileBytes": 104857600,
+  "extensions": [
+    ".pdf",
+    ".docx",
+    ".xlsx",
+    ".csv",
+    ".pptx",
+    ".md",
+    ".txt",
+    ".html",
+    ".htm",
+    ".png",
+    ".jpg",
+    ".jpeg"
+  ],
+  "inlineMaxTokens": 20000,
+  "charsPerToken": 4,
+  "urlScheme": "attachment:"
+}

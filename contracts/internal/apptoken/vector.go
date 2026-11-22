@@ -29,6 +29,10 @@ const (
 	expiresAfter          int64 = 55
 	futureOffset          int64 = 5
 	tooLongExpiry         int64 = 120
+	ConversationID              = "1d48607e-cb02-4ac0-aa3e-9970236671df"
+	ScopeAttachmentRead         = "attachment:read"
+	ScopeAttachmentWrite        = "attachment:write"
+	ScopeAttachmentSearch       = "tool:attachment_search"
 	ScopeProvision              = "org:provision"
 	ScopeRead                   = "kb:read"
 	ScopeTool                   = "tool:kb_search"
@@ -66,6 +70,7 @@ type Header struct {
 }
 
 type Claims struct {
+	Cv  string `json:"cv,omitempty"`
 	Iss string `json:"iss,omitempty"`
 	Aud string `json:"aud,omitempty"`
 	Oid string `json:"oid,omitempty"`
@@ -99,6 +104,8 @@ type InvalidCase struct {
 }
 
 type Vector struct {
+	Attachment         []ValidCase   `json:"attachment"`
+	AttachmentInvalid  []InvalidCase `json:"attachmentInvalid"`
 	Algorithm          string        `json:"algorithm"`
 	Type               string        `json:"type"`
 	Issuer             string        `json:"issuer"`
@@ -303,6 +310,25 @@ func Build() (Vector, error) {
 	if err != nil {
 		return Vector{}, err
 	}
+	attachment, err := signValid(trusted, []validInput{{"attachment read carries conversation", edited(ScopeAttachmentRead, func(c *Claims) { c.Cv = ConversationID })}})
+	if err != nil {
+		return Vector{}, err
+	}
+	attachmentInvalid := make([]InvalidCase, 0, 2)
+	for _, in := range []struct {
+		name   string
+		claims Claims
+		reason string
+	}{
+		{"attachment read with invalid conversation", edited(ScopeAttachmentRead, func(c *Claims) { c.Cv = "not-a-uuid" }), ReasonInvalidClaim},
+		{"attachment read without conversation", baseClaims(ScopeAttachmentRead), ReasonMissingClaim},
+	} {
+		token, err := sign(trusted, header(trusted.kid), in.claims)
+		if err != nil {
+			return Vector{}, err
+		}
+		attachmentInvalid = append(attachmentInvalid, InvalidCase{Name: in.name, Token: token, Reason: in.reason})
+	}
 	public, ok := trusted.private.Public().(ed25519.PublicKey)
 	if !ok {
 		return Vector{}, fmt.Errorf("unexpected public key type")
@@ -314,6 +340,7 @@ func Build() (Vector, error) {
 			Kid: trusted.kid, PublicKey: base64.StdEncoding.EncodeToString(public),
 			PrivateKeySeed: base64.StdEncoding.EncodeToString(trusted.seed),
 		}},
+		Attachment: attachment, AttachmentInvalid: attachmentInvalid,
 		Valid: valid, Invalid: invalid, CustomApp: customApp, CustomAppInvalid: customAppInvalid,
 	}, nil
 }

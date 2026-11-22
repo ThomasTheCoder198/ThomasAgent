@@ -15,6 +15,11 @@ class ErrorCode(StrEnum):
     APP_UNAVAILABLE = "APP_UNAVAILABLE"
     APP_VERSION_EXISTS = "APP_VERSION_EXISTS"
     APP_VERSION_NOT_FOUND = "APP_VERSION_NOT_FOUND"
+    ATTACHMENT_FAILED = "ATTACHMENT_FAILED"
+    ATTACHMENT_LIMIT_REACHED = "ATTACHMENT_LIMIT_REACHED"
+    ATTACHMENT_NOT_FOUND = "ATTACHMENT_NOT_FOUND"
+    ATTACHMENT_NOT_READY = "ATTACHMENT_NOT_READY"
+    ATTACHMENT_VISION_UNAVAILABLE = "ATTACHMENT_VISION_UNAVAILABLE"
     AUTH_CSRF_INVALID = "AUTH_CSRF_INVALID"
     AUTH_INVALID_CREDENTIALS = "AUTH_INVALID_CREDENTIALS"
     AUTH_SESSION_EXPIRED = "AUTH_SESSION_EXPIRED"
@@ -31,6 +36,10 @@ class ErrorCode(StrEnum):
     DEAD_LETTER_NOT_REPLAYABLE = "DEAD_LETTER_NOT_REPLAYABLE"
     DEPENDENCY_TIMEOUT = "DEPENDENCY_TIMEOUT"
     FORBIDDEN = "FORBIDDEN"
+    GOOGLE_AUTH_REQUIRED = "GOOGLE_AUTH_REQUIRED"
+    GOOGLE_FILE_NOT_SUPPORTED = "GOOGLE_FILE_NOT_SUPPORTED"
+    GOOGLE_NOT_CONNECTED = "GOOGLE_NOT_CONNECTED"
+    GOOGLE_OAUTH_FAILED = "GOOGLE_OAUTH_FAILED"
     INGEST_CONTENT_CHANGED = "INGEST_CONTENT_CHANGED"
     INGEST_EMBEDDING_MISMATCH = "INGEST_EMBEDDING_MISMATCH"
     INGEST_NO_TEXT = "INGEST_NO_TEXT"
@@ -40,6 +49,8 @@ class ErrorCode(StrEnum):
     KB_FILE_NOT_FOUND = "KB_FILE_NOT_FOUND"
     KB_NODE_NOT_FOUND = "KB_NODE_NOT_FOUND"
     KB_NOT_FOUND = "KB_NOT_FOUND"
+    KB_SOURCE_CONFLICT = "KB_SOURCE_CONFLICT"
+    KB_SOURCE_NOT_FOUND = "KB_SOURCE_NOT_FOUND"
     LLM_MODEL_CAPABILITY_MISMATCH = "LLM_MODEL_CAPABILITY_MISMATCH"
     LLM_MODEL_IN_USE = "LLM_MODEL_IN_USE"
     LLM_MODEL_NOT_FOUND = "LLM_MODEL_NOT_FOUND"
@@ -124,6 +135,11 @@ ERROR_DEFINITIONS: Final[dict[ErrorCode, ErrorDefinition]] = {
     ErrorCode.APP_UNAVAILABLE: ErrorDefinition(http_status=503, retryable=True, message_vi="Ứng dụng tạm thời không phản hồi.", message_en="The app is temporarily unavailable."),
     ErrorCode.APP_VERSION_EXISTS: ErrorDefinition(http_status=409, retryable=False, message_vi="Phiên bản này đã tồn tại với nội dung khác. Hãy tăng số phiên bản.", message_en="This version already exists with different content. Bump the version."),
     ErrorCode.APP_VERSION_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy phiên bản ứng dụng.", message_en="App version not found."),
+    ErrorCode.ATTACHMENT_FAILED: ErrorDefinition(http_status=422, retryable=False, message_vi="Không thể xử lý tệp đính kèm.", message_en="The attachment could not be processed."),
+    ErrorCode.ATTACHMENT_LIMIT_REACHED: ErrorDefinition(http_status=409, retryable=False, message_vi="Đã đạt giới hạn tệp đính kèm.", message_en="The attachment limit was reached."),
+    ErrorCode.ATTACHMENT_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy tệp đính kèm.", message_en="The attachment was not found."),
+    ErrorCode.ATTACHMENT_NOT_READY: ErrorDefinition(http_status=409, retryable=True, message_vi="Tệp đính kèm chưa sẵn sàng.", message_en="The attachment is not ready."),
+    ErrorCode.ATTACHMENT_VISION_UNAVAILABLE: ErrorDefinition(http_status=409, retryable=False, message_vi="Không có mô hình đọc ảnh.", message_en="No vision model is available."),
     ErrorCode.AUTH_CSRF_INVALID: ErrorDefinition(http_status=403, retryable=False, message_vi="Yêu cầu không hợp lệ, vui lòng tải lại trang.", message_en="Invalid request, please reload the page."),
     ErrorCode.AUTH_INVALID_CREDENTIALS: ErrorDefinition(http_status=401, retryable=False, message_vi="Email hoặc mật khẩu không đúng.", message_en="Incorrect email or password."),
     ErrorCode.AUTH_SESSION_EXPIRED: ErrorDefinition(http_status=401, retryable=False, message_vi="Phiên đăng nhập đã hết hạn.", message_en="Your session has expired."),
@@ -140,6 +156,10 @@ ERROR_DEFINITIONS: Final[dict[ErrorCode, ErrorDefinition]] = {
     ErrorCode.DEAD_LETTER_NOT_REPLAYABLE: ErrorDefinition(http_status=409, retryable=False, message_vi="Job này không chạy lại được, chỉ có thể bỏ.", message_en="This job cannot be replayed, only discarded."),
     ErrorCode.DEPENDENCY_TIMEOUT: ErrorDefinition(http_status=504, retryable=True, message_vi="Dịch vụ phụ thuộc phản hồi quá chậm.", message_en="A dependency timed out."),
     ErrorCode.FORBIDDEN: ErrorDefinition(http_status=403, retryable=False, message_vi="Bạn không có quyền thực hiện thao tác này.", message_en="You are not allowed to do this."),
+    ErrorCode.GOOGLE_AUTH_REQUIRED: ErrorDefinition(http_status=409, retryable=False, message_vi="Vui lòng kết nối lại Google.", message_en="Please reconnect Google."),
+    ErrorCode.GOOGLE_FILE_NOT_SUPPORTED: ErrorDefinition(http_status=422, retryable=False, message_vi="Không hỗ trợ tệp Google này.", message_en="This Google file is not supported."),
+    ErrorCode.GOOGLE_NOT_CONNECTED: ErrorDefinition(http_status=409, retryable=False, message_vi="Chưa kết nối Google.", message_en="Google is not connected."),
+    ErrorCode.GOOGLE_OAUTH_FAILED: ErrorDefinition(http_status=400, retryable=False, message_vi="Kết nối Google thất bại.", message_en="Google authorization failed."),
     ErrorCode.INGEST_CONTENT_CHANGED: ErrorDefinition(http_status=409, retryable=False, message_vi="Nội dung tệp đã thay đổi sau khi tải lên. Vui lòng tải lại.", message_en="The file changed after upload. Please upload it again."),
     ErrorCode.INGEST_EMBEDDING_MISMATCH: ErrorDefinition(http_status=409, retryable=False, message_vi="Model embedding trả về số chiều khác với Knowledge Base.", message_en="The embedding model returned a different dimension than the Knowledge Base."),
     ErrorCode.INGEST_NO_TEXT: ErrorDefinition(http_status=422, retryable=False, message_vi="Không tìm thấy chữ nào trong tệp.", message_en="No text was found in the file."),
@@ -149,6 +169,8 @@ ERROR_DEFINITIONS: Final[dict[ErrorCode, ErrorDefinition]] = {
     ErrorCode.KB_FILE_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy tài liệu.", message_en="File not found."),
     ErrorCode.KB_NODE_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy mục tài liệu.", message_en="Document section not found."),
     ErrorCode.KB_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy Knowledge Base.", message_en="Knowledge Base not found."),
+    ErrorCode.KB_SOURCE_CONFLICT: ErrorDefinition(http_status=409, retryable=False, message_vi="Nguồn đã có trong kho tri thức.", message_en="The source already exists in this knowledge base."),
+    ErrorCode.KB_SOURCE_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy nguồn tri thức.", message_en="The knowledge base source was not found."),
     ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH: ErrorDefinition(http_status=422, retryable=False, message_vi="Model không có khả năng cần cho vai trò này.", message_en="The model lacks a capability this role requires."),
     ErrorCode.LLM_MODEL_IN_USE: ErrorDefinition(http_status=409, retryable=False, message_vi="Model đang được gán cho một vai trò hoặc ghim cho một Agent.", message_en="The model is assigned to a role or pinned by an Agent."),
     ErrorCode.LLM_MODEL_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy model.", message_en="Model not found."),

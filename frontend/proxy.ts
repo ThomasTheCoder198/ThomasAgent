@@ -37,6 +37,14 @@ export function proxy(request: NextRequest) {
 
 const HTTP_SEE_OTHER = 303;
 
+/**
+ * Everything except API calls, static assets and the installable-app files runs the session check. The manifest,
+ * icons, service worker (`/serwist/sw.js`) and the offline page must load for a logged-out browser, or install and the
+ * offline fallback would get the login redirect instead.
+ */
 export const config = {
-  matcher: ["/login", "/((?!api|login|_next/static|_next/image|favicon.ico|robots.txt).*)"],
+  matcher: [
+    "/login",
+    "/((?!api|login|_next/static|_next/image|favicon.ico|robots.txt|manifest.webmanifest|icon.png|apple-icon.png|icons/|serwist/|offline$).*)",
+  ],
 };

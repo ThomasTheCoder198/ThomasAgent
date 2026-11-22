@@ -1357,5 +1357,10 @@
       "action": "Thu hồi key",
       "done": "Đã thu hồi key"
     }
+  },
+  "offline": {
+    "title": "Bạn đang ngoại tuyến",
+    "body": "Không có kết nối mạng. Trang sẽ tự tải lại khi có mạng, hoặc thử lại ngay.",
+    "retry": "Thử lại"
   }
 }

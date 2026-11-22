@@ -7,6 +7,8 @@ import type { ReactNode } from "react";
 
 import { MotionProvider } from "@/components/MotionProvider";
 import { Toaster } from "@/components/ui/Sonner";
+import { PwaProvider } from "@/features/pwa/PwaProvider";
+import { APP_DESCRIPTION, APP_NAME, APP_SHORT_NAME, THEME_COLOR } from "@/features/pwa/brand";
 
 import "./globals.css";
 import "./os-window.css";
@@ -30,12 +32,18 @@ const plexMono = IBM_Plex_Mono({
   display: "swap",
 });
 
-export const metadata: Metadata = { title: "ThomasAgent", description: "ThomasAgent workspace" };
+export const metadata: Metadata = {
+  title: APP_NAME,
+  description: APP_DESCRIPTION,
+  applicationName: APP_NAME,
+  // iOS ignores the manifest for these: Share -> Add to Home Screen reads the title and opens standalone from here.
+  appleWebApp: { capable: true, title: APP_SHORT_NAME, statusBarStyle: "default" },
+};
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F3E8D4" },
-    { media: "(prefers-color-scheme: dark)", color: "#15130F" },
+    { media: "(prefers-color-scheme: light)", color: THEME_COLOR.light },
+    { media: "(prefers-color-scheme: dark)", color: THEME_COLOR.dark },
   ],
 };
 
@@ -50,7 +58,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body className="bg-background text-foreground min-h-dvh">
         <ThemeProvider attribute="data-theme" defaultTheme="system" enableSystem disableTransitionOnChange>
           <NextIntlClientProvider>
-            <MotionProvider>{children}</MotionProvider>
+            <MotionProvider>
+              <PwaProvider>{children}</PwaProvider>
+            </MotionProvider>
             <Toaster />
           </NextIntlClientProvider>
         </ThemeProvider>

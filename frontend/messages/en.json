@@ -1357,5 +1357,10 @@
       "action": "Revoke key",
       "done": "Key revoked"
     }
+  },
+  "offline": {
+    "title": "You are offline",
+    "body": "There is no network connection. The page reloads by itself when you are back online, or you can retry now.",
+    "retry": "Retry"
   }
 }

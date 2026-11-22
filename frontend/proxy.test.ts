@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { describe, expect, it } from "vitest";
 
 import { SESSION_COOKIE } from "@/features/auth/paths";
@@ -45,5 +46,33 @@ describe("proxy", () => {
       headers: { cookie: `${SESSION_COOKIE}=s` },
     });
     expect(proxy(request).cookies.get(CURRENT_ORG_COOKIE)).toBeUndefined();
+  });
+});
+
+describe("proxy matcher and the installable app", () => {
+  const matches = (url: string) => unstable_doesMiddlewareMatch({ config, url });
+
+  it.each([
+    "/manifest.webmanifest",
+    "/serwist/sw.js",
+    "/icon.png",
+    "/apple-icon.png",
+    "/icons/icon-192.png",
+    "/icons/maskable-512.png",
+    "/offline",
+  ])("lets a logged-out browser fetch %s without a login redirect", (url) => {
+    expect(matches(url)).toBe(false);
+  });
+
+  it.each([
+    "/",
+    "/chat",
+    "/chat/3f2b",
+    "/settings",
+    "/orgs/3f2b/knowledge-bases",
+    "/offline-report",
+    "/iconic",
+  ])("still guards %s", (url) => {
+    expect(matches(url)).toBe(true);
   });
 });

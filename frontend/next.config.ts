@@ -1,3 +1,4 @@
+import { withSerwist } from "@serwist/turbopack";
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 
@@ -11,13 +12,28 @@ const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
  */
 export const PROXY_TIMEOUT_MS = 360_000;
 
+/** The service worker route (`app/serwist/[path]`); see features/pwa/registration.ts. */
+const SW_ROUTE = "/serwist/:path*";
+
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   experimental: { proxyTimeout: PROXY_TIMEOUT_MS },
+  async headers() {
+    // A cached worker script would keep users on an old deploy; scope "/" lets /serwist/sw.js control the whole app.
+    return [
+      {
+        source: SW_ROUTE,
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
+    ];
+  },
   async rewrites() {
     return [{ source: "/api/v1/:path*", destination: `${env.WEB_CORE_URL}/api/v1/:path*` }];
   },
 };
 
-export default withNextIntl(nextConfig);
+export default withSerwist(withNextIntl(nextConfig));

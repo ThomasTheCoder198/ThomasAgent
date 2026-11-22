@@ -31,6 +31,7 @@ pytestmark = pytest.mark.integration
 ORG = "org-dims"
 NATIVE = 3072
 REDUCED = 1536
+DIMENSION_MIGRATIONS = (10, 11)
 REQUEST_ID = "req_5b1f0c2e-1d4a-4b7e-8f21-0c6d5e4a3b99"
 TEXT = "# Nghỉ phép\n\nĐiều 5. Nghỉ phép 12 ngày mỗi năm.\n".encode()
 CALLER = Caller(ORG, SCOPE_KB_WRITE, None, REQUEST_ID, "jti-dims")
@@ -256,9 +257,14 @@ async def test_ingest_embeds_with_the_kbs_dimensions_and_the_cache_serves_the_se
 async def test_embedding_dimension_migrations_up_and_down_on_a_throwaway_database(postgres_url: str) -> None:
     def check() -> None:
         # This fixture owns a testcontainer; never migrate down a shared dev database.
-        newer = [m.version for m in load_migrations() if m.version >= 10]
-        assert len(newer) == 2
+        # Bound to the dimension migrations so later ones do not break the count. Those are
+        # reverted first because migrate_down always reverts the newest applied migrations.
+        versions = [m.version for m in load_migrations()]
+        newer = [v for v in versions if v in DIMENSION_MIGRATIONS]
+        later = [v for v in versions if v > max(DIMENSION_MIGRATIONS)]
+        assert newer == list(DIMENSION_MIGRATIONS)
         migrate_up(postgres_url)
+        assert migrate_down(postgres_url, len(later)) == list(reversed(later))
         with psycopg.connect(postgres_url, autocommit=True) as conn:
             conn.execute(b"DELETE FROM embedding_cache")
             conn.execute(
@@ -290,7 +296,7 @@ async def test_embedding_dimension_migrations_up_and_down_on_a_throwaway_databas
                 b"SELECT count(*) FROM information_schema.columns "
                 b"WHERE table_name = 'knowledge_bases' AND column_name = 'embedding_dimensions_requested'"
             ).fetchone() == (0,)
-        assert migrate_up(postgres_url) == newer
+        assert migrate_up(postgres_url) == [*newer, *later]
         with psycopg.connect(postgres_url, autocommit=True) as conn:
             assert conn.execute(
                 b"SELECT is_nullable FROM information_schema.columns "

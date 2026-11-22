@@ -15,7 +15,11 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 )
 
-const testPrefix = "thomas:test:limit"
+const (
+	testPrefix  = "thomas:test:limit"
+	expiryGrace = 10 * time.Second
+	expiryPoll  = 50 * time.Millisecond
+)
 
 var testKey = []byte(strings.Repeat("k", config.MinimumSecretLength))
 
@@ -51,7 +55,12 @@ func TestAllowCountsWithinWindowThenBlocksWithRetryAfter(t *testing.T) {
 	require.Positive(t, decision.RetryAfter)
 	require.LessOrEqual(t, decision.RetryAfter, limit.Window)
 
-	time.Sleep(limit.Window + 200*time.Millisecond)
+	// Redis owns the expiry clock (Docker VM), so wait for the key itself to disappear rather
+	// than assuming a host-side sleep matches it.
+	require.Eventually(t, func() bool {
+		n, err := client.DBSize(ctx).Result()
+		return err == nil && n == 0
+	}, limit.Window+expiryGrace, expiryPoll, "the window key expires")
 	decision, err = limiter.Allow(ctx, limit, "visitor-1")
 	require.NoError(t, err)
 	require.True(t, decision.Allowed, "a new window starts after the key expires")

@@ -166,7 +166,9 @@ func TestWidgetAPI_FullCRUDAndRotation(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, send(f.router, http.MethodDelete, path, "", nil).Code)
 	require.Equal(t, http.StatusNotFound, send(f.router, http.MethodPost, path+"/rotate-key", "", nil).Code)
 
-	require.Equal(t, []string{"widget.created", "widget.updated", "widget.key_rotated", "widget.deleted"}, f.audits(t, "org-a"))
+	// audit_events has no monotonic column (uuid id, created_at DEFAULT now()), so the order
+	// of the four rows is not defined; the per-step checks above pin the sequence of calls.
+	require.ElementsMatch(t, []string{"widget.created", "widget.updated", "widget.key_rotated", "widget.deleted"}, f.audits(t, "org-a"))
 }
 
 func TestWidgetAPI_AuditRowsNameFieldsNeverContent(t *testing.T) {

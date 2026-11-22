@@ -39,7 +39,13 @@ def test_every_documented_operation_is_served_and_every_served_route_is_document
         (method.upper(), _normalize(path))
         for path, item in document["paths"].items()
         for method in item
-        if method in HTTP_METHODS
+        if method in HTTP_METHODS and item[method].get("x-status") != "planned"
+    }
+    planned = {
+        (method.upper(), _normalize(path))
+        for path, item in document["paths"].items()
+        for method in item
+        if method in HTTP_METHODS and item[method].get("x-status") == "planned"
     }
     app = create_app(
         Config(minio_access_key="a", minio_secret_key="s", otlp_endpoint=""), resources=FakeResources()
@@ -58,5 +64,7 @@ def test_every_documented_operation_is_served_and_every_served_route_is_document
         for method in route.methods
         if method.lower() in HTTP_METHODS
     }
+    assert planned.isdisjoint(served)
+    assert planned.isdisjoint(routed)
     assert served == documented
     assert routed == documented

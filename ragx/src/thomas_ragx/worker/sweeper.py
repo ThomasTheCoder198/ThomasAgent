@@ -11,9 +11,19 @@ import structlog
 
 from thomas_ragx.db.pool import Pool
 from thomas_ragx.kb import file_repository as files
-from thomas_ragx.kb.storage import PREVIEW_BUCKET, PREVIEW_SUFFIX, RAW_BUCKET, ObjectStorage, raw_key
+from thomas_ragx.kb.storage import (
+    ATTACHMENT_BUCKET,
+    MARKDOWN_SUFFIX,
+    PREVIEW_BUCKET,
+    PREVIEW_SUFFIX,
+    RAW_BUCKET,
+    ObjectStorage,
+    attachment_key,
+    raw_key,
+)
 from thomas_ragx.platform.request_id import new_job_id
 from thomas_ragx.platform.timing import elapsed_ms
+from thomas_ragx.retrieval.qdrant_store import QdrantStore
 from thomas_ragx.worker.metrics import (
     SWEEP_KIND_INGEST_FAILED,
     SWEEP_KIND_INGEST_REQUEUED,
@@ -66,7 +76,9 @@ class Sweeper:
         metrics: SweepRecorder | None = None,
         now: Callable[[], datetime] = _utc_now,
         recovery: IngestRecovery | None = None,
+        attachment_store: QdrantStore | None = None,
     ) -> None:
+        self._attachment_store = attachment_store
         self._recovery = recovery  # stalled ingest recovery (m1/m3); None in slot/object-only tests
         self._pool = pool
         self._storage = storage
@@ -118,7 +130,29 @@ class Sweeper:
             log.error("ingest recovery failed", error_type=type(exc).__name__)  # noqa: TRY400
             return RecoveryResult(0, 0)
 
+    async def _sweep_attachments(self) -> int:
+        async with self._pool.connection() as conn, conn.transaction():
+            rows = await (
+                await conn.execute(
+                    b"SELECT * FROM chat_attachments WHERE expires_at<=now() ORDER BY expires_at FOR "
+                    b"UPDATE SKIP LOCKED"
+                )
+            ).fetchall()
+            for row in rows:
+                if row["mode"] == "indexed" and self._attachment_store is not None:
+                    await self._attachment_store.delete_attachment_all_collections(
+                        row["org_id"], str(row["conversation_id"]), row["id"]
+                    )
+                key = attachment_key(row["org_id"], row["conversation_id"], row["id"])
+                await self._storage.remove(ATTACHMENT_BUCKET, key)
+                await self._storage.remove(ATTACHMENT_BUCKET, key + MARKDOWN_SUFFIX)
+                await conn.execute(
+                    b"DELETE FROM chat_attachments WHERE id=%s AND org_id=%s", (row["id"], row["org_id"])
+                )
+            return len(rows)
+
     async def sweep_once(self) -> SweepResult:
+        await self._sweep_attachments()
         slots = await self._sweep_slots()
         objects = await self._sweep_objects()
         recovered = await self._recover()

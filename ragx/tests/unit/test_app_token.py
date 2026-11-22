@@ -37,3 +37,16 @@ def test_verifier_rejects_every_invalid_vector_token_with_its_reason(case: dict[
 def test_load_public_keys_refuses_a_key_that_is_not_32_raw_bytes() -> None:
     with pytest.raises(ValueError, match="dev-1"):
         load_public_keys({"dev-1": "c2hvcnQ="})
+
+
+@pytest.mark.parametrize("case", VECTOR["attachment"], ids=lambda case: case["name"])
+def test_attachment_vector(case: dict[str, Any]) -> None:
+    caller = _verifier().verify(case["token"])
+    assert caller.conversation_id == case["claims"]["cv"]
+
+
+@pytest.mark.parametrize("case", VECTOR["attachmentInvalid"], ids=lambda case: case["name"])
+def test_invalid_attachment_vector(case: dict[str, Any]) -> None:
+    with pytest.raises(TokenRejectedError) as rejected:
+        _verifier().verify(case["token"])
+    assert rejected.value.reason == case["reason"]

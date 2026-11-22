@@ -45,6 +45,10 @@ class KbSearchFilters(CamelModel):
     doc_types: list[StoredDocType] | None = Field(default=None, max_length=DOC_TYPE_FILTER_MAX_ITEMS)
 
 
+class AttachmentSearchInput(CamelModel):
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
 class KbSearchInput(CamelModel):
     # Closed (extra="forbid"): a kbId/orgId/tenantId in the body is VALIDATION_FAILED (spec §3.3 item 5).
     # Not a docstring: pydantic would put it in the schema the model reads.

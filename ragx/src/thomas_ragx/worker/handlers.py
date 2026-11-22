@@ -11,7 +11,15 @@ from thomas_ragx.ingest.job import IngestJob
 from thomas_ragx.ingest.pipeline import IngestPipeline
 from thomas_ragx.kb import file_repository as files
 from thomas_ragx.kb import repository as kbs
-from thomas_ragx.kb.storage import PREVIEW_BUCKET, RAW_BUCKET, ObjectStorage, kb_prefix, preview_key, raw_key
+from thomas_ragx.kb.storage import (
+    ATTACHMENT_BUCKET,
+    PREVIEW_BUCKET,
+    RAW_BUCKET,
+    ObjectStorage,
+    kb_prefix,
+    preview_key,
+    raw_key,
+)
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.retrieval.qdrant_store import QdrantStore
@@ -39,7 +47,7 @@ def _catalog_code(code: str) -> str:
 
 
 class IngestDeadLetter:
-    """After the last delivery the file is failed with a reason (spec Â§13), unless it already finished."""
+    """After the last delivery the file is failed with a reason (spec §13), unless it already finished."""
 
     def __init__(self, pool: Pool) -> None:
         self._pool = pool
@@ -135,6 +143,7 @@ class PurgeHandler:
         # Presigned uploads and failed ingests may leave objects outside the surviving KB rows.
         await self._storage.remove_prefix(RAW_BUCKET, f"{org_id}/")
         await self._storage.remove_prefix(PREVIEW_BUCKET, f"{org_id}/")
+        await self._storage.remove_prefix(ATTACHMENT_BUCKET, f"{org_id}/")
         await self._purge_org_redis(org_id)
         async with self._pool.connection() as conn, conn.transaction():
             await conn.execute(b"DELETE FROM idempotency_keys WHERE org_id = %s", (org_id,))
@@ -142,6 +151,7 @@ class PurgeHandler:
             # Cache entries have no tenant attribution. Invalidating the shared derived cache leaves
             # other orgs' durable documents/vectors intact and avoids retaining this org's embeddings.
             await conn.execute(b"DELETE FROM embedding_cache")
+            await conn.execute(b"DELETE FROM chat_attachments WHERE org_id = %s", (org_id,))
             await conn.execute(b"DELETE FROM orgs WHERE id = %s", (org_id,))
         log.info("organization purged", org_id=org_id)
 

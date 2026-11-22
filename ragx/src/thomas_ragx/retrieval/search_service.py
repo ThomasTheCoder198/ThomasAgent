@@ -11,7 +11,7 @@ from opentelemetry.util.types import Attributes
 from qdrant_client.models import ScoredPoint
 
 from thomas_ragx.db.pool import Pool
-from thomas_ragx.kb.model import KnowledgeBase
+from thomas_ragx.kb.model import KnowledgeBase, collection_name_for
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.tracing import (
@@ -28,6 +28,7 @@ from thomas_ragx.retrieval.qdrant_store import (
     FIELD_VERSION,
     QdrantStore,
     any_condition,
+    conversation_filter,
     tenant_filter,
 )
 from thomas_ragx.retrieval.rerank import Reranker
@@ -234,6 +235,44 @@ class SearchService:
             kept = await self._order(span, rerank_model, query, candidates)
             span.set_attribute(ATTR_RESULTS, len(kept))
             results = [_result(n, point, score) for n, (point, score) in enumerate(kept, start=1)]
+            return SearchAnswer(results, insufficient_evidence=not results)
+
+    async def search_conversation(self, org_id: str, conversation_id: str, query: str) -> SearchAnswer:
+        with _safe_span(self._tracer, "rag.attachment.search", {ATTR_SPAN_KIND: SPAN_KIND_RETRIEVER}) as span:
+            if self._trace_content:
+                span.set_attribute(ATTR_INPUT_VALUE, query)
+            model = await self._models.role_handle(Role.EMBEDDING)
+            dims = model.record.embedding_dims
+            if dims is None:
+                raise AppError(ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH)
+            dense = (await self._embed_query(model, query, None))[0]
+            sparse = await asyncio.to_thread(self._sparse.encode_query, query)
+            points = await self._store.hybrid_query(
+                collection_name_for(model.record.id, dims),
+                conversation_filter(org_id, conversation_id),
+                dense,
+                sparse,
+                dense_limit=self._dense_limit,
+                sparse_limit=self._sparse_limit,
+                limit=self._fused_limit,
+            )
+            async with self._pool.connection() as conn:
+                rows = await (
+                    await conn.execute(
+                        b"SELECT id FROM chat_attachments WHERE org_id=%s AND conversation_id=%s "
+                        b"AND status='ready' AND mode='indexed' AND deleted_at IS NULL AND expires_at>now()",
+                        (org_id, conversation_id),
+                    )
+                ).fetchall()
+            live = {str(row["id"]) for row in rows}
+            candidates = [p for p in points if str((p.payload or {}).get("attachment_id")) in live]
+            span.set_attribute(ATTR_CANDIDATES, len(candidates))
+            if not candidates:
+                return SearchAnswer([], insufficient_evidence=True)
+            rerank_model = await self._rerank_model() if self._rerank_enabled else None
+            kept = await self._order(span, rerank_model, query, candidates)
+            results = [_result(n, p, score) for n, (p, score) in enumerate(kept, start=1)]
+            span.set_attribute(ATTR_RESULTS, len(results))
             return SearchAnswer(results, insufficient_evidence=not results)
 
     def _fused_order(self, candidates: Sequence[ScoredPoint]) -> list[tuple[ScoredPoint, float]]:

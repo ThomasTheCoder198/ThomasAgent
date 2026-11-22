@@ -105,3 +105,7 @@ uv run pytest -q tests/integration/test_search.py
 
 
 QdrantStore.delete_org_points is the organization-deletion administrative filter: exact org_id across every collection, including orphaned points whose KB row no longer exists. Ordinary retrieval and KB/file deletion still require both org and KB filters. Other org points/collections remain intact.
+
+## Chat attachments (M5)
+
+M5 appends private tool `attachment_search` (`public: false`) to the existing tool order. `conversation_filter` requires org and conversation, and Qdrant creates the conversation keyword index when the first attachment is indexed; KB-only collection setup performs its original calls. Attachment points deliberately omit kb_id; KB filters cannot match them. Conversation retrieval checks live ready unexpired rows and shares KB reranking thresholds and fallbacks under `rag.attachment.search`.

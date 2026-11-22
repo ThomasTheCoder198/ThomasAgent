@@ -86,3 +86,7 @@ PurgeHandler handles kind=org asynchronously and resumes after each KB: removes 
 ## Organization deletion
 
 DeletedOrgGuard prevents queued ingest from starting and removes retries or dead letters created by an in-flight failure racing deletion. The stream boundary still logs and measures each outcome. Redis purge uses the typed stream batch size.
+
+## Chat attachments (M5)
+
+M5 adds one sequential consumer of `thomas.attachment.requested` under `rag.attachment.extract`, using the ingest visibility timeout and standard retry/DLQ infrastructure. The sweeper also removes expired attachment rows, raw objects, markdown and indexed points; org purge clears the attachment bucket prefix and rows.

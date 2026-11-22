@@ -84,3 +84,7 @@ DELETE /v1/orgs/{orgId} is an asynchronous, durable hard purge: 202 while pendin
 
 
 ObjectStorage.remove_prefix streams delete targets through the MinIO SDK iterator instead of materializing a huge org object list; retries safely finish a partial prefix purge.
+
+## Chat attachments (M5)
+
+`ObjectStorage.copy` uses MinIO server-side CopySource. `FileService.import_object` copies a trusted attachment into a fresh KB upload slot and reuses `_settle` for SHA256 deduplication, version allocation and transactional ingest publication. Attachment storage uses the separate chat-attachments bucket and attachment_key helper.

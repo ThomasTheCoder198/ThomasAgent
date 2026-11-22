@@ -65,6 +65,20 @@ def require_scope(scope: str) -> Callable[[Request], Awaitable[Caller]]:
     return dependency
 
 
+def require_attachment_scope(
+    scope: str, *, copy_to_kb: bool = False
+) -> Callable[[Request], Awaitable[Caller]]:
+    scoped = require_scope(scope)
+
+    async def dependency(request: Request) -> Caller:
+        caller = await scoped(request)
+        if caller.conversation_id is None or (caller.kb_id is not None) != copy_to_kb:
+            raise AppError(ErrorCode.FORBIDDEN)
+        return caller
+
+    return dependency
+
+
 ProvisionCaller = Annotated[Caller, Depends(require_scope(SCOPE_ORG_PROVISION))]
 KbReadCaller = Annotated[Caller, Depends(require_scope(SCOPE_KB_READ))]
 KbWriteCaller = Annotated[Caller, Depends(require_scope(SCOPE_KB_WRITE))]

@@ -55,3 +55,7 @@ Migration 0009 (drop_decision_role) deletes the unused decision assignment from 
 ## Organization deletion
 
 Migration 0012 adds org lifecycle state and a platform-only deleted_orgs tombstone. The org purge outbox payload uses the existing KB purge stream with kind=org; tenant identity remains in the trusted message org_id field.
+
+## Chat attachments (M5)
+
+Migration 0013 creates chat_attachments with tenant/conversation indexing and explicit expiry. thomas.attachment.requested is a known outbox stream. Migration up/down is verified only on a throwaway testcontainer database.

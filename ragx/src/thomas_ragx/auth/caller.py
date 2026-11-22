@@ -5,6 +5,9 @@ from typing import Final
 SCOPE_ORG_PROVISION: Final = "org:provision"
 SCOPE_KB_READ: Final = "kb:read"
 SCOPE_KB_WRITE: Final = "kb:write"
+SCOPE_ATTACHMENT_READ: Final = "attachment:read"
+SCOPE_ATTACHMENT_WRITE: Final = "attachment:write"
+TOOL_ATTACHMENT_SEARCH: Final = "attachment_search"
 SCOPE_JOBS_ADMIN: Final = "jobs:admin"
 TOOL_SCOPE_PREFIX: Final = "tool:"
 TOOL_KB_SEARCH: Final = "kb_search"
@@ -23,3 +26,4 @@ class Caller:
     kb_id: str | None
     request_id: str
     jti: str
+    conversation_id: str | None = None

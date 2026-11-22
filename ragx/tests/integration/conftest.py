@@ -89,7 +89,7 @@ def minio(minio_config: dict[str, Any]) -> Minio:
         secret_key=minio_config["secret_key"],
         secure=False,
     )
-    for bucket in (RAW_BUCKET, PREVIEW_BUCKET):
+    for bucket in (RAW_BUCKET, PREVIEW_BUCKET, "chat-attachments"):
         if not client.bucket_exists(bucket):
             client.make_bucket(bucket)
         for item in client.list_objects(bucket, recursive=True):

@@ -102,7 +102,9 @@ async def test_manifest_route_serves_the_tools(tool_client) -> None:  # type: ig
     assert response.status_code == 200
     manifest = response.json()["data"]
     jsonschema.validate(manifest, MANIFEST_SCHEMA)
-    assert len(manifest["tools"]) == 4
+    assert len(manifest["tools"]) == 5
+    assert manifest["tools"][-1]["name"] == "attachment_search"
+    assert manifest["tools"][-1]["public"] is False
 
 
 async def test_search_doc_type_filter_ignores_case_and_leading_dot(tool_client) -> None:  # type: ignore[no-untyped-def]

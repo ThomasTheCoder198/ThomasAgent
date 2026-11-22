@@ -4,6 +4,7 @@ from typing import Any, Final
 from pydantic import BaseModel
 
 from thomas_ragx.auth.caller import (
+    TOOL_ATTACHMENT_SEARCH,
     TOOL_KB_LIST_DOCUMENTS,
     TOOL_KB_OUTLINE,
     TOOL_KB_READ_SECTION,
@@ -11,6 +12,7 @@ from thomas_ragx.auth.caller import (
 )
 from thomas_ragx.platform.config import MAX_TOOL_TIMEOUT_MS, MIN_TOOL_TIMEOUT_MS
 from thomas_ragx.retrieval.tool_dto import (
+    AttachmentSearchInput,
     KbListDocumentsInput,
     KbOutlineInput,
     KbReadSectionInput,
@@ -32,6 +34,7 @@ class ToolDefinition:
     name: str
     description: str
     input_model: type[BaseModel]
+    public: bool = True
 
 
 # The descriptions are the text the model has always read (core's embedded fallback carries the same words).
@@ -56,6 +59,12 @@ TOOLS: Final = (
         TOOL_KB_LIST_DOCUMENTS,
         "List the documents in the knowledge base, optionally filtered by name or type.",
         KbListDocumentsInput,
+    ),
+    ToolDefinition(
+        TOOL_ATTACHMENT_SEARCH,
+        "Search the conversation attachments. Returns numbered sources with labelled blocks.",
+        AttachmentSearchInput,
+        public=False,
     ),
 )
 TOOL_NAMES: Final = tuple(tool.name for tool in TOOLS)
@@ -124,7 +133,7 @@ def manifest_document(timeout_ms: int, version: str) -> dict[str, Any]:
                 "failureMode": FAILURE_MODE_SKIP,
                 "readOnly": True,
                 "idempotent": True,
-                "public": True,
+                "public": tool.public,
             }
             for tool in TOOLS
         ],

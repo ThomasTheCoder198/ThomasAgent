@@ -8,6 +8,7 @@ from thomas_ragx.retrieval.tool_catalog import TOOLS, manifest_document
 
 CONTRACT = Path(__file__).resolve().parents[3] / "contracts" / "openapi" / "ragx.v1.yaml"
 SCHEMA_NAMES = {
+    "attachment_search": "AttachmentSearchInput",
     "kb_search": "KbSearchInput",
     "kb_read_section": "KbReadSectionInput",
     "kb_outline": "KbOutlineInput",

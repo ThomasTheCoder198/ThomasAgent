@@ -107,3 +107,7 @@ ORG_NOT_DELETABLE and ORG_DELETING come from the shared generated catalog; no Py
 ## Organization restore window (2026-11-14)
 
 Generated error catalog includes the core organization restore conflict/name codes; ragx purge semantics are unchanged.
+
+## Chat attachments (M5)
+
+M5 adds typed attachment limits, inline token threshold, character ratio, image byte limit and TTL defaults in config.yaml. TTL is the ISO 8601 duration PT744H (31 days).

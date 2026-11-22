@@ -148,7 +148,7 @@ async def test_org_a_token_cannot_reach_org_b_kb(pool: Pool) -> None:
     assert smuggled.json()["error"]["code"] == "VALIDATION_FAILED"
 
 
-async def test_manifest_lists_the_four_kb_tools(pool: Pool) -> None:
+async def test_manifest_lists_the_kb_tools_and_private_attachment_search(pool: Pool) -> None:
     async with api_client(pool) as (client, _):
         response = await client.get("/v1/manifest", headers=bearer("org-alpha", "kb:read"))
     assert [tool["name"] for tool in response.json()["data"]["tools"]] == [
@@ -156,8 +156,11 @@ async def test_manifest_lists_the_four_kb_tools(pool: Pool) -> None:
         "kb_read_section",
         "kb_outline",
         "kb_list_documents",
+        "attachment_search",
     ]
     assert response.json()["data"]["name"] == "ragx"
+
+    assert response.json()["data"]["tools"][-1]["public"] is False
 
 
 async def test_new_knowledge_base_records_its_collection_name(pool: Pool) -> None:

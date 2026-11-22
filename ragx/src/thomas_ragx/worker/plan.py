@@ -1,7 +1,11 @@
 from dataclasses import dataclass
 from typing import Final
 
-from thomas_ragx.db.outbox import STREAM_INGEST_REQUESTED, STREAM_KB_PURGE_REQUESTED
+from thomas_ragx.db.outbox import (
+    STREAM_ATTACHMENT_REQUESTED,
+    STREAM_INGEST_REQUESTED,
+    STREAM_KB_PURGE_REQUESTED,
+)
 from thomas_ragx.platform.config import Config
 
 # One job per read: a consumer that took a batch would work it alone while its sibling idles, and the
@@ -34,4 +38,13 @@ def consumer_plan(config: Config, host_name: str) -> list[ConsumerSpec]:
         config.stream_visibility_timeout_milliseconds,
         config.stream_batch_size,
     )
-    return [*ingest, purge]
+    return [
+        *ingest,
+        purge,
+        ConsumerSpec(
+            STREAM_ATTACHMENT_REQUESTED,
+            f"{host_name}-attachment",
+            config.ingest_visibility_timeout_milliseconds,
+            INGEST_BATCH_SIZE,
+        ),
+    ]

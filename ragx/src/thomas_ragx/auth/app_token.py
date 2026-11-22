@@ -8,12 +8,23 @@ from typing import Any, Final
 import jwt
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
-from thomas_ragx.auth.caller import ORG_ID_PATTERN, Caller
+from thomas_ragx.auth.caller import (
+    ORG_ID_PATTERN,
+    SCOPE_ATTACHMENT_READ,
+    SCOPE_ATTACHMENT_WRITE,
+    TOOL_ATTACHMENT_SEARCH,
+    TOOL_SCOPE_PREFIX,
+    Caller,
+)
 from thomas_ragx.platform.request_id import is_valid_request_id
 
 ALGORITHM: Final = "EdDSA"
 TOKEN_TYPE: Final = "thomas-app+jwt"  # noqa: S105  # JWT header type, not a credential.
 CLAIM_ORG: Final = "oid"
+CLAIM_CONVERSATION: Final = "cv"
+ATTACHMENT_SCOPES: Final = frozenset(
+    {SCOPE_ATTACHMENT_READ, SCOPE_ATTACHMENT_WRITE, TOOL_SCOPE_PREFIX + TOOL_ATTACHMENT_SEARCH}
+)
 CLAIM_KB: Final = "kb"
 CLAIM_SCOPE: Final = "scp"
 CLAIM_REQUEST_ID: Final = "rid"
@@ -161,4 +172,22 @@ class AppTokenVerifier:
         jti = _string_claim(claims, CLAIM_JTI)
         if ORG_ID_PATTERN.fullmatch(org_id) is None or not is_valid_request_id(request_id):
             raise TokenRejectedError(REASON_INVALID_CLAIM)
-        return Caller(org_id=org_id, scope=scope, kb_id=_optional_kb(claims), request_id=request_id, jti=jti)
+        conversation_id = None
+        if CLAIM_CONVERSATION in claims:
+            value = claims[CLAIM_CONVERSATION]
+            if not isinstance(value, str):
+                raise TokenRejectedError(REASON_INVALID_CLAIM)
+            try:
+                conversation_id = str(uuid.UUID(value))
+            except ValueError:
+                raise TokenRejectedError(REASON_INVALID_CLAIM) from None
+        if scope in ATTACHMENT_SCOPES and conversation_id is None:
+            raise TokenRejectedError(REASON_MISSING_CLAIM)
+        return Caller(
+            org_id=org_id,
+            scope=scope,
+            kb_id=_optional_kb(claims),
+            request_id=request_id,
+            jti=jti,
+            conversation_id=conversation_id,
+        )

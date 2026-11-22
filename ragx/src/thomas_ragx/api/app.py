@@ -19,6 +19,8 @@ from thomas_ragx.api.knowledge_bases import router as knowledge_bases_router
 from thomas_ragx.api.manifest import router as manifest_router
 from thomas_ragx.api.orgs import router as orgs_router
 from thomas_ragx.api.tools import router as tools_router
+from thomas_ragx.attachments.factory import create_attachment_service
+from thomas_ragx.attachments.routes import router as attachments_router
 from thomas_ragx.auth.app_token import AppTokenVerifier, load_public_keys
 from thomas_ragx.kb.file_service import FileService
 from thomas_ragx.kb.presign import create_url_signer
@@ -161,10 +163,17 @@ def create_app(config: Config | None = None, resources: Resources | None = None)
     app.state.app_token_verifier = app_token_verifier
     app.state.registry_service = registry_service
     app.state.kb_service = kb_service
+    app.state.attachment_service = create_attachment_service(config, resources, tracer, metrics, file_service)
+    app.include_router(attachments_router)
     app.state.file_service = file_service
     app.state.tracer_provider = provider
     app.state.metrics_provider = metrics_provider
     search_service = create_search_service(config, resources, registry_service, tracer, metrics)
+    from thomas_ragx.attachments.search import AttachmentSearch
+
+    app.state.attachment_search = AttachmentSearch(
+        search_service, timeout_seconds=config.tool_timeout_ms / MILLISECONDS_PER_SECOND
+    )
     app.state.tool_service = KbToolService(
         resources.pool,
         search_service,

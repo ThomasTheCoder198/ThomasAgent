@@ -59,3 +59,7 @@ KB creation accepts optional `describeImages` (default false); KB responses echo
 ## Organization deletion
 
 orgs.delete_org serves signed DELETE /v1/orgs/{orgId}: 403 for oid/path mismatch, 202 for durable purge acceptance and 404 after completion. Existing HTTP access logs, request IDs and RED metrics cover this boundary.
+
+## Chat attachments (M5)
+
+M5 installs the attachment router and private attachment_search route. All attachment reads/writes require signed conversation scope; copy-to-KB also requires the signed KB. Existing HTTP logging and RED middleware cover these routes.

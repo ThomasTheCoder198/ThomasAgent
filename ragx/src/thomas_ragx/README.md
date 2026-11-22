@@ -47,3 +47,7 @@ Resources.org_deleted delegates the tombstone lookup to the KB repository for au
 
 
 Authenticated org visibility and worker retry fencing consult the repository tombstone lookup; retained rows have only id and created_at and never make a deleted org readable.
+
+## Chat attachments (M5)
+
+Bootstrap ensures the dedicated chat-attachments bucket in addition to configured KB buckets. The API installs conversation-bound attachment routes and private attachment_search; the worker consumes the attachment outbox stream and sweeps expiry. Attachment parsing/indexing are owned by the attachments module; core retains ownership and normal retention decisions.

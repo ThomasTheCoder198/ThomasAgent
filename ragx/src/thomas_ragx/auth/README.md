@@ -38,3 +38,7 @@ uv run pytest -q tests/unit/test_app_token.py tests/unit/test_app_token_dependen
 ## Organization deletion
 
 Scoped authentication rejects tombstoned organizations with NOT_FOUND before KB/file/manifest/jobs/tool reads; org lifecycle provisioning/deletion retains its dedicated behavior.
+
+## Chat attachments (M5)
+
+Attachment tokens validate optional UUID `cv` into `Caller.conversation_id`; attachment scopes require it. `require_attachment_scope` rejects `kb` except copy-to-KB, which requires both claims. Unit tests consume the shared attachment and attachmentInvalid vectors.

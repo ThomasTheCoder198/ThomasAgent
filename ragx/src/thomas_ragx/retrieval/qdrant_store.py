@@ -34,6 +34,8 @@ from thomas_ragx.platform.errors import AppError
 DENSE_VECTOR: Final = "dense"
 SPARSE_VECTOR: Final = "bm25"
 FIELD_ORG: Final = "org_id"
+FIELD_CONVERSATION: Final = "conversation_id"
+FIELD_ATTACHMENT: Final = "attachment_id"
 FIELD_KB: Final = "kb_id"
 FIELD_FILE: Final = "file_id"
 FIELD_VERSION: Final = "version"
@@ -59,6 +61,12 @@ def tenant_filter(org_id: str, kb_id: UUID | str, *conditions: FieldCondition) -
     if not org_id or not str(kb_id):
         raise ValueError("a Qdrant filter needs both org_id and kb_id")
     return Filter(must=[_match(FIELD_ORG, org_id), _match(FIELD_KB, str(kb_id)), *conditions])
+
+
+def conversation_filter(org_id: str, conversation_id: str, *conditions: FieldCondition) -> Filter:
+    if not org_id or not conversation_id:
+        raise ValueError("a conversation filter needs org_id and conversation_id")
+    return Filter(must=[_match(FIELD_ORG, org_id), _match(FIELD_CONVERSATION, conversation_id), *conditions])
 
 
 def any_condition(field: str, values: Sequence[str]) -> FieldCondition:
@@ -136,9 +144,35 @@ class QdrantStore:
             name, FIELD_FILE, field_schema=KeywordIndexParams(type=KeywordIndexType.KEYWORD)
         )
 
+    async def ensure_conversation_index(self, name: str) -> None:
+        # KB-only collections need no conversation index; create it when their first attachment is indexed.
+        await self._client.create_payload_index(
+            name, FIELD_CONVERSATION, field_schema=KeywordIndexParams(type=KeywordIndexType.KEYWORD)
+        )
+
     async def _delete(self, name: str, flt: Filter) -> None:
         if await self._client.collection_exists(name):
             await self._client.delete(name, points_selector=FilterSelector(filter=flt), wait=True)
+
+    async def delete_attachment_points(
+        self, name: str, org_id: str, conversation_id: str, attachment_id: UUID
+    ) -> None:
+        await self._delete(
+            name, conversation_filter(org_id, conversation_id, _match(FIELD_ATTACHMENT, str(attachment_id)))
+        )
+
+    async def replace_attachment_points(
+        self, name: str, org_id: str, conversation_id: str, attachment_id: UUID, points: Sequence[PointStruct]
+    ) -> None:
+        await self.delete_attachment_points(name, org_id, conversation_id, attachment_id)
+        for start in range(0, len(points), self._batch):
+            await self._client.upsert(name, points=list(points[start : start + self._batch]), wait=True)
+
+    async def delete_attachment_all_collections(
+        self, org_id: str, conversation_id: str, attachment_id: UUID
+    ) -> None:
+        for collection in (await self._client.get_collections()).collections:
+            await self.delete_attachment_points(collection.name, org_id, conversation_id, attachment_id)
 
     async def delete_file_points(self, name: str, org_id: str, kb_id: UUID, file_id: UUID) -> None:
         await self._delete(name, tenant_filter(org_id, kb_id, file_condition(file_id)))

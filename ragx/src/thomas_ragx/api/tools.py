@@ -1,25 +1,30 @@
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import Request
+from fastapi import Depends, Request
 
 from thomas_ragx.api.routing import api_router
 from thomas_ragx.api.services import ToolServiceDep
 from thomas_ragx.auth.caller import (
+    TOOL_ATTACHMENT_SEARCH,
     TOOL_KB_LIST_DOCUMENTS,
     TOOL_KB_OUTLINE,
     TOOL_KB_READ_SECTION,
     TOOL_KB_SEARCH,
+    TOOL_SCOPE_PREFIX,
+    Caller,
 )
 from thomas_ragx.auth.dependencies import (
     KbListDocumentsCaller,
     KbOutlineCaller,
     KbReadSectionCaller,
     KbSearchCaller,
+    require_attachment_scope,
 )
 from thomas_ragx.kb.dto import to_json
 from thomas_ragx.platform.http_response import page_body, request_id_of, success_body
 from thomas_ragx.retrieval.search_service import SearchFilters
 from thomas_ragx.retrieval.tool_dto import (
+    AttachmentSearchInput,
     KbListDocumentsInput,
     KbOutlineInput,
     KbReadSectionInput,
@@ -31,6 +36,19 @@ from thomas_ragx.retrieval.tool_dto import (
 )
 
 router = api_router("/v1/tools")
+AttachmentSearchCaller = Annotated[
+    Caller, Depends(require_attachment_scope(TOOL_SCOPE_PREFIX + TOOL_ATTACHMENT_SEARCH))
+]
+
+
+@router.post("/attachment_search")
+async def attachment_search(
+    body: AttachmentSearchInput, caller: AttachmentSearchCaller, request: Request
+) -> dict[str, Any]:
+    answer = await request.app.state.attachment_search.search(
+        caller.org_id, str(caller.conversation_id), body.query
+    )
+    return success_body(to_json(search_output(answer)), request_id_of(request))
 
 
 @router.post("/kb_search")

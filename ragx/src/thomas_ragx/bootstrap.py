@@ -7,6 +7,7 @@ from opentelemetry.propagate import inject
 
 from thomas_ragx.admin.service import ensure_admin_account
 from thomas_ragx.db.migrate import migrate_up
+from thomas_ragx.kb.storage import ATTACHMENT_BUCKET
 from thomas_ragx.platform.config import Config
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
@@ -25,7 +26,7 @@ def ensure_buckets(config: Config) -> None:
         secret_key=config.minio_secret_key.get_secret_value(),
         secure=config.minio_secure,
     )
-    for bucket in config.buckets:
+    for bucket in (*config.buckets, ATTACHMENT_BUCKET):
         if not client.bucket_exists(bucket):
             client.make_bucket(bucket)
             log.info("bucket created", bucket=bucket)

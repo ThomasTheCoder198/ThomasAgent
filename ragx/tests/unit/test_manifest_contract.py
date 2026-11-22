@@ -50,7 +50,7 @@ def test_manifest_matches_app_contract() -> None:
     assert problems == []
 
 
-def test_manifest_tools_are_read_only_public_skip_in_core_order() -> None:
+def test_manifest_tools_are_read_only_skip_in_core_order_with_private_attachment_search() -> None:
     document = manifest_document(timeout_ms=25000, version="0.1.0")
     assert document["id"] == "ragx"
     assert "service" not in document
@@ -59,12 +59,13 @@ def test_manifest_tools_are_read_only_public_skip_in_core_order() -> None:
         "kb_read_section",
         "kb_outline",
         "kb_list_documents",
+        "attachment_search",
     ]
     for tool in document["tools"]:
         assert tool["route"] == f"/tools/{tool['name']}"
         assert tool["readOnly"] is True
         assert tool["idempotent"] is True
-        assert tool["public"] is True
+        assert tool["public"] is (tool["name"] != "attachment_search")
         assert tool["failureMode"] == "skip"
         assert tool["timeoutMs"] == 25000
 

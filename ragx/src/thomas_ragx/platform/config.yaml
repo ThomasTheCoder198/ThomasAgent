@@ -131,3 +131,9 @@ tool_timeout_ms: 20000
 section_max_chars: 8000
 section_page_rows: 64
 outline_max_nodes: 500
+
+attachment_max_bytes: 104857600
+attachment_inline_max_tokens: 20000
+attachment_chars_per_token: 4
+attachment_ttl: PT744H
+attachment_image_max_bytes: 5242880

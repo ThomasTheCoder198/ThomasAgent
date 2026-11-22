@@ -137,6 +137,28 @@ class FileService:
             await self._remove_orphan(key)
         return stored
 
+    async def import_object(
+        self,
+        caller: Caller,
+        kb_id: UUID,
+        name: str,
+        size_bytes: int,
+        sha256: str,
+        source_bucket: str,
+        source_key: str,
+    ) -> KbFile:
+        ticket = await self.create_upload(caller, kb_id, name, size_bytes)
+        async with self._pool.connection() as conn:
+            slot = await files.get_upload_slot(conn, caller.org_id, kb_id, ticket.file_id)
+        if slot is None:
+            raise AppError(ErrorCode.KB_FILE_NOT_FOUND)
+        target = raw_key(caller.org_id, kb_id, slot.id)
+        await self._storage.copy(source_bucket, source_key, RAW_BUCKET, target)
+        stored, duplicate = await self._settle(caller, slot, sha256, caller.request_id)
+        if duplicate:
+            await self._remove_orphan(target)
+        return stored
+
     async def _remove_orphan(self, key: str) -> None:
         try:
             await self._storage.remove(RAW_BUCKET, key)

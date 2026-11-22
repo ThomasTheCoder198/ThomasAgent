@@ -9,7 +9,13 @@ from pathlib import Path
 import structlog
 from opentelemetry.trace import Tracer
 
-from thomas_ragx.db.outbox import STREAM_INGEST_REQUESTED, STREAM_KB_PURGE_REQUESTED
+from thomas_ragx.attachments.factory import create_attachment_service
+from thomas_ragx.attachments.model import FIELD_ATTACHMENT_ID
+from thomas_ragx.db.outbox import (
+    STREAM_ATTACHMENT_REQUESTED,
+    STREAM_INGEST_REQUESTED,
+    STREAM_KB_PURGE_REQUESTED,
+)
 from thomas_ragx.ingest.indexing import create_indexing
 from thomas_ragx.ingest.job import FIELD_FILE_ID, FIELD_KB_ID
 from thomas_ragx.ingest.pipeline import IngestPipeline
@@ -30,7 +36,11 @@ from thomas_ragx.worker.recovery import IngestRecovery
 from thomas_ragx.worker.relay import OutboxRelay
 from thomas_ragx.worker.sweeper import Sweeper
 
-SPAN_NAMES = {STREAM_INGEST_REQUESTED: "rag.ingest.run", STREAM_KB_PURGE_REQUESTED: "rag.kb.purge"}
+SPAN_NAMES = {
+    STREAM_ATTACHMENT_REQUESTED: "rag.attachment.extract",
+    STREAM_INGEST_REQUESTED: "rag.ingest.run",
+    STREAM_KB_PURGE_REQUESTED: "rag.kb.purge",
+}
 log = structlog.get_logger(__name__)
 
 
@@ -118,7 +128,19 @@ async def _run_worker(
     )
 
     name = f"{socket.gethostname()}-{os.getpid()}"
+    attachments = create_attachment_service(config, resources, tracer, metrics)
+
+    async def extract_attachment(message: StreamMessage) -> None:
+        from uuid import UUID
+
+        await attachments.extract(
+            UUID(str(message.payload[FIELD_ATTACHMENT_ID])),
+            org_id=message.org_id,
+            request_id=message.request_id,
+        )
+
     handlers: dict[str, Handler] = {
+        STREAM_ATTACHMENT_REQUESTED: extract_attachment,
         STREAM_INGEST_REQUESTED: IngestHandler(pipeline),
         STREAM_KB_PURGE_REQUESTED: PurgeHandler(
             resources.pool, resources.storage, indexing.store, resources.redis, config.stream_batch_size
@@ -158,6 +180,7 @@ async def _run_worker(
     sweeper = Sweeper(
         resources.pool,
         resources.storage,
+        attachment_store=indexing.store,
         cutoff_age=config.upload_url_ttl + timedelta(seconds=config.upload_sweep_grace_seconds),
         interval_seconds=config.sweep_interval_seconds,
         metrics=metrics,

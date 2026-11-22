@@ -10,12 +10,21 @@ from typing import Final
 from uuid import UUID
 
 from minio import Minio
+from minio.commonconfig import CopySource
 from minio.deleteobjects import DeleteObject
 from minio.error import S3Error
 
 from thomas_ragx.platform.config import Config
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
+
+ATTACHMENT_BUCKET: Final = "chat-attachments"
+MARKDOWN_SUFFIX: Final = ".md"
+
+
+def attachment_key(org_id: str, conversation_id: UUID | str, attachment_id: UUID | str) -> str:
+    return f"{org_id}/{conversation_id}/{attachment_id}"
+
 
 RAW_BUCKET: Final = "kb-raw"
 PREVIEW_BUCKET: Final = "kb-preview"
@@ -47,6 +56,9 @@ class ObjectStorage:
 
     def __init__(self, client: Minio) -> None:
         self._client = client
+
+    async def copy(self, source_bucket: str, source_key: str, bucket: str, key: str) -> None:
+        await asyncio.to_thread(self._client.copy_object, bucket, key, CopySource(source_bucket, source_key))
 
     async def put_bytes(self, bucket: str, key: str, data: bytes, content_type: str) -> None:
         await asyncio.to_thread(

@@ -33,6 +33,11 @@ class Config(BaseSettings):
         env_prefix="RAG_", env_file=".env", validate_by_name=True, extra="ignore"
     )
 
+    attachment_max_bytes: int = Field(gt=0)
+    attachment_inline_max_tokens: int = Field(gt=0)
+    attachment_chars_per_token: int = Field(gt=0)
+    attachment_ttl: timedelta
+    attachment_image_max_bytes: int = Field(gt=0)
     environment: str = Field(validation_alias="RAG_ENV")
     service_name: str
     http_host: str

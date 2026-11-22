@@ -7,15 +7,21 @@ vi.mock("@/features/tools/composio/ComposioPanel", () => ({ ComposioPanel: () =>
 vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/features/orgs/server", () => ({ getCurrentOrg: org }));
 vi.mock("@/features/tools/mcp/McpServerList", () => ({ McpServerList: () => <p>MCP servers</p> }));
-vi.mock("@/features/tools/mcp/AddMcpServerDialog", () => ({ AddMcpServerDialog: () => <button>Add MCP</button> }));
+vi.mock("@/features/tools/mcp/AddMcpServerDialog", () => ({
+  AddMcpServerDialog: () => <button>Add MCP</button>,
+}));
 vi.mock("@/features/tools/components/AppList", () => ({ AppList: () => <p>Apps list</p> }));
 vi.mock("@/features/tools/components/SourceTabs", () => ({
   SourceTabs: ({ active, panes }: { active: string; panes: Record<string, unknown> }) => (
     <div data-active={active}>{panes[active] as never}</div>
   ),
 }));
-vi.mock("@/features/tools/components/UploadAppDialog", () => ({ UploadAppButton: () => <button>Upload App</button> }));
-vi.mock("@/features/shell/PageHeader", () => ({ PageHeader: ({ actions }: { actions?: unknown }) => <header>{actions as never}</header> }));
+vi.mock("@/features/tools/components/UploadAppDialog", () => ({
+  UploadAppButton: () => <button>Upload App</button>,
+}));
+vi.mock("@/features/shell/PageHeader", () => ({
+  PageHeader: ({ actions }: { actions?: unknown }) => <header>{actions as never}</header>,
+}));
 vi.mock("@/features/orgs/NoOrgState", () => ({ NoOrgState: () => <p>No org</p> }));
 vi.mock("@/features/knowledge-bases/components/LoadFailure", () => ({
   LoadFailure: ({ requestId }: { requestId?: string }) => <p>Unavailable {requestId}</p>,

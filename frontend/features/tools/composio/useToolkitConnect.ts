@@ -31,7 +31,8 @@ type ConnectOptions = {
   slugRef: MutableRefObject<string | null>;
 };
 
-function useConnectAction({ orgId, locale, onChangedRef, setPending, stopRef, popupRef, slugRef }: ConnectOptions) {
+function useConnectAction(options: ConnectOptions) {
+  const { orgId, locale, onChangedRef, setPending, stopRef, popupRef, slugRef } = options;
   const t = useTranslations("composio");
   const notify = useNotify();
   return useCallback(
@@ -95,18 +96,17 @@ export function useToolkitConnect({ orgId, onChanged }: Options) {
   useEffect(() => () => stopRef.current(), []);
 
   const connect = useConnectAction({ orgId, locale, onChangedRef, setPending, stopRef, popupRef, slugRef });
-  const cancel = useCallback(
-    () => {
-      const slug = slugRef.current;
-      slugRef.current = null;
-      stopRef.current();
-      popupRef.current?.close();
-      popupRef.current = null;
-      setPending(null);
-      if (!slug) return;
-      void withdrawIfUnconnected(orgId, slug, locale).then(() => onChangedRef.current(slug, { state: "available" }));
-    },
-    [locale, orgId],
-  );
+  const cancel = useCallback(() => {
+    const slug = slugRef.current;
+    slugRef.current = null;
+    stopRef.current();
+    popupRef.current?.close();
+    popupRef.current = null;
+    setPending(null);
+    if (!slug) return;
+    void withdrawIfUnconnected(orgId, slug, locale).then(() =>
+      onChangedRef.current(slug, { state: "available" }),
+    );
+  }, [locale, orgId]);
   return { pending, connect, cancel };
 }

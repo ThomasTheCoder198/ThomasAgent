@@ -34,4 +34,3 @@ describe("useEvidence pill selection", () => {
     expect(result.current.selectedFor("m1")).toBeUndefined();
   });
 });
-

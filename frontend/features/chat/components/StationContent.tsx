@@ -114,7 +114,7 @@ function ToolOutcome({ station }: { station: ToolStation }) {
           href={link}
           target="_blank"
           rel="noopener noreferrer nofollow"
-          className="text-link inline-flex items-center gap-1 transition-colors hover:text-foreground"
+          className="text-link hover:text-foreground inline-flex items-center gap-1 transition-colors"
         >
           {t("openLink", { source: station.source })}
           <ExternalLink aria-hidden className="size-3.5" />

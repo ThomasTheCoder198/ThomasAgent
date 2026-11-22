@@ -14,7 +14,11 @@ import {
 } from "../model-form";
 
 /** Example values for the number inputs; they show the expected format, not a default. */
-const NUMBER_PLACEHOLDERS = { contextWindow: "128000", inputPricePerMTok: "3", outputPricePerMTok: "15" } as const;
+const NUMBER_PLACEHOLDERS = {
+  contextWindow: "128000",
+  inputPricePerMTok: "3",
+  outputPricePerMTok: "15",
+} as const;
 
 /** Set when editing a synced model: which fields the operator changed and how to restore the provider's value. */
 export type EditedState = {
@@ -40,11 +44,16 @@ function EditedNote({ field, edited }: { field: ModelEditableField; edited: Edit
   if (!edited.model.editedFields?.includes(field)) return null;
   const canReset = values !== undefined && (field !== "capabilities" || !!values.capabilities?.length);
   return (
-    <p data-testid={`edited-${field}`} className="text-muted-foreground text-caption flex flex-wrap items-center gap-x-2">
+    <p
+      data-testid={`edited-${field}`}
+      className="text-muted-foreground text-caption flex flex-wrap items-center gap-x-2"
+    >
       <span className="text-foreground font-medium">{t("fieldEdited")}</span>
       {canReset && (
         <>
-          <span>{t("providerValueIs", { value: providerValueText(field, values, t("providerValueUnknown")) })}</span>
+          <span>
+            {t("providerValueIs", { value: providerValueText(field, values, t("providerValueUnknown")) })}
+          </span>
           <Button
             type="button"
             variant="ghost"

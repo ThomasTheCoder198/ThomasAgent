@@ -250,7 +250,10 @@ describe("ToolsTab", () => {
   );
   it("offers both source types in an empty catalog", async () => {
     await renderTab(agent);
-    expect(screen.getByRole("link", { name: "Connect an MCP server" })).toHaveAttribute("href", "/tools?tab=mcp");
+    expect(screen.getByRole("link", { name: "Connect an MCP server" })).toHaveAttribute(
+      "href",
+      "/tools?tab=mcp",
+    );
   });
   it("keeps Apps editable when only MCP servers fail, with Retry and the request ID in that group", async () => {
     await renderTab(agent, {

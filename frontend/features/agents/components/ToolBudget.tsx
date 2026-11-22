@@ -34,10 +34,7 @@ export function ToolBudget({ count, max }: { count: number; max: number }) {
         />
       </div>
       <p
-        className={cn(
-          "text-xs",
-          level === "over" ? "text-destructive font-medium" : "text-muted-foreground",
-        )}
+        className={cn("text-xs", level === "over" ? "text-destructive font-medium" : "text-muted-foreground")}
       >
         {level === "over"
           ? t("toolsOverCap", { max, over: count - max })

@@ -14,8 +14,11 @@ new KB file version. It does not parse documents and never exposes a refresh tok
   `DELETE …/sources/{id}`.
 - `service.GoogleAuthService`: `Start`, `Callback`, `Connection`, `Disconnect`, `AccessToken`, `PickerConfig`.
   `AccessToken` refreshes inside `CORE_GOOGLE_REFRESH_SKEW` under a Redis lock; `invalid_grant` marks the connection
-  `revoked` and every source `auth_required`; a reconnect puts those sources back to `ready`. Scope is `drive.file`
-  (+ email) with the Google Picker.
+  `revoked` and every source `auth_required`; a reconnect puts those sources back to `ready`. A Drive 401 (a token Google
+  refuses although its stored expiry has not passed) takes the same road through `RevokeAuthorization`, the one
+  operation that records a confirmed loss of access, so `Connection` and `PickerConfig` stop offering the rejected
+  token. Drive 403/404 stay `GOOGLE_FILE_NOT_SUPPORTED` (a scope or file problem, not a verdict on the grant). Scope is
+  `drive.file` (+ email) with the Google Picker.
 - `service.KBSourceService`: `Add` (Doc → `text/markdown`/`md`, Sheet → XLSX, anything else 422
   `GOOGLE_FILE_NOT_SUPPORTED`, same file twice in a KB 409 `KB_SOURCE_CONFLICT`; a failed first import leaves no row),
   `Delete` (the KB file stays), `Sync` (manual: imports even when `modifiedTime` is unchanged; done inside the request, 202).

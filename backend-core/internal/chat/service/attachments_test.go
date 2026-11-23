@@ -339,12 +339,24 @@ type fakeGate struct {
 	err   error
 	calls int
 	parts []model.FilePart
+	// stored is what core's row says about an attachment (name, media type); a part without an entry is echoed.
+	stored map[uuid.UUID]model.FilePart
 }
 
-func (g *fakeGate) CheckForSend(_ context.Context, _ uuid.UUID, parts []model.FilePart) error {
+func (g *fakeGate) CheckForSend(_ context.Context, _ uuid.UUID, parts []model.FilePart) ([]model.FilePart, error) {
 	g.calls++
 	g.parts = parts
-	return g.err
+	if g.err != nil {
+		return nil, g.err
+	}
+	out := make([]model.FilePart, len(parts))
+	for i, part := range parts {
+		out[i] = part
+		if row, ok := g.stored[part.AttachmentID]; ok {
+			out[i] = row
+		}
+	}
+	return out, nil
 }
 
 func TestBegin_ProcessingAttachmentIsRefused(t *testing.T) {

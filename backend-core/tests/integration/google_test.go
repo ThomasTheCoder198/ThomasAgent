@@ -375,6 +375,37 @@ func TestSync_RevokedTokenStopsAndFlags(t *testing.T) {
 	f.requireNoSecretsInLogs(t)
 }
 
+func TestSync_DriveRejectingAValidLookingTokenRevokesTheConnection(t *testing.T) {
+	f := newGoogleFixture(t, googleOptions{})
+	f.connect(t, googleOrg)
+	_, err := f.addDoc(t, googleDocID, "Doc", docMIME)
+	require.NoError(t, err)
+	f.google.setDriveStatus(http.StatusUnauthorized) // the stored token is unexpired locally, Google refuses it
+	imported, err := f.sync.SyncDue(context.Background())
+	require.NoError(t, err)
+	require.Zero(t, imported)
+	require.Equal(t, 1, f.count(t, `SELECT count(*) FROM google_connections WHERE status = 'revoked'`))
+	require.Equal(t, 1, f.count(t, `SELECT count(*) FROM kb_sources WHERE status = 'auth_required' AND error_code = 'GOOGLE_AUTH_REQUIRED'`))
+	view, err := f.auth.Connection(f.ctx(googleOrg))
+	require.NoError(t, err)
+	require.Equal(t, googlemodel.ConnectionRevoked, view.Status)
+	_, err = f.auth.PickerConfig(f.ctx(googleOrg))
+	requireGoogleCode(t, err, errors.CodeGoogleAuthRequired)
+	f.requireNoSecretsInLogs(t)
+}
+
+func TestAddSource_DriveRejectingTheTokenRevokesTheConnection(t *testing.T) {
+	f := newGoogleFixture(t, googleOptions{})
+	f.connect(t, googleOrg)
+	f.google.set(googleDocID, driveFile{Name: "Doc", MIME: docMIME, Modified: time.Now()})
+	f.google.setDriveStatus(http.StatusUnauthorized)
+	_, err := f.sources.Add(f.ctx(googleOrg), f.kb, googleDocID)
+	requireGoogleCode(t, err, errors.CodeGoogleAuthRequired)
+	require.Equal(t, 1, f.count(t, `SELECT count(*) FROM google_connections WHERE status = 'revoked'`))
+	_, err = f.auth.PickerConfig(f.ctx(googleOrg))
+	requireGoogleCode(t, err, errors.CodeGoogleAuthRequired)
+}
+
 func TestSync_MissingDriveFileFailsTheSource(t *testing.T) {
 	f := newGoogleFixture(t, googleOptions{})
 	f.connect(t, googleOrg)

@@ -119,6 +119,7 @@ type Metrics struct {
 	modelCacheRequests *prometheus.CounterVec
 	modelCacheDuration *prometheus.HistogramVec
 	googleSync         *prometheus.CounterVec
+	attachmentRequests *prometheus.CounterVec
 }
 
 func New(httpBuckets, llmBuckets []float64) *Metrics {
@@ -131,6 +132,7 @@ func New(httpBuckets, llmBuckets []float64) *Metrics {
 	collector.addMCPServer(llmBuckets)
 	collector.addModelCache(httpBuckets)
 	collector.addGoogle()
+	collector.addAttachment()
 	collector.registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return collector
 }

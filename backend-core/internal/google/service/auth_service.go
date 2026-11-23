@@ -70,6 +70,9 @@ type GoogleAuthService interface {
 	// AccessToken returns the org's access token, refreshed first when it is close to its expiry. A refused grant marks
 	// the connection revoked and answers GOOGLE_AUTH_REQUIRED; an org without a connection answers GOOGLE_NOT_CONNECTED.
 	AccessToken(ctx context.Context) (string, error)
+	// RevokeAuthorization records a confirmed loss of Google access (Drive refused the token): the connection becomes
+	// revoked and the org's sources auth_required. It always answers GOOGLE_AUTH_REQUIRED.
+	RevokeAuthorization(ctx context.Context) error
 	PickerConfig(ctx context.Context) (googlemodel.PickerConfig, error)
 }
 

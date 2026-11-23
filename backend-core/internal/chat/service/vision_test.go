@@ -198,6 +198,71 @@ func TestBegin_ImageWithoutVisionIsRefused(t *testing.T) {
 	require.Equal(t, [][]model.FilePart{request.Message.Files}, f.imageChecks)
 }
 
+// beginWithGate runs the real R8 check (RunService.CheckImages, no vision anywhere) behind a gate that knows the stored
+// rows, so the only thing under test is whose media type the gate decision rests on.
+func beginWithGate(t *testing.T, stored []model.FilePart, claimed []model.FilePart, parts string) (*chatFakes, error) {
+	t.Helper()
+	f := &chatFakes{}
+	gate := &fakeGate{stored: map[uuid.UUID]model.FilePart{}}
+	for _, row := range stored {
+		gate.stored[row.AttachmentID] = row
+	}
+	svc := service.NewChatService(service.ChatDeps{Attachments: gate, Checks: newHarness(t).service(t), Store: f, Jobs: f, Stream: f, Control: f, Config: testChatConfig(),
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return testNow }})
+	agent := testAgentID
+	request := submitRequest(&agent)
+	request.Message.Files = claimed
+	request.Message.Parts = []byte(parts)
+	_, err := svc.Begin(context.Background(), request)
+	return f, err
+}
+
+func filePartsJSON(id uuid.UUID, mediaType, name string) string {
+	return `[{"type":"text","text":"x"},{"type":"file","mediaType":"` + mediaType + `","filename":"` + name + `","url":"attachment:` + id.String() + `"}]`
+}
+
+func TestBegin_VisionGateUsesTheStoredMediaTypeNotTheClients(t *testing.T) {
+	stored := model.FilePart{AttachmentID: imageAttachmentID, Name: "ảnh.png", MediaType: "image/png"}
+	for name, claimed := range map[string]string{"text/plain": "text/plain", "none": ""} {
+		t.Run("a png sent as "+name+" is still refused", func(t *testing.T) {
+			f, err := beginWithGate(t, []model.FilePart{stored},
+				[]model.FilePart{{AttachmentID: imageAttachmentID, Name: "ảnh.png", MediaType: claimed}}, filePartsJSON(imageAttachmentID, claimed, "ảnh.png"))
+			require.ErrorIs(t, err, errors.ErrAttachmentVisionUnavailable)
+			require.Equal(t, 409, errors.ToAppError(err).HTTPStatus())
+			require.NotContains(t, f.steps(), stepBegin, "no run row is written")
+		})
+	}
+}
+
+func TestBegin_ADocumentSentAsAnImageIsNotRefusedAndIsStoredWithItsRealType(t *testing.T) {
+	stored := model.FilePart{AttachmentID: reportID, Name: "Báo cáo.pdf", MediaType: "application/pdf"}
+	f, err := beginWithGate(t, []model.FilePart{stored},
+		[]model.FilePart{{AttachmentID: reportID, Name: "ảnh.png", MediaType: "image/png"}}, filePartsJSON(reportID, "image/png", "ảnh.png"))
+	require.NoError(t, err, "claiming image/png must not trip the vision gate for a document")
+	persisted := string(f.begun.UserMessage.Parts)
+	require.Contains(t, persisted, `"mediaType":"application/pdf"`)
+	require.Contains(t, persisted, `"filename":"Báo cáo.pdf"`)
+	require.NotContains(t, persisted, "image/png")
+	require.Contains(t, persisted, `"text":"x"`, "the text part is kept")
+}
+
+func TestBegin_PersistedFilePartCarriesTheStoredMediaType(t *testing.T) {
+	f := &chatFakes{}
+	gate := &fakeGate{stored: map[uuid.UUID]model.FilePart{imageAttachmentID: {AttachmentID: imageAttachmentID, Name: "ảnh.png", MediaType: "image/png"}}}
+	svc := service.NewChatService(service.ChatDeps{Attachments: gate, Checks: f, Store: f, Jobs: f, Stream: f, Control: f, Config: testChatConfig(),
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Now: func() time.Time { return testNow }})
+	request := submitRequest(nil)
+	request.Message.Files = []model.FilePart{{AttachmentID: imageAttachmentID, Name: "x", MediaType: "text/plain"}}
+	request.Message.Parts = []byte(filePartsJSON(imageAttachmentID, "text/plain", "x"))
+
+	_, err := svc.Begin(context.Background(), request)
+
+	require.NoError(t, err)
+	require.Equal(t, [][]model.FilePart{{{AttachmentID: imageAttachmentID, Name: "ảnh.png", MediaType: "image/png"}}}, f.imageChecks, "CheckImages sees the stored metadata")
+	require.Contains(t, string(f.begun.UserMessage.Parts), `"mediaType":"image/png"`)
+	require.NotContains(t, string(f.begun.UserMessage.Parts), "text/plain")
+}
+
 func TestCheckImages_PolicyAndVisionRole(t *testing.T) {
 	image := []model.FilePart{{AttachmentID: imageAttachmentID, Name: "ảnh.png", MediaType: "image/png"}}
 	pdf := []model.FilePart{{AttachmentID: reportID, Name: "Báo cáo.pdf", MediaType: "application/pdf"}}

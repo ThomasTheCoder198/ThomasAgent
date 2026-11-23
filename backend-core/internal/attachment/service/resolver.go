@@ -18,8 +18,9 @@ import (
 // stores anything (R1); the worker calls ResolveForRun when it builds the prompt (R7).
 type AttachmentResolver interface {
 	// CheckForSend refuses a file part whose attachment is not the caller's, not in this conversation or not ready:
-	// ATTACHMENT_NOT_FOUND, ATTACHMENT_NOT_READY (still processing, retryable) or ATTACHMENT_FAILED.
-	CheckForSend(ctx context.Context, conversationID uuid.UUID, parts []chatmodel.FilePart) error
+	// ATTACHMENT_NOT_FOUND, ATTACHMENT_NOT_READY (still processing, retryable) or ATTACHMENT_FAILED. It returns one
+	// part per input, in order, carrying core's stored name and media type instead of the client's.
+	CheckForSend(ctx context.Context, conversationID uuid.UUID, parts []chatmodel.FilePart) ([]chatmodel.FilePart, error)
 	// ResolveForRun returns one entry per part, in order. A file that is gone, expired or was deleted comes back with
 	// Expired set; it is never an error, so one lost file does not end the conversation.
 	ResolveForRun(ctx context.Context, conversationID uuid.UUID, parts []chatmodel.FilePart) ([]model.ResolvedAttachment, error)
@@ -64,29 +65,32 @@ func (r *resolverImpl) expired(row model.Attachment) bool {
 	return !row.CreatedAt.Add(r.cfg.Retention).After(r.now())
 }
 
-func (r *resolverImpl) CheckForSend(ctx context.Context, conversationID uuid.UUID, parts []chatmodel.FilePart) error {
+func (r *resolverImpl) CheckForSend(ctx context.Context, conversationID uuid.UUID, parts []chatmodel.FilePart) ([]chatmodel.FilePart, error) {
 	if len(parts) == 0 {
-		return nil
+		return nil, nil
 	}
 	user, err := callerID(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	byID, err := r.rows(ctx, conversationID, parts)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	canonical := make([]chatmodel.FilePart, 0, len(parts))
 	for _, part := range parts {
 		row, ok := byID[part.AttachmentID]
 		// Not the caller's, not in this conversation, deleted or expired all read as missing: no file is confirmed to exist.
 		if !ok || row.UserID != user || r.expired(row) {
-			return errors.ErrAttachmentNotFound
+			return nil, errors.ErrAttachmentNotFound
 		}
 		if err := r.checkReady(ctx, conversationID, part.AttachmentID); err != nil {
-			return err
+			return nil, err
 		}
+		// The stored name and media type replace the client's: the vision gate and the persisted part rest on these.
+		canonical = append(canonical, chatmodel.FilePart{AttachmentID: row.ID, Name: row.Name, MediaType: row.MediaType})
 	}
-	return nil
+	return canonical, nil
 }
 
 // checkReady asks ragx whether the file can be read now.

@@ -61,6 +61,8 @@ UNSUPPORTED_MEDIA_TYPE maps strict JSON content-type failures to HTTP 415. Cance
 
 `ErrWidgetRequestIncomplete` is the internal cause for a malformed core-created widget chat request.
 
+`ErrAttachmentGateMismatch` is the internal cause for an attachment gate that returns a different number of canonical files than the message names.
+
 
 ## Organization deletion
 

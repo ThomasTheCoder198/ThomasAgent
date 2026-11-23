@@ -134,12 +134,12 @@ func (s *GoogleAuthServiceImpl) renew(ctx context.Context, connection googlemode
 		if usable {
 			return value, connection.ExpiresAt, nil
 		}
-		return "", time.Time{}, s.revoke(ctx)
+		return "", time.Time{}, s.RevokeAuthorization(ctx)
 	}
 	refreshToken, err := s.readSecret(ctx, *connection.RefreshSecretID)
 	switch {
 	case stderrors.Is(err, errors.ErrVaultSecretNotFound):
-		return "", time.Time{}, s.revoke(ctx)
+		return "", time.Time{}, s.RevokeAuthorization(ctx)
 	case err != nil:
 		return "", time.Time{}, err
 	}
@@ -148,7 +148,7 @@ func (s *GoogleAuthServiceImpl) renew(ctx context.Context, connection googlemode
 	s.logRefresh(ctx, time.Since(start), err)
 	switch {
 	case stderrors.Is(err, errors.ErrGoogleAuthRequired):
-		return "", time.Time{}, s.revoke(ctx)
+		return "", time.Time{}, s.RevokeAuthorization(ctx)
 	case err != nil && usable:
 		return value, connection.ExpiresAt, nil
 	case err != nil:
@@ -207,9 +207,10 @@ func (s *GoogleAuthServiceImpl) storeRefreshed(ctx context.Context, from googlem
 	return access, expiresAt, err
 }
 
-// revoke marks the connection revoked and the org's sources auth_required, then answers GOOGLE_AUTH_REQUIRED. The write
-// is detached from the caller's cancellation, and its failure never hides the answer.
-func (s *GoogleAuthServiceImpl) revoke(ctx context.Context) error {
+// RevokeAuthorization marks the connection revoked and the org's sources auth_required, then answers
+// GOOGLE_AUTH_REQUIRED. It is the one place a confirmed loss of Google access is recorded: a refused refresh grant and
+// a Drive 401 both end here. The write is detached from the caller's cancellation, and its failure never hides the answer.
+func (s *GoogleAuthServiceImpl) RevokeAuthorization(ctx context.Context) error {
 	detached := context.WithoutCancel(ctx)
 	err := s.deps.Tx.WithTransaction(detached, func(tx pgx.Tx) error {
 		if err := s.deps.Connections.SetStatus(detached, tx, googlemodel.ConnectionRevoked); err != nil {

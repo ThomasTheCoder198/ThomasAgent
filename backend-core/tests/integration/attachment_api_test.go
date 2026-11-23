@@ -19,6 +19,7 @@ import (
 	attachmentcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/controller"
 	attachmentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/repository"
 	attachmentservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/service"
+	chatmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
@@ -142,7 +143,7 @@ func newAttachmentFixture(t *testing.T) *attachmentFixture {
 		DB: pool, Tx: postgres.NewTransactor(pool), Repo: attachmentrepository.NewAttachmentRepo(), Ragx: f.ragx.caller(t, f.logs),
 		Agents: agents, Audit: audit.NewWriter(), Config: attachmentTestConfig(), Log: logger(t, f.logs),
 	})
-	c := attachmentcontroller.NewAttachmentController(service, pagination.Limits{Default: 50, Max: 100}, testMaxBodyBytes)
+	c := attachmentcontroller.NewAttachmentController(service, pagination.Limits{Default: 50, Max: 100}, testMaxBodyBytes, nil)
 	f.router.POST(attachmentcontroller.CollectionPath, c.HandlePresign)
 	f.router.GET(attachmentcontroller.CollectionPath, c.HandleList)
 	f.router.GET(attachmentcontroller.ItemPath, c.HandleGet)
@@ -230,6 +231,29 @@ func TestAttachment_OtherUsersConversationIs404(t *testing.T) {
 		res := send(f.router, http.MethodPost, "/api/v1/orgs/org-a/conversations/"+conversation.String()+"/attachments", `{"name":"x.pdf","sizeBytes":5}`, nil)
 		require.Equal(t, http.StatusCreated, res.Code, "org-b's conversation is unknown to org-a, so the id is free there (tenant scope)")
 	})
+}
+
+func TestResolver_CheckForSendReturnsTheStoredNameAndMediaType(t *testing.T) {
+	f := newAttachmentFixture(t)
+	conversation := uuid.New()
+	image := f.presign(t, conversation, "ảnh.png", nil)
+	document := f.presign(t, conversation, "Báo cáo.pdf", nil)
+	for _, id := range []string{image, document} {
+		f.fake.setStatus(id, "ready", "inline")
+	}
+	resolver := attachmentservice.NewAttachmentResolver(f.llm.pool, attachmentrepository.NewAttachmentRepo(), f.ragx.caller(t, f.logs), attachmentTestConfig(), nil)
+	imageID, documentID := uuid.MustParse(image), uuid.MustParse(document)
+
+	canonical, err := resolver.CheckForSend(conversationContext(attachmentOrg, f.user), conversation, []chatmodel.FilePart{
+		{AttachmentID: imageID, Name: "notes.txt", MediaType: "text/plain"}, // a PNG the client calls text
+		{AttachmentID: documentID, Name: "ảnh.png", MediaType: "image/png"}, // a PDF the client calls an image
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, []chatmodel.FilePart{
+		{AttachmentID: imageID, Name: "ảnh.png", MediaType: "image/png"},
+		{AttachmentID: documentID, Name: "Báo cáo.pdf", MediaType: "application/pdf"},
+	}, canonical, "the stored row wins over the client's claim, in the request's order")
 }
 
 func TestPresign_RefusesSizeAndType(t *testing.T) {

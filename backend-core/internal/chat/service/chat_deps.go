@@ -22,9 +22,11 @@ type ChatChecks interface {
 }
 
 // AttachmentGate checks the files a message names before its run exists (M5 R1); attachment AttachmentResolver
-// satisfies it. It refuses a file that is not the caller's, not in this conversation, or not ready.
+// satisfies it. It refuses a file that is not the caller's, not in this conversation, or not ready, and returns, in the
+// order of parts, what core stored about each file (name and media type): the submit continues with those, never with
+// the client's claims.
 type AttachmentGate interface {
-	CheckForSend(ctx context.Context, conversationID uuid.UUID, parts []model.FilePart) error
+	CheckForSend(ctx context.Context, conversationID uuid.UUID, parts []model.FilePart) ([]model.FilePart, error)
 }
 
 // ChatStarter is the API side of conversationservice.ChatStore: the conversation, the run and the user's view of it.

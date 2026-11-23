@@ -12,6 +12,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/metrics"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
@@ -26,14 +27,33 @@ const (
 	SaveToKBPath   = ItemPath + "/save-to-kb"
 )
 
+// RequestRecorder counts attachment API requests (metrics.Metrics satisfies it); it is optional.
+type RequestRecorder interface {
+	ObserveAttachmentRequest(route, outcome string)
+}
+
 type AttachmentController struct {
 	attachments  service.AttachmentService
 	limits       pagination.Limits
 	maxBodyBytes int64
+	recorder     RequestRecorder
 }
 
-func NewAttachmentController(attachments service.AttachmentService, limits pagination.Limits, maxBodyBytes int64) *AttachmentController {
-	return &AttachmentController{attachments: attachments, limits: limits, maxBodyBytes: maxBodyBytes}
+func NewAttachmentController(attachments service.AttachmentService, limits pagination.Limits, maxBodyBytes int64, recorder RequestRecorder) *AttachmentController {
+	return &AttachmentController{attachments: attachments, limits: limits, maxBodyBytes: maxBodyBytes, recorder: recorder}
+}
+
+// count records the request once its handler has answered, so the outcome is the status the client got. It is deferred
+// first thing in every handler, which also counts requests refused before the service runs (a malformed id).
+func (c *AttachmentController) count(ctx *gin.Context, route string) {
+	if c.recorder == nil {
+		return
+	}
+	outcome := metrics.AttachmentOutcomeOK
+	if ctx.Writer.Status() >= http.StatusBadRequest {
+		outcome = metrics.AttachmentOutcomeError
+	}
+	c.recorder.ObserveAttachmentRequest(route, outcome)
 }
 
 // conversationID and ids answer the not-found code of what the path names: a malformed id never reaches the database.
@@ -58,6 +78,7 @@ func ids(ctx *gin.Context) (uuid.UUID, uuid.UUID, error) {
 }
 
 func (c *AttachmentController) HandlePresign(ctx *gin.Context) {
+	defer c.count(ctx, metrics.AttachmentRoutePresign)
 	conversation, err := conversationID(ctx)
 	if err != nil {
 		httpx.Fail(ctx, err)
@@ -77,6 +98,7 @@ func (c *AttachmentController) HandlePresign(ctx *gin.Context) {
 }
 
 func (c *AttachmentController) HandleConfirm(ctx *gin.Context) {
+	defer c.count(ctx, metrics.AttachmentRouteConfirm)
 	conversation, attachment, err := ids(ctx)
 	if err != nil {
 		httpx.Fail(ctx, err)
@@ -91,6 +113,7 @@ func (c *AttachmentController) HandleConfirm(ctx *gin.Context) {
 }
 
 func (c *AttachmentController) HandleGet(ctx *gin.Context) {
+	defer c.count(ctx, metrics.AttachmentRouteGet)
 	conversation, attachment, err := ids(ctx)
 	if err != nil {
 		httpx.Fail(ctx, err)
@@ -105,6 +128,7 @@ func (c *AttachmentController) HandleGet(ctx *gin.Context) {
 }
 
 func (c *AttachmentController) HandleList(ctx *gin.Context) {
+	defer c.count(ctx, metrics.AttachmentRouteList)
 	conversation, err := conversationID(ctx)
 	if err != nil {
 		httpx.Fail(ctx, err)
@@ -124,6 +148,7 @@ func (c *AttachmentController) HandleList(ctx *gin.Context) {
 }
 
 func (c *AttachmentController) HandleDelete(ctx *gin.Context) {
+	defer c.count(ctx, metrics.AttachmentRouteDelete)
 	conversation, attachment, err := ids(ctx)
 	if err == nil {
 		err = c.attachments.Delete(ctx.Request.Context(), conversation, attachment)
@@ -136,6 +161,7 @@ func (c *AttachmentController) HandleDelete(ctx *gin.Context) {
 }
 
 func (c *AttachmentController) HandleSaveToKB(ctx *gin.Context) {
+	defer c.count(ctx, metrics.AttachmentRouteSaveToKB)
 	conversation, attachment, err := ids(ctx)
 	if err != nil {
 		httpx.Fail(ctx, err)

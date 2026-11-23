@@ -68,6 +68,7 @@ type fakeGoogle struct {
 	files       map[string]driveFile
 	lastVerif   string
 	driveAuth   []string
+	driveStatus int
 }
 
 func newFakeGoogle(t *testing.T) *fakeGoogle {
@@ -113,6 +114,10 @@ func (g *fakeGoogle) drive(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.driveAuth = append(g.driveAuth, r.Header.Get("Authorization"))
+	if g.driveStatus != 0 {
+		w.WriteHeader(g.driveStatus)
+		return
+	}
 	file, ok := g.files[strings.TrimPrefix(r.URL.Path, "/drive/files/")]
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
@@ -131,6 +136,14 @@ func (g *fakeGoogle) setRefreshFail(fail bool) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.refreshFail = fail
+}
+
+// setDriveStatus makes every Drive call answer status (0 serves the files again): a token Google rejects although the
+// locally stored expiry has not passed.
+func (g *fakeGoogle) setDriveStatus(status int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.driveStatus = status
 }
 
 func (g *fakeGoogle) setExpiresIn(seconds int) {

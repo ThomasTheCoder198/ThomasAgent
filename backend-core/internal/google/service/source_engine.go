@@ -40,9 +40,11 @@ const (
 	fieldOutcome    = "outcome"
 )
 
-// TokenSource is the org's Google access token; GoogleAuthService implements it.
+// TokenSource is the org's Google access token and the verdict on it; GoogleAuthService implements it.
 type TokenSource interface {
 	AccessToken(ctx context.Context) (string, error)
+	// RevokeAuthorization is called when Drive refuses the token: the connection and its sources are flagged together.
+	RevokeAuthorization(ctx context.Context) error
 }
 
 // DriveReader is the part of client.DriveClient the sources use.
@@ -209,7 +211,7 @@ func (e *engine) syncSource(ctx context.Context, source googlemodel.KBSource, fo
 	file, err := e.deps.Drive.File(ctx, token, source.DriveFileID)
 	switch {
 	case isAuthLost(err):
-		return e.authOrFail(ctx, err)
+		return metrics.GoogleSyncAuthRequired, e.driveAuthLost(ctx, err)
 	case stderrors.Is(err, errors.ErrGoogleFileNotSupported):
 		// The file is gone, or no longer reaches this app: the source fails, the KB file it produced stays.
 		return metrics.GoogleSyncMissing, e.fail(ctx, source, err)
@@ -231,6 +233,13 @@ func (e *engine) syncSource(ctx context.Context, source googlemodel.KBSource, fo
 
 func unchanged(source googlemodel.KBSource, file googleclient.DriveFile) bool {
 	return source.ModifiedTime != nil && source.ModifiedTime.Equal(file.ModifiedTime)
+}
+
+// driveAuthLost handles Drive refusing a token the store still holds as valid: that is a confirmed loss of access, so it
+// goes through the auth service's one revocation (connection and sources), and the caller still gets the Drive error.
+func (e *engine) driveAuthLost(ctx context.Context, cause error) error {
+	_ = e.deps.Tokens.RevokeAuthorization(ctx) // answers GOOGLE_AUTH_REQUIRED by design; its write failure is logged there
+	return cause
 }
 
 // authOrFail flags the org's sources when Google access is gone and returns the error unchanged.

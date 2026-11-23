@@ -61,7 +61,7 @@ func testControllers() ControllerContainer {
 		InspectorController:  inspectorcontroller.NewInspectorController(nil),
 		CandidateController:  evalcontroller.NewCandidateController(nil, config.ConversationConfig{}, 1),
 		JobsController:       jobscontroller.NewJobsController(nil, 1, pagination.Limits{}),
-		AttachmentController: attachmentcontroller.NewAttachmentController(nil, pagination.Limits{}, 1),
+		AttachmentController: attachmentcontroller.NewAttachmentController(nil, pagination.Limits{}, 1, nil),
 		MCPKeyController:     mcpservercontroller.NewMCPKeyController(nil, mcpservercontroller.KeyControllerParams{MaxBodyBytes: 1}),
 
 		OrganizationController: orgcontroller.NewOrganizationController(nil, 1, pagination.Limits{}),

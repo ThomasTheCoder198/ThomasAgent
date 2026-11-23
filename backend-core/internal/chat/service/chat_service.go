@@ -91,7 +91,8 @@ func (s *ChatServiceImpl) Begin(ctx context.Context, req model.ChatRequest) (mod
 	if req.Continuation != nil {
 		return s.beginContinuation(ctx, req)
 	}
-	if err := s.checkFiles(ctx, req); err != nil {
+	req, err = s.checkFiles(ctx, req)
+	if err != nil {
 		return model.StartedRun{}, err
 	}
 	target, err := s.prepare(ctx, req)
@@ -121,15 +122,22 @@ func (s *ChatServiceImpl) Begin(ctx context.Context, req model.ChatRequest) (mod
 }
 
 // checkFiles proves the files of a submit are the caller's and ready, before anything is stored or queued: a file still
-// processing is a plain 409 and the composer keeps its draft.
-func (s *ChatServiceImpl) checkFiles(ctx context.Context, req model.ChatRequest) error {
+// processing is a plain 409 and the composer keeps its draft. The request that comes back carries core's stored name and
+// media type for every file (in the file list and in the persisted parts), so the vision gate and the stored message
+// never rest on what the browser claimed.
+func (s *ChatServiceImpl) checkFiles(ctx context.Context, req model.ChatRequest) (model.ChatRequest, error) {
 	if req.Trigger != model.TriggerSubmit || len(req.Message.Files) == 0 {
-		return nil
+		return req, nil
 	}
 	if s.deps.Attachments == nil {
-		return errors.ErrAttachmentNotFound
+		return req, errors.ErrAttachmentNotFound
 	}
-	return s.deps.Attachments.CheckForSend(ctx, req.ConversationID, req.Message.Files)
+	canonical, err := s.deps.Attachments.CheckForSend(ctx, req.ConversationID, req.Message.Files)
+	if err != nil {
+		return req, err
+	}
+	req.Message, err = withCanonicalFiles(req.Message, canonical)
+	return req, err
 }
 
 // checkImages proves the images of a submit can be read by the Agent's model or the vision role, so the run never

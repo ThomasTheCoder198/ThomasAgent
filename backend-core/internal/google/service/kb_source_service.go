@@ -49,6 +49,9 @@ func (s *KBSourceServiceImpl) Add(ctx context.Context, kbID uuid.UUID, driveFile
 		return googlemodel.KBSource{}, err
 	}
 	file, err := s.deps.Drive.File(ctx, token, driveFileID)
+	if isAuthLost(err) {
+		return googlemodel.KBSource{}, s.driveAuthLost(ctx, err)
+	}
 	if err != nil {
 		return googlemodel.KBSource{}, err
 	}

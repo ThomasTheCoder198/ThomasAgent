@@ -18,7 +18,7 @@ class AttachmentIndexer:
         self._indexing = indexing
         self._models = models
 
-    async def index(self, row: dict[str, Any], document: ParsedDocument) -> None:
+    async def index(self, row: dict[str, Any], document: ParsedDocument) -> tuple[UUID, int]:
         model = await self._models.role_handle(Role.EMBEDDING)
         dims = model.record.embedding_dims
         if dims is None:
@@ -49,6 +49,8 @@ class AttachmentIndexer:
         await stages.store.replace_attachment_points(
             name, row["org_id"], str(row["conversation_id"]), row["id"], points
         )
+
+        return model.record.id, dims
 
     async def delete(self, row: dict[str, Any]) -> None:
         await self._indexing.store.delete_attachment_all_collections(

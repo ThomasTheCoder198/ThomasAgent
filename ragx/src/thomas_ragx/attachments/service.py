@@ -186,7 +186,11 @@ class AttachmentService:
                         },
                     )
                 if result.mode == AttachmentMode.INDEXED and result.document is not None:
-                    await self._indexer.index(row, result.document)
+                    model_id, dims = await self._indexer.index(row, result.document)
+                    await conn.execute(
+                        b"UPDATE chat_attachments SET embedding_model_id=%s,embedding_dims=%s WHERE id=%s",
+                        (model_id, dims, attachment_id),
+                    )
                 if result.markdown is not None:
                     await self._storage.put_bytes(
                         ATTACHMENT_BUCKET,
@@ -259,14 +263,14 @@ class AttachmentService:
         async with self._pool.connection() as conn, conn.transaction():
             locked = await (
                 await conn.execute(
-                    b"SELECT id FROM chat_attachments WHERE org_id=%s AND id=%s FOR UPDATE",
+                    b"SELECT * FROM chat_attachments WHERE org_id=%s AND id=%s FOR UPDATE",
                     (row["org_id"], row["id"]),
                 )
             ).fetchone()
             if locked is None:
                 return
-            if row["mode"] == AttachmentMode.INDEXED:
-                await self._indexer.delete(row)
+            row = locked
+            await self._indexer.delete(row)
             await self._storage.remove(ATTACHMENT_BUCKET, self.key(row))
             await self._storage.remove(ATTACHMENT_BUCKET, self.key(row) + MARKDOWN_SUFFIX)
             await conn.execute(

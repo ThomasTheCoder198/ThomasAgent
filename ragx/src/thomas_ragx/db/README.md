@@ -59,3 +59,5 @@ Migration 0012 adds org lifecycle state and a platform-only deleted_orgs tombsto
 ## Chat attachments (M5)
 
 Migration 0013 creates chat_attachments with tenant/conversation indexing and explicit expiry. thomas.attachment.requested is a known outbox stream. Migration up/down is verified only on a throwaway testcontainer database.
+
+Migration 0014 pins attachment embedding model and dimensions with paired-null and positive-dimension checks and a restrictive model foreign key. Apply before changing the platform role; legacy indexed rows are backfilled from the current role. Down removes only these pins.

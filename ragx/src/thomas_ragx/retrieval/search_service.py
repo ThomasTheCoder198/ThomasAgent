@@ -241,29 +241,35 @@ class SearchService:
         with _safe_span(self._tracer, "rag.attachment.search", {ATTR_SPAN_KIND: SPAN_KIND_RETRIEVER}) as span:
             if self._trace_content:
                 span.set_attribute(ATTR_INPUT_VALUE, query)
-            model = await self._models.role_handle(Role.EMBEDDING)
-            dims = model.record.embedding_dims
-            if dims is None:
-                raise AppError(ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH)
-            dense = (await self._embed_query(model, query, None))[0]
-            sparse = await asyncio.to_thread(self._sparse.encode_query, query)
-            points = await self._store.hybrid_query(
-                collection_name_for(model.record.id, dims),
-                conversation_filter(org_id, conversation_id),
-                dense,
-                sparse,
-                dense_limit=self._dense_limit,
-                sparse_limit=self._sparse_limit,
-                limit=self._fused_limit,
-            )
             async with self._pool.connection() as conn:
                 rows = await (
                     await conn.execute(
-                        b"SELECT id FROM chat_attachments WHERE org_id=%s AND conversation_id=%s "
-                        b"AND status='ready' AND mode='indexed' AND deleted_at IS NULL AND expires_at>now()",
+                        b"SELECT id,embedding_model_id,embedding_dims FROM chat_attachments "
+                        b"WHERE org_id=%s AND conversation_id=%s AND status='ready' AND mode='indexed' "
+                        b"AND deleted_at IS NULL AND expires_at>now()",
                         (org_id, conversation_id),
                     )
                 ).fetchall()
+            sparse = await asyncio.to_thread(self._sparse.encode_query, query)
+            points = []
+            pins = {(r["embedding_model_id"], r["embedding_dims"]) for r in rows}
+            for model_id, dims in pins:
+                if model_id is None or dims is None:
+                    raise AppError(ErrorCode.ATTACHMENT_NOT_READY)
+                model = await self._models.model_handle(model_id)
+                dense = (await self._embed_query(model, query, dims))[0]
+                points.extend(
+                    await self._store.hybrid_query(
+                        collection_name_for(model_id, dims),
+                        conversation_filter(org_id, conversation_id),
+                        dense,
+                        sparse,
+                        dense_limit=self._dense_limit,
+                        sparse_limit=self._sparse_limit,
+                        limit=self._fused_limit,
+                    )
+                )
+            points.sort(key=lambda p: p.score, reverse=True)
             live = {str(row["id"]) for row in rows}
             candidates = [p for p in points if str((p.payload or {}).get("attachment_id")) in live]
             span.set_attribute(ATTR_CANDIDATES, len(candidates))

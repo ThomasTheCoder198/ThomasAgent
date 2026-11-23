@@ -29,3 +29,5 @@ Keys are `{org}/{conversation}/{attachment}`; markdown uses the same key with `.
 - Missing embedding/rerank roles follow the existing registry and search error/fallback behavior.
 
 Attachment PDFs always use the text-layer PDF router, independently of the KB-level pdf_local_first_enabled switch. A regression test with that switch disabled verifies local parsing preserves text and avoids the fake Datalab converter.
+
+Attachment vector spaces are pinned by embedding_model_id and embedding_dims at successful indexing. Search embeds once per distinct conversation pin and merges candidates before the shared rerank policy. Role changes affect new attachments only. Deletion locks and rereads the row and removes points across all collections regardless of mode, including failed partial writes. Deploy migration 0014 before changing the embedding role: legacy indexed rows are backfilled from that role; if it was already changed, restore the original role for migration or reindex those legacy rows. Keep pinned models/providers available for the attachment lifetime.

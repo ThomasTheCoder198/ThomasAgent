@@ -13,7 +13,7 @@ import type { OrgModelRole } from "@/lib/core/types";
 
 import { ModelCombobox } from "@/features/settings/components/ModelCombobox";
 
-import { agentRoles, type AgentRole } from "../contract";
+import { ATTACHMENT_POLICIES, agentRoles, type AgentRole, type AttachmentPolicy } from "../contract";
 import { INHERIT_VALUE, withOverride } from "../model-choice";
 import type { TabProps } from "./tabs";
 
@@ -22,6 +22,11 @@ const roleKeys = {
   "chat.fast": { label: "roleChatFast", hint: "roleChatFastHint" },
   vision: { label: "roleVision", hint: "roleVisionHint" },
 } as const;
+const policyKeys = {
+  auto: { label: "attachmentPolicyAuto", hint: "attachmentPolicyAutoHint" },
+  native_when_supported: { label: "attachmentPolicyNative", hint: "attachmentPolicyNativeHint" },
+  always_extract: { label: "attachmentPolicyExtract", hint: "attachmentPolicyExtractHint" },
+} as const satisfies Record<AttachmentPolicy, { label: string; hint: string }>;
 type Props = TabProps & { models: Loaded<Model[]>; roles: Loaded<OrgModelRole[]> };
 /** Provider names are not loaded on this page; the picker then shows each model's ref alone. */
 const NO_PROVIDER_NAMES: Readonly<Record<string, string>> = {};
@@ -87,6 +92,31 @@ function RoleOverride({ role, index, models, roles, draft, update }: RoleProps) 
   );
 }
 
+/** How the Agent reads images attached to a chat: three fixed options, each with its explanation under the control. */
+function AttachmentPolicySection({
+  draft,
+  update,
+  index,
+}: Pick<TabProps, "draft" | "update"> & { index: number }) {
+  const t = useTranslations("agents");
+  const options = ATTACHMENT_POLICIES.map((value) => ({ value, label: t(policyKeys[value].label) }));
+  return (
+    <SettingsSection index={index} title={t("attachmentPolicyTitle")} hint={t("attachmentPolicyHint")}>
+      <div className="flex max-w-xl flex-col gap-3">
+        <SegmentedChoice
+          legend={t("attachmentPolicyTitle")}
+          hideLegend
+          value={draft.attachmentPolicy}
+          options={options}
+          onChange={(next) => update({ attachmentPolicy: next })}
+          className="self-start"
+        />
+        <p className="text-muted-foreground text-sm">{t(policyKeys[draft.attachmentPolicy].hint)}</p>
+      </div>
+    </SettingsSection>
+  );
+}
+
 export function ModelsTab({ draft, update, models: loadedModels, roles: loadedRoles }: Props) {
   const t = useTranslations("agents");
   if (!loadedModels.ok || !loadedRoles.ok) {
@@ -111,6 +141,7 @@ export function ModelsTab({ draft, update, models: loadedModels, roles: loadedRo
           update={update}
         />
       ))}
+      <AttachmentPolicySection draft={draft} update={update} index={agentRoles.length + 1} />
     </>
   );
 }

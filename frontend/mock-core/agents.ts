@@ -36,6 +36,7 @@ function seedAgent(orgId: string, index: number): Agent | undefined {
     kbName: kb.name,
     kbMissing: false,
     modelOverrides: {},
+    attachmentPolicy: "auto",
     createdAt: at,
     updatedAt: at,
   };
@@ -127,6 +128,7 @@ export async function createAgent(req: IncomingMessage, res: ServerResponse, org
     kbName: "",
     kbMissing: false,
     modelOverrides: {},
+    attachmentPolicy: input.attachmentPolicy ?? "auto",
     createdAt: now,
     updatedAt: now,
   };
@@ -149,6 +151,7 @@ function applyPatch(current: Agent, patch: AgentPatch): Agent {
     ...(patch.description !== undefined && { description: patch.description }),
     ...(patch.instructions !== undefined && { instructions: patch.instructions }),
     ...(patch.kbId !== undefined && { kbId: patch.kbId }),
+    ...(patch.attachmentPolicy !== undefined && { attachmentPolicy: patch.attachmentPolicy }),
     modelOverrides: mergeOverrides(current.modelOverrides, patch.modelOverrides),
     updatedAt: new Date().toISOString(),
   };

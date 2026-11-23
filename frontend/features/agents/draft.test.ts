@@ -36,6 +36,15 @@ describe("agent draft", () => {
     });
   });
 
+  it("reads a missing attachment policy as auto and sends only a changed one", () => {
+    expect(fromAgent(agent).attachmentPolicy).toBe("auto");
+    const stored = { ...agent, attachmentPolicy: "always_extract" as const };
+    expect(diffDraft(stored, fromAgent(stored))).toEqual({});
+    const changed = { ...fromAgent(stored), attachmentPolicy: "native_when_supported" as const };
+    expect(diffDraft(stored, changed)).toEqual({ attachmentPolicy: "native_when_supported" });
+    expect(canSave(stored, changed)).toBe(true);
+  });
+
   it("treats a trimmed-equal name as unchanged", () => {
     const draft = { ...fromAgent(agent), name: "  Pháp chế " };
     expect(isDirty(agent, draft)).toBe(false);

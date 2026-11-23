@@ -21,6 +21,11 @@ export const AGENT_INSTRUCTIONS_MAX = 8000;
 export const agentRoles = ["chat.default", "chat.fast", "vision"] as const satisfies readonly Role[];
 export type AgentRole = (typeof agentRoles)[number];
 
+/** How an Agent reads attached images (core R8); the values are the contract enum, the order is the control's. */
+export const ATTACHMENT_POLICIES = ["auto", "native_when_supported", "always_extract"] as const;
+export type AttachmentPolicy = (typeof ATTACHMENT_POLICIES)[number];
+export const DEFAULT_ATTACHMENT_POLICY: AttachmentPolicy = "auto";
+
 /** A list row: the Agent plus the display name of the model its `chat.default` resolves to. */
 export type AgentRow = { agent: Agent; chatModel: string };
 

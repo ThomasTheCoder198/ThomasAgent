@@ -43,3 +43,7 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run "TestChatRepo
 - A child insert proves its parent is in the tenant (`INSERT ... SELECT ... FROM <parent> WHERE tenant_id = ...`), and composite foreign keys `(parent_id, tenant_id)` back it in the database, so no row can name another org's parent.
 - `GetRun` answers `RUN_NOT_ACTIVE` for another org's run, so a run id never leaks.
 - Paging (A2-11), the chat store rules (A2-14, A2-15, `History.PeakInputTokens`) and the scope rules are in `service/README.md`.
+
+## Attachments of a deleted conversation (M5 5.2-6)
+
+Every way a conversation row goes away (the user's delete, `PurgeInactiveConversations`, an Agent or org cascade) fires the database trigger `mark_conversation_attachments_deleted`, which sets `delete_requested_at` on that conversation's `chat_attachments` in the same statement; the `attachments.purge` job then removes them from ragx and drops the rows. No Go code of this module touches attachments.

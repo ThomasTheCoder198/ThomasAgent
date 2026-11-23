@@ -29,6 +29,11 @@ const (
 	ScopeKBWrite      Scope = "kb:write"
 	// ScopeJobsAdmin covers ragx's /v1/jobs/* routes (dead letters, ingest summary); the token carries no kb claim.
 	ScopeJobsAdmin Scope = "jobs:admin"
+	// The attachment scopes always travel with the cv claim and never with kb, except ragx's copy-to-kb, which signs
+	// ScopeKBWrite with both.
+	ScopeAttachmentRead   Scope = "attachment:read"
+	ScopeAttachmentWrite  Scope = "attachment:write"
+	ScopeAttachmentSearch Scope = "tool:attachment_search"
 
 	TokenType   = "thomas-app+jwt"
 	headerType  = "typ"
@@ -57,6 +62,9 @@ type Claims struct {
 	AgentID string
 	// VisitorID is set exactly when Channel is ChannelWidget or ChannelMCP.
 	VisitorID string
+	// ConversationID is empty or the conversation's UUID (claim cv). Core sets it from the route or the run, never from
+	// a model or a body value.
+	ConversationID string
 }
 
 // optionalValid reports whether the optional claims are consistent; Issue checks the required ones.
@@ -76,12 +84,23 @@ func (c Claims) optionalValid() bool {
 			return false
 		}
 	}
-	return true
+	return canonicalUUIDOrEmpty(c.ConversationID)
+}
+
+// canonicalUUIDOrEmpty accepts "" or the lower-case canonical form: uuid.Parse also accepts braces, "urn:uuid:" and
+// dash-less forms, and the token carries the canonical one only.
+func canonicalUUIDOrEmpty(value string) bool {
+	if value == "" {
+		return true
+	}
+	parsed, err := uuid.Parse(value)
+	return err == nil && parsed.String() == value
 }
 
 // payload keeps the field order of contracts/app-token.json and a single-string aud (jwt.ClaimStrings would
 // serialize an array by default), so the encoded payload is byte-identical to the shared vector.
 type payload struct {
+	Cv  string `json:"cv,omitempty"`
 	Iss string `json:"iss"`
 	Aud string `json:"aud"`
 	Oid string `json:"oid"`
@@ -166,7 +185,7 @@ func (s *Signer) Issue(c Claims) (Issued, error) {
 		audience = c.Audience
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, payload{
-		Iss: s.cfg.TokenIssuer, Aud: audience, Oid: c.OrgID, Kb: c.KnowledgeBaseID,
+		Cv: c.ConversationID, Iss: s.cfg.TokenIssuer, Aud: audience, Oid: c.OrgID, Kb: c.KnowledgeBaseID,
 		Ch: c.Channel, Aid: c.AgentID, Vid: c.VisitorID, Scp: string(c.Scope),
 		Rid: c.RequestID, Jti: jti, Iat: issued, Exp: issued + int64(s.cfg.TokenTTL/time.Second),
 	})

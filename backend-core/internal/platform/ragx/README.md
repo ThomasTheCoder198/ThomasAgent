@@ -58,3 +58,7 @@ The generated KB contract includes `describeImages` in responses and as an optio
 ## Organization deletion
 
 Caller.DeleteOrg uses the generated signed API client with org:provision and trusted oid. It logs/measures the outbound boundary, regards ragx 404 as completed, and treats 202 as pending so the durable core job retries. It never accesses ragx storage.
+
+## Attachments (M5 5.2)
+
+`attachments.go` adds the conversation-scoped calls: `PresignAttachment`, `ConfirmAttachment`, `AttachmentStatus`, `AttachmentContent`, `AttachmentImage` (bounded by a caller-given byte limit, ATTACHMENT_FAILED over it), `DeleteAttachment` (a 404 counts as deleted, so the purge job can still drop a row ragx's own sweep removed), `CopyAttachmentToKB` (the one call whose token carries both `cv` and `kb`) and `CallAttachmentSearch`. Their tokens go through `beginClaims`, which `begin` wraps: the claim `cv` is the conversation of the route or the run, set by core and never read from a model or a body; attachment scopes never carry `kb`. `CallAttachmentSearch` rebuilds the body as exactly `{query}`, whatever the model sent. The generated client is `client_gen.go` (do not edit; `task gen`).

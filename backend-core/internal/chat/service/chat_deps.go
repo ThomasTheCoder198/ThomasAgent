@@ -19,6 +19,12 @@ type ChatChecks interface {
 	CheckModel(ctx context.Context, agentID uuid.UUID, requestedModelID *uuid.UUID) error
 }
 
+// AttachmentGate checks the files a message names before its run exists (M5 R1); attachment AttachmentResolver
+// satisfies it. It refuses a file that is not the caller's, not in this conversation, or not ready.
+type AttachmentGate interface {
+	CheckForSend(ctx context.Context, conversationID uuid.UUID, parts []model.FilePart) error
+}
+
 // ChatStarter is the API side of conversationservice.ChatStore: the conversation, the run and the user's view of it.
 type ChatStarter interface {
 	EnsureConversation(ctx context.Context, id, agentID uuid.UUID, userID uuid.UUID) (convmodel.Conversation, bool, error)

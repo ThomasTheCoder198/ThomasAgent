@@ -78,6 +78,7 @@ func (r *run) baseSystemPrompt() string {
 			b.WriteString(r.agent.KBName)
 		}
 	}
+	b.WriteString(r.attachmentPrompt())
 	switch r.channel {
 	case model.ChannelWidget:
 		b.WriteString(widgetHeading)

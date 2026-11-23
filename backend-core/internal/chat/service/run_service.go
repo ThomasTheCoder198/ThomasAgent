@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/trace/noop"
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
+	attachmentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/worker"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
@@ -29,6 +30,7 @@ const (
 	roleUser        = "user"
 	roleAssistant   = "assistant"
 	fieldMessage    = "message"
+	fieldParts      = "message.parts"
 	fieldMessageID  = "messageId"
 	fieldTrigger    = "trigger"
 	detailRole      = "role"
@@ -73,6 +75,12 @@ type RunDeps struct {
 	ExternalTools ExternalToolSource
 	// ExternalCalls makes the run's MCP caller; nil means an offered MCP tool is refused like an unknown one.
 	ExternalCalls ExternalCallerFactory
+	// Attachments reads the conversation's files for the prompt (R7); nil means every file reads as expired.
+	Attachments AttachmentResolver
+	// AttachmentTools runs attachment_search; nil means the tool fails as unavailable.
+	AttachmentTools AttachmentSearcher
+	// AttachmentMaxPerMessage is CORE_ATTACHMENT_MAX_PER_MESSAGE; 0 skips the check.
+	AttachmentMaxPerMessage int
 	// KBTools supplies the KB tool definitions of each run (ragx's manifest, with the embedded fallback); nil means the
 	// embedded definitions.
 	KBTools KBToolSource
@@ -130,8 +138,14 @@ func NewRunService(deps RunDeps) (RunService, error) {
 
 // Validate checks the shape of a chat request. Failures are VALIDATION_FAILED with the offending field.
 func (s *RunServiceImpl) Validate(req model.ChatRequest) error {
+	if isPublicChannel(req.Channel) && len(req.Message.Files) > 0 {
+		return errors.FieldError(fieldParts, errors.FieldCodeInvalid) // R2: files are an app-channel feature
+	}
 	if !publicShapeAllowed(req) {
 		return errors.FieldError(fieldTrigger, errors.FieldCodeInvalid)
+	}
+	if limit := s.deps.AttachmentMaxPerMessage; limit > 0 && len(req.Message.Files) > limit {
+		return errors.ErrAttachmentLimitReached.WithDetails(map[string]any{attachmentmodel.DetailScope: attachmentmodel.ScopeMessage})
 	}
 	return s.validateShape(req)
 }

@@ -780,6 +780,7 @@ type Config struct {
 	Audit                    AuditRetentionConfig     `envPrefix:"AUDIT_"`
 	Widget                   WidgetConfig             `envPrefix:"WIDGET_"`
 	MCPServer                MCPServerConfig          `envPrefix:"MCP_SERVER_"`
+	Attachment               AttachmentConfig         `envPrefix:"ATTACHMENT_"`
 	// PhoenixURL is the browser-facing Phoenix base the Run Inspector links traces to (R8); empty means no link.
 	PhoenixURL                        string            `env:"PHOENIX_URL"`
 	Environment                       string            `env:"ENV"`
@@ -944,6 +945,7 @@ func (c Config) validateIntegrations() []error {
 	errs = append(errs, c.Composio.validate(c.MCP.PrivateAllowlist)...)
 	errs = append(errs, c.Audit.validate()...)
 	errs = append(errs, c.Widget.validate()...)
+	errs = append(errs, c.Attachment.validate()...)
 	return append(errs, c.MCPServer.validate()...)
 }
 

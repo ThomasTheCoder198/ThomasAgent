@@ -33,7 +33,7 @@ func TestMCPPurgeJob_ConfiguredSchedule(t *testing.T) {
 func TestWorkerJobs_RegisterTheMCPPurgeOnlyWhenTheServerIsEnabled(t *testing.T) {
 	names := func(rt *coreRuntime) []string {
 		var out []string
-		for _, job := range rt.workerJobs(nil, nil) {
+		for _, job := range rt.workerJobs(nil, nil, nil) {
 			out = append(out, job.Name)
 		}
 		return out

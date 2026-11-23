@@ -8,6 +8,8 @@ import (
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
 	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
+	attachmentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	appclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/client"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
@@ -61,6 +63,17 @@ type ModelResolver interface {
 type ModelRegistry interface {
 	Chat(ctx context.Context, m llmmodel.ResolvedModel) (genkitx.ChatModel, error)
 	Decision(ctx context.Context, m llmmodel.ResolvedModel) (genkitx.DecisionModel, error)
+}
+
+// AttachmentResolver reads the files a run's prompt carries (the consumer declares it, rule 2); attachment
+// AttachmentResolver satisfies it. A file that is gone comes back with Expired set, never as an error.
+type AttachmentResolver interface {
+	ResolveForRun(ctx context.Context, conversationID uuid.UUID, parts []model.FilePart) ([]attachmentmodel.ResolvedAttachment, error)
+}
+
+// AttachmentSearcher runs attachment_search for a conversation; ragx.Caller satisfies it.
+type AttachmentSearcher interface {
+	CallAttachmentSearch(ctx context.Context, conversationID uuid.UUID, input json.RawMessage) (ragx.ToolResult, error)
 }
 
 type ToolCaller interface {

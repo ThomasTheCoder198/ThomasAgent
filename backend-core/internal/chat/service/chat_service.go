@@ -54,14 +54,16 @@ type ChatService interface {
 }
 
 type ChatDeps struct {
-	Checks  ChatChecks
-	Store   ChatStarter
-	Jobs    JobPublisher
-	Stream  StreamFollower
-	Control RunStopper
-	Config  config.ChatConfig
-	Log     *slog.Logger
-	Now     func() time.Time
+	// Attachments gates the file parts of a submit; nil refuses any file part as ATTACHMENT_NOT_FOUND.
+	Attachments AttachmentGate
+	Checks      ChatChecks
+	Store       ChatStarter
+	Jobs        JobPublisher
+	Stream      StreamFollower
+	Control     RunStopper
+	Config      config.ChatConfig
+	Log         *slog.Logger
+	Now         func() time.Time
 }
 
 type ChatServiceImpl struct{ deps ChatDeps }
@@ -89,6 +91,9 @@ func (s *ChatServiceImpl) Begin(ctx context.Context, req model.ChatRequest) (mod
 	if req.Continuation != nil {
 		return s.beginContinuation(ctx, req)
 	}
+	if err := s.checkFiles(ctx, req); err != nil {
+		return model.StartedRun{}, err
+	}
 	target, err := s.prepare(ctx, req)
 	if err != nil {
 		return model.StartedRun{}, err
@@ -110,6 +115,18 @@ func (s *ChatServiceImpl) Begin(ctx context.Context, req model.ChatRequest) (mod
 	}
 	s.publish(ctx, run, outboxID)
 	return model.StartedRun{ConversationID: target.conversationID, RunID: run.ID, AssistantMessageID: run.AssistantMessageID, DeadlineAt: run.DeadlineAt}, nil
+}
+
+// checkFiles proves the files of a submit are the caller's and ready, before anything is stored or queued: a file still
+// processing is a plain 409 and the composer keeps its draft.
+func (s *ChatServiceImpl) checkFiles(ctx context.Context, req model.ChatRequest) error {
+	if req.Trigger != model.TriggerSubmit || len(req.Message.Files) == 0 {
+		return nil
+	}
+	if s.deps.Attachments == nil {
+		return errors.ErrAttachmentNotFound
+	}
+	return s.deps.Attachments.CheckForSend(ctx, req.ConversationID, req.Message.Files)
 }
 
 // publicContext puts the public caller of a request into ctx: the visitor of a widget request, the key of an MCP one.

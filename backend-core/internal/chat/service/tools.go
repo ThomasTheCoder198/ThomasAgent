@@ -202,7 +202,7 @@ func (r *run) fetchTool(ctx context.Context, request *ai.ToolRequest) toolFetch 
 		return r.fetchExternal(ctx, rej, input)
 	}
 	r.emit(model.ToolInputAvailable{CallID: callID, Tool: request.Name, Input: input, Line: model.LineKB, Source: model.SourceKB})
-	result, err := r.callRagx(ctx, tool.KB.Name, input)
+	result, err := r.callKBTool(ctx, tool, input)
 	data := result.Data
 	if err == nil && tool.KB.Name == ragx.ToolKBSearch {
 		data, err = r.rewriteIfEmpty(ctx, input, data, callID, result.TraceID)
@@ -533,6 +533,14 @@ func toolErrorText(err error) string {
 		return errorCodeCancelled
 	}
 	return codeOf(err)
+}
+
+// callKBTool calls a ragx tool: attachment_search for the run's conversation, any other for the Agent's KB.
+func (r *run) callKBTool(ctx context.Context, tool OfferedTool, input json.RawMessage) (ragx.ToolResult, error) {
+	if tool.Kind == ToolKindAttachment {
+		return r.callAttachmentSearch(ctx, input)
+	}
+	return r.callRagx(ctx, tool.KB.Name, input)
 }
 
 // callRagx forwards the run's context, so the call carries the run's request id as X-Request-Id and the signed token

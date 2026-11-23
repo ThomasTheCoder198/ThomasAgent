@@ -145,6 +145,8 @@ func (r *run) present(tool ragx.ToolName, data json.RawMessage) (json.RawMessage
 		return r.presentSearch(data)
 	case ragx.ToolKBReadSection:
 		return r.presentSection(data)
+	case ragx.ToolAttachmentSearch:
+		return r.presentAttachmentSearch(data)
 	}
 	if !json.Valid(data) {
 		return nil, errors.ErrRagxUnavailable
@@ -153,13 +155,23 @@ func (r *run) present(tool ragx.ToolName, data json.RawMessage) (json.RawMessage
 }
 
 func (r *run) presentSearch(data json.RawMessage) (json.RawMessage, error) {
+	return r.presentResults(data, false)
+}
+
+// presentResults numbers a search output run-wide. With attachment set the output is attachment_search's: its fileId is
+// the attachment id, and each new source is cited as an attachment page, not a KB passage.
+func (r *run) presentResults(data json.RawMessage, attachment bool) (json.RawMessage, error) {
 	var out ragx.KbSearchOutput
 	if err := json.Unmarshal(data, &out); err != nil {
 		return nil, errors.ErrRagxUnavailable.WithCause(err)
 	}
 	for i := range out.Results {
 		result := &out.Results[i]
-		n, isNew := r.sources.number(result.ChunkId)
+		key := result.ChunkId
+		if attachment {
+			key = attachmentChunkPrefix + key
+		}
+		n, isNew := r.sources.number(key)
 		result.Source = n
 		blocks := make([]evidenceBlock, 0, len(result.Blocks))
 		blockIDs := make([]string, 0, len(result.Blocks))
@@ -178,11 +190,16 @@ func (r *run) presentSearch(data json.RawMessage) (json.RawMessage, error) {
 		if !isNew {
 			continue
 		}
-		r.cite(n, citedSource{
+		cited := citedSource{
 			FileID: result.FileId, FileName: result.FileName, FileVersion: result.FileVersion, Section: result.Section,
 			PageStart: result.PageStart, PageEnd: result.PageEnd, Score: float64(result.Score),
 			Blocks: blocks, BlockIDs: blockIDs, Locators: locators,
-		})
+		}
+		if attachment {
+			id := result.FileId
+			cited.AttachmentID = &id
+		}
+		r.cite(n, cited)
 	}
 	return json.Marshal(out)
 }
@@ -238,16 +255,18 @@ func (r *run) presentSection(data json.RawMessage) (json.RawMessage, error) {
 
 // citedSource is what a first-seen source contributes to its locator, whichever tool returned it.
 type citedSource struct {
-	FileID      uuid.UUID
-	FileName    string
-	FileVersion int
-	Section     []string
-	PageStart   *int
-	PageEnd     *int
-	Score       float64
-	Blocks      []evidenceBlock
-	BlockIDs    []string
-	Locators    []json.RawMessage
+	// AttachmentID is set when the source is a chat attachment: the locator then has no KB and always carries a snippet.
+	AttachmentID *uuid.UUID
+	FileID       uuid.UUID
+	FileName     string
+	FileVersion  int
+	Section      []string
+	PageStart    *int
+	PageEnd      *int
+	Score        float64
+	Blocks       []evidenceBlock
+	BlockIDs     []string
+	Locators     []json.RawMessage
 }
 
 // cite remembers source n's blocks for the citation check and emits its source document (widget runs add N and snippet).
@@ -259,7 +278,12 @@ func (r *run) cite(n int, c citedSource) {
 		Score: c.Score, Locators: c.Locators,
 	}
 	title := sourceTitle(c.Section, c.FileName)
-	if r.channel == model.ChannelWidget {
+	switch {
+	case c.AttachmentID != nil:
+		// The web shows an attachment passage from its snippet alone (no download), so the snippet is always written.
+		locator.AttachmentID, locator.KBID, locator.KBName = c.AttachmentID, uuid.Nil, ""
+		locator.Snippet = snippetOf(c.Blocks, r.svc.deps.SnippetMaxRunes)
+	case r.channel == model.ChannelWidget:
 		locator.N, locator.Title, locator.Snippet = n, title, snippetOf(c.Blocks, r.svc.deps.SnippetMaxRunes)
 	}
 	r.emit(model.SourceDocument{

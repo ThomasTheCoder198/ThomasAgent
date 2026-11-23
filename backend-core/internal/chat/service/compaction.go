@@ -35,6 +35,7 @@ const (
 	speakerUser          = "Người dùng"
 	speakerAssistant     = "Trợ lý"
 	paragraphBreak       = "\n\n"
+	attachedFilesNote    = "\n[Tệp đính kèm: %s]"
 	// messagesPerTurn matches M2a's LoadHistory (A2-15): a turn is one user message and one answer.
 	messagesPerTurn = 2
 )
@@ -195,10 +196,19 @@ func messageText(raw json.RawMessage) string {
 		return ""
 	}
 	var b strings.Builder
+	var files []string
 	for _, part := range parts {
-		if part.Type == uiPartText {
+		switch part.Type {
+		case uiPartText:
 			b.WriteString(part.Text)
+		case uiPartFile:
+			if file, ok := part.filePart(); ok {
+				files = append(files, file.Name)
+			}
 		}
+	}
+	if len(files) > 0 { // the summary keeps which files the user attached, not their text
+		fmt.Fprintf(&b, attachedFilesNote, strings.Join(files, ", "))
 	}
 	return strings.TrimSpace(b.String())
 }

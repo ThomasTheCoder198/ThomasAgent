@@ -6,6 +6,10 @@ import (
 
 	"github.com/firebase/genkit/go/ai"
 
+	"github.com/google/uuid"
+
+	attachmentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
@@ -23,6 +27,9 @@ const (
 type uiPart struct {
 	Type       string          `json:"type"`
 	Text       string          `json:"text"`
+	URL        string          `json:"url"`
+	MediaType  string          `json:"mediaType"`
+	Filename   string          `json:"filename"`
 	Data       json.RawMessage `json:"data"`
 	ToolCallID string          `json:"toolCallId"`
 	ToolName   string          `json:"toolName"`
@@ -50,6 +57,8 @@ type storedMessage struct {
 	text   string
 	steers []string
 	denied []deniedCall
+	// files are the attachments a user message refers to, in the order they were attached.
+	files []model.FilePart
 }
 
 // initialMessages rebuilds the model's view of the conversation from stored UI parts (index: Go rebuilds history
@@ -66,14 +75,27 @@ func (r *run) initialMessages() []*ai.Message {
 		}
 		switch {
 		case m.Role == roleUser:
-			if stored.text != "" {
-				out = append(out, ai.NewUserTextMessage(stored.text))
-			}
+			out = append(out, r.userTurn(stored)...)
 		case len(stored.denied) > 0:
 			out = append(out, deniedTurn(stored)...)
 		case stored.text != "":
 			out = append(out, ai.NewModelTextMessage(stored.text))
 		}
+	}
+	return out
+}
+
+// userTurn is the model's view of one user message: a block per attached file, then the text. The files come first, so
+// the last user message of the turn stays the question (the router and the title read it).
+func (r *run) userTurn(stored storedMessage) []*ai.Message {
+	var out []*ai.Message
+	for _, file := range stored.files {
+		if block := r.attachmentBlock(file); block != nil {
+			out = append(out, block)
+		}
+	}
+	if stored.text != "" {
+		out = append(out, ai.NewUserTextMessage(stored.text))
 	}
 	return out
 }
@@ -115,22 +137,46 @@ func readStoredMessage(raw json.RawMessage) storedMessage {
 	var text strings.Builder
 	var stored storedMessage
 	for _, part := range parts {
-		switch part.Type {
-		case uiPartText:
+		if part.Type == uiPartText {
 			text.WriteString(part.Text)
-		case uiPartSteer:
-			var steer steerPartData
-			if json.Unmarshal(part.Data, &steer) == nil && steer.Text != "" {
-				stored.steers = append(stored.steers, steer.Text)
-			}
-		case uiPartDynamicTool:
-			if call, ok := part.deniedCall(); ok {
-				stored.denied = append(stored.denied, call)
-			}
+			continue
 		}
+		stored.readPart(part)
 	}
 	stored.text = text.String()
 	return stored
+}
+
+// readPart reads a part that is not text: an attachment reference, a steer or a denied tool call.
+func (s *storedMessage) readPart(part uiPart) {
+	switch part.Type {
+	case uiPartFile:
+		if file, ok := part.filePart(); ok {
+			s.files = append(s.files, file)
+		}
+	case uiPartSteer:
+		var steer steerPartData
+		if json.Unmarshal(part.Data, &steer) == nil && steer.Text != "" {
+			s.steers = append(s.steers, steer.Text)
+		}
+	case uiPartDynamicTool:
+		if call, ok := part.deniedCall(); ok {
+			s.denied = append(s.denied, call)
+		}
+	}
+}
+
+// filePart reads a stored file part; ok=false for a url that is not an attachment reference.
+func (p uiPart) filePart() (model.FilePart, bool) {
+	reference, found := strings.CutPrefix(p.URL, attachmentmodel.URLScheme)
+	if !found {
+		return model.FilePart{}, false
+	}
+	id, err := uuid.Parse(reference)
+	if err != nil {
+		return model.FilePart{}, false
+	}
+	return model.FilePart{AttachmentID: id, Name: p.Filename, MediaType: p.MediaType}, true
 }
 
 // deniedCall reads a denied tool part. A part without a call id or a name cannot be paired with a response, so it is

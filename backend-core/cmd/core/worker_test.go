@@ -271,6 +271,7 @@ func withClientConfig(t *testing.T, rt *coreRuntime) {
 	rt.cfg.CustomApp = config.CustomAppConfig{MaxTimeout: time.Second, ConnectTimeout: time.Second}
 	rt.cfg.MCP = config.MCPConfig{ConnectTimeout: time.Second, ToolTimeout: time.Second, MaxResponseBytes: 1 << 10, RefreshInterval: time.Hour}
 	rt.cfg.Composio = config.ComposioConfig{Timeout: time.Second}
+	rt.cfg.Attachment = config.AttachmentConfig{PurgeInterval: time.Hour, PurgeTimeout: time.Minute, PurgeBatch: 1}
 	rt.cfg.ProviderHTTPTimeout = time.Second
 	rt.cfg.ProviderMaxResponseBytes = config.DefaultProviderMaxResponseBytes
 	rt.cfg.ProviderBreaker = config.BreakerConfig{FailureThreshold: 5, OpenTimeout: time.Second, HalfOpenMaxCalls: 1}

@@ -32,3 +32,7 @@ go test ./internal/platform/apptoken/... -count=1
 ## Common failures
 - `ErrAppSigningKeyMissing` at startup → set `CORE_APP_SIGNING_KEY_FILE` (dev: `deploy/ragx/dev-app-signing-key.pem` from `task ragx:dev-key`).
 - ragx answers 401 `APP_TOKEN_INVALID` (`unknown_kid`) → `CORE_APP_SIGNING_KEY_ID` is not in ragx's `RAG_CORE_PUBLIC_KEYS`.
+
+## Conversation claim `cv` (M5 5.2)
+
+`Claims.ConversationID` is written as the payload's first field `cv` (the order of `contracts/app-token.json`) when set, and refused unless it is the lower-case canonical UUID. New scopes: `ScopeAttachmentRead` (`attachment:read`), `ScopeAttachmentWrite` (`attachment:write`), `ScopeAttachmentSearch` (`tool:attachment_search`). `TestSign_MatchesTheSharedVector` also signs the vector's `attachment[]` cases byte for byte.

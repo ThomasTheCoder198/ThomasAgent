@@ -22,8 +22,10 @@ var (
 	ErrAppCallInvalid       = stderrors.New("app call: a valid request id and Idempotency-Key, and an org equal to the context tenant, are required")
 	ErrRagxResponseTooLarge = stderrors.New("ragx response exceeds CORE_RAGX_MAX_RESPONSE_BYTES")
 	// ErrToolWithoutKB is a core bug (A2-7): the tool caller was given no KB, so there is nothing to sign into the token.
-	ErrToolWithoutKB            = stderrors.New("ragx tool call without a knowledge base")
-	ErrToolInputNotObject       = stderrors.New("tool input is not a JSON object")
+	ErrToolWithoutKB      = stderrors.New("ragx tool call without a knowledge base")
+	ErrToolInputNotObject = stderrors.New("tool input is not a JSON object")
+	// ErrToolWithoutConversation is a core bug: attachment_search was asked for without the run's conversation, so there is nothing to sign into cv.
+	ErrToolWithoutConversation  = stderrors.New("attachment search without a conversation")
 	ErrRagxResponseNoData       = stderrors.New("ragx tool response has no data member")
 	ErrHealthcheckTargetInvalid = stderrors.New("healthcheck target must be api or worker")
 	ErrPeriodicJobInvalid       = stderrors.New("periodic job needs a name, a run function, and a positive interval and timeout")

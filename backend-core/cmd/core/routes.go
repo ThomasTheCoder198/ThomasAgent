@@ -3,6 +3,8 @@ package main
 import (
 	"time"
 
+	attachmentcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/controller"
+
 	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/otel/trace"
 
@@ -138,6 +140,17 @@ func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.GET("/api/v1/orgs/:orgId/conversations/:conversationId/messages", c.ConversationController.HandleListMessages)
 	orgScoped.PATCH("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleRenameConversation)
 	orgScoped.DELETE("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleDeleteConversation)
+	registerAttachmentRoutes(orgScoped, c.AttachmentController)
+}
+
+// registerAttachmentRoutes mounts a conversation's attachments (M5 5.2): app channel only, owned by the conversation.
+func registerAttachmentRoutes(orgScoped *gin.RouterGroup, attachments *attachmentcontroller.AttachmentController) {
+	orgScoped.POST(attachmentcontroller.CollectionPath, attachments.HandlePresign)
+	orgScoped.GET(attachmentcontroller.CollectionPath, attachments.HandleList)
+	orgScoped.GET(attachmentcontroller.ItemPath, attachments.HandleGet)
+	orgScoped.DELETE(attachmentcontroller.ItemPath, attachments.HandleDelete)
+	orgScoped.POST(attachmentcontroller.ConfirmPath, attachments.HandleConfirm)
+	orgScoped.POST(attachmentcontroller.SaveToKBPath, attachments.HandleSaveToKB)
 }
 
 func registerMCPKeyRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {

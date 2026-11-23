@@ -13,6 +13,8 @@ import (
 	"testing/fstest"
 	"time"
 
+	attachmentcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/controller"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -49,17 +51,18 @@ const openAPIPath = "../../../contracts/openapi/core.v1.yaml"
 
 func testControllers() ControllerContainer {
 	return ControllerContainer{
-		AuthController:      authcontroller.NewAuthController(authcontroller.AuthControllerParams{}),
-		ProviderController:  llmcontroller.NewProviderController(nil, nil, 1, pagination.Limits{}),
-		LLMModelController:  llmcontroller.NewLLMModelController(nil, 1, pagination.Limits{}),
-		RoleController:      llmcontroller.NewRoleController(nil, 1),
-		OrgRoleController:   llmcontroller.NewOrgRoleController(nil, 1),
-		BudgetController:    budgetcontroller.NewBudgetController(nil, 1),
-		UsageController:     usagecontroller.NewUsageController(nil),
-		InspectorController: inspectorcontroller.NewInspectorController(nil),
-		CandidateController: evalcontroller.NewCandidateController(nil, config.ConversationConfig{}, 1),
-		JobsController:      jobscontroller.NewJobsController(nil, 1, pagination.Limits{}),
-		MCPKeyController:    mcpservercontroller.NewMCPKeyController(nil, mcpservercontroller.KeyControllerParams{MaxBodyBytes: 1}),
+		AuthController:       authcontroller.NewAuthController(authcontroller.AuthControllerParams{}),
+		ProviderController:   llmcontroller.NewProviderController(nil, nil, 1, pagination.Limits{}),
+		LLMModelController:   llmcontroller.NewLLMModelController(nil, 1, pagination.Limits{}),
+		RoleController:       llmcontroller.NewRoleController(nil, 1),
+		OrgRoleController:    llmcontroller.NewOrgRoleController(nil, 1),
+		BudgetController:     budgetcontroller.NewBudgetController(nil, 1),
+		UsageController:      usagecontroller.NewUsageController(nil),
+		InspectorController:  inspectorcontroller.NewInspectorController(nil),
+		CandidateController:  evalcontroller.NewCandidateController(nil, config.ConversationConfig{}, 1),
+		JobsController:       jobscontroller.NewJobsController(nil, 1, pagination.Limits{}),
+		AttachmentController: attachmentcontroller.NewAttachmentController(nil, pagination.Limits{}, 1),
+		MCPKeyController:     mcpservercontroller.NewMCPKeyController(nil, mcpservercontroller.KeyControllerParams{MaxBodyBytes: 1}),
 
 		OrganizationController: orgcontroller.NewOrganizationController(nil, 1, pagination.Limits{}),
 		AppProxyController:     appcontroller.NewAppProxyController(nil, 1),

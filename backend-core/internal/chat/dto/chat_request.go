@@ -8,12 +8,14 @@ import (
 	"github.com/google/uuid"
 
 	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
+	attachmentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
 
 const (
 	partTypeText = "text"
+	partTypeFile = "file"
 	roleUser     = "user"
 	fieldID      = "id"
 	fieldMessage = "message"
@@ -48,14 +50,17 @@ type UIMessage struct {
 // UIPart reads only what ToModel uses: type and text of any part, and toolCallId, state and approval of a tool part a
 // continuation carries. Its own decoder ignores the other keys, because httpx.DecodeJSON rejects unknown fields on the
 // whole body and a file part has url and mediaType. It never reads a tool part's `input` or `output`: the browser's copy
-// of a parked call is ignored, the App only ever receives the input the run parked with (R3). Only text parts pass
-// ToModel for a user message until attachments (M5).
+// of a parked call is ignored, the App only ever receives the input the run parked with (R3). A user message may carry
+// text parts and file parts whose url is an `attachment:<uuid>` reference (M5 R7); nothing else passes ToModel.
 type UIPart struct {
 	Type       string
 	Text       string
 	ToolCallID string
 	State      string
 	Approval   *UIApproval
+	URL        string
+	MediaType  string
+	Filename   string
 }
 
 // UIApproval is the owner's answer on a tool part. Approved is a pointer so a body that leaves it out is told apart
@@ -74,7 +79,8 @@ func (p *UIPart) UnmarshalJSON(raw []byte) error {
 	if err := json.Unmarshal(fields["type"], &p.Type); err != nil {
 		return err
 	}
-	targets := map[string]any{"text": &p.Text, "toolCallId": &p.ToolCallID, "state": &p.State, "approval": &p.Approval}
+	targets := map[string]any{"text": &p.Text, "toolCallId": &p.ToolCallID, "state": &p.State, "approval": &p.Approval,
+		"url": &p.URL, "mediaType": &p.MediaType, "filename": &p.Filename}
 	for key, target := range targets {
 		if value, ok := fields[key]; ok {
 			if err := json.Unmarshal(value, target); err != nil {
@@ -88,6 +94,14 @@ func (p *UIPart) UnmarshalJSON(raw []byte) error {
 type storedTextPart struct {
 	Type string `json:"type"`
 	Text string `json:"text"`
+}
+
+// storedFilePart is the AI SDK FileUIPart of an attachment: only the reference is stored, never the file's text.
+type storedFilePart struct {
+	Type      string `json:"type"`
+	MediaType string `json:"mediaType"`
+	Filename  string `json:"filename"`
+	URL       string `json:"url"`
 }
 
 // ToModel validates the shape and stores user parts as plain text parts, so client JSON never reaches the
@@ -125,23 +139,49 @@ func (r ChatRequest) userMessage() (model.UserMessage, error) {
 }
 
 // UserMessage reads the user message of a submit (the widget body carries the same UIMessage): a nil message or another
-// role is invalid, and every part must be text.
+// role is invalid, every part is text or an attachment reference, and the stored parts are rebuilt from what was read.
 func (m *UIMessage) UserMessage() (model.UserMessage, error) {
 	if m == nil || m.Role != roleUser {
 		return model.UserMessage{}, errors.FieldError(fieldMessage, errors.FieldCodeInvalid)
 	}
 	var text strings.Builder
+	var files []model.FilePart
+	var stored []any
 	for _, part := range m.Parts {
-		if part.Type != partTypeText {
+		switch part.Type {
+		case partTypeText:
+			text.WriteString(part.Text)
+		case partTypeFile:
+			file, err := part.attachmentRef()
+			if err != nil {
+				return model.UserMessage{}, err
+			}
+			files = append(files, file)
+			stored = append(stored, storedFilePart{Type: partTypeFile, MediaType: file.MediaType, Filename: file.Name, URL: attachmentmodel.URLScheme + file.AttachmentID.String()})
+		default:
 			return model.UserMessage{}, errors.FieldError(fieldParts, errors.FieldCodeInvalid)
 		}
-		text.WriteString(part.Text)
 	}
-	parts, err := json.Marshal([]storedTextPart{{Type: partTypeText, Text: text.String()}})
+	parts, err := json.Marshal(append([]any{storedTextPart{Type: partTypeText, Text: text.String()}}, stored...))
 	if err != nil {
 		return model.UserMessage{}, errors.ErrInternalError.WithCause(err)
 	}
-	return model.UserMessage{ID: m.ID, Text: text.String(), Parts: parts}, nil
+	return model.UserMessage{ID: m.ID, Text: text.String(), Parts: parts, Files: files}, nil
+}
+
+// attachmentRef reads a file part: its url must be `attachment:<uuid>`. A web or data URL is never accepted, so no
+// client-supplied location can reach a prompt or a provider.
+func (p UIPart) attachmentRef() (model.FilePart, error) {
+	invalid := errors.FieldError(fieldParts, errors.FieldCodeInvalid)
+	reference, ok := strings.CutPrefix(p.URL, attachmentmodel.URLScheme)
+	if !ok {
+		return model.FilePart{}, invalid
+	}
+	id, err := uuid.Parse(reference)
+	if err != nil || id == uuid.Nil {
+		return model.FilePart{}, invalid
+	}
+	return model.FilePart{AttachmentID: id, Name: p.Filename, MediaType: p.MediaType}, nil
 }
 
 // continuation reads the decisions of an assistant message the browser posts back (R3): the tool parts in state

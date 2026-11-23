@@ -66,3 +66,7 @@ organization_delete.go wires the thomas.organization.delete.requested consumer b
 ## Organization restore window (2026-11-14)
 
 The worker registers organization.retention.purge with typed interval/timeout/batch bounds and its existing periodic request-id/RED instrumentation; the API injects restore retention and reports it in organization DTOs.
+
+## Attachments (M5 5.2)
+
+`routes.go` mounts the attachment routes (`registerAttachmentRoutes`); the API container builds `AttachmentService` and hands the chat service an `AttachmentResolver` as its `Attachments` gate. The worker builds the same resolver for the prompt, passes `ragx.Caller` as `AttachmentTools`, and registers the periodic job `attachments.purge` (`attachment_purge.go`, `CORE_ATTACHMENT_PURGE_*`), which `workerJobs` takes as its third argument.

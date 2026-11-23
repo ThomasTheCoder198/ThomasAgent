@@ -111,3 +111,7 @@ The lifecycle status remains in 20261113000010; the billing snapshot and tenant 
 ## Organization restore window (2026-11-14)
 
 20261114000001 adds organization soft-delete/deadline/purge-start timestamps and partial active-name uniqueness. 20261114000002 extends the tenant fence to late DELETEs during the restore window; purge deletes remain permitted after the durable start marker. Downs are tested only in disposable databases.
+
+## Chat attachments (2026-11-22)
+
+20261122000001 adds `chat_attachments` (no status: ragx owns it; no foreign key on `conversation_id`, because an upload precedes its conversation) with the org fence trigger, and the trigger `mark_conversation_attachments_deleted` on `conversations`, which marks a deleted conversation's attachments for the purge job in the same statement. Down drops both and the table; `TestChatAttachmentsMigration` runs down and up on a throwaway container.

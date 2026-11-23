@@ -36,16 +36,44 @@ func TestChatRequest_SubmitKeepsOnlyTextParts(t *testing.T) {
 	require.NotNil(t, out.AgentID)
 }
 
-func TestChatRequest_RejectsAttachmentsAndAssistantMessages(t *testing.T) {
+// M5 deliberately changes the old contract that refused every file part: a file part whose url is `attachment:<uuid>` is
+// the reference of an uploaded attachment (ruling R7). Any other url scheme stays refused, and so does an assistant message.
+func TestChatRequest_AcceptsAttachmentFilePartsAndRejectsAssistantMessages(t *testing.T) {
+	id := uuid.New()
 	file := decode(t, `{"id":"6f5cb07e-0000-4000-8000-000000000006","trigger":"submit-message",
-		"message":{"id":"u1","role":"user","parts":[{"type":"file","url":"x","mediaType":"image/png"}]}}`)
-	_, err := file.ToModel(uuid.New(), errors.LangVI)
-	require.ErrorIs(t, err, errors.ErrValidationFailed)
+		"message":{"id":"u1","role":"user","parts":[{"type":"text","text":"đọc giúp"},
+			{"type":"file","url":"attachment:`+id.String()+`","mediaType":"application/pdf","filename":"Báo cáo.pdf"}]}}`)
+	out, err := file.ToModel(uuid.New(), errors.LangVI)
+	require.NoError(t, err)
+	require.Equal(t, "đọc giúp", out.Message.Text)
+	require.Equal(t, []model.FilePart{{AttachmentID: id, Name: "Báo cáo.pdf", MediaType: "application/pdf"}}, out.Message.Files)
+	require.JSONEq(t, `[{"type":"text","text":"đọc giúp"},{"type":"file","mediaType":"application/pdf","filename":"Báo cáo.pdf","url":"attachment:`+id.String()+`"}]`,
+		string(out.Message.Parts), "the stored parts keep the reference, never client JSON verbatim")
+
+	for _, url := range []string{"https://evil.test/a.pdf", "data:application/pdf;base64,AAAA", "attachment:not-a-uuid", "attachment:", "x"} {
+		bad := decode(t, `{"id":"6f5cb07e-0000-4000-8000-000000000006","trigger":"submit-message",
+			"message":{"id":"u1","role":"user","parts":[{"type":"file","url":"`+url+`","mediaType":"image/png"}]}}`)
+		_, err := bad.ToModel(uuid.New(), errors.LangVI)
+		require.ErrorIs(t, err, errors.ErrValidationFailed, url)
+		require.Contains(t, errors.ToAppError(err).Details, "fields", url)
+	}
 
 	assistant := decode(t, `{"id":"6f5cb07e-0000-4000-8000-000000000006","trigger":"submit-message",
 		"message":{"id":"a1","role":"assistant","parts":[{"type":"text","text":"x"}]}}`)
 	_, err = assistant.ToModel(uuid.New(), errors.LangVI)
 	require.ErrorIs(t, err, errors.ErrValidationFailed)
+}
+
+func TestChatRequest_KeepsEveryFilePartForTheLimitCheck(t *testing.T) {
+	parts := ""
+	for i := 0; i < 21; i++ {
+		parts += `,{"type":"file","url":"attachment:` + uuid.NewString() + `","mediaType":"text/plain","filename":"f.txt"}`
+	}
+	request := decode(t, `{"id":"6f5cb07e-0000-4000-8000-000000000006","trigger":"submit-message",
+		"message":{"id":"u1","role":"user","parts":[{"type":"text","text":"x"}`+parts+`]}}`)
+	out, err := request.ToModel(uuid.New(), errors.LangVI)
+	require.NoError(t, err, "the per-message limit is configuration, so the run service enforces it")
+	require.Len(t, out.Message.Files, 21)
 }
 
 func TestChatRequest_RegenerateNeedsOnlyTheMessageID(t *testing.T) {

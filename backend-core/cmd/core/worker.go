@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	attachmentservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/service"
+
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -96,7 +98,7 @@ func (rt *coreRuntime) chatRunConsumer(pool *pgxpool.Pool, redisClient *redis.Cl
 	return consumer, handler
 }
 
-func (rt *coreRuntime) workerJobs(pool *pgxpool.Pool, refresh *mcpservice.MCPRefreshJob) []periodic.Job {
+func (rt *coreRuntime) workerJobs(pool *pgxpool.Pool, refresh *mcpservice.MCPRefreshJob, attachments attachmentservice.AttachmentPurgeService) []periodic.Job {
 	auth := authservice.NewAuthService(authrepository.NewUserRepo(pool), authrepository.NewSessionRepo(pool, rt.cfg.Auth.SessionTouchInterval), pool, rt.cfg.Auth, time.Now)
 	retention := convservice.NewRetentionService(pool, convrepository.NewConversationRepo(), rt.cfg.Conversation, time.Now)
 	approvals := approvalservice.NewApprovalService(approvalrepository.NewApprovalRepo(), pool, rt.newChatStore(pool), rt.log)
@@ -107,6 +109,9 @@ func (rt *coreRuntime) workerJobs(pool *pgxpool.Pool, refresh *mcpservice.MCPRef
 	}, {
 		Name: mcpservice.MCPRefreshJobName, Interval: rt.cfg.MCP.RefreshInterval, Timeout: rt.cfg.MCP.RefreshInterval, Run: refresh.Run,
 	}}
+	if attachments != nil {
+		jobs = append(jobs, rt.attachmentPurgeJob(attachments))
+	}
 	if rt.cfg.MCPServer.Enabled {
 		jobs = append(jobs, rt.mcpPurgeJob(convservice.NewMCPRetentionService(pool, convrepository.NewConversationRepo(), rt.cfg.MCPServer, time.Now)))
 	}
@@ -163,7 +168,7 @@ func (rt *coreRuntime) runWorker(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = redisClient.Close() }()
-	runService, err := rt.initWorkerRunService(pool, redisClient, cipher, signingKey)
+	runService, attachmentPurge, err := rt.initWorkerRunService(pool, redisClient, cipher, signingKey)
 	if err != nil {
 		return err
 	}
@@ -171,7 +176,7 @@ func (rt *coreRuntime) runWorker(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return rt.serveWorker(ctx, pool, redisClient, rt.workerJobs(pool, refresh), runService)
+	return rt.serveWorker(ctx, pool, redisClient, rt.workerJobs(pool, refresh, attachmentPurge), runService)
 }
 
 // serveWorker runs the HTTP probe server, the outbox relay, the chat.runs consumer and the periodic jobs until ctx

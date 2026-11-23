@@ -14,9 +14,12 @@ var CitationMarker = regexp.MustCompile(`\[(\d+)(?:\.(\d+))?\]`)
 // CitationLocator is providerMetadata.thomas of a source-document part (index wire contracts). Locators are ragx's
 // Locator objects passed through as they came.
 type CitationLocator struct {
-	FileID   uuid.UUID `json:"fileId"`
-	KBID     uuid.UUID `json:"kbId"`
-	FileName string    `json:"fileName"`
+	// AttachmentID is set only for a source that is a chat attachment (inline page or attachment_search result); its
+	// KBID is then the nil UUID, written as "" on the wire, and FileID is the attachment id.
+	AttachmentID *uuid.UUID `json:"attachmentId,omitempty"`
+	FileID       uuid.UUID  `json:"fileId"`
+	KBID         uuid.UUID  `json:"kbId"`
+	FileName     string     `json:"fileName"`
 	// FileVersion is the ingested version the blocks belong to (Codex round 2 #4): the Evidence Viewer keys its
 	// preview cache by it, because ragx block ids are positional and survive a reingest. 0 (omitted) = unknown.
 	FileVersion int               `json:"fileVersion,omitempty"`
@@ -33,6 +36,54 @@ type CitationLocator struct {
 	N       int    `json:"n,omitempty"`
 	Title   string `json:"title,omitempty"`
 	Snippet string `json:"snippet,omitempty"`
+}
+
+// locatorWire writes and reads a locator with kbId as a string (an attachment source has none, and the contract allows
+// "") and every field in the original wire order, so stored messages and the widget layout keep their bytes.
+type locatorWire struct {
+	AttachmentID *uuid.UUID        `json:"attachmentId,omitempty"`
+	FileID       uuid.UUID         `json:"fileId"`
+	KBID         string            `json:"kbId"`
+	FileName     string            `json:"fileName"`
+	FileVersion  int               `json:"fileVersion,omitempty"`
+	KBName       string            `json:"kbName"`
+	Section      []string          `json:"section"`
+	PageStart    *int              `json:"pageStart"`
+	PageEnd      *int              `json:"pageEnd"`
+	BlockIDs     []string          `json:"blockIds"`
+	Score        float64           `json:"score"`
+	Locators     []json.RawMessage `json:"locators"`
+	N            int               `json:"n,omitempty"`
+	Title        string            `json:"title,omitempty"`
+	Snippet      string            `json:"snippet,omitempty"`
+}
+
+func (l CitationLocator) MarshalJSON() ([]byte, error) {
+	wire := locatorWire{AttachmentID: l.AttachmentID, FileID: l.FileID, FileName: l.FileName, FileVersion: l.FileVersion, KBName: l.KBName,
+		Section: l.Section, PageStart: l.PageStart, PageEnd: l.PageEnd, BlockIDs: l.BlockIDs, Score: l.Score, Locators: l.Locators,
+		N: l.N, Title: l.Title, Snippet: l.Snippet}
+	if l.KBID != uuid.Nil {
+		wire.KBID = l.KBID.String()
+	}
+	return json.Marshal(wire)
+}
+
+func (l *CitationLocator) UnmarshalJSON(raw []byte) error {
+	var wire locatorWire
+	if err := json.Unmarshal(raw, &wire); err != nil {
+		return err
+	}
+	*l = CitationLocator{AttachmentID: wire.AttachmentID, FileID: wire.FileID, FileName: wire.FileName, FileVersion: wire.FileVersion,
+		KBName: wire.KBName, Section: wire.Section, PageStart: wire.PageStart, PageEnd: wire.PageEnd, BlockIDs: wire.BlockIDs,
+		Score: wire.Score, Locators: wire.Locators, N: wire.N, Title: wire.Title, Snippet: wire.Snippet}
+	if wire.KBID != "" {
+		id, err := uuid.Parse(wire.KBID)
+		if err != nil {
+			return err
+		}
+		l.KBID = id
+	}
+	return nil
 }
 
 type CitationFlag struct {

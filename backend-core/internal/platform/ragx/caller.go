@@ -103,6 +103,12 @@ type call struct {
 // begin signs with the same request id the transport will send: ragx rejects a token whose rid differs. kbID is ""
 // for calls that carry no KB claim, and timeout 0 leaves the deadline to the caller's context (the app proxy).
 func (c *Caller) begin(ctx context.Context, operation string, scope apptoken.Scope, kbID string, timeout time.Duration) (call, error) {
+	return c.beginClaims(ctx, operation, apptoken.Claims{Scope: scope, KnowledgeBaseID: kbID}, timeout)
+}
+
+// beginClaims is begin for a call whose token also carries a conversation (claim cv): the org and the request id come
+// from ctx, everything else from claims.
+func (c *Caller) beginClaims(ctx context.Context, operation string, claims apptoken.Claims, timeout time.Duration) (call, error) {
 	orgID, err := tenant.ID(ctx)
 	if err != nil {
 		return call{}, err
@@ -110,7 +116,8 @@ func (c *Caller) begin(ctx context.Context, operation string, scope apptoken.Sco
 	if !requestid.IsValid(requestid.FromContext(ctx)) {
 		ctx = requestid.NewContext(ctx, requestid.NewJob())
 	}
-	issued, err := c.signer.Issue(apptoken.Claims{OrgID: orgID, KnowledgeBaseID: kbID, Scope: scope, RequestID: requestid.FromContext(ctx)})
+	claims.OrgID, claims.RequestID = orgID, requestid.FromContext(ctx)
+	issued, err := c.signer.Issue(claims)
 	if err != nil {
 		return call{}, err
 	}

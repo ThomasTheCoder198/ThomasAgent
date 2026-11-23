@@ -11,6 +11,10 @@ import (
 	"net/netip"
 	"time"
 
+	attachmentcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/controller"
+	attachmentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/repository"
+	attachmentservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/service"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
@@ -240,6 +244,7 @@ type RepositoryContainer struct {
 	MCPKeyRepo       mcpserverrepository.KeyRepo
 	ApprovalRepo     approvalrepository.ApprovalRepo
 	ConversationRepo convrepository.ConversationRepo
+	AttachmentRepo   attachmentrepository.AttachmentRepo
 	MessageRepo      convrepository.MessageRepo
 	RunRepo          convrepository.RunRepo
 	UserRepo         authrepository.UserRepo
@@ -269,6 +274,7 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 		MCPKeyRepo:       mcpserverrepository.NewKeyRepo(),
 		ApprovalRepo:     approvalrepository.NewApprovalRepo(),
 		ConversationRepo: convrepository.NewConversationRepo(),
+		AttachmentRepo:   attachmentrepository.NewAttachmentRepo(),
 		MessageRepo:      convrepository.NewMessageRepo(),
 		RunRepo:          convrepository.NewRunRepo(),
 		UserRepo:         authrepository.NewUserRepo(pool),
@@ -309,6 +315,7 @@ type ServiceContainer struct {
 	WidgetServices
 	ConversationService convservice.ConversationService
 	RetentionService    convservice.RetentionService
+	AttachmentService   attachmentservice.AttachmentService
 	// ChatStore is the persistence port of the chat run; RunService is its loop and pre-run checks (`core worker` runs
 	// Execute, ChatService calls Validate, CheckBudget and CheckModel before BeginRun); ChatService is the API side: begin, relay, stop.
 	ChatStore         convservice.ChatStore
@@ -356,7 +363,7 @@ func (rt *coreRuntime) newBudgetService(pool *pgxpool.Pool, repositories Reposit
 
 // newRunService is the one place the run loop is assembled, so the API's pre-run checks and the worker's executor use
 // the same model resolution and ragx caller.
-func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, budget budgetservice.BudgetService, clients ClientContainer, appTools chatservice.AppToolSource, externalTools chatservice.ExternalToolSource, externalCalls chatservice.ExternalCallerFactory, auditDB postgres.DBTX, toolQuotaRedis *redis.Client) (chatservice.RunService, error) {
+func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, budget budgetservice.BudgetService, clients ClientContainer, appTools chatservice.AppToolSource, externalTools chatservice.ExternalToolSource, externalCalls chatservice.ExternalCallerFactory, attachments chatservice.AttachmentResolver, auditDB postgres.DBTX, toolQuotaRedis *redis.Client) (chatservice.RunService, error) {
 	// Without a database the auditor stays nil (audits nothing) instead of writing through a nil DBTX.
 	var auditor chatservice.ToolAuditor
 	if auditDB != nil {
@@ -370,6 +377,7 @@ func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentse
 		KBTools: chatservice.NewManifestKBSource(embedded, clients.KBManifest),
 		Store:   store, Agents: agents, Models: resolve, Registry: clients.ModelRegistry, Tools: clients.Ragx, AppTools: appTools, ExternalTools: externalTools, ExternalCalls: externalCalls, Apps: clients.CustomApp,
 		Audit: auditor, AuditDB: auditDB, Calls: clients.CallLog, Ledger: ledger, Budget: budget,
+		Attachments: attachments, AttachmentTools: clients.Ragx, AttachmentMaxPerMessage: rt.cfg.Attachment.MaxPerMessage,
 		Config: rt.cfg.Chat, SnippetMaxRunes: rt.cfg.Widget.SnippetMaxRunes, ToolTimeout: rt.cfg.Ragx.ToolTimeout, ApprovalTTL: rt.cfg.ToolApproval.TTL, DecisionTimeout: rt.cfg.LLM.DecisionTimeout, Log: rt.log,
 		Tracer: rt.tracer(), LogContent: rt.cfg.LLMLog.Content, LogContentMaxBytes: rt.cfg.LLMLog.ContentMaxBytes,
 	}
@@ -386,7 +394,7 @@ func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentse
 
 // newChatService wires the API side of a chat run. The relay here only publishes the one job a run just enqueued
 // (PublishOne); the batch loop that backs it up runs in `core worker`.
-func (rt *coreRuntime) newChatService(pool *pgxpool.Pool, redisClient *redis.Client, store convservice.ChatStore, checks chatservice.RunService) chatservice.ChatService {
+func (rt *coreRuntime) newChatService(pool *pgxpool.Pool, redisClient *redis.Client, store convservice.ChatStore, checks chatservice.RunService, attachments chatservice.AttachmentGate) chatservice.ChatService {
 	publisher := &platformjobs.OutboxRelay{Pool: pool, Redis: redisClient, BatchSize: rt.cfg.OutboxRelay.BatchSize, StreamMaxLen: rt.cfg.OutboxRelay.StreamMaxLen, Log: rt.log}
 	if rt.metrics != nil { // a nil *Metrics inside the interface would panic on the first publish
 		publisher.Metrics = rt.metrics
@@ -399,7 +407,21 @@ func (rt *coreRuntime) newChatService(pool *pgxpool.Pool, redisClient *redis.Cli
 		},
 	}
 	return chatservice.NewChatService(chatservice.ChatDeps{
-		Checks: checks, Store: store, Jobs: publisher, Stream: reader, Control: control.NewBus(redisClient), Config: rt.cfg.Chat, Log: rt.log,
+		Attachments: attachments, Checks: checks, Store: store, Jobs: publisher, Stream: reader, Control: control.NewBus(redisClient), Config: rt.cfg.Chat, Log: rt.log,
+	})
+}
+
+// newAttachmentResolver is what the API's Begin and the worker's prompt read attachments through.
+func (rt *coreRuntime) newAttachmentResolver(pool *pgxpool.Pool, repositories RepositoryContainer, clients ClientContainer) attachmentservice.AttachmentResolver {
+	return attachmentservice.NewAttachmentResolver(pool, repositories.AttachmentRepo, clients.Ragx, rt.cfg.Attachment, time.Now)
+}
+
+// newAttachmentService is the API side of chat attachments: ownership of the conversation, the upload limits and the
+// reads that combine core's row with ragx's status.
+func (rt *coreRuntime) newAttachmentService(pool *pgxpool.Pool, repositories RepositoryContainer, clients ClientContainer, agents agentservice.AgentService) attachmentservice.AttachmentService {
+	return attachmentservice.NewAttachmentService(attachmentservice.Deps{
+		DB: pool, Tx: postgres.NewTransactor(pool), Repo: repositories.AttachmentRepo, Ragx: clients.Ragx, Agents: agents,
+		Audit: audit.NewWriter(), Config: rt.cfg.Attachment, Log: rt.log, Now: time.Now,
 	})
 }
 
@@ -411,10 +433,10 @@ func (rt *coreRuntime) newCustomAppService(pool *pgxpool.Pool, repositories Repo
 }
 
 // initWorkerRunService builds the run loop for `core worker` without the API's owner bootstrap.
-func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, signingKey ed25519.PrivateKey) (chatservice.RunService, error) {
+func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, signingKey ed25519.PrivateKey) (chatservice.RunService, attachmentservice.AttachmentPurgeService, error) {
 	clients, err := rt.initClientContainer(signingKey)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	repositories := rt.initRepositoryContainer(pool)
 	_, resolveService := newModelServices(pool, cipher, clients, repositories)
@@ -422,8 +444,13 @@ func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, redisClient *red
 	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, repositories.CustomToolRepo, rt.cfg.Chat.FinishTimeout, rt.log)
 	// Only the worker executes runs, so only it reads the Agent's App and MCP tools; `core serve` uses the service for pre-run checks.
 	appService := rt.newCustomAppService(pool, repositories, clients)
-	return rt.newRunService(chatStore, agentService, resolveService, newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories), clients,
-		appService, appService, rt.newExternalCallerFactory(pool, redisClient, cipher, clients, repositories), pool, redisClient)
+	runService, err := rt.newRunService(chatStore, agentService, resolveService, newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories), clients,
+		appService, appService, rt.newExternalCallerFactory(pool, redisClient, cipher, clients, repositories), rt.newAttachmentResolver(pool, repositories, clients), pool, redisClient)
+	if err != nil {
+		return nil, nil, err
+	}
+	purge := attachmentservice.NewAttachmentPurgeService(attachmentservice.PurgeDeps{DB: pool, Repo: repositories.AttachmentRepo, Ragx: clients.Ragx, Config: rt.cfg.Attachment, Log: rt.log, Now: time.Now})
+	return runService, purge, nil
 }
 
 // runCallerFactory adapts the MCP run caller to the chat's consumer-declared factory interface.
@@ -472,11 +499,11 @@ func (rt *coreRuntime) newMCPServices(pool *pgxpool.Pool, redisClient *redis.Cli
 // worker executes the loop) and the chat service the app, the widget and the MCP server share.
 func (rt *coreRuntime) newChatServices(pool *pgxpool.Pool, redisClient *redis.Client, repositories RepositoryContainer, clients ClientContainer, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, budget budgetservice.BudgetService) (convservice.ChatStore, chatservice.RunService, chatservice.ChatService, error) {
 	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, repositories.CustomToolRepo, rt.cfg.Chat.FinishTimeout, rt.log)
-	runService, err := rt.newRunService(chatStore, agents, resolve, ledger, budget, clients, nil, nil, nil, nil, nil) // the API only runs the pre-run checks
+	runService, err := rt.newRunService(chatStore, agents, resolve, ledger, budget, clients, nil, nil, nil, nil, nil, nil) // the API only runs the pre-run checks
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return chatStore, runService, rt.newChatService(pool, redisClient, chatStore, runService), nil
+	return chatStore, runService, rt.newChatService(pool, redisClient, chatStore, runService, rt.newAttachmentResolver(pool, repositories, clients)), nil
 }
 
 // initServiceContainer also bootstraps the owner account, so startup fails before serving if it cannot.
@@ -513,6 +540,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		ConversationService: convservice.NewConversationService(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo,
 			repositories.AgentRepo, clients.Ragx, rt.cfg.Conversation, rt.log),
 		RetentionService:  convservice.NewRetentionService(pool, repositories.ConversationRepo, rt.cfg.Conversation, time.Now),
+		AttachmentService: rt.newAttachmentService(pool, repositories, clients, agentService),
 		ChatStore:         chatStore,
 		RunService:        runService,
 		ChatService:       chatService,
@@ -561,6 +589,7 @@ type ControllerContainer struct {
 	ChatController         *chatcontroller.ChatController
 	SteerController        *chatcontroller.SteerController
 	ConversationController *convcontroller.ConversationController
+	AttachmentController   *attachmentcontroller.AttachmentController
 	AuthController         *authcontroller.AuthController
 	ProviderController     *llmcontroller.ProviderController
 	LLMModelController     *llmcontroller.LLMModelController
@@ -600,6 +629,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 		ChatController:         chatcontroller.NewChatController(services.ChatService, rt.cfg.HTTP, maxBodyBytes),
 		SteerController:        chatcontroller.NewSteerController(services.SteerService, maxBodyBytes),
 		ConversationController: convcontroller.NewConversationController(services.ConversationService, rt.cfg.Conversation, maxBodyBytes),
+		AttachmentController:   attachmentcontroller.NewAttachmentController(services.AttachmentService, listLimits, maxBodyBytes),
 		AuthController: authcontroller.NewAuthController(authcontroller.AuthControllerParams{
 			AuthService:        services.AuthService,
 			Limiter:            authlimiter.NewLoginLimiter(redisClient, rt.cfg.Auth, []byte(rt.cfg.Auth.LoginLimiterKey)),

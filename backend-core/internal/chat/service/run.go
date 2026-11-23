@@ -97,8 +97,10 @@ type run struct {
 	// role is the role of the model that answers, for llm.call: chat.default, or chat.fast on the fast path.
 	role    llmmodel.Role
 	history convmodel.History
-	builder *uistream.MessageBuilder
-	sources *sourceRegistry
+	// attachments is what the run resolved of its conversation's files, built in prepare (nil before it).
+	attachments *attachmentContext
+	builder     *uistream.MessageBuilder
+	sources     *sourceRegistry
 	// channel is where the run's caller sits, read from the stored conversation in prepare (the row is the authority, a
 	// continuation included). It filters the toolset, widens the prompt (R15) and rides in the App token and the audit
 	// row. visitor and widget are set exactly when the channel is the widget, mcpKey when it is mcp.
@@ -314,12 +316,7 @@ func (r *run) prepare() error {
 		return err
 	}
 	r.history, r.conv, r.agent, r.resolved, r.chat = history, history.Conversation, agent, resolved, chat
-	switch r.conv.Channel {
-	case convmodel.ChannelWidget:
-		r.channel, r.visitor, r.widget = model.ChannelWidget, r.conv.VisitorID, r.conv.WidgetID
-	case convmodel.ChannelMCP:
-		r.channel, r.mcpKey = model.ChannelMCP, r.conv.MCPKeyID
-	}
+	r.setChannel()
 	trace.SpanFromContext(r.ctx).SetAttributes(attribute.String(attrChannel, string(r.channel)))
 	r.runCap = r.loadRunCap()
 	// R0/OD-3: MCP and Composio are never offered to a public caller, so no MCP session is made for one either.
@@ -329,8 +326,37 @@ func (r *run) prepare() error {
 	if err := r.buildToolset(agent.ID); err != nil {
 		return err
 	}
+	if err := r.prepareAttachments(); err != nil {
+		return err
+	}
 	if agent.KBMissing { // R8: an Agent whose KB is gone already runs without kb_* tools; the run says so once
 		r.dropKB()
+	}
+	return nil
+}
+
+// setChannel reads where the run's caller sits from the stored conversation, which is the authority.
+func (r *run) setChannel() {
+	switch r.conv.Channel {
+	case convmodel.ChannelWidget:
+		r.channel, r.visitor, r.widget = model.ChannelWidget, r.conv.VisitorID, r.conv.WidgetID
+	case convmodel.ChannelMCP:
+		r.channel, r.mcpKey = model.ChannelMCP, r.conv.MCPKeyID
+	}
+}
+
+// prepareAttachments resolves the conversation's files and, when one of them is indexed, adds attachment_search. Files
+// are an app-channel feature (R2); a public channel never has any, so it resolves nothing.
+func (r *run) prepareAttachments() error {
+	if isPublicChannel(r.channel) {
+		r.attachments = &attachmentContext{blocks: map[uuid.UUID]*ai.Part{}}
+		return nil
+	}
+	if err := r.loadAttachments(); err != nil {
+		return err
+	}
+	if r.attachments.indexed {
+		return r.withAttachmentSearch()
 	}
 	return nil
 }

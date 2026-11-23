@@ -22,10 +22,12 @@ import (
 type ToolKind string
 
 const (
-	ToolKindKB       ToolKind = "kb"
-	ToolKindApp      ToolKind = "app"
-	ToolKindMCP      ToolKind = "mcp"
-	ToolKindComposio ToolKind = "composio"
+	ToolKindKB ToolKind = "kb"
+	// ToolKindAttachment is attachment_search: a ragx tool of the conversation, not of the Agent KB, so it stays when the KB is gone.
+	ToolKindAttachment ToolKind = "attachment"
+	ToolKindApp        ToolKind = "app"
+	ToolKindMCP        ToolKind = "mcp"
+	ToolKindComposio   ToolKind = "composio"
 )
 
 // isExternal says the tool is served by the external run caller: an MCP server's tool or a Composio meta tool.
@@ -190,28 +192,37 @@ func KBDefsFromManifest(embedded []KBToolDef, tools []appmodel.ToolDef) []KBTool
 
 // KBToolDefs builds the embedded KB tool definitions in their declared order.
 func KBToolDefs() ([]KBToolDef, error) {
-	spec, err := ragx.GetSpec()
-	if err != nil {
-		return nil, err
-	}
 	defs := make([]KBToolDef, 0, len(kbToolSpecs))
 	for _, tool := range kbToolSpecs {
-		ref, ok := spec.Components.Schemas[tool.schemaName]
-		if !ok || ref == nil || ref.Value == nil {
-			return nil, fmt.Errorf("%w: %s", errors.ErrToolSchemaMissing, tool.schemaName)
-		}
-		raw, err := json.Marshal(ref.Value)
+		schema, err := ragxSchema(tool.schemaName)
 		if err != nil {
-			return nil, err
-		}
-		var schema map[string]any
-		if err := json.Unmarshal(raw, &schema); err != nil {
 			return nil, err
 		}
 		defs = append(defs, KBToolDef{Name: tool.name, Description: tool.description, Schema: schema, Status: tool.status,
 			Public: true, FailureMode: appmodel.FailureModeSkip})
 	}
 	return defs, nil
+}
+
+// ragxSchema is one named input schema of the ragx spec embedded in the generated client, as the map a tool definition wants.
+func ragxSchema(name string) (map[string]any, error) {
+	spec, err := ragx.GetSpec()
+	if err != nil {
+		return nil, err
+	}
+	ref, ok := spec.Components.Schemas[name]
+	if !ok || ref == nil || ref.Value == nil {
+		return nil, fmt.Errorf("%w: %s", errors.ErrToolSchemaMissing, name)
+	}
+	raw, err := json.Marshal(ref.Value)
+	if err != nil {
+		return nil, err
+	}
+	var schema map[string]any
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		return nil, err
+	}
+	return schema, nil
 }
 
 // BuildToolset filters, sorts, caps and wraps the tools one run offers (R7, R8, R17). Filters: policy off is never
@@ -366,7 +377,7 @@ func sortedApps(apps []appmodel.OfferedAppTool) []appmodel.OfferedAppTool {
 func newToolRef(tool OfferedTool) ai.ToolRef {
 	description, schema := "", map[string]any(nil)
 	switch tool.Kind {
-	case ToolKindKB:
+	case ToolKindKB, ToolKindAttachment:
 		description, schema = tool.KB.Description, tool.KB.Schema
 	case ToolKindMCP, ToolKindComposio:
 		description = tool.External.Description

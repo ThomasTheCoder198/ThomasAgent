@@ -35,8 +35,9 @@ type vectorFile struct {
 		PublicKey      string `json:"publicKey"`
 		PrivateKeySeed string `json:"privateKeySeed"`
 	} `json:"keys"`
-	Valid     []vectorCase `json:"valid"`
-	CustomApp []vectorCase `json:"customApp"`
+	Valid      []vectorCase `json:"valid"`
+	CustomApp  []vectorCase `json:"customApp"`
+	Attachment []vectorCase `json:"attachment"`
 }
 
 func loadVector(t *testing.T) vectorFile {
@@ -93,8 +94,9 @@ func TestSign_MatchesTheSharedVector(t *testing.T) {
 	require.NoError(t, err)
 	publicKey, err := base64.StdEncoding.DecodeString(vector.Keys[0].PublicKey)
 	require.NoError(t, err)
-	cases := append(append([]vectorCase{}, vector.Valid...), vector.CustomApp...)
+	cases := append(append(append([]vectorCase{}, vector.Valid...), vector.CustomApp...), vector.Attachment...)
 	require.NotEmpty(t, vector.CustomApp, "the vector must carry the customApp entries")
+	require.NotEmpty(t, vector.Attachment, "the vector must carry the attachment entries")
 	for _, valid := range cases {
 		t.Run(valid.Name, func(t *testing.T) {
 			iat := int64(valid.Claims["iat"].(float64))
@@ -111,6 +113,7 @@ func TestSign_MatchesTheSharedVector(t *testing.T) {
 				Scope: Scope(claimString(valid.Claims, "scp")), RequestID: claimString(valid.Claims, "rid"),
 				Audience: customAudience(valid.Claims, vector.Audience), Channel: claimString(valid.Claims, "ch"),
 				AgentID: claimString(valid.Claims, "aid"), VisitorID: claimString(valid.Claims, "vid"),
+				ConversationID: claimString(valid.Claims, "cv"),
 			})
 			require.NoError(t, err)
 			got, want := strings.Split(token, "."), strings.Split(valid.Token, ".")
@@ -226,3 +229,25 @@ func TestSigner_MCPChannelNeedsVid(t *testing.T) {
 }
 
 func withChannel(c Claims, ch, vid string) Claims { c.Channel, c.VisitorID = ch, vid; return c }
+
+func TestSigner_ConversationClaim(t *testing.T) {
+	s := newTestSigner(t)
+	const conversationID = "1d48607e-cb02-4ac0-aa3e-9970236671df"
+	issued, err := s.Issue(Claims{OrgID: "org-alpha", Scope: ScopeAttachmentRead, RequestID: testRequestID, ConversationID: conversationID})
+	require.NoError(t, err)
+	payload := string(decodePayload(t, issued.Token))
+	require.True(t, strings.HasPrefix(payload, `{"cv":"`+conversationID+`","iss"`), payload)
+	require.NotContains(t, payload, `"kb"`)
+
+	plain, err := s.Issue(Claims{OrgID: "org-alpha", Scope: ScopeKBRead, RequestID: testRequestID})
+	require.NoError(t, err)
+	require.NotContains(t, string(decodePayload(t, plain.Token)), `"cv"`)
+
+	for name, bad := range map[string]string{
+		"not a uuid": "not-a-uuid", "upper case": strings.ToUpper(conversationID),
+		"braced": "{" + conversationID + "}", "urn": "urn:uuid:" + conversationID,
+	} {
+		_, err := s.Issue(Claims{OrgID: "org-alpha", Scope: ScopeAttachmentRead, RequestID: testRequestID, ConversationID: bad})
+		require.ErrorIs(t, err, errors.ErrAppTokenClaimsInvalid, name)
+	}
+}

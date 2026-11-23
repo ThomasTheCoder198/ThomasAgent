@@ -26,11 +26,21 @@ const (
 	TriggerRegenerate Trigger = "regenerate-message"
 )
 
-// UserMessage is the newest message the browser sent: its id, its parts as sent (stored verbatim) and their text.
+// FilePart is one attachment the user's message refers to. The part stores only the reference; the file's text is read
+// when a run needs it (M5 R7).
+type FilePart struct {
+	AttachmentID uuid.UUID
+	Name         string
+	MediaType    string
+}
+
+// UserMessage is the newest message the browser sent: its id, its parts as stored and their text. Files are the
+// attachments its file parts refer to, in the order the user attached them.
 type UserMessage struct {
 	ID    string
 	Text  string
 	Parts []byte
+	Files []FilePart
 }
 
 // Continuation is the owner's answer to the approvals of a parked run: the assistant message it continues and one

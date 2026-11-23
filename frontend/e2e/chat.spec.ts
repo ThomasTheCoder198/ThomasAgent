@@ -124,9 +124,13 @@ test("steers a running run and shows the note on its line", async ({ page }) => 
   await steer.click();
   await expect(page.getByText("Bạn đã nhắc: Chỉ cần bảng giá")).toBeVisible({ timeout: RUN_TIMEOUT });
   await expect(field(page)).toHaveValue("");
+  // The run folds only once it finishes, so approve the parked call first. The scripted run makes three tool
+  // calls (two KB reads and the approved Linear issue), the same count as the first test.
+  const approval = page.getByRole("region", { name: "Cần bạn duyệt" });
+  await expect(approval).toBeVisible({ timeout: RUN_TIMEOUT });
+  await approval.getByRole("button", { name: "Cho phép", exact: true }).click();
   // The note is part of the folded steps once the answer lands.
-  await expect(page.getByRole("region", { name: "Cần bạn duyệt" })).toBeVisible({ timeout: RUN_TIMEOUT });
-  await page.getByRole("button", { name: /Đã suy nghĩ · 2 lần gọi công cụ/ }).click();
+  await page.getByRole("button", { name: /Đã suy nghĩ · 3 lần gọi công cụ/ }).click({ timeout: RUN_TIMEOUT });
   await expect(page.getByText("Bạn đã nhắc: Chỉ cần bảng giá")).toBeVisible();
 });
 
@@ -256,7 +260,11 @@ test.describe("approval states", () => {
 
   test("reload while pending keeps the sign, the hint and a working approve", async ({ page }) => {
     await askUntilPending(page);
+    // The sign is server-rendered, so a click right after reload can land before React hydrates and be lost. The
+    // attachment list is read by an effect, so its response marks a hydrated page.
+    const hydrated = page.waitForResponse((res) => /\/attachments\?limit=/.test(res.url()));
     await page.reload();
+    await hydrated;
     const sign = page.getByRole("region", { name: "Cần bạn duyệt" });
     await expect(sign).toBeVisible();
     await expect(page.getByText("Gửi tin mới sẽ huỷ yêu cầu duyệt.")).toBeVisible();

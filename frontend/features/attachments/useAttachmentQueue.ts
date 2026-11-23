@@ -157,13 +157,20 @@ function restoredItems(snapshot: readonly AttachmentItem[], code: string | undef
   });
 }
 
-/** A storage or presign failure starts over; a processing failure (timeout, ragx down) only polls again. */
+/**
+ * A storage or presign failure, and a record ragx itself marked failed, start over (a terminal record never leaves
+ * `failed`, so polling it would fail the chip again at once). Only a failed status read or a timeout, where the
+ * record was last seen working, resumes polling.
+ */
 function retryChange(item: AttachmentItem): Partial<AttachmentItem> {
   const { attachment } = item;
-  if (attachment && attachment.status !== "uploading" && !item.failure?.storage)
+  if (attachment && isWorking(attachment) && attachment.status !== "uploading" && !item.failure?.storage)
     return { state: "processing", attachment: { ...attachment, status: "processing" }, failure: undefined };
   return { state: "queued", attachment: undefined, failure: undefined };
 }
+
+/** A terminal record is replaced by a new upload, so the old one is deleted; its chip keeps its place (same key). */
+const isTerminalRecord = (item: AttachmentItem) => item.attachment?.status === "failed";
 
 let keySeq = 0;
 const newKey = () => `att-${Date.now()}-${(keySeq += 1)}`;
@@ -302,11 +309,18 @@ function useAddRemove(
 }
 
 /** Retry, and the send hand-off: `take` empties the tray into a send, `restore` gives a refused send's chips back. */
-function useRetryTakeRestore(store: Store, runItem: (key: string) => Promise<void>) {
+function useRetryTakeRestore(
+  store: Store,
+  runItem: (key: string) => Promise<void>,
+  context: { targetRef: RefObject<Target>; locale: Locale } & Pick<Options, "onError">,
+) {
   const { itemsRef, setItems, patch, find } = store;
+  const { targetRef, locale, onError } = context;
   function retry(key: string) {
     const item = find(key);
     if (item?.state !== "failed") return;
+    if (item.attachment && isTerminalRecord(item))
+      deleteAttachment(targetRef.current, item.attachment.id, locale).catch(onError);
     const change = retryChange(item);
     patch(key, change);
     if (change.state === "processing") void runItem(key);
@@ -346,7 +360,11 @@ export function useAttachmentQueue({ orgId, conversationId, storedCount, onProbl
     onProblems,
     onError,
   });
-  const { retry, take, restore } = useRetryTakeRestore(store, runner.runItem);
+  const { retry, take, restore } = useRetryTakeRestore(store, runner.runItem, {
+    targetRef,
+    locale,
+    onError,
+  });
   return {
     items: store.items,
     event: store.event,

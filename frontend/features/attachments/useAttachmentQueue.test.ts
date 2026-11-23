@@ -182,6 +182,51 @@ describe("useAttachmentQueue", () => {
     });
   });
 
+  it("Retry of a record ragx marked failed deletes it and uploads the same file again in the same chip", async () => {
+    api.getAttachment.mockImplementationOnce(async (_t, id: string) =>
+      record(id, { status: "failed", errorCode: ErrorCode.PROVIDER_UNAVAILABLE }),
+    );
+    const { result } = setup();
+    act(() => result.current.add([file("a.pdf"), file("b.pdf")]));
+    await flush();
+    await flush(ATTACHMENT_POLL_MS);
+    const key = result.current.items[0]!.key;
+    expect(result.current.items[0]).toMatchObject({
+      state: "failed",
+      failure: { code: ErrorCode.PROVIDER_UNAVAILABLE, retryable: true },
+    });
+    const sent = result.current.items[0]!.file;
+    act(() => result.current.retry(key));
+    await flush();
+    await flush(ATTACHMENT_POLL_MS);
+    expect(api.deleteAttachment).toHaveBeenCalledWith({ orgId: "o1", conversationId: "c1" }, "a", "en");
+    expect(api.presignAttachment).toHaveBeenCalledTimes(3);
+    expect(api.presignAttachment).toHaveBeenLastCalledWith(
+      expect.anything(),
+      sent,
+      "en",
+      expect.any(AbortSignal),
+    );
+    expect(postToStorage).toHaveBeenCalledTimes(3);
+    expect(api.confirmAttachment).toHaveBeenCalledTimes(3);
+    expect(result.current.items.map((i) => i.key)[0]).toBe(key);
+    expect(result.current.items[0]).toMatchObject({ state: "ready", failure: undefined });
+  });
+
+  it("Retry after a timeout or a failed status read resumes polling the same record", async () => {
+    api.getAttachment.mockRejectedValueOnce(new ApiError(ErrorCode.INTERNAL_ERROR, "boom", 503));
+    const { result } = setup();
+    act(() => result.current.add([file("a.pdf")]));
+    await flush();
+    await flush(ATTACHMENT_POLL_MS);
+    expect(result.current.items[0]).toMatchObject({ state: "failed", failure: { retryable: true } });
+    act(() => result.current.retry(result.current.items[0]!.key));
+    await flush(ATTACHMENT_POLL_MS);
+    expect(api.presignAttachment).toHaveBeenCalledTimes(1);
+    expect(api.deleteAttachment).not.toHaveBeenCalled();
+    expect(result.current.items[0]?.state).toBe("ready");
+  });
+
   it("gives up after two minutes of processing with a retryable timeout", async () => {
     api.getAttachment.mockImplementation(async (_t, id: string) => record(id));
     const { result } = setup();

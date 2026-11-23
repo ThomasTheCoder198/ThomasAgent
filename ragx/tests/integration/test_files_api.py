@@ -518,3 +518,56 @@ async def test_preview_head_answers_from_stat_without_reading(
     assert head.status_code == 200
     assert head.headers["content-length"] == "13"
     assert head.content == b""
+
+
+async def test_reimport_with_same_name_creates_a_new_version(pool, minio_config, minio, tmp_path):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    class Handler(BaseHTTPRequestHandler):
+        counter = 0
+
+        def do_GET(self):
+            type(self).counter += 1
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(f"# Export {self.counter}".encode())
+
+        def log_message(self, *args):
+            pass
+
+    http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = Thread(target=http.serve_forever, daemon=True)
+    thread.start()
+    try:
+        async with api_client(pool, minio_config=minio_config, import_allowed_hosts=["127.0.0.1"]) as (
+            client,
+            app,
+        ):
+            kb_id = await _kb(client, app)
+            body = {
+                "name": "Google Doc",
+                "extension": "md",
+                "sourceUrl": f"http://127.0.0.1:{http.server_port}/export",
+                "accessToken": "fake-secret",
+                "sourceRef": "drive:synthetic",
+            }
+            first = await client.post(
+                f"/v1/knowledge-bases/{kb_id}/imports", headers=bearer(ORG, "kb:write"), json=body
+            )
+            second = await client.post(
+                f"/v1/knowledge-bases/{kb_id}/imports", headers=bearer(ORG, "kb:write"), json=body
+            )
+            assert first.status_code == second.status_code == 202, (first.text, second.text)
+            assert first.json()["data"]["version"] == 1
+            assert second.json()["data"]["version"] == 2
+            assert second.json()["data"]["name"] == "Google Doc.md"
+            assert (
+                await _count(
+                    pool, b"SELECT count(*) AS n FROM outbox WHERE stream = 'thomas.ingest.requested'"
+                )
+                == 2
+            )
+    finally:
+        http.shutdown()
+        http.server_close()

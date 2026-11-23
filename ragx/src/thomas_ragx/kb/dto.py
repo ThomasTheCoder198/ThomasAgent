@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Annotated, Any, Final
+from typing import Annotated, Any, Final, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, StrictInt, StringConstraints
 from pydantic.alias_generators import to_camel
 
 from thomas_ragx.kb.model import DownloadLink, KbFile, KnowledgeBase, Org, UploadTicket
@@ -148,3 +148,11 @@ class DownloadUrlResponse(CamelModel):
     @classmethod
     def from_model(cls, link: DownloadLink) -> "DownloadUrlResponse":
         return cls(url=link.url, expires_at=link.expires_at)
+
+
+class ImportRequest(CamelModel):
+    name: DisplayName
+    extension: Literal["md", "xlsx"]
+    source_url: str = Field(repr=False)
+    access_token: SecretStr
+    source_ref: str

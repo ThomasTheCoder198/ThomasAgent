@@ -165,6 +165,9 @@ def create_app(config: Config | None = None, resources: Resources | None = None)
     app.state.kb_service = kb_service
     app.state.attachment_service = create_attachment_service(config, resources, tracer, metrics, file_service)
     app.include_router(attachments_router)
+    from thomas_ragx.api.files import imports_router
+
+    app.include_router(imports_router)
     app.state.file_service = file_service
     app.state.tracer_provider = provider
     app.state.metrics_provider = metrics_provider

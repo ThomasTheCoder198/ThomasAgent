@@ -3,6 +3,7 @@ import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Final
 from uuid import UUID
 
@@ -136,6 +137,16 @@ class FileService:
         if duplicate:
             await self._remove_orphan(key)
         return stored
+
+    async def import_download(self, caller: Caller, kb_id: UUID, name: str, path: Path, size: int) -> KbFile:
+        ticket = await self.create_upload(caller, kb_id, name, size)
+        key = raw_key(caller.org_id, kb_id, ticket.file_id)
+        try:
+            await self._storage.put_file(RAW_BUCKET, key, path, content_type_for(name))
+            return await self.confirm_upload(caller, kb_id, ticket.file_id, None, caller.request_id)
+        except BaseException:
+            await self._remove_orphan(key)
+            raise
 
     async def import_object(
         self,

@@ -146,3 +146,47 @@ async def test_describe_images_migration_up_down_on_throwaway_database(postgres_
         assert migrate_up(postgres_url) == newer
 
     await asyncio.to_thread(check)
+
+
+async def test_standalone_png_flows_through_parse_vision_and_index(
+    pool, minio_config, minio, qdrant, tmp_path
+):
+    import io
+
+    from PIL import Image
+
+    content = io.BytesIO()
+    Image.new("RGB", (10, 20)).save(content, format="PNG")
+    org = "standalone-image"
+    async with api_client(pool, minio_config=minio_config) as (client, app):
+        await seed_dev_registry(app.state.registry_service)
+        response = await client.put(
+            f"/v1/orgs/{org}",
+            headers=bearer(org, "org:provision"),
+            json={"name": org, "externalParsing": False, "settingsVersion": 1},
+        )
+        assert response.status_code == 200
+        created = await client.post(
+            "/v1/knowledge-bases",
+            headers=bearer(org, "kb:write"),
+            json={"name": "Images", "describeImages": True},
+        )
+        kb_id = created.json()["data"]["id"]
+        stored = await upload(client, org, kb_id, "tiny.png", content.getvalue(), REQUEST_ID)
+        file_id = stored.json()["data"]["id"]
+        pipeline = pipeline_for(pool, minio, qdrant, tmp_path)
+        vision = SimpleNamespace(describe=AsyncMock(return_value="Synthetic figure description"))
+        pipeline._indexing = replace(
+            pipeline._indexing,
+            figures=FigureStage(
+                vision, AsyncMock(return_value=_handle()), FigureConfig(True, False, 150, 0.02, 2.0)
+            ),
+        )
+        await pipeline.run(IngestJob(org, UUID(kb_id), UUID(file_id), 1, REQUEST_ID))
+        async with pool.connection() as conn:
+            row = await (
+                await conn.execute(b"SELECT text, locator FROM doc_blocks WHERE file_id = %s", (file_id,))
+            ).fetchone()
+        assert row["text"] == "Synthetic figure description"
+        assert row["locator"] == {"kind": "pdf_bbox", "page": 1, "bbox": [0, 0, 10, 20]}
+        vision.describe.assert_awaited_once()

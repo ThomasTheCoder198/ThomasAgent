@@ -88,3 +88,5 @@ ObjectStorage.remove_prefix streams delete targets through the MinIO SDK iterato
 ## Chat attachments (M5)
 
 `ObjectStorage.copy` uses MinIO server-side CopySource. `FileService.import_object` copies a trusted attachment into a fresh KB upload slot and reuses `_settle` for SHA256 deduplication, version allocation and transactional ingest publication. Attachment storage uses the separate chat-attachments bucket and attachment_key helper.
+
+Google imports accept md/xlsx exports through ImportService, download within the configured host/size/deadline bounds, upload to raw storage, and settle through the normal SHA deduplication and version/outbox transaction. sourceRef is informational and never grants authority; tokens are header-only and never persisted.

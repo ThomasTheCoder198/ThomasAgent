@@ -156,6 +156,11 @@ class IngestPipeline:
         path = attempt_path(target, self._work_dir)
         try:
             await self._step(STEP_FETCH, fetch_verified(self._storage, target, path), target)
+            vision_available = False
+            if self._indexing.figures is not None:
+                vision_available = await self._indexing.figures.available(
+                    path, kb_enabled=target.describe_images
+                )
             parsed = await self._step(
                 STEP_PARSE,
                 self._parser.parse(
@@ -163,6 +168,7 @@ class IngestPipeline:
                     extension_of(target),
                     external_parsing=target.external_parsing,
                     span_attributes=self._span_attributes(),
+                    **({"vision_available": True} if vision_available else {}),
                 ),
                 target,
             )

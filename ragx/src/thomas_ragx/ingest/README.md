@@ -68,3 +68,5 @@ Why: ragx needs its own vision model only for figures in PDFs parsed locally (th
 Known gap: charts and other figures in locally parsed PDFs get no description, so a question that depends on chart content cannot be answered from the index. A possible future fix is routing PDFs with large images to Datalab instead of describing the images in ragx; it is not planned or measured. Closing notes: `docs/superpowers/reports/m6-6.3-3-report.md` (Decision section).
 
 Run `uv run pytest -q tests/unit/test_figure_filter.py tests/unit/test_figure_describer.py tests/integration/test_ingest_figures.py` (vision fakes only). The integration test checks storage, preview, Qdrant, search locators and org isolation.
+
+Standalone PNG/JPEG files with describe_images and an available vision role use the same figure prompt, bypass crop size filters, append OCR text and emit rag.figure.describe.

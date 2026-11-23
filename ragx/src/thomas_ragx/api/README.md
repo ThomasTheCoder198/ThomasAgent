@@ -63,3 +63,5 @@ orgs.delete_org serves signed DELETE /v1/orgs/{orgId}: 403 for oid/path mismatch
 ## Chat attachments (M5)
 
 M5 installs the attachment router and private attachment_search route. All attachment reads/writes require signed conversation scope; copy-to-KB also requires the signed KB. Existing HTTP logging and RED middleware cover these routes.
+
+POST /v1/knowledge-bases/{kb_id}/imports requires kb:write; accepts the Google export descriptor and returns 202 with a normal KbFile.

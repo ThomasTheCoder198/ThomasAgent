@@ -65,6 +65,9 @@ class ObjectStorage:
             self._client.put_object, bucket, key, io.BytesIO(data), len(data), content_type=content_type
         )
 
+    async def put_file(self, bucket: str, key: str, path: Path, content_type: str) -> None:
+        await asyncio.to_thread(self._client.fput_object, bucket, key, str(path), content_type=content_type)
+
     async def ready(self) -> bool:
         return await asyncio.to_thread(self._client.bucket_exists, RAW_BUCKET)
 

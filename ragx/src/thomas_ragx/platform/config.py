@@ -87,6 +87,8 @@ class Config(BaseSettings):
     minio_secure: bool
     s3_public_endpoint: str
     s3_region: str
+    import_allowed_hosts: list[str]
+    import_timeout_seconds: float = Field(gt=0)
     upload_url_ttl: timedelta
     download_url_ttl: timedelta
     buckets: tuple[str, ...]

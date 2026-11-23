@@ -111,3 +111,5 @@ Generated error catalog includes the core organization restore conflict/name cod
 ## Chat attachments (M5)
 
 M5 adds typed attachment limits, inline token threshold, character ratio, image byte limit and TTL defaults in config.yaml. TTL is the ISO 8601 duration PT744H (31 days).
+
+Import defaults: import_allowed_hosts=[www.googleapis.com], import_timeout_seconds=60, overridden by RAG_IMPORT_ALLOWED_HOSTS/RAG_IMPORT_TIMEOUT_SECONDS.

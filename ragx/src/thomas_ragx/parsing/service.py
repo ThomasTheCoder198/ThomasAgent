@@ -7,14 +7,15 @@ from typing import Final, Protocol
 
 import structlog
 from opentelemetry.trace import Span, Status, StatusCode, Tracer
+from PIL import Image
 
 from thomas_ragx.parsing.datalab import ConvertOutcome
 from thomas_ragx.parsing.datalab_blocks import to_parsed_document
 from thomas_ragx.parsing.locators import DATALAB_EXTENSIONS
-from thomas_ragx.parsing.model import ParsedDocument, ParseProvider
+from thomas_ragx.parsing.model import Block, BlockType, ParsedDocument, ParseProvider, pdf_bbox
 from thomas_ragx.parsing.page_sizes import read_page_sizes
 from thomas_ragx.parsing.pdf_router import PdfRoute
-from thomas_ragx.parsing.registry import ParserRegistry
+from thomas_ragx.parsing.registry import IMAGE_EXTENSIONS, ParserRegistry
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.timing import elapsed_ms
@@ -106,6 +107,7 @@ class ParseService:
         *,
         external_parsing: bool,
         span_attributes: SpanAttributes | None = None,
+        vision_available: bool = False,
     ) -> ParsedDocument:
         """`span_attributes` (request_id, org_id, kb_id, file_id) are set on every `rag.parse.*` span."""
         extension = extension.lower()
@@ -120,7 +122,22 @@ class ParseService:
         if routed_local or extension in self._local_first:
             parsed = await self._local_first_parse(path, extension, converter, attributes)
         else:
-            parsed = await self._choose(path, extension, converter, attributes)
+            try:
+                parsed = await self._choose(path, extension, converter, attributes)
+            except AppError as exc:
+                if (
+                    not vision_available
+                    or extension not in IMAGE_EXTENSIONS
+                    or exc.code not in {ErrorCode.INGEST_NO_TEXT, ErrorCode.PROVIDER_UNAVAILABLE}
+                ):
+                    raise
+                with Image.open(path) as image:
+                    width, height = image.size
+                parsed = ParsedDocument(
+                    (Block("image", BlockType.FIGURE, "", pdf_bbox(1, (0, 0, width, height))),),
+                    ParseProvider.LOCAL,
+                    page_count=1,
+                )
         if not parsed.blocks:
             raise AppError(ErrorCode.INGEST_NO_TEXT)
         if routed_local:

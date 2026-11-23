@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import io
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from hashlib import sha256
@@ -11,10 +12,12 @@ import litellm
 import pymupdf
 import structlog
 from opentelemetry import trace
+from PIL import Image
 from tenacity import AsyncRetrying
 
 from thomas_ragx.ingest.figure_filter import FigureInfo, should_describe
-from thomas_ragx.parsing.model import Block, BlockType, LocatorKind, ParsedDocument
+from thomas_ragx.parsing.model import Block, BlockType, LocatorKind, ParsedDocument, pdf_bbox
+from thomas_ragx.parsing.registry import IMAGE_EXTENSIONS
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
 from thomas_ragx.platform.tracing import ATTR_SPAN_KIND
 from thomas_ragx.providers.chat import ChatRecorder
@@ -126,6 +129,39 @@ async def describe_figures(
     return replace(parsed, blocks=tuple(blocks)), stats
 
 
+async def describe_image_file(
+    parsed: ParsedDocument,
+    path: Path,
+    *,
+    describer: FigureDescriber,
+    model: ModelHandle | None,
+    cfg: FigureConfig,
+) -> tuple[ParsedDocument, FigureStats]:
+    if not cfg.enabled or not cfg.kb_describe_images or model is None:
+        return parsed, FigureStats()
+    with Image.open(path) as image:
+        width, height = image.size
+        output = io.BytesIO()
+        image.convert("RGB").save(output, format="PNG")
+    caption = "\n".join(block.text for block in parsed.blocks)
+    with trace.get_tracer(__name__).start_as_current_span(
+        "rag.figure.describe",
+        attributes={ATTR_SPAN_KIND: SPAN_KIND_LLM},
+        record_exception=False,
+        set_status_on_exception=False,
+    ):
+        description = (
+            (await describer.describe(model, output.getvalue(), caption)).replace("\x00", "").strip()
+        )
+    block = Block(
+        "image",
+        BlockType.FIGURE,
+        "\n".join(filter(None, (caption, description))),
+        pdf_bbox(1, (0, 0, width, height)),
+    )
+    return replace(parsed, blocks=(block,)), FigureStats(figures=1, described=int(bool(description)))
+
+
 class LiteLLMFigureDescriber:
     def __init__(
         self,
@@ -213,17 +249,33 @@ class FigureStage:
     def enabled(self) -> bool:
         return self._cfg.enabled
 
+    async def available(self, path: Path, *, kb_enabled: bool) -> bool:
+        if not self.enabled or not kb_enabled or path.suffix.lower() not in IMAGE_EXTENSIONS:
+            return False
+        try:
+            await self._resolve()
+        except Exception:
+            return False
+        return True
+
     async def describe(self, parsed: ParsedDocument, path: Path, *, kb_enabled: bool) -> ParsedDocument:
-        if not self._cfg.enabled or not kb_enabled or path.suffix.lower() != PDF_EXTENSION:
+        if (
+            not self._cfg.enabled
+            or not kb_enabled
+            or path.suffix.lower() not in {PDF_EXTENSION, *IMAGE_EXTENSIONS}
+        ):
             return parsed
-        if not any(block.block_type is BlockType.FIGURE for block in parsed.blocks):
+        if path.suffix.lower() == PDF_EXTENSION and not any(
+            block.block_type is BlockType.FIGURE for block in parsed.blocks
+        ):
             return parsed
         try:
             model = await self._resolve()
         except Exception as exc:
             log.info("figure descriptions skipped", error_type=type(exc).__name__)
             return parsed
-        result, _ = await describe_figures(
+        describe = describe_image_file if path.suffix.lower() in IMAGE_EXTENSIONS else describe_figures
+        result, _ = await describe(
             parsed,
             path,
             describer=self._describer,

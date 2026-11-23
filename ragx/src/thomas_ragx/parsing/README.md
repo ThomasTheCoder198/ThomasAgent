@@ -91,3 +91,5 @@ The org external-parsing setting still prevents every Datalab call, including re
 Inspection runs in a thread. Parse spans carry `parse.route`, and successful local routing
 logs `pdf routed local` with `page_count` and `duration_ms` in the worker's request context.
 Run `uv run pytest -q tests/unit/parsing/test_pdf_router.py tests/unit/parsing/test_parse_service_pdf_route.py`.
+
+Standalone images may produce a full-image FIGURE placeholder only when the ingest caller confirms enabled vision; without OCR or vision, INGEST_NO_TEXT remains unchanged.

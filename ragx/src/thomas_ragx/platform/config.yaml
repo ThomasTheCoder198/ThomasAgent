@@ -137,3 +137,6 @@ attachment_inline_max_tokens: 20000
 attachment_chars_per_token: 4
 attachment_ttl: PT744H
 attachment_image_max_bytes: 5242880
+
+import_allowed_hosts: ["www.googleapis.com"]
+import_timeout_seconds: 60

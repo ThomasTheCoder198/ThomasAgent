@@ -8,10 +8,10 @@ import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { describeApiError } from "@/lib/api/client";
 import { PERCENT, formatBytes, formatPercent } from "@/lib/format";
+import { StorageUploadError } from "@/lib/storage/post";
+import { useStorageFailureText } from "@/lib/storage/useStorageFailureText";
 
-import { StorageUploadError } from "../upload";
 import type { QueueItem } from "../useUploadQueue";
-import { useStorageFailureText } from "./useStorageFailureText";
 
 type Props = { item: QueueItem; onCancel: () => void; onRetry: () => void; onDismiss: () => void };
 

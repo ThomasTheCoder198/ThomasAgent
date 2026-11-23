@@ -1,5 +1,6 @@
 import { DefaultChatTransport } from "ai";
 
+import { attachmentIdOf } from "@/features/attachments/upload-rules";
 import type { Locale } from "@/i18n/config";
 import { mutationHeaders } from "@/lib/api/client";
 import { REQUEST_ID_HEADER } from "@/lib/api/request-id";
@@ -26,6 +27,10 @@ const text = (value: unknown) => (typeof value === "string" ? value : undefined)
 export function toChatBody({ id, trigger, messageId, messages, options }: BodyArgs): ChatRequestBody {
   const message = messages.at(-1);
   if (!message) throw new Error("chat transport: nothing to send");
+  // Files travel as references to stored attachments (R7); bytes inline would blow core's 1 MiB body limit.
+  for (const part of message.parts)
+    if (part.type === "file" && attachmentIdOf(part.url) === undefined)
+      throw new Error("chat transport: file parts must use attachment: URLs");
   return {
     id,
     trigger,

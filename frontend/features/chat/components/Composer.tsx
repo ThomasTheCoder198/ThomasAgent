@@ -2,13 +2,26 @@
 
 import { ArrowUp, CornerDownRight, Paperclip, Square } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useId, useState, type FormEvent, type KeyboardEvent, type Ref } from "react";
+import {
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type FormEvent,
+  type KeyboardEvent,
+  type Ref,
+} from "react";
 
 import { isToolLine, lineBg } from "@/components/lines";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { useIsBelowMd } from "@/hooks/useMediaQuery";
 import { Textarea } from "@/components/ui/Textarea";
+import { AttachmentTray } from "@/features/attachments/components/AttachmentTray";
+import { ATTACHMENT_ACCEPT } from "@/features/attachments/upload-rules";
+import type { AttachmentQueue } from "@/features/attachments/useAttachmentQueue";
+import { useIsBelowMd } from "@/hooks/useMediaQuery";
+import { useWindowDrop } from "@/hooks/useWindowDrop";
 import type { Model } from "@/features/registry/types";
 import { cn } from "@/lib/cn";
 import { formatPercent, PERCENT } from "@/lib/format";
@@ -16,6 +29,14 @@ import { formatPercent, PERCENT } from "@/lib/format";
 import { MESSAGE_MAX_RUNES, STEER_MAX_RUNES, type ChatScope } from "../contract";
 import type { ToolCount } from "../useAgentToolCount";
 import { ModelPicker } from "./ModelPicker";
+
+/** What the composer needs of the attachment queue: the tray, adding and removing files, and whether Send waits. */
+export type ComposerAttachments = Pick<
+  AttachmentQueue,
+  "items" | "event" | "add" | "remove" | "retry" | "blocking"
+> & {
+  readyCount: number;
+};
 
 type Props = {
   busy: boolean;
@@ -44,6 +65,8 @@ type Props = {
   restore?: { key: unknown; text: string };
   /** The text field, for the caller that needs to return focus to it. */
   fieldRef?: Ref<HTMLTextAreaElement>;
+  /** The chat's attachment tray (app channel only, R2); without it the composer takes no files. */
+  attachments?: ComposerAttachments;
 };
 
 /** The composer's pills share one 32px height; the Select trigger and the badges must line up. */
@@ -128,6 +151,8 @@ function ContextMeter({ ratio }: { ratio: number }) {
 type Draft = Pick<Props, "busy" | "canSteer" | "onSend" | "onSteer" | "restore"> & {
   needsModel: boolean;
   blocked: boolean;
+  /** Ready chips in the tray: a message of files alone may go without text. */
+  readyFiles: number;
 };
 
 /** The field's text. A refused send cleared it when it left; the text comes back once per refusal, never over new typing. */
@@ -142,11 +167,11 @@ function useDraftText(restore: Props["restore"]) {
 }
 
 /** The text field's state and the send/steer rules: which action Enter takes, and the caps core enforces. */
-function useDraft({ busy, canSteer, needsModel, blocked, restore, onSend, onSteer }: Draft) {
+function useDraft({ busy, canSteer, needsModel, blocked, readyFiles, restore, onSend, onSteer }: Draft) {
   const [text, setText] = useDraftText(restore);
   const length = [...text.trim()].length;
   const tooLong = length > (busy ? STEER_MAX_RUNES : MESSAGE_MAX_RUNES);
-  const canSend = length > 0 && !tooLong && !busy && !needsModel && !blocked;
+  const canSend = (length > 0 || readyFiles > 0) && !tooLong && !busy && !needsModel && !blocked;
   const canSteerNow = length > 0 && !tooLong && busy && canSteer;
 
   function submit(event?: FormEvent) {
@@ -169,13 +194,15 @@ type ActionProps = {
   busy: boolean;
   approvalPending: boolean;
   canSend: boolean;
+  /** Why Send waits for the attachments, shown as its tooltip too. */
+  sendTitle?: string;
   canSteerNow: boolean;
   onStop: () => void;
   pushRight: string;
 };
 
 /** Send while idle; while a run streams, Steer (an instruction for that run) beside Stop. */
-function Actions({ busy, approvalPending, canSend, canSteerNow, onStop, pushRight }: ActionProps) {
+function Actions({ busy, approvalPending, canSend, sendTitle, canSteerNow, onStop, pushRight }: ActionProps) {
   const t = useTranslations("chat");
   if (!busy) {
     return (
@@ -196,7 +223,7 @@ function Actions({ busy, approvalPending, canSend, canSteerNow, onStop, pushRigh
           type="submit"
           size="icon"
           aria-label={t("send")}
-          title={t("send")}
+          title={sendTitle ?? t("send")}
           disabled={!canSend}
           className="rounded-full"
         >
@@ -241,6 +268,110 @@ function placeholderKey(busy: boolean, compact: boolean) {
   return compact ? "placeholderShort" : "placeholder";
 }
 
+/** Ready chips let a files-only message go; any chip changes the placeholder. */
+const trayFacts = (attachments: ComposerAttachments | undefined) => ({
+  readyFiles: attachments?.readyCount ?? 0,
+  hasChips: (attachments?.items.length ?? 0) > 0,
+});
+
+/** The paperclip, its hidden picker, page drop and pasted files; all go through the queue's one `add`. */
+function useAttachInput(attachments: ComposerAttachments | undefined, busy: boolean) {
+  const t = useTranslations("attachments");
+  const input = useRef<HTMLInputElement>(null);
+  const accepting = attachments !== undefined && !busy;
+  const dragging = useWindowDrop((files) => attachments?.add(files), { enabled: accepting });
+
+  function picked(event: ChangeEvent<HTMLInputElement>) {
+    attachments?.add(Array.from(event.target.files ?? []));
+    // The same file can be picked again after a failure.
+    event.target.value = "";
+  }
+
+  function onPaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const files = Array.from(event.clipboardData?.files ?? []);
+    if (!accepting || files.length === 0) return;
+    event.preventDefault();
+    attachments.add(files);
+  }
+
+  const control = attachments ? (
+    <>
+      <input
+        ref={input}
+        type="file"
+        multiple
+        accept={ATTACHMENT_ACCEPT}
+        onChange={picked}
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+      />
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={t("attach")}
+        title={busy ? t("dropWait") : t("attach")}
+        disabled={busy}
+        onClick={() => input.current?.click()}
+      >
+        <Paperclip aria-hidden />
+      </Button>
+    </>
+  ) : null;
+  const dropLine = dragging ? t(busy ? "dropWait" : "dropHere") : undefined;
+  const tray = attachments ? (
+    <AttachmentTray {...attachments} onRemove={attachments.remove} onRetry={attachments.retry} />
+  ) : null;
+  return { control, tray, dragging, dropLine, onPaste, ...trayFacts(attachments) };
+}
+
+/**
+ * Send waits while files are on their way or failed chips remain; the reason is visible text, not a toast. While a
+ * run streams the field is a steer box and Send is not offered, so there is no reason to give.
+ */
+function useBlockedReason(attachments: ComposerAttachments | undefined, busy: boolean) {
+  const t = useTranslations("attachments.blocked");
+  const blocking = attachments?.blocking;
+  if (!blocking || busy) return undefined;
+  return blocking.uploading > 0 ? t("uploading", { count: blocking.uploading }) : t("failed");
+}
+
+/** The lines under the field (too long, pending approval, why Send waits for files), wired to it for assistive tech. */
+function useFieldHints(hints: {
+  tooLong: boolean;
+  approvalPending: boolean;
+  filesReason: string | undefined;
+}) {
+  const t = useTranslations("chat");
+  const limitId = useId();
+  const pendingId = useId();
+  const blockedId = useId();
+  const lines = [
+    hints.tooLong && { id: limitId, text: t("tooLong"), tone: "text-destructive" },
+    hints.approvalPending && { id: pendingId, text: t("approvalPendingHint"), tone: "text-muted-foreground" },
+    hints.filesReason !== undefined && {
+      id: blockedId,
+      text: hints.filesReason,
+      tone: "text-muted-foreground line-clamp-2",
+    },
+  ].filter((line) => line !== false);
+  const node = lines.map((line) => (
+    <p key={line.id} id={line.id} className={cn("text-caption px-4 pb-2", line.tone)}>
+      {line.text}
+    </p>
+  ));
+  return { describedBy: describedBy(lines.map((line) => line.id)), node };
+}
+
+/** The field's placeholder: the drop line while a file is dragged, the files hint with chips, else the usual one. */
+function usePlaceholder(busy: boolean, hasChips: boolean, dropLine: string | undefined) {
+  const t = useTranslations("chat");
+  const tAttach = useTranslations("attachments");
+  const compact = useIsBelowMd();
+  if (dropLine) return dropLine;
+  return hasChips && !busy ? tAttach("placeholderFiles") : t(placeholderKey(busy, compact));
+}
+
 /** The one surface with a sticker: a card with an ink outline that blooms a soft halo (no ring offset) on focus. */
 export function Composer({
   busy,
@@ -260,49 +391,55 @@ export function Composer({
   approvalPending = false,
   restore,
   fieldRef,
+  attachments,
 }: Props) {
   const t = useTranslations("chat");
-  const compact = useIsBelowMd();
   // Models exist but none is chosen (no `chat.default` for this org): sending waits for an explicit pick.
   const needsModel = hasModels && modelId === undefined;
-  const limitId = useId();
-  const pendingId = useId();
-  const draft = useDraft({ busy, canSteer, needsModel, blocked, restore, onSend, onSteer });
+  const attach = useAttachInput(attachments, busy);
+  const filesReason = useBlockedReason(attachments, busy);
+  const draft = useDraft({
+    busy,
+    canSteer,
+    needsModel,
+    blocked: blocked || filesReason !== undefined,
+    readyFiles: attach.readyFiles,
+    restore,
+    onSend,
+    onSteer,
+  });
+  const placeholder = usePlaceholder(busy, attach.hasChips, attach.dropLine);
+  const hints = useFieldHints({ tooLong: draft.tooLong, approvalPending, filesReason });
   // The meter's own auto margin right-aligns the buttons from sm; without a meter the buttons take it over.
   const pushRight = contextRatio === 0 ? "ml-auto" : "ml-auto sm:ml-0";
 
   return (
     <form
       onSubmit={draft.submit}
-      className="border-outline bg-card shadow-sticker-lg focus-within:ring-halo rounded-lg border-[1.5px] transition-shadow duration-150 focus-within:ring-[3px]"
+      className={cn(
+        "border-outline bg-card shadow-sticker-lg focus-within:ring-halo rounded-lg border-[1.5px] transition-shadow duration-150 focus-within:ring-[3px]",
+        // While a file is dragged over the page the composer is the target: the focus halo marks it.
+        attach.dragging && "ring-halo ring-[3px]",
+      )}
     >
+      {attach.tray}
       <Textarea
         ref={fieldRef}
         value={draft.text}
         onChange={(event) => draft.setText(event.target.value)}
         onKeyDown={draft.onKeyDown}
+        onPaste={attach.onPaste}
         rows={1}
         aria-label={t("inputLabel")}
         aria-invalid={draft.tooLong}
-        aria-describedby={describedBy([draft.tooLong && limitId, approvalPending && pendingId])}
-        placeholder={t(placeholderKey(busy, compact))}
+        aria-describedby={hints.describedBy}
+        placeholder={placeholder}
         className="max-h-48 min-h-12 resize-none rounded-none border-0 bg-transparent px-4 pt-4 pb-2 focus-visible:ring-0"
       />
-      {draft.tooLong && (
-        <p id={limitId} className="text-destructive text-caption px-4 pb-2">
-          {t("tooLong")}
-        </p>
-      )}
-      {approvalPending && (
-        <p id={pendingId} className="text-muted-foreground text-caption px-4 pb-2">
-          {t("approvalPendingHint")}
-        </p>
-      )}
+      {hints.node}
       <ToolProblem count={toolCount} />
       <div className="flex items-center gap-2 px-3 pb-3">
-        <Button variant="ghost" size="icon" aria-label={t("attachSoon")} title={t("attachSoon")} disabled>
-          <Paperclip aria-hidden />
-        </Button>
+        {attach.control}
         <ModelPicker
           hasModels={hasModels}
           models={models}
@@ -317,6 +454,7 @@ export function Composer({
           busy={busy}
           approvalPending={approvalPending}
           canSend={draft.canSend}
+          sendTitle={filesReason}
           canSteerNow={draft.canSteerNow}
           onStop={onStop}
           pushRight={pushRight}

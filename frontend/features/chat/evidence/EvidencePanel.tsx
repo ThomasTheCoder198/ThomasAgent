@@ -18,6 +18,7 @@ import type { RunUsage } from "../contract";
 import type { Citation, Station } from "../run-view";
 import { PreviewView } from "./PreviewView";
 import { RunInspector } from "./RunInspector";
+import { AttachmentEvidence, useAttachmentPlace, type AttachmentStatusOf } from "./AttachmentEvidence";
 import { SourceList } from "./SourceList";
 import { useFilePreview } from "./useFilePreview";
 
@@ -45,9 +46,30 @@ type Props = {
   runId: string | undefined;
   /** The panel's run is the one streaming right now (not a settled one the owner picked). */
   live: boolean;
+  /** The conversation's attachments: an attachment citation whose file has expired says so above its passage. */
+  attachmentStatus?: AttachmentStatusOf;
 };
 
-/** The file is the panel's heading; the KB name plate rides in the meta row with page and section. */
+/** Under the heading: an attachment's page (mono), or the KB name plate with page and section. */
+function PanelMeta({ locator }: { locator: NonNullable<Citation["locator"]> }) {
+  const t = useTranslations("evidence");
+  const place = useAttachmentPlace();
+  if (locator.attachmentId)
+    return <p className="tabular text-muted-foreground mt-1 truncate text-xs">{place(locator)}</p>;
+  return (
+    <p className="text-muted-foreground mt-1 flex min-w-0 items-center gap-2 text-xs">
+      <SourceBadge line="kb" icon={LibraryBig}>
+        {locator.kbName}
+      </SourceBadge>
+      <span className="tabular truncate">
+        {locator.pageStart ? t("pageShort", { page: locator.pageStart }) : null}
+        {locator.section.length > 0 && ` · ${locator.section.join(" › ")}`}
+      </span>
+    </p>
+  );
+}
+
+/** The file is the panel's heading; an attachment carries an overline, a KB file its name plate in the meta row. */
 function PanelHeader({
   citation,
   onClose,
@@ -58,9 +80,15 @@ function PanelHeader({
   Heading: ElementType;
 }) {
   const t = useTranslations("evidence");
+  const tAttach = useTranslations("attachments.evidence");
   const locator = citation?.locator;
   return (
     <header className="border-divider border-b px-4 py-3">
+      {locator?.attachmentId && (
+        <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+          {tAttach("overline")}
+        </p>
+      )}
       <div className="flex items-center gap-2">
         <Heading className="min-w-0 flex-1 truncate text-base font-semibold">
           {citation?.fileName ?? t("region")}
@@ -69,17 +97,7 @@ function PanelHeader({
           <X aria-hidden />
         </Button>
       </div>
-      {locator && (
-        <p className="text-muted-foreground mt-1 flex min-w-0 items-center gap-2 text-xs">
-          <SourceBadge line="kb" icon={LibraryBig}>
-            {locator.kbName}
-          </SourceBadge>
-          <span className="tabular truncate">
-            {locator.pageStart ? t("pageShort", { page: locator.pageStart }) : null}
-            {locator.section.length > 0 && ` · ${locator.section.join(" › ")}`}
-          </span>
-        </p>
-      )}
+      {locator && <PanelMeta locator={locator} />}
     </header>
   );
 }
@@ -92,13 +110,22 @@ function EvidenceBody({
   selected,
   selectedBlock,
   onSelect,
+  attachmentStatus,
 }: { orgId: string; citation: Citation | undefined } & Pick<
   Props,
-  "citations" | "cited" | "selected" | "selectedBlock" | "onSelect"
+  "citations" | "cited" | "selected" | "selectedBlock" | "onSelect" | "attachmentStatus"
 >) {
   const t = useTranslations("evidence");
   const locator = citation?.locator;
-  if (!locator) return <p className="text-muted-foreground p-4 text-sm">{t("pickCitation")}</p>;
+  if (!citation || !locator) return <p className="text-muted-foreground p-4 text-sm">{t("pickCitation")}</p>;
+  if (locator.attachmentId)
+    return (
+      <AttachmentEvidence
+        citation={citation}
+        selectedBlock={selectedBlock}
+        expired={attachmentStatus?.(locator.attachmentId) === "expired"}
+      />
+    );
   // Only the passages the answer cited are marked on the page; with none cited the retrieved ones are.
   const shown = cited.length > 0 ? cited.flatMap((n) => citations.find((c) => c.n === n) ?? []) : citations;
   const ofFile = shown.filter((c) => c.locator?.fileId === locator.fileId);
@@ -174,6 +201,7 @@ function PanelTabs({
   runId,
   live,
   open,
+  attachmentStatus,
 }: Props) {
   const citation = citations.find((c) => c.n === selected);
   return (
@@ -193,6 +221,7 @@ function PanelTabs({
           selected={selected}
           selectedBlock={selectedBlock}
           onSelect={onSelect}
+          attachmentStatus={attachmentStatus}
         />
       </TabsContent>
       <TabsContent value="sources" className="min-h-0 flex-1 overflow-y-auto">

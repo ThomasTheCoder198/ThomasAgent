@@ -41,6 +41,9 @@ export const KB_TOOLS = {
   listDocuments: "kb_list_documents",
 } as const;
 
+/** M5: searches the conversation's large attachments; its results have the `kb_search` shape (R6). */
+export const ATTACHMENT_SEARCH_TOOL = "attachment_search";
+
 /** `source-document` ids are `S{n}`: core numbers sources run-wide (index R10, ruling C2-4). */
 export const SOURCE_ID_PATTERN = /^S(\d+)$/;
 

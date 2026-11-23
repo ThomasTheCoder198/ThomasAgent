@@ -191,6 +191,11 @@ describe("apiFetchStatus", () => {
     });
   });
 
+  it("accepts a 202 with no body (core's sync and other queued work)", async () => {
+    mockFetch(new Response(null, { status: 202 }));
+    await expect(apiFetch("/api/v1/sync", { method: "POST" })).resolves.toBeUndefined();
+  });
+
   it("has no request id when the answer carries none", async () => {
     mockFetch(json(200, { data: { ok: true } }));
     const answer = await apiFetchStatus<{ ok: boolean }>("/api/v1/thing");

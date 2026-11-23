@@ -11,15 +11,15 @@ import { describeApiError } from "@/lib/api/client";
 import type { KbFile } from "@/lib/ragx/types";
 import { AUTO_DISMISS_MS } from "@/lib/notify";
 import { useNotify } from "@/lib/useNotify";
+import { StorageUploadError } from "@/lib/storage/post";
+import { useStorageFailureText } from "@/lib/storage/useStorageFailureText";
 
 import { PAGE_COLUMN } from "../layout";
-import { StorageUploadError } from "../upload";
 import { useFiles } from "../useFiles";
 import { useUploadQueue } from "../useUploadQueue";
 import { FileRow } from "./FileRow";
 import { UploadDropZone } from "./UploadDropZone";
 import { UploadRow } from "./UploadRow";
-import { useStorageFailureText } from "./useStorageFailureText";
 
 /** One toast per batch: every finished upload updates it, and a quiet spell starts a new batch. */
 const UPLOADS_TOAST_ID = "kb-uploads";

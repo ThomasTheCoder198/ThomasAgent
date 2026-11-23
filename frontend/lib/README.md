@@ -14,6 +14,7 @@ Shared browser/server helpers for environment settings, formatting, notification
 - `request-path.ts`: `PATHNAME_HEADER`, `pathFromHeaders`.
 - `stagger.ts`: `STAGGER_MS`, `STAGGER_CAP`, `staggerStyle`.
 - `useNotify.ts`: `useNotify`.
+- `storage/`: the presigned-POST storage leg shared by KB uploads and chat attachments (see its README).
 - Additional support and regression files are colocated.
 
 ## Dependencies

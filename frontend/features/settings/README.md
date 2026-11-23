@@ -8,7 +8,8 @@ module only edits them. Embedding and rerank belong to ragx and are not here.
 
 ## Entry points
 
-- `app/(workspace)/settings/page.tsx` — loads `getSettingsData` (`server.ts`) and renders `components/SettingsModels.tsx`.
+- `app/(workspace)/settings/page.tsx` — loads `getSettingsData` (`server.ts`) and renders `components/SettingsModels.tsx`; `?scope=org` (with an org) opens the org tab, so links like `/settings?scope=org#google-drive` land on their row.
+- The org tab also shows the **Google Drive** row (M5.4, `features/google/components/GoogleConnectCard`) after the Jobs link (`SETTINGS_GOOGLE_ROW_INDEX`); the platform tab shows nothing for Google.
 - `contract.ts` — `SETTINGS_ROUTE`, `ORG_ROLE_PATHS`, `rolePath(scope, role)` and the provider-kind rules mirrored from core.
 - `role-fit.ts` — `SETTINGS_ROLES` and `fitsRole(model, role)`, the mirror of core's `RequirementsForRole`.
 - `role-view.ts`, `scope-roles.ts` — pure rules: which face a role row shows, and what a role resolves to per scope.

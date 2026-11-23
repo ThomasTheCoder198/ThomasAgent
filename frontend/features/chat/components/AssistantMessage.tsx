@@ -6,6 +6,8 @@ import { Fragment, useId, useMemo, useState } from "react";
 
 import type { Line } from "@/components/lines";
 import { Button } from "@/components/ui/Button";
+import { MessageAttachments, sentFiles } from "@/features/attachments/components/MessageAttachments";
+import type { ConversationAttachments } from "@/features/attachments/useConversationAttachments";
 import { cn } from "@/lib/cn";
 import type { RunSummary } from "@/lib/core/types";
 
@@ -322,13 +324,24 @@ function WritingNote() {
   );
 }
 
-export function UserMessage({ message }: { message: ChatMessage }) {
+/** The user's turn: its files as chips (status from the conversation's attachment list), then the text bubble. */
+export function UserMessage({
+  message,
+  attachments,
+}: {
+  message: ChatMessage;
+  attachments?: ConversationAttachments;
+}) {
   const text = message.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n");
+  const files = sentFiles(message.parts);
   return (
-    <div className="animate-rise mb-8 flex justify-end">
-      <p className="border-border bg-card text-body max-w-[80%] rounded-lg rounded-br-sm border px-4 py-3 break-words whitespace-pre-wrap">
-        {text}
-      </p>
+    <div className="animate-rise mb-8 flex flex-col items-end">
+      {attachments && <MessageAttachments files={files} attachments={attachments} />}
+      {text && (
+        <p className="border-border bg-card text-body max-w-[80%] rounded-lg rounded-br-sm border px-4 py-3 break-words whitespace-pre-wrap">
+          {text}
+        </p>
+      )}
     </div>
   );
 }

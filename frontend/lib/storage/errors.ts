@@ -1,6 +1,6 @@
-import { INTERRUPTED_CODE, NETWORK_CODE, type StorageUploadError } from "./upload";
+import { INTERRUPTED_CODE, NETWORK_CODE, type StorageUploadError } from "./post";
 
-/** What a failed browser → storage POST means to the operator; each has a `kb.storage.*` message (P-F17). */
+/** What a failed browser → storage POST means to the operator; each has a `storage.*` message (P-F17). */
 export const STORAGE_PROBLEMS = [
   "sizeMismatch",
   "denied",

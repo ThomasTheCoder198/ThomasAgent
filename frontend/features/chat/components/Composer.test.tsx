@@ -3,9 +3,37 @@ import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 
+import type { AttachmentItem } from "@/features/attachments/useAttachmentQueue";
 import messages from "@/messages/en.json";
 
-import { Composer } from "./Composer";
+import { Composer, type ComposerAttachments } from "./Composer";
+
+const chip = (
+  name: string,
+  state: AttachmentItem["state"],
+  extra: Partial<AttachmentItem> = {},
+): AttachmentItem => ({
+  key: `k-${name}`,
+  file: new File(["abc"], name, { type: "application/pdf" }),
+  state,
+  loaded: 0,
+  ...extra,
+});
+
+function tray(items: AttachmentItem[], overrides: Partial<ComposerAttachments> = {}): ComposerAttachments {
+  const working = items.filter((i) => i.state !== "ready" && i.state !== "failed").length;
+  const failed = items.filter((i) => i.state === "failed").length;
+  return {
+    items,
+    event: undefined,
+    add: vi.fn(),
+    remove: vi.fn(),
+    retry: vi.fn(),
+    readyCount: items.filter((i) => i.state === "ready").length,
+    blocking: working || failed ? { uploading: working, failed } : undefined,
+    ...overrides,
+  };
+}
 
 function renderComposer(overrides: Partial<React.ComponentProps<typeof Composer>> = {}) {
   const props = {
@@ -235,4 +263,105 @@ describe("Composer", () => {
     renderComposer();
     expect(screen.queryByText(/cancels the pending approval/)).toBeNull();
   });
+
+  it("attaches through the paperclip's file picker", async () => {
+    const attachments = tray([]);
+    renderComposer({ attachments });
+    const file = new File(["abc"], "a.pdf", { type: "application/pdf" });
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    expect(input).toHaveAttribute("accept", expect.stringContaining(".pdf"));
+    await userEvent.upload(input!, file);
+    expect(attachments.add).toHaveBeenCalledWith([file]);
+    expect(screen.getByRole("button", { name: "Attach files" })).toBeEnabled();
+  });
+
+  it("holds Send while a chip uploads or is read, and says why", async () => {
+    renderComposer({ attachments: tray([chip("a.pdf", "uploading"), chip("b.pdf", "processing")]) });
+    const field = screen.getByRole("textbox", { name: "Message" });
+    await userEvent.type(field, "Summarize{Enter}");
+    const send = screen.getByRole("button", { name: "Send" });
+    expect(send).toBeDisabled();
+    expect(send).toHaveAttribute("title", "Uploading 2 files — send when done");
+    expect(field).toHaveAccessibleDescription("Uploading 2 files — send when done");
+  });
+
+  it("holds Send while a failed chip is still in the tray", () => {
+    renderComposer({
+      attachments: tray([chip("a.pdf", "failed", { failure: { code: "NETWORK", retryable: true } })]),
+    });
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveAccessibleDescription(
+      "Remove or retry the failed files to send",
+    );
+  });
+
+  it("sends a files-only message once every chip is ready", async () => {
+    const { onSend } = renderComposer({ attachments: tray([chip("a.pdf", "ready")]) });
+    const field = screen.getByRole("textbox", { name: "Message" });
+    expect(field).toHaveAttribute("placeholder", messages.attachments.placeholderFiles);
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(onSend).toHaveBeenCalledExactlyOnceWith("");
+  });
+
+  it("a refused send (409 ATTACHMENT_NOT_READY) gives the text back beside the chips", () => {
+    const attachments = tray([chip("a.pdf", "processing")]);
+    const { rerender } = renderWithRestore({ attachments });
+    rerender({ attachments, restore: { key: "refusal-1", text: "Tóm tắt tệp" } });
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Tóm tắt tệp");
+    expect(screen.getByRole("listitem", { name: "a.pdf" })).toBeInTheDocument();
+  });
+
+  it("removes a focused chip with Delete or its remove button", async () => {
+    const attachments = tray([chip("a.pdf", "ready"), chip("b.pdf", "ready")]);
+    renderComposer({ attachments });
+    const first = screen.getByRole("listitem", { name: "a.pdf" });
+    first.focus();
+    await userEvent.keyboard("{Delete}");
+    expect(attachments.remove).toHaveBeenCalledWith("k-a.pdf");
+    await userEvent.click(screen.getByRole("button", { name: "Remove b.pdf" }));
+    expect(attachments.remove).toHaveBeenCalledWith("k-b.pdf");
+  });
+
+  it("offers Retry on a retryable failure", async () => {
+    const attachments = tray([
+      chip("a.pdf", "failed", { failure: { code: "RAGX_UNAVAILABLE", retryable: true } }),
+    ]);
+    renderComposer({ attachments });
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(attachments.retry).toHaveBeenCalledWith("k-a.pdf");
+  });
+
+  it("does not take files while a run streams", () => {
+    renderComposer({ busy: true, attachments: tray([]) });
+    expect(screen.getByRole("button", { name: "Attach files" })).toBeDisabled();
+  });
 });
+
+function renderWithRestore(initial: Partial<React.ComponentProps<typeof Composer>>) {
+  const base = {
+    busy: false,
+    onSend: vi.fn(),
+    onStop: vi.fn(),
+    onSteer: vi.fn(),
+    canSteer: false,
+    models: [],
+    providerNames: {},
+    hasModels: false,
+    modelId: undefined,
+    onModelChange: vi.fn(),
+    scope: null,
+    contextRatio: 0,
+  };
+  const view = render(
+    <NextIntlClientProvider locale="en" messages={messages}>
+      <Composer {...base} {...initial} />
+    </NextIntlClientProvider>,
+  );
+  return {
+    rerender: (next: Partial<React.ComponentProps<typeof Composer>>) =>
+      view.rerender(
+        <NextIntlClientProvider locale="en" messages={messages}>
+          <Composer {...base} {...next} />
+        </NextIntlClientProvider>,
+      ),
+  };
+}

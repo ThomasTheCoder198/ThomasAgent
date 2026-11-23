@@ -19,8 +19,8 @@ export type OtherEdits = { dirty: boolean; discard: () => void };
 const NO_OTHER_EDITS: OtherEdits = { dirty: false, discard: () => undefined };
 
 /** The active scope tab; leaving it with unsaved edits waits for the discard prompt's answer. */
-function useScopeTabs(orgId: string | null, draft: Draft, other: OtherEdits) {
-  const [tab, setTab] = useState<SettingsTab>("platform");
+function useScopeTabs(orgId: string | null, draft: Draft, other: OtherEdits, initialTab: SettingsTab) {
+  const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [pendingTab, setPendingTab] = useState<SettingsTab | null>(null);
   const [resetKey, setResetKey] = useState(0);
 
@@ -119,9 +119,11 @@ export function useSettingsPage(
   orgId: string | null,
   fresh: { platformRoles: unknown; orgRoles: unknown },
   other: OtherEdits = NO_OTHER_EDITS,
+  /** The tab a link asked for (`/settings?scope=org`); the platform tab otherwise. */
+  initialTab: SettingsTab = "platform",
 ) {
   const draft = useRoleDraft();
-  const tabs = useScopeTabs(orgId, draft, other);
+  const tabs = useScopeTabs(orgId, draft, other, initialTab);
   const actions = useSettingsActions(tabs.scope, draft, fresh);
   return { draft, ...tabs, ...actions };
 }

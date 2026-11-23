@@ -112,6 +112,26 @@ describe("useChatActions.send", () => {
     );
   });
 
+  it("sends the tray's files as FileUIPart[] with attachment: URLs beside the text", async () => {
+    const chat = fakeChat();
+    const { result } = actions(chat);
+    const files = [
+      { type: "file" as const, mediaType: "application/pdf", filename: "a.pdf", url: "attachment:a1" },
+    ];
+    await act(async () => result.current.send("Tóm tắt", files));
+    expect(chat.sendMessage).toHaveBeenCalledWith({ text: "Tóm tắt", files }, { body: { modelId: "m1" } });
+  });
+
+  it("a files-only message carries no empty text part", async () => {
+    const chat = fakeChat();
+    const { result } = actions(chat);
+    const files = [
+      { type: "file" as const, mediaType: "image/png", filename: "a.png", url: "attachment:a2" },
+    ];
+    await act(async () => result.current.send("", files));
+    expect(chat.sendMessage).toHaveBeenCalledWith({ files }, { body: { modelId: "m1" } });
+  });
+
   it("leaves the thread alone when nothing is pending", async () => {
     const chat = fakeChat([{ id: "a1", role: "assistant", parts: [{ type: "text", text: "Xong" }] }]);
     const { result } = actions(chat);

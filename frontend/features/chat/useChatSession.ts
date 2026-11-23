@@ -1,5 +1,6 @@
 "use client";
 
+import type { FileUIPart } from "ai";
 import { useMemo, useState } from "react";
 
 import type { ModelChoice } from "@/features/registry/types";
@@ -77,6 +78,8 @@ function useModelSelection(
   return { picked, setModelId, modelId: picked ?? override ?? modelChoice.defaultModelId };
 }
 
+const pickRefusal = ({ budget, refusal }: ReturnType<typeof useBudgetRefusal>) => ({ budget, refusal });
+
 /** AI SDK `useChat` wired to core's stream, plus the model choice, Stop, Steer, the approval answer and W7's notices. */
 export function useChatSession({
   orgId,
@@ -118,17 +121,17 @@ export function useChatSession({
     modelId,
     setModelId,
     ...actions,
-    send: (text: string) => {
+    send: (text: string, files?: FileUIPart[]) => {
       refusal.remember(text);
-      actions.send(text);
+      actions.send(text, files);
     },
     retry: () => {
       refusal.remember("");
       actions.retry();
     },
     ...controls,
-    /** D1: set while the last send was refused for today's cap; the composer waits for the raise. */
-    budget: refusal.budget,
+    /** D1: `budget` waits for the raise; `refusal` (budget or attachments) gives the draft back to the composer. */
+    ...pickRefusal(refusal),
   };
 }
 

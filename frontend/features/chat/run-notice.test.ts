@@ -92,6 +92,17 @@ describe("run notice for RUN_BUDGET_EXCEEDED, and the daily budget refusal", () 
     const error = new ApiError(ErrorCode.BUDGET_DAILY_EXCEEDED, "x", 402, undefined, "req_6");
     expect(runNoticeOf({ lastRun: null, streamError: error, busy: false })).toBeUndefined();
   });
+
+  // The draft and chips go back to the composer and the catalog toast explains it; the thread has no run to describe.
+  it.each([
+    ErrorCode.ATTACHMENT_NOT_READY,
+    ErrorCode.ATTACHMENT_VISION_UNAVAILABLE,
+    ErrorCode.ATTACHMENT_LIMIT_REACHED,
+    ErrorCode.ATTACHMENT_NOT_FOUND,
+  ])("leaves a send refused for its attachments (%s) to the composer", (code) => {
+    const error = new ApiError(code, "x", 409, undefined, "req_7");
+    expect(runNoticeOf({ lastRun: null, streamError: error, busy: false })).toBeUndefined();
+  });
 });
 
 describe("run notice for parked runs", () => {

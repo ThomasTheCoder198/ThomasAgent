@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 
+import { GoogleSources } from "@/features/google/components/GoogleSources";
 import { FileList } from "@/features/knowledge-bases/components/FileList";
 import { KbPageHeader } from "@/features/knowledge-bases/components/KbPageHeader";
 import { KnowledgeBaseHeader } from "@/features/knowledge-bases/components/KnowledgeBaseHeader";
@@ -42,6 +43,7 @@ export default async function KnowledgeBasePage({
         initialFiles={files}
         initialCursor={cursor}
       />
+      <GoogleSources key={`google-${knowledgeBase.id}`} orgId={orgId} kbId={knowledgeBase.id} />
     </div>
   );
 }

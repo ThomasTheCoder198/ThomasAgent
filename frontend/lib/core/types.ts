@@ -64,6 +64,17 @@ export type WidgetInput = Schemas["WidgetInput"];
 export type WidgetVisitor = Schemas["WidgetVisitor"];
 export type WidgetConversation = Schemas["WidgetConversation"];
 
+export type ChatAttachment = Schemas["ChatAttachment"];
+export type ChatAttachmentUpload = Schemas["ChatAttachmentUpload"];
+export type ChatAttachmentInput = Schemas["ChatAttachmentInput"];
+export type SavedToKb = Schemas["SavedToKb"];
+
+export type GoogleConnection = Schemas["GoogleConnection"];
+export type GoogleAuthStart = Schemas["GoogleAuthStart"];
+export type GooglePickerConfig = Schemas["GooglePickerConfig"];
+export type KbSource = Schemas["KbSource"];
+export type KbSourceInput = Schemas["KbSourceInput"];
+
 export type McpKey = Schemas["McpKey"];
 export type McpKeyInput = Schemas["McpKeyInput"];
 export type McpKeyPatch = Schemas["McpKeyPatch"];

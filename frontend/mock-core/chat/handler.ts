@@ -22,6 +22,8 @@ import { RunClock } from "./writer.ts";
 import { runConnectRefresh, runWidgets } from "./widgets.ts";
 import { runMcp } from "./mcp.ts";
 import { runExternalSources } from "./external-sources.ts";
+import { attachedOrRefused, resolveAttachments, runAttachmentAnswer } from "./attachments.ts";
+import type { ChatAttachment } from "../../lib/core/types.ts";
 
 const SSE_HEADERS = {
   "Cache-Control": "no-cache, no-transform",
@@ -92,6 +94,8 @@ type Play = {
   decision: Decision | undefined;
   scenario: ReturnType<typeof scenarioOf>;
   run: { steers: string[] };
+  /** The message's attachments (M5): a message with files gets an answer that cites them. */
+  files: ChatAttachment[];
 };
 
 /**
@@ -117,6 +121,11 @@ async function playRun({ writer, clock, runId, decision, scenario, run }: Play):
     const regenerate = scenario === "regenerate";
     return runPhaseOne(writer, clock, runId, () => run.steers.splice(0), { summarizedTurns, regenerate });
   }
+  return false;
+}
+
+async function playAttachments({ writer, clock, runId, files }: Play) {
+  await runAttachmentAnswer(writer, clock, runId, files);
   return false;
 }
 
@@ -197,6 +206,8 @@ export async function chat(req: IncomingMessage, res: ServerResponse, orgId: str
   }
   const scenario = scenarioOf(body.message);
   if (refusedForBudget(req, res, scenario)) return;
+  const files = attachedOrRefused(req, res, resolveAttachments(orgId, body.id, body.message));
+  if (!files) return;
   const agentId = agentFor(orgId, body);
   if (!agentId) {
     sendError(req, res, ErrorCode.AGENT_NOT_FOUND);
@@ -216,7 +227,9 @@ export async function chat(req: IncomingMessage, res: ServerResponse, orgId: str
   const stream = createUIMessageStream<ChatMessage>({
     originalMessages,
     execute: async ({ writer }) => {
-      parked = await playRun({ writer, clock, runId, decision, scenario, run });
+      const play = { writer, clock, runId, decision, scenario, run, files };
+      // A message with files gets the answer that cites them (M5); every other run follows its scenario.
+      parked = files.length > 0 ? await playAttachments(play) : await playRun(play);
     },
     onEnd: ({ messages }) => {
       const end = endOf(clock, failureCode, parked);

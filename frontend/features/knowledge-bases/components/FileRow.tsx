@@ -155,6 +155,9 @@ function RowActions({
   );
 }
 
+/** The row's anchor: a Google source links to the file it was ingested as (the row lights up as the URL target). */
+export const kbFileAnchor = (fileId: string) => `kb-file-${fileId}`;
+
 /** A ruled row; below `md` it stacks: name and status first, then size and date, with the actions at the end. */
 export function FileRow(props: Props) {
   const { file } = props;
@@ -166,7 +169,10 @@ export function FileRow(props: Props) {
   /** The menu closes with its item, so the dialog must hand focus back to the menu's button; inline it finds its opener. */
   const returnFocus = useRef<HTMLElement | null>(null);
   return (
-    <li className="border-divider grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b px-3 py-3 md:grid-cols-[minmax(0,1fr)_14rem_5rem_11rem_7.5rem] md:gap-x-6">
+    <li
+      id={kbFileAnchor(file.id)}
+      className="border-divider target:bg-accent grid scroll-mt-16 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 border-b px-3 py-3 md:grid-cols-[minmax(0,1fr)_14rem_5rem_11rem_7.5rem] md:gap-x-6"
+    >
       <span className="flex min-w-0 items-baseline gap-2">
         <span className="text-body truncate font-semibold" title={file.name}>
           {file.name}

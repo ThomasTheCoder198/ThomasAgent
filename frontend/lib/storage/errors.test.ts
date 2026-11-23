@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import en from "@/messages/en.json";
 import vi from "@/messages/vi.json";
 
-import { STORAGE_PROBLEMS, storageProblem } from "./storage-errors";
-import { INTERRUPTED_CODE, NETWORK_CODE, StorageUploadError } from "./upload";
+import { STORAGE_PROBLEMS, storageProblem } from "./errors";
+import { INTERRUPTED_CODE, NETWORK_CODE, StorageUploadError } from "./post";
 
 describe("storageProblem", () => {
   it.each([
@@ -30,7 +30,7 @@ describe("storageProblem", () => {
   it("has a message for every problem in both locales", () => {
     for (const messages of [en, vi]) {
       for (const problem of STORAGE_PROBLEMS) {
-        expect(messages.kb.storage[problem]).toContain("<mono>{code}</mono>");
+        expect(messages.storage[problem]).toContain("<mono>{code}</mono>");
       }
     }
   });

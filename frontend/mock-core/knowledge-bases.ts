@@ -134,6 +134,46 @@ export function knowledgeBasesOf(orgId: string): KnowledgeBase[] {
   return org ? listedKnowledgeBases(dataFor(orgId, org)) : [];
 }
 
+/**
+ * Save to KB of a chat attachment (M5 R10): ragx copies the object server-side and ingests it as a new file; the
+ * same bytes already in the KB answer that file instead (sha256 dedup). Undefined when the org or KB is unknown.
+ */
+export function copyIntoKb(
+  orgId: string,
+  kbId: string,
+  name: string,
+  bytes: Buffer,
+): { file: KbFile; kbName: string } | undefined {
+  const org = findOrg(orgId);
+  const data = org ? dataFor(orgId, org) : undefined;
+  const kb = data?.kbs.find((k) => k.id === kbId);
+  if (!data || !kb) return undefined;
+  const id = randomUUID();
+  const stored = putObject(objectKey(orgId, kbId, id), bytes, name);
+  const duplicate = data.files.find((f) => f.kbId === kbId && f.sha256 === stored.sha256);
+  if (duplicate) {
+    deleteObject(objectKey(orgId, kbId, id));
+    return { file: duplicate, kbName: kb.name };
+  }
+  const at = now();
+  const file: KbFile = {
+    id,
+    kbId,
+    name,
+    version: versionOf(data, kbId, name),
+    contentType: OCTET_TYPE,
+    sizeBytes: bytes.length,
+    sha256: stored.sha256,
+    status: "pending",
+    errorCode: "",
+    degraded: false,
+    createdAt: at,
+    updatedAt: at,
+  };
+  data.files = [file, ...data.files];
+  return { file, kbName: kb.name };
+}
+
 function findKb(ctx: Ctx, kbId: string): KnowledgeBase | undefined {
   return ctx.data.kbs.find((k) => k.id === kbId);
 }

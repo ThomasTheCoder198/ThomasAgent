@@ -6,6 +6,8 @@ import { mcpRoute, resetMcp } from "./mcp.ts";
 import { createKey, listKeys, patchKey, resetMcpKeys, revokeKey, setMcpKeyMode } from "./mcp-keys.ts";
 import { composioRoute, resetComposio } from "./composio.ts";
 import { agentToolSources, resetToolSources } from "./agent-tool-sources.ts";
+import * as attachments from "./attachments.ts";
+import * as google from "./google.ts";
 import { createAgent, deleteAgent, getAgent, listAgents, patchAgent, resetAgents } from "./agents.ts";
 import { guard, login, logout, me } from "./auth.ts";
 import {
@@ -171,6 +173,8 @@ const routes: Route[] = [
         resetAgents();
         resetToolSources();
         resetConversations();
+        attachments.resetAttachments();
+        google.resetGoogle();
         resetRuns();
         resetInspector();
         resetJobs();
@@ -219,6 +223,20 @@ const routes: Route[] = [
     handler: (req, res, [key]) => getObjectResponse(req, res, key ?? ""),
     public: true,
   },
+  {
+    method: "POST",
+    pattern: /^\/__mock\/google$/,
+    handler: (req, res) => {
+      google.setGoogleState(new URL(req.url ?? "/", "http://mock-core").searchParams);
+      sendData(res, { status: "set" });
+    },
+    public: true,
+  },
+  // Stands in for Google's consent screen; the session cookie is the web's, so it is public here.
+  { method: "GET", pattern: /^\/__mock\/google\/consent$/, handler: google.consent, public: true },
+  // Chat attachments go to their own bucket (M5 5.2), posted by the browser like KB files.
+  { method: "OPTIONS", pattern: /^\/__mock\/s3\/chat-attachments$/, handler: preflight, public: true },
+  { method: "POST", pattern: /^\/__mock\/s3\/chat-attachments$/, handler: postObject, public: true },
   { method: "GET", pattern: /^\/api\/v1\/auth\/me$/, handler: me },
   { method: "POST", pattern: /^\/api\/v1\/auth\/logout$/, handler: logout },
   // Platform routes (R11): session only, no org in the path.
@@ -378,6 +396,76 @@ const routes: Route[] = [
         ? sendData(r, { ...found, messages: found.messages.slice(-CONVERSATION_PAGE_LIMIT) })
         : sendError(q, r, ErrorCode.CONVERSATION_NOT_FOUND);
     },
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/conversations/([^/]+)/attachments$`),
+    handler: (q, r, [o, c]) => attachments.listAttachments(q, r, orgOf(o), idOf(c)),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^${ORG}/conversations/([^/]+)/attachments$`),
+    handler: (q, r, [o, c]) => attachments.createAttachment(q, r, orgOf(o), idOf(c)),
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/conversations/([^/]+)/attachments/([^/]+)$`),
+    handler: (q, r, [o, c, a]) => attachments.getAttachment(q, r, orgOf(o), idOf(c), idOf(a)),
+  },
+  {
+    method: "DELETE",
+    pattern: new RegExp(`^${ORG}/conversations/([^/]+)/attachments/([^/]+)$`),
+    handler: (q, r, [o, c, a]) => attachments.deleteAttachment(q, r, orgOf(o), idOf(c), idOf(a)),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^${ORG}/conversations/([^/]+)/attachments/([^/]+)/confirm$`),
+    handler: (q, r, [o, c, a]) => attachments.confirmAttachment(q, r, orgOf(o), idOf(c), idOf(a)),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^${ORG}/conversations/([^/]+)/attachments/([^/]+)/save-to-kb$`),
+    handler: (q, r, [o, c, a]) => attachments.saveAttachmentToKb(q, r, orgOf(o), idOf(c), idOf(a)),
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/google/connection$`),
+    handler: (q, r, [o]) => google.getConnection(q, r, orgOf(o)),
+  },
+  {
+    method: "DELETE",
+    pattern: new RegExp(`^${ORG}/google/connection$`),
+    handler: (q, r, [o]) => google.disconnect(q, r, orgOf(o)),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^${ORG}/google/oauth/start$`),
+    handler: (q, r, [o]) => google.startAuth(q, r, orgOf(o)),
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/google/picker-config$`),
+    handler: (q, r, [o]) => google.pickerConfig(q, r, orgOf(o)),
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/knowledge-bases/([^/]+)/sources$`),
+    handler: (q, r, [o, k]) => google.listSources(q, r, orgOf(o), idOf(k)),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^${ORG}/knowledge-bases/([^/]+)/sources$`),
+    handler: (q, r, [o, k]) => google.addSource(q, r, orgOf(o), idOf(k)),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^${ORG}/knowledge-bases/([^/]+)/sources/([^/]+)/sync$`),
+    handler: (q, r, [o, k, s]) => google.syncSource(q, r, orgOf(o), idOf(k), idOf(s)),
+  },
+  {
+    method: "DELETE",
+    pattern: new RegExp(`^${ORG}/knowledge-bases/([^/]+)/sources/([^/]+)$`),
+    handler: (q, r, [o, k, s]) => google.deleteSource(q, r, orgOf(o), idOf(k), idOf(s)),
   },
   { method: "POST", pattern: new RegExp(`^${ORG}/chat$`), handler: (q, r, [o]) => chat(q, r, orgOf(o)) },
   {

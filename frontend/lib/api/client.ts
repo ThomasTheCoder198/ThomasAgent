@@ -10,6 +10,7 @@ export const CSRF_COOKIE = "thomas_csrf";
 export const CSRF_HEADER = "X-CSRF-Token";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const NO_CONTENT = 204;
+const ACCEPTED = 202;
 
 /** A list endpoint's `meta.page`: the cursor of the next page (null on the last) and the page size. */
 export type Page = FilePage;
@@ -75,18 +76,25 @@ function buildHeaders(init: RequestInit | undefined, locale: Locale): Headers {
   return headers;
 }
 
+/** The JSON envelope, or undefined for queued work (a KB source sync) that answers 202 with no body at all. */
+async function readBody<T>(res: Response, locale: Locale): Promise<Envelope<T> | undefined> {
+  try {
+    const text = res.status === ACCEPTED ? await res.text() : undefined;
+    if (text === "") return undefined;
+    return (text === undefined ? await res.json() : JSON.parse(text)) as Envelope<T>;
+  } catch {
+    throw networkError(locale);
+  }
+}
+
 export async function parseEnvelope<T>(
   res: Response,
   locale: Locale,
 ): Promise<{ data: T; page?: Page; counts?: unknown }> {
   // Ragx deletes answer 204 and core's app proxy passes it through unchanged.
   if (res.status === NO_CONTENT) return { data: undefined as T };
-  let body: Envelope<T>;
-  try {
-    body = (await res.json()) as Envelope<T>;
-  } catch {
-    throw networkError(locale);
-  }
+  const body = await readBody<T>(res, locale);
+  if (body === undefined) return { data: undefined as T };
   if (res.ok && body.data !== undefined) {
     const { page, counts } = body.meta ?? {};
     return { data: body.data, page, counts };

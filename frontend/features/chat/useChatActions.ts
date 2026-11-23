@@ -1,6 +1,7 @@
 "use client";
 
 import type { UseChatHelpers } from "@ai-sdk/react";
+import type { FileUIPart } from "ai";
 
 import type { ApprovalDecision } from "./components/ApprovalSign";
 import { supersedePendingApprovals } from "./approvals";
@@ -27,14 +28,16 @@ export function useChatActions({ chat, run, send: sendOptions, conversationPath,
     run.setStreamError(undefined);
   }
 
-  function send(text: string) {
+  /** `files` are the tray's ready attachments (`attachment:` URLs only); a files-only message sends no text part. */
+  function send(text: string, files: FileUIPart[] = []) {
     begin();
     // The URL follows the conversation without remounting the stream (Next syncs native history calls).
     if (chat.messages.length === 0) window.history.replaceState(null, "", conversationPath);
     // Core closes every pending approval when a new message begins a run (R5); the signs here follow at once.
     const open = supersedePendingApprovals(chat.messages);
     if (open !== chat.messages) chat.setMessages(open);
-    void chat.sendMessage({ text }, requestOptions);
+    const message = files.length === 0 ? { text } : text ? { text, files } : { files };
+    void chat.sendMessage(message, requestOptions);
   }
 
   function retry() {

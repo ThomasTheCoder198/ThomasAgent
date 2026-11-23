@@ -2,6 +2,8 @@ import type { ApiError } from "@/lib/api/client";
 import type { RunSummary } from "@/lib/core/types";
 import { ErrorCode, errorDefinitions } from "@/lib/errors/codes.gen";
 
+import { isAttachmentRefusal } from "./send-refusal";
+
 /** What the thread says about the run that did not end in an answer here (W7, 2b-5 I2/I3). */
 export type RunNotice =
   | { kind: "stopped"; requestId: string | undefined }
@@ -18,9 +20,12 @@ type Input = { lastRun: RunSummary | null; streamError: ApiError | undefined; bu
 const isCode = (value: string): value is ErrorCode => Object.hasOwn(errorDefinitions, value);
 const present = (value: string) => (value === "" ? undefined : value);
 
-/** What this tab's own stream failure says; a refused send is the budget notice's, not the thread's (D1). */
+/**
+ * What this tab's own stream failure says; a refused send is the budget notice's (D1) or, refused for its attachments,
+ * the composer's (the draft and chips come back), not the thread's.
+ */
 function streamNoticeOf(error: ApiError): RunNotice | undefined {
-  if (error.code === ErrorCode.BUDGET_DAILY_EXCEEDED) return undefined;
+  if (error.code === ErrorCode.BUDGET_DAILY_EXCEEDED || isAttachmentRefusal(error)) return undefined;
   if (error.code === ErrorCode.RUN_BUDGET_EXCEEDED) return { kind: "runCap", requestId: error.requestId };
   return { kind: "stream", error };
 }

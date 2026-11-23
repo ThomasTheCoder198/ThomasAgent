@@ -25,6 +25,10 @@ type Props = {
   onConfirm: () => Promise<void>;
   /** Where focus goes on close when the opener is gone (a menu item closes with its menu). */
   returnFocusRef?: RefObject<HTMLElement | null>;
+  /** The destructive button's words when they are not "Delete" (Remove source, Disconnect). */
+  confirmLabel?: string;
+  /** The cancel button's words, for dialogs outside the KB namespace. */
+  cancelLabel?: string;
 };
 
 /** Names the item and what goes with it, and reports the outcome as a toast. */
@@ -35,6 +39,8 @@ export function ConfirmDelete({
   successMessage,
   onConfirm,
   returnFocusRef,
+  confirmLabel,
+  cancelLabel,
 }: Props) {
   const t = useTranslations("kb");
   const notify = useNotify();
@@ -61,10 +67,10 @@ export function ConfirmDelete({
           <AlertDialogDescription>{body}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel variant="ghost">{t("cancel")}</AlertDialogCancel>
+          <AlertDialogCancel variant="ghost">{cancelLabel ?? t("cancel")}</AlertDialogCancel>
           {/* A plain Button, not AlertDialogAction: the dialog must stay open while the request runs or fails. */}
           <Button variant="destructive" onClick={() => void confirm()} pending={pending}>
-            {t("delete")}
+            {confirmLabel ?? t("delete")}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

@@ -52,6 +52,46 @@ describe("toChatBody", () => {
     expect(body.trigger).toBe("submit-message");
   });
 
+  it("file parts go up as attachment: URLs, never data:", () => {
+    const withFile: ChatMessage = {
+      id: "m2",
+      role: "user",
+      parts: [
+        { type: "file", mediaType: "application/pdf", filename: "a.pdf", url: "attachment:3f1c" },
+        { type: "text", text: "Tóm tắt" },
+      ],
+    };
+    const body = toChatBody({
+      id: "c1",
+      trigger: "submit-message",
+      messageId: undefined,
+      messages: [withFile],
+      options: {},
+    });
+    expect(body.message.parts[0]).toEqual({
+      type: "file",
+      mediaType: "application/pdf",
+      filename: "a.pdf",
+      url: "attachment:3f1c",
+    });
+    for (const url of ["data:application/pdf;base64,QUJD", "https://example.com/a.pdf", "blob:http://x/1"]) {
+      const inline: ChatMessage = {
+        id: "m3",
+        role: "user",
+        parts: [{ type: "file", mediaType: "application/pdf", filename: "a.pdf", url }],
+      };
+      expect(() =>
+        toChatBody({
+          id: "c1",
+          trigger: "submit-message",
+          messageId: undefined,
+          messages: [inline],
+          options: {},
+        }),
+      ).toThrow(/attachment:/);
+    }
+  });
+
   it("drops options that are not strings", () => {
     const body = toChatBody({
       id: "c1",

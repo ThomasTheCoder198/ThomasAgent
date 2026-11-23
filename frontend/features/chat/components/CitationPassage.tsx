@@ -19,6 +19,12 @@ function Fallback() {
   return <p className="text-muted-foreground">{t("citationPassageInEvidence")}</p>;
 }
 
+/** An attachment has no KB preview to fall back on: without stored text there is no passage to show. */
+function NoAttachmentPassage() {
+  const t = useTranslations("attachments.evidence");
+  return <p className="text-muted-foreground">{t("passageUnavailable")}</p>;
+}
+
 function LoadedPassage({
   orgId,
   locator,
@@ -85,6 +91,7 @@ export function CitationPassage({ source, block }: { source: CitedSource; block?
         <Highlighted text={source.snippet} />
       </div>
     );
+  if (source.locator?.attachmentId) return <NoAttachmentPassage />;
   if (!orgId || !source.locator) return <Fallback />;
   return (
     <LoadedPassage

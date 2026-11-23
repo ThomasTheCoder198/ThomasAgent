@@ -363,7 +363,6 @@
     "inputLabel": "Tin nhắn",
     "send": "Gửi",
     "stop": "Dừng",
-    "attachSoon": "Đính kèm file có ở M5",
     "model": "Model",
     "toolScope": "{count, plural, other {# tool}}",
     "toolScopeUnavailable": "Chưa tải được tool",
@@ -657,16 +656,6 @@
       "size": "Tệp tối đa 50 MB.",
       "empty": "Tệp rỗng."
     },
-    "storage": {
-      "sizeMismatch": "Tệp đã thay đổi sau khi được chọn. Hãy chọn lại (<mono>{code}</mono>).",
-      "denied": "Liên kết tải lên đã hết hạn hoặc bị từ chối. Thử lại để lấy liên kết mới (<mono>{code}</mono>).",
-      "timeout": "Kho lưu trữ đã ngừng chờ tệp. Hãy thử lại (<mono>{code}</mono>).",
-      "busy": "Kho lưu trữ đang bận. Đợi một lát rồi thử lại (<mono>{code}</mono>).",
-      "fault": "Kho lưu trữ gặp lỗi nội bộ. Hãy thử lại (<mono>{code}</mono>).",
-      "unreachable": "Không kết nối được tới kho lưu trữ tệp. Kiểm tra kết nối rồi thử lại (<mono>{code}</mono>).",
-      "interrupted": "Quá trình tải lên bị gián đoạn. Hãy thử lại (<mono>{code}</mono>).",
-      "rejected": "Kho lưu trữ từ chối tệp (<mono>{code}</mono>)."
-    },
     "status": {
       "pending": "Đang chờ",
       "parsing": "Đang phân tích",
@@ -696,6 +685,16 @@
       "pollFailed": "Không làm mới được danh sách tài liệu."
     },
     "namePlaceholder": "VD: Tài liệu sản phẩm"
+  },
+  "storage": {
+    "sizeMismatch": "Tệp đã thay đổi sau khi được chọn. Hãy chọn lại (<mono>{code}</mono>).",
+    "denied": "Liên kết tải lên đã hết hạn hoặc bị từ chối. Thử lại để lấy liên kết mới (<mono>{code}</mono>).",
+    "timeout": "Kho lưu trữ đã ngừng chờ tệp. Hãy thử lại (<mono>{code}</mono>).",
+    "busy": "Kho lưu trữ đang bận. Đợi một lát rồi thử lại (<mono>{code}</mono>).",
+    "fault": "Kho lưu trữ gặp lỗi nội bộ. Hãy thử lại (<mono>{code}</mono>).",
+    "unreachable": "Không kết nối được tới kho lưu trữ tệp. Kiểm tra kết nối rồi thử lại (<mono>{code}</mono>).",
+    "interrupted": "Quá trình tải lên bị gián đoạn. Hãy thử lại (<mono>{code}</mono>).",
+    "rejected": "Kho lưu trữ từ chối tệp (<mono>{code}</mono>)."
   },
   "orgs": {
     "menuLabel": "Tổ chức",
@@ -1362,5 +1361,135 @@
     "title": "Bạn đang ngoại tuyến",
     "body": "Không có kết nối mạng. Trang sẽ tự tải lại khi có mạng, hoặc thử lại ngay.",
     "retry": "Thử lại"
+  },
+  "attachments": {
+    "attach": "Đính kèm tệp",
+    "trayLabel": "Tệp đính kèm",
+    "dropHere": "Thả tệp để đính kèm",
+    "dropWait": "Đợi câu trả lời xong để đính kèm",
+    "placeholderFiles": "Hỏi về tệp đính kèm…",
+    "remove": "Gỡ {name}",
+    "retry": "Thử lại",
+    "counter": "{count}/{max}",
+    "state": {
+      "queued": "Đang chờ",
+      "uploading": "Đang tải lên {percent}%",
+      "processing": "Đang đọc tệp…",
+      "pages": "{count, plural, other {# trang}}",
+      "indexed": "Tệp lớn · tra cứu khi cần",
+      "image": "Ảnh",
+      "ready": "Sẵn sàng",
+      "expired": "Đã hết hạn",
+      "saving": "Đang lưu vào KB…",
+      "unknown": "Không rõ trạng thái"
+    },
+    "failure": {
+      "timeout": "Đọc tệp quá lâu",
+      "vision": "Agent này không đọc được ảnh",
+      "noText": "Không đọc được chữ trong tệp",
+      "type": "Định dạng không hỗ trợ",
+      "size": "Lớn hơn {size}",
+      "perMessage": "Tối đa {max} tệp mỗi tin nhắn",
+      "perConversation": "Hội thoại đã có {max} tệp"
+    },
+    "problems": {
+      "title": "{count} tệp không được đính kèm",
+      "type": "{name}: định dạng không hỗ trợ ({types})",
+      "size": "{name}: lớn hơn {size}",
+      "empty": "{name}: tệp rỗng",
+      "perMessage": "Tối đa {max} tệp mỗi tin nhắn",
+      "perConversation": "Hội thoại đã có {max} tệp"
+    },
+    "blocked": {
+      "uploading": "Đang tải {count} tệp — gửi khi xong",
+      "failed": "Gỡ hoặc thử lại tệp lỗi để gửi"
+    },
+    "announce": {
+      "ready": "{name} đã sẵn sàng",
+      "failed": "{name} lỗi: {reason}"
+    },
+    "menu": "{name}, tùy chọn",
+    "saveToKb": "Lưu vào Knowledge Base",
+    "savedToKb": "Đã lưu vào KB",
+    "toast": {
+      "saved": "Đã lưu {file} vào {kb}",
+      "alreadySaved": "{file} đã có trong {kb}",
+      "openKb": "Mở KB"
+    },
+    "evidence": {
+      "overline": "Tệp đính kèm",
+      "page": "Trang {page}",
+      "pages": "Trang {start}–{end}",
+      "passageUnavailable": "Không có đoạn trích cho nguồn này.",
+      "expired": "Tệp đã hết hạn"
+    }
+  },
+  "google": {
+    "title": "Google Drive",
+    "hint": "Liên kết Google Docs và Sheets vào Knowledge Base. Chỉ đọc các tệp bạn chọn.",
+    "notConfigured": "Máy chủ chưa cấu hình Google (CORE_GOOGLE_CLIENT_ID).",
+    "connect": "Kết nối Google",
+    "reconnect": "Kết nối lại Google",
+    "waiting": "Đang chờ Google…",
+    "fallback": "Mở trang đăng nhập Google",
+    "connectedBadge": "Đã kết nối",
+    "connectedSince": "đã kết nối {date}",
+    "revokedBadge": "Cần kết nối lại",
+    "revokedBody": "Google đã thu hồi quyền; các nguồn sẽ không đồng bộ cho tới khi kết nối lại.",
+    "disconnect": "Ngắt kết nối",
+    "loadFailed": "Không tải được kết nối Google",
+    "retry": "Thử lại",
+    "disconnectDialog": {
+      "title": "Ngắt kết nối Google?",
+      "body": "Tài khoản {email} sẽ bị ngắt. Các nguồn Google sẽ ngừng đồng bộ. Tệp đã nạp vẫn còn trong KB.",
+      "cancel": "Hủy",
+      "confirm": "Ngắt kết nối"
+    },
+    "connectedPage": {
+      "title": "Đã kết nối Google",
+      "body": "Bạn có thể đóng cửa sổ này.",
+      "failedTitle": "Chưa kết nối được Google",
+      "failedBody": "Đóng cửa sổ này và thử lại từ Cài đặt."
+    },
+    "sources": {
+      "title": "Nguồn Google",
+      "add": "Thêm từ Google",
+      "opening": "Đang mở Google…",
+      "notConnected": "Kết nối Google trong Cài đặt để liên kết Docs và Sheets.",
+      "openSettings": "Mở Cài đặt",
+      "empty": "Chưa có nguồn nào. Thêm một Google Doc hoặc Sheet để KB tự cập nhật.",
+      "listLabel": "Nguồn Google của KB",
+      "kindDoc": "Google Doc",
+      "kindSheet": "Google Sheet",
+      "syncedAgo": "đồng bộ {time}",
+      "neverSynced": "chưa đồng bộ",
+      "actions": "Tùy chọn {name}",
+      "sync": "Đồng bộ lại",
+      "openInGoogle": "Mở trong Google",
+      "remove": "Gỡ nguồn",
+      "removeTitle": "Gỡ nguồn {name}?",
+      "removeBody": "Tệp đã nạp vẫn còn trong KB; chỉ ngừng đồng bộ.",
+      "cancel": "Hủy",
+      "loadFailed": "Không tải được nguồn Google",
+      "retry": "Thử lại",
+      "status": {
+        "syncing": "Đang đồng bộ",
+        "ready": "Đã đồng bộ",
+        "failed": "Lỗi",
+        "auth_required": "Cần kết nối lại"
+      }
+    },
+    "toast": {
+      "connected": "Đã kết nối Google",
+      "disconnected": "Đã ngắt kết nối Google",
+      "linked": "Đã liên kết {name}",
+      "syncing": "Đang đồng bộ {name}",
+      "removed": "Đã gỡ nguồn {name}",
+      "pickerFailed": "Không mở được Google Picker",
+      "pickerFailedDetail": "Bấm lại để thử lần nữa.",
+      "notSupported": "Chỉ hỗ trợ Google Docs và Sheets",
+      "conflict": "Tệp này đã được liên kết vào KB này",
+      "reconnectHint": "Kết nối lại Google trong Cài đặt."
+    }
   }
 }

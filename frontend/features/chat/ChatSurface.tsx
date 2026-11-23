@@ -3,14 +3,21 @@
 import Link from "next/link";
 import { ChatOrgContext } from "./ChatOrgContext";
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
+import { useAttachmentProblems } from "@/features/attachments/useAttachmentProblems";
+import { useAttachmentQueue, type AttachmentItem } from "@/features/attachments/useAttachmentQueue";
+import {
+  useConversationAttachments,
+  type ConversationAttachments,
+} from "@/features/attachments/useConversationAttachments";
 import { BudgetNotice } from "@/features/budget/BudgetNotice";
 import { EmptyState } from "@/features/shell/EmptyState";
 import type { ModelChoice } from "@/features/registry/types";
 import { cn } from "@/lib/cn";
 import type { Agent, RunSummary } from "@/lib/core/types";
+import { useNotify } from "@/lib/useNotify";
 
 import { AssistantMessage, PendingReply, UserMessage } from "./components/AssistantMessage";
 import { ChatHeader } from "./components/ChatHeader";
@@ -50,7 +57,15 @@ const CHAT_COLUMN = "mx-auto w-full max-w-3xl px-4 md:px-6";
 type Session = ReturnType<typeof useChatSession>;
 type Evidence = ReturnType<typeof useEvidence>;
 
-function Thread({ session, evidence }: { session: Session; evidence: Evidence }) {
+function Thread({
+  session,
+  evidence,
+  stored,
+}: {
+  session: Session;
+  evidence: Evidence;
+  stored: ConversationAttachments;
+}) {
   const { messages, busy, status, notice } = session;
   const lastIndex = messages.length - 1;
   const awaitingFirstChunk = status === "submitted" && messages.at(-1)?.role === "user";
@@ -58,7 +73,7 @@ function Thread({ session, evidence }: { session: Session; evidence: Evidence })
     <div className={cn(CHAT_COLUMN, "pt-8")}>
       {messages.map((message, index) =>
         message.role === "user" ? (
-          <UserMessage key={message.id} message={message} />
+          <UserMessage key={message.id} message={message} attachments={stored} />
         ) : (
           <AssistantMessage
             key={message.id}
@@ -110,7 +125,9 @@ function viewsOf(session: Session, evidence: Evidence) {
 
 type BodyProps = {
   orgId: string;
+  chatId: string;
   session: Session;
+  stored: ConversationAttachments;
   evidence: Evidence;
   lastView: RunView | undefined;
   scope: ChatScope | null;
@@ -123,11 +140,54 @@ type BodyProps = {
  * Empty: from md the hero, composer and source chips gather in the vertical middle; below md the hero
  * takes the top and the composer stays docked at the bottom so the keyboard never covers it.
  */
-function ChatBody({ orgId, session, evidence, lastView, scope, modelChoice }: BodyProps) {
+/**
+ * The composer's attachment tray. Attachments belong to the conversation, not the Agent, so changing the Agent of a
+ * new chat keeps it. A send takes the tray; a send core refuses before storing it (budget, attachments) gets the
+ * chips back with the text.
+ */
+function useComposerAttachments(
+  orgId: string,
+  chatId: string,
+  session: Session,
+  stored: ConversationAttachments,
+) {
+  const notify = useNotify();
+  const onProblems = useAttachmentProblems();
+  const queue = useAttachmentQueue({
+    orgId,
+    conversationId: chatId,
+    storedCount: stored.count,
+    onProblems,
+    onError: notify.error,
+  });
+  const taken = useRef<AttachmentItem[]>([]);
+  const refusal = session.refusal;
+  const { restore } = queue;
+  useEffect(() => {
+    if (!refusal) return;
+    restore(taken.current, refusal.code);
+    taken.current = [];
+    // Only a new refusal restores; `restore` changes identity every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refusal?.key]);
+
+  function send(text: string) {
+    const { parts, snapshot } = queue.take();
+    taken.current = snapshot;
+    stored.remember(snapshot.flatMap((item) => (item.attachment ? [item.attachment] : [])));
+    session.send(text, parts);
+  }
+
+  const readyCount = queue.items.filter((item) => item.state === "ready").length;
+  return { composer: { ...queue, readyCount }, send };
+}
+
+function ChatBody({ orgId, chatId, session, stored, evidence, lastView, scope, modelChoice }: BodyProps) {
   const toolCount = useAgentToolCount(orgId, scope?.agent.id);
   const threadRef = useStickToBottom<HTMLDivElement>(session.messages);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const empty = session.messages.length === 0;
+  const files = useComposerAttachments(orgId, chatId, session, stored);
   return (
     <div
       className={cn("flex min-h-0 flex-1 flex-col", empty && "overflow-y-auto md:justify-center md:pb-12")}
@@ -136,7 +196,7 @@ function ChatBody({ orgId, session, evidence, lastView, scope, modelChoice }: Bo
         <HeroIntro className="order-1 pt-8 pb-6 md:pb-8" />
       ) : (
         <div ref={threadRef} className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]">
-          <Thread session={session} evidence={evidence} />
+          <Thread session={session} evidence={evidence} stored={stored} />
         </div>
       )}
       <div
@@ -161,8 +221,9 @@ function ChatBody({ orgId, session, evidence, lastView, scope, modelChoice }: Bo
           fieldRef={fieldRef}
           blocked={session.budget !== undefined}
           approvalPending={session.approvalPending}
-          restore={session.budget?.draft}
-          onSend={session.send}
+          restore={session.refusal ? { key: session.refusal.key, text: session.refusal.text } : undefined}
+          onSend={files.send}
+          attachments={files.composer}
           onStop={() => void session.stop()}
           onSteer={(text) => void session.steer(text)}
           canSteer={session.canSteer}
@@ -198,6 +259,8 @@ export function ChatSurface({
   const picked = agents.find((a) => a.id === agentId);
   // A new chat follows the picker; a stored conversation keeps the scope core returned (R12).
   const liveScope = picked ? scopeOfAgent(picked) : scope;
+  const [isNew] = useState(initialMessages.length === 0);
+  const stored = useConversationAttachments(orgId, chatId, !isNew);
   const session = useChatSession({
     orgId,
     agentId,
@@ -208,7 +271,6 @@ export function ChatSurface({
     agentModels,
     conversationPath,
   });
-  const [isNew] = useState(initialMessages.length === 0);
   const title = useConversationTitle({
     orgId,
     chatId,
@@ -239,7 +301,9 @@ export function ChatSurface({
           ) : (
             <ChatBody
               orgId={orgId}
+              chatId={chatId}
               session={session}
+              stored={stored}
               evidence={evidence}
               lastView={lastView}
               scope={liveScope}
@@ -247,7 +311,13 @@ export function ChatSurface({
             />
           )}
         </div>
-        <EvidenceDock orgId={orgId} evidence={evidence} view={panelView} live={live} />
+        <EvidenceDock
+          orgId={orgId}
+          evidence={evidence}
+          view={panelView}
+          live={live}
+          attachmentStatus={stored.statusOf}
+        />
       </div>
     </ChatOrgContext>
   );
@@ -258,11 +328,13 @@ function EvidenceDock({
   evidence,
   view,
   live,
+  attachmentStatus,
 }: {
   orgId: string;
   evidence: Evidence;
   view: RunView | undefined;
   live: boolean;
+  attachmentStatus: ConversationAttachments["statusOf"];
 }) {
   return (
     <EvidencePanel
@@ -280,6 +352,7 @@ function EvidenceDock({
       usage={view?.usage}
       runId={view?.runId}
       live={live}
+      attachmentStatus={attachmentStatus}
     />
   );
 }

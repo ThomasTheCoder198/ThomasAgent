@@ -20,7 +20,7 @@ const SEEDED_AT = "2026-10-10T08:00:00Z";
 export const DEMO_ORG_ID = "3f2b7c1e-5a4d-4b8e-9c10-6d2f8a1b0e01";
 const BETA_ORG_ID = "3f2b7c1e-5a4d-4b8e-9c10-6d2f8a1b0e02";
 const GAMMA_ORG_ID = "3f2b7c1e-5a4d-4b8e-9c10-6d2f8a1b0e03";
-const DEMO_KB_ID = "9a1c2d3e-4f50-4617-8899-aabbccddee01";
+export const DEMO_KB_ID = "9a1c2d3e-4f50-4617-8899-aabbccddee01";
 
 const seed = (over: Partial<Organization> & Pick<Organization, "id" | "name">): Organization => ({
   deletedAt: null,

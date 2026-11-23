@@ -363,7 +363,6 @@
     "inputLabel": "Message",
     "send": "Send",
     "stop": "Stop",
-    "attachSoon": "File attachments arrive in M5",
     "model": "Model",
     "toolScope": "{count, plural, one {# tool} other {# tools}}",
     "toolScopeUnavailable": "Tools unavailable",
@@ -657,16 +656,6 @@
       "size": "Files can be at most 50 MB.",
       "empty": "The file is empty."
     },
-    "storage": {
-      "sizeMismatch": "The file changed after it was picked. Pick it again (<mono>{code}</mono>).",
-      "denied": "The upload link expired or was refused. Retry to get a new one (<mono>{code}</mono>).",
-      "timeout": "Storage stopped waiting for the file. Retry (<mono>{code}</mono>).",
-      "busy": "Storage is busy. Wait a moment, then retry (<mono>{code}</mono>).",
-      "fault": "Storage had an internal error. Retry (<mono>{code}</mono>).",
-      "unreachable": "Could not reach file storage. Check the connection, then retry (<mono>{code}</mono>).",
-      "interrupted": "The upload was interrupted. Retry (<mono>{code}</mono>).",
-      "rejected": "Storage refused the upload (<mono>{code}</mono>)."
-    },
     "status": {
       "pending": "Waiting",
       "parsing": "Parsing",
@@ -696,6 +685,16 @@
       "pollFailed": "Could not refresh the file list."
     },
     "namePlaceholder": "e.g. Product manuals"
+  },
+  "storage": {
+    "sizeMismatch": "The file changed after it was picked. Pick it again (<mono>{code}</mono>).",
+    "denied": "The upload link expired or was refused. Retry to get a new one (<mono>{code}</mono>).",
+    "timeout": "Storage stopped waiting for the file. Retry (<mono>{code}</mono>).",
+    "busy": "Storage is busy. Wait a moment, then retry (<mono>{code}</mono>).",
+    "fault": "Storage had an internal error. Retry (<mono>{code}</mono>).",
+    "unreachable": "Could not reach file storage. Check the connection, then retry (<mono>{code}</mono>).",
+    "interrupted": "The upload was interrupted. Retry (<mono>{code}</mono>).",
+    "rejected": "Storage refused the upload (<mono>{code}</mono>)."
   },
   "orgs": {
     "menuLabel": "Organizations",
@@ -1362,5 +1361,135 @@
     "title": "You are offline",
     "body": "There is no network connection. The page reloads by itself when you are back online, or you can retry now.",
     "retry": "Retry"
+  },
+  "attachments": {
+    "attach": "Attach files",
+    "trayLabel": "Attached files",
+    "dropHere": "Drop files to attach",
+    "dropWait": "Wait for the answer to finish to attach",
+    "placeholderFiles": "Ask about the attached files…",
+    "remove": "Remove {name}",
+    "retry": "Retry",
+    "counter": "{count}/{max}",
+    "state": {
+      "queued": "Waiting",
+      "uploading": "Uploading {percent}%",
+      "processing": "Reading file…",
+      "pages": "{count, plural, one {# page} other {# pages}}",
+      "indexed": "Large file · searched when needed",
+      "image": "Image",
+      "ready": "Ready",
+      "expired": "Expired",
+      "saving": "Saving to KB…",
+      "unknown": "Status unknown"
+    },
+    "failure": {
+      "timeout": "Reading the file took too long",
+      "vision": "This Agent cannot read images",
+      "noText": "No text could be read from the file",
+      "type": "Unsupported format",
+      "size": "Larger than {size}",
+      "perMessage": "At most {max} files per message",
+      "perConversation": "The conversation already has {max} files"
+    },
+    "problems": {
+      "title": "{count, plural, one {# file was} other {# files were}} not attached",
+      "type": "{name}: unsupported format ({types})",
+      "size": "{name}: larger than {size}",
+      "empty": "{name}: the file is empty",
+      "perMessage": "At most {max} files per message",
+      "perConversation": "The conversation already has {max} files"
+    },
+    "blocked": {
+      "uploading": "Uploading {count, plural, one {# file} other {# files}} — send when done",
+      "failed": "Remove or retry the failed files to send"
+    },
+    "announce": {
+      "ready": "{name} is ready",
+      "failed": "{name} failed: {reason}"
+    },
+    "menu": "{name}, options",
+    "saveToKb": "Save to Knowledge Base",
+    "savedToKb": "Saved to KB",
+    "toast": {
+      "saved": "Saved {file} to {kb}",
+      "alreadySaved": "{file} is already in {kb}",
+      "openKb": "Open KB"
+    },
+    "evidence": {
+      "overline": "Attachment",
+      "page": "Page {page}",
+      "pages": "Pages {start}–{end}",
+      "passageUnavailable": "No passage is available for this source.",
+      "expired": "The file has expired"
+    }
+  },
+  "google": {
+    "title": "Google Drive",
+    "hint": "Link Google Docs and Sheets into a Knowledge Base. Only the files you pick are read.",
+    "notConfigured": "The server has no Google configuration (CORE_GOOGLE_CLIENT_ID).",
+    "connect": "Connect Google",
+    "reconnect": "Reconnect Google",
+    "waiting": "Waiting for Google…",
+    "fallback": "Open the Google sign-in page",
+    "connectedBadge": "Connected",
+    "connectedSince": "connected {date}",
+    "revokedBadge": "Needs reconnecting",
+    "revokedBody": "Google revoked access; sources will not sync until you reconnect.",
+    "disconnect": "Disconnect",
+    "loadFailed": "Could not load the Google connection",
+    "retry": "Retry",
+    "disconnectDialog": {
+      "title": "Disconnect Google?",
+      "body": "The account {email} will be disconnected. Google sources will stop syncing. Files already loaded stay in the KB.",
+      "cancel": "Cancel",
+      "confirm": "Disconnect"
+    },
+    "connectedPage": {
+      "title": "Google is connected",
+      "body": "You can close this window.",
+      "failedTitle": "Google was not connected",
+      "failedBody": "Close this window and try again from Settings."
+    },
+    "sources": {
+      "title": "Google sources",
+      "add": "Add from Google",
+      "opening": "Opening Google…",
+      "notConnected": "Connect Google in Settings to link Docs and Sheets.",
+      "openSettings": "Open Settings",
+      "empty": "No sources yet. Add a Google Doc or Sheet and the KB keeps itself up to date.",
+      "listLabel": "Google sources of the KB",
+      "kindDoc": "Google Doc",
+      "kindSheet": "Google Sheet",
+      "syncedAgo": "synced {time}",
+      "neverSynced": "not synced yet",
+      "actions": "Options for {name}",
+      "sync": "Sync again",
+      "openInGoogle": "Open in Google",
+      "remove": "Remove source",
+      "removeTitle": "Remove the source {name}?",
+      "removeBody": "The loaded file stays in the KB; only syncing stops.",
+      "cancel": "Cancel",
+      "loadFailed": "Could not load the Google sources",
+      "retry": "Retry",
+      "status": {
+        "syncing": "Syncing",
+        "ready": "Synced",
+        "failed": "Failed",
+        "auth_required": "Needs reconnecting"
+      }
+    },
+    "toast": {
+      "connected": "Google connected",
+      "disconnected": "Google disconnected",
+      "linked": "Linked {name}",
+      "syncing": "Syncing {name}",
+      "removed": "Removed the source {name}",
+      "pickerFailed": "Could not open Google Picker",
+      "pickerFailedDetail": "Click again to retry.",
+      "notSupported": "Only Google Docs and Sheets are supported",
+      "conflict": "This file is already linked to this KB",
+      "reconnectHint": "Reconnect Google in Settings."
+    }
   }
 }

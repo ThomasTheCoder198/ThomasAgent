@@ -52,3 +52,9 @@ it.each([{ source: 2 }, { fileId: "other" }, { fileVersion: 3 }])(
     expect(citationBlocks([part(overrides)], citation)).toBeUndefined();
   },
 );
+it("reads attachment_search results the same way (fileId = the attachment id)", () => {
+  const attachmentPart = { ...part(), toolName: "attachment_search" } as ChatPart;
+  expect(citationBlocks([attachmentPart], citation)).toEqual([
+    { blockId: "b", text: "Original leave policy" },
+  ]);
+});

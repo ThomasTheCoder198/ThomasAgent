@@ -10,7 +10,7 @@ this module only speaks to it through core. Preview UI arrives with M1.3.
 
 - `contract.ts` — `RAGX_PATHS` (every KB/file URL), `kbPage`, `fileStatuses`, `FINAL_FILE_STATUSES`, the polling and paging constants and `ORG_PENDING_MAX_REFRESHES`. Types come from `@/lib/ragx/types` (generated from `contracts/openapi/ragx.v1.yaml`), never hand-written.
 - `upload-rules.ts` — `checkUpload` (extension, empty, 50 MB) mirroring `contracts/kb-upload.json`; `upload-rules.test.ts` fails when they drift.
-- `upload.ts` — `presignUpload`, `postToStorage`, `confirmUpload`, `fetchDownloadUrl`, `StorageUploadError`.
+- `upload.ts` — re-exports the shared `lib/storage` leg (`postToStorage`, `StorageUploadError`); `presignUpload`, `postToStorage`, `confirmUpload`, `fetchDownloadUrl`, `StorageUploadError`.
 - `useUploadQueue.ts` — sequential queue `{ items, add, cancel, retry, dismiss }` with per-step retry.
 - `useFiles.ts` — paging, `upsert` / `remove`, and polling while a file is in flight.
 - `server.ts` — page loaders returning `KbLoad<T>` (`notFound`, `serviceDown`, `requestId`); `api.ts` — client mutations.
@@ -35,8 +35,8 @@ Retry resumes where it failed: it presigns again only when there is no ticket or
 when the storage step failed or confirm answered `VALIDATION_FAILED` on `file` (`MISSING`, `SIZE_MISMATCH`), and otherwise
 confirms again (a confirm retry always confirms its own ticket's file, even if the ticket has expired). A row shows
 Preparing, then byte progress, then Finishing. Failures: presign and confirm are `ApiError`s with a request id; the
-storage step is a `StorageUploadError` with the S3 code and **no request id** (MinIO has none). `storage-errors.ts`
-maps it (S3 code, else HTTP status) to one of `kb.storage.*` (size mismatch for `EntityTooLarge` or `EntityTooSmall`, link denied or expired, timeout,
+storage step is a `StorageUploadError` with the S3 code and **no request id** (MinIO has none). The shared `lib/storage` (`post.ts`, `errors.ts`, `useStorageFailureText.tsx`, also used by chat attachments)
+maps it (S3 code, else HTTP status) to one of `storage.*` (size mismatch for `EntityTooLarge` or `EntityTooSmall`, link denied or expired, timeout,
 busy, storage fault, unreachable, interrupted, otherwise refused); `FileList` announces it in an error toast titled
 with the file name. A presign or confirm failure is announced by the shared error toast (`useNotify().error`: the
 catalog message, the request id for 5xx). In both cases the row repeats the failure quietly (no second `role=alert`)

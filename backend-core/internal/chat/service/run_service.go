@@ -45,6 +45,7 @@ type RunService interface {
 	Validate(req model.ChatRequest) error
 	CheckBudget(ctx context.Context) error
 	CheckModel(ctx context.Context, agentID uuid.UUID, requestedModelID *uuid.UUID) error
+	CheckImages(ctx context.Context, agentID uuid.UUID, requestedModelID *uuid.UUID, files []model.FilePart) error
 }
 
 // RateMetrics counts a refusal by limit name (metrics.Metrics satisfies it); the visitor is never a label.
@@ -81,6 +82,8 @@ type RunDeps struct {
 	AttachmentTools AttachmentSearcher
 	// AttachmentMaxPerMessage is CORE_ATTACHMENT_MAX_PER_MESSAGE; 0 skips the check.
 	AttachmentMaxPerMessage int
+	// Vision describes images for a model that cannot see; nil means none can, so such an image reads as a notice.
+	Vision VisionDescriber
 	// KBTools supplies the KB tool definitions of each run (ragx's manifest, with the embedded fallback); nil means the
 	// embedded definitions.
 	KBTools KBToolSource

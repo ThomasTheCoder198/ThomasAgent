@@ -69,6 +69,17 @@ type ModelRegistry interface {
 // AttachmentResolver satisfies it. A file that is gone comes back with Expired set, never as an error.
 type AttachmentResolver interface {
 	ResolveForRun(ctx context.Context, conversationID uuid.UUID, parts []model.FilePart) ([]attachmentmodel.ResolvedAttachment, error)
+	// LoadImage reads one image's bytes, bounded by the image limit (a bigger one is ATTACHMENT_FAILED).
+	LoadImage(ctx context.Context, conversationID, attachmentID uuid.UUID) ([]byte, error)
+}
+
+// VisionDescriber turns an image into text with the vision role (M5 5.3-2); attachment VisionDescriber satisfies it.
+type VisionDescriber interface {
+	// Describe returns the cached description when there is one, else asks the vision model once and caches it.
+	Describe(ctx context.Context, in attachmentmodel.DescribeInput) (string, error)
+	// CheckAvailable is nil when a vision model can describe now: the Agent's pin (override) or the role, and one that
+	// can see; otherwise ATTACHMENT_VISION_UNAVAILABLE.
+	CheckAvailable(ctx context.Context, override *uuid.UUID) error
 }
 
 // AttachmentSearcher runs attachment_search for a conversation; ragx.Caller satisfies it.

@@ -17,7 +17,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
-const agentColumns = `id, name, description, instructions, kb_id, model_overrides, created_at, updated_at`
+const agentColumns = `id, name, description, instructions, kb_id, model_overrides, attachment_policy, created_at, updated_at`
 
 // AgentRepo stores an org's agents; every method scopes by the tenant in ctx (the org, set by RequireOrg).
 type AgentRepo interface {
@@ -37,7 +37,8 @@ func NewAgentRepo() AgentRepo { return agentRepo{} }
 func scanAgent(row pgx.Row) (model.Agent, error) {
 	var agent model.Agent
 	var overrides []byte
-	err := row.Scan(&agent.ID, &agent.Name, &agent.Description, &agent.Instructions, &agent.KBID, &overrides, &agent.CreatedAt, &agent.UpdatedAt)
+	var policy string
+	err := row.Scan(&agent.ID, &agent.Name, &agent.Description, &agent.Instructions, &agent.KBID, &overrides, &policy, &agent.CreatedAt, &agent.UpdatedAt)
 	switch {
 	case stderrors.Is(err, pgx.ErrNoRows):
 		return model.Agent{}, errors.ErrAgentNotFound
@@ -46,6 +47,7 @@ func scanAgent(row pgx.Row) (model.Agent, error) {
 	case err != nil:
 		return model.Agent{}, fmt.Errorf("scan agent: %w", err)
 	}
+	agent.AttachmentPolicy = model.AttachmentPolicy(policy)
 	agent.ModelOverrides, err = decodeOverrides(overrides)
 	return agent, err
 }
@@ -78,9 +80,9 @@ func (agentRepo) InsertAgent(ctx context.Context, db postgres.DBTX, agent model.
 	if err != nil {
 		return model.Agent{}, err
 	}
-	return scanAgent(db.QueryRow(ctx, `INSERT INTO agents (id, tenant_id, name, description, instructions, kb_id, model_overrides)
-		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING `+agentColumns,
-		agent.ID, tenantID, agent.Name, agent.Description, agent.Instructions, agent.KBID, overrides))
+	return scanAgent(db.QueryRow(ctx, `INSERT INTO agents (id, tenant_id, name, description, instructions, kb_id, model_overrides, attachment_policy)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE(NULLIF($8, ''), 'auto')) RETURNING `+agentColumns,
+		agent.ID, tenantID, agent.Name, agent.Description, agent.Instructions, agent.KBID, overrides, string(agent.AttachmentPolicy)))
 }
 
 func (agentRepo) GetAgent(ctx context.Context, db postgres.DBTX, id uuid.UUID) (model.Agent, error) {
@@ -136,8 +138,8 @@ func (agentRepo) UpdateAgent(ctx context.Context, db postgres.DBTX, agent model.
 		return model.Agent{}, err
 	}
 	return scanAgent(db.QueryRow(ctx, `UPDATE agents SET name = $3, description = $4, instructions = $5, kb_id = $6,
-		model_overrides = $7, updated_at = now() WHERE id = $1 AND tenant_id = $2 RETURNING `+agentColumns,
-		agent.ID, tenantID, agent.Name, agent.Description, agent.Instructions, agent.KBID, overrides))
+		model_overrides = $7, attachment_policy = COALESCE(NULLIF($8, ''), 'auto'), updated_at = now() WHERE id = $1 AND tenant_id = $2 RETURNING `+agentColumns,
+		agent.ID, tenantID, agent.Name, agent.Description, agent.Instructions, agent.KBID, overrides, string(agent.AttachmentPolicy)))
 }
 
 func (agentRepo) DeleteAgent(ctx context.Context, db postgres.DBTX, id uuid.UUID) error {

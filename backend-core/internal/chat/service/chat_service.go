@@ -98,6 +98,9 @@ func (s *ChatServiceImpl) Begin(ctx context.Context, req model.ChatRequest) (mod
 	if err != nil {
 		return model.StartedRun{}, err
 	}
+	if err := s.checkImages(ctx, req, target.agentID); err != nil {
+		return model.StartedRun{}, err
+	}
 	in := convmodel.BeginRunInput{
 		ConversationID: target.conversationID, AgentID: target.agentID, Trigger: string(req.Trigger),
 		CreateConversation: target.createConversation,
@@ -127,6 +130,15 @@ func (s *ChatServiceImpl) checkFiles(ctx context.Context, req model.ChatRequest)
 		return errors.ErrAttachmentNotFound
 	}
 	return s.deps.Attachments.CheckForSend(ctx, req.ConversationID, req.Message.Files)
+}
+
+// checkImages proves the images of a submit can be read by the Agent's model or the vision role, so the run never
+// starts to fail on them and the composer keeps its draft (R8).
+func (s *ChatServiceImpl) checkImages(ctx context.Context, req model.ChatRequest, agentID uuid.UUID) error {
+	if req.Trigger != model.TriggerSubmit || len(req.Message.Files) == 0 {
+		return nil
+	}
+	return s.deps.Checks.CheckImages(ctx, agentID, req.ModelID, req.Message.Files)
 }
 
 // publicContext puts the public caller of a request into ctx: the visitor of a widget request, the key of an MCP one.

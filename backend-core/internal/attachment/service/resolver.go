@@ -23,6 +23,10 @@ type AttachmentResolver interface {
 	// ResolveForRun returns one entry per part, in order. A file that is gone, expired or was deleted comes back with
 	// Expired set; it is never an error, so one lost file does not end the conversation.
 	ResolveForRun(ctx context.Context, conversationID uuid.UUID, parts []chatmodel.FilePart) ([]model.ResolvedAttachment, error)
+	// LoadImage reads one image's bytes, at most CORE_ATTACHMENT_IMAGE_MAX_BYTES: a bigger one is ATTACHMENT_FAILED, so
+	// an oversized image fails here and never as a provider error mid-run. It is separate from ResolveForRun because a
+	// run reads bytes only for an image it sends natively or has to describe.
+	LoadImage(ctx context.Context, conversationID, attachmentID uuid.UUID) ([]byte, error)
 }
 
 type resolverImpl struct {
@@ -129,7 +133,7 @@ func (r *resolverImpl) ResolveForRun(ctx context.Context, conversationID uuid.UU
 }
 
 func (r *resolverImpl) resolveOne(ctx context.Context, row model.Attachment) (model.ResolvedAttachment, error) {
-	resolved := model.ResolvedAttachment{ID: row.ID, Name: row.Name, MediaType: row.MediaType}
+	resolved := resolvedFromRow(row)
 	info, err := r.ragx.AttachmentStatus(ctx, row.ConversationID, row.ID)
 	if isGone(err) {
 		resolved.Expired = true
@@ -162,4 +166,21 @@ func (r *resolverImpl) resolveOne(ctx context.Context, row model.Attachment) (mo
 		resolved.PageCount = *content.PageCount
 	}
 	return resolved, nil
+}
+
+func (r *resolverImpl) LoadImage(ctx context.Context, conversationID, attachmentID uuid.UUID) ([]byte, error) {
+	image, err := r.ragx.AttachmentImage(ctx, conversationID, attachmentID, r.cfg.ImageMaxBytes)
+	if isGone(err) {
+		return nil, errors.ErrAttachmentNotFound
+	}
+	return image, err
+}
+
+// resolvedFromRow starts a resolved attachment from core's row: the identity and the cached image description.
+func resolvedFromRow(row model.Attachment) model.ResolvedAttachment {
+	resolved := model.ResolvedAttachment{ID: row.ID, Name: row.Name, MediaType: row.MediaType}
+	if row.VisionText != nil {
+		resolved.VisionText = *row.VisionText
+	}
+	return resolved
 }

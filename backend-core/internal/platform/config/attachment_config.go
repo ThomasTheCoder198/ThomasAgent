@@ -20,6 +20,12 @@ type AttachmentConfig struct {
 	OrphanGrace time.Duration `env:"ORPHAN_GRACE"`
 	// ListFetchConcurrency bounds the ragx status reads of one list call.
 	ListFetchConcurrency int `env:"LIST_FETCH_CONCURRENCY"`
+	// ImageMaxBytes mirrors ragx's RAG_ATTACHMENT_IMAGE_MAX_BYTES: core never reads more than this of an image, so a
+	// misconfigured pair fails as ATTACHMENT_FAILED instead of reaching a provider as an oversized request (M5 5.3).
+	ImageMaxBytes int64 `env:"IMAGE_MAX_BYTES"`
+	// VisionMaxTokens caps the description the vision role writes; VisionTimeout bounds that one call.
+	VisionMaxTokens int           `env:"VISION_MAX_TOKENS"`
+	VisionTimeout   time.Duration `env:"VISION_TIMEOUT"`
 }
 
 func (c AttachmentConfig) validate() []error {
@@ -30,6 +36,8 @@ func (c AttachmentConfig) validate() []error {
 		"MAX_FILE_BYTES":         c.MaxFileBytes,
 		"PURGE_BATCH":            int64(c.PurgeBatch),
 		"LIST_FETCH_CONCURRENCY": int64(c.ListFetchConcurrency),
+		"IMAGE_MAX_BYTES":        c.ImageMaxBytes,
+		"VISION_MAX_TOKENS":      int64(c.VisionMaxTokens),
 	} {
 		if value < 1 {
 			errs = append(errs, errors.New("CORE_ATTACHMENT_"+key+" must be >= 1"))
@@ -40,6 +48,7 @@ func (c AttachmentConfig) validate() []error {
 		"PURGE_INTERVAL": c.PurgeInterval,
 		"PURGE_TIMEOUT":  c.PurgeTimeout,
 		"ORPHAN_GRACE":   c.OrphanGrace,
+		"VISION_TIMEOUT": c.VisionTimeout,
 	} {
 		if value <= 0 {
 			errs = append(errs, errors.New("CORE_ATTACHMENT_"+key+" must be > 0"))

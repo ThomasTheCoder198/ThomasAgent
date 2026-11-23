@@ -10,6 +10,7 @@ import (
 	"time"
 
 	attachmentservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/service"
+	googleservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/google/service"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -98,7 +99,7 @@ func (rt *coreRuntime) chatRunConsumer(pool *pgxpool.Pool, redisClient *redis.Cl
 	return consumer, handler
 }
 
-func (rt *coreRuntime) workerJobs(pool *pgxpool.Pool, refresh *mcpservice.MCPRefreshJob, attachments attachmentservice.AttachmentPurgeService) []periodic.Job {
+func (rt *coreRuntime) workerJobs(pool *pgxpool.Pool, refresh *mcpservice.MCPRefreshJob, attachments attachmentservice.AttachmentPurgeService, googleSync googleservice.SyncService) []periodic.Job {
 	auth := authservice.NewAuthService(authrepository.NewUserRepo(pool), authrepository.NewSessionRepo(pool, rt.cfg.Auth.SessionTouchInterval), pool, rt.cfg.Auth, time.Now)
 	retention := convservice.NewRetentionService(pool, convrepository.NewConversationRepo(), rt.cfg.Conversation, time.Now)
 	approvals := approvalservice.NewApprovalService(approvalrepository.NewApprovalRepo(), pool, rt.newChatStore(pool), rt.log)
@@ -111,6 +112,9 @@ func (rt *coreRuntime) workerJobs(pool *pgxpool.Pool, refresh *mcpservice.MCPRef
 	}}
 	if attachments != nil {
 		jobs = append(jobs, rt.attachmentPurgeJob(attachments))
+	}
+	if googleSync != nil {
+		jobs = append(jobs, rt.googleSyncJob(googleSync))
 	}
 	if rt.cfg.MCPServer.Enabled {
 		jobs = append(jobs, rt.mcpPurgeJob(convservice.NewMCPRetentionService(pool, convrepository.NewConversationRepo(), rt.cfg.MCPServer, time.Now)))
@@ -176,7 +180,11 @@ func (rt *coreRuntime) runWorker(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return rt.serveWorker(ctx, pool, redisClient, rt.workerJobs(pool, refresh, attachmentPurge), runService)
+	googleSync, err := rt.newWorkerGoogleSync(pool, redisClient, cipher, signingKey)
+	if err != nil {
+		return err
+	}
+	return rt.serveWorker(ctx, pool, redisClient, rt.workerJobs(pool, refresh, attachmentPurge, googleSync), runService)
 }
 
 // serveWorker runs the HTTP probe server, the outbox relay, the chat.runs consumer and the periodic jobs until ctx

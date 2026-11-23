@@ -62,7 +62,8 @@ func (r *run) answer(messages []*ai.Message) error {
 	if r.overRunCap() { // compaction may already have spent the cap: no router call either
 		return errors.ErrRunBudgetExceeded
 	}
-	if r.routeFast(messages) {
+	// A prompt that carries an image part the answering model reads natively stays on that model: chat.fast may not see.
+	if !r.hasNativeImage() && r.routeFast(messages) {
 		r.takeFastPath()
 	}
 	if r.ctx.Err() != nil { // a Stop, deadline or lost lease during the decision: the loop would only find it too

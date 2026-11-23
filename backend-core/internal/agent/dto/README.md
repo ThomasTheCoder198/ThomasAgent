@@ -20,3 +20,5 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestAgentHTTP
 
 ## Conventions
 DTOs carry no tenant id. Services take `model` types only, so the controller never passes a DTO down.
+
+`attachmentPolicy` is optional on create (empty means `auto`), optional on update (absent means unchanged) and always present in the response.

@@ -19,7 +19,9 @@ const (
 	// TargetMCP labels MCP server calls (bounded: never a server slug, URL or tenant). Third parties never get X-Request-Id (R17).
 	TargetMCP = "mcp"
 	// TargetComposio labels Composio REST calls (bounded; third party, so no X-Request-Id: R17).
-	TargetComposio    = "composio"
+	TargetComposio = "composio"
+	// TargetGoogle labels Google OAuth and Drive calls (bounded; third party, so no X-Request-Id: R17).
+	TargetGoogle      = "google"
 	HeaderRagxTraceID = "X-Ragx-Trace-Id"
 )
 

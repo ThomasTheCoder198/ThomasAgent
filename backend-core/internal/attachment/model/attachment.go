@@ -138,6 +138,15 @@ type SavedToKB struct {
 	Status   string
 }
 
+// DescribeInput is one request to describe an image with the vision role. RunID ties the ledger row to the run that
+// needed the description; ModelOverride is the Agent's vision pin, which goes before the org and platform role.
+type DescribeInput struct {
+	Attachment     ResolvedAttachment
+	ConversationID uuid.UUID
+	RunID          *uuid.UUID
+	ModelOverride  *uuid.UUID
+}
+
 // ResolvedAttachment is what a run reads about one file part: the text of an inline file, the bytes of an image, or
 // only the mode of an indexed one. Expired means the file is gone and the prompt says so.
 type ResolvedAttachment struct {
@@ -148,6 +157,7 @@ type ResolvedAttachment struct {
 	// PageCount is 0 when ragx did not report one.
 	PageCount int
 	Markdown  string
-	Image     []byte
-	Expired   bool
+	// VisionText is the cached description of an image (the vision role wrote it on an earlier run), "" when none.
+	VisionText string
+	Expired    bool
 }

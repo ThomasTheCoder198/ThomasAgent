@@ -111,3 +111,5 @@ Organization deletion uses CORE_ORG_DELETE_RETENTION (720h), INTERVAL (1m), TIME
 ## Attachments (M5 5.2)
 
 `AttachmentConfig` (`CORE_ATTACHMENT_*`, defaults in `config.yaml`): `MAX_PER_MESSAGE` 20, `MAX_PER_CONVERSATION` 100, `MAX_FILE_BYTES` 104857600 (mirrored in `contracts/chat-attachment.json`; `TestAttachmentDefaults_MatchTheSharedContract` is the drift test), `RETENTION` 720h, `PURGE_INTERVAL` 1h, `PURGE_BATCH` 500, `PURGE_TIMEOUT` 5m, `ORPHAN_GRACE` 24h, `LIST_FETCH_CONCURRENCY` 8 (parallel ragx status reads of one list call).
+
+`GoogleConfig` (`CORE_GOOGLE_*`, M5 5.4): `CLIENT_ID` and `CLIENT_SECRET` (`.env` only; both or neither; unset = Google off, routes answer `GOOGLE_NOT_CONNECTED`, the sync job is not registered), `REDIRECT_URL` (default `http://localhost:3000/api/v1/google/oauth/callback`, the web origin), `CONNECTED_URL` (default `http://localhost:3000/google/connected`), `PICKER_API_KEY` and `APP_ID` (public, for the Picker), `OAUTH_STATE_TTL` 10m, `REFRESH_SKEW` 60s, `SYNC_INTERVAL` 1h, `SYNC_BATCH` 100, `SYNC_TIMEOUT` 10m, `IMPORT_TIMEOUT` 2m (also the per-org import lock TTL), `HTTP_TIMEOUT` 30s.

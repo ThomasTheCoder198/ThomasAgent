@@ -4,6 +4,7 @@
 The only way core calls ragx: the generated client (`client_gen.go`, oapi-codegen v2.8.0 from `contracts/openapi/ragx.v1.yaml`) wrapped by `Caller`, which signs an App token per call, sends `X-Request-Id`, maps errors and logs one "ragx call" line.
 
 ## Entry points
+- `Caller.ImportKBFile(ctx, kbID, input)` sends the Google export import payload under `kb:write` with a signed `kb` claim and the context org. The short-lived Google token is a JSON body field only; call logs record neither body nor export URL.
 - `NewRagxCaller(cfg, signer, recorder, log, toolLog)` builds the caller; `TokenSigner` is satisfied by `apptoken.Signer`.
 - `CallTool` runs a signed ragx tool POST and returns its `data` member and validated `X-Ragx-Trace-Id`; `GetKnowledgeBase` checks the KB belongs to the org.
 - `Caller.ProvisionOrg` is the typed call, bounded by `CORE_RAGX_REQUEST_TIMEOUT`.

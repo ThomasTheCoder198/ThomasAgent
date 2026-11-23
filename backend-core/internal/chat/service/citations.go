@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
@@ -130,7 +132,7 @@ func (r *run) appendPairs(pairs []CitationPair, claim, text string) []CitationPa
 			continue
 		}
 		seen[match[0]] = true
-		evidence := evidenceText(r.sources.evidence(n), n, match[2])
+		evidence := evidenceText(r.sources.evidence(n), n, match[2], claim, r.svc.deps.Config.CitationEvidenceMaxRunes)
 		if evidence == "" { // a source this run never returned: nothing to check against
 			continue
 		}
@@ -139,8 +141,10 @@ func (r *run) appendPairs(pairs []CitationPair, claim, text string) []CitationPa
 	return pairs
 }
 
-// evidenceText is the cited block ([n.k]) or every block of source n ([n]).
-func evidenceText(blocks []evidenceBlock, n int, block string) string {
+// evidenceText is the cited block ([n.k]) or the blocks of source n ([n]). A source whose blocks together pass max runes
+// (0 = no bound) is cut to the blocks that share the most words with the claim, in their own order, so a long page is
+// judged by the paragraphs that carry the claim, as a KB block would be.
+func evidenceText(blocks []evidenceBlock, n int, block, claim string, max int) string {
 	if block != "" {
 		k, err := strconv.Atoi(block)
 		if err != nil {
@@ -158,7 +162,58 @@ func evidenceText(blocks []evidenceBlock, n int, block string) string {
 	for _, b := range blocks {
 		texts = append(texts, b.Text)
 	}
-	return strings.Join(texts, evidenceSeparator)
+	whole := strings.Join(texts, evidenceSeparator)
+	if max <= 0 || utf8.RuneCountInString(whole) <= max {
+		return whole
+	}
+	return boundedEvidence(texts, claim, max)
+}
+
+// boundedEvidence keeps the best-matching texts, taken by descending overlap with the claim (earlier first on a tie),
+// until max runes; the best one alone is cut hard if it is longer than max.
+func boundedEvidence(texts []string, claim string, max int) string {
+	words := wordSet(claim)
+	type scored struct{ index, score int }
+	ranked := make([]scored, len(texts))
+	for i, text := range texts {
+		overlap := 0
+		for word := range wordSet(text) {
+			if words[word] {
+				overlap++
+			}
+		}
+		ranked[i] = scored{index: i, score: overlap}
+	}
+	sort.SliceStable(ranked, func(a, b int) bool { return ranked[a].score > ranked[b].score })
+	kept, used := map[int]bool{}, 0
+	for _, candidate := range ranked {
+		size := utf8.RuneCountInString(texts[candidate.index])
+		if len(kept) > 0 && used+size+len(evidenceSeparator) > max {
+			continue
+		}
+		kept[candidate.index] = true
+		used += size + len(evidenceSeparator)
+	}
+	var out []string
+	for i, text := range texts {
+		if kept[i] {
+			out = append(out, text)
+		}
+	}
+	joined := strings.Join(out, evidenceSeparator)
+	if runes := []rune(joined); len(runes) > max {
+		return string(runes[:max])
+	}
+	return joined
+}
+
+// wordSet is the lower-cased letter and digit runs of text.
+func wordSet(text string) map[string]bool {
+	set := map[string]bool{}
+	for _, word := range strings.FieldsFunc(strings.ToLower(text), func(c rune) bool { return !unicode.IsLetter(c) && !unicode.IsDigit(c) }) {
+		set[word] = true
+	}
+	return set
 }
 
 // splitSentences ends a sentence at ! ? … or a newline, and at a full stop followed by whitespace or the end,

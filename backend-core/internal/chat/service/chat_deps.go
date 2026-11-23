@@ -17,6 +17,8 @@ type ChatChecks interface {
 	// CheckBudget refuses a new run once today's spend has reached the daily cap (BUDGET_DAILY_EXCEEDED, D1).
 	CheckBudget(ctx context.Context) error
 	CheckModel(ctx context.Context, agentID uuid.UUID, requestedModelID *uuid.UUID) error
+	// CheckImages refuses a submit whose images nothing can read: ATTACHMENT_VISION_UNAVAILABLE (M5 R8).
+	CheckImages(ctx context.Context, agentID uuid.UUID, requestedModelID *uuid.UUID, files []model.FilePart) error
 }
 
 // AttachmentGate checks the files a message names before its run exists (M5 R1); attachment AttachmentResolver

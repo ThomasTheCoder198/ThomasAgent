@@ -118,6 +118,7 @@ type Metrics struct {
 	mcpDuration        prometheus.Histogram
 	modelCacheRequests *prometheus.CounterVec
 	modelCacheDuration *prometheus.HistogramVec
+	googleSync         *prometheus.CounterVec
 }
 
 func New(httpBuckets, llmBuckets []float64) *Metrics {
@@ -129,6 +130,7 @@ func New(httpBuckets, llmBuckets []float64) *Metrics {
 	collector.addWidget()
 	collector.addMCPServer(llmBuckets)
 	collector.addModelCache(httpBuckets)
+	collector.addGoogle()
 	collector.registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return collector
 }

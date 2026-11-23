@@ -127,7 +127,7 @@ func (s *AgentServiceImpl) Create(ctx context.Context, in model.AgentInput) (mod
 	err = postgres.WithTransaction(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
 		created, err = s.agents.InsertAgent(ctx, tx, model.Agent{ID: uuid.New(), Name: in.Name, Description: in.Description,
-			Instructions: in.Instructions, KBID: in.KBID, ModelOverrides: in.ModelOverrides})
+			Instructions: in.Instructions, KBID: in.KBID, ModelOverrides: in.ModelOverrides, AttachmentPolicy: in.AttachmentPolicy})
 		if err != nil {
 			return err
 		}
@@ -164,7 +164,7 @@ func (s *AgentServiceImpl) Update(ctx context.Context, id uuid.UUID, patch model
 			return err
 		}
 		updated, err = s.agents.UpdateAgent(ctx, tx, model.Agent{ID: id, Name: in.Name, Description: in.Description,
-			Instructions: in.Instructions, KBID: in.KBID, ModelOverrides: in.ModelOverrides})
+			Instructions: in.Instructions, KBID: in.KBID, ModelOverrides: in.ModelOverrides, AttachmentPolicy: in.AttachmentPolicy})
 		if err != nil {
 			return err
 		}

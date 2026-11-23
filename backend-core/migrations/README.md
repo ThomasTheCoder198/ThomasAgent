@@ -115,3 +115,11 @@ The lifecycle status remains in 20261113000010; the billing snapshot and tenant 
 ## Chat attachments (2026-11-22)
 
 20261122000001 adds `chat_attachments` (no status: ragx owns it; no foreign key on `conversation_id`, because an upload precedes its conversation) with the org fence trigger, and the trigger `mark_conversation_attachments_deleted` on `conversations`, which marks a deleted conversation's attachments for the purge job in the same statement. Down drops both and the table; `TestChatAttachmentsMigration` runs down and up on a throwaway container.
+
+## Agent attachment policy (2026-11-23)
+
+20261122000002 adds `agents.attachment_policy text NOT NULL DEFAULT 'auto'` with `ck_agents_attachment_policy` (`auto`, `always_extract`, `native_when_supported`), so every existing Agent reads `auto`. Down drops the check and the column; `TestAgentAttachmentPolicyMigration` runs down and up on a throwaway container.
+
+## Google connection and KB sources (2026-11-23)
+
+20261122000003_google.sql adds `google_connections` (one row per org, keyed by `tenant_id`; vault secret ids for the access and refresh token, `status` connected|revoked), `google_oauth_states` (pending authorization: state, user, vault-sealed PKCE verifier) and `kb_sources` (a Drive Doc or Sheet linked to a ragx KB, unique per `(tenant_id, kb_id, drive_file_id)`, no foreign key on `kb_id` because the KB lives in ragx). All three reference `organizations` with cascade, refuse the `default` tenant and carry the org deletion fence trigger. Down drops them in reverse. `TestGoogleMigration` runs up, down and up on a throwaway container.

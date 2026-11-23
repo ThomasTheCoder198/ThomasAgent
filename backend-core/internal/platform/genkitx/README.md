@@ -37,3 +37,7 @@ A Genkit bump must keep `contract_test.go` green. `genkitxtest` is test support 
 ## Common failures
 
 - A contract test fails after a bump → read the pinned module source and check the provider wire shape; do not patch the run loop around it.
+
+## Image parts (M5 5.3-1)
+
+All four chat adapters send an `ai.NewMediaPart` with a `data:` URL: compat and OpenRouter as an OpenAI `image_url` part, Anthropic as an `image` block with a base64 `source`, Google as `inlineData`. `image_parts_test.go` records each request body from the fixture servers (`TestCompatOAI_SendsImageURLPart`, `TestAnthropic_SendsImageBlock`, `TestGoogle_SendsInlineData`), so no provider kind needs an image fallback and `chat/service.nativeImages` checks only the policy and the `vision` capability. If a Genkit bump or a new kind loses image support, `nativeImages` must start refusing that kind and this paragraph must say so.

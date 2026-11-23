@@ -38,6 +38,8 @@ type AttachmentRepo interface {
 	ListByIDs(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, ids []uuid.UUID) ([]model.Attachment, error)
 	// ListPage returns up to limit rows (callers pass Fetch()) after (afterCreated, afterID), oldest first.
 	ListPage(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, afterCreated *time.Time, afterID uuid.UUID, limit int) ([]model.Attachment, error)
+	// SetVisionText caches an image's description once: a row that has one keeps it (the first writer wins).
+	SetVisionText(ctx context.Context, db postgres.DBTX, conversationID, id uuid.UUID, text string) error
 	// MarkDeleteRequested hides the attachment and hands it to the purge job.
 	MarkDeleteRequested(ctx context.Context, db postgres.DBTX, conversationID, id uuid.UUID) error
 	// ClaimDue locks up to batch rows that are due for removal across tenants: marked, expired, or orphaned past the
@@ -230,6 +232,18 @@ func (attachmentRepo) ClaimDue(ctx context.Context, db postgres.DBTX, cutoff Cut
 func (attachmentRepo) Delete(ctx context.Context, db postgres.DBTX, id uuid.UUID) error {
 	if _, err := db.Exec(ctx, `DELETE FROM chat_attachments WHERE id = $1`, id); err != nil {
 		return fmt.Errorf("delete chat attachment: %w", err)
+	}
+	return nil
+}
+
+func (attachmentRepo) SetVisionText(ctx context.Context, db postgres.DBTX, conversationID, id uuid.UUID, text string) error {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return err
+	}
+	if _, err := db.Exec(ctx, `UPDATE chat_attachments SET vision_text = $4
+		WHERE tenant_id = $1 AND conversation_id = $2 AND id = $3 AND vision_text IS NULL`, tenantID, conversationID, id, text); err != nil {
+		return fmt.Errorf("cache attachment vision text: %w", err)
 	}
 	return nil
 }

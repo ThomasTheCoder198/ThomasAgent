@@ -33,7 +33,7 @@ func TestAttachmentPurgeJob_ConfiguredSchedule(t *testing.T) {
 func TestWorkerJobs_RegistersAttachmentPurge(t *testing.T) {
 	names := func(rt *coreRuntime, purger fakeAttachmentPurger) []string {
 		var out []string
-		jobs := rt.workerJobs(nil, nil, purger)
+		jobs := rt.workerJobs(nil, nil, purger, nil)
 		for _, job := range jobs {
 			out = append(out, job.Name)
 		}

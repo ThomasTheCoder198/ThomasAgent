@@ -103,13 +103,15 @@ type ChatConfig struct {
 	CitationCheckEnabled      bool    `env:"CITATION_CHECK_ENABLED"`
 	CitationFlagBelow         float64 `env:"CITATION_FLAG_BELOW"`
 	CitationMaxPairs          int     `env:"CITATION_MAX_PAIRS"`
-	ToolOutputMaxChars        int     `env:"TOOL_OUTPUT_MAX_CHARS"`
-	TitleMaxRunes             int     `env:"TITLE_MAX_RUNES"`
-	MessageMaxRunes           int     `env:"MESSAGE_MAX_RUNES"`
-	SteerMaxPending           int     `env:"STEER_MAX_PENDING"`
-	SteerMaxRunes             int     `env:"STEER_MAX_RUNES"`
-	DefaultContextWindow      int     `env:"DEFAULT_CONTEXT_WINDOW"`
-	MaxParallelTools          int     `env:"MAX_PARALLEL_TOOLS"`
+	// CitationEvidenceMaxRunes bounds the evidence of one citation pair like a KB block is bounded; 0 sends it whole.
+	CitationEvidenceMaxRunes int `env:"CITATION_EVIDENCE_MAX_RUNES"`
+	ToolOutputMaxChars       int `env:"TOOL_OUTPUT_MAX_CHARS"`
+	TitleMaxRunes            int `env:"TITLE_MAX_RUNES"`
+	MessageMaxRunes          int `env:"MESSAGE_MAX_RUNES"`
+	SteerMaxPending          int `env:"STEER_MAX_PENDING"`
+	SteerMaxRunes            int `env:"STEER_MAX_RUNES"`
+	DefaultContextWindow     int `env:"DEFAULT_CONTEXT_WINDOW"`
+	MaxParallelTools         int `env:"MAX_PARALLEL_TOOLS"`
 	// MaxTools caps the tools one Agent offers the model: the KB tools plus every enabled App tool (M3a R17).
 	MaxTools               int `env:"MAX_TOOLS"`
 	MaxToolCallsPerStep    int `env:"MAX_TOOL_CALLS_PER_STEP"`
@@ -781,6 +783,7 @@ type Config struct {
 	Widget                   WidgetConfig             `envPrefix:"WIDGET_"`
 	MCPServer                MCPServerConfig          `envPrefix:"MCP_SERVER_"`
 	Attachment               AttachmentConfig         `envPrefix:"ATTACHMENT_"`
+	Google                   GoogleConfig             `envPrefix:"GOOGLE_"`
 	// PhoenixURL is the browser-facing Phoenix base the Run Inspector links traces to (R8); empty means no link.
 	PhoenixURL                        string            `env:"PHOENIX_URL"`
 	Environment                       string            `env:"ENV"`
@@ -946,6 +949,7 @@ func (c Config) validateIntegrations() []error {
 	errs = append(errs, c.Audit.validate()...)
 	errs = append(errs, c.Widget.validate()...)
 	errs = append(errs, c.Attachment.validate()...)
+	errs = append(errs, c.Google.validate()...)
 	return append(errs, c.MCPServer.validate()...)
 }
 

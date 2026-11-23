@@ -39,6 +39,20 @@ type fakeResolver struct {
 	calls    [][]model.FilePart
 	conv     []uuid.UUID
 	resolveF func() error
+	// images are the bytes LoadImage answers; imageErr fails it; imageReads counts the reads.
+	images     map[uuid.UUID][]byte
+	imageErr   error
+	imageReads int
+}
+
+func (f *fakeResolver) LoadImage(_ context.Context, _, id uuid.UUID) ([]byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.imageReads++
+	if f.imageErr != nil {
+		return nil, f.imageErr
+	}
+	return f.images[id], nil
 }
 
 func newFakeResolver(items ...attachmentmodel.ResolvedAttachment) *fakeResolver {

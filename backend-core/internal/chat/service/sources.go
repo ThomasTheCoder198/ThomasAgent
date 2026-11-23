@@ -265,13 +265,20 @@ type citedSource struct {
 	PageEnd      *int
 	Score        float64
 	Blocks       []evidenceBlock
-	BlockIDs     []string
-	Locators     []json.RawMessage
+	// Evidence is what the citation check reads for this source when it differs from Blocks (an attachment page is one
+	// block for the snippet but several paragraphs for the judge); empty means Blocks.
+	Evidence []evidenceBlock
+	BlockIDs []string
+	Locators []json.RawMessage
 }
 
 // cite remembers source n's blocks for the citation check and emits its source document (widget runs add N and snippet).
 func (r *run) cite(n int, c citedSource) {
-	r.sources.remember(n, c.Blocks)
+	if len(c.Evidence) > 0 {
+		r.sources.remember(n, c.Evidence)
+	} else {
+		r.sources.remember(n, c.Blocks)
+	}
 	locator := model.CitationLocator{
 		FileID: c.FileID, KBID: r.agent.KBID, FileName: c.FileName, FileVersion: c.FileVersion, KBName: r.agent.KBName,
 		Section: nonNil(c.Section), PageStart: c.PageStart, PageEnd: c.PageEnd, BlockIDs: c.BlockIDs,

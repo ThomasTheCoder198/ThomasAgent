@@ -24,7 +24,31 @@ const (
 	FieldInstructions   = "instructions"
 	FieldKBID           = "kbId"
 	FieldModelOverrides = "modelOverrides"
+	// FieldAttachmentPolicy is the JSON name of the policy in field errors.
+	FieldAttachmentPolicy = "attachmentPolicy"
 )
+
+// AttachmentPolicy is how an Agent reads attached images (M5 R8). The values are the contract's enum (AgentInput in
+// contracts/openapi/core.v1.yaml) and the CHECK of agents.attachment_policy (migration 20261122000002).
+type AttachmentPolicy string
+
+const (
+	// AttachmentPolicyAuto sends an image natively when the chat model can see, else describes it.
+	AttachmentPolicyAuto AttachmentPolicy = "auto"
+	// AttachmentPolicyAlwaysExtract always describes images with the vision role, even for a model that can see.
+	AttachmentPolicyAlwaysExtract AttachmentPolicy = "always_extract"
+	// AttachmentPolicyNativeWhenSupported behaves like auto in M5; it names the owner's intent to prefer native input.
+	AttachmentPolicyNativeWhenSupported AttachmentPolicy = "native_when_supported"
+)
+
+// IsValid reports whether the policy is one of the three stored values.
+func (p AttachmentPolicy) IsValid() bool {
+	switch p {
+	case AttachmentPolicyAuto, AttachmentPolicyAlwaysExtract, AttachmentPolicyNativeWhenSupported:
+		return true
+	}
+	return false
+}
 
 // OverridableRoles are the roles an Agent may pin to its own model (ruling A2-10).
 var OverridableRoles = []llmmodel.Role{llmmodel.RoleChatDefault, llmmodel.RoleChatFast, llmmodel.RoleVision}
@@ -37,10 +61,12 @@ type Agent struct {
 	Instructions   string
 	KBID           uuid.UUID
 	ModelOverrides map[llmmodel.Role]uuid.UUID
-	KBName         string
-	KBMissing      bool
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	// AttachmentPolicy is never empty on a stored Agent.
+	AttachmentPolicy AttachmentPolicy
+	KBName           string
+	KBMissing        bool
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 type AgentInput struct {
@@ -49,15 +75,18 @@ type AgentInput struct {
 	Instructions   string
 	KBID           uuid.UUID
 	ModelOverrides map[llmmodel.Role]uuid.UUID
+	// AttachmentPolicy "" means the default, auto.
+	AttachmentPolicy AttachmentPolicy
 }
 
 // AgentPatch: a nil field is unchanged; in ModelOverrides a nil value removes that role's override.
 type AgentPatch struct {
-	Name           *string
-	Description    *string
-	Instructions   *string
-	KBID           *uuid.UUID
-	ModelOverrides map[llmmodel.Role]*uuid.UUID
+	Name             *string
+	Description      *string
+	Instructions     *string
+	KBID             *uuid.UUID
+	ModelOverrides   map[llmmodel.Role]*uuid.UUID
+	AttachmentPolicy *AttachmentPolicy
 }
 
 func IsOverridable(role llmmodel.Role) bool { return slices.Contains(OverridableRoles, role) }
@@ -65,6 +94,9 @@ func IsOverridable(role llmmodel.Role) bool { return slices.Contains(Overridable
 // NormalizeInput trims the name and checks the stored limits without echoing values.
 func NormalizeInput(in *AgentInput) error {
 	in.Name = strings.TrimSpace(in.Name)
+	if in.AttachmentPolicy == "" {
+		in.AttachmentPolicy = AttachmentPolicyAuto
+	}
 	switch {
 	case in.Name == "":
 		return errors.FieldError(FieldName, errors.FieldCodeRequired)
@@ -76,6 +108,8 @@ func NormalizeInput(in *AgentInput) error {
 		return errors.FieldError(FieldInstructions, errors.FieldCodeInvalid)
 	case in.KBID == uuid.Nil:
 		return errors.FieldError(FieldKBID, errors.FieldCodeRequired)
+	case !in.AttachmentPolicy.IsValid():
+		return errors.FieldError(FieldAttachmentPolicy, errors.FieldCodeInvalid)
 	}
 	return nil
 }
@@ -83,7 +117,10 @@ func NormalizeInput(in *AgentInput) error {
 // Apply returns a patch as a complete input; nil override values remove their roles.
 func (a Agent) Apply(patch AgentPatch) AgentInput {
 	in := AgentInput{Name: a.Name, Description: a.Description, Instructions: a.Instructions, KBID: a.KBID,
-		ModelOverrides: maps.Clone(a.ModelOverrides)}
+		ModelOverrides: maps.Clone(a.ModelOverrides), AttachmentPolicy: a.AttachmentPolicy}
+	if patch.AttachmentPolicy != nil {
+		in.AttachmentPolicy = *patch.AttachmentPolicy
+	}
 	if in.ModelOverrides == nil {
 		in.ModelOverrides = map[llmmodel.Role]uuid.UUID{}
 	}

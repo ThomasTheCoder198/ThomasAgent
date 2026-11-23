@@ -14,6 +14,7 @@ import (
 	composiocontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/controller"
 	appcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/controller"
 	evalcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/controller"
+	googlecontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/google/controller"
 	inspectorcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/controller"
 	jobscontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/controller"
 	mcpcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/controller"
@@ -64,6 +65,8 @@ func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 	session.GET(appcontroller.SigningKeysPath, c.SigningKeyController.HandleListSigningKeys)
 	// The OAuth callback has no org in its path: the tenant comes from the stored state, not from RequireOrg (R19).
 	session.GET(mcpcontroller.CallbackPath, c.MCPOAuthController.HandleCallback)
+	// Google's callback is the same: session only, the org comes from the stored state (M5 R11).
+	session.GET(googlecontroller.CallbackPath, c.GoogleController.HandleCallback)
 
 	// Session (with CSRF) first, then RequireOrg: an unknown or unready org never reaches the proxy.
 	orgScoped := session.Group("", orgmiddleware.RequireOrg(mw.organizations))
@@ -141,6 +144,19 @@ func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.PATCH("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleRenameConversation)
 	orgScoped.DELETE("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleDeleteConversation)
 	registerAttachmentRoutes(orgScoped, c.AttachmentController)
+	registerGoogleRoutes(orgScoped, c.GoogleController, c.KBSourceController)
+}
+
+// registerGoogleRoutes mounts the org's Google connection and the Google sources of its Knowledge Bases (M5 5.4).
+func registerGoogleRoutes(orgScoped *gin.RouterGroup, google *googlecontroller.GoogleController, sources *googlecontroller.KBSourceController) {
+	orgScoped.GET(googlecontroller.ConnectionPath, google.HandleGetConnection)
+	orgScoped.DELETE(googlecontroller.ConnectionPath, google.HandleDeleteConnection)
+	orgScoped.POST(googlecontroller.StartPath, google.HandleStart)
+	orgScoped.GET(googlecontroller.PickerConfigPath, google.HandlePickerConfig)
+	orgScoped.GET(googlecontroller.SourcesPath, sources.HandleList)
+	orgScoped.POST(googlecontroller.SourcesPath, sources.HandleCreate)
+	orgScoped.POST(googlecontroller.SourceSyncPath, sources.HandleSync)
+	orgScoped.DELETE(googlecontroller.SourcePath, sources.HandleDelete)
 }
 
 // registerAttachmentRoutes mounts a conversation's attachments (M5 5.2): app channel only, owned by the conversation.

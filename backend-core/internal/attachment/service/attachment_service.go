@@ -57,6 +57,7 @@ type RagxAttachments interface {
 	ConfirmAttachment(ctx context.Context, conversationID, attachmentID uuid.UUID) (ragx.ChatAttachment, error)
 	AttachmentStatus(ctx context.Context, conversationID, attachmentID uuid.UUID) (ragx.ChatAttachment, error)
 	AttachmentContent(ctx context.Context, conversationID, attachmentID uuid.UUID) (ragx.AttachmentContent, error)
+	AttachmentImage(ctx context.Context, conversationID, attachmentID uuid.UUID, maxBytes int64) ([]byte, error)
 	DeleteAttachment(ctx context.Context, conversationID, attachmentID uuid.UUID) error
 	CopyAttachmentToKB(ctx context.Context, conversationID, kbID, attachmentID uuid.UUID) (ragx.KbFile, error)
 }

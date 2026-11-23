@@ -55,3 +55,29 @@ func TestAgentApply(t *testing.T) {
 		require.Empty(t, in.ModelOverrides)
 	})
 }
+
+func TestAgent_AttachmentPolicyDefaultsToAuto(t *testing.T) {
+	in := AgentInput{Name: "A", KBID: uuid.New()}
+	require.NoError(t, NormalizeInput(&in))
+	require.Equal(t, AttachmentPolicyAuto, in.AttachmentPolicy)
+
+	kept := AgentInput{Name: "A", KBID: uuid.New(), AttachmentPolicy: AttachmentPolicyAlwaysExtract}
+	require.NoError(t, NormalizeInput(&kept))
+	require.Equal(t, AttachmentPolicyAlwaysExtract, kept.AttachmentPolicy)
+}
+
+func TestAgent_AttachmentPolicyRejectsUnknown(t *testing.T) {
+	in := AgentInput{Name: "A", KBID: uuid.New(), AttachmentPolicy: "sometimes"}
+	var appErr *errors.AppError
+	err := NormalizeInput(&in)
+	require.Equal(t, errors.CodeValidationFailed, errors.CodeOf(err))
+	require.ErrorAs(t, err, &appErr)
+	require.Equal(t, errors.FieldError(FieldAttachmentPolicy, errors.FieldCodeInvalid).Details, appErr.Details)
+}
+
+func TestAgentApply_AttachmentPolicy(t *testing.T) {
+	base := Agent{Name: "A", KBID: uuid.New(), AttachmentPolicy: AttachmentPolicyNativeWhenSupported}
+	require.Equal(t, AttachmentPolicyNativeWhenSupported, base.Apply(AgentPatch{}).AttachmentPolicy)
+	next := AttachmentPolicyAlwaysExtract
+	require.Equal(t, AttachmentPolicyAlwaysExtract, base.Apply(AgentPatch{AttachmentPolicy: &next}).AttachmentPolicy)
+}

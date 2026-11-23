@@ -25,6 +25,7 @@ import (
 const (
 	stepValidate = "validate"
 	stepCheck    = "check-model"
+	stepImages   = "check-images"
 	stepEnsure   = "ensure-conversation"
 	stepHistory  = "load-history"
 	stepBegin    = "begin-run"
@@ -38,6 +39,8 @@ type chatFakes struct {
 	mu    sync.Mutex
 	order []string
 
+	imagesErr                                                                                         error
+	imageChecks                                                                                       [][]model.FilePart
 	validateErr, checkErr, ensureErr, historyErr, beginErr, publishErr, followErr, stopErr, budgetErr error
 	// budgetCalls counts CheckBudget calls; stepsBeforeBudget is what had run when the first one came.
 	budgetCalls       int
@@ -101,6 +104,12 @@ func (f *chatFakes) CheckModel(_ context.Context, agentID uuid.UUID, requested *
 	f.record(stepCheck)
 	f.checkedAgent, f.checkedModel = agentID, requested
 	return f.checkErr
+}
+
+func (f *chatFakes) CheckImages(_ context.Context, _ uuid.UUID, _ *uuid.UUID, files []model.FilePart) error {
+	f.record(stepImages)
+	f.imageChecks = append(f.imageChecks, files)
+	return f.imagesErr
 }
 
 func (f *chatFakes) EnsureConversation(_ context.Context, id, agentID, _ uuid.UUID) (convmodel.Conversation, bool, error) {

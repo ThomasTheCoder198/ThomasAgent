@@ -5,8 +5,10 @@ import "github.com/prometheus/client_golang/prometheus"
 // Routes and outcomes of core_attachment_requests_total (M5 R13). Both sets are fixed, so no agent, user, conversation
 // or attachment id can become a label.
 const (
+	AttachmentRouteContent  = "content"
 	AttachmentRoutePresign  = "presign"
 	AttachmentRouteConfirm  = "confirm"
+	AttachmentRouteImage    = "image"
 	AttachmentRouteGet      = "get"
 	AttachmentRouteList     = "list"
 	AttachmentRouteDelete   = "delete"
@@ -30,7 +32,7 @@ func (m *Metrics) addAttachment() {
 // outcome outside it as error.
 func (m *Metrics) ObserveAttachmentRequest(route, outcome string) {
 	switch route {
-	case AttachmentRoutePresign, AttachmentRouteConfirm, AttachmentRouteGet, AttachmentRouteList, AttachmentRouteDelete, AttachmentRouteSaveToKB:
+	case AttachmentRouteContent, AttachmentRouteImage, AttachmentRoutePresign, AttachmentRouteConfirm, AttachmentRouteGet, AttachmentRouteList, AttachmentRouteDelete, AttachmentRouteSaveToKB:
 	default:
 		route = attachmentRouteUnknown
 	}

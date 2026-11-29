@@ -97,6 +97,11 @@ func (a *attachmentRagx) handler() http.HandlerFunc {
 				"attachment": a.attachment(body.AttachmentID, fakeConversationID, body.Name),
 				"upload":     map[string]any{"url": "http://minio.test/chat-attachments", "fields": map[string]string{"key": body.AttachmentID}},
 				"expiresAt":  "2026-11-22T00:10:00Z"}, "meta": map[string]any{"requestId": "x"}})
+		case strings.HasSuffix(rest, "/image"):
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write([]byte("png"))
+		case strings.HasSuffix(rest, "/content"):
+			writeJSONBody(w, http.StatusOK, map[string]any{"data": map[string]any{"mode": "inline", "markdown": "hello", "pageCount": 1, "tokenEstimate": 2}})
 		case strings.HasSuffix(rest, "/copy-to-kb"):
 			writeJSONBody(w, http.StatusAccepted, map[string]any{"data": map[string]any{"id": uuid.NewString(), "kbId": uuid.NewString(), "name": "a.pdf", "version": 1,
 				"contentType": "application/pdf", "sizeBytes": 5, "sha256": "x", "status": "pending", "errorCode": "", "degraded": false,
@@ -127,7 +132,7 @@ type attachmentFixture struct {
 }
 
 func attachmentTestConfig() config.AttachmentConfig {
-	return config.AttachmentConfig{MaxPerMessage: 20, MaxPerConversation: 100, MaxFileBytes: maxFileBytes, Retention: 720 * time.Hour,
+	return config.AttachmentConfig{MaxPerMessage: 20, MaxPerConversation: 100, ImageMaxBytes: 5242880, PreviewMaxBytes: 2097152, MaxFileBytes: maxFileBytes, Retention: 720 * time.Hour,
 		PurgeInterval: time.Hour, PurgeBatch: 500, PurgeTimeout: time.Minute, OrphanGrace: 24 * time.Hour, ListFetchConcurrency: 4}
 }
 
@@ -146,6 +151,8 @@ func newAttachmentFixture(t *testing.T) *attachmentFixture {
 	c := attachmentcontroller.NewAttachmentController(service, pagination.Limits{Default: 50, Max: 100}, testMaxBodyBytes, nil)
 	f.router.POST(attachmentcontroller.CollectionPath, c.HandlePresign)
 	f.router.GET(attachmentcontroller.CollectionPath, c.HandleList)
+	f.router.GET(attachmentcontroller.ImagePath, c.HandleImage)
+	f.router.GET(attachmentcontroller.ContentPath, c.HandleContent)
 	f.router.GET(attachmentcontroller.ItemPath, c.HandleGet)
 	f.router.DELETE(attachmentcontroller.ItemPath, c.HandleDelete)
 	f.router.POST(attachmentcontroller.ConfirmPath, c.HandleConfirm)
@@ -444,4 +451,25 @@ func TestSaveToKB_UsesTheConversationAgentKB(t *testing.T) {
 	idNotYet := f.presign(t, notYet, "b.pdf", nil)
 	res = send(f.router, http.MethodPost, f.path(notYet, "/", idNotYet, "/save-to-kb"), "", nil)
 	require.Equal(t, http.StatusNotFound, res.Code, "a conversation without a first message has no Agent")
+}
+
+func TestAttachment_PreviewRoutes(t *testing.T) {
+	f := newAttachmentFixture(t)
+	conversation := uuid.New()
+	id := f.presign(t, conversation, "a.png", nil)
+	f.fake.setStatus(id, "ready", "image")
+	for _, suffix := range []string{"/image", "/content"} {
+		path := f.path(conversation, "/", id, suffix)
+		own := send(f.router, http.MethodGet, path, "", nil)
+		require.Equal(t, http.StatusOK, own.Code, own.Body.String())
+		require.Contains(t, own.Header().Get("Cache-Control"), "private")
+		before := len(f.attachmentCalls())
+		other := send(f.router, http.MethodGet, path, "", f.asOther())
+		require.Equal(t, http.StatusNotFound, other.Code)
+		require.Len(t, f.attachmentCalls(), before)
+		f.fake.setStatus(id, "processing", "image")
+		waiting := send(f.router, http.MethodGet, path, "", nil)
+		require.Equal(t, http.StatusConflict, waiting.Code)
+		f.fake.setStatus(id, "ready", "image")
+	}
 }

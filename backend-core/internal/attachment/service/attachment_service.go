@@ -43,6 +43,8 @@ const (
 // AttachmentService is the API side of chat attachments. Every method first proves the conversation is the caller's
 // (R1): another user's conversation, existing or not yet created, is CONVERSATION_NOT_FOUND and no ragx call is made.
 type AttachmentService interface {
+	Content(ctx context.Context, conversationID, attachmentID uuid.UUID) (model.Preview, error)
+	Image(ctx context.Context, conversationID, attachmentID uuid.UUID) (model.Image, error)
 	Presign(ctx context.Context, conversationID uuid.UUID, in model.UploadInput) (model.Upload, error)
 	Confirm(ctx context.Context, conversationID, attachmentID uuid.UUID) (model.View, error)
 	Get(ctx context.Context, conversationID, attachmentID uuid.UUID) (model.View, error)
@@ -377,4 +379,82 @@ func (s *AttachmentServiceImpl) SaveToKB(ctx context.Context, conversationID, at
 		return model.SavedToKB{}, errors.Normalize(err)
 	}
 	return model.SavedToKB{FileID: file.Id, KBID: agent.KBID, KBName: agent.KBName, FileName: file.Name, Status: string(file.Status)}, nil
+}
+
+// Image proves ownership before reading bytes; only the stored media type authorizes inline display.
+func (s *AttachmentServiceImpl) Image(ctx context.Context, conversationID, attachmentID uuid.UUID) (model.Image, error) {
+	row, err := s.load(ctx, conversationID, attachmentID)
+	if err != nil {
+		return model.Image{}, err
+	}
+	if s.expired(row) || row.DeleteRequestedAt != nil {
+		return model.Image{}, errors.ErrAttachmentNotFound
+	}
+	if !model.IsImageMediaType(row.MediaType) {
+		return model.Image{}, errors.ErrAttachmentFailed
+	}
+	if err := s.requireReady(ctx, row); err != nil {
+		return model.Image{}, err
+	}
+	raw, err := s.deps.Ragx.AttachmentImage(ctx, conversationID, attachmentID, s.deps.Config.ImageMaxBytes)
+	if err != nil {
+		return model.Image{}, err
+	}
+	return model.Image{Bytes: raw, MediaType: row.MediaType}, nil
+}
+
+func (s *AttachmentServiceImpl) Content(ctx context.Context, conversationID, attachmentID uuid.UUID) (model.Preview, error) {
+	row, err := s.load(ctx, conversationID, attachmentID)
+	if err != nil {
+		return model.Preview{}, err
+	}
+	if s.expired(row) || row.DeleteRequestedAt != nil {
+		return model.Preview{}, errors.ErrAttachmentNotFound
+	}
+	if err := s.requireReady(ctx, row); err != nil {
+		return model.Preview{}, err
+	}
+	content, err := s.deps.Ragx.AttachmentContent(ctx, conversationID, attachmentID)
+	if err != nil {
+		return model.Preview{}, err
+	}
+	result := model.Preview{Mode: model.Mode(content.Mode), Markdown: content.Markdown, PageCount: content.PageCount}
+	if result.Mode == model.ModeImage {
+		result.Markdown = nil
+	}
+	result.Markdown, result.Truncated = truncateMarkdown(result.Markdown, s.deps.Config.PreviewMaxBytes)
+	return result, nil
+}
+
+func (s *AttachmentServiceImpl) requireReady(ctx context.Context, row model.Attachment) error {
+	info, err := s.deps.Ragx.AttachmentStatus(ctx, row.ConversationID, row.ID)
+	if err != nil {
+		return err
+	}
+	switch model.Status(info.Status) {
+	case model.StatusReady:
+		return nil
+	case model.StatusExpired:
+		return errors.ErrAttachmentNotFound
+	case model.StatusFailed:
+		return errors.ErrAttachmentFailed
+	default:
+		return errors.ErrAttachmentNotReady
+	}
+}
+
+func truncateMarkdown(markdown *string, maxBytes int) (*string, bool) {
+	if markdown == nil || len(*markdown) <= maxBytes {
+		return markdown, false
+	}
+	cut := maxBytes
+	if newline := strings.LastIndexByte((*markdown)[:cut], '\n'); newline >= 0 {
+		cut = newline
+	} else {
+		for cut > 0 && !utf8.RuneStart((*markdown)[cut]) {
+			cut--
+		}
+	}
+	text := (*markdown)[:cut]
+	return &text, true
 }

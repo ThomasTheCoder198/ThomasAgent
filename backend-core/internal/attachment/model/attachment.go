@@ -12,7 +12,8 @@ import (
 
 const (
 	// URLScheme is the only URL scheme a stored file part may carry (contracts/chat-attachment.json urlScheme).
-	URLScheme = "attachment:"
+	URLScheme        = "attachment:"
+	imageMediaPrefix = "image/"
 
 	FieldName      = "name"
 	FieldSizeBytes = "sizeBytes"
@@ -121,6 +122,21 @@ type View struct {
 	ExpiresAt  time.Time
 }
 
+type Image struct {
+	Bytes     []byte
+	MediaType string
+}
+
+// IsImageMediaType checks the stored type against the upload allowlist.
+func IsImageMediaType(value string) bool {
+	for _, media := range mediaTypes {
+		if media == value && strings.HasPrefix(media, imageMediaPrefix) {
+			return true
+		}
+	}
+	return false
+}
+
 // Upload is the presign answer: the attachment and the browser's storage ticket.
 type Upload struct {
 	View      View
@@ -160,4 +176,11 @@ type ResolvedAttachment struct {
 	// VisionText is the cached description of an image (the vision role wrote it on an earlier run), "" when none.
 	VisionText string
 	Expired    bool
+}
+
+type Preview struct {
+	Mode      Mode
+	Markdown  *string
+	PageCount *int
+	Truncated bool
 }

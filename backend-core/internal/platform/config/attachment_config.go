@@ -8,6 +8,8 @@ import (
 // AttachmentConfig bounds chat attachments (M5 R3, R9). The limits mirror contracts/chat-attachment.json and ragx's
 // own limits; a drift test in internal/attachment/model reads that file.
 type AttachmentConfig struct {
+	// PreviewMaxBytes bounds the markdown returned to the browser.
+	PreviewMaxBytes    int           `env:"PREVIEW_MAX_BYTES"`
 	MaxPerMessage      int           `env:"MAX_PER_MESSAGE"`
 	MaxPerConversation int           `env:"MAX_PER_CONVERSATION"`
 	MaxFileBytes       int64         `env:"MAX_FILE_BYTES"`
@@ -20,6 +22,8 @@ type AttachmentConfig struct {
 	OrphanGrace time.Duration `env:"ORPHAN_GRACE"`
 	// ListFetchConcurrency bounds the ragx status reads of one list call.
 	ListFetchConcurrency int `env:"LIST_FETCH_CONCURRENCY"`
+	// ImageCacheMaxAge is the private browser cache lifetime in seconds (zero disables caching).
+	ImageCacheMaxAge int `env:"IMAGE_CACHE_MAX_AGE"`
 	// ImageMaxBytes mirrors ragx's RAG_ATTACHMENT_IMAGE_MAX_BYTES: core never reads more than this of an image, so a
 	// misconfigured pair fails as ATTACHMENT_FAILED instead of reaching a provider as an oversized request (M5 5.3).
 	ImageMaxBytes int64 `env:"IMAGE_MAX_BYTES"`
@@ -30,6 +34,12 @@ type AttachmentConfig struct {
 
 func (c AttachmentConfig) validate() []error {
 	var errs []error
+	if c.PreviewMaxBytes < 1 {
+		errs = append(errs, errors.New("CORE_ATTACHMENT_PREVIEW_MAX_BYTES must be >= 1"))
+	}
+	if c.ImageCacheMaxAge < 0 {
+		errs = append(errs, errors.New("CORE_ATTACHMENT_IMAGE_CACHE_MAX_AGE must be >= 0"))
+	}
 	for key, value := range map[string]int64{
 		"MAX_PER_MESSAGE":        int64(c.MaxPerMessage),
 		"MAX_PER_CONVERSATION":   int64(c.MaxPerConversation),

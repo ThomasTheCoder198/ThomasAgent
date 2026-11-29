@@ -164,6 +164,8 @@ func registerAttachmentRoutes(orgScoped *gin.RouterGroup, attachments *attachmen
 	orgScoped.POST(attachmentcontroller.CollectionPath, attachments.HandlePresign)
 	orgScoped.GET(attachmentcontroller.CollectionPath, attachments.HandleList)
 	orgScoped.GET(attachmentcontroller.ItemPath, attachments.HandleGet)
+	orgScoped.GET(attachmentcontroller.ImagePath, attachments.HandleImage)
+	orgScoped.GET(attachmentcontroller.ContentPath, attachments.HandleContent)
 	orgScoped.DELETE(attachmentcontroller.ItemPath, attachments.HandleDelete)
 	orgScoped.POST(attachmentcontroller.ConfirmPath, attachments.HandleConfirm)
 	orgScoped.POST(attachmentcontroller.SaveToKBPath, attachments.HandleSaveToKB)

@@ -642,7 +642,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 		ChatController:         chatcontroller.NewChatController(services.ChatService, rt.cfg.HTTP, maxBodyBytes),
 		SteerController:        chatcontroller.NewSteerController(services.SteerService, maxBodyBytes),
 		ConversationController: convcontroller.NewConversationController(services.ConversationService, rt.cfg.Conversation, maxBodyBytes),
-		AttachmentController:   attachmentcontroller.NewAttachmentController(services.AttachmentService, listLimits, maxBodyBytes, rt.attachmentRecorder()),
+		AttachmentController:   attachmentcontroller.NewAttachmentController(services.AttachmentService, listLimits, maxBodyBytes, rt.attachmentRecorder(), rt.cfg.Attachment.ImageCacheMaxAge),
 		GoogleController:       googlecontroller.NewGoogleController(services.Google.Auth, rt.cfg.Google.ConnectedURL),
 		KBSourceController:     googlecontroller.NewKBSourceController(services.Google.Sources, listLimits, maxBodyBytes),
 		AuthController: authcontroller.NewAuthController(authcontroller.AuthControllerParams{

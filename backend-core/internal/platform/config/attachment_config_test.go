@@ -28,7 +28,7 @@ func TestAttachmentDefaults_MatchTheSharedContract(t *testing.T) {
 }
 
 func TestAttachmentConfig_RejectsBadValues(t *testing.T) {
-	good := AttachmentConfig{MaxPerMessage: 20, MaxPerConversation: 100, MaxFileBytes: 1, Retention: 1, PurgeInterval: 1, PurgeBatch: 1, PurgeTimeout: 1, OrphanGrace: 1, ListFetchConcurrency: 1, ImageMaxBytes: 1, VisionMaxTokens: 1, VisionTimeout: 1}
+	good := AttachmentConfig{PreviewMaxBytes: 1, MaxPerMessage: 20, MaxPerConversation: 100, MaxFileBytes: 1, Retention: 1, PurgeInterval: 1, PurgeBatch: 1, PurgeTimeout: 1, OrphanGrace: 1, ListFetchConcurrency: 1, ImageMaxBytes: 1, VisionMaxTokens: 1, VisionTimeout: 1}
 	require.Empty(t, good.validate())
 	bad := good
 	bad.MaxPerMessage = 101

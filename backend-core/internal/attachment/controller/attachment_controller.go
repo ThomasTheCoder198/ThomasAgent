@@ -4,6 +4,7 @@ package controller
 
 import (
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -17,11 +18,19 @@ import (
 )
 
 const (
-	PathParamConversationID = "conversationId"
-	PathParamAttachmentID   = "attachmentId"
+	headerCacheControl       = "Cache-Control"
+	privateCachePrefix       = "private, max-age="
+	headerContentTypeOptions = "X-Content-Type-Options"
+	contentTypeNoSniff       = "nosniff"
+	headerContentDisposition = "Content-Disposition"
+	dispositionInline        = "inline"
+	PathParamConversationID  = "conversationId"
+	PathParamAttachmentID    = "attachmentId"
 
 	// CollectionPath and the paths below are the route patterns the router registers.
+	ContentPath    = ItemPath + "/content"
 	CollectionPath = "/api/v1/orgs/:orgId/conversations/:conversationId/attachments"
+	ImagePath      = ItemPath + "/image"
 	ItemPath       = CollectionPath + "/:attachmentId"
 	ConfirmPath    = ItemPath + "/confirm"
 	SaveToKBPath   = ItemPath + "/save-to-kb"
@@ -33,14 +42,19 @@ type RequestRecorder interface {
 }
 
 type AttachmentController struct {
-	attachments  service.AttachmentService
-	limits       pagination.Limits
-	maxBodyBytes int64
-	recorder     RequestRecorder
+	attachments      service.AttachmentService
+	limits           pagination.Limits
+	imageCacheMaxAge int
+	maxBodyBytes     int64
+	recorder         RequestRecorder
 }
 
-func NewAttachmentController(attachments service.AttachmentService, limits pagination.Limits, maxBodyBytes int64, recorder RequestRecorder) *AttachmentController {
-	return &AttachmentController{attachments: attachments, limits: limits, maxBodyBytes: maxBodyBytes, recorder: recorder}
+func NewAttachmentController(attachments service.AttachmentService, limits pagination.Limits, maxBodyBytes int64, recorder RequestRecorder, imageCacheMaxAge ...int) *AttachmentController {
+	cacheAge := 0
+	if len(imageCacheMaxAge) > 0 {
+		cacheAge = imageCacheMaxAge[0]
+	}
+	return &AttachmentController{attachments: attachments, limits: limits, maxBodyBytes: maxBodyBytes, recorder: recorder, imageCacheMaxAge: cacheAge}
 }
 
 // count records the request once its handler has answered, so the outcome is the status the client got. It is deferred
@@ -173,4 +187,38 @@ func (c *AttachmentController) HandleSaveToKB(ctx *gin.Context) {
 		return
 	}
 	httpx.Respond(ctx, http.StatusAccepted, dto.NewSavedToKBResponse(saved), nil)
+}
+
+func (c *AttachmentController) HandleImage(ctx *gin.Context) {
+	defer c.count(ctx, metrics.AttachmentRouteImage)
+	conversation, attachment, err := ids(ctx)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	image, err := c.attachments.Image(ctx.Request.Context(), conversation, attachment)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	ctx.Header(headerCacheControl, privateCachePrefix+strconv.Itoa(c.imageCacheMaxAge))
+	ctx.Header(headerContentTypeOptions, contentTypeNoSniff)
+	ctx.Header(headerContentDisposition, dispositionInline)
+	ctx.Data(http.StatusOK, image.MediaType, image.Bytes)
+}
+
+func (c *AttachmentController) HandleContent(ctx *gin.Context) {
+	defer c.count(ctx, metrics.AttachmentRouteContent)
+	conversation, attachment, err := ids(ctx)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	preview, err := c.attachments.Content(ctx.Request.Context(), conversation, attachment)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	ctx.Header(headerCacheControl, privateCachePrefix+strconv.Itoa(c.imageCacheMaxAge))
+	httpx.Respond(ctx, http.StatusOK, dto.NewPreviewResponse(preview), nil)
 }

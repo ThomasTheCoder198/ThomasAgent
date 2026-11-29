@@ -216,7 +216,8 @@ func wordSet(text string) map[string]bool {
 	return set
 }
 
-// splitSentences ends a sentence at ! ? … or a newline, and at a full stop followed by whitespace or the end,
+// splitSentences keeps trailing citation markers with the sentence they support.
+// It ends at ! ? … or a newline, and at a full stop followed by markers, whitespace or the end,
 // never inside [...] (labels like [1.2]) and never inside a number like 7.5.
 func splitSentences(text string) []string {
 	runes := []rune(text)
@@ -230,8 +231,9 @@ func splitSentences(text string) []string {
 			depth--
 		}
 		if depth == 0 && endsSentence(runes, i) {
-			sentences = append(sentences, string(runes[start:i+1]))
-			start = i + 1
+			end := trailingCitationEnd(runes, i+1)
+			sentences = append(sentences, string(runes[start:end]))
+			start = end
 		}
 	}
 	if start < len(runes) {
@@ -240,13 +242,24 @@ func splitSentences(text string) []string {
 	return sentences
 }
 
-// endsSentence reports that runes[i] closes a sentence: a terminator, or a full stop before whitespace or the end.
+// endsSentence recognizes full stops before citations without splitting decimal numbers.
 func endsSentence(runes []rune, i int) bool {
 	c := runes[i]
 	if strings.ContainsRune(sentenceTerminators, c) {
 		return true
 	}
-	return c == fullStop && (i+1 == len(runes) || unicode.IsSpace(runes[i+1]))
+	return c == fullStop && (i+1 == len(runes) || unicode.IsSpace(runes[i+1]) || trailingCitationEnd(runes, i+1) > i+1)
+}
+
+func trailingCitationEnd(runes []rune, start int) int {
+	for start < len(runes) && runes[start] == bracketOpen {
+		match := model.CitationMarker.FindStringIndex(string(runes[start:]))
+		if match == nil || match[0] != 0 {
+			break
+		}
+		start += match[1] // Citation markers contain only ASCII characters.
+	}
+	return start
 }
 
 // cleanClaim removes markers and outer space; a sentence of only punctuation is no claim.

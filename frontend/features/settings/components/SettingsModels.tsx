@@ -9,13 +9,11 @@ import { SaveBar } from "@/components/ui/SaveBar";
 import { Tabs, TabsContent } from "@/components/ui/Tabs";
 import { useBudgetDraft } from "@/features/budget/useBudgetDraft";
 import { useOrgBudgetDraft } from "@/features/budget/useOrgBudgetDraft";
-import { GoogleConnectCard } from "@/features/google/components/GoogleConnectCard";
 import type { Model } from "@/features/registry/types";
 import { PageHeader } from "@/features/shell/PageHeader";
 import { loadedOr } from "@/lib/api/loaded";
 
 import { combineCaps, saveBarState } from "../save-bar";
-import { SETTINGS_GOOGLE_ROW_INDEX } from "../row-index";
 import { orgOverrideCount } from "../scope-roles";
 import type { SettingsData } from "../server";
 import { useSettingsPage, type SettingsTab } from "../useSettingsPage";
@@ -34,19 +32,13 @@ type Props = SettingsData & {
   orgsFailed: boolean;
   /** The server-rendered Jobs row, isolated behind its own Suspense boundary. */
   jobsLink: ReactNode;
-  /** The scope tab a link opened the page on (`?scope=org`, e.g. from the KB page's Google sources). */
+  /** The scope tab a link opened the page on (`?scope=org`). */
   initialTab?: SettingsTab;
 };
 
 /** The role rows above the Budget guard row; its entrance follows theirs. */
 
 type Page = ReturnType<typeof useSettingsPage>;
-
-/** The org tab's Google Drive row (one connection per org, R11); the platform tab has nothing for Google. */
-function OrgGoogleRow({ tab, org }: { tab: SettingsTab; org: Props["org"] }) {
-  if (tab !== "org" || !org) return null;
-  return <GoogleConnectCard orgId={org.id} index={SETTINGS_GOOGLE_ROW_INDEX} />;
-}
 
 /** The platform caps and the current org's caps: each its own draft, seen as one by the Save bar and the tab prompt. */
 function usePageCaps(
@@ -141,7 +133,6 @@ export function SettingsModels({
             orgCaps={orgCaps}
           />
           {jobsLink}
-          <OrgGoogleRow tab={page.tab} org={org} />
         </TabsContent>
         <ProvidersSection providers={providers} models={models} />
         <SaveBar {...saveBar} onSave={() => saveChanged(page, caps)} onDiscard={page.discard} />

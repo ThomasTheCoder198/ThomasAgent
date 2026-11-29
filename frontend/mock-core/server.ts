@@ -423,6 +423,16 @@ const routes: Route[] = [
     handler: (q, r, [o, c, a]) => attachments.confirmAttachment(q, r, orgOf(o), idOf(c), idOf(a)),
   },
   {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/conversations/([^/]+)/attachments/([^/]+)/image$`),
+    handler: (q, r, [o, c, a]) => attachments.getAttachmentImage(q, r, orgOf(o), idOf(c), idOf(a)),
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/conversations/([^/]+)/attachments/([^/]+)/content$`),
+    handler: (q, r, [o, c, a]) => attachments.getAttachmentContent(q, r, orgOf(o), idOf(c), idOf(a)),
+  },
+  {
     method: "POST",
     pattern: new RegExp(`^${ORG}/conversations/([^/]+)/attachments/([^/]+)/save-to-kb$`),
     handler: (q, r, [o, c, a]) => attachments.saveAttachmentToKb(q, r, orgOf(o), idOf(c), idOf(a)),

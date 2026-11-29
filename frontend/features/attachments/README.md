@@ -13,7 +13,10 @@ does not own the composer itself (`features/chat/components/Composer.tsx`) nor t
 - `upload-rules.ts` — the limits of `contracts/chat-attachment.json` (20 per message, 100 per conversation, 100 MB,
   KB extensions, `attachment:` scheme), `validateAttachments(files, {message, conversation})` → `{accepted,
 problems}`, `attachmentUrl`, `attachmentIdOf`. `upload-rules.test.ts` fails when they drift from the contract.
-- `api.ts` — `presignAttachment`, `confirmAttachment`, `getAttachment`, `deleteAttachment`, `listAttachments` (one
+- `preview.ts` — `PreviewTarget` (a sent attachment or a local draft), `AttachmentPreviewContext` (opens the chat's
+  evidence panel; `ChatSurface` provides it), `previewKind`, `isLocallyPreviewable`, `documentParts` (page/sheet labels +
+  blocks), `blockIsCited` (finds a cited passage in the rendered file).
+- `api.ts` — `attachmentImageUrl` (the `<img src>`, no request), `getAttachmentContent`, `presignAttachment`, `confirmAttachment`, `getAttachment`, `deleteAttachment`, `listAttachments` (one
   page of `maxPerConversation`), `saveAttachmentToKb` (202 `SavedToKb`).
 - `useAttachmentQueue.ts` — the tray: presign → `postToStorage` (progress) → confirm → poll every 1.5 s until ready
   or failed (2 minutes, then `ATTACHMENT_TIMEOUT` with Retry), 3 uploads at a time. `take()` empties the tray into a
@@ -26,6 +29,8 @@ problems}`, `attachmentUrl`, `attachmentIdOf`. `upload-rules.test.ts` fails when
 - `components/AttachmentChip.tsx` — the paper tag (`ChipBody`, `chipFrame`, `ChipProgress`), failure and ready texts.
 - `components/AttachmentTray.tsx` — draft chips (`role=list`), Delete/Backspace removal, Retry, polite live region.
 - `components/MessageAttachments.tsx` — sent chips above a user message; a ready chip is a menu trigger.
+- `components/ImageThumb.tsx` — the chip's thumbnail (icon until loaded, icon again on error) and `useObjectUrl` (revoked on unmount).
+- `components/AttachmentPreviewMeta.tsx` — size · type · pages under the panel's file name.
 - `components/SaveToKbAction.tsx` — `useSaveToKb` and the menu item; success toast links the KB, a file the KB already
   holds (status other than `pending`) is an info toast.
 
@@ -46,6 +51,8 @@ npx vitest run features/attachments features/chat
 
 - Limits are never repeated as literals in UI text: messages take `{max}`, `{size}`, `{types}` from `upload-rules.ts`.
 - Attachments belong to the conversation, not the Agent: changing the Agent of a new chat keeps the tray.
+- Image chips show a thumbnail (draft: object URL; sent: `…/image`, never for an expired chip); the whole file is read in the
+  evidence panel (`features/chat/evidence/AttachmentDocument.tsx`), reached from the chip menu's View or a draft's icon/name.
 - Removing a chip before sending is silent; a failed delete is left to core's purge.
 
 ## Common failures

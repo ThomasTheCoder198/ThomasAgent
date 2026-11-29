@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
+import { AttachmentPreviewContext } from "@/features/attachments/preview";
 import { useAttachmentProblems } from "@/features/attachments/useAttachmentProblems";
 import { useAttachmentQueue, type AttachmentItem } from "@/features/attachments/useAttachmentQueue";
 import {
@@ -286,51 +287,56 @@ export function ChatSurface({
 
   return (
     <ChatOrgContext value={orgId}>
-      <div className="flex h-full min-h-0">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <ChatHeader
-            title={title}
-            agentName={liveScope?.agent.name}
-            // A conversation stays bound to its Agent once it has a message, so only the empty chat offers the choice.
-            choice={session.messages.length === 0 ? { agents, agentId, onChange: setAgentId } : undefined}
-            runId={lastView?.runId}
-            onInspect={lastView ? () => evidence.inspect() : undefined}
-          />
-          {noAgent ? (
-            <NoAgent />
-          ) : (
-            <ChatBody
-              orgId={orgId}
-              chatId={chatId}
-              session={session}
-              stored={stored}
-              evidence={evidence}
-              lastView={lastView}
-              scope={liveScope}
-              modelChoice={modelChoice}
+      <AttachmentPreviewContext value={evidence.view}>
+        <div className="flex h-full min-h-0">
+          <div className="flex min-w-0 flex-1 flex-col">
+            <ChatHeader
+              title={title}
+              agentName={liveScope?.agent.name}
+              // A conversation stays bound to its Agent once it has a message, so only the empty chat offers the choice.
+              choice={session.messages.length === 0 ? { agents, agentId, onChange: setAgentId } : undefined}
+              runId={lastView?.runId}
+              onInspect={lastView ? () => evidence.inspect() : undefined}
             />
-          )}
+            {noAgent ? (
+              <NoAgent />
+            ) : (
+              <ChatBody
+                orgId={orgId}
+                chatId={chatId}
+                session={session}
+                stored={stored}
+                evidence={evidence}
+                lastView={lastView}
+                scope={liveScope}
+                modelChoice={modelChoice}
+              />
+            )}
+          </div>
+          <EvidenceDock
+            orgId={orgId}
+            conversationId={chatId}
+            evidence={evidence}
+            view={panelView}
+            live={live}
+            attachmentStatus={stored.statusOf}
+          />
         </div>
-        <EvidenceDock
-          orgId={orgId}
-          evidence={evidence}
-          view={panelView}
-          live={live}
-          attachmentStatus={stored.statusOf}
-        />
-      </div>
+      </AttachmentPreviewContext>
     </ChatOrgContext>
   );
 }
 
 function EvidenceDock({
   orgId,
+  conversationId,
   evidence,
   view,
   live,
   attachmentStatus,
 }: {
   orgId: string;
+  conversationId: string;
   evidence: Evidence;
   view: RunView | undefined;
   live: boolean;
@@ -348,6 +354,8 @@ function EvidenceDock({
       selected={evidence.n}
       selectedBlock={evidence.block}
       onSelect={evidence.selectInMessage}
+      conversationId={conversationId}
+      target={evidence.target}
       stations={view?.stations ?? []}
       usage={view?.usage}
       runId={view?.runId}

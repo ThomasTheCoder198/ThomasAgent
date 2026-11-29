@@ -618,6 +618,10 @@
     "title": "Knowledge Bases",
     "body": "Documents this organization's Agents answer from.",
     "listLabel": "Knowledge Bases",
+    "tabsLabel": "Knowledge Bases sections",
+    "tabList": "Knowledge Bases",
+    "tabConnectors": "Connectors",
+    "connectorsLabel": "Connectors",
     "plate": "Knowledge Base",
     "new": "New Knowledge Base",
     "default": "Default",
@@ -1417,6 +1421,9 @@
       "failed": "{name} failed: {reason}"
     },
     "menu": "{name}, options",
+    "view": "View",
+    "openPreview": "View {name}",
+    "imageError": "The image could not be loaded",
     "saveToKb": "Save to Knowledge Base",
     "savedToKb": "Saved to KB",
     "toast": {
@@ -1428,6 +1435,10 @@
       "overline": "Attachment",
       "page": "Page {page}",
       "pages": "Pages {start}–{end}",
+      "sheet": "Sheet {name}",
+      "truncated": "Showing the first part of the file",
+      "unavailable": "Preview not available for this file",
+      "requestId": "Request ID {id}",
       "passageUnavailable": "No passage is available for this source.",
       "expired": "The file has expired"
     }
@@ -1457,14 +1468,14 @@
       "title": "Google is connected",
       "body": "You can close this window.",
       "failedTitle": "Google was not connected",
-      "failedBody": "Close this window and try again from Settings."
+      "failedBody": "Close this window and try again from Connectors."
     },
     "sources": {
       "title": "Google sources",
       "add": "Add from Google",
       "opening": "Opening Google…",
-      "notConnected": "Connect Google in Settings to link Docs and Sheets.",
-      "openSettings": "Open Settings",
+      "notConnected": "Connect Google under Connectors to link Docs and Sheets.",
+      "openConnectors": "Open Connectors",
       "empty": "No sources yet. Add a Google Doc or Sheet and the KB keeps itself up to date.",
       "listLabel": "Google sources of the KB",
       "kindDoc": "Google Doc",
@@ -1497,7 +1508,7 @@
       "pickerFailedDetail": "Click again to retry.",
       "notSupported": "Only Google Docs and Sheets are supported",
       "conflict": "This file is already linked to this KB",
-      "reconnectHint": "Reconnect Google in Settings."
+      "reconnectHint": "Reconnect Google under Connectors."
     }
   }
 }

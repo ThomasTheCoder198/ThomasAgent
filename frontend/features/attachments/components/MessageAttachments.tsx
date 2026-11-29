@@ -3,14 +3,22 @@
 import { useTranslations } from "next-intl";
 import { useContext } from "react";
 
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/DropdownMenu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/DropdownMenu";
 import { ChatOrgContext } from "@/features/chat/ChatOrgContext";
 import { cn } from "@/lib/cn";
 
+import { attachmentImageUrl } from "../api";
+import { AttachmentPreviewContext, sentTarget } from "../preview";
 import type { ChatAttachment } from "../contract";
 import { attachmentIdOf } from "../upload-rules";
 import type { ConversationAttachments, SentAttachmentStatus } from "../useConversationAttachments";
-import { AttachmentChip, ChipBody, chipFrame, useReadyText } from "./AttachmentChip";
+import { AttachmentChip, ChipBody, chipFrame, typeIcon, useReadyText } from "./AttachmentChip";
+import { ImageThumb } from "./ImageThumb";
 import { SaveToKbAction, useSaveToKb, type SaveToKb } from "./SaveToKbAction";
 
 /** A file part of a stored user message: `{type:"file", mediaType, filename, url:"attachment:<id>"}` (R7). */
@@ -36,29 +44,18 @@ function useStateText() {
   };
 }
 
-/** A ready chip is a menu trigger as a whole (button semantics); anything else is a quiet read-only tag. */
-function SentChip({
-  file,
-  status,
-  saver,
-}: {
-  file: SentFile;
-  status: SentAttachmentStatus;
-  saver: SaveToKb;
-}) {
+/** A ready chip: the whole tag is a menu trigger (button semantics) with View and Save to KB. */
+function ReadyChip({ file, record, saver }: { file: SentFile; record: ChatAttachment; saver: SaveToKb }) {
   const t = useTranslations("attachments");
   const stateText = useStateText();
-  const record: ChatAttachment | undefined = typeof status === "object" ? status : undefined;
-  const sizeBytes = record?.sizeBytes;
-  if (!record || record.status !== "ready") {
-    const tone = status === "expired" ? "expired" : "default";
-    return (
-      <AttachmentChip role="listitem" tone={tone} className="pr-2">
-        <ChipBody name={file.name} sizeBytes={sizeBytes} tone={tone} state={stateText(status)} />
-      </AttachmentChip>
-    );
-  }
+  const orgId = useContext(ChatOrgContext) ?? "";
+  const openPreview = useContext(AttachmentPreviewContext);
   const pending = saver.isPending(record.id);
+  // Only a ready picture asks core for its bytes; an expired or unread one never does.
+  const pictureUrl =
+    record.mode === "image"
+      ? attachmentImageUrl({ orgId, conversationId: record.conversationId }, record.id)
+      : undefined;
   return (
     <div role="listitem" className="min-w-0">
       <DropdownMenu>
@@ -71,16 +68,43 @@ function SentChip({
         >
           <ChipBody
             name={file.name}
-            sizeBytes={sizeBytes}
+            sizeBytes={record.sizeBytes}
             pending={pending}
+            thumb={
+              pictureUrl && <ImageThumb src={pictureUrl} name={file.name} fallback={typeIcon(file.name)} />
+            }
             state={pending ? t("state.saving") : stateText(record)}
           />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {openPreview && (
+            <DropdownMenuItem onSelect={() => openPreview(sentTarget(record))}>{t("view")}</DropdownMenuItem>
+          )}
           <SaveToKbAction attachment={record} saver={saver} />
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
+  );
+}
+
+/** Anything but a ready file is a quiet read-only tag. */
+function SentChip({
+  file,
+  status,
+  saver,
+}: {
+  file: SentFile;
+  status: SentAttachmentStatus;
+  saver: SaveToKb;
+}) {
+  const stateText = useStateText();
+  const record: ChatAttachment | undefined = typeof status === "object" ? status : undefined;
+  if (record?.status === "ready") return <ReadyChip file={file} record={record} saver={saver} />;
+  const tone = status === "expired" ? "expired" : "default";
+  return (
+    <AttachmentChip role="listitem" tone={tone} className="pr-2">
+      <ChipBody name={file.name} sizeBytes={record?.sizeBytes} tone={tone} state={stateText(status)} />
+    </AttachmentChip>
   );
 }
 

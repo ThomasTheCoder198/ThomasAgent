@@ -105,3 +105,7 @@ npm run e2e -- e2e/knowledge-bases.spec.ts
 KB rename uses the generated name-only KnowledgeBaseRename transport type; create accepts the optional describeImages snapshot while existing name-only forms use the server default.
 
 KbPageHeader uses the shared shell Breadcrumb for its index ancestor.
+
+## Tabs and connectors (owner 2026-11-23)
+
+`/orgs/{orgId}/knowledge-bases` has two page tabs, kept in the URL: the list (default) and `?tab=connectors` (`tabs.ts`, `components/KbTabs.tsx`). The New KB button shows on the list tab only; the connectors tab does not fetch the list. `connectors/registry.ts` is the array of connector descriptors (Google Drive today); `connectors/ConnectorsList.tsx` renders one ruled row per entry, the descriptor's `Body` supplies the connection UI. Link to it with `connectorsHref(orgId)`.

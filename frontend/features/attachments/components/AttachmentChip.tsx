@@ -12,6 +12,7 @@ import { useStorageFailureText } from "@/lib/storage/useStorageFailureText";
 import type { Locale } from "@/i18n/config";
 
 import type { ChatAttachment } from "../contract";
+import { THUMB_CLASS } from "./ImageThumb";
 import {
   ATTACHMENT_EXTENSIONS,
   ATTACHMENT_MAX_FILE_BYTES,
@@ -46,6 +47,10 @@ const ICONS: Readonly<Record<IconKind, ReactNode>> = {
   image: <ImageIcon aria-hidden className={ICON_CLASS} />,
   code: <FileCode aria-hidden className={ICON_CLASS} />,
 };
+
+/** Pictures are the one kind whose chip shows the file itself; the rest only get their icon. */
+export const isImageName = (name: string) =>
+  KINDS[EXTENSION.exec(name)?.[1]?.toLowerCase() ?? ""] === "image";
 
 export function typeIcon(name: string): ReactNode {
   return ICONS[KINDS[EXTENSION.exec(name)?.[1]?.toLowerCase() ?? ""] ?? "text"];
@@ -115,18 +120,40 @@ type ChipBodyProps = {
   working?: boolean;
   /** A request runs for this chip (Save to KB): a spinner takes the icon's place. */
   pending?: boolean;
+  /** An image chip's thumbnail: takes the icon's slot (a little larger) unless the orb or spinner is there. */
+  thumb?: ReactNode;
 };
 
+/** The spinner (a save runs) outranks the thumbnail (it is the file itself, so a draft keeps it while ragx reads), which outranks the orb and the type icon. */
+function leadingOf({
+  name,
+  thumb,
+  working,
+  pending,
+}: Pick<ChipBodyProps, "name" | "thumb" | "working" | "pending">) {
+  if (pending) return <Loader2 aria-hidden className="text-muted-foreground size-4 shrink-0 animate-spin" />;
+  if (thumb) return thumb;
+  if (working) return <Orb state="working" size={CHIP_ORB_SIZE} className="block shrink-0" />;
+  return typeIcon(name);
+}
+
 /** Icon, name and the mono meta line (size · state): the inside of every chip, draft or sent. */
-export function ChipBody({ name, sizeBytes, state, tone = "default", working, pending }: ChipBodyProps) {
+export function ChipBody({
+  name,
+  sizeBytes,
+  state,
+  tone = "default",
+  working,
+  pending,
+  thumb,
+}: ChipBodyProps) {
   const locale = useLocale();
-  let leading = typeIcon(name);
-  if (working) leading = <Orb state="working" size={CHIP_ORB_SIZE} className="block shrink-0" />;
-  if (pending)
-    leading = <Loader2 aria-hidden className="text-muted-foreground size-4 shrink-0 animate-spin" />;
+  const thumbnail = thumb !== undefined && !pending;
   return (
     <>
-      <span className="flex size-5 shrink-0 items-center justify-center">{leading}</span>
+      <span className={cn("flex shrink-0 items-center justify-center", thumbnail ? THUMB_CLASS : "size-5")}>
+        {leadingOf({ name, thumb, working, pending })}
+      </span>
       <span className="flex min-w-0 flex-col text-left">
         <span
           className={cn("text-caption truncate leading-tight", tone === "expired" && "text-muted-foreground")}

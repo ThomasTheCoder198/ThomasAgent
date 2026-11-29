@@ -11,7 +11,7 @@ import { PAGE_COLUMN } from "@/features/knowledge-bases/layout";
 import type { Locale } from "@/i18n/config";
 import { describeError } from "@/lib/notify";
 
-import { GOOGLE_SETTINGS_HREF } from "../contract";
+import { connectorsHref } from "@/features/knowledge-bases/tabs";
 import { useGoogleConnection, type GoogleConnectionApi } from "../useGoogleConnection";
 import { useKbSources, type KbSources } from "../useKbSources";
 import { AddGoogleSourceButton } from "./AddGoogleSourceButton";
@@ -90,13 +90,13 @@ function sectionFacts(google: GoogleConnectionApi, sources: KbSources) {
   };
 }
 
-function NotConnected({ id }: { id: string }) {
+function NotConnected({ id, orgId }: { id: string; orgId: string }) {
   const t = useTranslations("google.sources");
   return (
     <p id={id} className="text-muted-foreground mb-4 text-sm">
       {t("notConnected")}{" "}
-      <Link href={GOOGLE_SETTINGS_HREF} className="text-link underline">
-        {t("openSettings")}
+      <Link href={connectorsHref(orgId)} className="text-link underline">
+        {t("openConnectors")}
       </Link>
     </p>
   );
@@ -127,7 +127,7 @@ export function GoogleSources({ orgId, kbId }: { orgId: string; kbId: string }) 
           onAdded={(source) => sources.change((all) => [source, ...all])}
         />
       </div>
-      {unconnected && <NotConnected id={reason} />}
+      {unconnected && <NotConnected id={reason} orgId={orgId} />}
       <Body orgId={orgId} kbId={kbId} sources={sources} google={google} connected={connected} />
     </section>
   );

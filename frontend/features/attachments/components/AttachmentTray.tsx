@@ -2,21 +2,25 @@
 
 import { X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import type { KeyboardEvent, ReactNode } from "react";
+import { useContext, type KeyboardEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 import { formatPercent } from "@/lib/format";
 
+import { AttachmentPreviewContext, isLocallyPreviewable } from "../preview";
 import { ATTACHMENT_MAX_PER_MESSAGE } from "../upload-rules";
 import type { AttachmentEvent, AttachmentItem } from "../useAttachmentQueue";
 import {
   AttachmentChip,
   ChipBody,
   ChipProgress,
+  isImageName,
+  typeIcon,
   useAttachmentFailureText,
   useReadyText,
 } from "./AttachmentChip";
+import { ImageThumb, useObjectUrl } from "./ImageThumb";
 
 /** From this many chips the tray shows how close the message is to its cap. */
 export const TRAY_COUNTER_FROM = 15;
@@ -49,6 +53,49 @@ function useDraftState() {
   };
 }
 
+/** A draft that can be read in the browser (a picture, a text file) opens the evidence panel from its icon and name. */
+function DraftBody({
+  item,
+  state,
+  failed,
+  pictureUrl,
+  open,
+}: {
+  item: AttachmentItem;
+  state: ReactNode;
+  failed: boolean;
+  pictureUrl: string | undefined;
+  open: (() => void) | undefined;
+}) {
+  const t = useTranslations("attachments");
+  const body = (
+    <ChipBody
+      name={item.file.name}
+      sizeBytes={item.file.size}
+      working={item.state === "processing"}
+      tone={failed ? "failed" : "default"}
+      state={state}
+      thumb={
+        pictureUrl && (
+          <ImageThumb src={pictureUrl} name={item.file.name} fallback={typeIcon(item.file.name)} />
+        )
+      }
+    />
+  );
+  if (!open) return body;
+  return (
+    <button
+      type="button"
+      aria-label={t("openPreview", { name: item.file.name })}
+      title={t("openPreview", { name: item.file.name })}
+      onClick={open}
+      className="focus-visible:ring-halo -m-1 flex min-w-0 items-center gap-2 rounded-sm p-1 outline-none focus-visible:ring-[3px]"
+    >
+      {body}
+    </button>
+  );
+}
+
 function DraftChip({
   item,
   onRemove,
@@ -57,6 +104,9 @@ function DraftChip({
   const t = useTranslations("attachments");
   const stateText = useDraftState();
   const failed = item.state === "failed";
+  const openPreview = useContext(AttachmentPreviewContext);
+  // The picture comes from the browser's memory (no request); the object URL is revoked when the chip goes.
+  const pictureUrl = useObjectUrl(isImageName(item.file.name) ? item.file : undefined);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.target !== event.currentTarget || !REMOVE_KEYS.has(event.key)) return;
@@ -74,12 +124,16 @@ function DraftChip({
       onKeyDown={onKeyDown}
       className="focus-visible:ring-halo snap-start outline-none focus-visible:ring-[3px]"
     >
-      <ChipBody
-        name={item.file.name}
-        sizeBytes={item.file.size}
-        working={item.state === "processing"}
-        tone={failed ? "failed" : "default"}
+      <DraftBody
+        item={item}
         state={stateText(item)}
+        failed={failed}
+        pictureUrl={pictureUrl}
+        open={
+          openPreview && isLocallyPreviewable(item.file.name)
+            ? () => openPreview({ source: "local", file: item.file })
+            : undefined
+        }
       />
       {failed && item.failure?.retryable && (
         <Button variant="link" size="sm" className="text-xs" onClick={() => onRetry(item.key)}>

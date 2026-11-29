@@ -3,7 +3,13 @@ import { apiFetch, apiFetchPage, apiFetchStatus } from "@/lib/api/client";
 import type { ChatAttachmentInput } from "@/lib/core/types";
 import { cursorPath } from "@/lib/pagination";
 
-import { ATTACHMENT_PATHS, type ChatAttachment, type ChatAttachmentUpload, type SavedToKb } from "./contract";
+import {
+  ATTACHMENT_PATHS,
+  type AttachmentContent,
+  type ChatAttachment,
+  type ChatAttachmentUpload,
+  type SavedToKb,
+} from "./contract";
 import { ATTACHMENT_MAX_PER_CONVERSATION } from "./upload-rules";
 
 type Target = { orgId: string; conversationId: string };
@@ -47,6 +53,15 @@ export function getAttachment(
   return apiFetch<ChatAttachment>(ATTACHMENT_PATHS.item(orgId, conversationId, id), { locale, signal });
 }
 
+export function getAttachmentContent(
+  { orgId, conversationId }: Target,
+  id: string,
+  locale: Locale,
+  signal?: AbortSignal,
+) {
+  return apiFetch<AttachmentContent>(ATTACHMENT_PATHS.content(orgId, conversationId, id), { locale, signal });
+}
+
 export async function deleteAttachment({ orgId, conversationId }: Target, id: string, locale: Locale) {
   await apiFetch<undefined>(ATTACHMENT_PATHS.item(orgId, conversationId, id), { method: "DELETE", locale });
 }
@@ -74,3 +89,7 @@ export async function saveAttachmentToKb({ orgId, conversationId }: Target, id: 
   });
   return data;
 }
+
+/** The `<img src>` of a ready image attachment (core's image route); building it makes no request. */
+export const attachmentImageUrl = ({ orgId, conversationId }: Target, id: string) =>
+  ATTACHMENT_PATHS.image(orgId, conversationId, id);

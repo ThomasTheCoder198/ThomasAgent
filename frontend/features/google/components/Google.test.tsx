@@ -8,7 +8,7 @@ import { ErrorCode } from "@/lib/errors/codes.gen";
 import messages from "@/messages/en.json";
 
 import type { GoogleConnection, KbSource } from "../contract";
-import { GoogleConnectCard } from "./GoogleConnectCard";
+import { GoogleConnectionBody } from "./GoogleConnectCard";
 import { GoogleSources } from "./GoogleSources";
 
 vi.mock("@/components/Orb", () => ({ Orb: () => null }));
@@ -61,7 +61,7 @@ beforeEach(() => {
   delete window.google;
 });
 
-describe("GoogleConnectCard (Settings → org tab)", () => {
+describe("GoogleConnectionBody (Connectors tab)", () => {
   it("connect opens the popup synchronously, sends it to Google, and refreshes on the callback message", async () => {
     api.fetchGoogleConnection.mockResolvedValueOnce({
       ...connected,
@@ -74,7 +74,7 @@ describe("GoogleConnectCard (Settings → org tab)", () => {
     });
     const popup = { closed: false, close: vi.fn(), location: { href: "about:blank" } };
     const open = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
-    intl(<GoogleConnectCard orgId="o1" />);
+    intl(<GoogleConnectionBody orgId="o1" />);
     await userEvent.click(await screen.findByRole("button", { name: "Connect Google" }));
     expect(open).toHaveBeenCalledWith("about:blank", expect.any(String), expect.any(String));
     await waitFor(() => expect(popup.location.href).toBe("https://accounts.google.com/o/oauth2/auth?x=1"));
@@ -101,7 +101,7 @@ describe("GoogleConnectCard (Settings → org tab)", () => {
     });
     api.startGoogleAuth.mockResolvedValue({ authorizationUrl: "https://accounts.google.com/x" });
     vi.spyOn(window, "open").mockReturnValue(null);
-    intl(<GoogleConnectCard orgId="o1" />);
+    intl(<GoogleConnectionBody orgId="o1" />);
     await userEvent.click(await screen.findByRole("button", { name: "Connect Google" }));
     expect(await screen.findByRole("link", { name: "Open the Google sign-in page" })).toHaveAttribute(
       "href",
@@ -111,7 +111,7 @@ describe("GoogleConnectCard (Settings → org tab)", () => {
 
   it("disconnect asks first, names the account, then toasts", async () => {
     api.disconnectGoogle.mockResolvedValue(undefined);
-    intl(<GoogleConnectCard orgId="o1" />);
+    intl(<GoogleConnectionBody orgId="o1" />);
     await userEvent.click(await screen.findByRole("button", { name: "Disconnect" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText(/owner@example.com/)).toBeInTheDocument();
@@ -128,7 +128,7 @@ describe("GoogleConnectCard (Settings → org tab)", () => {
       email: null,
       connectedAt: null,
     });
-    intl(<GoogleConnectCard orgId="o1" />);
+    intl(<GoogleConnectionBody orgId="o1" />);
     const button = await screen.findByRole("button", { name: "Connect Google" });
     expect(button).toBeDisabled();
     expect(button).toHaveAccessibleDescription(messages.google.notConfigured);
@@ -136,7 +136,7 @@ describe("GoogleConnectCard (Settings → org tab)", () => {
 
   it("revoked: says so and offers to reconnect", async () => {
     api.fetchGoogleConnection.mockResolvedValueOnce({ ...connected, status: "revoked" });
-    intl(<GoogleConnectCard orgId="o1" />);
+    intl(<GoogleConnectionBody orgId="o1" />);
     expect(await screen.findByText("Needs reconnecting")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reconnect Google" })).toBeEnabled();
   });
@@ -209,7 +209,7 @@ describe("GoogleSources (KB page)", () => {
     );
   });
 
-  it("not connected: links to Settings and holds the Add button with that reason", async () => {
+  it("not connected: links to Connectors and holds the Add button with that reason", async () => {
     api.fetchGoogleConnection.mockResolvedValue({
       ...connected,
       status: "none",
@@ -217,8 +217,8 @@ describe("GoogleSources (KB page)", () => {
       connectedAt: null,
     });
     intl(<GoogleSources orgId="o1" kbId="k1" />);
-    const link = await screen.findByRole("link", { name: "Open Settings" });
-    expect(link).toHaveAttribute("href", "/settings?scope=org#google-drive");
+    const link = await screen.findByRole("link", { name: "Open Connectors" });
+    expect(link).toHaveAttribute("href", "/orgs/o1/knowledge-bases?tab=connectors");
     expect(screen.getByRole("button", { name: "Add from Google" })).toBeDisabled();
   });
 

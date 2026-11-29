@@ -34,3 +34,17 @@ describe("useEvidence pill selection", () => {
     expect(result.current.selectedFor("m1")).toBeUndefined();
   });
 });
+
+describe("useEvidence attachment view", () => {
+  const target = { source: "local", file: new File(["x"], "a.txt") } as const;
+
+  it("opens the Evidence tab on an attachment, freeing every pill, until a source is picked", () => {
+    const { result } = renderHook(() => useEvidence(false));
+    act(() => result.current.cite("m1", 2));
+    act(() => result.current.view(target));
+    expect(result.current).toMatchObject({ open: true, tab: "evidence", n: undefined, target });
+    expect(result.current.selectedFor("m1")).toBeUndefined();
+    act(() => result.current.selectInMessage(1));
+    expect(result.current).toMatchObject({ n: 1, target: undefined });
+  });
+});

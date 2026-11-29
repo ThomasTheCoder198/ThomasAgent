@@ -13,9 +13,12 @@ import type { Locale } from "@/i18n/config";
 import { cn } from "@/lib/cn";
 import { describeError } from "@/lib/notify";
 
+import { AttachmentPreviewMeta } from "@/features/attachments/components/AttachmentPreviewMeta";
+import { targetName, type PreviewTarget } from "@/features/attachments/preview";
 import { SourceBadge } from "../components/SourceBadge";
 import type { RunUsage } from "../contract";
 import type { Citation, Station } from "../run-view";
+import { AttachmentDocument } from "./AttachmentDocument";
 import { PreviewView } from "./PreviewView";
 import { RunInspector } from "./RunInspector";
 import { AttachmentEvidence, useAttachmentPlace, type AttachmentStatusOf } from "./AttachmentEvidence";
@@ -30,6 +33,10 @@ const DOCKED_QUERY = `(min-width: ${XL_MIN_WIDTH_PX}px)`;
 
 type Props = {
   orgId: string;
+  /** The conversation: an attachment's routes live under it. */
+  conversationId: string;
+  /** An attachment opened from its chip; it takes the Evidence tab in place of a citation. */
+  target?: PreviewTarget | undefined;
   open: boolean;
   tab: EvidenceTab;
   onTab: (tab: EvidenceTab) => void;
@@ -72,10 +79,12 @@ function PanelMeta({ locator }: { locator: NonNullable<Citation["locator"]> }) {
 /** The file is the panel's heading; an attachment carries an overline, a KB file its name plate in the meta row. */
 function PanelHeader({
   citation,
+  target,
   onClose,
   Heading,
 }: {
   citation: Citation | undefined;
+  target: PreviewTarget | undefined;
   onClose: () => void;
   Heading: ElementType;
 }) {
@@ -84,26 +93,28 @@ function PanelHeader({
   const locator = citation?.locator;
   return (
     <header className="border-divider border-b px-4 py-3">
-      {locator?.attachmentId && (
+      {(target || locator?.attachmentId) && (
         <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
           {tAttach("overline")}
         </p>
       )}
       <div className="flex items-center gap-2">
         <Heading className="min-w-0 flex-1 truncate text-base font-semibold">
-          {citation?.fileName ?? t("region")}
+          {target ? targetName(target) : (citation?.fileName ?? t("region"))}
         </Heading>
         <Button variant="ghost" size="icon-sm" aria-label={t("close")} title={t("close")} onClick={onClose}>
           <X aria-hidden />
         </Button>
       </div>
-      {locator && <PanelMeta locator={locator} />}
+      {target ? <AttachmentPreviewMeta target={target} /> : locator && <PanelMeta locator={locator} />}
     </header>
   );
 }
 
 function EvidenceBody({
   orgId,
+  conversationId,
+  target,
   citation,
   citations,
   cited,
@@ -113,14 +124,33 @@ function EvidenceBody({
   attachmentStatus,
 }: { orgId: string; citation: Citation | undefined } & Pick<
   Props,
-  "citations" | "cited" | "selected" | "selectedBlock" | "onSelect" | "attachmentStatus"
+  | "conversationId"
+  | "target"
+  | "citations"
+  | "cited"
+  | "selected"
+  | "selectedBlock"
+  | "onSelect"
+  | "attachmentStatus"
 >) {
   const t = useTranslations("evidence");
+  if (target)
+    return (
+      <div className="p-3 @lg:p-4">
+        <AttachmentDocument
+          key={target.source === "sent" ? target.id : `${target.file.name}:${target.file.lastModified}`}
+          orgId={orgId}
+          target={target}
+        />
+      </div>
+    );
   const locator = citation?.locator;
   if (!citation || !locator) return <p className="text-muted-foreground p-4 text-sm">{t("pickCitation")}</p>;
   if (locator.attachmentId)
     return (
       <AttachmentEvidence
+        orgId={orgId}
+        conversationId={conversationId}
         citation={citation}
         selectedBlock={selectedBlock}
         expired={attachmentStatus?.(locator.attachmentId) === "expired"}
@@ -189,6 +219,8 @@ const isEvidenceTab = (value: string): value is EvidenceTab =>
 
 function PanelTabs({
   orgId,
+  conversationId,
+  target,
   tab,
   onTab,
   citations,
@@ -215,6 +247,8 @@ function PanelTabs({
       <TabsContent value="evidence" className="bg-pageview @container min-h-0 flex-1 overflow-y-auto">
         <EvidenceBody
           orgId={orgId}
+          conversationId={conversationId}
+          target={target}
           citation={citation}
           citations={citations}
           cited={cited}
@@ -237,7 +271,7 @@ function PanelTabs({
           runId={runId}
         />
       </TabsContent>
-      {tab === "evidence" && citations.length > 0 && (
+      {tab === "evidence" && !target && citations.length > 0 && (
         <div className="border-divider hidden max-h-48 overflow-y-auto border-t md:block">
           <SourceList citations={citations} cited={cited} selected={selected} onSelect={onSelect} compact />
         </div>
@@ -252,7 +286,7 @@ function PanelTabs({
  * column is part of the page and closes with its button.
  */
 export function EvidencePanel(props: Props) {
-  const { open, onClose, citations, selected } = props;
+  const { open, onClose, citations, selected, target } = props;
   const t = useTranslations("evidence");
   const docked = useMediaQuery(DOCKED_QUERY);
   const phone = useIsBelowMd();
@@ -265,7 +299,7 @@ export function EvidencePanel(props: Props) {
         aria-label={t("region")}
         className="bg-card border-border animate-in slide-in-from-right-8 flex min-h-0 w-(--layer-panel-width) shrink-0 flex-col border-l duration-300"
       >
-        <PanelHeader citation={citation} onClose={onClose} Heading="h2" />
+        <PanelHeader citation={citation} target={target} onClose={onClose} Heading="h2" />
         <PanelTabs {...props} />
       </aside>
     );
@@ -284,7 +318,7 @@ export function EvidencePanel(props: Props) {
         <SheetTitle className="sr-only">{t("region")}</SheetTitle>
         <SheetDescription className="sr-only">{t("pickCitation")}</SheetDescription>
         {phone && <span aria-hidden className="bg-input mx-auto mt-2 h-1 w-10 shrink-0 rounded-full" />}
-        <PanelHeader citation={citation} onClose={onClose} Heading="h2" />
+        <PanelHeader citation={citation} target={target} onClose={onClose} Heading="h2" />
         <PanelTabs {...props} />
       </SheetContent>
     </Sheet>

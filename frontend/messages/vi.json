@@ -618,6 +618,10 @@
     "title": "Knowledge Base",
     "body": "Tài liệu mà các Agent của tổ chức dùng để trả lời.",
     "listLabel": "Danh sách Knowledge Base",
+    "tabsLabel": "Các mục của Knowledge Base",
+    "tabList": "Knowledge Base",
+    "tabConnectors": "Kết nối",
+    "connectorsLabel": "Kết nối",
     "plate": "Knowledge Base",
     "new": "Knowledge Base mới",
     "default": "Mặc định",
@@ -1417,6 +1421,9 @@
       "failed": "{name} lỗi: {reason}"
     },
     "menu": "{name}, tùy chọn",
+    "view": "Xem",
+    "openPreview": "Xem {name}",
+    "imageError": "Không tải được ảnh",
     "saveToKb": "Lưu vào Knowledge Base",
     "savedToKb": "Đã lưu vào KB",
     "toast": {
@@ -1428,6 +1435,10 @@
       "overline": "Tệp đính kèm",
       "page": "Trang {page}",
       "pages": "Trang {start}–{end}",
+      "sheet": "Sheet {name}",
+      "truncated": "Bản xem trước chỉ hiện phần đầu tệp",
+      "unavailable": "Không có bản xem trước cho tệp này",
+      "requestId": "Mã yêu cầu {id}",
       "passageUnavailable": "Không có đoạn trích cho nguồn này.",
       "expired": "Tệp đã hết hạn"
     }
@@ -1457,14 +1468,14 @@
       "title": "Đã kết nối Google",
       "body": "Bạn có thể đóng cửa sổ này.",
       "failedTitle": "Chưa kết nối được Google",
-      "failedBody": "Đóng cửa sổ này và thử lại từ Cài đặt."
+      "failedBody": "Đóng cửa sổ này và thử lại từ mục Kết nối."
     },
     "sources": {
       "title": "Nguồn Google",
       "add": "Thêm từ Google",
       "opening": "Đang mở Google…",
-      "notConnected": "Kết nối Google trong Cài đặt để liên kết Docs và Sheets.",
-      "openSettings": "Mở Cài đặt",
+      "notConnected": "Kết nối Google ở mục Kết nối để liên kết Docs và Sheets.",
+      "openConnectors": "Mở Kết nối",
       "empty": "Chưa có nguồn nào. Thêm một Google Doc hoặc Sheet để KB tự cập nhật.",
       "listLabel": "Nguồn Google của KB",
       "kindDoc": "Google Doc",
@@ -1497,7 +1508,7 @@
       "pickerFailedDetail": "Bấm lại để thử lần nữa.",
       "notSupported": "Chỉ hỗ trợ Google Docs và Sheets",
       "conflict": "Tệp này đã được liên kết vào KB này",
-      "reconnectHint": "Kết nối lại Google trong Cài đặt."
+      "reconnectHint": "Kết nối lại Google ở mục Kết nối."
     }
   }
 }

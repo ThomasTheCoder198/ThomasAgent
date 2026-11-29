@@ -12,7 +12,9 @@ import { ErrorCode } from "@/lib/errors/codes.gen";
 import { useNotify } from "@/lib/useNotify";
 
 import { addKbSource, fetchPickerConfig } from "../api";
-import { GOOGLE_SETTINGS_HREF, type KbSource } from "../contract";
+import { connectorsHref } from "@/features/knowledge-bases/tabs";
+
+import type { KbSource } from "../contract";
 import { loadPicker, openPicker } from "../useGooglePicker";
 
 const RECONNECT_CODES: ReadonlySet<string> = new Set([
@@ -21,7 +23,7 @@ const RECONNECT_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /** The words a refused add gets: the plain ones this surface owns, else the catalog's. */
-function useAddRefusal() {
+function useAddRefusal(orgId: string) {
   const t = useTranslations("google");
   const notify = useNotify();
   return (error: unknown) => {
@@ -33,8 +35,8 @@ function useAddRefusal() {
         t("toast.reconnectHint"),
         createElement(
           Link,
-          { href: GOOGLE_SETTINGS_HREF, className: "underline" },
-          t("sources.openSettings"),
+          { href: connectorsHref(orgId), className: "underline" },
+          t("sources.openConnectors"),
         ),
       );
     return notify.error(error);
@@ -61,7 +63,7 @@ export function AddGoogleSourceButton({
   const t = useTranslations("google");
   const locale = useLocale() as Locale;
   const notify = useNotify();
-  const refused = useAddRefusal();
+  const refused = useAddRefusal(orgId);
   const [opening, setOpening] = useState(false);
 
   async function pickAndAdd() {

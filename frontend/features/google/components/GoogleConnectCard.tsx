@@ -7,14 +7,13 @@ import { useId, useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/InlineAlert";
-import { SettingsSection } from "@/components/ui/SettingsSection";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ConfirmDelete } from "@/features/knowledge-bases/components/ConfirmDelete";
 import type { Locale } from "@/i18n/config";
 import { describeError } from "@/lib/notify";
 import { formatDateTime } from "@/lib/format";
 
-import { GOOGLE_SETTINGS_ANCHOR, type GoogleConnection } from "../contract";
+import type { GoogleConnection } from "../contract";
 import { useGoogleConnection, type GoogleConnectionApi } from "../useGoogleConnection";
 
 /** Connect / Reconnect, with the wait for the popup and the link a blocked popup leaves behind. */
@@ -137,15 +136,10 @@ function ConnectionBody({ google }: { google: GoogleConnectionApi }) {
 }
 
 /**
- * The Settings → org tab row for the org's one Google connection (R11): a ruled `SettingsSection`, no card. Only the
- * org tab shows it; the platform tab has nothing for Google.
+ * The body of the Google Drive connector row (R11): the org's one connection. The Connectors tab supplies the row
+ * (name, description, hairline); this is only what the connection is and what can be done with it.
  */
-export function GoogleConnectCard({ orgId, index }: { orgId: string; index?: number }) {
-  const t = useTranslations("google");
+export function GoogleConnectionBody({ orgId }: { orgId: string }) {
   const google = useGoogleConnection(orgId);
-  return (
-    <SettingsSection id={GOOGLE_SETTINGS_ANCHOR} title={t("title")} hint={t("hint")} index={index}>
-      <ConnectionBody google={google} />
-    </SettingsSection>
-  );
+  return <ConnectionBody google={google} />;
 }

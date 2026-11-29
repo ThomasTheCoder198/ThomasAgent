@@ -13,6 +13,7 @@ import { mockConfig } from "./config.ts";
 import { getConversation } from "./conversations.ts";
 import { deleteObject, getObject } from "./fake-s3.ts";
 import {
+  HTTP_OK,
   readJson,
   sendData,
   sendError,
@@ -264,4 +265,92 @@ export function saveAttachmentToKb(
     { fileId: file.id, kbId: file.kbId, kbName, fileName: file.name, status: file.status },
     HTTP_ACCEPTED,
   );
+}
+
+const CANNED_SHEETS = [
+  "[sheet Giá]",
+  "",
+  "| Mặt hàng | Số lượng | Đơn giá |",
+  "| --- | --- | --- |",
+  "| Bút bi | 120 | 4.500 |",
+  "| Vở kẻ ngang | 80 | 12.000 |",
+  "",
+  "[sheet Tổng]",
+  "",
+  "| Quý | Doanh thu |",
+  "| --- | --- |",
+  "| Q1 | 1.500.000 |",
+  "| Q2 | 2.250.000 |",
+].join("\n");
+const CANNED_PAGES = [
+  "[trang 1]",
+  "",
+  "# Hợp đồng mẫu",
+  "",
+  "Hai bên thống nhất các điều khoản dưới đây, gồm **giá**, thời hạn và phạt vi phạm.",
+  "",
+  "- Thời hạn: 12 tháng",
+  "- Thanh toán: chuyển khoản",
+  "",
+  "[trang 2]",
+  "",
+  "## Phạt vi phạm",
+  "",
+  "Bên vi phạm chịu phạt 8% giá trị hợp đồng.",
+].join("\n");
+const CANNED_ASSETS_BY_EXTENSION: Readonly<Record<string, string>> = {
+  ".xlsx": CANNED_SHEETS,
+  ".pdf": CANNED_PAGES,
+  ".docx": CANNED_PAGES,
+  ".pptx": CANNED_PAGES,
+};
+
+function readableOf(stored: Stored) {
+  const extension = extensionOf(stored.name);
+  const object = getObject(stored.key);
+  const canned = CANNED_ASSETS_BY_EXTENSION[extension];
+  if (canned !== undefined) return canned;
+  return object?.bytes.toString("utf8") ?? "";
+}
+
+/** `GET …/attachments/{id}/image`: the stored picture's bytes (core: inline, private, nosniff). */
+export function getAttachmentImage(
+  req: IncomingMessage,
+  res: ServerResponse,
+  orgId: string,
+  conversationId: string,
+  id: string,
+) {
+  const stored = found(req, res, orgId, conversationId, id);
+  if (!stored) return;
+  const object = getObject(stored.key);
+  if (stored.status !== "ready" || !IMAGE_EXTENSIONS.has(extensionOf(stored.name)) || !object)
+    return sendError(req, res, ErrorCode.ATTACHMENT_NOT_READY);
+  res.writeHead(HTTP_OK, {
+    "Content-Type": stored.mediaType,
+    "Cache-Control": "private, max-age=60",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Disposition": "inline",
+  });
+  res.end(object.bytes);
+}
+
+/** `GET …/attachments/{id}/content`: the extracted Markdown (names steer: `*large*` has none, `*truncated*` is cut). */
+export function getAttachmentContent(
+  req: IncomingMessage,
+  res: ServerResponse,
+  orgId: string,
+  conversationId: string,
+  id: string,
+) {
+  const stored = found(req, res, orgId, conversationId, id);
+  if (!stored) return;
+  if (stored.status !== "ready") return sendError(req, res, ErrorCode.ATTACHMENT_NOT_READY);
+  const indexed = stored.mode === "indexed" || stored.mode === "image";
+  sendData(res, {
+    mode: stored.mode,
+    markdown: indexed ? null : readableOf(stored),
+    pageCount: stored.pageCount ?? null,
+    truncated: stored.name.includes("truncated"),
+  });
 }

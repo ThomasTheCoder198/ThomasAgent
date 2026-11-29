@@ -12,6 +12,10 @@ const REMARK_PLUGINS = [remarkGfm];
  */
 const blockComponents = {
   p: ({ children }) => <p className="mb-2 text-pretty break-words last:mb-0">{children}</p>,
+  h1: ({ children }) => <h4 className="mb-2 text-base font-semibold break-words">{children}</h4>,
+  h2: ({ children }) => <h4 className="mb-2 font-semibold break-words">{children}</h4>,
+  h3: ({ children }) => <h4 className="mb-1 font-semibold break-words">{children}</h4>,
+  h4: ({ children }) => <h4 className="mb-1 font-semibold break-words">{children}</h4>,
   strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
   ul: ({ children }) => <ul className="mb-2 ml-5 list-disc space-y-1 last:mb-0">{children}</ul>,
   ol: ({ children }) => <ol className="mb-2 ml-5 list-decimal space-y-1 last:mb-0">{children}</ol>,

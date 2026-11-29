@@ -12,9 +12,23 @@ export const ATTACHMENT_PATHS = {
     `${conversation(orgId, conversationId)}/${encodeURIComponent(id)}`,
   confirm: (orgId: string, conversationId: string, id: string) =>
     `${conversation(orgId, conversationId)}/${encodeURIComponent(id)}/confirm`,
+  /** The stored picture's bytes, same origin through the `/api` proxy: a plain `<img src>` carries the session cookie. */
+  image: (orgId: string, conversationId: string, id: string) =>
+    `${conversation(orgId, conversationId)}/${encodeURIComponent(id)}/image`,
+  /** The extracted text for the evidence panel: `{mode, markdown, pageCount, truncated}`. */
+  content: (orgId: string, conversationId: string, id: string) =>
+    `${conversation(orgId, conversationId)}/${encodeURIComponent(id)}/content`,
   saveToKb: (orgId: string, conversationId: string, id: string) =>
     `${conversation(orgId, conversationId)}/${encodeURIComponent(id)}/save-to-kb`,
 } as const;
+
+/** `GET …/content`: Markdown is null for a large (indexed) file; `truncated` when core cut a long file short. */
+export type AttachmentContent = {
+  mode: AttachmentMode;
+  markdown: string | null;
+  pageCount: number | null;
+  truncated: boolean;
+};
 
 export type AttachmentStatus = ChatAttachment["status"];
 export type AttachmentMode = NonNullable<ChatAttachment["mode"]>;

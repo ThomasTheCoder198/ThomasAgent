@@ -23,9 +23,8 @@ export type GoogleConnectedMessage = { type: typeof GOOGLE_CONNECTED_MESSAGE; st
 /** The `status` query value core sends on success; anything else is a failure with `code`. */
 export const GOOGLE_CONNECTED_STATUS = "connected";
 
-/** The Settings row's anchor; `scope=org` opens the org tab, where the row lives. */
-export const GOOGLE_SETTINGS_ANCHOR = "google-drive";
-export const GOOGLE_SETTINGS_HREF = `/settings?scope=org#${GOOGLE_SETTINGS_ANCHOR}`;
+/** The connector's row anchor on the KB page's Connectors tab. */
+export const GOOGLE_CONNECTOR_ID = "google-drive";
 
 /** The popup's name (reused, so a second Connect does not stack windows) and size. */
 export const GOOGLE_POPUP_NAME = "thomas-google-connect";

@@ -10,7 +10,7 @@ import { getCurrentOrg } from "@/features/orgs/server";
 
 const ORG_SCOPE = "org";
 
-/** A link to an org row (`/settings?scope=org#google-drive`) opens the org tab, when there is an org. */
+/** `?scope=org` opens the org tab, when there is an org. */
 async function initialTabOf(searchParams: Promise<{ scope?: string }> | undefined, hasOrg: boolean) {
   const { scope } = (await searchParams) ?? {};
   return scope === ORG_SCOPE && hasOrg ? ORG_SCOPE : undefined;

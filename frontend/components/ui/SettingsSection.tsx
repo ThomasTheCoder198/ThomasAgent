@@ -6,7 +6,7 @@ import { staggerStyle } from "@/lib/stagger";
 type Props = {
   /** An anchor other pages can link to (`/settings#budget-guard`). */
   id?: string;
-  title: string;
+  title: ReactNode;
   hint?: string;
   /** A control that belongs to the row as a whole (a primary button), kept under the hint on the left. */
   action?: ReactNode;

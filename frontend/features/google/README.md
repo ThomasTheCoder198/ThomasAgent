@@ -8,7 +8,7 @@ Core owns OAuth, tokens and Drive; the browser only gets a short-lived `drive.fi
 
 ## Entry points
 
-- `contract.ts` — `GOOGLE_PATHS`, `GOOGLE_CONNECTED_MESSAGE`, `GOOGLE_SETTINGS_HREF` (`/settings?scope=org#google-drive`),
+- `contract.ts` — `GOOGLE_PATHS`, `GOOGLE_CONNECTED_MESSAGE`, `GOOGLE_CONNECTOR_ID`,
   popup and polling constants, `driveUrl(source)` (built from the Drive id and kind only).
 - `api.ts` — connection, OAuth start, disconnect, Picker config, KB sources list/add/sync/delete.
 - `useGoogleConnection.ts` — state (loading / error / ready) and the popup connect: `about:blank` opened on the click,
@@ -17,7 +17,7 @@ Core owns OAuth, tokens and Drive; the browser only gets a short-lived `drive.fi
 - `useGooglePicker.ts` — `loadPicker()` loads `apis.google.com/js/api.js` once per page (a Picker already on
   `window.google.picker` is used as is), `openPicker(picker, config, locale)` resolves the picked Drive id or undefined.
 - `useKbSources.ts` — the KB's sources; polls every 3 s while any is `syncing`, at most 2 minutes per change.
-- `components/GoogleConnectCard.tsx` — the ruled `SettingsSection` (not configured / none / connected / revoked /
+- `components/GoogleConnectCard.tsx` — `GoogleConnectionBody`, the body of the Google Drive row on the KB page's **Connectors** tab (`/orgs/{orgId}/knowledge-bases?tab=connectors`; the row shell comes from `features/knowledge-bases/connectors`). States: not configured / none / connected / revoked /
   loading / load failure), disconnect through `ConfirmDelete`.
 - `components/GoogleSources.tsx`, `SourceList.tsx`, `AddGoogleSourceButton.tsx` — the KB section, ruled rows with
   `SourceStatusBadge`, the row menu (sync, open in Google, remove), inline reconnect on `auth_required`.

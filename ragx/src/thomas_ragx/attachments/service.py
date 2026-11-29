@@ -219,8 +219,14 @@ class AttachmentService:
         self.require_ready(row)
         markdown = None
         if row["mode"] != AttachmentMode.IMAGE:
-            stream = await self._storage.stream_object(ATTACHMENT_BUCKET, self.key(row) + MARKDOWN_SUFFIX)
-            markdown = (b"".join([part async for part in stream])).decode()
+            try:
+                stream = await self._storage.stream_object(ATTACHMENT_BUCKET, self.key(row) + MARKDOWN_SUFFIX)
+            except AppError as exc:
+                # Rows extracted before markdown was kept for every mode have no object; preview degrades.
+                if exc.code != ErrorCode.KB_FILE_NOT_FOUND:
+                    raise
+            else:
+                markdown = (b"".join([part async for part in stream])).decode()
         return {
             "mode": row["mode"],
             "markdown": markdown,

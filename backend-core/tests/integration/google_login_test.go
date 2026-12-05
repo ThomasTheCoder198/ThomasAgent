@@ -134,7 +134,7 @@ func newGoogleLoginFixture(t *testing.T, options googleLoginOptions) *googleLogi
 	limiter := authlimiter.NewLoginLimiter(f.redis, config.AuthConfig{LoginMaxAttempts: 5, LoginEmailMaxAttempts: 5, LoginIPMaxAttempts: ipMax, LoginWindow: time.Minute}, testLimiterIdentityKey)
 	controller := authcontroller.NewAuthController(authcontroller.AuthControllerParams{AuthService: f.svc, Limiter: limiter, CookieSecure: true, Logger: log,
 		PublicWebURL: loginWeb + "/", GoogleStateTTL: loginStateTTL})
-	f.router = httpx.NewRouter(httpx.NewSlogErrorLogger(log))
+	f.router = httpx.NewRouter(httpx.NewSlogErrorLogger(log), httpx.LogAccess(log)) // the access log is what production mounts, and the callback URL carries state and code
 	f.router.GET(authcontroller.ProvidersPath, controller.HandleProviders)
 	f.router.GET(authcontroller.GoogleStartPath, controller.HandleGoogleStart)
 	f.router.GET(authcontroller.GoogleCallbackPath, controller.HandleGoogleCallback)

@@ -5,6 +5,7 @@ JSON request and response bodies of the auth endpoints and their conversions fro
 
 ## Entry points
 - `LoginRequest`, `LoginResponse`, `LogoutResponse` (`login.go`)
+- `ProvidersResponse` (`login.go`): `{google: bool}` for the login page
 - `UserResponse`, `MeResponse` (`user.go`)
 
 ## Dependencies

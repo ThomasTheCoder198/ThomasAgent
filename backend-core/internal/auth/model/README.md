@@ -6,6 +6,7 @@ Domain types of login: users, stored sessions and freshly issued sessions, plus 
 ## Entry points
 - `User` (with `Kind`: `KindPlatformAdmin` | `KindMember`, and `GoogleSub`), `NormalizeEmail` (`user.go`)
 - `Session`, `IssuedSession`, `HashSessionToken` (`session.go`)
+- `GoogleIdentity`, `LoginState` (`google_login.go`): what Google vouches for, and the server side of a started sign-in
 
 ## Dependencies
 - Uses: the standard library only

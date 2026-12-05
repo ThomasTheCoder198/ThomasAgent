@@ -6,6 +6,7 @@ Session cookie names and the helpers that set and clear them, shared by the cont
 ## Entry points
 - `SessionCookie`, `CSRFCookie`, `CSRFHeader`
 - `SetSessionCookies`, `ClearSessionCookies` (`session_cookie.go`)
+- `LoginNonceCookie` (`thomas_login_nonce`), `SetLoginNonceCookie`, `ClearLoginNonceCookie`: the login-CSRF cookie of Google sign-in, HttpOnly, SameSite Lax, Path `/api/v1/auth/google`
 
 ## Dependencies
 - Uses: `auth/model`

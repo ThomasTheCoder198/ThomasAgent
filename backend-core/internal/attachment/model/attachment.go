@@ -99,6 +99,8 @@ type ConversationRef struct {
 	UserID  uuid.UUID
 	AgentID uuid.UUID
 	Channel string
+	// OwnerIsAdmin is true when the owner is the platform admin: those conversations are hidden from other readers.
+	OwnerIsAdmin bool
 }
 
 // UploadInput is a presign request after the controller read it.

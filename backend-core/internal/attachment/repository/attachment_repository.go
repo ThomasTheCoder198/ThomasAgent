@@ -12,10 +12,14 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/model"
+	authmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
+
+// platformAdminKind is the users.kind whose conversations other readers must not see (spec §6.2).
+var platformAdminKind = string(authmodel.KindPlatformAdmin)
 
 const attachmentColumns = `id, tenant_id, conversation_id, user_id, name, media_type, size_bytes, vision_text, created_at, delete_requested_at`
 
@@ -91,8 +95,10 @@ func (attachmentRepo) ConversationRef(ctx context.Context, db postgres.DBTX, con
 	}
 	var ref model.ConversationRef
 	var user *uuid.UUID
-	err = db.QueryRow(ctx, `SELECT user_id, agent_id, channel FROM conversations WHERE id = $1 AND tenant_id = $2`, conversationID, tenantID).
-		Scan(&user, &ref.AgentID, &ref.Channel)
+	err = db.QueryRow(ctx, `SELECT c.user_id, c.agent_id, c.channel,
+			EXISTS (SELECT 1 FROM users u WHERE u.id = c.user_id AND u.kind = $3)
+		FROM conversations c WHERE c.id = $1 AND c.tenant_id = $2`, conversationID, tenantID, platformAdminKind).
+		Scan(&user, &ref.AgentID, &ref.Channel, &ref.OwnerIsAdmin)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return model.ConversationRef{}, false, nil
 	}

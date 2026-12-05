@@ -6,6 +6,7 @@ import type { RunSummary } from "../lib/core/types.ts";
 import { listAgentsOf } from "./agents.ts";
 import { runPhaseOne, runPhaseTwo } from "./chat/script.ts";
 import { RunClock } from "./chat/writer.ts";
+import { owner } from "./auth.ts";
 import { refundScript } from "./fixtures/refund-policy.ts";
 
 /** In-memory conversation store, per org; it resets whenever the fake core restarts. */
@@ -13,6 +14,10 @@ const HOUR_MS = 3_600_000;
 const SEEDED_RUN = "R-0142";
 
 type Stored = ConversationDetail & { lines: string[]; updatedAt: string };
+
+/** Every mock conversation is a platform chat created by the mock owner, as core reports it (`source`, `createdBy`). */
+const SOURCE_PLATFORM = "platform" as const;
+const ownerAsCreator = { userId: owner.id, displayName: owner.displayName };
 
 const stores = new Map<string, Map<string, Stored>>();
 
@@ -83,6 +88,8 @@ function storeOf(orgId: string): Map<string, Stored> {
         id,
         title,
         agentId: agent.id,
+        source: SOURCE_PLATFORM,
+        createdBy: ownerAsCreator,
         lines,
         updatedAt: hoursAgo(hours),
         scope: scopeOfAgent(agent),
@@ -102,15 +109,15 @@ export function resetConversations() {
 
 export function listConversations(orgId: string): ConversationSummary[] {
   return [...storeOf(orgId).values()]
-    .map(({ id, title, agentId, lines, updatedAt }) => ({ id, title, agentId, lines, updatedAt }))
+    .map(({ id, title, agentId, lines, updatedAt, source, createdBy }) => ({ id, title, agentId, lines, updatedAt, source, createdBy }))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
 export function getConversation(orgId: string, id: string): ConversationDetail | undefined {
   const found = storeOf(orgId).get(id);
   if (!found) return undefined;
-  const { id: foundId, title, agentId, scope, messages, lastRun } = found;
-  return { id: foundId, title, agentId, scope, messages, lastRun };
+  const { id: foundId, title, agentId, source, createdBy, scope, messages, lastRun } = found;
+  return { id: foundId, title, agentId, source, createdBy, scope, messages, lastRun };
 }
 
 /**
@@ -177,6 +184,8 @@ export function saveConversation(
     id,
     title: existing?.title ?? titleOf(messages, id),
     agentId: agent.id,
+    source: existing?.source ?? SOURCE_PLATFORM,
+    createdBy: existing?.createdBy ?? ownerAsCreator,
     lines: ["kb"],
     updatedAt: new Date().toISOString(),
     scope: existing?.scope ?? scopeOfAgent(agent),

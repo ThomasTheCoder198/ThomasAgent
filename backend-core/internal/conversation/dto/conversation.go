@@ -13,18 +13,36 @@ type RenameConversationRequest struct {
 	Title string `json:"title"`
 }
 
+// CreatorResponse names the user who created a conversation.
+type CreatorResponse struct {
+	UserID      uuid.UUID `json:"userId"`
+	DisplayName string    `json:"displayName"`
+}
+
+// newCreatorResponse keeps the key's null: a widget or MCP conversation has no creating user.
+func newCreatorResponse(c *model.Creator) *CreatorResponse {
+	if c == nil {
+		return nil
+	}
+	return &CreatorResponse{UserID: c.UserID, DisplayName: c.DisplayName}
+}
+
 type ConversationSummaryResponse struct {
 	ID        uuid.UUID `json:"id"`
 	Title     string    `json:"title"`
 	AgentID   uuid.UUID `json:"agentId"`
 	Lines     []string  `json:"lines"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	// Source is platform, widget or mcp; CreatedBy has no omitempty because null means "no user created it".
+	Source    string           `json:"source"`
+	CreatedBy *CreatorResponse `json:"createdBy"`
 }
 
 func NewConversationSummaryResponses(list []model.ConversationSummary) []ConversationSummaryResponse {
 	out := make([]ConversationSummaryResponse, 0, len(list))
 	for _, c := range list {
-		out = append(out, ConversationSummaryResponse(c))
+		out = append(out, ConversationSummaryResponse{ID: c.ID, Title: c.Title, AgentID: c.AgentID, Lines: c.Lines, UpdatedAt: c.UpdatedAt,
+			Source: c.Source, CreatedBy: newCreatorResponse(c.CreatedBy)})
 	}
 	return out
 }
@@ -84,8 +102,10 @@ type ConversationDetailResponse struct {
 	AgentID uuid.UUID         `json:"agentId"`
 	Scope   ChatScopeResponse `json:"scope"`
 	// LastRun has no omitempty: the schema requires the key and null means "no run yet".
-	LastRun  *RunSummaryResponse `json:"lastRun"`
-	Messages []MessageResponse   `json:"messages"`
+	LastRun   *RunSummaryResponse `json:"lastRun"`
+	Messages  []MessageResponse   `json:"messages"`
+	Source    string              `json:"source"`
+	CreatedBy *CreatorResponse    `json:"createdBy"`
 }
 
 func NewConversationDetailResponse(d model.ConversationDetail) ConversationDetailResponse {
@@ -98,7 +118,8 @@ func NewConversationDetailResponse(d model.ConversationDetail) ConversationDetai
 		summary := RunSummaryResponse(*d.LastRun)
 		lastRun = &summary
 	}
-	return ConversationDetailResponse{ID: d.ID, Title: d.Title, AgentID: d.AgentID, Scope: NewChatScopeResponse(d.Scope), LastRun: lastRun, Messages: messages}
+	return ConversationDetailResponse{ID: d.ID, Title: d.Title, AgentID: d.AgentID, Scope: NewChatScopeResponse(d.Scope), LastRun: lastRun, Messages: messages,
+		Source: d.Source, CreatedBy: newCreatorResponse(d.CreatedBy)}
 }
 
 func NewMessageResponses(messages []model.Message) []MessageResponse {

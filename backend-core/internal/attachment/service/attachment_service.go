@@ -19,10 +19,13 @@ import (
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/convaccess"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/permission"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 )
@@ -40,8 +43,10 @@ const (
 	fieldAttachment  = "attachment_id"
 )
 
-// AttachmentService is the API side of chat attachments. Every method first proves the conversation is the caller's
-// (R1): another user's conversation, existing or not yet created, is CONVERSATION_NOT_FOUND and no ragx call is made.
+// AttachmentService is the API side of chat attachments. Every writing method first proves the conversation is the
+// caller's (R1): another user's conversation, existing or not yet created, is CONVERSATION_NOT_FOUND and no ragx call
+// is made. The reads (Get, List, Image, Content) also accept another user's conversation for a holder of
+// conversations.read, except the platform admin's, which stays CONVERSATION_NOT_FOUND.
 type AttachmentService interface {
 	Content(ctx context.Context, conversationID, attachmentID uuid.UUID) (model.Preview, error)
 	Image(ctx context.Context, conversationID, attachmentID uuid.UUID) (model.Image, error)
@@ -79,16 +84,24 @@ type AuditWriter interface {
 	Record(ctx context.Context, db postgres.DBTX, e audit.Event) error
 }
 
+// PrincipalReader loads the acting principal (declared by its consumer, rule 2). Nil, or a context without a principal,
+// leaves every method owner-only.
+type PrincipalReader interface {
+	Principal(ctx context.Context) (membermodel.Principal, error)
+}
+
 type Deps struct {
-	DB     postgres.DBTX
-	Tx     TxRunner
-	Repo   repository.AttachmentRepo
-	Ragx   RagxAttachments
-	Agents AgentReader
-	Audit  AuditWriter
-	Config config.AttachmentConfig
-	Log    *slog.Logger
-	Now    func() time.Time
+	// Principals is optional.
+	Principals PrincipalReader
+	DB         postgres.DBTX
+	Tx         TxRunner
+	Repo       repository.AttachmentRepo
+	Ragx       RagxAttachments
+	Agents     AgentReader
+	Audit      AuditWriter
+	Config     config.AttachmentConfig
+	Log        *slog.Logger
+	Now        func() time.Time
 	// NewID makes an attachment id; tests fix it.
 	NewID func() uuid.UUID
 }
@@ -118,10 +131,28 @@ func callerID(ctx context.Context) (uuid.UUID, error) {
 	return user.ID, nil
 }
 
-// authorize proves the conversation belongs to the caller. A conversation that exists must be the caller's app
-// conversation; one that does not exist yet is only the caller's if the attachments already under that id are theirs.
-// Every refusal is CONVERSATION_NOT_FOUND, so a guessed id tells nothing.
-func (s *AttachmentServiceImpl) authorize(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID) (uuid.UUID, model.ConversationRef, bool, error) {
+// access is what a call may do with a conversation: only the owner's, or also another reader's.
+type access int
+
+const (
+	// ownerOnly is every write: only the creator of the conversation touches its files, the admin included.
+	ownerOnly access = iota
+	// readOthers is a read by a holder of conversations.read, who may open anyone's but the platform admin's.
+	readOthers
+)
+
+// readAccess is the access of a read: wider only for a holder of conversations.read.
+func (s *AttachmentServiceImpl) readAccess(ctx context.Context) access {
+	if convaccess.Holds(ctx, s.deps.Principals, permission.ConversationsRead) {
+		return readOthers
+	}
+	return ownerOnly
+}
+
+// authorize proves the conversation belongs to the caller, or, with readOthers, may be read by them. A conversation that
+// exists must be an app conversation; one that does not exist yet is only the caller's if the attachments already under
+// that id are theirs. Every refusal is CONVERSATION_NOT_FOUND, so a guessed id tells nothing.
+func (s *AttachmentServiceImpl) authorize(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, mode access) (uuid.UUID, model.ConversationRef, bool, error) {
 	user, err := callerID(ctx)
 	if err != nil {
 		return uuid.Nil, model.ConversationRef{}, false, err
@@ -131,7 +162,7 @@ func (s *AttachmentServiceImpl) authorize(ctx context.Context, db postgres.DBTX,
 		return uuid.Nil, model.ConversationRef{}, false, errors.Normalize(err)
 	}
 	if exists {
-		if ref.Channel != convmodel.ChannelApp || ref.UserID != user {
+		if !mayOpen(ref, user, mode) {
 			return uuid.Nil, model.ConversationRef{}, false, errors.ErrConversationNotFound
 		}
 		return user, ref, true, nil
@@ -144,6 +175,15 @@ func (s *AttachmentServiceImpl) authorize(ctx context.Context, db postgres.DBTX,
 		return uuid.Nil, model.ConversationRef{}, false, errors.ErrConversationNotFound
 	}
 	return user, model.ConversationRef{}, false, nil
+}
+
+// mayOpen: an app conversation that is the caller's or, for a read by a holder of conversations.read, anyone's but the
+// platform admin's.
+func mayOpen(ref model.ConversationRef, user uuid.UUID, mode access) bool {
+	if ref.Channel != convmodel.ChannelApp {
+		return false
+	}
+	return ref.UserID == user || (mode == readOthers && !ref.OwnerIsAdmin)
 }
 
 // validate checks the presign input without echoing it, then returns the media type of the extension.
@@ -177,7 +217,7 @@ func (s *AttachmentServiceImpl) Presign(ctx context.Context, conversationID uuid
 		if err := s.deps.Repo.LockConversation(ctx, tx, conversationID); err != nil {
 			return err
 		}
-		user, _, _, err := s.authorize(ctx, tx, conversationID)
+		user, _, _, err := s.authorize(ctx, tx, conversationID, ownerOnly)
 		if err != nil {
 			return err
 		}
@@ -215,7 +255,7 @@ func (s *AttachmentServiceImpl) cleanup(ctx context.Context, row model.Attachmen
 }
 
 func (s *AttachmentServiceImpl) Confirm(ctx context.Context, conversationID, attachmentID uuid.UUID) (model.View, error) {
-	row, err := s.load(ctx, conversationID, attachmentID)
+	row, err := s.load(ctx, conversationID, attachmentID, ownerOnly)
 	if err != nil {
 		return model.View{}, err
 	}
@@ -229,9 +269,10 @@ func (s *AttachmentServiceImpl) Confirm(ctx context.Context, conversationID, att
 	return s.view(row, info), nil
 }
 
-// load proves the conversation is the caller's, then reads the attachment, which must also be the caller's.
-func (s *AttachmentServiceImpl) load(ctx context.Context, conversationID, attachmentID uuid.UUID) (model.Attachment, error) {
-	user, _, _, err := s.authorize(ctx, s.deps.DB, conversationID)
+// load proves the conversation is the caller's (or readable by them, per mode), then reads the attachment, which must
+// belong to the conversation's owner.
+func (s *AttachmentServiceImpl) load(ctx context.Context, conversationID, attachmentID uuid.UUID, mode access) (model.Attachment, error) {
+	user, ref, exists, err := s.authorize(ctx, s.deps.DB, conversationID, mode)
 	if err != nil {
 		return model.Attachment{}, err
 	}
@@ -239,7 +280,11 @@ func (s *AttachmentServiceImpl) load(ctx context.Context, conversationID, attach
 	if err != nil {
 		return model.Attachment{}, errors.Normalize(err)
 	}
-	if row.UserID != user {
+	owner := user
+	if exists {
+		owner = ref.UserID
+	}
+	if row.UserID != owner {
 		return model.Attachment{}, errors.ErrAttachmentNotFound
 	}
 	return row, nil
@@ -250,7 +295,7 @@ func (s *AttachmentServiceImpl) expired(row model.Attachment) bool {
 }
 
 func (s *AttachmentServiceImpl) Get(ctx context.Context, conversationID, attachmentID uuid.UUID) (model.View, error) {
-	row, err := s.load(ctx, conversationID, attachmentID)
+	row, err := s.load(ctx, conversationID, attachmentID, s.readAccess(ctx))
 	if err != nil {
 		return model.View{}, err
 	}
@@ -287,7 +332,7 @@ func (s *AttachmentServiceImpl) view(row model.Attachment, info ragx.ChatAttachm
 }
 
 func (s *AttachmentServiceImpl) List(ctx context.Context, conversationID uuid.UUID, params pagination.Params) (pagination.Page[model.View], error) {
-	user, _, _, err := s.authorize(ctx, s.deps.DB, conversationID)
+	_, ref, exists, err := s.authorize(ctx, s.deps.DB, conversationID, s.readAccess(ctx))
 	if err != nil {
 		return pagination.Page[model.View]{}, err
 	}
@@ -312,7 +357,8 @@ func (s *AttachmentServiceImpl) List(ctx context.Context, conversationID uuid.UU
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(s.deps.Config.ListFetchConcurrency)
 	for i, row := range page.Items {
-		if row.UserID != user {
+		// A conversation that does not exist yet has no rows here (authorize proved the first owner is the caller).
+		if exists && row.UserID != ref.UserID {
 			return pagination.Page[model.View]{}, errors.ErrConversationNotFound
 		}
 		group.Go(func() error {
@@ -329,7 +375,7 @@ func (s *AttachmentServiceImpl) List(ctx context.Context, conversationID uuid.UU
 
 // Delete hides the attachment at once and removes its bytes in ragx; when ragx cannot be reached the purge job finishes.
 func (s *AttachmentServiceImpl) Delete(ctx context.Context, conversationID, attachmentID uuid.UUID) error {
-	row, err := s.load(ctx, conversationID, attachmentID)
+	row, err := s.load(ctx, conversationID, attachmentID, ownerOnly)
 	if err != nil {
 		return err
 	}
@@ -345,27 +391,29 @@ func (s *AttachmentServiceImpl) Delete(ctx context.Context, conversationID, atta
 	return errors.Normalize(s.deps.Repo.Delete(ctx, s.deps.DB, row.ID))
 }
 
+// SaveToKB copies the creator's own file into the Agent's KB. The route needs knowledge_bases.update; saving also needs
+// chat.use and ownership of the conversation, so reading someone else's conversation never lets a reader copy its files.
 func (s *AttachmentServiceImpl) SaveToKB(ctx context.Context, conversationID, attachmentID uuid.UUID) (model.SavedToKB, error) {
-	row, err := s.load(ctx, conversationID, attachmentID)
+	if convaccess.Lacks(ctx, s.deps.Principals, permission.ChatUse) {
+		return model.SavedToKB{}, errors.ErrForbidden
+	}
+	row, err := s.load(ctx, conversationID, attachmentID, ownerOnly)
 	if err != nil {
 		return model.SavedToKB{}, err
 	}
 	if s.expired(row) {
 		return model.SavedToKB{}, errors.ErrAttachmentNotFound
 	}
-	_, ref, exists, err := s.authorize(ctx, s.deps.DB, conversationID)
+	_, ref, exists, err := s.authorize(ctx, s.deps.DB, conversationID, ownerOnly)
 	if err != nil {
 		return model.SavedToKB{}, err
 	}
 	if !exists { // the Agent is the conversation's, so a conversation without a first message has none to save into
 		return model.SavedToKB{}, errors.ErrConversationNotFound
 	}
-	agent, err := s.deps.Agents.Get(ctx, ref.AgentID)
+	agent, err := s.kbAgent(ctx, ref.AgentID)
 	if err != nil {
 		return model.SavedToKB{}, err
-	}
-	if agent.KBMissing || agent.KBID == uuid.Nil {
-		return model.SavedToKB{}, errors.ErrKbNotFound
 	}
 	file, err := s.deps.Ragx.CopyAttachmentToKB(ctx, conversationID, agent.KBID, attachmentID)
 	if err != nil {
@@ -381,9 +429,21 @@ func (s *AttachmentServiceImpl) SaveToKB(ctx context.Context, conversationID, at
 	return model.SavedToKB{FileID: file.Id, KBID: agent.KBID, KBName: agent.KBName, FileName: file.Name, Status: string(file.Status)}, nil
 }
 
+// kbAgent reads the conversation's Agent and proves it still has a KB to save into.
+func (s *AttachmentServiceImpl) kbAgent(ctx context.Context, agentID uuid.UUID) (agentmodel.Agent, error) {
+	agent, err := s.deps.Agents.Get(ctx, agentID)
+	if err != nil {
+		return agentmodel.Agent{}, err
+	}
+	if agent.KBMissing || agent.KBID == uuid.Nil {
+		return agentmodel.Agent{}, errors.ErrKbNotFound
+	}
+	return agent, nil
+}
+
 // Image proves ownership before reading bytes; only the stored media type authorizes inline display.
 func (s *AttachmentServiceImpl) Image(ctx context.Context, conversationID, attachmentID uuid.UUID) (model.Image, error) {
-	row, err := s.load(ctx, conversationID, attachmentID)
+	row, err := s.load(ctx, conversationID, attachmentID, s.readAccess(ctx))
 	if err != nil {
 		return model.Image{}, err
 	}
@@ -404,7 +464,7 @@ func (s *AttachmentServiceImpl) Image(ctx context.Context, conversationID, attac
 }
 
 func (s *AttachmentServiceImpl) Content(ctx context.Context, conversationID, attachmentID uuid.UUID) (model.Preview, error) {
-	row, err := s.load(ctx, conversationID, attachmentID)
+	row, err := s.load(ctx, conversationID, attachmentID, s.readAccess(ctx))
 	if err != nil {
 		return model.Preview{}, err
 	}

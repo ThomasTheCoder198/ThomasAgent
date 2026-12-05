@@ -45,3 +45,7 @@ The visitor row lock and live-run count use separate SQL statements in the Begin
 ## Organization restore window (2026-11-14)
 
 App/widget retention excludes soft-deleted organizations; the organization DELETE fence also protects in-flight deletes until purge starts.
+
+## Reading beyond the owner (RBAC B5)
+
+`GetReadable(id, includeOthers)`: without the flag it is `GetConversation`; with it, the tenant's conversations that are not the platform admin's, plus the caller's own. The exclusion is `NOT EXISTS (SELECT 1 FROM users … kind = $admin)`: an inner join or `kind <>` would drop widget and MCP rows (NULL `user_id`). `ListPage(…, owner)`: `OwnerMine` is the old own-app list; `OwnerAll` is every channel but the admin's, plus the caller's own. `DeleteConversation(…, includeOthers)` uses the same predicate. `Creators` names users by id for the read-only label. `GetConversationForUpdate` and every other write stay owner-only.

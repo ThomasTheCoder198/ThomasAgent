@@ -9,10 +9,13 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	authmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/service"
+	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/permission"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	usagemodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/model"
 )
@@ -38,12 +41,18 @@ func (f fakeRuns) ListSteps(context.Context, postgres.DBTX, uuid.UUID) ([]convmo
 	return f.steps, f.stepsErr
 }
 
+// fakeConversations answers like the repository: another user's conversation is found only with includeOthers.
 type fakeConversations struct {
 	conversation convmodel.Conversation
 	err          error
+	// owner is the user the owner path matches; the zero value matches everyone, as the old fake did.
+	owner uuid.UUID
 }
 
-func (f fakeConversations) GetConversation(context.Context, postgres.DBTX, uuid.UUID) (convmodel.Conversation, error) {
+func (f fakeConversations) GetReadable(_ context.Context, _ postgres.DBTX, _ uuid.UUID, includeOthers bool) (convmodel.Conversation, error) {
+	if f.err == nil && !includeOthers && f.owner != uuid.Nil && f.conversation.UserID != f.owner {
+		return convmodel.Conversation{}, errors.ErrConversationNotFound
+	}
 	return f.conversation, f.err
 }
 
@@ -76,7 +85,7 @@ func newScenario(steps []convmodel.RunStep, entries []usagemodel.Entry) scenario
 
 func (s scenario) inspect(t *testing.T) (model.Inspection, error) {
 	t.Helper()
-	svc := service.NewInspectorService(nil, s.runs, s.conv, s.ledger, s.phoenx)
+	svc := service.NewInspectorService(nil, s.runs, s.conv, s.ledger, nil, s.phoenx)
 	return svc.Inspect(t.Context(), s.runs.run.ID, s.userID)
 }
 
@@ -243,4 +252,47 @@ func TestInspector_AnOutageIsNotHiddenAsNotFound(t *testing.T) {
 
 func (f fakeRuns) ResumedBy(context.Context, postgres.DBTX, uuid.UUID) (*uuid.UUID, error) {
 	return nil, nil
+}
+
+type principalFunc func(context.Context) (membermodel.Principal, error)
+
+func (f principalFunc) Principal(ctx context.Context) (membermodel.Principal, error) { return f(ctx) }
+
+// TestInspector_OtherUsersRunNeedsConversationsRead: a run of someone else's conversation opens only for a holder of
+// conversations.read; the repository (not this fake) keeps the platform admin's conversations out of that wider read.
+func TestInspector_OtherUsersRunNeedsConversationsRead(t *testing.T) {
+	reader := uuid.New()
+	member := func(codes ...permission.Code) service.PrincipalReader {
+		set := permission.Set{}
+		for _, code := range codes {
+			set[code] = struct{}{}
+		}
+		return principalFunc(func(context.Context) (membermodel.Principal, error) {
+			return membermodel.Principal{UserID: reader, Kind: authmodel.KindMember, Permissions: set}, nil
+		})
+	}
+	for _, tc := range []struct {
+		name       string
+		principals service.PrincipalReader
+		wantErr    error
+	}{
+		{"holder of conversations.read", member(permission.ChatUse, permission.ConversationsRead), nil},
+		{"without conversations.read", member(permission.ChatUse), errors.ErrNotFound},
+		{"no principal", nil, errors.ErrNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newScenario([]convmodel.RunStep{step(1, convmodel.StepKindModel, `{}`)}, nil)
+			s.conv.owner = reader // the owner path matches only the reader; the conversation belongs to s.userID
+			svc := service.NewInspectorService(nil, s.runs, s.conv, s.ledger, tc.principals, "")
+
+			got, err := svc.Inspect(t.Context(), s.runs.run.ID, reader)
+
+			if tc.wantErr != nil {
+				require.ErrorIs(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			require.Len(t, got.Steps, 1)
+		})
+	}
 }

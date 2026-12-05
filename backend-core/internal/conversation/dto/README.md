@@ -23,3 +23,5 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestConversat
 
 ## Conventions
 DTOs carry no tenant id. Several responses are struct conversions of the `model` types (`ConversationSummaryResponse(c)`), so a field added to one side must be added to the other or the build fails. Services take `model` types only.
+
+`ConversationSummaryResponse` and `ConversationDetailResponse` carry `source` (`platform|widget|mcp`) and `createdBy {userId, displayName} | null` (RBAC B5); the key is always present, null when no user created the conversation.

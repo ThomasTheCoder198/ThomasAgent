@@ -57,3 +57,7 @@ The integration tests start Postgres with testcontainers; on the Windows host se
 
 ## Approval chains (M3a)
 The run in the response carries `resumedFromRunId` (the parked run this one continues) and `resumedByRunId` (the run that continued it), both null outside a chain, so the parked run's router step, first model step and auto tools stay reachable from the continuation that overwrote the message's run metadata. `lastRun.costUsd` stays the latest run's own cost; the chain total is the sum over the links.
+
+## Other users' runs (RBAC B5)
+
+`Inspect` reads the run's conversation with `GetReadable(includeOthers)`, where `includeOthers` is `conversations.read` held by the principal (`Deps`: `PrincipalReader`, nil means own runs only). A holder sees runs of other people's conversations, but never the platform admin's: those are `NOT_FOUND`, like an unknown run. Costs are not gated here yet (B6).

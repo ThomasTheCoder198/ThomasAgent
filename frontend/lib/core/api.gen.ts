@@ -1180,7 +1180,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The org's conversations, most recently updated first, one cursor page at a time. Send the previous response's meta.page.cursor to get the next page; a null cursor marks the last page. Every row has lines ["kb"] because every Agent has one KB. A conversation only exists after a chat (M2b), so this request is not part of the API collection's run yet. */
+        /** @description The org's conversations, most recently updated first, one cursor page at a time. Send the previous response's meta.page.cursor to get the next page; a null cursor marks the last page. Every row has lines ["kb"] because every Agent has one KB. A conversation only exists after a chat (M2b), so this request is not part of the API collection's run yet. `owner=me` (the default) lists the caller's own platform conversations. `owner=all` needs conversations.read (FORBIDDEN without it) and lists every conversation of the org, whatever its source (platform, widget, MCP), except the platform admin's, which only the admin sees; the caller's own conversations are always included. Conversations of other people are read-only: only the creator can chat in one. */
         get: operations["listConversations"];
         put?: never;
         post?: never;
@@ -1202,15 +1202,15 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The conversation with its chat scope and every stored message in UIMessage shape. M2b: the collection has no conversation to read until the chat request creates one. Another org's id, and a malformed one, are CONVERSATION_NOT_FOUND. */
+        /** @description The conversation with its chat scope and every stored message in UIMessage shape. M2b: the collection has no conversation to read until the chat request creates one. Another org's id, and a malformed one, are CONVERSATION_NOT_FOUND. A member holding conversations.read also reads other people's conversations here (read-only); the platform admin's conversations are CONVERSATION_NOT_FOUND for every member, as for an unknown id. The same applies to the messages and attachment reads and the run inspector of such a conversation. */
         get: operations["getConversation"];
         put?: never;
         post?: never;
-        /** @description Deletes the conversation with its messages and runs. M2b - runs once the chat request has created a conversation. */
+        /** @description Deletes the conversation with its messages and runs. M2b - runs once the chat request has created a conversation. The creator may always delete their own. Deleting another user's conversation (or a widget or MCP one) needs conversations.delete; without it the answer is CONVERSATION_NOT_FOUND. A member can never delete the platform admin's. */
         delete: operations["deleteConversation"];
         options?: never;
         head?: never;
-        /** @description Renames the conversation (trimmed, 1 to 200 characters). M2b - runs once the chat request has created a conversation. */
+        /** @description Renames the conversation (trimmed, 1 to 200 characters). M2b - runs once the chat request has created a conversation. Only the creator can rename it, the platform admin included: anyone else gets CONVERSATION_NOT_FOUND. */
         patch: operations["renameConversation"];
         trace?: never;
     };
@@ -2714,7 +2714,21 @@ export interface components {
                 vision?: string | null;
             };
         };
+        /**
+         * @description Where the conversation was held. `platform` is the app's own chat.
+         * @enum {string}
+         */
+        ConversationSource: "platform" | "widget" | "mcp";
+        ConversationCreator: {
+            /** Format: uuid */
+            userId: string;
+            /** @description Empty when the user has no name yet (for example an invited member who never signed in). */
+            displayName: string;
+        };
         ConversationSummary: {
+            source: components["schemas"]["ConversationSource"];
+            /** @description Who created it, for labelling read-only conversations. Null for a widget or MCP conversation, which no user created. */
+            createdBy: components["schemas"]["ConversationCreator"] | null;
             /** Format: uuid */
             id: string;
             /** @description Empty until the first turn is titled. */
@@ -2764,6 +2778,9 @@ export interface components {
             title: string;
             /** Format: uuid */
             agentId: string;
+            source: components["schemas"]["ConversationSource"];
+            /** @description Who created it. The UI shows a read-only notice when this is not the signed-in user. Null for a widget or MCP conversation. */
+            createdBy: components["schemas"]["ConversationCreator"] | null;
             scope: components["schemas"]["ChatScope"];
             /** @description At most CORE_CONVERSATION_PAGE_DEFAULT_LIMIT newest messages in chronological order. Use /messages to page the complete history newest-first. */
             messages: components["schemas"]["UIMessage"][];
@@ -6551,6 +6568,8 @@ export interface operations {
                 cursor?: components["parameters"]["Cursor"];
                 /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
                 limit?: components["parameters"]["Limit"];
+                /** @description Whose conversations to list. `all` needs the conversations.read permission. */
+                owner?: "me" | "all";
             };
             header?: never;
             path: {
@@ -6575,6 +6594,7 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
         };

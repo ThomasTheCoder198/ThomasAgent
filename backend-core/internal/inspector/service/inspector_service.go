@@ -11,7 +11,10 @@ import (
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/model"
+	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/convaccess"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/permission"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	usagemodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/model"
 )
@@ -33,7 +36,14 @@ type RunSource interface {
 
 // ConversationSource proves the user may see the run's conversation.
 type ConversationSource interface {
-	GetConversation(ctx context.Context, db postgres.DBTX, id uuid.UUID) (convmodel.Conversation, error)
+	// GetReadable with includeOthers also finds other people's conversations, except the platform admin's.
+	GetReadable(ctx context.Context, db postgres.DBTX, id uuid.UUID, includeOthers bool) (convmodel.Conversation, error)
+}
+
+// PrincipalReader loads the acting principal (declared by its consumer, rule 2). Without one the inspector shows only
+// the caller's own runs.
+type PrincipalReader interface {
+	Principal(ctx context.Context) (membermodel.Principal, error)
 }
 
 // LedgerSource lists the ledger rows of one run.
@@ -51,26 +61,29 @@ type InspectorServiceImpl struct {
 	runs          RunSource
 	conversations ConversationSource
 	ledger        LedgerSource
+	principals    PrincipalReader
 	// phoenixURL is CORE_PHOENIX_URL without trailing slashes; empty means no trace links.
 	phoenixURL string
 }
 
-func NewInspectorService(db postgres.DBTX, runs RunSource, conversations ConversationSource, ledger LedgerSource, phoenixURL string) InspectorService {
-	return &InspectorServiceImpl{db: db, runs: runs, conversations: conversations, ledger: ledger, phoenixURL: strings.TrimRight(strings.TrimSpace(phoenixURL), "/")}
+func NewInspectorService(db postgres.DBTX, runs RunSource, conversations ConversationSource, ledger LedgerSource, principals PrincipalReader, phoenixURL string) InspectorService {
+	return &InspectorServiceImpl{db: db, runs: runs, conversations: conversations, ledger: ledger, principals: principals, phoenixURL: strings.TrimRight(strings.TrimSpace(phoenixURL), "/")}
 }
 
-// Inspect reads the run through the tenant in ctx, then proves the session user owns its conversation, as the stop
-// route does, so another org's or another user's run is NOT_FOUND whatever org the path names.
+// Inspect reads the run through the tenant in ctx, then proves the session user may see its conversation: their own, or
+// anyone's but the platform admin's when they hold conversations.read. Another org's run, an unreadable user's run and
+// an unknown run are all NOT_FOUND, whatever org the path names.
 func (s *InspectorServiceImpl) Inspect(ctx context.Context, runID, userID uuid.UUID) (model.Inspection, error) {
 	run, err := s.runs.GetRun(ctx, s.db, runID)
 	if err != nil {
 		return model.Inspection{}, hideUnseen(err)
 	}
-	conversation, err := s.conversations.GetConversation(ctx, s.db, run.ConversationID)
+	includeOthers := convaccess.Holds(ctx, s.principals, permission.ConversationsRead)
+	conversation, err := s.conversations.GetReadable(ctx, s.db, run.ConversationID, includeOthers)
 	if err != nil {
 		return model.Inspection{}, hideUnseen(err)
 	}
-	if conversation.UserID != userID {
+	if !includeOthers && conversation.UserID != userID {
 		return model.Inspection{}, errors.ErrNotFound
 	}
 	resumedBy, err := s.runs.ResumedBy(ctx, s.db, runID)

@@ -13,7 +13,9 @@ import (
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	authmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/permission"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 )
@@ -90,4 +92,87 @@ func TestPreviewAuthorizationAndReadiness(t *testing.T) {
 			}
 		})
 	}
+}
+
+type principalFunc func(context.Context) (membermodel.Principal, error)
+
+func (f principalFunc) Principal(ctx context.Context) (membermodel.Principal, error) { return f(ctx) }
+
+func memberWith(user uuid.UUID, codes ...permission.Code) principalFunc {
+	set := permission.Set{}
+	for _, code := range codes {
+		set[code] = struct{}{}
+	}
+	return func(context.Context) (membermodel.Principal, error) {
+		return membermodel.Principal{UserID: user, Kind: authmodel.KindMember, Permissions: set}, nil
+	}
+}
+
+// previewOwnedBy is a conversation of someone else's, optionally the platform admin's.
+type previewOwnedBy struct {
+	previewRepo
+	ownerIsAdmin bool
+}
+
+func (r previewOwnedBy) ConversationRef(context.Context, postgres.DBTX, uuid.UUID) (model.ConversationRef, bool, error) {
+	return model.ConversationRef{UserID: r.owner, Channel: "app", OwnerIsAdmin: r.ownerIsAdmin}, true, nil
+}
+
+func TestReadsOfOthersConversations(t *testing.T) {
+	reader, creator := uuid.New(), uuid.New()
+	for _, tc := range []struct {
+		name         string
+		principal    service.PrincipalReader
+		ownerIsAdmin bool
+		want         error
+	}{
+		{"a reader opens a colleague's image", memberWith(reader, permission.ChatUse, permission.ConversationsRead), false, nil},
+		{"without conversations.read it stays hidden", memberWith(reader, permission.ChatUse), false, errors.ErrConversationNotFound},
+		{"the admin's conversation stays hidden from a reader", memberWith(reader, permission.ChatUse, permission.ConversationsRead), true, errors.ErrConversationNotFound},
+		{"no principal means owner only", nil, false, errors.ErrConversationNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			row := model.Attachment{ID: uuid.New(), ConversationID: uuid.New(), UserID: creator, MediaType: "image/png", CreatedAt: time.Now()}
+			fake := &previewRagx{status: "ready"}
+			s := service.NewAttachmentService(service.Deps{Repo: previewOwnedBy{previewRepo{row: row, owner: creator}, tc.ownerIsAdmin}, Ragx: fake, Principals: tc.principal,
+				Config: config.AttachmentConfig{Retention: time.Hour, ImageMaxBytes: 100, PreviewMaxBytes: 8}})
+			ctx := authmiddleware.WithUser(context.Background(), authmodel.User{ID: reader})
+			_, err := s.Image(ctx, row.ConversationID, row.ID)
+			if tc.want == nil {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorIs(t, err, tc.want)
+			require.Zero(t, fake.calls, "a hidden attachment never reaches ragx")
+		})
+	}
+}
+
+func TestWritesStayOwnerOnlyForAReader(t *testing.T) {
+	reader, creator := uuid.New(), uuid.New()
+	row := model.Attachment{ID: uuid.New(), ConversationID: uuid.New(), UserID: creator, MediaType: "image/png", CreatedAt: time.Now()}
+	fake := &previewRagx{status: "ready"}
+	s := service.NewAttachmentService(service.Deps{Repo: previewOwnedBy{previewRepo{row: row, owner: creator}, false}, Ragx: fake,
+		Principals: memberWith(reader, permission.ChatUse, permission.ConversationsRead, permission.KnowledgeBasesUpdate),
+		Config:     config.AttachmentConfig{Retention: time.Hour, ImageMaxBytes: 100, PreviewMaxBytes: 8}})
+	ctx := authmiddleware.WithUser(context.Background(), authmodel.User{ID: reader})
+
+	_, confirmErr := s.Confirm(ctx, row.ConversationID, row.ID)
+	_, saveErr := s.SaveToKB(ctx, row.ConversationID, row.ID)
+	require.ErrorIs(t, confirmErr, errors.ErrConversationNotFound)
+	require.ErrorIs(t, saveErr, errors.ErrConversationNotFound)
+	require.ErrorIs(t, s.Delete(ctx, row.ConversationID, row.ID), errors.ErrConversationNotFound)
+	require.Zero(t, fake.calls)
+}
+
+func TestSaveToKBNeedsChatUse(t *testing.T) {
+	user := uuid.New()
+	row := model.Attachment{ID: uuid.New(), ConversationID: uuid.New(), UserID: user, MediaType: "image/png", CreatedAt: time.Now()}
+	s := service.NewAttachmentService(service.Deps{Repo: previewRepo{row: row, owner: user}, Ragx: &previewRagx{status: "ready"},
+		Principals: memberWith(user, permission.KnowledgeBasesUpdate), Config: config.AttachmentConfig{Retention: time.Hour}})
+	ctx := authmiddleware.WithUser(context.Background(), authmodel.User{ID: user})
+
+	_, err := s.SaveToKB(ctx, row.ConversationID, row.ID)
+
+	require.ErrorIs(t, err, errors.ErrForbidden)
 }

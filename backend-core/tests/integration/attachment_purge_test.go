@@ -118,7 +118,7 @@ func TestAttachmentPurge_DeletedConversation(t *testing.T) {
 	a3 := f.attachment(t, "org-a", kept, time.Minute)
 
 	conversations := convservice.NewConversationService(f.pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(), convrepository.NewRunRepo(),
-		agentrepository.NewAgentRepo(), nil, config.ConversationConfig{PageDefaultLimit: 2, PageMaxLimit: 5}, logger(t, discardWriter{}))
+		agentrepository.NewAgentRepo(), nil, config.ConversationConfig{PageDefaultLimit: 2, PageMaxLimit: 5}, nil, logger(t, discardWriter{}))
 	require.NoError(t, conversations.Delete(ctx, byUser), "the user's delete")
 	_, err := f.pool.Exec(context.Background(), `UPDATE conversations SET updated_at = now() - interval '400 days' WHERE id = $1`, byRetention)
 	require.NoError(t, err)

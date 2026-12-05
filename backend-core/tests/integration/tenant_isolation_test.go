@@ -46,7 +46,7 @@ func newChatAPIFixture(t *testing.T) *chatAPIFixture {
 	userID := seedUser(t, pool, "owner@test.local")
 	paging := config.ConversationConfig{PageDefaultLimit: 2, PageMaxLimit: 5}
 	conversations := convservice.NewConversationService(pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(), convrepository.NewRunRepo(),
-		agentrepository.NewAgentRepo(), base.ragx.caller(t, base.logs), paging, logger(t, base.logs))
+		agentrepository.NewAgentRepo(), base.ragx.caller(t, base.logs), paging, nil, logger(t, base.logs))
 	router := httpx.NewRouter(httpx.NewSlogErrorLogger(logger(t, base.logs)))
 	router.Use(func(ctx *gin.Context) {
 		requestUser := userID
@@ -183,7 +183,7 @@ func requireOrgRouter(t *testing.T, f *chatAPIFixture) *gin.Engine {
 	mountAgentsForTest(orgScoped, agentcontroller.NewAgentController(
 		agentservice.NewAgentService(pool, agentrepository.NewAgentRepo(), f.ragx.caller(t, f.logs), newResolveService(f.llm), log), testMaxBodyBytes, testListLimits))
 	conversations := convservice.NewConversationService(pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(), convrepository.NewRunRepo(),
-		agentrepository.NewAgentRepo(), f.ragx.caller(t, f.logs), paging, log)
+		agentrepository.NewAgentRepo(), f.ragx.caller(t, f.logs), paging, nil, log)
 	mountConversationsForTest(orgScoped, convcontroller.NewConversationController(conversations, paging, testMaxBodyBytes))
 	return router
 }

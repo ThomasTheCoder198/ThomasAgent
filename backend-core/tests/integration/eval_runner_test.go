@@ -89,7 +89,7 @@ func newEvalFixture(t *testing.T) *evalFixture {
 
 func (f *evalFixture) mountInspector(t *testing.T) {
 	t.Helper()
-	service := inspectorservice.NewInspectorService(f.pool, convrepository.NewRunRepo(), convrepository.NewConversationRepo(), f.usage, "")
+	service := inspectorservice.NewInspectorService(f.pool, convrepository.NewRunRepo(), convrepository.NewConversationRepo(), f.usage, nil, "")
 	f.router.GET(inspectorcontroller.RoutePath, inspectorcontroller.NewInspectorController(service).HandleInspectRun)
 }
 

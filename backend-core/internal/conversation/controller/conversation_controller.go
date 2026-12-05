@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/dto"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
@@ -16,7 +17,23 @@ import (
 
 const (
 	PathParamConversationID = "conversationId"
+	// QueryOwner picks whose conversations the list returns: ownerMe (default) or ownerAll (needs conversations.read).
+	QueryOwner = "owner"
+	ownerMe    = "me"
+	ownerAll   = "all"
 )
+
+// ownerFilter reads the owner query; anything but me or all is a validation error on the field.
+func ownerFilter(ctx *gin.Context) (model.OwnerFilter, error) {
+	switch ctx.Query(QueryOwner) {
+	case "", ownerMe:
+		return model.OwnerMine, nil
+	case ownerAll:
+		return model.OwnerAll, nil
+	default:
+		return model.OwnerMine, errors.FieldError(QueryOwner, errors.FieldCodeInvalid)
+	}
+}
 
 // ConversationController serves /api/v1/orgs/{orgId}/conversations; a malformed id is CONVERSATION_NOT_FOUND.
 type ConversationController struct {
@@ -43,7 +60,12 @@ func (c *ConversationController) HandleListConversations(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	page, err := c.conversationService.List(ctx.Request.Context(), params)
+	owner, err := ownerFilter(ctx)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	page, err := c.conversationService.List(ctx.Request.Context(), params, owner)
 	httpx.RespondPage(ctx, http.StatusOK, dto.NewConversationSummaryResponses(page.Items), page.Info(params), err)
 }
 

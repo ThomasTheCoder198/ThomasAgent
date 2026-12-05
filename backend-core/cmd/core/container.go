@@ -439,7 +439,7 @@ func (rt *coreRuntime) newVisionDescriber(pool *pgxpool.Pool, repositories Repos
 func (rt *coreRuntime) newAttachmentService(pool *pgxpool.Pool, repositories RepositoryContainer, clients ClientContainer, agents agentservice.AgentService) attachmentservice.AttachmentService {
 	return attachmentservice.NewAttachmentService(attachmentservice.Deps{
 		DB: pool, Tx: postgres.NewTransactor(pool), Repo: repositories.AttachmentRepo, Ragx: clients.Ragx, Agents: agents,
-		Audit: audit.NewWriter(), Config: rt.cfg.Attachment, Log: rt.log, Now: time.Now,
+		Audit: audit.NewWriter(), Config: rt.cfg.Attachment, Log: rt.log, Now: time.Now, Principals: membermiddleware.ContextPrincipalReader{},
 	})
 }
 
@@ -556,7 +556,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		MCPClientServices: rt.newMCPClientServices(pool, redisClient, cipher, clients, repositories),
 		WidgetServices:    rt.newWidgetServices(pool, redisClient, repositories, chatService, clients.Ragx, budgetService),
 		ConversationService: convservice.NewConversationService(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo,
-			repositories.AgentRepo, clients.Ragx, rt.cfg.Conversation, rt.log),
+			repositories.AgentRepo, clients.Ragx, rt.cfg.Conversation, membermiddleware.ContextPrincipalReader{}, rt.log),
 		RetentionService:  convservice.NewRetentionService(pool, repositories.ConversationRepo, rt.cfg.Conversation, time.Now),
 		AttachmentService: rt.newAttachmentService(pool, repositories, clients, agentService), Google: rt.newGoogleServices(pool, redisClient, cipher, clients.Ragx),
 		ChatStore:         chatStore,
@@ -573,7 +573,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		OrgRoleService:    llmservice.NewOrgRoleService(pool, repositories.LLMModelRepo, repositories.RoleRepo),
 		BudgetService:     budgetService,
 		UsageService:      usageservice.NewUsageService(pool, repositories.UsageRepo, rt.cfg.Usage, time.Now),
-		InspectorService:  inspectorservice.NewInspectorService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.UsageRepo, rt.cfg.PhoenixURL),
+		InspectorService:  inspectorservice.NewInspectorService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.UsageRepo, membermiddleware.ContextPrincipalReader{}, rt.cfg.PhoenixURL),
 		CandidateService:  evalservice.NewCandidateService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.MessageRepo, repositories.CandidateRepo, rt.cfg.Eval.CandidateMaxRunes, time.Now),
 		DeadLetterService: jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx),
 		ComposioService:   rt.newComposioService(pool, cipher, clients, repositories),

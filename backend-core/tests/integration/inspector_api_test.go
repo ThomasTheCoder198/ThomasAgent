@@ -38,7 +38,7 @@ func newInspectorFixture(t *testing.T) *inspectorFixture {
 	t.Helper()
 	f := &inspectorFixture{chatAPIFixture: newChatAPIFixture(t), runs: convrepository.NewRunRepo(), usage: usagerepository.NewUsageRepo()}
 	pool := f.llm.pool
-	service := inspectorservice.NewInspectorService(pool, f.runs, convrepository.NewConversationRepo(), f.usage, inspectorPhoenixURL)
+	service := inspectorservice.NewInspectorService(pool, f.runs, convrepository.NewConversationRepo(), f.usage, nil, inspectorPhoenixURL)
 	f.router.GET(inspectorcontroller.RoutePath, inspectorcontroller.NewInspectorController(service).HandleInspectRun)
 	return f
 }

@@ -63,12 +63,48 @@ type History struct {
 	PeakInputTokens int64
 }
 
+// Sources are the public names of a conversation's channel in responses: the app channel is "platform".
+const (
+	SourcePlatform = "platform"
+	SourceWidget   = "widget"
+	SourceMCP      = "mcp"
+)
+
+// SourceOf names the channel for a response; an unknown channel is reported as the platform, the only one with a user.
+func SourceOf(channel string) string {
+	switch channel {
+	case ChannelWidget:
+		return SourceWidget
+	case ChannelMCP:
+		return SourceMCP
+	default:
+		return SourcePlatform
+	}
+}
+
+// OwnerFilter says whose conversations a list returns: the caller's own, or every one the caller may read.
+type OwnerFilter int
+
+const (
+	OwnerMine OwnerFilter = iota
+	OwnerAll
+)
+
+// Creator is the user who created a conversation, for labelling read-only ones.
+type Creator struct {
+	UserID      uuid.UUID
+	DisplayName string
+}
+
 type ConversationSummary struct {
 	ID        uuid.UUID
 	Title     string
 	AgentID   uuid.UUID
 	Lines     []string
 	UpdatedAt time.Time
+	Source    string
+	// CreatedBy is nil for a widget or MCP conversation: they have no user.
+	CreatedBy *Creator
 }
 
 type ScopeAgent struct {
@@ -101,5 +137,7 @@ type ConversationDetail struct {
 	Scope    Scope
 	Messages []Message
 	// LastRun is the conversation's latest run, nil when it has none (W7).
-	LastRun *RunSummary
+	LastRun   *RunSummary
+	Source    string
+	CreatedBy *Creator
 }

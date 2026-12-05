@@ -15,13 +15,17 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/convaccess"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/permission"
 )
 
 type ConversationService interface {
-	List(ctx context.Context, params pagination.Params) (pagination.Page[model.ConversationSummary], error)
+	// List with OwnerAll needs conversations.read; without it the answer is FORBIDDEN, not an empty list.
+	List(ctx context.Context, params pagination.Params, owner model.OwnerFilter) (pagination.Page[model.ConversationSummary], error)
 	Get(ctx context.Context, id uuid.UUID) (model.ConversationDetail, error)
 	Messages(ctx context.Context, id uuid.UUID, params pagination.Params) (pagination.Page[model.Message], error)
 	Rename(ctx context.Context, id uuid.UUID, title string) error
@@ -33,6 +37,13 @@ const (
 	fieldKBID         = "kb_id"
 )
 
+// PrincipalReader loads the acting principal of the request. It is declared by its consumer (rule 2); the container
+// wires membermiddleware.ContextPrincipalReader. A nil reader, or a context without a principal, reads only the
+// caller's own conversations.
+type PrincipalReader interface {
+	Principal(ctx context.Context) (membermodel.Principal, error)
+}
+
 type ConversationServiceImpl struct {
 	pool          *pgxpool.Pool
 	conversations repository.ConversationRepo
@@ -41,15 +52,31 @@ type ConversationServiceImpl struct {
 	agents        agentrepository.AgentRepo
 	kbs           agentservice.KnowledgeBaseLookup
 	cfg           config.ConversationConfig
+	principals    PrincipalReader
 	log           *slog.Logger
 }
 
 func NewConversationService(pool *pgxpool.Pool, conversations repository.ConversationRepo, messages repository.MessageRepo, runs repository.RunRepo,
-	agents agentrepository.AgentRepo, kbs agentservice.KnowledgeBaseLookup, cfg config.ConversationConfig, log *slog.Logger) ConversationService {
-	return &ConversationServiceImpl{pool: pool, conversations: conversations, messages: messages, runs: runs, agents: agents, kbs: kbs, cfg: cfg, log: log}
+	agents agentrepository.AgentRepo, kbs agentservice.KnowledgeBaseLookup, cfg config.ConversationConfig, principals PrincipalReader, log *slog.Logger) ConversationService {
+	return &ConversationServiceImpl{pool: pool, conversations: conversations, messages: messages, runs: runs, agents: agents, kbs: kbs, cfg: cfg, principals: principals, log: log}
 }
 
-func (s *ConversationServiceImpl) List(ctx context.Context, params pagination.Params) (pagination.Page[model.ConversationSummary], error) {
+// readsOthers is the service's canRead rule (plan B5): a conversation of the caller's is always readable, and anyone
+// else's is readable by a holder of conversations.read. The repository then keeps the platform admin's conversations
+// out of that wider path, so a member gets CONVERSATION_NOT_FOUND for them exactly as for an unknown id.
+func (s *ConversationServiceImpl) readsOthers(ctx context.Context) bool {
+	return convaccess.Holds(ctx, s.principals, permission.ConversationsRead)
+}
+
+// readable reads a conversation for display. Writers never come through here.
+func (s *ConversationServiceImpl) readable(ctx context.Context, id uuid.UUID) (model.Conversation, error) {
+	return s.conversations.GetReadable(ctx, s.pool, id, s.readsOthers(ctx))
+}
+
+func (s *ConversationServiceImpl) List(ctx context.Context, params pagination.Params, owner model.OwnerFilter) (pagination.Page[model.ConversationSummary], error) {
+	if owner == model.OwnerAll && !s.readsOthers(ctx) {
+		return pagination.Page[model.ConversationSummary]{}, errors.ErrForbidden
+	}
 	var after *time.Time
 	var afterID uuid.UUID
 	if params.Cursor != "" {
@@ -63,22 +90,55 @@ func (s *ConversationServiceImpl) List(ctx context.Context, params pagination.Pa
 		}
 		after, afterID = &at, parsed
 	}
-	rows, err := s.conversations.ListPage(ctx, s.pool, after, afterID, params.Fetch())
+	rows, err := s.conversations.ListPage(ctx, s.pool, after, afterID, params.Fetch(), owner)
 	if err != nil {
 		return pagination.Page[model.ConversationSummary]{}, errors.Normalize(err)
+	}
+	creators, err := s.creatorsOf(ctx, rows)
+	if err != nil {
+		return pagination.Page[model.ConversationSummary]{}, err
 	}
 	summaries := make([]model.ConversationSummary, 0, len(rows))
 	for _, c := range rows {
 		summaries = append(summaries, model.ConversationSummary{ID: c.ID, Title: c.Title, AgentID: c.AgentID,
-			Lines: []string{model.LineKB}, UpdatedAt: c.UpdatedAt})
+			Lines: []string{model.LineKB}, UpdatedAt: c.UpdatedAt, Source: model.SourceOf(c.Channel), CreatedBy: creators.of(c)})
 	}
 	return pagination.Trim(summaries, params, func(c model.ConversationSummary) string {
 		return pagination.EncodeTime(c.UpdatedAt, c.ID.String())
 	}), nil
 }
 
+// creatorIndex answers who created each listed conversation.
+type creatorIndex map[uuid.UUID]model.Creator
+
+// of is nil for a conversation with no user (widget, MCP). A user whose row has gone keeps an id with an empty name.
+func (i creatorIndex) of(c model.Conversation) *model.Creator {
+	if c.UserID == uuid.Nil {
+		return nil
+	}
+	creator, ok := i[c.UserID]
+	if !ok {
+		creator = model.Creator{UserID: c.UserID}
+	}
+	return &creator
+}
+
+func (s *ConversationServiceImpl) creatorsOf(ctx context.Context, rows []model.Conversation) (creatorIndex, error) {
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, c := range rows {
+		if c.UserID != uuid.Nil {
+			ids = append(ids, c.UserID)
+		}
+	}
+	found, err := s.conversations.Creators(ctx, s.pool, ids)
+	if err != nil {
+		return nil, errors.Normalize(err)
+	}
+	return found, nil
+}
+
 func (s *ConversationServiceImpl) Get(ctx context.Context, id uuid.UUID) (model.ConversationDetail, error) {
-	conversation, err := s.conversations.GetConversation(ctx, s.pool, id)
+	conversation, err := s.readable(ctx, id)
 	if err != nil {
 		return model.ConversationDetail{}, errors.Normalize(err)
 	}
@@ -99,7 +159,12 @@ func (s *ConversationServiceImpl) Get(ctx context.Context, id uuid.UUID) (model.
 	if err != nil {
 		return model.ConversationDetail{}, err
 	}
-	return model.ConversationDetail{ID: conversation.ID, Title: conversation.Title, AgentID: conversation.AgentID, Scope: scope, Messages: messages, LastRun: lastRun}, nil
+	creators, err := s.creatorsOf(ctx, []model.Conversation{conversation})
+	if err != nil {
+		return model.ConversationDetail{}, err
+	}
+	return model.ConversationDetail{ID: conversation.ID, Title: conversation.Title, AgentID: conversation.AgentID, Scope: scope, Messages: messages, LastRun: lastRun,
+		Source: model.SourceOf(conversation.Channel), CreatedBy: creators.of(conversation)}, nil
 }
 
 // lastRun reads the latest run only after the conversation passed the tenant and user check, so it never leaks a run id.
@@ -139,12 +204,16 @@ func (s *ConversationServiceImpl) Rename(ctx context.Context, id uuid.UUID, titl
 	return errors.Normalize(s.conversations.SetTitle(ctx, s.pool, id, title))
 }
 
+// Delete removes the caller's own conversation, whatever their permissions. Someone else's needs conversations.delete,
+// and a caller without it gets CONVERSATION_NOT_FOUND, as for any write to a conversation the caller did not create.
+// The admin's conversations are never reachable by a member: the repository leaves them out of the wider path.
 func (s *ConversationServiceImpl) Delete(ctx context.Context, id uuid.UUID) error {
-	return errors.Normalize(s.conversations.DeleteConversation(ctx, s.pool, id))
+	includeOthers := convaccess.Holds(ctx, s.principals, permission.ConversationsDelete)
+	return errors.Normalize(s.conversations.DeleteConversation(ctx, s.pool, id, includeOthers))
 }
 
 func (s *ConversationServiceImpl) Messages(ctx context.Context, id uuid.UUID, params pagination.Params) (pagination.Page[model.Message], error) {
-	if _, err := s.conversations.GetConversation(ctx, s.pool, id); err != nil {
+	if _, err := s.readable(ctx, id); err != nil {
 		return pagination.Page[model.Message]{}, errors.Normalize(err)
 	}
 	return ReadMessagePage(ctx, s.pool, s.messages, id, params)

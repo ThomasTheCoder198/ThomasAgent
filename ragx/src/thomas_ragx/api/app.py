@@ -49,6 +49,7 @@ from thomas_ragx.platform.tracing import (
     format_trace_id,
     is_traced_http_path,
 )
+from thomas_ragx.providers.usage_scope import PostgresUsageStore, UsageLedger
 from thomas_ragx.registry.factory import create_registry_service
 from thomas_ragx.registry.model_check import LiteLLMModelChecker
 from thomas_ragx.resources import Resources
@@ -111,11 +112,19 @@ def create_app(config: Config | None = None, resources: Resources | None = None)
         leeway_seconds=config.app_token_leeway_seconds,
         max_lifetime_seconds=config.app_token_max_lifetime_seconds,
     )
-    registry_service = create_registry_service(config, resources.pool)
+    configure_logging(config.log_level, config.service_name, config.environment)
+    provider = configure_tracing(config)
+    tracer = provider.get_tracer(__name__)
+    metrics_provider, metrics = configure_worker_metrics(config)
+    usage_ledger = UsageLedger(
+        PostgresUsageStore(resources.pool), metrics, flush_timeout_seconds=config.usage_flush_timeout_seconds
+    )
+    registry_service = create_registry_service(config, resources.pool, usage_ledger)
     kb_service = KnowledgeBaseService(
         resources.pool,
         registry_service,
-        probe=LiteLLMModelChecker(config.model_probe_timeout_seconds),
+        probe=LiteLLMModelChecker(config.model_probe_timeout_seconds, usage=usage_ledger),
+        usage=usage_ledger,
         dims_override_enabled=config.embedding_dims_override_enabled,
         page_default_limit=config.kb_page_default_limit,
         page_max_limit=config.page_max_limit,
@@ -136,10 +145,6 @@ def create_app(config: Config | None = None, resources: Resources | None = None)
         LoginLimiter(resources.redis, config.ui_login_max_attempts, config.ui_login_window_seconds),
         config.ui_session_ttl_seconds,
     )
-    configure_logging(config.log_level, config.service_name, config.environment)
-    provider = configure_tracing(config)
-    tracer = provider.get_tracer(__name__)
-    metrics_provider, metrics = configure_worker_metrics(config)
     meter = metrics_provider.get_meter(__name__)
     http_requests = meter.create_counter(HTTP_REQUESTS_NAME)
     http_duration = meter.create_histogram(HTTP_DURATION_NAME, unit="s")
@@ -174,8 +179,11 @@ def create_app(config: Config | None = None, resources: Resources | None = None)
     search_service = create_search_service(config, resources, registry_service, tracer, metrics)
     from thomas_ragx.attachments.search import AttachmentSearch
 
+    app.state.usage_ledger = usage_ledger
     app.state.attachment_search = AttachmentSearch(
-        search_service, timeout_seconds=config.tool_timeout_ms / MILLISECONDS_PER_SECOND
+        search_service,
+        timeout_seconds=config.tool_timeout_ms / MILLISECONDS_PER_SECOND,
+        usage=usage_ledger,
     )
     app.state.tool_service = KbToolService(
         resources.pool,
@@ -187,6 +195,7 @@ def create_app(config: Config | None = None, resources: Resources | None = None)
         outline_max_nodes=config.outline_max_nodes,
         page_default_limit=config.page_default_limit,
         page_max_limit=config.page_max_limit,
+        usage=usage_ledger,
     )
     app.state.manifest = manifest_document(config.tool_timeout_ms, version(DISTRIBUTION))
     app.include_router(tools_router)

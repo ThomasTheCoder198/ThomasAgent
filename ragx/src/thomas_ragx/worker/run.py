@@ -2,9 +2,11 @@ import asyncio
 import contextlib
 import os
 import socket
+from collections.abc import Mapping
 from datetime import timedelta
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 import structlog
 from opentelemetry.trace import Tracer
@@ -26,6 +28,13 @@ from thomas_ragx.parsing.service import ParseService
 from thomas_ragx.platform.config import Config
 from thomas_ragx.platform.retry import backoff_seconds
 from thomas_ragx.platform.tracing import ATTR_ORG_ID, ATTR_REQUEST_ID
+from thomas_ragx.providers.usage_scope import (
+    FLOW_ATTACHMENT_INDEX,
+    FLOW_INGEST,
+    PostgresUsageStore,
+    UsageLedger,
+    UsageScope,
+)
 from thomas_ragx.registry.factory import create_registry_service
 from thomas_ragx.resources import Resources
 from thomas_ragx.worker.consumer import Handler, StreamConsumer, StreamMessage
@@ -36,6 +45,11 @@ from thomas_ragx.worker.recovery import IngestRecovery
 from thomas_ragx.worker.relay import OutboxRelay
 from thomas_ragx.worker.sweeper import Sweeper
 
+# Streams whose handlers call providers; purge deletes data and spends nothing, so it opens no scope.
+USAGE_FLOWS = {
+    STREAM_ATTACHMENT_REQUESTED: FLOW_ATTACHMENT_INDEX,
+    STREAM_INGEST_REQUESTED: FLOW_INGEST,
+}
 SPAN_NAMES = {
     STREAM_ATTACHMENT_REQUESTED: "rag.attachment.extract",
     STREAM_INGEST_REQUESTED: "rag.ingest.run",
@@ -44,7 +58,25 @@ SPAN_NAMES = {
 log = structlog.get_logger(__name__)
 
 
-def _traced(tracer: Tracer, stream: str, handler: Handler) -> Handler:
+def _usage_scope(usage: UsageLedger, stream: str, message: StreamMessage) -> UsageScope:
+    # Attribution comes from the queue message (written by ragx's own outbox), never from a request body.
+    payload = message.payload
+    return usage.scope(
+        org_id=message.org_id,
+        flow=USAGE_FLOWS[stream],
+        request_id=message.request_id,
+        kb_id=_payload_text(payload, FIELD_KB_ID),
+        # An attachment is its own file: its id fills the same column an ingested file's id does.
+        file_id=_payload_text(payload, FIELD_FILE_ID) or _payload_text(payload, FIELD_ATTACHMENT_ID),
+    )
+
+
+def _payload_text(payload: Mapping[str, Any], key: str) -> str | None:
+    value = payload.get(key)
+    return None if value is None else str(value)
+
+
+def _traced(tracer: Tracer, stream: str, handler: Handler, usage: UsageLedger) -> Handler:
     async def run(message: StreamMessage) -> None:
         attributes = {ATTR_REQUEST_ID: message.request_id, ATTR_ORG_ID: message.org_id}
         if stream == STREAM_INGEST_REQUESTED:
@@ -61,7 +93,13 @@ def _traced(tracer: Tracer, stream: str, handler: Handler) -> Handler:
             set_status_on_exception=False,
             attributes=attributes,
         ):
-            await handler(message)
+            if stream not in USAGE_FLOWS:
+                await handler(message)
+                return
+            # The scope flushes in its own `finally`, so a job that fails after spending still records the
+            # spend, and the handler's exception still propagates to retry and the dead-letter queue.
+            async with _usage_scope(usage, stream, message):
+                await handler(message)
 
     return run
 
@@ -146,6 +184,9 @@ async def _run_worker(
             resources.pool, resources.storage, indexing.store, resources.redis, config.stream_batch_size
         ),
     }
+    usage_ledger = UsageLedger(
+        PostgresUsageStore(resources.pool), metrics, flush_timeout_seconds=config.usage_flush_timeout_seconds
+    )
     dead_letter_hooks = {STREAM_INGEST_REQUESTED: IngestDeadLetter(resources.pool)}
     consumers = [
         (
@@ -164,7 +205,7 @@ async def _run_worker(
                     attempt, config.retry_base_delay_seconds, config.retry_max_delay_seconds
                 ),
             ),
-            _traced(tracer, spec.stream, handlers[spec.stream]),
+            _traced(tracer, spec.stream, handlers[spec.stream], usage_ledger),
         )
         for spec in consumer_plan(config, name)
     ]
@@ -184,6 +225,7 @@ async def _run_worker(
         cutoff_age=config.upload_url_ttl + timedelta(seconds=config.upload_sweep_grace_seconds),
         interval_seconds=config.sweep_interval_seconds,
         metrics=metrics,
+        usage_retention=timedelta(days=config.usage_retention_days),
         recovery=IngestRecovery(
             resources.pool,
             resources.redis,

@@ -13,7 +13,7 @@ from thomas_ragx.platform.constants import HTTP_STATUS_RATE_LIMITED, HTTP_STATUS
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
-from thomas_ragx.providers.usage import record_reported_usage
+from thomas_ragx.providers.usage import OPERATION_RERANK, CallDetail, record_reported_usage
 from thomas_ragx.registry.model import ModelHandle
 from thomas_ragx.retrieval.rerank import OUTCOME_ERROR, OUTCOME_SUCCESS, RerankRecorder, RerankScore
 
@@ -132,7 +132,12 @@ class DecisionReranker:
         # The provider billed the call even when its answer is unusable, so the price is recorded first.
         usage = payload.get(USAGE_FIELD)
         record_reported_usage(
-            model, usage, input_key=USAGE_INPUT_TOKENS, output_key=USAGE_OUTPUT_TOKENS, cost_key=USAGE_COST
+            model,
+            usage,
+            input_key=USAGE_INPUT_TOKENS,
+            output_key=USAGE_OUTPUT_TOKENS,
+            cost_key=USAGE_COST,
+            detail=CallDetail(OPERATION_RERANK, units=count),
         )
         answers = payload.get(ANSWERS_FIELD)
         expected = {QUESTION_ID_FORMAT.format(index=offset + position): position for position in range(count)}

@@ -4,16 +4,30 @@ from time import perf_counter
 from typing import Any, Final, Protocol
 
 import structlog
+from structlog.contextvars import get_contextvars
 
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.timing import elapsed_ms
 from thomas_ragx.providers.openrouter_rerank import rerank as openrouter_rerank
-from thomas_ragx.registry.model import Capability, ModelRecord, ProviderAccess, ProviderKind
+from thomas_ragx.providers.usage import (
+    OPERATION_CHAT,
+    OPERATION_EMBEDDING,
+    OPERATION_RERANK,
+    CallDetail,
+    record_input_only_usage,
+    record_reported_usage,
+    rerank_meta_usage,
+)
+from thomas_ragx.providers.usage_scope import FLOW_PROBE, PLATFORM_ORG_ID, UsageLedger
+from thomas_ragx.registry.model import Capability, ModelHandle, ModelRecord, ProviderAccess, ProviderKind
 from thomas_ragx.registry.model_info import litellm_model_name
 
 PROBE_TEXT: Final = "ping"
 PROBE_MAX_TOKENS: Final = 1
+PROMPT_TOKENS: Final = "prompt_tokens"
+COMPLETION_TOKENS: Final = "completion_tokens"
+COST: Final = "cost"
 OUTCOME_SUCCESS: Final = "success"
 OUTCOME_ERROR: Final = "error"
 # A 4xx on `dimensions` means the model cannot do it; these five say something else (key, credits, quota,
@@ -57,8 +71,9 @@ def _rejected() -> AppError:
 class LiteLLMModelChecker:
     """One minimal call per capability; providers like Cohere have no call that needs no model."""
 
-    def __init__(self, timeout_seconds: float) -> None:
+    def __init__(self, timeout_seconds: float, *, usage: UsageLedger | None = None) -> None:
         self._timeout_seconds = timeout_seconds
+        self._usage = usage
 
     def _options(self, access: ProviderAccess) -> dict[str, Any]:
         return {
@@ -73,11 +88,18 @@ class LiteLLMModelChecker:
         import litellm
 
         extra = {} if dimensions is None else {"dimensions": dimensions}
+        started = perf_counter()
         response = await litellm.aembedding(
             model=litellm_model_name(access.kind, model.name),
             input=[PROBE_TEXT],
             **self._options(access),
             **extra,
+        )
+        # A probe is a real, billed call: it is recorded (flow `probe`) even if its answer is then refused.
+        record_input_only_usage(
+            ModelHandle(model, access),
+            getattr(response, "usage", None),
+            CallDetail(OPERATION_EMBEDDING, duration_ms=elapsed_ms(started), units=1),
         )
         dims = len(response.data[0]["embedding"])
         if not dims:
@@ -91,6 +113,8 @@ class LiteLLMModelChecker:
         if Capability.EMBEDDING in model.capabilities:
             return await self._embed_once(access, model)
         if Capability.RERANK in model.capabilities:
+            handle = ModelHandle(model, access)
+            detail = CallDetail(OPERATION_RERANK, units=1)
             if access.kind is ProviderKind.OPENROUTER:
                 await openrouter_rerank(
                     access,
@@ -99,15 +123,28 @@ class LiteLLMModelChecker:
                     [PROBE_TEXT],
                     1,
                     timeout_seconds=self._timeout_seconds,
+                    on_usage=lambda usage: record_input_only_usage(handle, usage, detail),
                 )
             else:
-                await litellm.arerank(
+                response = await litellm.arerank(
                     model=target, query=PROBE_TEXT, documents=[PROBE_TEXT], **self._options(access)
                 )
+                record_input_only_usage(handle, rerank_meta_usage(getattr(response, "meta", None)), detail)
         elif Capability.CHAT in model.capabilities:
             messages = [{"role": "user", "content": PROBE_TEXT}]
-            await litellm.acompletion(
+            response = await litellm.acompletion(
                 model=target, messages=messages, max_tokens=PROBE_MAX_TOKENS, **self._options(access)
+            )
+            usage = getattr(response, "usage", None)
+            record_reported_usage(
+                ModelHandle(model, access),
+                None
+                if usage is None
+                else {key: getattr(usage, key, None) for key in (PROMPT_TOKENS, COMPLETION_TOKENS, COST)},
+                input_key=PROMPT_TOKENS,
+                output_key=COMPLETION_TOKENS,
+                cost_key=COST,
+                detail=CallDetail(OPERATION_CHAT, units=1),
             )
         else:
             raise AppError(
@@ -116,13 +153,21 @@ class LiteLLMModelChecker:
             )
         return None
 
+    async def _attributed[T](self, call: Callable[[], Awaitable[T]]) -> T:
+        """A bare operator probe (/ui) has no org; one inside an attributed request keeps its attribution."""
+        if self._usage is None:
+            return await call()
+        request_id = str(get_contextvars().get("request_id", ""))
+        async with self._usage.scope_if_none(org_id=PLATFORM_ORG_ID, flow=FLOW_PROBE, request_id=request_id):
+            return await call()
+
     async def _run[T](self, event: str, access: ProviderAccess, call: Callable[[], Awaitable[T]]) -> T:
         """One log event per call; a failure becomes a 4xx code, which the UI does not log again."""
         started = perf_counter()
         outcome = OUTCOME_ERROR
         error_type = ""
         try:
-            result = await call()
+            result = await self._attributed(call)
         except AppError as exc:
             error_type = type(exc).__name__
             raise

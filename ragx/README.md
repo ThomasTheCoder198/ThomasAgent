@@ -10,6 +10,7 @@ Org provisioning accepts only a newer `settingsVersion` and returns the version 
 - `ragx bootstrap`: creates storage buckets.
 - `ragx migrate up|down`: applies or reverts database migrations.
 - `ragx eval run --set PATH --org ORG --kb KB_ID`: scores retrieval on a golden set ([eval harness](src/thomas_ragx/eval/README.md); `task ragx:eval` runs it in the worker container).
+- `ragx usage report --since 1h|7d|DATE [--until ISO] [--org ORG] [--json]`: provider spend from the `provider_usage` ledger, grouped by operation, model and cost source; unknown-cost rows are always counted beside every cost.
 
 ## Dependencies
 - Uses: FastAPI, Typer, uvicorn, structlog, OpenTelemetry, Postgres, Redis, MinIO, and Qdrant.

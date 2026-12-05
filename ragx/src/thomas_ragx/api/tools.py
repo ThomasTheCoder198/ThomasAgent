@@ -46,7 +46,7 @@ async def attachment_search(
     body: AttachmentSearchInput, caller: AttachmentSearchCaller, request: Request
 ) -> dict[str, Any]:
     answer = await request.app.state.attachment_search.search(
-        caller.org_id, str(caller.conversation_id), body.query
+        caller.org_id, str(caller.conversation_id), body.query, request_id=caller.request_id
     )
     return success_body(to_json(search_output(answer)), request_id_of(request))
 

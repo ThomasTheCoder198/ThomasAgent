@@ -36,6 +36,8 @@ METRIC_NO_EVIDENCE: Final = "noEvidenceRate"
 
 
 def _price_of(usage: ProviderUsage) -> ModelPrice | None:
+    if usage.model is None:  # a vendor without a registry price (Datalab parsing)
+        return None
     record = usage.model.record
     if record.input_cost_per_token is None or record.output_cost_per_token is None:
         return None

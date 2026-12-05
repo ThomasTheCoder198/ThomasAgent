@@ -115,6 +115,8 @@ class Config(BaseSettings):
     ingest_visibility_timeout_milliseconds: int
     worker_heartbeat_interval_seconds: float
     sweep_interval_seconds: float
+    usage_retention_days: int = Field(gt=0)
+    usage_flush_timeout_seconds: float = Field(gt=0)
     upload_sweep_grace_seconds: int
     work_dir: str
     datalab_api_key: SecretStr | None = None

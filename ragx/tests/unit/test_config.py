@@ -125,6 +125,7 @@ def test_config_defaults_for_the_rag_pipeline() -> None:
     assert config.ingest_visibility_timeout_milliseconds == 1_800_000
     assert config.worker_heartbeat_interval_seconds == 10.0
     assert config.sweep_interval_seconds == 600.0
+    assert (config.usage_retention_days, config.usage_flush_timeout_seconds) == (90, 5.0)
     assert config.upload_sweep_grace_seconds == 300
     assert config.datalab_api_key is None
     assert config.ocr_base_url == "https://www.datalab.to"

@@ -22,6 +22,7 @@ from thomas_ragx.kb.storage import (
 )
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
+from thomas_ragx.providers import usage_repository
 from thomas_ragx.retrieval.qdrant_store import QdrantStore
 from thomas_ragx.worker.consumer import StreamMessage
 
@@ -152,6 +153,8 @@ class PurgeHandler:
             # other orgs' durable documents/vectors intact and avoids retaining this org's embeddings.
             await conn.execute(b"DELETE FROM embedding_cache")
             await conn.execute(b"DELETE FROM chat_attachments WHERE org_id = %s", (org_id,))
+            # The ledger has no FK to orgs, so it goes with the org explicitly; a KB or file purge keeps it.
+            await usage_repository.delete_org(conn, org_id)
             await conn.execute(b"DELETE FROM orgs WHERE id = %s", (org_id,))
         log.info("organization purged", org_id=org_id)
 

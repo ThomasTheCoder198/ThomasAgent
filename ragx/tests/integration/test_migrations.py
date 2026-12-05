@@ -178,3 +178,13 @@ def test_ingest_attempts_migrate_up_and_down(postgres_url: str) -> None:
     assert schema() == (False, False)
     assert migrate_up(url) == _versions_from(6)
     assert schema() == (True, True)
+
+
+def test_provider_usage_migrates_up_down_and_up_on_a_throwaway_database(postgres_url: str) -> None:
+    url = _fresh_database(postgres_url, "migrate_provider_usage")
+    migrate_up(url)
+    assert "provider_usage" in _tables(url)
+    assert migrate_down(url, steps=len(_versions_from(15))) == list(reversed(_versions_from(15)))
+    assert "provider_usage" not in _tables(url)
+    assert migrate_up(url) == _versions_from(15)
+    assert "provider_usage" in _tables(url)

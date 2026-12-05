@@ -20,6 +20,7 @@ from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.timing import elapsed_ms
 from thomas_ragx.platform.tracing import ATTR_SPAN_KIND, SPAN_KIND_CHAIN
+from thomas_ragx.providers.usage import OPERATION_PARSE, CallDetail, record_vendor_usage
 
 SPAN_DATALAB: Final = "rag.parse.datalab"
 SPAN_LOCAL: Final = "rag.parse.local"
@@ -32,6 +33,7 @@ ATTR_QUALITY: Final = "parse.quality"
 ATTR_RUNTIME: Final = "parse.runtime_seconds"
 ATTR_COST: Final = "parse.cost_cents"
 COST_CENTS_KEY: Final = "final_cost_cents"  # Datalab's cost_breakdown field (spike S9)
+CENTS_PER_USD: Final = 100
 log = structlog.get_logger(__name__)
 
 type SpanAttributes = Mapping[str, str]
@@ -245,6 +247,13 @@ class ParseService:
             cost = _cost_cents(outcome)
             if cost is not None:
                 span.set_attribute(ATTR_COST, cost)
+        # Datalab billed this conversion; a missing breakdown is recorded as unknown, not as free.
+        record_vendor_usage(
+            provider_kind=ParseProvider.DATALAB.value,
+            model_name=mode,
+            cost=None if cost is None else cost / CENTS_PER_USD,
+            detail=CallDetail(OPERATION_PARSE, duration_ms=elapsed_ms(started), units=outcome.page_count),
+        )
         log.info("datalab convert completed", mode=mode, duration_ms=elapsed_ms(started))
         return outcome
 

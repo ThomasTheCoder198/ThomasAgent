@@ -76,6 +76,10 @@ ingest_concurrency: 2
 ingest_visibility_timeout_milliseconds: 1800000
 worker_heartbeat_interval_seconds: 10.0
 sweep_interval_seconds: 600.0
+# Provider usage ledger (`provider_usage`): the sweeper deletes rows older than this many days.
+usage_retention_days: 90
+# Upper bound for writing one request's or job's usage rows; a slow flush is logged and dropped, never retried.
+usage_flush_timeout_seconds: 5.0
 upload_sweep_grace_seconds: 300
 work_dir: /tmp/ragx-work
 ocr_base_url: https://www.datalab.to

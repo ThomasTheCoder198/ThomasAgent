@@ -23,12 +23,14 @@ from thomas_ragx.kb.storage import (
 )
 from thomas_ragx.platform.request_id import new_job_id
 from thomas_ragx.platform.timing import elapsed_ms
+from thomas_ragx.providers import usage_repository
 from thomas_ragx.retrieval.qdrant_store import QdrantStore
 from thomas_ragx.worker.metrics import (
     SWEEP_KIND_INGEST_FAILED,
     SWEEP_KIND_INGEST_REQUEUED,
     SWEEP_KIND_OBJECT,
     SWEEP_KIND_SLOT,
+    SWEEP_KIND_USAGE,
 )
 from thomas_ragx.worker.recovery import IngestRecovery, RecoveryResult
 
@@ -47,6 +49,7 @@ class SweepResult:
     objects: int
     requeued: int = 0
     failed: int = 0
+    usage_rows: int = 0
 
 
 def _utc_now() -> datetime:
@@ -77,7 +80,9 @@ class Sweeper:
         now: Callable[[], datetime] = _utc_now,
         recovery: IngestRecovery | None = None,
         attachment_store: QdrantStore | None = None,
+        usage_retention: timedelta | None = None,
     ) -> None:
+        self._usage_retention = usage_retention  # None keeps every usage row (tests that only sweep slots)
         self._attachment_store = attachment_store
         self._recovery = recovery  # stalled ingest recovery (m1/m3); None in slot/object-only tests
         self._pool = pool
@@ -151,19 +156,30 @@ class Sweeper:
                 )
             return len(rows)
 
+    async def _sweep_usage(self) -> int:
+        if self._usage_retention is None:
+            return 0
+        async with self._pool.connection() as conn:
+            return await usage_repository.delete_older_than(conn, self._now() - self._usage_retention)
+
     async def sweep_once(self) -> SweepResult:
         await self._sweep_attachments()
         slots = await self._sweep_slots()
         objects = await self._sweep_objects()
         recovered = await self._recover()
         result = SweepResult(
-            slots=slots, objects=objects, requeued=recovered.requeued, failed=recovered.failed
+            slots=slots,
+            objects=objects,
+            requeued=recovered.requeued,
+            failed=recovered.failed,
+            usage_rows=await self._sweep_usage(),
         )
         if self._metrics is not None:
             self._metrics.observe_sweep(SWEEP_KIND_SLOT, result.slots)
             self._metrics.observe_sweep(SWEEP_KIND_OBJECT, result.objects)
             self._metrics.observe_sweep(SWEEP_KIND_INGEST_REQUEUED, result.requeued)
             self._metrics.observe_sweep(SWEEP_KIND_INGEST_FAILED, result.failed)
+            self._metrics.observe_sweep(SWEEP_KIND_USAGE, result.usage_rows)
         return result
 
     async def run(self, stop: asyncio.Event) -> None:
@@ -178,6 +194,7 @@ class Sweeper:
                         objects=result.objects,
                         requeued=result.requeued,
                         failed=result.failed,
+                        usage_rows=result.usage_rows,
                         duration_ms=elapsed_ms(started),
                     )
                 except Exception as exc:  # storage or database outage: try again next period

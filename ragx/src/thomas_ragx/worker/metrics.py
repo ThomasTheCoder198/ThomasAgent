@@ -29,6 +29,9 @@ RELAY_BATCH_COUNT_NAME: Final = "ragx_worker_relay_batches_total"
 RELAY_DURATION_NAME: Final = "ragx_worker_relay_duration_seconds"
 RELAY_ROWS_NAME: Final = "ragx_worker_relay_rows_total"
 SWEEP_COUNT_NAME: Final = "ragx_worker_sweep_total"
+USAGE_RECORDS_NAME: Final = "rag_provider_usage_records_total"
+USAGE_COST_NAME: Final = "rag_provider_cost_usd_total"
+USAGE_FLUSH_NAME: Final = "rag_provider_usage_flush_total"
 HTTP_REQUESTS_NAME: Final = "ragx_http_requests_total"
 HTTP_DURATION_NAME: Final = "ragx_http_request_duration_seconds"
 # Metric attribute keys: bounded labels only, never request or tenant ids.
@@ -36,11 +39,15 @@ ATTR_KIND: Final = "kind"
 ATTR_OUTCOME: Final = "outcome"
 ATTR_RESULT: Final = "result"
 ATTR_STEP: Final = "step"
+ATTR_OPERATION: Final = "operation"
+ATTR_COST_SOURCE: Final = "cost_source"
+ATTR_PROVIDER_KIND: Final = "provider_kind"
 ATTR_STREAM: Final = "stream"
 SWEEP_KIND_SLOT: Final = "slot"
 SWEEP_KIND_OBJECT: Final = "object"
 SWEEP_KIND_INGEST_REQUEUED: Final = "ingest_requeued"
 SWEEP_KIND_INGEST_FAILED: Final = "ingest_failed"
+SWEEP_KIND_USAGE: Final = "usage"
 OUTCOME_SUCCESS: Final = "success"
 OUTCOME_ERROR: Final = "error"
 OUTCOME_RETRY: Final = "retry"
@@ -72,6 +79,13 @@ class WorkerMetrics:
         )
         self._relay_rows = meter.create_counter(RELAY_ROWS_NAME, description="Outbox rows published")
         self._sweeps = meter.create_counter(SWEEP_COUNT_NAME, description="Items the sweeper deleted")
+        self._usage_records = meter.create_counter(
+            USAGE_RECORDS_NAME, description="Provider calls written to the usage ledger"
+        )
+        self._usage_cost = meter.create_counter(
+            USAGE_COST_NAME, unit="USD", description="Provider-reported or price-table cost; unknown adds 0"
+        )
+        self._usage_flushes = meter.create_counter(USAGE_FLUSH_NAME, description="Usage ledger flushes")
 
     def observe_rerank_call(self, kind: str, outcome: str, duration_seconds: float) -> None:
         attributes = {ATTR_KIND: kind, ATTR_OUTCOME: outcome}
@@ -113,6 +127,16 @@ class WorkerMetrics:
     def observe_sweep(self, kind: str, count: int) -> None:
         if count > 0:
             self._sweeps.add(count, {ATTR_KIND: kind})
+
+    def observe_usage_record(
+        self, operation: str, cost_source: str, provider_kind: str, cost_usd: float | None
+    ) -> None:
+        self._usage_records.add(1, {ATTR_OPERATION: operation, ATTR_COST_SOURCE: cost_source})
+        if cost_usd is not None:
+            self._usage_cost.add(cost_usd, {ATTR_OPERATION: operation, ATTR_PROVIDER_KIND: provider_kind})
+
+    def observe_usage_flush(self, outcome: str) -> None:
+        self._usage_flushes.add(1, {ATTR_OUTCOME: outcome})
 
 
 def _one_line(data: MetricsData) -> str:

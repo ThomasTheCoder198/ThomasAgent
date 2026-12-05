@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from hashlib import sha256
 from pathlib import Path
 from time import perf_counter
-from typing import Final, Protocol
+from typing import Any, Final, Protocol
 
 import litellm
 import pymupdf
@@ -22,7 +22,7 @@ from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
 from thomas_ragx.platform.tracing import ATTR_SPAN_KIND
 from thomas_ragx.providers.chat import ChatRecorder
 from thomas_ragx.providers.litellm_errors import to_app_error
-from thomas_ragx.providers.usage import record_usage
+from thomas_ragx.providers.usage import OPERATION_VISION, CallDetail, record_usage
 from thomas_ragx.registry.model import ModelHandle
 
 FIGURE_PROMPT: Final = (
@@ -184,6 +184,9 @@ class LiteLLMFigureDescriber:
         started = perf_counter()
         outcome = "error"
         cost: float | None = None
+        billed = False
+        usage: Any = None
+        error_code = ""
         try:
             trace.get_current_span().set_attribute(ATTR_SPAN_KIND, SPAN_KIND_LLM)
             response = await litellm.acompletion(
@@ -211,19 +214,26 @@ class LiteLLMFigureDescriber:
             usage = getattr(response, "usage", None)
             reported_cost = getattr(usage, "cost", None)
             cost = float(reported_cost) if isinstance(reported_cost, (int, float)) else None
-            record_usage(
-                model,
-                cost=cost,
-                input_tokens=getattr(usage, "prompt_tokens", None),
-                output_tokens=getattr(usage, "completion_tokens", None),
-            )
+            billed = True
         except Exception as exc:
-            raise to_app_error(exc) from None
+            failure = to_app_error(exc)
+            error_code = failure.code.value
+            raise failure from None
         else:
             outcome = "success"
             return text
         finally:
             duration = perf_counter() - started
+            if billed:
+                record_usage(
+                    model,
+                    cost=cost,
+                    input_tokens=getattr(usage, "prompt_tokens", None),
+                    output_tokens=getattr(usage, "completion_tokens", None),
+                    detail=CallDetail(
+                        OPERATION_VISION, outcome, error_code, round(duration * MILLISECONDS_PER_SECOND)
+                    ),
+                )
             self._metrics.observe_chat_call(model.access.kind.value, outcome, duration)
             log.info(
                 "figure vision call completed",

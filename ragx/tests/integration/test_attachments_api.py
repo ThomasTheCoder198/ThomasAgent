@@ -58,8 +58,8 @@ async def test_upload_confirm_extract_inline(pool, minio, minio_config, tmp_path
 
 def test_attachment_migration_up_down(postgres_url):
     migrate_up(postgres_url)
-    assert migrate_down(postgres_url, 1) == [14]
-    assert migrate_up(postgres_url) == [14]
+    assert migrate_down(postgres_url, 2) == [15, 14]  # newest first; 14 is the one under test
+    assert migrate_up(postgres_url) == [14, 15]
 
 
 async def test_sweeper_removes_expired_attachment(pool, minio, minio_config):

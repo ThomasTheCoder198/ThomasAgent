@@ -20,6 +20,7 @@ from thomas_ragx import bootstrap as bootstrap_module
 from thomas_ragx.api.app import create_app
 from thomas_ragx.db.migrate import migrate_down, migrate_up
 from thomas_ragx.db.outbox import KNOWN_STREAMS
+from thomas_ragx.db.pool import create_pool
 from thomas_ragx.eval.compare import EXIT_GATE_ERROR, GateError, compare
 from thomas_ragx.eval.fetch import FetchRefused, fetch_document
 from thomas_ragx.eval.freeze import check_frozen, freeze, sample_table, write_text_atomic
@@ -72,6 +73,9 @@ from thomas_ragx.platform.tracing import (
     install_global_tracer_provider,
     instrument_litellm,
 )
+from thomas_ragx.providers import usage_repository
+from thomas_ragx.providers.usage_report import parse_since, render_json, render_text
+from thomas_ragx.providers.usage_repository import ReportGroup
 from thomas_ragx.registry.dev_seed import seed_dev_registry
 from thomas_ragx.registry.factory import create_registry_service
 from thomas_ragx.registry.model import ModelHandle
@@ -108,6 +112,8 @@ eval_app = typer.Typer(no_args_is_help=True)
 app.add_typer(eval_app, name="eval")
 golden_app = typer.Typer(no_args_is_help=True)
 eval_app.add_typer(golden_app, name="golden")
+usage_app = typer.Typer(no_args_is_help=True)
+app.add_typer(usage_app, name="usage")
 
 
 @migrate_app.command("up")
@@ -205,6 +211,46 @@ def seed_dev() -> None:
         log.error("seed-dev refused outside dev", environment=config.environment)
         raise typer.Exit(code=1)
     asyncio.run(_seed_dev(config))
+
+
+async def _usage_report(
+    config: Config, since: datetime, until: datetime | None, org: str | None
+) -> list[ReportGroup]:
+    # Read-only and database-only: no Redis, storage or provider is touched.
+    pool = create_pool(
+        config.database_url.get_secret_value(), config.database_pool_min_size, config.database_pool_max_size
+    )
+    await pool.open(wait=True, timeout=config.database_connect_timeout_seconds)
+    try:
+        async with pool.connection() as conn:
+            return await usage_repository.report(conn, since=since, until=until, org_id=org)
+    finally:
+        await pool.close()
+
+
+@usage_app.command("report")
+def usage_report_command(
+    since: Annotated[str, typer.Option("--since", help="Duration (1h, 7d) or ISO date; required.")],
+    until: Annotated[str | None, typer.Option("--until", help="Exclusive end: ISO date/datetime.")] = None,
+    org: Annotated[str | None, typer.Option("--org", help="Only this org id (default: every org).")] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output.")] = False,
+) -> None:
+    """Provider spend from the usage ledger; unknown-cost rows are always counted beside every cost."""
+    config = load_config()
+    configure_logging(config.log_level, config.service_name, config.environment)
+    now = datetime.now(UTC)
+    try:
+        start = parse_since(since, now)
+        end = parse_since(until, now) if until is not None else None
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from None
+    with structlog.contextvars.bound_contextvars(request_id=new_job_id()):
+        groups = asyncio.run(_usage_report(config, start, end, org))
+    typer.echo(
+        render_json(groups, start, end, org)
+        if as_json
+        else render_text(groups, since=start, until=end, org=org)
+    )
 
 
 async def _replay(config: Config, stream: str, entry_ids: list[str] | None) -> None:

@@ -18,6 +18,7 @@ from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.pagination import decode_time_cursor, encode_time_cursor, page_params, split_page
 from thomas_ragx.platform.tracing import ATTR_SPAN_KIND, ATTR_TOOL, SPAN_KIND_TOOL
+from thomas_ragx.providers.usage_scope import FLOW_KB_SEARCH, UsageLedger
 from thomas_ragx.retrieval import tool_repository as tools
 from thomas_ragx.retrieval.search_service import SearchAnswer, SearchFilters, SearchService
 
@@ -40,7 +41,9 @@ class KbToolService:
         outline_max_nodes: int,
         page_default_limit: int,
         page_max_limit: int,
+        usage: UsageLedger | None = None,
     ) -> None:
+        self._usage = usage
         self._pool = pool
         self._search = search
         self._tracer = tracer
@@ -89,7 +92,18 @@ class KbToolService:
 
     async def search(self, caller: Caller, tool: str, query: str, filters: SearchFilters) -> SearchAnswer:
         async def run() -> SearchAnswer:
-            return await self._search.search(caller.org_id, await self._kb(caller), query, filters)
+            # Attribution comes from the signed claims only (rule 11); the flow is the ledger's name for this
+            # tool, not the route string. Opened inside the bound so a timeout still flushes what was spent.
+            if self._usage is None:
+                return await self._search.search(caller.org_id, await self._kb(caller), query, filters)
+            async with self._usage.scope(
+                org_id=caller.org_id,
+                flow=FLOW_KB_SEARCH,
+                request_id=caller.request_id,
+                kb_id=caller.kb_id,
+                conversation_id=caller.conversation_id,
+            ):
+                return await self._search.search(caller.org_id, await self._kb(caller), query, filters)
 
         return await self._bounded(tool, run())
 

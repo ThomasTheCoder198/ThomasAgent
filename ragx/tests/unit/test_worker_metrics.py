@@ -15,6 +15,9 @@ from thomas_ragx.worker.metrics import (
     RELAY_ROWS_NAME,
     SWEEP_COUNT_NAME,
     SWEEP_KIND_SLOT,
+    USAGE_COST_NAME,
+    USAGE_FLUSH_NAME,
+    USAGE_RECORDS_NAME,
     configure_worker_metrics,
 )
 
@@ -67,3 +70,30 @@ def test_http_latency_histogram_uses_second_scale_buckets(capfd: pytest.CaptureF
         for point in metric["data"]["data_points"]
     ]
     assert bounds == [list(JOB_DURATION_BUCKETS_SECONDS)]
+
+
+def test_usage_metrics_count_known_cost_only_and_carry_no_tenant_labels(
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    config = Config(minio_access_key="a", minio_secret_key="s")
+    provider, metrics = configure_worker_metrics(config)
+    metrics.observe_usage_record("embedding", "provider", "openrouter", 0.5)
+    metrics.observe_usage_record("rerank", "unknown", "cohere", None)
+    metrics.observe_usage_flush("success")
+    provider.force_flush()
+    output = capfd.readouterr().out
+    provider.shutdown()
+
+    exports = [export for line in output.splitlines() if (export := _metrics_export(line)) is not None]
+    points = {
+        metric["name"]: metric["data"]["data_points"]
+        for export in exports
+        for scope in export["resource_metrics"][0]["scope_metrics"]
+        for metric in scope["metrics"]
+    }
+    assert sum(point["value"] for point in points[USAGE_RECORDS_NAME]) == 2
+    assert [point["value"] for point in points[USAGE_COST_NAME]] == [0.5]  # the unknown row adds nothing
+    assert points[USAGE_FLUSH_NAME][0]["attributes"] == {"outcome": "success"}
+    for name in (USAGE_RECORDS_NAME, USAGE_COST_NAME):
+        for point in points[name]:
+            assert set(point["attributes"]) <= {"operation", "cost_source", "provider_kind"}

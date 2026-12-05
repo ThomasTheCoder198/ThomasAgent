@@ -1,6 +1,6 @@
 import uuid
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from typing import Final, Protocol
 from uuid import UUID
 
@@ -23,6 +23,7 @@ from thomas_ragx.platform.pagination import (
     page_params,
     split_page,
 )
+from thomas_ragx.providers.usage_scope import FLOW_PROBE, UsageLedger
 from thomas_ragx.registry.model import ModelRecord, ProviderAccess, Role
 from thomas_ragx.registry.service import LLMProviderService
 
@@ -66,7 +67,9 @@ class KnowledgeBaseService:
         dims_override_enabled: bool,
         page_default_limit: int,
         page_max_limit: int,
+        usage: UsageLedger | None = None,
     ) -> None:
+        self._usage = usage
         self._pool = pool
         self._registry = registry
         self._probe = probe
@@ -162,7 +165,14 @@ class KnowledgeBaseService:
         embedding_dimensions: int | None = None,
     ) -> KnowledgeBase:
         kb_id = uuid.uuid4()
-        dims_override, probed_model_id = await self._checked_dims_override(embedding_dimensions)
+        # The size probe is a billed embedding call: attribute it to the signed org, not to the platform.
+        probe_scope = (
+            nullcontext()
+            if self._usage is None
+            else self._usage.scope(org_id=caller.org_id, flow=FLOW_PROBE, request_id=caller.request_id)
+        )
+        async with probe_scope:
+            dims_override, probed_model_id = await self._checked_dims_override(embedding_dimensions)
         try:
             async with self._transaction() as conn:
                 await require_org(conn, caller.org_id)

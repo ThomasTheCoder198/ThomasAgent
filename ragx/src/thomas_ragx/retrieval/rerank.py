@@ -14,7 +14,12 @@ from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
 from thomas_ragx.providers.litellm_errors import to_app_error
 from thomas_ragx.providers.openrouter_rerank import rerank as openrouter_rerank
-from thomas_ragx.providers.usage import record_input_only_usage
+from thomas_ragx.providers.usage import (
+    OPERATION_RERANK,
+    CallDetail,
+    record_input_only_usage,
+    rerank_meta_usage,
+)
 from thomas_ragx.registry.model import ModelHandle, ProviderKind
 
 OUTCOME_SUCCESS: Final = "success"
@@ -88,11 +93,24 @@ class LiteLLMReranker:
         self._metrics = metrics
         self._timeout_seconds = timeout_seconds
 
+    @staticmethod
+    def _detail(outcome: str, error_code: str, started: float, units: int) -> CallDetail:
+        duration_ms = round((perf_counter() - started) * MILLISECONDS_PER_SECOND)
+        return CallDetail(OPERATION_RERANK, outcome, error_code, duration_ms, units)
+
     async def _call(
         self, model: ModelHandle, query: str, documents: Sequence[str], top_n: int
     ) -> list[RerankScore]:
         started = perf_counter()
         outcome = OUTCOME_ERROR
+        error_code = ""
+        reported: Any = None
+        billed = False
+
+        def capture(usage: Any) -> None:
+            nonlocal reported, billed
+            reported, billed = usage, True
+
         try:
             if model.access.kind is ProviderKind.OPENROUTER:
                 results = await openrouter_rerank(
@@ -102,7 +120,7 @@ class LiteLLMReranker:
                     documents,
                     top_n,
                     timeout_seconds=self._timeout_seconds,
-                    on_usage=lambda usage: record_input_only_usage(model, usage),
+                    on_usage=capture,
                 )
             else:
                 response = await litellm.arerank(
@@ -114,15 +132,21 @@ class LiteLLMReranker:
                     api_base=model.access.base_url or None,
                 )
                 results = response.results
-                record_input_only_usage(model, None)  # litellm's rerank response carries no usage we can read
+                capture(rerank_meta_usage(getattr(response, "meta", None)))
             scores = _validated_scores(results, len(documents))
         except Exception as exc:
-            raise to_app_error(exc) from None
+            failure = to_app_error(exc)
+            error_code = failure.code.value
+            raise failure from None
         else:
             outcome = OUTCOME_SUCCESS
             return scores
         finally:
             duration = perf_counter() - started
+            if billed:  # the provider billed the call even when ragx then rejects the answer
+                record_input_only_usage(
+                    model, reported, self._detail(outcome, error_code, started, len(documents))
+                )
             self._metrics.observe_rerank_call(model.access.kind.value, outcome, duration)
             log.info(
                 "rerank call completed",

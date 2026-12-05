@@ -10,7 +10,7 @@ from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
 from thomas_ragx.providers.litellm_errors import to_app_error
-from thomas_ragx.providers.usage import record_input_only_usage
+from thomas_ragx.providers.usage import OPERATION_EMBEDDING, CallDetail, record_input_only_usage
 from thomas_ragx.registry.model import ModelHandle
 
 OUTCOME_SUCCESS: Final = "success"
@@ -49,6 +49,9 @@ class LiteLLMEmbedder:
     ) -> list[list[float]]:
         started = perf_counter()
         outcome = OUTCOME_ERROR
+        error_code = ""
+        billed = False
+        usage: Any = None
         # Only a KB that asked for a reduced size sends `dimensions`; some providers reject the parameter.
         extra = {} if dimensions is None else {"dimensions": dimensions}
         try:
@@ -59,16 +62,32 @@ class LiteLLMEmbedder:
                 api_base=model.access.base_url or None,
                 **extra,
             )
+            # From here the provider has billed the call, whether or not ragx accepts the answer.
+            billed = True
+            usage = getattr(response, "usage", None)
             vectors = _ordered_vectors(response.data, len(texts))
-            record_input_only_usage(model, getattr(response, "usage", None))
         except Exception as exc:
-            raise to_app_error(exc) from None
+            failure = to_app_error(exc)
+            error_code = failure.code.value
+            raise failure from None
         else:
             outcome = OUTCOME_SUCCESS
             return vectors
         finally:
             duration = perf_counter() - started
             attributes = {"kind": model.access.kind.value, "outcome": outcome}
+            if billed:
+                record_input_only_usage(
+                    model,
+                    usage,
+                    CallDetail(
+                        OPERATION_EMBEDDING,
+                        outcome,
+                        error_code,
+                        round(duration * MILLISECONDS_PER_SECOND),
+                        units=len(texts),
+                    ),
+                )
             self._metrics.observe_embedding_call(model.access.kind.value, outcome, duration)
             log.info(
                 "embedding call completed",

@@ -9,9 +9,15 @@ from redis.asyncio import Redis
 
 from tests.integration.api_client import api_client, bearer
 from tests.integration.test_kb_api import _provision
-from thomas_ragx.db.outbox import PURGE_KIND_ORG, STREAM_INGEST_REQUESTED, STREAM_KB_PURGE_REQUESTED
+from thomas_ragx.db.outbox import (
+    PURGE_KIND_KB,
+    PURGE_KIND_ORG,
+    STREAM_INGEST_REQUESTED,
+    STREAM_KB_PURGE_REQUESTED,
+)
 from thomas_ragx.db.pool import Pool
 from thomas_ragx.kb.storage import PREVIEW_BUCKET, RAW_BUCKET, ObjectStorage
+from thomas_ragx.providers.usage_repository import UsageRow, insert_rows
 from thomas_ragx.retrieval.qdrant_store import QdrantStore, tenant_filter
 from thomas_ragx.worker.consumer import StreamMessage
 from thomas_ragx.worker.handlers import PurgeHandler
@@ -59,6 +65,25 @@ async def test_org_delete_purges_storage_and_preserves_other_org(
             ],
             wait=True,
         )
+        async with pool.connection() as conn:
+            await insert_rows(
+                conn,
+                [
+                    UsageRow(
+                        "delete-alpha",
+                        "kb_search",
+                        "embedding",
+                        "openrouter",
+                        "m",
+                        None,
+                        "unknown",
+                        "success",
+                    ),
+                    UsageRow(
+                        "delete-beta", "kb_search", "embedding", "openrouter", "m", None, "unknown", "success"
+                    ),
+                ],
+            )
         denied = await client.delete("/v1/orgs/delete-alpha", headers=bearer("delete-beta", "org:provision"))
         assert denied.status_code == 403
         accepted = await client.delete(
@@ -139,3 +164,19 @@ async def test_org_delete_purges_storage_and_preserves_other_org(
                 await conn.execute(b"SELECT id FROM orgs WHERE id = %s", ("delete-beta",))
             ).fetchone()
         assert alpha["defaultKbId"] != beta["defaultKbId"]
+        async with pool.connection() as conn:
+            kept = await (await conn.execute(b"SELECT org_id FROM provider_usage")).fetchall()
+        assert [row["org_id"] for row in kept] == ["delete-beta"]  # the deleted org's usage goes with it
+        kb_purge = StreamMessage(
+            STREAM_KB_PURGE_REQUESTED,
+            "2-0",
+            str(uuid4()),
+            "delete-beta",
+            "job_kb-purge-test",
+            {"kind": PURGE_KIND_KB, "kb_id": str(beta["defaultKbId"])},
+            1,
+        )
+        await purge(kb_purge)
+        async with pool.connection() as conn:
+            kept = await (await conn.execute(b"SELECT org_id FROM provider_usage")).fetchall()
+        assert [row["org_id"] for row in kept] == ["delete-beta"]  # a KB purge keeps its spend history

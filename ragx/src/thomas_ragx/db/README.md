@@ -47,6 +47,8 @@ Migration 0007 adds `orgs.settings_version bigint NOT NULL DEFAULT 0` with a non
 
 Migration 0008 adds `knowledge_bases.describe_images boolean NOT NULL DEFAULT false`; existing and provisioned KBs stay off. Down drops only that column.
 
+Migration 0015 (`provider_usage`) creates the provider usage ledger: one row per provider call, `cost_usd numeric(18,10)` with NULL = unknown (never 0), `cost_source in (provider, price_table, unknown)`, no foreign keys (a deleted KB, file or model keeps its history; org purge deletes the org's rows), indexes on `(org_id, created_at)` and `created_at` (retention). Down drops the table. `tests/integration/test_migrations.py` checks up/down/up on a throwaway database.
+
 Migration 0010 widens the `embedding_cache` primary key to `(model_id, content_sha256, dims)`; its down deletes every row that has an earlier twin on `(model_id, content_sha256)` (earliest `created_at`, then physical order, survives) before restoring the two-column key, so a rollback loses the other sizes' cached vectors. Migration 0011 adds `knowledge_bases.embedding_dimensions_requested integer CHECK (> 0)`, NULL = the model's native size; down drops it. `tests/integration/test_kb_dimensions.py` checks both up/down/up on a disposable Postgres container, never shared dev volumes. `tests/integration/test_ingest_figures.py` checks up/down/up on a disposable Postgres container, never shared dev volumes.
 
 Migration 0009 (drop_decision_role) deletes the unused decision assignment from model_roles. Rerank assignments and decision-capable models are unchanged. Down intentionally restores no deleted data; up/down/up is verified on disposable Postgres.

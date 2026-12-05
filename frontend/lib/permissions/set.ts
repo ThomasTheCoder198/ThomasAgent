@@ -6,9 +6,13 @@ const READ_ACTION = "read";
 const KNOWN: ReadonlySet<string> = new Set(PERMISSION_CODES);
 
 export class UnknownPermissionError extends Error {
-  constructor(readonly code: string) {
+  // A plain field, not a parameter property: mock-core runs this file under Node's strip-only TypeScript mode.
+  readonly code: string;
+
+  constructor(code: string) {
     super(`unknown permission code: ${code}`);
     this.name = "UnknownPermissionError";
+    this.code = code;
   }
 }
 

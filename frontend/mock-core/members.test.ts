@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
@@ -90,5 +91,13 @@ describe("mock-core members", () => {
         .data.map((m: { status: string }) => m.status)
         .sort(),
     ).toEqual(["active", "expired", "invited"]);
+  });
+
+  it("loads under Node's strip-only TypeScript mode, the way `npm run mock-core` runs it", () => {
+    // Vitest transpiles everything, so only a real Node process catches enums or parameter properties.
+    const code = 'await import("./mock-core/members.ts"); await import("./mock-core/permissions.ts");';
+    expect(() =>
+      execFileSync(process.execPath, ["--input-type=module", "-e", code], { stdio: "pipe" }),
+    ).not.toThrow();
   });
 });

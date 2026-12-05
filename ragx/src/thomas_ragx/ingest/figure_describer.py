@@ -210,11 +210,12 @@ class LiteLLMFigureDescriber:
                 api_key=model.access.api_key.get_secret_value() if model.access.api_key else None,
                 api_base=model.access.base_url or None,
             )
-            text = str(response.choices[0].message.content or "").strip()
+            # From here the provider has billed the call, whether or not the answer is usable.
             usage = getattr(response, "usage", None)
             reported_cost = getattr(usage, "cost", None)
             cost = float(reported_cost) if isinstance(reported_cost, (int, float)) else None
             billed = True
+            text = str(response.choices[0].message.content or "").strip()
         except Exception as exc:
             failure = to_app_error(exc)
             error_code = failure.code.value

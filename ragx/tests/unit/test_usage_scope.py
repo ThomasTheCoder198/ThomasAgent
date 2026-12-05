@@ -256,3 +256,22 @@ def _usage(
     return ProviderUsage(
         _handle(input_price, output_price), cost, input_tokens, output_tokens, _detail(OPERATION_RERANK)
     )
+
+
+async def test_concurrent_scopes_in_separate_tasks_never_see_each_others_calls() -> None:
+    store, metrics, model = MemoryStore(), Metrics(), _handle()
+    ledger = _ledger(store, metrics)
+    both_open = asyncio.Barrier(2)
+
+    async def request(org_id: str, cost: float) -> None:
+        async with ledger.scope(org_id=org_id, flow=FLOW_KB_SEARCH, request_id=f"req-{org_id}"):
+            await both_open.wait()  # both scopes are open before either records
+            record_usage(model, cost=cost, input_tokens=1, output_tokens=0, detail=_detail())
+            await both_open.wait()
+
+    await asyncio.gather(request("org-a", 0.1), request("org-b", 0.2))
+    by_org = {rows[0].org_id: [(r.org_id, r.request_id, r.cost_usd) for r in rows] for rows in store.batches}
+    assert by_org == {
+        "org-a": [("org-a", "req-org-a", Decimal("0.1"))],
+        "org-b": [("org-b", "req-org-b", Decimal("0.2"))],
+    }

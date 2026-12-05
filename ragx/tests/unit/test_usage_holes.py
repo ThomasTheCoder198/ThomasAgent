@@ -206,3 +206,23 @@ async def test_a_datalab_conversion_without_a_cost_breakdown_is_an_unknown_cost_
     with collect_usage() as calls:
         await _parser(FakeConverter()).parse(path, ".pdf", external_parsing=True)
     assert [c.cost for c in calls] == [None] and calls[0].detail.operation == "parse"
+
+
+async def test_a_billed_vision_response_without_choices_is_recorded_as_an_error_row(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from thomas_ragx.ingest.figure_describer import LiteLLMFigureDescriber
+
+    async def empty(**_: Any) -> Any:  # the provider billed the call, then returned no usable answer
+        return SimpleNamespace(
+            choices=[], usage=SimpleNamespace(prompt_tokens=9, completion_tokens=0, cost=0.0001)
+        )
+
+    monkeypatch.setattr(litellm, "acompletion", empty)
+    config = Config(minio_access_key="a", minio_secret_key="s", retry_max_attempts=1)
+    describer = LiteLLMFigureDescriber(lambda: retrying(config), metrics=_metrics())
+    with collect_usage() as calls, pytest.raises(AppError):
+        await describer.describe(_handle(), b"png", "caption")
+    assert [(c.detail.operation, c.detail.outcome, c.cost, c.input_tokens) for c in calls] == [
+        ("vision", "error", 0.0001, 9)
+    ]

@@ -316,7 +316,9 @@
     "emailRequired": "Nhập email.",
     "emailInvalid": "Email chưa đúng định dạng.",
     "passwordRequired": "Nhập mật khẩu.",
-    "emailPlaceholder": "name@company.com"
+    "emailPlaceholder": "name@company.com",
+    "google": "Tiếp tục với Google",
+    "or": "hoặc"
   },
   "shell": {
     "newChat": "Hội thoại mới",

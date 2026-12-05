@@ -9,7 +9,7 @@ import { agentToolSources, resetToolSources } from "./agent-tool-sources.ts";
 import * as attachments from "./attachments.ts";
 import * as google from "./google.ts";
 import { createAgent, deleteAgent, getAgent, listAgents, patchAgent, resetAgents } from "./agents.ts";
-import { actorOf, guard, login, logout, me, switchActor } from "./auth.ts";
+import { actorOf, googleStart, guard, login, logout, me, providers, switchActor } from "./auth.ts";
 import { authorize } from "./permissions.ts";
 import {
   inviteMember,
@@ -163,6 +163,8 @@ const routes: Route[] = [
   },
   { method: "GET", pattern: new RegExp(`^${ORG}/tool-calls$`), handler: tools.toolCalls },
   { method: "POST", pattern: /^\/api\/v1\/auth\/login$/, handler: login, public: true },
+  { method: "GET", pattern: /^\/api\/v1\/auth\/providers$/, handler: providers, public: true },
+  { method: "GET", pattern: /^\/api\/v1\/auth\/google\/start$/, handler: googleStart, public: true },
   // Fake-core only: signs in as the owner or as a demo-org member (`?as=member&preset=chat_only`), no password.
   { method: "GET", pattern: /^\/__mock\/as$/, handler: switchActor, public: true },
   // Fake-core only, outside /api/v1 so the web app can never reach it: e2e restores seeded state per test.

@@ -104,6 +104,18 @@ export async function login(req: IncomingMessage, res: ServerResponse) {
   });
 }
 
+export function providers(_req: IncomingMessage, res: ServerResponse) {
+  sendData(res, { google: mockConfig.googleLogin });
+}
+
+/** Stands in for Google: sends the browser straight back with the not-invited error the callback would use. */
+export function googleStart(_req: IncomingMessage, res: ServerResponse) {
+  res.writeHead(HTTP_FOUND, {
+    Location: `${mockConfig.webOrigin}/login?error=${ErrorCode.AUTH_NOT_INVITED}`,
+  });
+  res.end();
+}
+
 export function me(req: IncomingMessage, res: ServerResponse) {
   const { user, kind, memberships } = actorOf(req);
   sendData(res, { user, kind, memberships });

@@ -6,7 +6,7 @@ Next.js route composition for `login`; feature modules own page behavior and API
 
 ## Entry points
 
-- `page.tsx`.
+- `page.tsx` — reads `?next=` and `?error=` and the public providers, composes `LoginOptions` + `LoginForm`.
 
 ## Dependencies
 

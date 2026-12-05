@@ -3,13 +3,16 @@ import { getTranslations } from "next-intl/server";
 import { BrandMark } from "@/components/BrandMark";
 import { OsTitlebar, OsWindow, OsWindowBody } from "@/components/ui/OsWindow";
 import { LoginForm } from "@/features/auth/LoginForm";
+import { LoginOptions } from "@/features/auth/LoginOptions";
 import { safeNext } from "@/features/auth/paths";
+import { getAuthProviders } from "@/features/auth/providers";
 import { PreferencesMenu } from "@/features/preferences/PreferencesMenu";
 
 /** The login hero introduces the product above its focused sign-in window. */
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string | string[] }> }) {
   const t = await getTranslations("auth");
-  const { next } = await searchParams;
+  const { next, error } = await searchParams;
+  const providers = await getAuthProviders();
   return (
     <main className="os-login-page flex min-h-dvh flex-col">
       <header className="flex h-14 shrink-0 items-center justify-between px-4 md:px-6 lg:px-8">
@@ -23,7 +26,9 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <OsWindow>
           <OsTitlebar title={t("windowTitle")} />
           <OsWindowBody>
-            <LoginForm next={safeNext(next)} />
+            <LoginOptions google={providers.google} error={typeof error === "string" ? error : undefined}>
+              <LoginForm next={safeNext(next)} />
+            </LoginOptions>
           </OsWindowBody>
         </OsWindow>
       </section>

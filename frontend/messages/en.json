@@ -316,7 +316,9 @@
     "emailRequired": "Enter your email.",
     "emailInvalid": "That email does not look right.",
     "passwordRequired": "Enter your password.",
-    "emailPlaceholder": "name@company.com"
+    "emailPlaceholder": "name@company.com",
+    "google": "Continue with Google",
+    "or": "or"
   },
   "shell": {
     "newChat": "New chat",

@@ -14,6 +14,9 @@ import (
 	attachmentcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/controller"
 	attachmentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/repository"
 	attachmentservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/service"
+	membercontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/controller"
+	memberrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/repository"
+	memberservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/service"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -343,6 +346,7 @@ type ServiceContainer struct {
 
 	OrganizationService orgservice.OrganizationService
 	AppProxyService     proxyservice.AppProxyService
+	MemberService       memberservice.MemberService
 }
 
 // newModelServices builds the provider vault service and the role resolver; `core serve` and `core worker` share them.
@@ -574,8 +578,24 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		OrganizationService: organizationService,
 		AppProxyService:     proxyservice.NewAppProxyService(clients.Ragx),
 	}
-	rt.addCustomAppServices(&services, pool, repositories, clients)
+	rt.addOrgServices(&services, pool, repositories, clients)
 	return services, nil
+}
+
+// addOrgServices wires the services that hang off the org: Custom Apps and the members.
+func (rt *coreRuntime) addOrgServices(services *ServiceContainer, pool *pgxpool.Pool, repositories RepositoryContainer, clients ClientContainer) {
+	rt.addCustomAppServices(services, pool, repositories, clients)
+	services.MemberService = rt.newMemberService(pool, repositories)
+}
+
+// newMemberService wires the org member service. The principal reader is interim: RBAC task B3 replaces it with the
+// request principal that its middleware loads once per request.
+func (rt *coreRuntime) newMemberService(pool *pgxpool.Pool, repositories RepositoryContainer) memberservice.MemberService {
+	return memberservice.NewMemberService(memberservice.MemberServiceParams{
+		DB: pool, Tx: postgres.NewTransactor(pool), NewRepo: memberrepository.NewMemberRepo, Users: repositories.UserRepo,
+		Principals: interimPrincipalReader{members: memberrepository.NewMemberRepo(pool)}, Audit: audit.NewWriter(),
+		Enqueue: platformjobs.EnqueueOutbox, Mail: rt.cfg.Mail, Members: rt.cfg.Members, Now: time.Now,
+	})
 }
 
 // addCustomAppServices wires the Custom App service with the Agent tool-source pickers that read from it.
@@ -622,6 +642,7 @@ type ControllerContainer struct {
 
 	OrganizationController *orgcontroller.OrganizationController
 	AppProxyController     *proxycontroller.AppProxyController
+	MemberController       *membercontroller.MemberController
 }
 
 func (rt *coreRuntime) initControllerContainer(services ServiceContainer, clients ClientContainer, redisClient *redis.Client) (ControllerContainer, error) {
@@ -672,6 +693,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 		AppProxyController:     proxycontroller.NewAppProxyController(services.AppProxyService, maxBodyBytes),
 	}
 	rt.initCustomAppControllers(&controllers, services, listLimits)
+	controllers.MemberController = membercontroller.NewMemberController(services.MemberService, maxBodyBytes, listLimits)
 	return controllers, nil
 }
 

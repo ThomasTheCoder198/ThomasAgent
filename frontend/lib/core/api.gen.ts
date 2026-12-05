@@ -2475,6 +2475,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orgs/{orgId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * The org's members and pending invitations, by email
+         * @description Needs members.read (the platform admin always passes). q matches the email or the display name. status is invited, active, or expired for an invitation past its expiry (CORE_MEMBERS_INVITE_TTL).
+         */
+        get: operations["listOrgMembers"];
+        put?: never;
+        /**
+         * Invite a person by email
+         * @description Needs members.create. The email is normalized and must belong to a Google account at sign-in. Permissions are normalized (implied read codes added); a member can grant only permissions they hold. With SMTP configured the invitation email is queued in the same transaction (emailStatus pending); without it emailStatus is not_configured and the owner copies the login link. MEMBER_ALREADY_EXISTS when the email is already in the org, MEMBER_IS_PLATFORM_ADMIN for the admin's email, FORBIDDEN for permissions beyond the caller's. VALIDATION_FAILED field codes: email (required, invalid), permissions (required, invalid).
+         */
+        post: operations["inviteOrgMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/members/{memberId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{memberId}} */
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a member or cancel an invitation
+         * @description Needs members.delete. Access ends on the member's next request. When it was the user's last org, their sessions end and the Google binding is cleared in the same transaction; the user's conversations stay. A member cannot remove themself or a holder of permissions they lack (FORBIDDEN).
+         */
+        delete: operations["removeOrgMember"];
+        options?: never;
+        head?: never;
+        /**
+         * Replace a member's permissions
+         * @description Needs members.update. A member cannot change their own permissions, a holder of permissions they lack, or grant beyond what they hold: FORBIDDEN, nothing written. The platform admin is bound by none of these rules.
+         */
+        patch: operations["updateOrgMemberPermissions"];
+        trace?: never;
+    };
+    "/api/v1/orgs/{orgId}/members/{memberId}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{memberId}} */
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renew a pending invitation and send it again
+         * @description Needs members.create. Sets a new expiry and queues the email again (or not_configured without SMTP). MEMBER_ALREADY_EXISTS when the member has already signed in. The body is optional.
+         */
+        post: operations["resendOrgMemberInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3838,6 +3919,46 @@ export interface components {
             /** @description At most CORE_CONVERSATION_PAGE_DEFAULT_LIMIT newest messages, chronological within the bounded preview. Use the /messages subresource for older history. Operator parts are stored verbatim; public reads expose text, snippet citations and tools reduced to toolCallId, toolName and state. Only metadata.runId is retained; reasoning, usage, tool inputs/outputs and approval details are omitted. */
             messages?: components["schemas"]["UIMessage"][];
         };
+        Member: {
+            /** Format: uuid */
+            id: string;
+            /** @description Lower-cased and trimmed. */
+            email: string;
+            /** @description From the member's Google profile; empty until they sign in. */
+            displayName: string;
+            /** @description The normalized permission codes (contracts/permissions.json), sorted. */
+            permissions: string[];
+            /** @enum {string} */
+            status: "invited" | "active" | "expired";
+            /** Format: uuid */
+            invitedBy: string;
+            /** Format: date-time */
+            invitedAt: string;
+            /** Format: date-time */
+            inviteExpiresAt: string;
+            /** Format: date-time */
+            joinedAt: string | null;
+            /** @enum {string} */
+            emailStatus: "pending" | "sent" | "failed" | "not_configured";
+            /** Format: date-time */
+            emailSentAt: string | null;
+        };
+        MemberInvite: {
+            email: string;
+            permissions: string[];
+            /**
+             * @description Language of the invitation email; defaults to Accept-Language.
+             * @enum {string}
+             */
+            locale?: "vi" | "en";
+        };
+        MemberPermissionsUpdate: {
+            permissions: string[];
+        };
+        MemberResend: {
+            /** @enum {string} */
+            locale?: "vi" | "en";
+        };
     };
     responses: {
         /** @description The Agent's widget. */
@@ -3848,6 +3969,17 @@ export interface components {
             content: {
                 "application/json": components["schemas"]["SuccessResponse"] & {
                     data?: components["schemas"]["Widget"];
+                };
+            };
+        };
+        /** @description The member or invitation. */
+        Member: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["SuccessResponse"] & {
+                    data?: components["schemas"]["Member"];
                 };
             };
         };
@@ -8704,6 +8836,156 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["Error"];
+        };
+    };
+    listOrgMembers: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor: the previous page's meta.page.cursor. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
+                limit?: components["parameters"]["Limit"];
+                /** @description Case-insensitive 'name contains' filter. */
+                q?: components["parameters"]["Search"];
+            };
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of members. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuccessResponse"] & {
+                        data?: components["schemas"]["Member"][];
+                        meta: components["schemas"]["PageMeta"];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+        };
+    };
+    inviteOrgMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "email": "jane@example.com",
+                 *       "permissions": [
+                 *         "chat.use",
+                 *         "agents.read"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["MemberInvite"];
+            };
+        };
+        responses: {
+            201: components["responses"]["Member"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    removeOrgMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{memberId}} */
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateOrgMemberPermissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{memberId}} */
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberPermissionsUpdate"];
+            };
+        };
+        responses: {
+            200: components["responses"]["Member"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
+        };
+    };
+    resendOrgMemberInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example {{orgId}} */
+                orgId: string;
+                /** @example {{memberId}} */
+                memberId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MemberResend"];
+            };
+        };
+        responses: {
+            200: components["responses"]["Member"];
+            400: components["responses"]["Error"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            415: components["responses"]["UnsupportedMediaType"];
         };
     };
 }

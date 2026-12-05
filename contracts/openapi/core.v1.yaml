@@ -13,6 +13,7 @@ servers:
       baseUrl: { default: http://localhost:8080 }
 tags:
   - name: Attachments
+  - name: Members
   - name: Google
   - name: Health
   - name: Usage
@@ -2930,6 +2931,122 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/Error" }
 
+  /api/v1/orgs/{orgId}/members:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+    get:
+      tags: [Members]
+      operationId: listOrgMembers
+      summary: The org's members and pending invitations, by email
+      description: >-
+        Needs members.read (the platform admin always passes). q matches the email or the display name. status is
+        invited, active, or expired for an invitation past its expiry (CORE_MEMBERS_INVITE_TTL).
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Search" }
+      responses:
+        "200":
+          description: One page of members.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/SuccessResponse" }
+                  - type: object
+                    required: [meta]
+                    properties:
+                      data: { type: array, items: { $ref: "#/components/schemas/Member" } }
+                      meta: { $ref: "#/components/schemas/PageMeta" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+    post:
+      tags: [Members]
+      operationId: inviteOrgMember
+      summary: Invite a person by email
+      description: >-
+        Needs members.create. The email is normalized and must belong to a Google account at sign-in. Permissions are
+        normalized (implied read codes added); a member can grant only permissions they hold. With SMTP configured the
+        invitation email is queued in the same transaction (emailStatus pending); without it emailStatus is
+        not_configured and the owner copies the login link. MEMBER_ALREADY_EXISTS when the email is already in the org,
+        MEMBER_IS_PLATFORM_ADMIN for the admin's email, FORBIDDEN for permissions beyond the caller's.
+        VALIDATION_FAILED field codes: email (required, invalid), permissions (required, invalid).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MemberInvite" }
+            example: { email: "jane@example.com", permissions: ["chat.use", "agents.read"] }
+      responses:
+        "201": { $ref: "#/components/responses/Member" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+  /api/v1/orgs/{orgId}/members/{memberId}:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: memberId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{memberId}}" }
+    patch:
+      tags: [Members]
+      operationId: updateOrgMemberPermissions
+      summary: Replace a member's permissions
+      description: >-
+        Needs members.update. A member cannot change their own permissions, a holder of permissions they lack, or grant
+        beyond what they hold: FORBIDDEN, nothing written. The platform admin is bound by none of these rules.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MemberPermissionsUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/Member" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+    delete:
+      tags: [Members]
+      operationId: removeOrgMember
+      summary: Remove a member or cancel an invitation
+      description: >-
+        Needs members.delete. Access ends on the member's next request. When it was the user's last org, their sessions
+        end and the Google binding is cleared in the same transaction; the user's conversations stay. A member cannot
+        remove themself or a holder of permissions they lack (FORBIDDEN).
+      responses:
+        "204": { description: Removed. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+  /api/v1/orgs/{orgId}/members/{memberId}/resend:
+    parameters:
+      - { name: orgId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{orgId}}" }
+      - { name: memberId, in: path, required: true, schema: { type: string, format: uuid }, example: "{{memberId}}" }
+    post:
+      tags: [Members]
+      operationId: resendOrgMemberInvite
+      summary: Renew a pending invitation and send it again
+      description: >-
+        Needs members.create. Sets a new expiry and queues the email again (or not_configured without SMTP).
+        MEMBER_ALREADY_EXISTS when the member has already signed in. The body is optional.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MemberResend" }
+      responses:
+        "200": { $ref: "#/components/responses/Member" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
 components:
   securitySchemes:
     sessionCookie: { type: apiKey, in: cookie, name: thomas_session }
@@ -2951,6 +3068,14 @@ components:
             allOf:
               - { $ref: "#/components/schemas/SuccessResponse" }
               - { type: object, properties: { data: { $ref: "#/components/schemas/Widget" } } }
+    Member:
+      description: The member or invitation.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - { $ref: "#/components/schemas/SuccessResponse" }
+              - { type: object, properties: { data: { $ref: "#/components/schemas/Member" } } }
     McpKey:
       description: The MCP key.
       content:
@@ -4452,3 +4577,41 @@ components:
           type: array
           description: At most CORE_CONVERSATION_PAGE_DEFAULT_LIMIT newest messages, chronological within the bounded preview. Use the /messages subresource for older history. Operator parts are stored verbatim; public reads expose text, snippet citations and tools reduced to toolCallId, toolName and state. Only metadata.runId is retained; reasoning, usage, tool inputs/outputs and approval details are omitted.
           items: { $ref: "#/components/schemas/UIMessage" }
+    Member:
+      type: object
+      additionalProperties: false
+      required: [id, email, displayName, permissions, status, invitedBy, invitedAt, inviteExpiresAt, joinedAt, emailStatus, emailSentAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, description: Lower-cased and trimmed. }
+        displayName: { type: string, description: From the member's Google profile; empty until they sign in. }
+        permissions:
+          type: array
+          description: The normalized permission codes (contracts/permissions.json), sorted.
+          items: { type: string }
+        status: { type: string, enum: [invited, active, expired] }
+        invitedBy: { type: string, format: uuid }
+        invitedAt: { type: string, format: date-time }
+        inviteExpiresAt: { type: string, format: date-time }
+        joinedAt: { type: [string, "null"], format: date-time }
+        emailStatus: { type: string, enum: [pending, sent, failed, not_configured] }
+        emailSentAt: { type: [string, "null"], format: date-time }
+    MemberInvite:
+      type: object
+      additionalProperties: false
+      required: [email, permissions]
+      properties:
+        email: { type: string, maxLength: 254 }
+        permissions: { type: array, items: { type: string } }
+        locale: { type: string, enum: [vi, en], description: Language of the invitation email; defaults to Accept-Language. }
+    MemberPermissionsUpdate:
+      type: object
+      additionalProperties: false
+      required: [permissions]
+      properties:
+        permissions: { type: array, items: { type: string } }
+    MemberResend:
+      type: object
+      additionalProperties: false
+      properties:
+        locale: { type: string, enum: [vi, en] }

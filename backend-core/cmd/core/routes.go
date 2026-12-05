@@ -18,6 +18,7 @@ import (
 	inspectorcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/controller"
 	jobscontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/controller"
 	mcpcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/controller"
+	membercontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/controller"
 	orgmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 )
@@ -145,6 +146,16 @@ func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
 	orgScoped.DELETE("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleDeleteConversation)
 	registerAttachmentRoutes(orgScoped, c.AttachmentController)
 	registerGoogleRoutes(orgScoped, c.GoogleController, c.KBSourceController)
+	registerMemberRoutes(orgScoped, c.MemberController)
+}
+
+// registerMemberRoutes mounts the org's members and invitations (RBAC B2); B3 puts the members.* labels on them.
+func registerMemberRoutes(orgScoped *gin.RouterGroup, members *membercontroller.MemberController) {
+	orgScoped.GET(membercontroller.CollectionPath, members.HandleListMembers)
+	orgScoped.POST(membercontroller.CollectionPath, members.HandleInviteMember)
+	orgScoped.PATCH(membercontroller.ItemPath, members.HandleUpdateMember)
+	orgScoped.DELETE(membercontroller.ItemPath, members.HandleDeleteMember)
+	orgScoped.POST(membercontroller.ResendPath, members.HandleResendMember)
 }
 
 // registerGoogleRoutes mounts the org's Google connection and the Google sources of its Knowledge Bases (M5 5.4).

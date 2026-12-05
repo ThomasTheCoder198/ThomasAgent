@@ -784,6 +784,10 @@ type Config struct {
 	MCPServer                MCPServerConfig          `envPrefix:"MCP_SERVER_"`
 	Attachment               AttachmentConfig         `envPrefix:"ATTACHMENT_"`
 	Google                   GoogleConfig             `envPrefix:"GOOGLE_"`
+	Mail                     MailConfig               `envPrefix:"SMTP_"`
+	Members                  MembersConfig            `envPrefix:"MEMBERS_"`
+	// PublicWebURL is the web app origin that invitation emails link to (".../login").
+	PublicWebURL string `env:"PUBLIC_WEB_URL"`
 	// PhoenixURL is the browser-facing Phoenix base the Run Inspector links traces to (R8); empty means no link.
 	PhoenixURL                        string            `env:"PHOENIX_URL"`
 	Environment                       string            `env:"ENV"`
@@ -950,6 +954,9 @@ func (c Config) validateIntegrations() []error {
 	errs = append(errs, c.Widget.validate()...)
 	errs = append(errs, c.Attachment.validate()...)
 	errs = append(errs, c.Google.validate()...)
+	errs = append(errs, c.Mail.validate()...)
+	errs = append(errs, c.Members.validate()...)
+	errs = append(errs, validatePublicWebURL(c.PublicWebURL)...)
 	return append(errs, c.MCPServer.validate()...)
 }
 

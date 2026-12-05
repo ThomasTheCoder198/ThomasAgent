@@ -70,3 +70,7 @@ The worker registers organization.retention.purge with typed interval/timeout/ba
 ## Attachments (M5 5.2)
 
 `routes.go` mounts the attachment routes (`registerAttachmentRoutes`); the API container builds `AttachmentService` and hands the chat service an `AttachmentResolver` as its `Attachments` gate. The worker builds the same resolver for the prompt, passes `ragx.Caller` as `AttachmentTools`, and registers the periodic job `attachments.purge` (`attachment_purge.go`, `CORE_ATTACHMENT_PURGE_*`), which `workerJobs` takes as its third argument.
+
+## Org members (RBAC B2)
+
+`routes.go` mounts `/api/v1/orgs/:orgId/members…` on the org-scoped group (`registerMemberRoutes`); `container.go` builds `MemberService` (`addOrgServices`) with `config.Mail` and `config.Members`. `interim_principal.go` builds the acting principal from the session user and, for a member, their active membership of the path org. It is replaced by B3's `PrincipalFrom`. The `members.invite-email` outbox stream has no consumer until B8.

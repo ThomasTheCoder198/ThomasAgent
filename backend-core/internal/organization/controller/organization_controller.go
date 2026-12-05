@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/model"
@@ -50,12 +51,29 @@ func (c *OrganizationController) HandleListOrganizations(ctx *gin.Context) {
 			return
 		}
 	}
-	page, err := c.organizationService.ListOrganizationsPage(ctx.Request.Context(), params, ctx.Query(pagination.QueryText), deleted)
+	page, err := c.listPage(ctx, params, deleted)
 	responses := dto.NewOrganizationResponses(page.Items)
 	for i := range responses {
 		responses[i].DeleteRetentionSeconds = c.retention.Seconds()
 	}
 	httpx.RespondPage(ctx, http.StatusOK, responses, page.Info(params), err)
+}
+
+// listPage gives the platform admin every org as before; a member sees only the live orgs they belong to, and the
+// deleted-orgs view is the operator's.
+func (c *OrganizationController) listPage(ctx *gin.Context, params pagination.Params, deleted bool) (pagination.Page[model.Organization], error) {
+	user, ok := authmiddleware.UserFromContext(ctx.Request.Context())
+	if !ok {
+		return pagination.Page[model.Organization]{}, errors.ErrUnauthenticated
+	}
+	q := ctx.Query(pagination.QueryText)
+	if user.IsPlatformAdmin() {
+		return c.organizationService.ListOrganizationsPage(ctx.Request.Context(), params, q, deleted)
+	}
+	if deleted {
+		return pagination.Page[model.Organization]{}, errors.ErrForbidden
+	}
+	return c.organizationService.ListOrganizationsPageForMember(ctx.Request.Context(), user.ID, params, q)
 }
 
 func (c *OrganizationController) HandleCreateOrganization(ctx *gin.Context) {

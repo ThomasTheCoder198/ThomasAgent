@@ -20,6 +20,7 @@ import (
 	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
 	memberrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/repository"
 	memberservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/service"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/actor"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
@@ -38,10 +39,10 @@ const (
 
 var mailOn = config.MailConfig{Host: "smtp.example.test", From: "noreply@example.test", Port: 587, Timeout: time.Second}
 
-// fakePrincipals stands in for B3's request principal: the test picks who is acting.
-type fakePrincipals struct{ current memberservice.Principal }
+// fakePrincipals stands in for the request principal (B3): the test picks who is acting.
+type fakePrincipals struct{ current membermodel.Principal }
 
-func (f *fakePrincipals) Principal(context.Context) (memberservice.Principal, error) {
+func (f *fakePrincipals) Principal(context.Context) (membermodel.Principal, error) {
 	return f.current, nil
 }
 
@@ -64,7 +65,7 @@ func newMembersFixture(t *testing.T, mail config.MailConfig) *membersFixture {
 	f := &membersFixture{pool: pool, ctx: tenant.WithID(context.Background(), membersOrg), now: time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC),
 		adminEm: "owner@example.test", repo: memberrepository.NewMemberRepo(pool)}
 	f.admin = seedUser(t, pool, f.adminEm)
-	f.actor = &fakePrincipals{current: memberservice.Principal{UserID: f.admin, Kind: authmodel.KindPlatformAdmin}}
+	f.actor = &fakePrincipals{current: membermodel.Principal{UserID: f.admin, Kind: authmodel.KindPlatformAdmin}}
 	f.svc = memberservice.NewMemberService(memberservice.MemberServiceParams{
 		DB: pool, Tx: postgres.NewTransactor(pool), NewRepo: memberrepository.NewMemberRepo, Users: authrepository.NewUserRepo(pool),
 		Principals: f.actor, Audit: audit.NewWriter(), Enqueue: platformjobs.EnqueueOutbox, Mail: mail,
@@ -223,7 +224,7 @@ func TestMembers_DelegationRules(t *testing.T) {
 	_, actorRow := f.activate(t, membersOrg, actorUser.ID, "delegate@example.test", ownSet)
 	_, subsetRow := f.seedActiveMember(t, "subset@example.test", perms(t, "chat.use"))
 	_, supersetRow := f.seedActiveMember(t, "superset@example.test", perms(t, "chat.use", "agents.update"))
-	f.actor.current = memberservice.Principal{UserID: actorUser.ID, Kind: authmodel.KindMember, Permissions: ownSet}
+	f.actor.current = membermodel.Principal{UserID: actorUser.ID, Kind: authmodel.KindMember, Permissions: ownSet}
 	baselineAudit := f.auditRows(t)
 
 	stored := func(id uuid.UUID) []string {
@@ -278,7 +279,7 @@ func TestMembers_DelegationRules(t *testing.T) {
 		require.NoError(t, f.svc.Remove(f.ctx, subsetRow.ID))
 	})
 	t.Run("the platform admin bypasses every rule", func(t *testing.T) {
-		f.actor.current = memberservice.Principal{UserID: f.admin, Kind: authmodel.KindPlatformAdmin}
+		f.actor.current = membermodel.Principal{UserID: f.admin, Kind: authmodel.KindPlatformAdmin}
 		updated, err := f.svc.UpdatePermissions(f.ctx, supersetRow.ID, []string{"tools.delete", "usage.read"})
 		require.NoError(t, err)
 		require.Contains(t, updated.Permissions.Strings(), "tools.read")
@@ -376,22 +377,24 @@ func TestMembers_NotConfiguredMailSkipsOutbox(t *testing.T) {
 
 func TestMembers_EveryMutationWritesAnAuditRow(t *testing.T) {
 	f := newMembersFixture(t, mailOn)
-	member, err := f.svc.Invite(f.ctx, "audit@example.test", []string{"chat.use"}, "vi")
+	// RequireSession puts the signed-in user in ctx; the audit rows then name that user (plan D6).
+	ctx := actor.WithActor(f.ctx, actor.UserPrefix+f.admin.String())
+	member, err := f.svc.Invite(ctx, "audit@example.test", []string{"chat.use"}, "vi")
 	require.NoError(t, err)
-	_, err = f.svc.UpdatePermissions(f.ctx, member.ID, []string{"agents.read"})
+	_, err = f.svc.UpdatePermissions(ctx, member.ID, []string{"agents.read"})
 	require.NoError(t, err)
-	_, err = f.svc.Resend(f.ctx, member.ID, "vi")
+	_, err = f.svc.Resend(ctx, member.ID, "vi")
 	require.NoError(t, err)
-	require.NoError(t, f.svc.Remove(f.ctx, member.ID))
+	require.NoError(t, f.svc.Remove(ctx, member.ID))
 
 	rows, err := f.pool.Query(context.Background(), `SELECT actor, action, target_id, metadata::text FROM audit_events WHERE tenant_id = $1 AND target_type = 'member' `, membersOrg)
 	require.NoError(t, err)
 	defer rows.Close()
 	var actions []string
 	for rows.Next() {
-		var actor, action, target, metadata string
-		require.NoError(t, rows.Scan(&actor, &action, &target, &metadata))
-		require.Equal(t, "owner", actor, "the existing actor constant until B3's actor-from-ctx")
+		var who, action, target, metadata string
+		require.NoError(t, rows.Scan(&who, &action, &target, &metadata))
+		require.Equal(t, "user:"+f.admin.String(), who, "the audit actor is the signed-in user, not a constant")
 		require.Equal(t, member.ID.String(), target)
 		actions = append(actions, action)
 	}
@@ -532,7 +535,7 @@ func TestMembers_HTTPSurface(t *testing.T) {
 	res = send(f.router, http.MethodDelete, base+"/"+id, "", nil)
 	require.Equal(t, http.StatusNotFound, res.Code)
 
-	f.actor.current = memberservice.Principal{UserID: uuid.New(), Kind: authmodel.KindMember, Permissions: perms(t, "chat.use")}
+	f.actor.current = membermodel.Principal{UserID: uuid.New(), Kind: authmodel.KindMember, Permissions: perms(t, "chat.use")}
 	res = send(f.router, http.MethodGet, base, "", nil)
 	require.Equal(t, http.StatusForbidden, res.Code)
 	require.Equal(t, "FORBIDDEN", errorOf(t, res)["code"])

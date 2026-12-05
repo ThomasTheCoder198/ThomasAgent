@@ -25,14 +25,14 @@ func TestDelegationTable(t *testing.T) {
 	me := uuid.New()
 	other := uuid.New()
 	mine := set(t, "chat.use", "members.update", "agents.read")
-	member := Principal{UserID: me, Kind: authmodel.KindMember, Permissions: mine}
-	admin := Principal{UserID: uuid.New(), Kind: authmodel.KindPlatformAdmin}
+	member := model.Principal{UserID: me, Kind: authmodel.KindMember, Permissions: mine}
+	admin := model.Principal{UserID: uuid.New(), Kind: authmodel.KindPlatformAdmin}
 	target := func(user uuid.UUID, codes ...string) model.Member {
 		return model.Member{UserID: &user, Permissions: set(t, codes...)}
 	}
 	cases := []struct {
 		name      string
-		who       Principal
+		who       model.Principal
 		grant     permission.Set
 		manage    *model.Member
 		forbidden bool
@@ -54,9 +54,9 @@ func TestDelegationTable(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			var err error
 			if c.manage != nil {
-				err = c.who.mayManage(*c.manage)
+				err = mayManage(c.who, *c.manage)
 			} else {
-				err = c.who.mayGrant(c.grant)
+				err = mayGrant(c.who, c.grant)
 			}
 			if c.forbidden {
 				require.ErrorIs(t, err, errors.ErrForbidden)
@@ -70,10 +70,10 @@ func TestDelegationTable(t *testing.T) {
 func ptr[T any](v T) *T { return &v }
 
 func TestPrincipalRequire(t *testing.T) {
-	member := Principal{Kind: authmodel.KindMember, Permissions: set(t, "members.read")}
-	require.NoError(t, member.require(permission.MembersRead))
-	require.ErrorIs(t, member.require(permission.MembersCreate), errors.ErrForbidden)
-	require.NoError(t, Principal{Kind: authmodel.KindPlatformAdmin}.require(permission.MembersDelete))
+	member := model.Principal{Kind: authmodel.KindMember, Permissions: set(t, "members.read")}
+	require.NoError(t, requirePermission(member, permission.MembersRead))
+	require.ErrorIs(t, requirePermission(member, permission.MembersCreate), errors.ErrForbidden)
+	require.NoError(t, requirePermission(model.Principal{Kind: authmodel.KindPlatformAdmin}, permission.MembersDelete))
 }
 
 func TestNormalizeEmail(t *testing.T) {

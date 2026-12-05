@@ -13,8 +13,12 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	authmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	membermiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/middleware"
+	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/permission"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
 )
 
@@ -48,8 +52,21 @@ func (s *stubService) Delete(_ context.Context, id uuid.UUID) (int, error) {
 
 const widgetPath = "/api/v1/orgs/org-a/agents/"
 
+// newRouter acts as the platform admin, who RequireMember gives a principal on every org route.
 func newRouter(svc *stubService) *gin.Engine {
+	return newRouterAs(svc, adminPrincipal())
+}
+
+func adminPrincipal() membermodel.Principal {
+	return membermodel.Principal{UserID: uuid.New(), Kind: authmodel.KindPlatformAdmin}
+}
+
+func newRouterAs(svc *stubService, who membermodel.Principal) *gin.Engine {
 	router := httpx.NewRouter(nil)
+	router.Use(func(ctx *gin.Context) {
+		ctx.Request = ctx.Request.WithContext(membermiddleware.WithPrincipal(ctx.Request.Context(), who))
+		ctx.Next()
+	})
 	c := NewWidgetController(svc, 1<<10)
 	router.GET("/api/v1/orgs/:orgId/agents/:agentId/widget", c.HandleGetWidget)
 	router.PUT("/api/v1/orgs/:orgId/agents/:agentId/widget", c.HandlePutWidget)
@@ -165,4 +182,34 @@ func TestDelete_ReportsRemovedConversations(t *testing.T) {
 	rec := do(newRouter(&stubService{removed: 4}), http.MethodDelete, widgetPath+uuid.NewString()+"/widget", "")
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.InDelta(t, 4, data(t, rec)["removedConversations"], 1e-9)
+}
+
+func memberWith(t *testing.T, codes ...string) membermodel.Principal {
+	t.Helper()
+	set, err := permission.Normalize(codes)
+	require.NoError(t, err)
+	return membermodel.Principal{UserID: uuid.New(), Kind: authmodel.KindMember, Permissions: set}
+}
+
+// PUT creates or edits; the route label is widget.update, so creating a first widget needs widget.create as well.
+func TestPut_CreatingAFirstWidgetNeedsWidgetCreate(t *testing.T) {
+	path := widgetPath + uuid.NewString() + "/widget"
+
+	svc := &stubService{view: sampleView(), err: errors.ErrWidgetNotFound}
+	rec := do(newRouterAs(svc, memberWith(t, "widget.update")), http.MethodPut, path, `{}`)
+	require.Equal(t, http.StatusForbidden, rec.Code, "no widget yet: update alone cannot create one")
+	require.Equal(t, "FORBIDDEN", data(t, rec)["code"])
+	require.Zero(t, svc.gotIn, "the service was not asked to write")
+
+	svc = &stubService{view: sampleView()}
+	require.Equal(t, http.StatusOK, do(newRouterAs(svc, memberWith(t, "widget.update")), http.MethodPut, path, `{}`).Code, "a widget exists: update edits it")
+	svc = &stubService{view: sampleView(), err: errors.ErrWidgetNotFound}
+	require.NotEqual(t, http.StatusForbidden, do(newRouterAs(svc, memberWith(t, "widget.create")), http.MethodPut, path, `{}`).Code, "create may create")
+	require.NotEqual(t, http.StatusForbidden, do(newRouterAs(svc, adminPrincipal()), http.MethodPut, path, `{}`).Code, "the admin may create")
+}
+
+func TestPut_WithoutAPrincipalIsRefused(t *testing.T) {
+	router := httpx.NewRouter(nil)
+	router.PUT("/api/v1/orgs/:orgId/agents/:agentId/widget", NewWidgetController(&stubService{view: sampleView()}, 1<<10).HandlePutWidget)
+	require.Equal(t, http.StatusForbidden, do(router, http.MethodPut, widgetPath+uuid.NewString()+"/widget", `{}`).Code)
 }

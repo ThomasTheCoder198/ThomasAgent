@@ -1,19 +1,23 @@
 package controller
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/netip"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/limiter"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/util"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
@@ -30,6 +34,13 @@ type AuthControllerParams struct {
 	TrustedProxyHeader string
 	TrustedProxyCIDRs  []netip.Prefix
 	Logger             *slog.Logger
+	// Memberships supplies /auth/me with the member's orgs; nil answers an empty list (tests).
+	Memberships MembershipLister
+}
+
+// MembershipLister is declared by its consumer; membership.MembershipDirectory satisfies it.
+type MembershipLister interface {
+	ListForUser(ctx context.Context, userID uuid.UUID) ([]membermodel.Member, error)
 }
 
 // AuthController serves login, logout and the current user.
@@ -39,6 +50,7 @@ type AuthController struct {
 	cookieSecure bool
 	clientIPs    *httpx.ClientIPResolver
 	log          *slog.Logger
+	memberships  MembershipLister
 }
 
 func NewAuthController(params AuthControllerParams) *AuthController {
@@ -48,6 +60,7 @@ func NewAuthController(params AuthControllerParams) *AuthController {
 		cookieSecure: params.CookieSecure,
 		clientIPs:    httpx.NewClientIPResolver(params.TrustedProxyHeader, params.TrustedProxyCIDRs),
 		log:          params.Logger,
+		memberships:  params.Memberships,
 	}
 }
 
@@ -111,5 +124,26 @@ func (c *AuthController) HandleLogout(ctx *gin.Context) {
 func (c *AuthController) HandleMe(ctx *gin.Context) {
 	ctx.Writer.Header().Set(httpx.HeaderCacheControl, httpx.CacheControlNoStore)
 	user, _ := middleware.UserFromContext(ctx.Request.Context())
-	httpx.Success(ctx, http.StatusOK, dto.MeResponse{User: dto.NewUserResponse(user)})
+	memberships, err := c.membershipsOf(ctx.Request.Context(), user)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
+	httpx.Success(ctx, http.StatusOK, dto.MeResponse{User: dto.NewUserResponse(user), Kind: string(user.Kind), Memberships: memberships})
+}
+
+// membershipsOf lists the orgs of a member; the admin has none to list. The slice is never nil, so the JSON is [].
+func (c *AuthController) membershipsOf(ctx context.Context, user model.User) ([]dto.MembershipResponse, error) {
+	out := []dto.MembershipResponse{}
+	if user.IsPlatformAdmin() || c.memberships == nil {
+		return out, nil
+	}
+	rows, err := c.memberships.ListForUser(ctx, user.ID)
+	if err != nil {
+		return nil, errors.Normalize(err)
+	}
+	for _, row := range rows {
+		out = append(out, dto.MembershipResponse{OrgID: row.OrgID, Permissions: row.Permissions.Strings()})
+	}
+	return out, nil
 }

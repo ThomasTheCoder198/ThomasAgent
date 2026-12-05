@@ -27,6 +27,9 @@ type OrganizationRepo interface {
 	ListOrganizations(ctx context.Context, db postgres.DBTX) ([]model.Organization, error)
 	// ListOrganizationsPage reads up to limit orgs by (lower(name), id) after the position, filtered by an ILIKE pattern on the name.
 	ListOrganizationsPage(ctx context.Context, db postgres.DBTX, after *pagination.Position, pattern *string, limit int, deleted ...bool) ([]model.Organization, error)
+	// ListOrganizationsPageForIDs is ListOrganizationsPage limited to live (not deleted) orgs whose id is in ids: the
+	// orgs one member belongs to. An empty ids list is an empty page.
+	ListOrganizationsPageForIDs(ctx context.Context, db postgres.DBTX, ids []string, after *pagination.Position, pattern *string, limit int) ([]model.Organization, error)
 	UpdateSettings(ctx context.Context, db postgres.DBTX, id string, settings model.Settings) (model.Organization, error)
 	MarkSynced(ctx context.Context, db postgres.DBTX, id string, returnedVersion int64, defaultKB uuid.UUID) (model.Organization, error)
 	MarkSyncFailed(ctx context.Context, db postgres.DBTX, id string, sentVersion int64, code errors.Code) (model.Organization, error)
@@ -103,6 +106,37 @@ func (organizationRepo) ListOrganizationsPage(ctx context.Context, db postgres.D
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("list organizations page: %w", err)
+	}
+	return orgs, nil
+}
+
+func (organizationRepo) ListOrganizationsPageForIDs(ctx context.Context, db postgres.DBTX, ids []string, after *pagination.Position, pattern *string, limit int) ([]model.Organization, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var afterKey, afterID *string
+	if after != nil {
+		afterKey, afterID = &after.Key, &after.ID
+	}
+	rows, err := db.Query(ctx, `SELECT `+organizationColumns+` FROM organizations
+		WHERE tenant_id = $1 AND id = ANY($6::text[]) AND deleted_at IS NULL AND ragx_status <> 'deleting'
+		AND ($2::text IS NULL OR (lower(name), id) > (lower($2), $3::text)) AND ($4::text IS NULL OR name ILIKE $4)
+		ORDER BY lower(name), id LIMIT $5`, tenantID, afterKey, afterID, pattern, limit, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list organizations page for ids: %w", err)
+	}
+	defer rows.Close()
+	orgs := []model.Organization{}
+	for rows.Next() {
+		org, err := scanOrganization(rows)
+		if err != nil {
+			return nil, err
+		}
+		orgs = append(orgs, org)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list organizations page for ids: %w", err)
 	}
 	return orgs, nil
 }

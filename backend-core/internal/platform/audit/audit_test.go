@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/actor"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 
@@ -59,4 +60,21 @@ func TestRecordRejectsMissingTenantAndIgnoresEventTenant(t *testing.T) {
 	var scope string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT tenant_id FROM audit_events`).Scan(&scope))
 	require.Equal(t, "other", scope)
+}
+
+func TestRecordWritesTheSignedInUserAsActorAndKeepsTheFallbackWithout(t *testing.T) {
+	pool := pgtest.Start(t)
+	ctx := tenant.WithID(t.Context(), tenant.PlatformID)
+	require.NoError(t, Record(ctx, pool, Event{Actor: "owner", Action: "job.run", TargetType: "job"}))
+	require.NoError(t, Record(actor.WithActor(ctx, "user:5a6b"), pool, Event{Actor: "owner", Action: "org.update", TargetType: "org"}))
+	actors := map[string]string{}
+	rows, err := pool.Query(ctx, `SELECT action, actor FROM audit_events`)
+	require.NoError(t, err)
+	defer rows.Close()
+	for rows.Next() {
+		var action, who string
+		require.NoError(t, rows.Scan(&action, &who))
+		actors[action] = who
+	}
+	require.Equal(t, map[string]string{"job.run": "owner", "org.update": "user:5a6b"}, actors)
 }

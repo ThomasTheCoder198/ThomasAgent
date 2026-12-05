@@ -173,11 +173,11 @@ func (f *budgetFixture) requireStoredRows(t *testing.T, override float64) {
 	}
 	require.NoError(t, rows.Err())
 	require.Len(t, events, 2, "one audit event per successful write, none for the rejected ones")
-	require.Equal(t, event{tenant.PlatformID, f.userID.String(), "budget.limits_updated", "budget", map[string]any{
+	require.Equal(t, event{tenant.PlatformID, "user:" + f.userID.String(), "budget.limits_updated", "budget", map[string]any{
 		"old": map[string]any{"dailyUsd": budgetSeedDaily, "runUsd": budgetSeedRun},
 		"new": map[string]any{"dailyUsd": 6.0, "runUsd": 0.4},
 	}}, events[0])
-	require.Equal(t, event{tenant.PlatformID, f.userID.String(), "budget.raised_today", "budget", map[string]any{
+	require.Equal(t, event{tenant.PlatformID, "user:" + f.userID.String(), "budget.raised_today", "budget", map[string]any{
 		"day": "2026-10-21",
 		"old": map[string]any{"effectiveDailyUsd": 6.0, "todayOverrideUsd": nil},
 		"new": map[string]any{"todayOverrideUsd": override},

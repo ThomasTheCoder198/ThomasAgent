@@ -1,17 +1,19 @@
 # Membership
 
 ## Purpose
-Org members and invitations (RBAC, spec `docs/superpowers/specs/2026-12-05-rbac-members-design.md` §5.4, §7): the admin or a delegated member invites people by email, edits their permissions, resends and removes them. Sign-in itself (Google, activation of invites) and the route labels arrive in later RBAC tasks; this domain owns the `org_members` table.
+Org members and invitations (RBAC, spec `docs/superpowers/specs/2026-12-05-rbac-members-design.md` §5.4, §7): the admin or a delegated member invites people by email, edits their permissions, resends and removes them. Sign-in itself (Google, activation of invites) arrives in a later RBAC task; this domain owns the `org_members` table. Route labels, `RequireMember` and the request principal live in `middleware/`.
 
 ## Entry points
 - `controller.MemberController`: `GET/POST /api/v1/orgs/:orgId/members`, `PATCH/DELETE …/members/:memberId`, `POST …/members/:memberId/resend`.
-- `service.MemberService`: `List`, `Invite`, `UpdatePermissions`, `Remove`, `Resend`. The acting user comes from the consumer-declared `PrincipalReader`.
-- `repository.MemberRepo`: org-scoped CRUD plus the system entry points `FindMembershipsAcrossTenants`, `FindInvitesAcrossTenants`, `ActivateInvitesAcrossTenants`, `CountMembershipsAcrossTenants` (filtered by authenticated identity only, never by client parameters).
+- `service.MemberService`: `List`, `Invite`, `UpdatePermissions`, `Remove`, `Resend`. The acting user comes from the consumer-declared `PrincipalReader` (`middleware.ContextPrincipalReader`, the principal `RequireMember` loaded). The service keeps its own `members.*` checks as a second line behind the route labels.
+- `service.MembershipDirectory`: `Find(orgID, userID)` (the per-request membership check) and `ListForUser(userID)` (`/auth/me`, a member's org list), cross-tenant reads filtered by the authenticated user id.
+- `middleware/`: `RequireMember`, route labels, `DenyUnlabeled`, `Enforce` (see its README); `model.Principal`.
+- `repository.MemberRepo`: org-scoped CRUD plus the system entry points `FindMembershipsAcrossTenants`, `FindActiveMembershipAcrossTenants`, `FindInvitesAcrossTenants`, `ActivateInvitesAcrossTenants`, `CountMembershipsAcrossTenants` (filtered by authenticated identity only, never by client parameters).
 - `model.Member`, `model.StreamInviteEmail` (`members.invite-email`), `model.InviteEmailPayload`.
 
 ## Dependencies
 - Uses: `internal/platform/{permission,audit,jobs,pagination,postgres,config}`, `internal/auth/model`, `internal/errors`.
-- Used by: `cmd/core` (container, routes). B7 (Google sign-in) and B3 (principal) call the repo's system methods.
+- Used by: `cmd/core` (container, routes). B7 (Google sign-in) calls the repo's system methods; `RequireMember` and `/auth/me` read through `MembershipDirectory`.
 
 ## Run & test
 ```bash

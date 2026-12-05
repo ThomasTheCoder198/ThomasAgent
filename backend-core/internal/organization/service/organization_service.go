@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/repository"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
@@ -28,6 +29,8 @@ type OrganizationService interface {
 	// ListOrganizations returns every org (internal callers: eval setup); the API pages with ListOrganizationsPage.
 	ListOrganizations(ctx context.Context) ([]model.Organization, error)
 	ListOrganizationsPage(ctx context.Context, params pagination.Params, q string, deleted ...bool) (pagination.Page[model.Organization], error)
+	// ListOrganizationsPageForMember pages only the live orgs where the user holds an active membership (spec §6.1).
+	ListOrganizationsPageForMember(ctx context.Context, userID uuid.UUID, params pagination.Params, q string) (pagination.Page[model.Organization], error)
 	GetOrganization(ctx context.Context, id string) (model.Organization, error)
 	CreateOrganization(ctx context.Context, input model.OrganizationInput) (model.Organization, error)
 	UpdateOrganization(ctx context.Context, id string, patch model.OrganizationPatch) (model.Organization, error)
@@ -36,15 +39,22 @@ type OrganizationService interface {
 	RestoreOrganization(ctx context.Context, id string) (model.Organization, error)
 }
 
+// MemberOrgLister reads a user's active memberships across orgs; membership.MembershipDirectory satisfies it. It is
+// declared here by its consumer (rule 2).
+type MemberOrgLister interface {
+	ListForUser(ctx context.Context, userID uuid.UUID) ([]membermodel.Member, error)
+}
+
 type OrganizationServiceImpl struct {
-	pool      *pgxpool.Pool
-	repo      repository.OrganizationRepo
-	ragx      RagxProvisioner
-	policy    retry.Policy
-	newID     func() string
-	retention time.Duration
-	now       func() time.Time
-	stopper   OrganizationWorkStopper
+	memberOrgs MemberOrgLister
+	pool       *pgxpool.Pool
+	repo       repository.OrganizationRepo
+	ragx       RagxProvisioner
+	policy     retry.Policy
+	newID      func() string
+	retention  time.Duration
+	now        func() time.Time
+	stopper    OrganizationWorkStopper
 }
 
 type OrganizationWorkStopper interface {
@@ -54,6 +64,11 @@ type OrganizationOption func(*OrganizationServiceImpl)
 
 func WithDeletionRetention(retention time.Duration, now func() time.Time) OrganizationOption {
 	return func(s *OrganizationServiceImpl) { s.retention = retention; s.now = now }
+}
+
+// WithMemberOrgs lets ListOrganizationsPageForMember find the orgs of a member.
+func WithMemberOrgs(lister MemberOrgLister) OrganizationOption {
+	return func(s *OrganizationServiceImpl) { s.memberOrgs = lister }
 }
 
 func WithWorkStopper(stopper OrganizationWorkStopper) OrganizationOption {
@@ -93,6 +108,33 @@ func (s *OrganizationServiceImpl) ListOrganizationsPage(ctx context.Context, par
 		after = &pos
 	}
 	rows, err := s.repo.ListOrganizationsPage(ctx, s.pool, after, pagination.SearchPattern(q), params.Fetch(), deleted...)
+	if err != nil {
+		return pagination.Page[model.Organization]{}, errors.Normalize(err)
+	}
+	return pagination.Trim(rows, params, func(o model.Organization) string { return pagination.Encode(o.Name, o.ID) }), nil
+}
+
+func (s *OrganizationServiceImpl) ListOrganizationsPageForMember(ctx context.Context, userID uuid.UUID, params pagination.Params, q string) (pagination.Page[model.Organization], error) {
+	if s.memberOrgs == nil {
+		return pagination.Page[model.Organization]{}, errors.ErrForbidden
+	}
+	var after *pagination.Position
+	if params.Cursor != "" {
+		pos, err := pagination.Decode(params.Cursor)
+		if err != nil {
+			return pagination.Page[model.Organization]{}, err
+		}
+		after = &pos
+	}
+	memberships, err := s.memberOrgs.ListForUser(ctx, userID)
+	if err != nil {
+		return pagination.Page[model.Organization]{}, errors.Normalize(err)
+	}
+	ids := make([]string, 0, len(memberships))
+	for _, m := range memberships {
+		ids = append(ids, m.OrgID)
+	}
+	rows, err := s.repo.ListOrganizationsPageForIDs(ctx, s.pool, ids, after, pagination.SearchPattern(q), params.Fetch())
 	if err != nil {
 		return pagination.Page[model.Organization]{}, errors.Normalize(err)
 	}

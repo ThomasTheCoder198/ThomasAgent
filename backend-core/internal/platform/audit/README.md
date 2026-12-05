@@ -8,6 +8,7 @@ Explicit platform boundaries set the [Platform tenant](../../../../docs/glossary
 ## Entry points
 
 - `Record(ctx, db, Event)` is called by domain services; `Event` carries actor, action, target and metadata.
+- When ctx carries a signed-in user (`platform/actor`, set by `RequireSession`), `Record` writes `user:<uuid>` as the actor; `Event.Actor` is only the fallback for system work (jobs, login before a session), so system actors are unchanged.
 - `Writer` / `NewWriter()` is `Record` as a value, for services that declare a one-method `AuditWriter` port (rule 2).
 - `NewRetention(...).PurgeToolCalls(ctx)` is platform maintenance: it deletes expired `tool.call` rows across tenants in bounded batches, with no tenant context required. Other audit actions remain.
 - The worker registers `audit.tool-calls.purge` with the periodic runner (Redis lock, job request ID, RED metrics). Successful runs log `tool call audit purged` with `deleted` and `duration_ms`; failures propagate to the runner for one boundary log.

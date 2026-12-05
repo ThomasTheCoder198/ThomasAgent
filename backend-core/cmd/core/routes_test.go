@@ -159,12 +159,18 @@ func TestRoutes_AppProxyServesOnlySixMethodsBehindTheSession(t *testing.T) {
 }
 
 // sessionStub authenticates every request as one user of one org; the routes under test only need the middleware chain.
+// A zero kind is the platform admin, so the tests that only exercise the middleware chain keep their meaning.
 type sessionStub struct {
 	authservice.AuthService
+	kind authmodel.Kind
 }
 
-func (sessionStub) Authenticate(context.Context, string) (authmodel.User, authmodel.Session, error) {
-	return authmodel.User{ID: uuid.New()}, authmodel.Session{TenantID: tenant.PlatformID, CSRFToken: testCSRFToken}, nil
+func (s sessionStub) Authenticate(context.Context, string) (authmodel.User, authmodel.Session, error) {
+	kind := s.kind
+	if kind == "" {
+		kind = authmodel.KindPlatformAdmin
+	}
+	return authmodel.User{ID: uuid.New(), Kind: kind}, authmodel.Session{TenantID: tenant.PlatformID, CSRFToken: testCSRFToken}, nil
 }
 
 type readyOrgs struct{}

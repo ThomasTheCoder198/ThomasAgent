@@ -12,6 +12,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/util"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/actor"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
@@ -54,7 +55,7 @@ func RequireSession(authService service.AuthService, cookieSecure bool) gin.Hand
 			return
 		}
 		requestContext := tenant.WithID(req.Context(), session.TenantID)
-		ctx.Request = req.WithContext(WithUser(requestContext, user))
+		ctx.Request = req.WithContext(actor.WithActor(WithUser(requestContext, user), actor.UserPrefix+user.ID.String()))
 		ctx.Next()
 	}
 }

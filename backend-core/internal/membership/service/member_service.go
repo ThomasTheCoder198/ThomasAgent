@@ -82,19 +82,19 @@ func NewMemberService(params MemberServiceParams) MemberService {
 }
 
 // begin checks the request is for an org and loads the acting principal, who must hold code.
-func (s *memberService) begin(ctx context.Context, code permission.Code) (Principal, error) {
+func (s *memberService) begin(ctx context.Context, code permission.Code) (model.Principal, error) {
 	id, err := tenant.ID(ctx)
 	if err != nil {
-		return Principal{}, err
+		return model.Principal{}, err
 	}
 	if id == tenant.PlatformID {
-		return Principal{}, errors.ErrMemberNotFound
+		return model.Principal{}, errors.ErrMemberNotFound
 	}
 	p, err := s.Principals.Principal(ctx)
 	if err != nil {
-		return Principal{}, err
+		return model.Principal{}, err
 	}
-	return p, p.require(code)
+	return p, requirePermission(p, code)
 }
 
 func (s *memberService) List(ctx context.Context, q string, params pagination.Params) (pagination.Page[model.Member], error) {
@@ -121,7 +121,7 @@ func (s *memberService) Invite(ctx context.Context, rawEmail string, rawPerms []
 	if err != nil {
 		return model.Member{}, err
 	}
-	if err := p.mayGrant(perms); err != nil {
+	if err := mayGrant(p, perms); err != nil {
 		return model.Member{}, err
 	}
 	if err := s.refuseAdminEmail(ctx, email); err != nil {
@@ -165,10 +165,10 @@ func (s *memberService) UpdatePermissions(ctx context.Context, id uuid.UUID, raw
 		if err != nil {
 			return err
 		}
-		if err := p.mayManage(target); err != nil {
+		if err := mayManage(p, target); err != nil {
 			return err
 		}
-		if err := p.mayGrant(perms); err != nil {
+		if err := mayGrant(p, perms); err != nil {
 			return err
 		}
 		if updated, err = repo.UpdatePermissions(ctx, id, perms.Strings()); err != nil {
@@ -201,7 +201,7 @@ func (s *memberService) Remove(ctx context.Context, id uuid.UUID) error {
 		if target, err = repo.GetForUpdate(ctx, id); err != nil {
 			return err
 		}
-		if err := p.mayManage(target); err != nil {
+		if err := mayManage(p, target); err != nil {
 			return err
 		}
 		if err := repo.Delete(ctx, id); err != nil {
@@ -251,7 +251,7 @@ func (s *memberService) Resend(ctx context.Context, id uuid.UUID, locale string)
 			// A member who already signed in has nothing to be invited to.
 			return errors.ErrMemberAlreadyExists
 		}
-		if err := p.mayManage(target); err != nil {
+		if err := mayManage(p, target); err != nil {
 			return err
 		}
 		if renewed, err = repo.RenewInvite(ctx, id, s.Now().Add(s.Members.InviteTTL), s.initialEmailStatus()); err != nil {
@@ -283,7 +283,7 @@ func (s *memberService) queueEmail(ctx context.Context, tx pgx.Tx, member model.
 	return err
 }
 
-func (s *memberService) record(ctx context.Context, tx pgx.Tx, p Principal, action string, memberID uuid.UUID, metadata map[string]any) error {
+func (s *memberService) record(ctx context.Context, tx pgx.Tx, p model.Principal, action string, memberID uuid.UUID, metadata map[string]any) error {
 	return s.Audit.Record(ctx, tx, audit.Event{
 		Actor: auditActorOwner, Action: action, TargetType: auditTargetMember, TargetID: memberID.String(), Metadata: metadata,
 	})

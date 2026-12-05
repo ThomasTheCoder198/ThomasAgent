@@ -15,6 +15,7 @@ import (
 	attachmentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/repository"
 	attachmentservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/service"
 	membercontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/controller"
+	membermiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/middleware"
 	memberrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/repository"
 	memberservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/service"
 
@@ -347,6 +348,8 @@ type ServiceContainer struct {
 	OrganizationService orgservice.OrganizationService
 	AppProxyService     proxyservice.AppProxyService
 	MemberService       memberservice.MemberService
+	// MembershipDirectory answers the request principal, /auth/me and the member's org list.
+	MembershipDirectory memberservice.MembershipDirectory
 }
 
 // newModelServices builds the provider vault service and the role resolver; `core serve` and `core worker` share them.
@@ -586,14 +589,18 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 func (rt *coreRuntime) addOrgServices(services *ServiceContainer, pool *pgxpool.Pool, repositories RepositoryContainer, clients ClientContainer) {
 	rt.addCustomAppServices(services, pool, repositories, clients)
 	services.MemberService = rt.newMemberService(pool, repositories)
+	services.MembershipDirectory = newMembershipDirectory(pool)
 }
 
-// newMemberService wires the org member service. The principal reader is interim: RBAC task B3 replaces it with the
-// request principal that its middleware loads once per request.
+func newMembershipDirectory(pool *pgxpool.Pool) memberservice.MembershipDirectory {
+	return memberservice.NewMembershipDirectory(pool, memberrepository.NewMemberRepo)
+}
+
+// newMemberService wires the org member service. Its principal is the one RequireMember loaded for the request.
 func (rt *coreRuntime) newMemberService(pool *pgxpool.Pool, repositories RepositoryContainer) memberservice.MemberService {
 	return memberservice.NewMemberService(memberservice.MemberServiceParams{
 		DB: pool, Tx: postgres.NewTransactor(pool), NewRepo: memberrepository.NewMemberRepo, Users: repositories.UserRepo,
-		Principals: interimPrincipalReader{members: memberrepository.NewMemberRepo(pool)}, Audit: audit.NewWriter(),
+		Principals: membermiddleware.ContextPrincipalReader{}, Audit: audit.NewWriter(),
 		Enqueue: platformjobs.EnqueueOutbox, Mail: rt.cfg.Mail, Members: rt.cfg.Members, Now: time.Now,
 	})
 }
@@ -673,6 +680,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 			TrustedProxyHeader: rt.cfg.Auth.TrustedProxyHeader,
 			TrustedProxyCIDRs:  proxyNetworks,
 			Logger:             rt.log,
+			Memberships:        services.MembershipDirectory,
 		}),
 		ProviderController:   llmcontroller.NewProviderController(services.ProviderService, services.ModelSyncService, maxBodyBytes, listLimits),
 		LLMModelController:   llmcontroller.NewLLMModelController(services.LLMModelService, maxBodyBytes, listLimits),

@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
+	membermiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/apptoken"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
@@ -61,20 +62,28 @@ func (rt *coreRuntime) serveHTTP(ctx context.Context) error {
 	}
 	gin.SetMode(gin.ReleaseMode)
 	engine := httpx.NewRouter(httpx.NewSlogErrorLogger(rt.log), httpx.LogAccess(rt.log), httpx.RecordMetrics(rt.metrics))
-	registerRoutes(engine, controllers, middlewares{
-		authService:      services.AuthService,
-		cookieSecure:     rt.cfg.Auth.CookieSecure,
-		health:           rt.readinessChecks(pool, probeClient),
-		requestTimeout:   rt.cfg.HTTP.RequestTimeout,
-		readinessTimeout: rt.cfg.ReadinessTimeout,
-		organizations:    services.OrganizationService,
-		tracer:           rt.tracer(),
-	})
+	registerRoutes(engine, controllers, rt.routeMiddlewares(services, rt.readinessChecks(pool, probeClient)))
 	widgetEngine, mcpEngine := rt.widgetEngine(controllers, services), rt.mcpEngine(services)
 	go rt.serveMetrics(ctx)
 	return rt.serveListeners(ctx, engine,
 		publicListener{addr: rt.cfg.Widget.ListenAddr, engine: widgetEngine},
 		publicListener{addr: rt.cfg.MCPServer.ListenAddr, engine: mcpEngine})
+}
+
+// routeMiddlewares gathers what registerRoutes needs: the session, the org and membership lookups, and the label
+// registry that records every route's permission label (its log line is the boundary log of a refusal).
+func (rt *coreRuntime) routeMiddlewares(services ServiceContainer, health map[string]httpx.ReadinessDependency) middlewares {
+	return middlewares{
+		authService:      services.AuthService,
+		cookieSecure:     rt.cfg.Auth.CookieSecure,
+		health:           health,
+		requestTimeout:   rt.cfg.HTTP.RequestTimeout,
+		readinessTimeout: rt.cfg.ReadinessTimeout,
+		organizations:    services.OrganizationService,
+		members:          services.MembershipDirectory,
+		labels:           membermiddleware.NewLabelRegistry(rt.log),
+		tracer:           rt.tracer(),
+	}
 }
 
 func parseTrustedProxyCIDRs(cidrs []string) ([]netip.Prefix, error) {

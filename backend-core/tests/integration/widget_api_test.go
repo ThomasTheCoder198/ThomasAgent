@@ -16,8 +16,11 @@ import (
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
 	agentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/repository"
+	authmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	convrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	membermiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/middleware"
+	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
@@ -68,8 +71,9 @@ func newWidgetAPIFixture(t *testing.T) *widgetAPIFixture {
 		Random: rand.Reader, Now: time.Now,
 	})
 	router := httpx.NewRouter(nil)
-	router.Use(func(ctx *gin.Context) { // stands in for RequireOrg
-		ctx.Request = ctx.Request.WithContext(tenant.WithID(ctx.Request.Context(), ctx.Param("orgId")))
+	router.Use(func(ctx *gin.Context) { // stands in for RequireMember and RequireOrg
+		admin := membermodel.Principal{UserID: uuid.New(), Kind: authmodel.KindPlatformAdmin}
+		ctx.Request = ctx.Request.WithContext(membermiddleware.WithPrincipal(tenant.WithID(ctx.Request.Context(), ctx.Param("orgId")), admin))
 		ctx.Next()
 	})
 	c := widgetcontroller.NewWidgetController(service, testMaxBodyBytes)

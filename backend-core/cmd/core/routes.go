@@ -3,12 +3,11 @@ package main
 import (
 	"time"
 
-	attachmentcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/controller"
-
 	"github.com/gin-gonic/gin"
 	"go.opentelemetry.io/otel/trace"
 
 	proxymodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/model"
+	attachmentcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/controller"
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	authservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
 	composiocontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/controller"
@@ -19,8 +18,10 @@ import (
 	jobscontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/controller"
 	mcpcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/controller"
 	membercontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/controller"
+	membermiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/middleware"
 	orgmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/permission"
 )
 
 // appProxyRoute is the generic app data plane (spec §14.2); M3a adds other apps beside "ragx".
@@ -35,6 +36,13 @@ type middlewares struct {
 	readinessTimeout time.Duration
 	// organizations is kept for RequireOrg, which the app proxy route adds behind the session group.
 	organizations orgmiddleware.OrganizationLookup
+	// members answers RequireMember: which org the signed-in member belongs to, read on every request.
+	members membermiddleware.MembershipLookup
+	// labels records the permission label of every session route; nil makes registerRoutes create one, and tests pass
+	// their own to read it back.
+	labels *membermiddleware.LabelRegistry
+	// observeHandler is the route tests' seam (see labeledRoutes.observe); nil in production.
+	observeHandler func(method, path string, handler gin.HandlerFunc) gin.HandlerFunc
 	// tracer opens the chat route's server span (B2-4); nil leaves the route untraced.
 	tracer trace.Tracer
 }
@@ -44,205 +52,273 @@ func mountHealthRoutes(engine *gin.Engine, mw middlewares) {
 	httpx.MountHealth(engine.Group("", httpx.LimitRequestDuration(mw.readinessTimeout)), mw.health)
 }
 
+const (
+	loginPath   = "/api/v1/auth/login"
+	pathOrgs    = "/api/v1/orgs"
+	pathOrgByID = "/api/v1/orgs/:orgId"
+)
+
 func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 	mountHealthRoutes(engine, mw)
+	if mw.labels == nil {
+		mw.labels = membermiddleware.NewLabelRegistry(nil)
+	}
 	// Public by design (OD-1): Apps fetch core's token keys without a session. Like the health routes it sits outside
 	// /api/v1 and the session group, and keeps the request-duration limit and the engine's access log.
 	engine.GET(appcontroller.JWKSPath, httpx.LimitRequestDuration(mw.requestTimeout), c.SigningKeyController.HandleJWKS)
 	api := engine.Group("", httpx.LimitRequestDuration(mw.requestTimeout))
-	api.POST("/api/v1/auth/login", c.AuthController.HandleLogin)
+	api.POST(loginPath, c.AuthController.HandleLogin)
 
-	session := api.Group("", authmiddleware.RequireSession(mw.authService, mw.cookieSecure))
-	session.POST("/api/v1/auth/logout", c.AuthController.HandleLogout)
-	session.GET("/api/v1/auth/me", c.AuthController.HandleMe)
-	registerPlatformRoutes(session, c)
-	session.GET("/api/v1/orgs", c.OrganizationController.HandleListOrganizations)
-	session.POST("/api/v1/orgs", c.OrganizationController.HandleCreateOrganization)
-	session.DELETE("/api/v1/orgs/:orgId", c.OrganizationController.HandleDeleteOrganization)
-	session.POST("/api/v1/orgs/:orgId/restore", c.OrganizationController.HandleRestoreOrganization)
-	session.GET("/api/v1/orgs/:orgId", c.OrganizationController.HandleGetOrganization)
-	session.PATCH("/api/v1/orgs/:orgId", c.OrganizationController.HandleUpdateOrganization)
-	session.POST("/api/v1/orgs/:orgId/provision", c.OrganizationController.HandleProvisionOrganization)
-	session.GET(appcontroller.SigningKeysPath, c.SigningKeyController.HandleListSigningKeys)
-	// The OAuth callback has no org in its path: the tenant comes from the stored state, not from RequireOrg (R19).
-	session.GET(mcpcontroller.CallbackPath, c.MCPOAuthController.HandleCallback)
-	// Google's callback is the same: session only, the org comes from the stored state (M5 R11).
-	session.GET(googlecontroller.CallbackPath, c.GoogleController.HandleCallback)
+	// Every group below RequireSession starts with DenyUnlabeled: a route added without Register is refused.
+	session := api.Group("", authmiddleware.RequireSession(mw.authService, mw.cookieSecure), membermiddleware.DenyUnlabeled(mw.labels))
+	registerSessionRoutes(labeledRoutes{group: session, labels: mw.labels, observe: mw.observeHandler}, c)
+	// A path with an org is checked for membership first: a non-member gets NOT_FOUND, never ORG_DELETING.
+	member := membermiddleware.RequireMember(mw.members)
+	registerOrgPathRoutes(labeledRoutes{group: session.Group("", member), labels: mw.labels, observe: mw.observeHandler}, c)
 
-	// Session (with CSRF) first, then RequireOrg: an unknown or unready org never reaches the proxy.
-	orgScoped := session.Group("", orgmiddleware.RequireOrg(mw.organizations))
+	// Session (with CSRF) first, then membership, then RequireOrg: an unknown or unready org never reaches the proxy.
+	orgScoped := labeledRoutes{group: session.Group("", member, orgmiddleware.RequireOrg(mw.organizations)), labels: mw.labels, observe: mw.observeHandler}
 	for _, method := range proxymodel.ForwardedMethods() {
-		orgScoped.Handle(method, appProxyRoute, c.AppProxyController.HandleForward)
+		orgScoped.handle(method, appProxyRoute, membermiddleware.AppProxy(), c.AppProxyController.HandleForward)
 	}
 	registerOrgRoutes(orgScoped, c)
 
 	// The chat stream lives as long as a run (CORE_CHAT_RUN_DEADLINE), so it sits outside LimitRequestDuration; its
-	// session, CSRF and org checks are the same as every org route's.
+	// session, CSRF, membership and org checks are the same as every org route's.
 	// TraceRequests runs first, so a 401 or 403 on the chat route is traced too.
 	stream := engine.Group("", httpx.TraceRequests(mw.tracer),
-		authmiddleware.RequireSession(mw.authService, mw.cookieSecure), orgmiddleware.RequireOrg(mw.organizations))
-	stream.POST("/api/v1/orgs/:orgId/chat", c.ChatController.HandleChat)
+		authmiddleware.RequireSession(mw.authService, mw.cookieSecure), membermiddleware.DenyUnlabeled(mw.labels),
+		member, orgmiddleware.RequireOrg(mw.organizations))
+	labeledRoutes{group: stream, labels: mw.labels, observe: mw.observeHandler}.POST("/api/v1/orgs/:orgId/chat", membermiddleware.Perm(permission.ChatUse), c.ChatController.HandleChat)
+}
+
+// registerSessionRoutes registers the routes that name no org: the session itself, the org collection, and the
+// operator's platform catalog. Only Authenticated lets a member in.
+func registerSessionRoutes(r labeledRoutes, c ControllerContainer) {
+	authenticated, admin := membermiddleware.Authenticated(), membermiddleware.PlatformAdmin()
+	r.POST("/api/v1/auth/logout", authenticated, c.AuthController.HandleLogout)
+	r.GET("/api/v1/auth/me", authenticated, c.AuthController.HandleMe)
+	registerPlatformRoutes(r, c)
+	r.GET(pathOrgs, authenticated, c.OrganizationController.HandleListOrganizations)
+	r.POST(pathOrgs, admin, c.OrganizationController.HandleCreateOrganization)
+	r.GET(appcontroller.SigningKeysPath, admin, c.SigningKeyController.HandleListSigningKeys)
+	// The OAuth callback has no org in its path: the tenant comes from the stored state, not from RequireOrg (R19).
+	r.GET(mcpcontroller.CallbackPath, authenticated, c.MCPOAuthController.HandleCallback)
+	// Google's callback is the same: session only, the org comes from the stored state (M5 R11).
+	r.GET(googlecontroller.CallbackPath, authenticated, c.GoogleController.HandleCallback)
+}
+
+// registerOrgPathRoutes registers the org record itself. They sit behind RequireMember but not RequireOrg, because
+// restore and delete must reach orgs that RequireOrg refuses.
+func registerOrgPathRoutes(r labeledRoutes, c ControllerContainer) {
+	admin := membermiddleware.PlatformAdmin()
+	r.GET(pathOrgByID, membermiddleware.Authenticated(), c.OrganizationController.HandleGetOrganization)
+	r.DELETE(pathOrgByID, admin, c.OrganizationController.HandleDeleteOrganization)
+	r.PATCH(pathOrgByID, admin, c.OrganizationController.HandleUpdateOrganization)
+	r.POST("/api/v1/orgs/:orgId/restore", admin, c.OrganizationController.HandleRestoreOrganization)
+	r.POST("/api/v1/orgs/:orgId/provision", admin, c.OrganizationController.HandleProvisionOrganization)
 }
 
 // registerPlatformRoutes registers the operator's platform-level routes: providers, models, roles, budget and usage.
-func registerPlatformRoutes(session *gin.RouterGroup, c ControllerContainer) {
-	session.GET("/api/v1/providers", c.ProviderController.HandleListProviders)
-	session.POST("/api/v1/providers", c.ProviderController.HandleCreateProvider)
-	session.PATCH("/api/v1/providers/:providerId", c.ProviderController.HandleUpdateProvider)
-	session.DELETE("/api/v1/providers/:providerId", c.ProviderController.HandleDeleteProvider)
-	session.POST("/api/v1/providers/:providerId/test", c.ProviderController.HandleTestProvider)
-	session.POST("/api/v1/providers/:providerId/sync", c.ProviderController.HandleSyncProvider)
-	session.GET("/api/v1/models", c.LLMModelController.HandleListModels)
-	session.POST("/api/v1/models", c.LLMModelController.HandleCreateModel)
-	session.PATCH("/api/v1/models/:modelId", c.LLMModelController.HandleUpdateModel)
-	session.DELETE("/api/v1/models/:modelId", c.LLMModelController.HandleDeleteModel)
-	session.POST("/api/v1/models/:modelId/reset", c.LLMModelController.HandleResetModel)
-	session.POST("/api/v1/models/:modelId/test", c.ModelProbeController.HandleTestModel)
-	session.GET("/api/v1/model-roles", c.RoleController.HandleListRoles)
-	session.PUT("/api/v1/model-roles/:role", c.RoleController.HandleAssignRole)
-	session.DELETE("/api/v1/model-roles/:role", c.RoleController.HandleClearRole)
-	session.GET("/api/v1/budget", c.BudgetController.HandleGetBudget)
-	session.PUT("/api/v1/budget", c.BudgetController.HandleUpdateLimits)
-	session.POST("/api/v1/budget/raise-today", c.BudgetController.HandleRaiseToday)
-	session.GET("/api/v1/usage", c.UsageController.HandleGetUsage)
-	session.GET("/api/v1/usage/days", c.UsageController.HandleListDays)
-	session.GET("/api/v1/usage/models", c.UsageController.HandleListModels)
-	session.GET("/api/v1/usage/roles", c.UsageController.HandleListRoles)
-	session.GET("/api/v1/usage/tools", c.UsageController.HandleListTools)
+// Members never call them (spec §5.5); B6 relaxes /usage* for members with usage.read.
+func registerPlatformRoutes(r labeledRoutes, c ControllerContainer) {
+	admin := membermiddleware.PlatformAdmin()
+	r.GET("/api/v1/providers", admin, c.ProviderController.HandleListProviders)
+	r.POST("/api/v1/providers", admin, c.ProviderController.HandleCreateProvider)
+	r.PATCH("/api/v1/providers/:providerId", admin, c.ProviderController.HandleUpdateProvider)
+	r.DELETE("/api/v1/providers/:providerId", admin, c.ProviderController.HandleDeleteProvider)
+	r.POST("/api/v1/providers/:providerId/test", admin, c.ProviderController.HandleTestProvider)
+	r.POST("/api/v1/providers/:providerId/sync", admin, c.ProviderController.HandleSyncProvider)
+	r.GET("/api/v1/models", admin, c.LLMModelController.HandleListModels)
+	r.POST("/api/v1/models", admin, c.LLMModelController.HandleCreateModel)
+	r.PATCH("/api/v1/models/:modelId", admin, c.LLMModelController.HandleUpdateModel)
+	r.DELETE("/api/v1/models/:modelId", admin, c.LLMModelController.HandleDeleteModel)
+	r.POST("/api/v1/models/:modelId/reset", admin, c.LLMModelController.HandleResetModel)
+	r.POST("/api/v1/models/:modelId/test", admin, c.ModelProbeController.HandleTestModel)
+	r.GET("/api/v1/model-roles", admin, c.RoleController.HandleListRoles)
+	r.PUT("/api/v1/model-roles/:role", admin, c.RoleController.HandleAssignRole)
+	r.DELETE("/api/v1/model-roles/:role", admin, c.RoleController.HandleClearRole)
+	r.GET("/api/v1/budget", admin, c.BudgetController.HandleGetBudget)
+	r.PUT("/api/v1/budget", admin, c.BudgetController.HandleUpdateLimits)
+	r.POST("/api/v1/budget/raise-today", admin, c.BudgetController.HandleRaiseToday)
+	r.GET("/api/v1/usage", admin, c.UsageController.HandleGetUsage)
+	r.GET("/api/v1/usage/days", admin, c.UsageController.HandleListDays)
+	r.GET("/api/v1/usage/models", admin, c.UsageController.HandleListModels)
+	r.GET("/api/v1/usage/roles", admin, c.UsageController.HandleListRoles)
+	r.GET("/api/v1/usage/tools", admin, c.UsageController.HandleListTools)
 }
 
-// registerOrgRoutes registers the business routes that run behind RequireOrg.
-func registerOrgRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
-	orgScoped.GET("/api/v1/orgs/:orgId/model-roles", c.OrgRoleController.HandleListOrgRoles)
-	orgScoped.PUT("/api/v1/orgs/:orgId/model-roles/:role", c.OrgRoleController.HandleAssignOrgRole)
-	orgScoped.DELETE("/api/v1/orgs/:orgId/model-roles/:role", c.OrgRoleController.HandleClearOrgRole)
-	orgScoped.GET("/api/v1/orgs/:orgId/budget", c.BudgetController.HandleGetOrgBudget)
-	orgScoped.PUT("/api/v1/orgs/:orgId/budget", c.BudgetController.HandleUpdateOrgLimits)
-	orgScoped.POST("/api/v1/orgs/:orgId/budget/raise-today", c.BudgetController.HandleRaiseOrgToday)
-	orgScoped.GET("/api/v1/orgs/:orgId/agents", c.AgentController.HandleListAgents)
-	orgScoped.POST("/api/v1/orgs/:orgId/agents", c.AgentController.HandleCreateAgent)
-	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId", c.AgentController.HandleGetAgent)
-	orgScoped.PATCH("/api/v1/orgs/:orgId/agents/:agentId", c.AgentController.HandleUpdateAgent)
-	orgScoped.DELETE("/api/v1/orgs/:orgId/agents/:agentId", c.AgentController.HandleDeleteAgent)
-	registerWidgetRoutes(orgScoped, c)
-	registerMCPKeyRoutes(orgScoped, c)
-	orgScoped.POST("/api/v1/orgs/:orgId/runs/:runId/stop", c.ChatController.HandleStopRun)
-	orgScoped.POST("/api/v1/orgs/:orgId/runs/:runId/steer", c.SteerController.HandleSteer)
-	orgScoped.GET(inspectorcontroller.RoutePath, c.InspectorController.HandleInspectRun)
-	orgScoped.POST(evalcontroller.AddPath, c.CandidateController.HandleAddCandidate)
-	orgScoped.GET(evalcontroller.ListPath, c.CandidateController.HandleListCandidates)
-	orgScoped.DELETE(evalcontroller.DeletePath, c.CandidateController.HandleDeleteCandidate)
-	orgScoped.GET(jobscontroller.DeadLettersPath, c.JobsController.HandleListDeadLetters)
-	orgScoped.POST(jobscontroller.ReplayDeadLettersPath, c.JobsController.HandleReplayDeadLetters)
-	orgScoped.DELETE(jobscontroller.DeadLetterPath, c.JobsController.HandleDiscardDeadLetter)
-	orgScoped.GET(jobscontroller.IngestSummaryPath, c.JobsController.HandleGetIngestSummary)
-	registerAppRoutes(orgScoped, c)
-	registerMCPRoutes(orgScoped, c.MCPServerController, c.MCPOAuthController)
-	registerComposioRoutes(orgScoped, c.ComposioController)
-	orgScoped.GET("/api/v1/orgs/:orgId/conversations", c.ConversationController.HandleListConversations)
-	orgScoped.GET("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleGetConversation)
-	orgScoped.GET("/api/v1/orgs/:orgId/conversations/:conversationId/messages", c.ConversationController.HandleListMessages)
-	orgScoped.PATCH("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleRenameConversation)
-	orgScoped.DELETE("/api/v1/orgs/:orgId/conversations/:conversationId", c.ConversationController.HandleDeleteConversation)
-	registerAttachmentRoutes(orgScoped, c.AttachmentController)
-	registerGoogleRoutes(orgScoped, c.GoogleController, c.KBSourceController)
-	registerMemberRoutes(orgScoped, c.MemberController)
+// registerOrgRoutes registers the business routes that run behind RequireMember and RequireOrg.
+func registerOrgRoutes(r labeledRoutes, c ControllerContainer) {
+	registerOrgPlatformRoutes(r, c)
+	registerAgentRoutes(r, c)
+	registerWidgetRoutes(r, c)
+	registerMCPKeyRoutes(r, c)
+	registerRunRoutes(r, c)
+	registerDebugRoutes(r, c)
+	registerAppRoutes(r, c)
+	registerMCPRoutes(r, c.MCPServerController, c.MCPOAuthController)
+	registerComposioRoutes(r, c.ComposioController)
+	registerConversationRoutes(r, c)
+	registerAttachmentRoutes(r, c.AttachmentController)
+	registerGoogleRoutes(r, c.GoogleController, c.KBSourceController)
+	registerMemberRoutes(r, c.MemberController)
 }
 
-// registerMemberRoutes mounts the org's members and invitations (RBAC B2); B3 puts the members.* labels on them.
-func registerMemberRoutes(orgScoped *gin.RouterGroup, members *membercontroller.MemberController) {
-	orgScoped.GET(membercontroller.CollectionPath, members.HandleListMembers)
-	orgScoped.POST(membercontroller.CollectionPath, members.HandleInviteMember)
-	orgScoped.PATCH(membercontroller.ItemPath, members.HandleUpdateMember)
-	orgScoped.DELETE(membercontroller.ItemPath, members.HandleDeleteMember)
-	orgScoped.POST(membercontroller.ResendPath, members.HandleResendMember)
+// registerOrgPlatformRoutes are the org's model roles and budget: the owner's money decisions, admin only (spec §5.2).
+func registerOrgPlatformRoutes(r labeledRoutes, c ControllerContainer) {
+	admin := membermiddleware.PlatformAdmin()
+	r.GET("/api/v1/orgs/:orgId/model-roles", admin, c.OrgRoleController.HandleListOrgRoles)
+	r.PUT("/api/v1/orgs/:orgId/model-roles/:role", admin, c.OrgRoleController.HandleAssignOrgRole)
+	r.DELETE("/api/v1/orgs/:orgId/model-roles/:role", admin, c.OrgRoleController.HandleClearOrgRole)
+	r.GET("/api/v1/orgs/:orgId/budget", admin, c.BudgetController.HandleGetOrgBudget)
+	r.PUT("/api/v1/orgs/:orgId/budget", admin, c.BudgetController.HandleUpdateOrgLimits)
+	r.POST("/api/v1/orgs/:orgId/budget/raise-today", admin, c.BudgetController.HandleRaiseOrgToday)
 }
 
-// registerGoogleRoutes mounts the org's Google connection and the Google sources of its Knowledge Bases (M5 5.4).
-func registerGoogleRoutes(orgScoped *gin.RouterGroup, google *googlecontroller.GoogleController, sources *googlecontroller.KBSourceController) {
-	orgScoped.GET(googlecontroller.ConnectionPath, google.HandleGetConnection)
-	orgScoped.DELETE(googlecontroller.ConnectionPath, google.HandleDeleteConnection)
-	orgScoped.POST(googlecontroller.StartPath, google.HandleStart)
-	orgScoped.GET(googlecontroller.PickerConfigPath, google.HandlePickerConfig)
-	orgScoped.GET(googlecontroller.SourcesPath, sources.HandleList)
-	orgScoped.POST(googlecontroller.SourcesPath, sources.HandleCreate)
-	orgScoped.POST(googlecontroller.SourceSyncPath, sources.HandleSync)
-	orgScoped.DELETE(googlecontroller.SourcePath, sources.HandleDelete)
+func registerAgentRoutes(r labeledRoutes, c ControllerContainer) {
+	r.GET("/api/v1/orgs/:orgId/agents", perm(permission.AgentsRead), c.AgentController.HandleListAgents)
+	r.POST("/api/v1/orgs/:orgId/agents", perm(permission.AgentsCreate), c.AgentController.HandleCreateAgent)
+	r.GET("/api/v1/orgs/:orgId/agents/:agentId", perm(permission.AgentsRead), c.AgentController.HandleGetAgent)
+	r.PATCH("/api/v1/orgs/:orgId/agents/:agentId", perm(permission.AgentsUpdate), c.AgentController.HandleUpdateAgent)
+	r.DELETE("/api/v1/orgs/:orgId/agents/:agentId", perm(permission.AgentsDelete), c.AgentController.HandleDeleteAgent)
+}
+
+// registerRunRoutes: stopping and steering a run need chat.use; the service checks the run is the caller's own (§6.2).
+// The inspector follows the conversation, so another member's run needs conversations.read.
+func registerRunRoutes(r labeledRoutes, c ControllerContainer) {
+	r.POST("/api/v1/orgs/:orgId/runs/:runId/stop", perm(permission.ChatUse), c.ChatController.HandleStopRun)
+	r.POST("/api/v1/orgs/:orgId/runs/:runId/steer", perm(permission.ChatUse), c.SteerController.HandleSteer)
+	r.GET(inspectorcontroller.RoutePath, membermiddleware.OwnerOr(permission.ConversationsRead), c.InspectorController.HandleInspectRun)
+}
+
+// registerDebugRoutes: eval candidates and the dead-letter and ingest views are the "debug" group.
+func registerDebugRoutes(r labeledRoutes, c ControllerContainer) {
+	r.POST(evalcontroller.AddPath, perm(permission.DebugCreate), c.CandidateController.HandleAddCandidate)
+	r.GET(evalcontroller.ListPath, perm(permission.DebugRead), c.CandidateController.HandleListCandidates)
+	r.DELETE(evalcontroller.DeletePath, perm(permission.DebugDelete), c.CandidateController.HandleDeleteCandidate)
+	r.GET(jobscontroller.DeadLettersPath, perm(permission.DebugRead), c.JobsController.HandleListDeadLetters)
+	r.POST(jobscontroller.ReplayDeadLettersPath, perm(permission.DebugUpdate), c.JobsController.HandleReplayDeadLetters)
+	r.DELETE(jobscontroller.DeadLetterPath, perm(permission.DebugDelete), c.JobsController.HandleDiscardDeadLetter)
+	r.GET(jobscontroller.IngestSummaryPath, perm(permission.DebugRead), c.JobsController.HandleGetIngestSummary)
+}
+
+// registerConversationRoutes: reading is OwnerOr(conversations.read) (own with chat.use, others with the read
+// permission); renaming is the owner's own act, so it needs chat.use.
+func registerConversationRoutes(r labeledRoutes, c ControllerContainer) {
+	read := membermiddleware.OwnerOr(permission.ConversationsRead)
+	r.GET("/api/v1/orgs/:orgId/conversations", read, c.ConversationController.HandleListConversations)
+	r.GET("/api/v1/orgs/:orgId/conversations/:conversationId", read, c.ConversationController.HandleGetConversation)
+	r.GET("/api/v1/orgs/:orgId/conversations/:conversationId/messages", read, c.ConversationController.HandleListMessages)
+	r.PATCH("/api/v1/orgs/:orgId/conversations/:conversationId", perm(permission.ChatUse), c.ConversationController.HandleRenameConversation)
+	r.DELETE("/api/v1/orgs/:orgId/conversations/:conversationId", membermiddleware.OwnerOr(permission.ConversationsDelete), c.ConversationController.HandleDeleteConversation)
+}
+
+// registerMemberRoutes mounts the org's members and invitations (RBAC B2). Resend renews an invitation: members.update.
+func registerMemberRoutes(r labeledRoutes, members *membercontroller.MemberController) {
+	r.GET(membercontroller.CollectionPath, perm(permission.MembersRead), members.HandleListMembers)
+	r.POST(membercontroller.CollectionPath, perm(permission.MembersCreate), members.HandleInviteMember)
+	r.PATCH(membercontroller.ItemPath, perm(permission.MembersUpdate), members.HandleUpdateMember)
+	r.DELETE(membercontroller.ItemPath, perm(permission.MembersDelete), members.HandleDeleteMember)
+	r.POST(membercontroller.ResendPath, perm(permission.MembersUpdate), members.HandleResendMember)
+}
+
+// registerGoogleRoutes mounts the org's Google connection and the Google sources of its Knowledge Bases (M5 5.4);
+// the Drive connection belongs to the Knowledge Base group.
+func registerGoogleRoutes(r labeledRoutes, google *googlecontroller.GoogleController, sources *googlecontroller.KBSourceController) {
+	r.GET(googlecontroller.ConnectionPath, perm(permission.KnowledgeBasesRead), google.HandleGetConnection)
+	r.DELETE(googlecontroller.ConnectionPath, perm(permission.KnowledgeBasesUpdate), google.HandleDeleteConnection)
+	r.POST(googlecontroller.StartPath, perm(permission.KnowledgeBasesUpdate), google.HandleStart)
+	r.GET(googlecontroller.PickerConfigPath, perm(permission.KnowledgeBasesUpdate), google.HandlePickerConfig)
+	r.GET(googlecontroller.SourcesPath, perm(permission.KnowledgeBasesRead), sources.HandleList)
+	r.POST(googlecontroller.SourcesPath, perm(permission.KnowledgeBasesUpdate), sources.HandleCreate)
+	r.POST(googlecontroller.SourceSyncPath, perm(permission.KnowledgeBasesUpdate), sources.HandleSync)
+	r.DELETE(googlecontroller.SourcePath, perm(permission.KnowledgeBasesUpdate), sources.HandleDelete)
 }
 
 // registerAttachmentRoutes mounts a conversation's attachments (M5 5.2): app channel only, owned by the conversation.
-func registerAttachmentRoutes(orgScoped *gin.RouterGroup, attachments *attachmentcontroller.AttachmentController) {
-	orgScoped.POST(attachmentcontroller.CollectionPath, attachments.HandlePresign)
-	orgScoped.GET(attachmentcontroller.CollectionPath, attachments.HandleList)
-	orgScoped.GET(attachmentcontroller.ItemPath, attachments.HandleGet)
-	orgScoped.GET(attachmentcontroller.ImagePath, attachments.HandleImage)
-	orgScoped.GET(attachmentcontroller.ContentPath, attachments.HandleContent)
-	orgScoped.DELETE(attachmentcontroller.ItemPath, attachments.HandleDelete)
-	orgScoped.POST(attachmentcontroller.ConfirmPath, attachments.HandleConfirm)
-	orgScoped.POST(attachmentcontroller.SaveToKBPath, attachments.HandleSaveToKB)
+// Writing is the owner's chat.use; reading follows the conversation; saving to a KB also needs knowledge_bases.update
+// (the service adds chat.use and conversation ownership).
+func registerAttachmentRoutes(r labeledRoutes, attachments *attachmentcontroller.AttachmentController) {
+	read := membermiddleware.OwnerOr(permission.ConversationsRead)
+	r.POST(attachmentcontroller.CollectionPath, perm(permission.ChatUse), attachments.HandlePresign)
+	r.GET(attachmentcontroller.CollectionPath, read, attachments.HandleList)
+	r.GET(attachmentcontroller.ItemPath, read, attachments.HandleGet)
+	r.GET(attachmentcontroller.ImagePath, read, attachments.HandleImage)
+	r.GET(attachmentcontroller.ContentPath, read, attachments.HandleContent)
+	r.DELETE(attachmentcontroller.ItemPath, perm(permission.ChatUse), attachments.HandleDelete)
+	r.POST(attachmentcontroller.ConfirmPath, perm(permission.ChatUse), attachments.HandleConfirm)
+	r.POST(attachmentcontroller.SaveToKBPath, perm(permission.KnowledgeBasesUpdate), attachments.HandleSaveToKB)
 }
 
-func registerMCPKeyRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
-	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/mcp-keys", c.MCPKeyController.HandleListKeys)
-	orgScoped.POST("/api/v1/orgs/:orgId/agents/:agentId/mcp-keys", c.MCPKeyController.HandleCreateKey)
-	orgScoped.PATCH("/api/v1/orgs/:orgId/agents/:agentId/mcp-keys/:keyId", c.MCPKeyController.HandleUpdateKey)
-	orgScoped.POST("/api/v1/orgs/:orgId/agents/:agentId/mcp-keys/:keyId/revoke", c.MCPKeyController.HandleRevokeKey)
+func registerMCPKeyRoutes(r labeledRoutes, c ControllerContainer) {
+	r.GET("/api/v1/orgs/:orgId/agents/:agentId/mcp-keys", perm(permission.MCPKeysRead), c.MCPKeyController.HandleListKeys)
+	r.POST("/api/v1/orgs/:orgId/agents/:agentId/mcp-keys", perm(permission.MCPKeysCreate), c.MCPKeyController.HandleCreateKey)
+	r.PATCH("/api/v1/orgs/:orgId/agents/:agentId/mcp-keys/:keyId", perm(permission.MCPKeysUpdate), c.MCPKeyController.HandleUpdateKey)
+	r.POST("/api/v1/orgs/:orgId/agents/:agentId/mcp-keys/:keyId/revoke", perm(permission.MCPKeysDelete), c.MCPKeyController.HandleRevokeKey)
 }
 
-func registerWidgetRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
-	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/widget", c.WidgetController.HandleGetWidget)
-	orgScoped.PUT("/api/v1/orgs/:orgId/agents/:agentId/widget", c.WidgetController.HandlePutWidget)
-	orgScoped.DELETE("/api/v1/orgs/:orgId/agents/:agentId/widget", c.WidgetController.HandleDeleteWidget)
-	orgScoped.POST("/api/v1/orgs/:orgId/agents/:agentId/widget/rotate-key", c.WidgetController.HandleRotateKey)
-	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors", c.VisitorController.HandleListVisitors)
-	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId/conversations", c.VisitorController.HandleVisitorConversations)
-	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId/conversations/:conversationId", c.VisitorController.HandleVisitorTranscript)
-	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId/conversations/:conversationId/messages", c.VisitorController.HandleVisitorMessages)
-	orgScoped.DELETE("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId", c.VisitorController.HandleEraseVisitor)
+// registerWidgetRoutes: PUT needs widget.update here; the controller upgrades it to widget.create when the agent has no
+// widget yet, because only the service knows that.
+func registerWidgetRoutes(r labeledRoutes, c ControllerContainer) {
+	const widget = "/api/v1/orgs/:orgId/agents/:agentId/widget"
+	r.GET(widget, perm(permission.WidgetRead), c.WidgetController.HandleGetWidget)
+	r.PUT(widget, perm(permission.WidgetUpdate), c.WidgetController.HandlePutWidget)
+	r.DELETE(widget, perm(permission.WidgetDelete), c.WidgetController.HandleDeleteWidget)
+	r.POST(widget+"/rotate-key", perm(permission.WidgetUpdate), c.WidgetController.HandleRotateKey)
+	read := perm(permission.ConversationsRead)
+	r.GET(widget+"/visitors", read, c.VisitorController.HandleListVisitors)
+	r.GET(widget+"/visitors/:visitorId/conversations", read, c.VisitorController.HandleVisitorConversations)
+	r.GET(widget+"/visitors/:visitorId/conversations/:conversationId", read, c.VisitorController.HandleVisitorTranscript)
+	r.GET(widget+"/visitors/:visitorId/conversations/:conversationId/messages", read, c.VisitorController.HandleVisitorMessages)
+	r.DELETE(widget+"/visitors/:visitorId", perm(permission.ConversationsDelete), c.VisitorController.HandleEraseVisitor)
 }
 
 // registerComposioRoutes mounts the org's Composio connection (M3b): one per org, so no id is in the path.
-func registerComposioRoutes(orgScoped *gin.RouterGroup, composio *composiocontroller.ComposioController) {
-	orgScoped.GET("/api/v1/orgs/:orgId/composio", composio.HandleGetSettings)
-	orgScoped.PUT("/api/v1/orgs/:orgId/composio", composio.HandlePutToolkits)
-	orgScoped.DELETE("/api/v1/orgs/:orgId/composio", composio.HandleDelete)
-	orgScoped.POST("/api/v1/orgs/:orgId/composio/refresh", composio.HandleRefresh)
-	orgScoped.GET("/api/v1/orgs/:orgId/composio/accounts", composio.HandleListAccounts)
-	orgScoped.GET("/api/v1/orgs/:orgId/composio/toolkits", composio.HandleListToolkits)
-	orgScoped.GET("/api/v1/orgs/:orgId/composio/toolkits/:slug", composio.HandleGetToolkit)
-	orgScoped.POST("/api/v1/orgs/:orgId/composio/toolkits/:slug/connect", composio.HandleConnect)
-	orgScoped.DELETE("/api/v1/orgs/:orgId/composio/toolkits/:slug/account", composio.HandleDisconnect)
+func registerComposioRoutes(r labeledRoutes, composio *composiocontroller.ComposioController) {
+	r.GET("/api/v1/orgs/:orgId/composio", perm(permission.ToolsRead), composio.HandleGetSettings)
+	r.PUT("/api/v1/orgs/:orgId/composio", perm(permission.ToolsUpdate), composio.HandlePutToolkits)
+	r.DELETE("/api/v1/orgs/:orgId/composio", perm(permission.ToolsDelete), composio.HandleDelete)
+	r.POST("/api/v1/orgs/:orgId/composio/refresh", perm(permission.ToolsUpdate), composio.HandleRefresh)
+	r.GET("/api/v1/orgs/:orgId/composio/accounts", perm(permission.ToolsRead), composio.HandleListAccounts)
+	r.GET("/api/v1/orgs/:orgId/composio/toolkits", perm(permission.ToolsRead), composio.HandleListToolkits)
+	r.GET("/api/v1/orgs/:orgId/composio/toolkits/:slug", perm(permission.ToolsRead), composio.HandleGetToolkit)
+	r.POST("/api/v1/orgs/:orgId/composio/toolkits/:slug/connect", perm(permission.ToolsUpdate), composio.HandleConnect)
+	r.DELETE("/api/v1/orgs/:orgId/composio/toolkits/:slug/account", perm(permission.ToolsDelete), composio.HandleDisconnect)
 }
 
 // registerMCPRoutes mounts the MCP server registry (M3b) on the org-scoped group; kept apart so registerOrgRoutes stays
 // within the statement limit.
-func registerMCPRoutes(orgScoped *gin.RouterGroup, mcp *mcpcontroller.MCPServerController, oauth *mcpcontroller.OAuthController) {
-	orgScoped.GET("/api/v1/orgs/:orgId/mcp-servers", mcp.HandleListServers)
-	orgScoped.POST("/api/v1/orgs/:orgId/mcp-servers", mcp.HandleCreateServer)
-	orgScoped.GET("/api/v1/orgs/:orgId/mcp-servers/:serverId", mcp.HandleGetServer)
-	orgScoped.PATCH("/api/v1/orgs/:orgId/mcp-servers/:serverId", mcp.HandleUpdateServer)
-	orgScoped.DELETE("/api/v1/orgs/:orgId/mcp-servers/:serverId", mcp.HandleDeleteServer)
-	orgScoped.PUT("/api/v1/orgs/:orgId/mcp-servers/:serverId/secret", mcp.HandlePutSecret)
-	orgScoped.POST("/api/v1/orgs/:orgId/mcp-servers/:serverId/test", mcp.HandleTestServer)
-	orgScoped.POST("/api/v1/orgs/:orgId/mcp-servers/:serverId/refresh", mcp.HandleRefreshServer)
-	orgScoped.POST(mcpcontroller.StartPath, oauth.HandleStart)
+func registerMCPRoutes(r labeledRoutes, mcp *mcpcontroller.MCPServerController, oauth *mcpcontroller.OAuthController) {
+	r.GET("/api/v1/orgs/:orgId/mcp-servers", perm(permission.ToolsRead), mcp.HandleListServers)
+	r.POST("/api/v1/orgs/:orgId/mcp-servers", perm(permission.ToolsCreate), mcp.HandleCreateServer)
+	r.GET("/api/v1/orgs/:orgId/mcp-servers/:serverId", perm(permission.ToolsRead), mcp.HandleGetServer)
+	r.PATCH("/api/v1/orgs/:orgId/mcp-servers/:serverId", perm(permission.ToolsUpdate), mcp.HandleUpdateServer)
+	r.DELETE("/api/v1/orgs/:orgId/mcp-servers/:serverId", perm(permission.ToolsDelete), mcp.HandleDeleteServer)
+	r.PUT("/api/v1/orgs/:orgId/mcp-servers/:serverId/secret", perm(permission.ToolsUpdate), mcp.HandlePutSecret)
+	r.POST("/api/v1/orgs/:orgId/mcp-servers/:serverId/test", perm(permission.ToolsUpdate), mcp.HandleTestServer)
+	r.POST("/api/v1/orgs/:orgId/mcp-servers/:serverId/refresh", perm(permission.ToolsUpdate), mcp.HandleRefreshServer)
+	r.POST(mcpcontroller.StartPath, perm(permission.ToolsUpdate), oauth.HandleStart)
 }
 
-// registerAppRoutes registers Custom App routes and the tool collections they feed.
-func registerAppRoutes(orgScoped *gin.RouterGroup, c ControllerContainer) {
-	orgScoped.GET("/api/v1/orgs/:orgId/apps", c.CustomAppController.HandleListApps)
-	orgScoped.POST("/api/v1/orgs/:orgId/apps", c.CustomAppController.HandleUploadApp)
-	orgScoped.GET("/api/v1/orgs/:orgId/apps/:appId", c.CollectionController.HandleAppDetail)
-	orgScoped.GET("/api/v1/orgs/:orgId/apps/:appId/tools", c.CollectionController.HandleAppTools)
-	orgScoped.GET("/api/v1/orgs/:orgId/apps/:appId/versions", c.CollectionController.HandleAppVersions)
-	orgScoped.GET("/api/v1/orgs/:orgId/mcp-servers/:serverId/tools", c.CollectionController.HandleMCPTools)
-	orgScoped.GET("/api/v1/orgs/:orgId/composio/tools", c.CollectionController.HandleComposioTools)
-	orgScoped.DELETE("/api/v1/orgs/:orgId/apps/:appId", c.CustomAppController.HandleDeleteApp)
-	orgScoped.POST("/api/v1/orgs/:orgId/apps/:appId/versions/:versionId/activate", c.CustomAppController.HandleActivateVersion)
-	orgScoped.PATCH("/api/v1/orgs/:orgId/tools/:toolId", c.CustomAppController.HandleUpdateTool)
-	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.CollectionController.HandleAgentSources)
-	orgScoped.GET("/api/v1/orgs/:orgId/agents/:agentId/source-options", c.SourceOptionController.HandleList)
-	orgScoped.POST("/api/v1/orgs/:orgId/agents/:agentId/tool-sources/preview", c.CustomAppController.HandlePreviewAgentToolSources)
-	orgScoped.PUT("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", c.CustomAppController.HandlePutAgentToolSources)
-	orgScoped.GET("/api/v1/orgs/:orgId/tool-calls", c.CustomAppController.HandleListToolCalls)
+// registerAppRoutes registers Custom App routes and the tool collections they feed. The tool-sources of an Agent
+// belong to the agents group, because they edit the Agent.
+func registerAppRoutes(r labeledRoutes, c ControllerContainer) {
+	r.GET("/api/v1/orgs/:orgId/apps", perm(permission.ToolsRead), c.CustomAppController.HandleListApps)
+	r.POST("/api/v1/orgs/:orgId/apps", perm(permission.ToolsCreate), c.CustomAppController.HandleUploadApp)
+	r.GET("/api/v1/orgs/:orgId/apps/:appId", perm(permission.ToolsRead), c.CollectionController.HandleAppDetail)
+	r.GET("/api/v1/orgs/:orgId/apps/:appId/tools", perm(permission.ToolsRead), c.CollectionController.HandleAppTools)
+	r.GET("/api/v1/orgs/:orgId/apps/:appId/versions", perm(permission.ToolsRead), c.CollectionController.HandleAppVersions)
+	r.GET("/api/v1/orgs/:orgId/mcp-servers/:serverId/tools", perm(permission.ToolsRead), c.CollectionController.HandleMCPTools)
+	r.GET("/api/v1/orgs/:orgId/composio/tools", perm(permission.ToolsRead), c.CollectionController.HandleComposioTools)
+	r.DELETE("/api/v1/orgs/:orgId/apps/:appId", perm(permission.ToolsDelete), c.CustomAppController.HandleDeleteApp)
+	r.POST("/api/v1/orgs/:orgId/apps/:appId/versions/:versionId/activate", perm(permission.ToolsUpdate), c.CustomAppController.HandleActivateVersion)
+	r.PATCH("/api/v1/orgs/:orgId/tools/:toolId", perm(permission.ToolsUpdate), c.CustomAppController.HandleUpdateTool)
+	r.GET("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", perm(permission.AgentsRead), c.CollectionController.HandleAgentSources)
+	r.GET("/api/v1/orgs/:orgId/agents/:agentId/source-options", perm(permission.AgentsRead), c.SourceOptionController.HandleList)
+	r.POST("/api/v1/orgs/:orgId/agents/:agentId/tool-sources/preview", perm(permission.AgentsUpdate), c.CustomAppController.HandlePreviewAgentToolSources)
+	r.PUT("/api/v1/orgs/:orgId/agents/:agentId/tool-sources", perm(permission.AgentsUpdate), c.CustomAppController.HandlePutAgentToolSources)
+	r.GET("/api/v1/orgs/:orgId/tool-calls", perm(permission.ToolsRead), c.CustomAppController.HandleListToolCalls)
 }
+
+func perm(code permission.Code) membermiddleware.Label { return membermiddleware.Perm(code) }

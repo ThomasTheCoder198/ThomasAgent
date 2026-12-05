@@ -330,7 +330,7 @@ func TestBudgetOrg_ValidationRaiseAndClear(t *testing.T) {
 		require.Equal(t, f.orgA.ID, tenantID, "the audit row belongs to the org, not the platform")
 		require.Equal(t, f.orgA.ID, targetID)
 		require.Equal(t, "budget", targetType)
-		require.Equal(t, f.ownerID.String(), actor)
+		require.Equal(t, "user:"+f.ownerID.String(), actor)
 		actions = append(actions, action)
 	}
 	require.NoError(t, auditRows.Err())

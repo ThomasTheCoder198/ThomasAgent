@@ -3131,6 +3131,13 @@ export interface components {
             email?: string;
             displayName?: string;
         };
+        /** @enum {string} */
+        UserKind: "platform_admin" | "member";
+        Membership: {
+            orgId: string;
+            /** @description Normalized permission codes, sorted. */
+            permissions: string[];
+        };
         LoginRequest: {
             /** Format: email */
             email: string;
@@ -5111,7 +5118,10 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SuccessResponse"] & {
                         data?: {
-                            user?: components["schemas"]["User"];
+                            user: components["schemas"]["User"];
+                            kind: components["schemas"]["UserKind"];
+                            /** @description The orgs a member belongs to with the normalized permission codes held in each. Empty for the platform admin, who holds every permission everywhere. */
+                            memberships: components["schemas"]["Membership"][];
                         };
                     };
                 };

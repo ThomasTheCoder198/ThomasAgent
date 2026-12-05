@@ -19,3 +19,5 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./internal/auth/middleware -count=1
 ## Conventions
 A stale session cookie gets both cookies cleared in the 401.
 `WithUser` carries the authenticated user to downstream services and test contexts; conversation ownership reads it from context.
+
+`RequireSession` sets the audit actor `user:<uuid>` with `platform/actor.WithActor` after authentication (plan RBAC D6); `platform/audit.Record` writes it. Group order after it, and what each step refuses, is in `internal/membership/middleware/README.md`.

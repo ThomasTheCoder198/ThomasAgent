@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
+	authmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	orgcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/controller"
 	orgmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/model"
@@ -28,6 +30,13 @@ import (
 
 // mountOrganizationsForTest registers the organization routes exactly as cmd/core/routes.go does.
 func mountOrganizationsForTest(routes gin.IRoutes, controller *orgcontroller.OrganizationController) {
+	// These routes run without a session; RequireSession would have put the platform admin in the context, and the
+	// org list reads the user's kind to decide between every org and a member's own.
+	routes.Use(func(ctx *gin.Context) {
+		admin := authmodel.User{ID: uuid.New(), Kind: authmodel.KindPlatformAdmin}
+		ctx.Request = ctx.Request.WithContext(authmiddleware.WithUser(ctx.Request.Context(), admin))
+		ctx.Next()
+	})
 	routes.GET("/api/v1/orgs", controller.HandleListOrganizations)
 	routes.POST("/api/v1/orgs", controller.HandleCreateOrganization)
 	routes.DELETE("/api/v1/orgs/:orgId", controller.HandleDeleteOrganization)

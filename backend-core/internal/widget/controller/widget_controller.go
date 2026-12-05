@@ -1,13 +1,16 @@
 package controller
 
 import (
+	stderrors "errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	membermiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/permission"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/dto"
 	widgetmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/service"
@@ -56,8 +59,30 @@ func (c *WidgetController) HandlePutWidget(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
+	if err := c.requireCreateWhenNew(ctx, id); err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
 	view, err := c.widgets.Put(ctx.Request.Context(), id, request.ToInput())
 	respondWidget(ctx, view, err)
+}
+
+// requireCreateWhenNew upgrades the route's widget.update to widget.create when the agent has no widget yet: Put both
+// creates and edits, and only the service knows which, so the controller asks first. The admin and a holder of
+// widget.create pass without the lookup.
+func (c *WidgetController) requireCreateWhenNew(ctx *gin.Context, id uuid.UUID) error {
+	principal, ok := membermiddleware.PrincipalFrom(ctx.Request.Context())
+	if !ok {
+		return errors.ErrForbidden
+	}
+	if principal.Can(permission.WidgetCreate) {
+		return nil
+	}
+	_, err := c.widgets.Get(ctx.Request.Context(), id)
+	if stderrors.Is(err, errors.ErrWidgetNotFound) {
+		return errors.ErrForbidden
+	}
+	return err
 }
 
 func (c *WidgetController) HandleRotateKey(ctx *gin.Context) {

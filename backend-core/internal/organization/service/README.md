@@ -4,7 +4,7 @@
 Business rules and transactions for organizations, and the synchronous ragx provisioning call.
 
 ## Entry points
-- `OrganizationService` (`organization_service.go`): list, get, create, update, provision
+- `OrganizationService` (`organization_service.go`): list, list for a member (`WithMemberOrgs`, via `MemberOrgLister` = `membership/service.MembershipDirectory`), get, create, update, provision
 - `RagxProvisioner`: the one ragx call this service makes (satisfied by `*ragx.Caller`)
 - Audit action names (`audit_events.go`)
 

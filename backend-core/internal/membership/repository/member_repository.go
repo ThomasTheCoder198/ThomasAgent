@@ -48,6 +48,9 @@ type MemberRepo interface {
 
 	// FindMembershipsAcrossTenants returns the user's active memberships in live orgs, first by org name.
 	FindMembershipsAcrossTenants(ctx context.Context, userID uuid.UUID) ([]model.Member, error)
+	// FindActiveMembershipAcrossTenants is the per-request membership check: one row by (org, user), active, in a live
+	// org. ok is false for a non-member, a pending invite or an org that is gone; the caller answers all three alike.
+	FindActiveMembershipAcrossTenants(ctx context.Context, orgID string, userID uuid.UUID) (member model.Member, ok bool, err error)
 	// FindInvitesAcrossTenants returns the pending invitations of an email in live orgs, expired ones included
 	// (the caller filters with EffectiveStatus), first by org name.
 	FindInvitesAcrossTenants(ctx context.Context, email string) ([]model.Member, error)
@@ -218,6 +221,17 @@ func (r *memberRepo) FindMembershipsAcrossTenants(ctx context.Context, userID uu
 		return nil, fmt.Errorf("find memberships: %w", err)
 	}
 	return r.collect(rows, "find memberships")
+}
+
+func (r *memberRepo) FindActiveMembershipAcrossTenants(ctx context.Context, orgID string, userID uuid.UUID) (model.Member, bool, error) {
+	member, err := scanMember(r.db.QueryRow(ctx, memberSelect+` `+liveOrgs+` WHERE m.tenant_id = $1 AND m.user_id = $2 AND m.status = $3`, orgID, userID, model.StatusActive))
+	if stderrors.Is(err, errors.ErrMemberNotFound) {
+		return model.Member{}, false, nil
+	}
+	if err != nil {
+		return model.Member{}, false, fmt.Errorf("find active membership: %w", err)
+	}
+	return member, true, nil
 }
 
 func (r *memberRepo) FindInvitesAcrossTenants(ctx context.Context, email string) ([]model.Member, error) {

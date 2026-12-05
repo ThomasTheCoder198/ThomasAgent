@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/actor"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
+// Event.Actor is the fallback for system work. When ctx carries a signed-in user (platform/actor), Record writes
+// that user instead, so no call site names the person (plan RBAC D6).
 type Event struct {
 	Actor      string
 	Action     string
@@ -23,6 +26,9 @@ func Record(ctx context.Context, db postgres.DBTX, e Event) error {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
 		return err
+	}
+	if signedIn, ok := actor.FromContext(ctx); ok {
+		e.Actor = signedIn
 	}
 	if e.Metadata == nil {
 		e.Metadata = map[string]any{}

@@ -24,6 +24,7 @@ const organizationDeleteGroup = "organization-delete-workers"
 func (rt *coreRuntime) newOrganizationService(pool *pgxpool.Pool, redisClient *redis.Client, clients ClientContainer, repositories RepositoryContainer) orgservice.OrganizationService {
 	return orgservice.NewOrganizationService(pool, repositories.OrganizationRepo, clients.Ragx, rt.provisionPolicy(), uuid.NewString,
 		orgservice.WithDeletionRetention(rt.cfg.OrganizationDelete.Retention, time.Now),
+		orgservice.WithMemberOrgs(newMembershipDirectory(pool)),
 		orgservice.WithWorkStopper(orgclient.NewDeletionCache(pool, orgrepository.NewDeletionRepo(), redisClient, rt.cfg.Stream.BatchSize, []byte(rt.cfg.Widget.LimiterKey))))
 }
 

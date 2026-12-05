@@ -25,6 +25,7 @@ import { useWindowDrop } from "@/hooks/useWindowDrop";
 import type { Model } from "@/features/registry/types";
 import { cn } from "@/lib/cn";
 import { formatPercent, PERCENT } from "@/lib/format";
+import { useIsPlatformAdmin } from "@/lib/permissions/useCan";
 
 import { MESSAGE_MAX_RUNES, STEER_MAX_RUNES, type ChatScope } from "../contract";
 import type { ToolCount } from "../useAgentToolCount";
@@ -394,6 +395,8 @@ export function Composer({
   attachments,
 }: Props) {
   const t = useTranslations("chat");
+  // Only the admin chooses models (D11); core refuses a member's `modelId`, so the picker is not rendered for them.
+  const isAdmin = useIsPlatformAdmin();
   // Models exist but none is chosen (no `chat.default` for this org): sending waits for an explicit pick.
   const needsModel = hasModels && modelId === undefined;
   const attach = useAttachInput(attachments, busy);
@@ -440,14 +443,16 @@ export function Composer({
       <ToolProblem count={toolCount} />
       <div className="flex items-center gap-2 px-3 pb-3">
         {attach.control}
-        <ModelPicker
-          hasModels={hasModels}
-          models={models}
-          providerNames={providerNames}
-          modelId={modelId}
-          onModelChange={onModelChange}
-          className={cn(PILL, "border-border text-muted-foreground max-w-48 min-w-0 max-md:min-h-11")}
-        />
+        {isAdmin && (
+          <ModelPicker
+            hasModels={hasModels}
+            models={models}
+            providerNames={providerNames}
+            modelId={modelId}
+            onModelChange={onModelChange}
+            className={cn(PILL, "border-border text-muted-foreground max-w-48 min-w-0 max-md:min-h-11")}
+          />
+        )}
         {scope && <ScopePills scope={scope} toolCount={toolCount} />}
         <ContextMeter ratio={contextRatio} />
         <Actions

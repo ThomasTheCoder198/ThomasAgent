@@ -9,10 +9,12 @@ import { SaveBar } from "@/components/ui/SaveBar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { KB_TOOL_NAMES } from "@/features/chat/contract";
 import { loadedOr } from "@/lib/api/loaded";
+import { useAccess, useCan } from "@/lib/permissions/useCan";
 
 import { AgentHeader } from "./components/AgentHeader";
 import { ModelsTab } from "./components/ModelsTab";
-import { agentTabs, isAgentTab, TAB_QUERY_KEY, type AgentTab } from "./tab-ids";
+import { visibleAgentTabs } from "./tab-access";
+import { isAgentTab, TAB_QUERY_KEY, type AgentTab } from "./tab-ids";
 import { KnowledgeTab } from "./components/KnowledgeTab";
 import { InstructionsTab, OverviewTab, type TabProps } from "./components/tabs";
 import type { AgentDraft } from "./draft";
@@ -123,6 +125,9 @@ export function AgentSettings({
   initialTab,
 }: Props) {
   const t = useTranslations("agents");
+  const tabs = visibleAgentTabs(useAccess());
+  // Without agents.update the profile is shown as it is stored: no Save bar, and the fields cannot be edited.
+  const canUpdate = useCan("agents.update");
   const editor = useAgentEditor(orgId, initial);
   const { agent, draft, update } = editor;
   const [tab, setTab] = useState<AgentTab>(initialTab);
@@ -167,7 +172,7 @@ export function AgentSettings({
       <div className="bg-background sticky top-0 z-10">
         <div className="mx-auto w-full max-w-5xl px-4 md:px-6 lg:px-8">
           <TabsList aria-label={t("tabsLabel")}>
-            {agentTabs.map((id) => (
+            {tabs.map((id) => (
               <TabsTrigger key={id} value={id}>
                 {t(tabKey[id])}
               </TabsTrigger>
@@ -181,7 +186,7 @@ export function AgentSettings({
         className="mx-auto w-full max-w-5xl flex-1 px-4 pt-6 pb-28 outline-none md:px-6 lg:px-8"
       >
         {/* Disabling the whole fieldset while saving keeps the draft identical to what was sent. */}
-        <fieldset disabled={editor.saving} className="contents">
+        <fieldset disabled={editor.saving || !canUpdate} className="contents">
           <TabBody
             tab={tab}
             orgId={orgId}
@@ -199,14 +204,16 @@ export function AgentSettings({
           />
         </fieldset>
       </TabsContent>
-      <SaveBar
-        dirty={bar.dirty}
-        canSave={bar.canSave}
-        errorMessage={editor.errors.name ? t("nameRequired") : undefined}
-        saving={bar.saving}
-        onSave={() => void bar.save()}
-        onDiscard={bar.discard}
-      />
+      {canUpdate && (
+        <SaveBar
+          dirty={bar.dirty}
+          canSave={bar.canSave}
+          errorMessage={editor.errors.name ? t("nameRequired") : undefined}
+          saving={bar.saving}
+          onSave={() => void bar.save()}
+          onDiscard={bar.discard}
+        />
+      )}
       {navigation.dialog}
     </Tabs>
   );

@@ -336,3 +336,6 @@ it("gives a meta tool its readable title and summary, keeping the model's name b
   expect(screen.getByText(messages.composio.meta.COMPOSIO_SEARCH_TOOLS.summary)).toBeVisible();
   expect(screen.getByText("COMPOSIO_SEARCH_TOOLS")).toBeVisible();
 });
+
+// These tests drive the controls as the platform admin; member gating is tested in permissions-gating tests.
+vi.mock("@/lib/permissions/useCan", () => import("@/lib/permissions/test-admin"));

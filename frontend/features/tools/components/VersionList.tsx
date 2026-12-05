@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/Button";
 import type { Locale } from "@/i18n/config";
+import { useCan } from "@/lib/permissions/useCan";
 import { useNotify } from "@/lib/useNotify";
 import { activateVersion } from "../api";
 import { appVersionsSource } from "../pages";
@@ -18,6 +19,7 @@ export function VersionList({ orgId, appId }: { orgId: string; appId: string }) 
     format = useFormatter(),
     router = useRouter(),
     notify = useNotify();
+  const canActivate = useCan("tools.update");
   const [pending, setPending] = useState<string>();
   async function activate(id: string) {
     if (pending) return;
@@ -52,7 +54,7 @@ export function VersionList({ orgId, appId }: { orgId: string; appId: string }) 
             </div>
             {version.active ? (
               <span className="text-sm font-medium">{t("active")}</span>
-            ) : (
+            ) : canActivate ? (
               <Button
                 variant="outline"
                 pending={pending === version.id}
@@ -62,7 +64,7 @@ export function VersionList({ orgId, appId }: { orgId: string; appId: string }) 
               >
                 {t("activate")}
               </Button>
-            )}
+            ) : null}
           </li>
         )}
       />

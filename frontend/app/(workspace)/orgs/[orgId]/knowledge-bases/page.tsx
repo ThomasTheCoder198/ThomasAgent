@@ -8,6 +8,8 @@ import { LoadFailure, ServiceUnavailable } from "@/features/knowledge-bases/comp
 import { listKnowledgeBasesFirstPage } from "@/features/knowledge-bases/server";
 import { KB_TAB_PARAM, parseKbTab } from "@/features/knowledge-bases/tabs";
 import { PageHeader } from "@/features/shell/PageHeader";
+import { canAccess } from "@/lib/permissions/access";
+import { requireCan } from "@/lib/permissions/server";
 
 type FirstPage = Awaited<ReturnType<typeof listKnowledgeBasesFirstPage>>;
 
@@ -19,6 +21,13 @@ function renderList(orgId: string, loaded: FirstPage) {
   );
 }
 
+/** A KB list that is not there is the 404 state; ragx being down is the retryable service state. */
+function routeProblem(loaded: FirstPage | null) {
+  if (!loaded || loaded.ok) return null;
+  if (loaded.notFound) notFound();
+  return loaded.serviceDown ? <ServiceUnavailable requestId={loaded.requestId} /> : null;
+}
+
 export default async function KnowledgeBasesPage({
   params,
   searchParams,
@@ -28,18 +37,20 @@ export default async function KnowledgeBasesPage({
 }) {
   const orgId = decodeURIComponent((await params).orgId);
   const tab = parseKbTab((await searchParams)[KB_TAB_PARAM]);
+  const access = await requireCan(orgId, "knowledge_bases.read");
   const t = await getTranslations("kb");
   // The Connectors tab reads its own data in the browser; only the list needs the server's first page.
   const loaded = tab === "list" ? await listKnowledgeBasesFirstPage(orgId) : null;
-  if (loaded && !loaded.ok && loaded.notFound) notFound();
-  if (loaded && !loaded.ok && loaded.serviceDown) return <ServiceUnavailable requestId={loaded.requestId} />;
+  const unavailable = routeProblem(loaded);
+  if (unavailable) return unavailable;
   const list = loaded ? renderList(orgId, loaded) : null;
+  const canCreate = tab === "list" && canAccess(access, "knowledge_bases.create");
   return (
     <div className="h-full overflow-y-auto">
       <PageHeader
         title={t("title")}
         body={t("body")}
-        actions={tab === "list" ? <NewKnowledgeBaseButton orgId={orgId} /> : undefined}
+        actions={canCreate ? <NewKnowledgeBaseButton orgId={orgId} /> : undefined}
       />
       <KbTabs orgId={orgId} tab={tab} list={list} />
     </div>

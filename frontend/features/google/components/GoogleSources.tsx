@@ -13,6 +13,7 @@ import { describeError } from "@/lib/notify";
 
 import { connectorsHref } from "@/features/knowledge-bases/tabs";
 import { useGoogleConnection, type GoogleConnectionApi } from "../useGoogleConnection";
+import { useCan } from "@/lib/permissions/useCan";
 import { useKbSources, type KbSources } from "../useKbSources";
 import { AddGoogleSourceButton } from "./AddGoogleSourceButton";
 import { SourceList } from "./SourceList";
@@ -107,6 +108,7 @@ export function GoogleSources({ orgId, kbId }: { orgId: string; kbId: string }) 
   const sources = useKbSources(orgId, kbId);
   // A reconnect (from Settings' popup or an `auth_required` row) changes the rows: read them again.
   const google = useGoogleConnection(orgId, { onConnected: sources.reload });
+  const canManage = useCan("knowledge_bases.update");
   const reason = useId();
   const { count, connected, hidden, unconnected } = sectionFacts(google, sources);
   if (hidden) return null;
@@ -119,15 +121,17 @@ export function GoogleSources({ orgId, kbId }: { orgId: string; kbId: string }) 
             <span className="tabular text-muted-foreground text-xs font-normal">{count}</span>
           )}
         </h2>
-        <AddGoogleSourceButton
-          orgId={orgId}
-          kbId={kbId}
-          disabled={!connected}
-          describedBy={unconnected ? reason : undefined}
-          onAdded={(source) => sources.change((all) => [source, ...all])}
-        />
+        {canManage && (
+          <AddGoogleSourceButton
+            orgId={orgId}
+            kbId={kbId}
+            disabled={!connected}
+            describedBy={unconnected ? reason : undefined}
+            onAdded={(source) => sources.change((all) => [source, ...all])}
+          />
+        )}
       </div>
-      {unconnected && <NotConnected id={reason} orgId={orgId} />}
+      {canManage && unconnected && <NotConnected id={reason} orgId={orgId} />}
       <Body orgId={orgId} kbId={kbId} sources={sources} google={google} connected={connected} />
     </section>
   );

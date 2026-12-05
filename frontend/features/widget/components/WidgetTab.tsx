@@ -13,6 +13,7 @@ import { ConfirmDelete } from "@/features/knowledge-bases/components/ConfirmDele
 import type { Locale } from "@/i18n/config";
 import type { Loaded } from "@/lib/api/loaded";
 import type { Widget } from "@/lib/core/types";
+import { useCan } from "@/lib/permissions/useCan";
 import { useNotify } from "@/lib/useNotify";
 
 import { deleteWidget, putWidget } from "../api";
@@ -47,6 +48,8 @@ function EmptyState({
   const locale = useLocale() as Locale;
   const notify = useNotify();
   const router = useRouter();
+  // Creating the widget is `widget.create`; a reader sees that there is none, without the button.
+  const canCreate = useCan("widget.create");
   const [pending, setPending] = useState(false);
 
   async function create() {
@@ -64,9 +67,11 @@ function EmptyState({
 
   return (
     <SettingsSection title={t("emptyTitle")} hint={t("emptyBody")}>
-      <Button pending={pending} onClick={() => void create()}>
-        {t("emptyAction")}
-      </Button>
+      {canCreate && (
+        <Button pending={pending} onClick={() => void create()}>
+          {t("emptyAction")}
+        </Button>
+      )}
     </SettingsSection>
   );
 }
@@ -145,13 +150,16 @@ function WidgetEditor({
   onStateChange?: Props["onStateChange"];
 }) {
   const draft = useWidgetDraft(orgId, agentId, initial);
+  const canUpdate = useCan("widget.update");
+  const canDelete = useCan("widget.delete");
+  const canSeeVisitors = useCan("conversations.read");
   useEffect(() => {
     onStateChange?.(draft.dirty, draft.saving);
     return () => onStateChange?.(false, false);
   }, [draft.dirty, draft.saving, onStateChange]);
   return (
     <>
-      <fieldset disabled={draft.saving} className="contents">
+      <fieldset disabled={draft.saving || !canUpdate} className="contents">
         <WidgetForm draft={draft} todaySpendUsd={draft.saved.todaySpendUsd} />
         <EmbedSection
           orgId={orgId}
@@ -161,17 +169,19 @@ function WidgetEditor({
           onRotated={draft.adoptKey}
           index={5}
         />
-        <VisitorsSection orgId={orgId} agentId={agentId} index={6} />
-        <DeleteSection orgId={orgId} agentId={agentId} onDeleted={onDeleted} />
+        {canSeeVisitors && <VisitorsSection orgId={orgId} agentId={agentId} index={6} />}
+        {canDelete && <DeleteSection orgId={orgId} agentId={agentId} onDeleted={onDeleted} />}
       </fieldset>
       <WidgetPreview orgId={orgId} agentId={agentId} agentName={agentName} fields={draft.fields} />
-      <SaveBar
-        dirty={draft.dirty}
-        canSave={draft.valid}
-        saving={draft.saving}
-        onSave={() => void draft.save()}
-        onDiscard={draft.discard}
-      />
+      {canUpdate && (
+        <SaveBar
+          dirty={draft.dirty}
+          canSave={draft.valid}
+          saving={draft.saving}
+          onSave={() => void draft.save()}
+          onDiscard={draft.discard}
+        />
+      )}
     </>
   );
 }

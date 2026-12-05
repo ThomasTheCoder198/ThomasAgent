@@ -22,6 +22,7 @@ import { errorDefinitions, type ErrorCode } from "@/lib/errors/codes.gen";
 import { useNotify } from "@/lib/useNotify";
 
 import { deleteKbSource, syncKbSource } from "../api";
+import { useCan } from "@/lib/permissions/useCan";
 import { driveUrl, type KbSource } from "../contract";
 import type { GoogleConnectionApi } from "../useGoogleConnection";
 import { ConnectButton } from "./GoogleConnectCard";
@@ -148,6 +149,8 @@ function SourceRow(props: RowProps) {
   const { source, google } = props;
   const locale = useLocale() as Locale;
   const synced = useSyncedText();
+  // Sync, remove and reconnect change the KB (`knowledge_bases.update`); a reader only sees the rows.
+  const canManage = useCan("knowledge_bases.update");
   const name = source.fileId ? (
     <a href={`#${kbFileAnchor(source.fileId)}`} className="hover:underline">
       {source.name}
@@ -179,10 +182,12 @@ function SourceRow(props: RowProps) {
         {source.status === "failed" && source.errorCode && (
           <span className="tabular text-destructive text-xs">{source.errorCode}</span>
         )}
-        {source.status === "auth_required" && <ConnectButton google={google} reconnect variant="link" />}
+        {canManage && source.status === "auth_required" && (
+          <ConnectButton google={google} reconnect variant="link" />
+        )}
       </span>
       <span className="col-start-2 row-span-2 row-start-1 flex justify-end md:col-start-auto md:row-span-1 md:row-start-auto">
-        <RowMenu {...props} />
+        {canManage && <RowMenu {...props} />}
       </span>
     </li>
   );

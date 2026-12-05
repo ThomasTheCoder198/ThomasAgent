@@ -13,13 +13,21 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/features/orgs/server", () => ({ getCurrentOrg: mocks.getCurrentOrg }));
 vi.mock("@/features/settings/server", () => ({ getSettingsData: mocks.getSettingsData }));
 vi.mock("@/features/jobs/server", () => ({ loadDeadLetters: mocks.loadDeadLetters }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  notFound: () => {
+    throw new Error("not found");
+  },
+}));
+vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/features/jobs/server-sections", () => ({
   safeSectionRead: (read: Promise<unknown>) => read,
   SettingsJobsSection: ({ deadLetters }: { deadLetters: Promise<unknown> }) => {
     throw deadLetters;
   },
 }));
+
+import { MemberSettings } from "@/features/settings/components/MemberSettings";
 
 import SettingsPage from "./page";
 
@@ -74,7 +82,7 @@ describe("SettingsPage streaming", () => {
     });
 
     await waitFor(() => expect(mocks.loadDeadLetters).toHaveBeenCalledWith("org-1"));
-    expect(mocks.getSettingsData).toHaveBeenCalledWith("org-1");
+    expect(mocks.getSettingsData).toHaveBeenCalledWith("org-1", expect.anything());
     expect(pageResolved).toBe(false);
 
     await act(async () => core.resolve(settingsData));
@@ -91,4 +99,33 @@ describe("SettingsPage streaming", () => {
     expect(fallback.querySelector('[data-slot="skeleton"]')).toBeInTheDocument();
     rendered.unmount();
   });
+
+  it("shows a member without members.read the 404 state and loads nothing", async () => {
+    access.current = { isPlatformAdmin: false, permissions: ["chat.use"] };
+    try {
+      await expect(SettingsPage()).rejects.toThrow("not found");
+      expect(mocks.getSettingsData).not.toHaveBeenCalled();
+      expect(mocks.loadDeadLetters).not.toHaveBeenCalled();
+    } finally {
+      access.current = { isPlatformAdmin: true, permissions: [] };
+    }
+  });
+
+  it("gives a member with members.read the org tab only, with no platform loaders", async () => {
+    access.current = { isPlatformAdmin: false, permissions: ["members.read"] };
+    try {
+      const page = await SettingsPage();
+      expect(page.type).toBe(MemberSettings);
+      expect(mocks.getSettingsData).not.toHaveBeenCalled();
+      expect(mocks.loadDeadLetters).not.toHaveBeenCalled();
+    } finally {
+      access.current = { isPlatformAdmin: true, permissions: [] };
+    }
+  });
 });
+
+const access = vi.hoisted(() => ({ current: { isPlatformAdmin: true, permissions: [] as string[] } }));
+vi.mock("@/lib/permissions/server", () => ({
+  getAccess: async () => access.current,
+  requireCan: async () => access.current,
+}));

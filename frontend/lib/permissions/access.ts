@@ -21,3 +21,9 @@ export function accessFor(me: Pick<Me, "kind" | "memberships">, orgId: string | 
 export function canAccess(access: Access, code: PermissionCode): boolean {
   return access.isPlatformAdmin || can(access.permissions, code);
 }
+
+/** What a platform admin holds; loaders that serve platform data are told this explicitly. */
+export const ADMIN_ACCESS: Access = { isPlatformAdmin: true, permissions: [] };
+
+/** A member (not the platform admin) sees no platform data: models, providers, roles, budget, jobs. */
+export const isMemberAccess = (access: Access): boolean => !access.isPlatformAdmin;

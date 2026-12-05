@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ADMIN_ACCESS } from "@/lib/permissions/access";
+
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ toString: () => "" }),
@@ -53,7 +55,7 @@ describe("agents server loaders", () => {
       "/api/v1/orgs/o1/agents/a1/tool-sources": ok({ sourceIds: ["s1"], toolCount: 6, maxTools: 40 }),
     });
     const { getAgentPage } = await import("./server");
-    const page = await getAgentPage("o1", "a1");
+    const page = await getAgentPage("o1", "a1", ADMIN_ACCESS);
     expect(page?.toolSources).toEqual({ ok: true, data: { sourceIds: ["s1"], toolCount: 6, maxTools: 40 } });
     const paths = vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url)).pathname);
     expect(paths).not.toContain("/api/v1/orgs/o1/apps");
@@ -76,7 +78,7 @@ describe("agents server loaders", () => {
       "/api/v1/orgs/o1/model-roles": ok([]),
     });
     const { getAgentPage } = await import("./server");
-    const page = await getAgentPage("o1", "a1");
+    const page = await getAgentPage("o1", "a1", ADMIN_ACCESS);
     expect(page?.knowledgeBases).toEqual({ ok: false, message: "Ragx tạm ngưng" });
     expect(page?.models).toEqual({ ok: false, message: "Lỗi máy chủ" });
     expect(page?.roles).toEqual({ ok: true, data: [] });
@@ -90,6 +92,37 @@ describe("agents server loaders", () => {
       "/api/v1/orgs/o1/model-roles": ok([]),
     });
     const { getAgentPage } = await import("./server");
-    await expect(getAgentPage("o1", "a1")).resolves.toBeNull();
+    await expect(getAgentPage("o1", "a1", ADMIN_ACCESS)).resolves.toBeNull();
+  });
+
+  it("requests no platform route for a member and reads only what their codes allow", async () => {
+    core({ "/api/v1/orgs/o1/agents/a1": ok({ id: "a1", kbId: "kb-1" }) });
+    const { getAgentPage } = await import("./server");
+    const chatOnly = {
+      isPlatformAdmin: false,
+      permissions: ["chat.use", "agents.read", "conversations.read"],
+    };
+    const page = await getAgentPage("o1", "a1", chatOnly);
+    expect(page?.agent.id).toBe("a1");
+    const paths = vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url)).pathname);
+    // Only the agent itself: no models, roles, KB list, tool sources or widget.
+    expect(paths).toEqual(["/api/v1/orgs/o1/agents/a1"]);
+  });
+
+  it("lets a content editor read the KB list, tool sources and widget but never models or roles", async () => {
+    core({
+      "/api/v1/orgs/o1/agents/a1": ok({ id: "a1" }),
+      "/api/v1/orgs/o1/apps/ragx/knowledge-bases": ok([]),
+      "/api/v1/orgs/o1/agents/a1/tool-sources": ok({ sourceIds: [], toolCount: 0, maxTools: 40 }),
+      "/api/v1/orgs/o1/agents/a1/widget": fail(404, "WIDGET_NOT_FOUND", "x"),
+    });
+    const { getAgentPage } = await import("./server");
+    const { normalize } = await import("@/lib/permissions/set");
+    const { PRESETS } = await import("@/lib/permissions/catalog.gen");
+    const preset = PRESETS.find((p) => p.key === "content_editor")!;
+    await getAgentPage("o1", "a1", { isPlatformAdmin: false, permissions: normalize(preset.permissions) });
+    const paths = vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url)).pathname);
+    expect(paths.some((p) => p === "/api/v1/models" || p.endsWith("/model-roles"))).toBe(false);
+    expect(paths).toContain("/api/v1/orgs/o1/apps/ragx/knowledge-bases");
   });
 });

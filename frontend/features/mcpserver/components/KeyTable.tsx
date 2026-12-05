@@ -7,6 +7,7 @@ import { useRef, useState, type RefObject } from "react";
 import { Pager, pagerKeyHandler } from "@/components/Pager";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { useCan } from "@/lib/permissions/useCan";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,6 +62,9 @@ function StatusBadge({ mcpKey, now }: { mcpKey: McpKey; now: number }) {
 function RowMenu({ mcpKey, onEdit, onRevoke }: { mcpKey: McpKey } & Pick<Props, "onEdit" | "onRevoke">) {
   const t = useTranslations("mcpServer");
   const opener = useRef<HTMLButtonElement>(null);
+  const canEdit = useCan("mcp_keys.update");
+  const canRevoke = useCan("mcp_keys.delete");
+  if (!canEdit && !canRevoke) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -74,14 +78,18 @@ function RowMenu({ mcpKey, onEdit, onRevoke }: { mcpKey: McpKey } & Pick<Props, 
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={() => onEdit(mcpKey, opener)}>
-          <Pencil aria-hidden />
-          {t("edit")}
-        </DropdownMenuItem>
-        <DropdownMenuItem variant="destructive" onSelect={() => onRevoke(mcpKey, opener)}>
-          <Trash2 aria-hidden />
-          {t("revoke")}
-        </DropdownMenuItem>
+        {canEdit && (
+          <DropdownMenuItem onSelect={() => onEdit(mcpKey, opener)}>
+            <Pencil aria-hidden />
+            {t("edit")}
+          </DropdownMenuItem>
+        )}
+        {canRevoke && (
+          <DropdownMenuItem variant="destructive" onSelect={() => onRevoke(mcpKey, opener)}>
+            <Trash2 aria-hidden />
+            {t("revoke")}
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

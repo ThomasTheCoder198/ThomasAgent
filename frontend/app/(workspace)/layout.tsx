@@ -15,6 +15,7 @@ import { Sidebar, type NavItem } from "@/features/shell/Sidebar";
 import { isCollapsedValue, SIDEBAR_COOKIE } from "@/features/shell/sidebar-state";
 import { UserMenu } from "@/features/shell/UserMenu";
 import { accessFor } from "@/lib/permissions/access";
+import { canSeeNav, type NavKey } from "@/lib/permissions/nav";
 import { PermissionsProvider } from "@/lib/permissions/PermissionsProvider";
 import { pathFromHeaders } from "@/lib/request-path";
 
@@ -29,20 +30,25 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
     : { recents: [], next: null };
   const access = accessFor(me, current?.id);
   const orgIds = orgs.map((org) => org.id);
-  const items: NavItem[] = [
-    { href: "/agents", label: t("shell.agents"), icon: Bot },
-    {
-      // Straight to the current org's list; /knowledge-bases is the fallback when there is no org yet.
-      href: current ? orgHome(current.id) : "/knowledge-bases",
-      label: t("shell.knowledgeBases"),
-      icon: LibraryBig,
-      lines: ["kb"],
-      orgScope: { orgIds, serverOrgId: current?.id ?? null },
-    },
-    { href: "/tools", label: t("shell.tools"), icon: Waypoints, lines: ["app", "mcp", "cmp"] },
-    { href: "/usage", label: t("shell.usage"), icon: BarChart3 },
-    { href: SETTINGS_ROUTE, label: t("shell.settings"), icon: Settings },
+  const entries: [NavKey, NavItem][] = [
+    ["agents", { href: "/agents", label: t("shell.agents"), icon: Bot }],
+    [
+      "knowledgeBases",
+      {
+        // Straight to the current org's list; /knowledge-bases is the fallback when there is no org yet.
+        href: current ? orgHome(current.id) : "/knowledge-bases",
+        label: t("shell.knowledgeBases"),
+        icon: LibraryBig,
+        lines: ["kb"],
+        orgScope: { orgIds, serverOrgId: current?.id ?? null },
+      },
+    ],
+    ["tools", { href: "/tools", label: t("shell.tools"), icon: Waypoints, lines: ["app", "mcp", "cmp"] }],
+    ["usage", { href: "/usage", label: t("shell.usage"), icon: BarChart3 }],
+    ["settings", { href: SETTINGS_ROUTE, label: t("shell.settings"), icon: Settings }],
   ];
+  // A nav item the caller cannot read is not rendered at all, so the rail closes up with no gap.
+  const items = entries.filter(([key]) => canSeeNav(access, key)).map(([, item]) => item);
   return (
     <PermissionsProvider isPlatformAdmin={access.isPlatformAdmin} permissions={access.permissions}>
       <ShellFrame

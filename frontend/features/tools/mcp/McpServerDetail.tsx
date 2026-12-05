@@ -7,6 +7,7 @@ import { DetailHeader } from "../components/DetailHeader";
 import { useNotify } from "@/lib/useNotify";
 import { ApiError } from "@/lib/api/client";
 import { ErrorCode } from "@/lib/errors/codes.gen";
+import { useCan } from "@/lib/permissions/useCan";
 import { DeleteMcpServerDialog } from "./DeleteMcpServerDialog";
 import { McpConnection } from "./McpConnection";
 import { McpToolList } from "./McpToolList";
@@ -41,6 +42,10 @@ export function McpServerDetail({
   renderKey: string;
 }) {
   const t = useTranslations("mcp");
+  // Connection holds test, refresh, secret and sign-in (`tools.update`); delete is `tools.delete`.
+  const canUpdate = useCan("tools.update");
+  const canDelete = useCan("tools.delete");
+  const tabs = MCP_DETAIL_TABS.filter((tab) => tab !== "connection" || canUpdate);
   useOAuthReturn(oauth);
   return (
     <div className="h-full overflow-y-auto">
@@ -48,12 +53,12 @@ export function McpServerDetail({
         tab="mcp"
         title={server.name}
         body={server.slug}
-        actions={<DeleteMcpServerDialog orgId={orgId} server={server} />}
+        actions={canDelete ? <DeleteMcpServerDialog orgId={orgId} server={server} /> : undefined}
       />
       <div className="mx-auto w-full max-w-5xl px-4 pb-16 md:px-6 lg:px-8">
         <Tabs defaultValue={MCP_DETAIL_TABS[0]}>
           <TabsList>
-            {MCP_DETAIL_TABS.map((tab) => (
+            {tabs.map((tab) => (
               <TabsTrigger key={tab} value={tab}>
                 {t(`tabs.${tab}`)}
               </TabsTrigger>
@@ -62,9 +67,11 @@ export function McpServerDetail({
           <TabsContent value="tools">
             <McpToolList key={renderKey} orgId={orgId} serverId={server.id} />
           </TabsContent>
-          <TabsContent value="connection">
-            <McpConnection orgId={orgId} server={server} />
-          </TabsContent>
+          {canUpdate && (
+            <TabsContent value="connection">
+              <McpConnection orgId={orgId} server={server} />
+            </TabsContent>
+          )}
         </Tabs>
       </div>
     </div>

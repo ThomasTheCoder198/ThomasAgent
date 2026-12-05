@@ -15,6 +15,7 @@ import {
 import type { Locale } from "@/i18n/config";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import type { KbFile } from "@/lib/ragx/types";
+import { useCan } from "@/lib/permissions/useCan";
 import { useNotify } from "@/lib/useNotify";
 
 import { deleteFile, retryFile } from "../api";
@@ -84,7 +85,9 @@ function RowActions({
   onDelete: (fromMenu: boolean) => void;
 }) {
   const t = useTranslations("kb");
-  const failed = file.status === "failed";
+  // Retry and delete are changes to the KB (`knowledge_bases.update`); download stays for a reader.
+  const canChange = useCan("knowledge_bases.update");
+  const failed = canChange && file.status === "failed";
   return (
     <>
       <span className="flex items-center justify-end max-md:hidden">
@@ -110,15 +113,17 @@ function RowActions({
             <RotateCw aria-hidden />
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("delete")}
-          title={t("delete")}
-          onClick={() => onDelete(false)}
-        >
-          <Trash2 aria-hidden />
-        </Button>
+        {canChange && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("delete")}
+            title={t("delete")}
+            onClick={() => onDelete(false)}
+          >
+            <Trash2 aria-hidden />
+          </Button>
+        )}
       </span>
       <span className="flex items-center justify-end md:hidden">
         <DropdownMenu>
@@ -144,10 +149,12 @@ function RowActions({
                 {t("retry")}
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem variant="destructive" onSelect={() => onDelete(true)}>
-              <Trash2 aria-hidden />
-              {t("delete")}
-            </DropdownMenuItem>
+            {canChange && (
+              <DropdownMenuItem variant="destructive" onSelect={() => onDelete(true)}>
+                <Trash2 aria-hidden />
+                {t("delete")}
+              </DropdownMenuItem>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </span>

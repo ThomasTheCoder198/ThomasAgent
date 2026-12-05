@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/DropdownMenu";
 import { cn } from "@/lib/cn";
+import { useIsPlatformAdmin } from "@/lib/permissions/useCan";
 
 import type { Organization } from "./contract";
 import { knownOrg, rememberOrgs } from "./known-orgs";
@@ -54,6 +55,8 @@ function useLiveCurrentOrg(orgs: Organization[], serverCurrent: Organization | n
 /** The org the operator is working in, on the sign under the brand; switching is a link, not a client state. */
 export function OrgPlate({ orgs, nextCursor = null, current: serverCurrent, failed }: Props) {
   const t = useTranslations("orgs");
+  // Creating, editing and deleting orgs are platform-admin routes: a member only switches between their own.
+  const isAdmin = useIsPlatformAdmin();
   const router = useRouter();
   const deleting = orgs.some((org) => org.ragxStatus === "deleting");
   useEffect(() => {
@@ -118,19 +121,21 @@ export function OrgPlate({ orgs, nextCursor = null, current: serverCurrent, fail
               }}
             />
           </div>
-          <DropdownMenuGroup className="bg-sidebar-accent/60 p-1">
-            {current && (
-              <DropdownMenuItem onSelect={() => setDialog("edit")}>
-                <Settings2 aria-hidden className="size-4" />
-                {t("settings")}
+          {isAdmin && (
+            <DropdownMenuGroup className="bg-sidebar-accent/60 p-1">
+              {current && (
+                <DropdownMenuItem onSelect={() => setDialog("edit")}>
+                  <Settings2 aria-hidden className="size-4" />
+                  {t("settings")}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onSelect={() => setDialog("create")}>
+                <Plus aria-hidden className="size-4" />
+                {t("new")}
               </DropdownMenuItem>
-            )}
-            <DropdownMenuItem onSelect={() => setDialog("create")}>
-              <Plus aria-hidden className="size-4" />
-              {t("new")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setDialog("deleted")}>{t("deletedTitle")}</DropdownMenuItem>
-          </DropdownMenuGroup>
+              <DropdownMenuItem onSelect={() => setDialog("deleted")}>{t("deletedTitle")}</DropdownMenuItem>
+            </DropdownMenuGroup>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
       {dialog === "deleted" && <DeletedOrgsDialog open onOpenChange={close} returnFocusRef={triggerRef} />}

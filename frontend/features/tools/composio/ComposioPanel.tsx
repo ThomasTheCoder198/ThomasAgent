@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import type { Locale } from "@/i18n/config";
 import type { AppTool } from "@/lib/core/types";
+import { useCan } from "@/lib/permissions/useCan";
 import { useNotify } from "@/lib/useNotify";
 import { ToolList } from "../components/ToolList";
 import { composioToolsSource } from "../pages";
@@ -52,6 +53,7 @@ function MetaTools({ orgId, settings, renderKey }: Props) {
   const t = useTranslations("composio"),
     locale = useLocale() as Locale;
   const { pending, refresh } = useRefreshTools(orgId);
+  const canUpdate = useCan("tools.update");
   // Composio writes a meta tool's name and description for the model; the operator reads the catalog's wording.
   const present = useCallback(
     (tool: AppTool) => {
@@ -69,16 +71,18 @@ function MetaTools({ orgId, settings, renderKey }: Props) {
           </h3>
           <p className="text-muted-foreground max-w-prose text-sm">{t("metaToolsHint")}</p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          pending={pending}
-          disabled={settings.toolkits.length === 0}
-          onClick={() => void refresh()}
-        >
-          {!pending && <RefreshCw aria-hidden />}
-          {t("refreshTools")}
-        </Button>
+        {canUpdate && (
+          <Button
+            variant="outline"
+            size="sm"
+            pending={pending}
+            disabled={settings.toolkits.length === 0}
+            onClick={() => void refresh()}
+          >
+            {!pending && <RefreshCw aria-hidden />}
+            {t("refreshTools")}
+          </Button>
+        )}
       </div>
       <ToolList
         key={renderKey}

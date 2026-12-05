@@ -15,6 +15,8 @@ import { getComposioStatus } from "@/features/tools/composio/server";
 import { toolsTabOf } from "@/features/tools/contract";
 import { AddMcpServerDialog } from "@/features/tools/mcp/AddMcpServerDialog";
 import { McpServerList } from "@/features/tools/mcp/McpServerList";
+import { canAccess } from "@/lib/permissions/access";
+import { requireCan } from "@/lib/permissions/server";
 
 async function composioPane(orgId: string, renderKey: string) {
   const composio = await getComposioStatus(orgId);
@@ -29,6 +31,8 @@ export default async function ToolsPage({ searchParams }: { searchParams: Promis
   const { org, failed, requestId } = await getCurrentOrg();
   if (failed) return <ServiceUnavailable requestId={requestId} />;
   if (!org) return <NoOrgState />;
+  const access = await requireCan(org.id, "tools.read");
+  const canCreate = canAccess(access, "tools.create");
   const [t, { tab }] = await Promise.all([getTranslations("tools"), searchParams]);
   const active = toolsTabOf(tab);
   // A fresh key per render: after an upload, a delete or a refresh the router re-renders this page and the lists reload.
@@ -40,8 +44,8 @@ export default async function ToolsPage({ searchParams }: { searchParams: Promis
   };
   // The primary action sits in the header for every tab that has one; Composio is configured by the platform.
   const actions = {
-    apps: <UploadAppButton orgId={org.id} />,
-    mcp: <AddMcpServerDialog orgId={org.id} />,
+    apps: canCreate ? <UploadAppButton orgId={org.id} /> : null,
+    mcp: canCreate ? <AddMcpServerDialog orgId={org.id} /> : null,
     composio: null,
   }[active];
   return (

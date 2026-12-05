@@ -60,4 +60,29 @@ describe("ChatPage org states", () => {
       expect(getConversation).toHaveBeenCalledWith("org-a", "c-old");
     });
   });
+
+  describe("a member", () => {
+    it("reads no model catalog: no models, providers or roles, and the surface gets no model choice", async () => {
+      current.value = { org: { id: "org-a" }, orgs: [], failed: false };
+      access.current = { isPlatformAdmin: false, permissions: ["chat.use", "agents.read"] };
+      vi.mocked(getModelChoice).mockClear();
+      vi.mocked(getConversation).mockResolvedValue(null);
+      vi.mocked(listAgents).mockResolvedValue({ ok: true, data: [] } as Awaited<
+        ReturnType<typeof listAgents>
+      >);
+      try {
+        const page = await ChatPage({ chatId: "c1", fresh: true });
+        expect(getModelChoice).not.toHaveBeenCalled();
+        expect(page.props.modelChoice).toMatchObject({ hasModels: false, defaultModelId: undefined });
+      } finally {
+        access.current = { isPlatformAdmin: true, permissions: [] };
+      }
+    });
+  });
 });
+
+const access = vi.hoisted(() => ({ current: { isPlatformAdmin: true, permissions: [] as string[] } }));
+vi.mock("@/lib/permissions/server", () => ({
+  getAccess: async () => access.current,
+  requireCan: async () => access.current,
+}));

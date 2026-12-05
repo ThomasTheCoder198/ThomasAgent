@@ -12,6 +12,7 @@ import { orgHome } from "@/features/orgs/contract";
 import type { Locale } from "@/i18n/config";
 import { cn } from "@/lib/cn";
 import type { KnowledgeBase } from "@/lib/ragx/types";
+import { useCan } from "@/lib/permissions/useCan";
 
 import { deleteKnowledgeBase } from "../api";
 import { ConfirmDelete } from "./ConfirmDelete";
@@ -29,6 +30,8 @@ export function KnowledgeBaseHeader({
   const t = useTranslations("kb");
   const locale = useLocale() as Locale;
   const router = useRouter();
+  const canRename = useCan("knowledge_bases.update");
+  const canDelete = useCan("knowledge_bases.delete");
   const [dialog, setDialog] = useState<"rename" | "delete" | null>(null);
   const close = (open: boolean) => !open && setDialog(null);
   return (
@@ -53,10 +56,12 @@ export function KnowledgeBaseHeader({
         }
         actions={
           <>
-            <Button variant="outline" onClick={() => setDialog("rename")}>
-              {t("rename")}
-            </Button>
-            {!knowledgeBase.isDefault && (
+            {canRename && (
+              <Button variant="outline" onClick={() => setDialog("rename")}>
+                {t("rename")}
+              </Button>
+            )}
+            {canDelete && !knowledgeBase.isDefault && (
               <Button
                 variant="outline"
                 className="border-destructive text-destructive hover:bg-destructive/10"

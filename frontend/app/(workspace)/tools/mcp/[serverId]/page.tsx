@@ -4,6 +4,7 @@ import { NoOrgState } from "@/features/orgs/NoOrgState";
 import { ServiceUnavailable } from "@/features/knowledge-bases/components/LoadFailure";
 import { McpServerDetail } from "@/features/tools/mcp/McpServerDetail";
 import { getMcpServerPage } from "@/features/tools/mcp/server";
+import { requireCan } from "@/lib/permissions/server";
 export default async function McpPage({
   params,
   searchParams,
@@ -14,6 +15,7 @@ export default async function McpPage({
   const { org, failed, requestId } = await getCurrentOrg();
   if (failed) return <ServiceUnavailable requestId={requestId} />;
   if (!org) return <NoOrgState />;
+  await requireCan(org.id, "tools.read");
   const { serverId } = await params,
     loaded = await getMcpServerPage(org.id, serverId);
   if (!loaded.ok) return <ServiceUnavailable requestId={loaded.requestId} />;

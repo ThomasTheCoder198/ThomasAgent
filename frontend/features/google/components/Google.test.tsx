@@ -274,3 +274,6 @@ function fakePicker(id: string) {
     Action: { PICKED: "picked", CANCEL: "cancel" },
   };
 }
+
+// These tests drive the controls as the platform admin; member gating is tested in permissions-gating tests.
+vi.mock("@/lib/permissions/useCan", () => import("@/lib/permissions/test-admin"));

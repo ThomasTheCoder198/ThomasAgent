@@ -8,6 +8,7 @@ import { getAgentWidget } from "@/features/widget/server";
 import { ApiError } from "@/lib/api/client";
 import { serverFetchOptional, serverFetchPage, serverFetchResult, type Loaded } from "@/lib/api/server";
 import { PAGE_SIZE, pageQuery } from "@/lib/pagination";
+import { canAccess, type Access } from "@/lib/permissions/access";
 import type { Agent, OrgModelRole, AgentToolSources, Widget } from "@/lib/core/types";
 import type { KnowledgeBase } from "@/lib/ragx/types";
 
@@ -43,15 +44,27 @@ export type AgentPageData = {
   widget: Loaded<Widget | null>;
 };
 
-/** Supporting lists never silently become empty: a failure is carried to the tab that needs it. */
-export async function getAgentPage(orgId: string, id: string): Promise<AgentPageData | null> {
+const notLoaded = <T>(data: T): Loaded<T> => ({ ok: true, data });
+
+/**
+ * Supporting lists never silently become empty: a failure is carried to the tab that needs it. A list the caller
+ * may not read is not requested at all (core would answer FORBIDDEN): the models and roles are platform data, and
+ * only the admin chooses models (D11); the KB list, tool sources and widget follow their own read codes. The tabs
+ * that would show a skipped list are hidden (see `visibleAgentTabs`), so `notLoaded` is never rendered as data.
+ */
+export async function getAgentPage(orgId: string, id: string, access: Access): Promise<AgentPageData | null> {
+  const admin = access.isPlatformAdmin;
   const [agent, knowledgeBases, models, roles, toolSources, widget] = await Promise.all([
     serverFetchOptional<Agent | null>(AGENT_PATHS.agent(orgId, id), null),
-    serverFetchResult<KnowledgeBase[]>(RAGX_PATHS.knowledgeBases(orgId)),
-    serverFetchResult<Model[]>(REGISTRY_PATHS.models),
-    serverFetchResult<OrgModelRole[]>(ORG_ROLE_PATHS.roles(orgId)),
-    getAgentSources(orgId, id),
-    getAgentWidget(orgId, id),
+    canAccess(access, "knowledge_bases.read")
+      ? serverFetchResult<KnowledgeBase[]>(RAGX_PATHS.knowledgeBases(orgId))
+      : notLoaded<KnowledgeBase[]>([]),
+    admin ? serverFetchResult<Model[]>(REGISTRY_PATHS.models) : notLoaded<Model[]>([]),
+    admin ? serverFetchResult<OrgModelRole[]>(ORG_ROLE_PATHS.roles(orgId)) : notLoaded<OrgModelRole[]>([]),
+    canAccess(access, "tools.read")
+      ? getAgentSources(orgId, id)
+      : notLoaded<AgentToolSources>({ sourceIds: [], toolCount: 0, maxTools: 0 }),
+    canAccess(access, "widget.read") ? getAgentWidget(orgId, id) : notLoaded<Widget | null>(null),
   ]);
   return agent ? { orgId, agent, knowledgeBases, models, roles, toolSources, widget } : null;
 }

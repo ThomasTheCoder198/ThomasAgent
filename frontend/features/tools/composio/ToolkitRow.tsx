@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/AlertDialog";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { useCan } from "@/lib/permissions/useCan";
 import { ToolkitLogo } from "./ToolkitLogo";
 import type { PendingConnect } from "./useToolkitConnect";
 import type { ComposioToolkit, ComposioToolkitStatus } from "./types";
@@ -136,12 +137,15 @@ function PendingAction({ pending, onCancel }: Pick<Props, "pending" | "onCancel"
 function RowActions({ toolkit, pending, onConnect, onCancel, onDisconnect }: Props) {
   const t = useTranslations("composio");
   const [confirming, setConfirming] = useState(false);
+  // Connect and enable change the org's tools (`tools.update`), disconnect removes them (`tools.delete`).
+  const canConnect = useCan("tools.update");
+  const canDisconnect = useCan("tools.delete");
   if (pending?.slug === toolkit.slug) return <PendingAction pending={pending} onCancel={onCancel} />;
   const busy = pending !== null;
   return (
     <span className="flex flex-wrap items-center gap-2">
-      <ConnectAction toolkit={toolkit} busy={busy} onConnect={onConnect} />
-      {toolkit.state !== "available" && (
+      {canConnect && <ConnectAction toolkit={toolkit} busy={busy} onConnect={onConnect} />}
+      {canDisconnect && toolkit.state !== "available" && (
         <Button variant="outline" disabled={busy} onClick={() => setConfirming(true)}>
           {t(toolkit.state === "enabled" ? "turnOff" : "disconnect")}
         </Button>

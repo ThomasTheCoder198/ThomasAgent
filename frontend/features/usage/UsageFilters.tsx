@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 
 import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
+import { useIsPlatformAdmin } from "@/lib/permissions/useCan";
 
 import { OrgFilter } from "./OrgFilter";
 import {
@@ -35,6 +36,8 @@ const PRESET_LABEL = { "7d": "preset7", "30d": "preset30", month: "presetMonth" 
 /** One row of filters above everything they scope (dataviz): the date range first, then the org. */
 export function UsageFilters({ range, today, org, selected, orgId, onNavigate }: FilterProps) {
   const t = useTranslations("usage");
+  // A member sees their own org only; the switcher in the sidebar is the way to change it.
+  const isAdmin = useIsPlatformAdmin();
   const locale = useLocale();
   const day = (date: string) =>
     new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(
@@ -50,7 +53,9 @@ export function UsageFilters({ range, today, org, selected, orgId, onNavigate }:
           onChange={(preset) => onNavigate(usageHref(presetRange(preset, today), orgId))}
           className="w-full sm:w-auto"
         />
-        {org && <OrgFilter selected={selected} onChange={(next) => onNavigate(usageHref(range, next))} />}
+        {isAdmin && org && (
+          <OrgFilter selected={selected} onChange={(next) => onNavigate(usageHref(range, next))} />
+        )}
       </div>
       <p className="text-muted-foreground text-caption">
         {t("rangeShown", { from: day(range.from), to: day(lastDayOf(range)) })}

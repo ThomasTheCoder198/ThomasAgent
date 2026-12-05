@@ -63,3 +63,7 @@ A failed model Test shows its reason inline in the row. `RoleBody` stores the ca
 Assignable core roles are chat.default, chat.fast, vision and decision. Vision is retained for M5 chat image attachments when the chat model cannot read images.
 
 - Models: the provider menu "Models" lists its stored models; Edit changes display name, capabilities, context window and prices (blank number = unknown; the model ID is read-only) via `PATCH /api/v1/models/{id}`; Delete confirms and shows `LLM_MODEL_IN_USE` (role assigned or Agent pins it) inline.
+
+## Member view (RBAC C3)
+
+A member never reaches the platform tab, providers, roles, budget or Jobs. `getSettingsData(orgId, access)` returns `null` without any request for a member, and the page renders `components/MemberSettings` (the org tab only) when they hold `members.read`, otherwise the 404 state. `components/MembersSlot` is the empty place the Members section (C4) mounts into.

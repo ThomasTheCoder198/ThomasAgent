@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import type { Agent } from "@/lib/core/types";
 import { formatTokens } from "@/lib/format";
+import { useCan } from "@/lib/permissions/useCan";
 
 import type { AgentDraft, DraftErrors } from "../draft";
 import { DeleteAgentSection } from "./DeleteAgentSection";
@@ -22,6 +23,7 @@ export type TabProps = {
 
 export function OverviewTab({ orgId, agent, draft, update, errors }: TabProps) {
   const t = useTranslations("agents");
+  const canDelete = useCan("agents.delete");
   return (
     <>
       <SettingsSection index={0} title={t("name")}>
@@ -63,7 +65,7 @@ export function OverviewTab({ orgId, agent, draft, update, errors }: TabProps) {
           {agent.id}
         </code>
       </SettingsSection>
-      <DeleteAgentSection orgId={orgId} id={agent.id} name={agent.name} index={3} />
+      {canDelete && <DeleteAgentSection orgId={orgId} id={agent.id} name={agent.name} index={3} />}
     </>
   );
 }

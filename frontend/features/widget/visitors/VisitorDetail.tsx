@@ -10,6 +10,8 @@ import type { Locale } from "@/i18n/config";
 import type { WidgetConversation, WidgetVisitor } from "@/lib/core/types";
 import { formatCost, formatDateTime } from "@/lib/format";
 
+import { useCan } from "@/lib/permissions/useCan";
+
 import { eraseVisitor, getVisitorConversation, listVisitorConversations } from "../api";
 import { visitorLabel } from "./label";
 import { RemoteBoundary } from "./RemoteBoundary";
@@ -72,6 +74,7 @@ export function VisitorDetail({ orgId, agentId, visitor, onBack, onErased }: Pro
   const t = useTranslations("widget.visitors");
   const locale = useLocale() as Locale;
   const [open, setOpen] = useState<WidgetConversation | null>(null);
+  const canErase = useCan("conversations.delete");
   const [confirming, setConfirming] = useState(false);
   const { state, reload } = useRemote(
     (l) => listVisitorConversations(orgId, agentId, visitor.id, l),
@@ -126,13 +129,15 @@ export function VisitorDetail({ orgId, agentId, visitor, onBack, onErased }: Pro
           )
         }
       </RemoteBoundary>
-      <div className="border-divider border-t pt-4">
-        <p className="text-muted-foreground mb-3 text-sm">{t("eraseHint")}</p>
-        <Button variant="destructive" onClick={() => setConfirming(true)}>
-          <Trash2 aria-hidden />
-          {t("erase")}
-        </Button>
-      </div>
+      {canErase && (
+        <div className="border-divider border-t pt-4">
+          <p className="text-muted-foreground mb-3 text-sm">{t("eraseHint")}</p>
+          <Button variant="destructive" onClick={() => setConfirming(true)}>
+            <Trash2 aria-hidden />
+            {t("erase")}
+          </Button>
+        </div>
+      )}
       {confirming && (
         <ConfirmDelete
           onOpenChange={setConfirming}

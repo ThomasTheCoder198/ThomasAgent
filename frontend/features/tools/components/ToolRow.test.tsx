@@ -140,3 +140,6 @@ describe("ToolRow", () => {
     expect(screen.getByRole("radio", { name: "Ask first" })).toBeDisabled();
   });
 });
+
+// These tests drive the controls as the platform admin; member gating is tested in permissions-gating tests.
+vi.mock("@/lib/permissions/useCan", () => import("@/lib/permissions/test-admin"));

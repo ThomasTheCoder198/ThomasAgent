@@ -46,3 +46,7 @@ bunx playwright test e2e/budget-usage.spec.ts   # against `bun run dev:mock`
 ## FB-1b collections
 
 Usage fetchers (`details.ts` `collectUsage`) follow the `/usage` cursor: core keeps complete totals in every response and pages each breakdown array independently, so the fetcher concatenates the arrays across pages for the existing charts.
+
+## Member scope (RBAC C3)
+
+`scope.ts` — a member is locked to the org they work in (`?orgId=` is ignored, the org filter is not rendered, no other org is looked up). Core still refuses `/usage` for a member until B6.

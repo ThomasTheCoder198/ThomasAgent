@@ -33,3 +33,11 @@ The UI only hides: core stays the authority and answers `FORBIDDEN` (missing cod
 ## Common failures
 
 - Drift test red → `permissions.json` changed without regenerating → run `task gen`.
+
+## Gating the UI (RBAC C3)
+
+- `nav.ts` — `canSeeNav(access, key)`: Agents ← `agents.read`, Knowledge Base ← `knowledge_bases.read`, Tools ← `tools.read`, Usage ← `usage.read`, Settings ← admin or `members.read`. The workspace layout filters the rail with it; a hidden item leaves no gap.
+- `server.ts` — `getAccess(orgId)` and `requireCan(orgId, code)` (a page the caller cannot read renders the 404 state). One `/auth/me` per request (`getMe` is `cache`d).
+- `useCan` / `useIsPlatformAdmin` / `useAccess` hide controls: a control the caller lacks is **not rendered** (never disabled). Form fields of a profile without `*.update` are shown read-only with no Save bar.
+- Platform data (models, providers, roles, budget, signing keys, jobs summary) is requested only for the platform admin; loaders take an `Access` and skip the call for a member.
+- Tests: `testing.tsx` (`AsMember`, `AsAdmin`, `presetSet`) wraps a component in a provider; `test-admin.ts` stands in for `useCan` in tests that drive controls as the admin.

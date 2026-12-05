@@ -19,6 +19,7 @@ import type { Locale } from "@/i18n/config";
 import type { Widget } from "@/lib/core/types";
 import { useNotify } from "@/lib/useNotify";
 
+import { useCan } from "@/lib/permissions/useCan";
 import { rotateWidgetKey } from "../api";
 
 type Props = {
@@ -38,6 +39,7 @@ export function EmbedSection({ orgId, agentId, snippet, live, onRotated, index }
   const locale = useLocale() as Locale;
   const notify = useNotify();
   const [confirming, setConfirming] = useState(false);
+  const canRotate = useCan("widget.update");
   const [rotating, setRotating] = useState(false);
 
   async function copy() {
@@ -74,10 +76,12 @@ export function EmbedSection({ orgId, agentId, snippet, live, onRotated, index }
             <Copy aria-hidden />
             {t("embedCopy")}
           </Button>
-          <Button variant="ghost" onClick={() => setConfirming(true)}>
-            <KeyRound aria-hidden />
-            {t("rotate")}
-          </Button>
+          {canRotate && (
+            <Button variant="ghost" onClick={() => setConfirming(true)}>
+              <KeyRound aria-hidden />
+              {t("rotate")}
+            </Button>
+          )}
         </div>
       </div>
       <AlertDialog open={confirming} onOpenChange={(open) => !rotating && setConfirming(open)}>

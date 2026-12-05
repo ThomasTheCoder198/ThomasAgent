@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useId } from "react";
 
 import { Button } from "@/components/ui/Button";
+import { useCan } from "@/lib/permissions/useCan";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { errorMessageOf } from "@/features/inspector/step-view";
 import type { Locale } from "@/i18n/config";
@@ -57,6 +58,9 @@ function EntryRow({
   const t = useTranslations("jobs");
   const locale = useLocale() as Locale;
   const rowId = useId();
+  // Replay is `debug.update`, discard is `debug.delete`; a reader sees the failed jobs only.
+  const canReplay = useCan("debug.update");
+  const canDiscard = useCan("debug.delete");
   return (
     <li className="border-divider flex flex-col gap-3 border-t py-3 first:border-t-0 md:flex-row md:items-center md:gap-6">
       <div id={rowId} className="flex min-w-0 flex-1 flex-col gap-1">
@@ -75,7 +79,7 @@ function EntryRow({
         </p>
       </div>
       <div className="flex shrink-0 gap-2">
-        {entry.replayable && (
+        {canReplay && entry.replayable && (
           <Button
             variant="outline"
             size="sm"
@@ -87,16 +91,18 @@ function EntryRow({
             {t("replay")}
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-describedby={rowId}
-          disabled={busy}
-          onClick={() => onDiscard(entry)}
-        >
-          <Trash2 aria-hidden />
-          {t("discard")}
-        </Button>
+        {canDiscard && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-describedby={rowId}
+            disabled={busy}
+            onClick={() => onDiscard(entry)}
+          >
+            <Trash2 aria-hidden />
+            {t("discard")}
+          </Button>
+        )}
       </div>
     </li>
   );
@@ -141,7 +147,8 @@ type HeaderProps = Pick<Props, "list" | "pending" | "onReplayAll"> & { headingId
 function SourceHeader({ list, pending, onReplayAll, headingId }: HeaderProps) {
   const t = useTranslations("jobs");
   const entries = list.status === "ok" ? list.entries : [];
-  const replayable = entries.length > 0 && entries.every((entry) => entry.replayable);
+  const canReplay = useCan("debug.update");
+  const replayable = canReplay && entries.length > 0 && entries.every((entry) => entry.replayable);
   return (
     <header className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
       <h2 id={headingId} className="text-lg font-semibold tracking-tight">

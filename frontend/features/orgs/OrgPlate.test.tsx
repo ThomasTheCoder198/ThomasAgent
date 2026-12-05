@@ -270,3 +270,6 @@ it("shows a restored organization when refreshed server props arrive while the m
   view.rerender(wrap([demo, { ...demo, id: "restored", name: "Restored org" }]));
   expect(await screen.findByRole("menuitem", { name: /Restored org/ })).toBeInTheDocument();
 });
+
+// These tests drive the controls as the platform admin; member gating is tested in permissions-gating tests.
+vi.mock("@/lib/permissions/useCan", () => import("@/lib/permissions/test-admin"));

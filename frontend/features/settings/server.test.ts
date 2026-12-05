@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ADMIN_ACCESS } from "@/lib/permissions/access";
+
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({
   cookies: async () => ({ toString: () => "" }),
@@ -40,8 +42,8 @@ describe("getSettingsData models", () => {
       }),
     );
     const { getSettingsData } = await import("./server");
-    const data = await getSettingsData(null);
-    expect(data.models.ok && data.models.data.map((m) => m.id)).toEqual(["m1", "m-far"]);
+    const data = await getSettingsData(null, ADMIN_ACCESS);
+    expect(data?.models.ok && data.models.data.map((m) => m.id)).toEqual(["m1", "m-far"]);
     expect(urls.filter((u) => u.startsWith("/api/v1/models"))).toHaveLength(2);
   });
 
@@ -56,7 +58,18 @@ describe("getSettingsData models", () => {
       }),
     );
     const { getSettingsData } = await import("./server");
-    const data = await getSettingsData(null);
-    expect(data.models.ok && data.models.data).toHaveLength(1);
+    const data = await getSettingsData(null, ADMIN_ACCESS);
+    expect(data?.models.ok && data.models.data).toHaveLength(1);
+  });
+});
+
+describe("getSettingsData for a member", () => {
+  it("loads nothing: no provider, model, role, budget or job route is requested", async () => {
+    const fetchSpy = vi.fn(async () => json([]));
+    vi.stubGlobal("fetch", fetchSpy);
+    const { getSettingsData } = await import("./server");
+    const member = { isPlatformAdmin: false, permissions: ["members.read"] };
+    await expect(getSettingsData("o1", member)).resolves.toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

@@ -7,10 +7,15 @@ import { NoOrgState } from "@/features/orgs/NoOrgState";
 import { getCurrentOrg } from "@/features/orgs/server";
 import type { Agent } from "@/lib/core/types";
 
+import { getAccess } from "@/lib/permissions/server";
+
 import { ChatSurface } from "./ChatSurface";
 import type { ConversationDetail } from "./contract";
 import { scopeOfAgent } from "./scope";
 import { getConversation, getModelChoice } from "./server";
+
+/** A member chooses no model (D11): no models, providers or roles are read for them (platform routes). */
+const MEMBER_MODEL_CHOICE = { models: [], defaultModelId: undefined, providerNames: {}, hasModels: false };
 
 /**
  * What the surface starts from. A stored conversation is bound to its Agent (R12) and offers no Agent picker; a new
@@ -45,6 +50,12 @@ function agentChatModels(agents: Agent[]): Record<string, string> {
   return pinned;
 }
 
+async function modelsFor(orgId: string, isAdmin: boolean, agents: Agent[]) {
+  if (!isAdmin) return { agentModels: {}, modelChoice: MEMBER_MODEL_CHOICE };
+  const agentModels = agentChatModels(agents);
+  return { agentModels, modelChoice: await getModelChoice(orgId, Object.values(agentModels)) };
+}
+
 /** Server half of a chat route: resolves the org, loads what core knows, then hands over to the stream. */
 export async function ChatPage({
   chatId,
@@ -59,15 +70,15 @@ export async function ChatPage({
   const { org, failed, requestId } = await getCurrentOrg();
   if (failed) return <ServiceUnavailable requestId={requestId} />; // a 5xx is not "no organization" (frontend rule 9)
   if (!org) return <NoOrgState />;
-  const [t, conversation, agents] = await Promise.all([
+  const [t, conversation, agents, access] = await Promise.all([
     getTranslations("shell"),
     fresh ? null : getConversation(org.id, chatId),
     listAgents(org.id),
+    getAccess(org.id),
   ]);
   if (requireExisting && !conversation) notFound();
   if (!agents.ok) return <ServiceUnavailable requestId={agents.requestId} />;
-  const agentModels = agentChatModels(agents.data);
-  const modelChoice = await getModelChoice(org.id, Object.values(agentModels));
+  const { agentModels, modelChoice } = await modelsFor(org.id, access.isPlatformAdmin, agents.data);
   const start = startOf(conversation, agents.data, t("newChat"));
   return (
     <ChatSurface

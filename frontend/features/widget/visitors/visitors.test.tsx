@@ -308,3 +308,6 @@ describe("stored transcript rendering", () => {
     expect(inspect).toHaveBeenCalledTimes(1);
   });
 });
+
+// These tests drive the controls as the platform admin; member gating is tested in permissions-gating tests.
+vi.mock("@/lib/permissions/useCan", () => import("@/lib/permissions/test-admin"));

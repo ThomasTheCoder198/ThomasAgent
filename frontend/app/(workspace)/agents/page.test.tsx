@@ -72,3 +72,8 @@ describe("AgentsPage", () => {
     });
   });
 });
+
+vi.mock("@/lib/permissions/server", async () => {
+  const { ADMIN_ACCESS } = await import("@/lib/permissions/access");
+  return { getAccess: async () => ADMIN_ACCESS, requireCan: async () => ADMIN_ACCESS };
+});

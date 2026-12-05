@@ -64,4 +64,24 @@ describe("UsagePage", () => {
     await UsagePage({ searchParams: Promise.resolve({ orgId: "nope" }) });
     expect(mocks.loadUsage).toHaveBeenCalledWith(expect.anything(), null);
   });
+
+  it("locks a member to the org they are working in and never looks another org up", async () => {
+    access.current = { isPlatformAdmin: false, permissions: ["usage.read"] };
+    try {
+      mocks.getOrganization.mockResolvedValue({ id: "org-9", name: "Far away org" });
+      show(await UsagePage({ searchParams: Promise.resolve({ orgId: "org-9" }) }));
+      expect(mocks.loadUsage).toHaveBeenCalledWith(expect.anything(), "org-1");
+      expect(mocks.getOrganization).not.toHaveBeenCalled();
+    } finally {
+      access.current = { isPlatformAdmin: true, permissions: [] };
+    }
+  });
 });
+
+const access = vi.hoisted(() => ({ current: { isPlatformAdmin: true, permissions: [] as string[] } }));
+vi.mock("@/lib/permissions/server", () => ({
+  getAccess: async () => access.current,
+  requireCan: async () => access.current,
+}));
+
+vi.mock("@/lib/permissions/useCan", () => import("@/lib/permissions/test-admin"));

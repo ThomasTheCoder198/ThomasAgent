@@ -11,6 +11,7 @@ import { getBudgetStatus, getOrgBudgetStatus } from "@/features/budget/server";
 import { ApiError, type Page } from "@/lib/api/client";
 import { serverFetchPage, serverFetchResult, type Loaded } from "@/lib/api/server";
 import { pageQuery } from "@/lib/pagination";
+import type { Access } from "@/lib/permissions/access";
 import type { BudgetStatus, OrgBudgetStatus, OrgModelRole } from "@/lib/core/types";
 
 import { ORG_ROLE_PATHS } from "./contract";
@@ -74,7 +75,13 @@ function neededModelIds(platform: Loaded<RoleAssignment[]>, org: Loaded<OrgModel
   return ids;
 }
 
-export async function getSettingsData(orgId: string | null): Promise<SettingsData> {
+/**
+ * Everything on the page is platform data (providers, models, platform roles, the budget guard) or the org's roles
+ * and budget, which only the admin reads (`platformAdmin` in core). A member gets `null` without a single request;
+ * their Members section loads its own data.
+ */
+export async function getSettingsData(orgId: string | null, access: Access): Promise<SettingsData | null> {
+  if (!access.isPlatformAdmin) return null;
   const [providers, platformRoles, orgRoles, budget, orgBudget] = await Promise.all([
     serverFetchResult<Provider[]>(PROVIDER_PATHS.providers),
     serverFetchResult<RoleAssignment[]>(REGISTRY_PATHS.roles),

@@ -17,6 +17,7 @@ vi.mock("@/lib/api/server", () => ({
   serverFetchResult: result,
   serverFetchPage: page,
 }));
+import { ADMIN_ACCESS } from "@/lib/permissions/access";
 import { getAppPage } from "./server";
 beforeEach(() => {
   vi.resetAllMocks();
@@ -25,12 +26,12 @@ beforeEach(() => {
 describe("App detail loading", () => {
   it("renders notFound only for APP_NOT_FOUND with 404", async () => {
     fetch.mockRejectedValue(new ApiError("APP_NOT_FOUND", "missing", 404));
-    await expect(getAppPage("o1", "a1")).rejects.toThrow("not-found");
+    await expect(getAppPage("o1", "a1", ADMIN_ACCESS)).rejects.toThrow("not-found");
     expect(notFound).toHaveBeenCalledOnce();
   });
   it("keeps a service failure recoverable with requestId", async () => {
     fetch.mockRejectedValue(new ApiError("INTERNAL_ERROR", "unavailable", 503, undefined, "req_12345678"));
-    expect(await getAppPage("o1", "a1")).toEqual({
+    expect(await getAppPage("o1", "a1", ADMIN_ACCESS)).toEqual({
       ok: false,
       message: "unavailable",
       requestId: "req_12345678",
@@ -40,7 +41,7 @@ describe("App detail loading", () => {
   it("isolates a signing-key failure from the usable app detail and does not fetch tools or versions", async () => {
     fetch.mockResolvedValue({ app: { id: "a1" } });
     result.mockResolvedValue({ ok: false, message: "keys unavailable" });
-    expect(await getAppPage("o1", "a1")).toMatchObject({
+    expect(await getAppPage("o1", "a1", ADMIN_ACCESS)).toMatchObject({
       ok: true,
       data: {
         detail: { app: { id: "a1" } },
@@ -49,5 +50,11 @@ describe("App detail loading", () => {
     });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(all).not.toHaveBeenCalled();
+  });
+  it("does not ask for the platform signing keys when the caller is a member", async () => {
+    fetch.mockResolvedValue({ app: { id: "a1" } });
+    const member = { isPlatformAdmin: false, permissions: ["tools.read"] };
+    expect(await getAppPage("o1", "a1", member)).toMatchObject({ ok: true, data: { keys: null } });
+    expect(result).not.toHaveBeenCalled();
   });
 });

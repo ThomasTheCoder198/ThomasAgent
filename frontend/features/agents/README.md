@@ -79,3 +79,7 @@ Knowledge-tab test KB fixtures include the required describeImages response snap
 The Agents route tests stub `listAgentsFirstPage` with `{ agents, next }`, matching the paged server result while testing KB failure handling.
 
 AgentHeader uses the shared shell Breadcrumb for the Agents ancestor.
+
+## Tabs per role (RBAC C3)
+
+`tab-access.ts` decides which tabs a caller sees: Models is the admin's (only the admin chooses models); Knowledge, Tools, Widget and MCP need the read code of what they list. A disallowed `?tab=` falls back to Overview. `getAgentPage(orgId, id, access)` skips the model, role, KB, tool-source and widget reads the caller may not make.

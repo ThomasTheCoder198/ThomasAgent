@@ -7,6 +7,7 @@ import { LoadFailure } from "@/features/knowledge-bases/components/LoadFailure";
 import type { Locale } from "@/i18n/config";
 import type { Loaded } from "@/lib/api/loaded";
 import type { AppDetailMetadata, SigningKeys } from "@/lib/core/types";
+import { useCan } from "@/lib/permissions/useCan";
 import { APP_DETAIL_TABS } from "../contract";
 import { jwksUrl } from "../format";
 import { appToolsSource } from "../pages";
@@ -21,7 +22,8 @@ import { VersionList } from "./VersionList";
 type Props = {
   orgId: string;
   detail: AppDetailMetadata;
-  keys: Loaded<SigningKeys>;
+  /** Platform data (the signing keys): not loaded for a member, whose Connection tab is not shown. */
+  keys: Loaded<SigningKeys> | null;
   publicCoreUrl?: string;
   /** Changes on every server render; remounts the lists so they reload after an upload or an activation. */
   renderKey: string;
@@ -31,7 +33,10 @@ type Props = {
 export function AppDetail({ orgId, detail, keys, publicCoreUrl, renderKey }: Props) {
   const t = useTranslations("tools"),
     locale = useLocale() as Locale,
-    { app } = detail;
+    { app } = detail,
+    canUpload = useCan("tools.create"),
+    canDelete = useCan("tools.delete"),
+    tabs = APP_DETAIL_TABS.filter((tab) => tab !== "connection" || keys !== null);
   return (
     <div className="h-full overflow-y-auto">
       <DetailHeader
@@ -39,16 +44,18 @@ export function AppDetail({ orgId, detail, keys, publicCoreUrl, renderKey }: Pro
         title={app.name}
         body={`${app.slug} · ${t(app.activeVersionId ? "active" : "inactive")}`}
         actions={
-          <div className="flex flex-wrap gap-3">
-            <UploadAppButton orgId={orgId} />
-            <DeleteAppDialog orgId={orgId} appId={app.id} name={app.name} />
-          </div>
+          canUpload || canDelete ? (
+            <div className="flex flex-wrap gap-3">
+              {canUpload && <UploadAppButton orgId={orgId} />}
+              {canDelete && <DeleteAppDialog orgId={orgId} appId={app.id} name={app.name} />}
+            </div>
+          ) : undefined
         }
       />
       <div className="mx-auto w-full max-w-5xl px-4 pb-16 md:px-6 lg:px-8">
         <Tabs defaultValue={APP_DETAIL_TABS[0]}>
           <TabsList>
-            {APP_DETAIL_TABS.map((tab) => (
+            {tabs.map((tab) => (
               <TabsTrigger key={tab} value={tab}>
                 {t(`tabs.${tab}`)}
               </TabsTrigger>
@@ -66,7 +73,7 @@ export function AppDetail({ orgId, detail, keys, publicCoreUrl, renderKey }: Pro
             <VersionList key={renderKey} orgId={orgId} appId={app.id} />
           </TabsContent>
           <TabsContent value="connection">
-            {keys.ok ? (
+            {keys === null ? null : keys.ok ? (
               <ConnectionFacts
                 audience={detail.audience}
                 jwksUrl={jwksUrl(keys.data.jwksPath, publicCoreUrl)}

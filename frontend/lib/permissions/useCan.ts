@@ -2,7 +2,7 @@
 
 import { useContext } from "react";
 
-import { canAccess } from "./access";
+import { canAccess, type Access } from "./access";
 import type { PermissionCode } from "./catalog.gen";
 import { PermissionsContext } from "./PermissionsProvider";
 
@@ -13,4 +13,9 @@ export function useCan(code: PermissionCode): boolean {
 
 export function useIsPlatformAdmin(): boolean {
   return useContext(PermissionsContext).isPlatformAdmin;
+}
+
+/** The whole access object, for helpers that decide over several codes at once (nav, tabs). */
+export function useAccess(): Access {
+  return useContext(PermissionsContext);
 }

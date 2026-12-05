@@ -10,6 +10,7 @@ import { EmptyState } from "@/features/shell/EmptyState";
 import { describeApiError } from "@/lib/api/client";
 import type { KbFile } from "@/lib/ragx/types";
 import { AUTO_DISMISS_MS } from "@/lib/notify";
+import { useCan } from "@/lib/permissions/useCan";
 import { useNotify } from "@/lib/useNotify";
 import { StorageUploadError } from "@/lib/storage/post";
 import { useStorageFailureText } from "@/lib/storage/useStorageFailureText";
@@ -59,11 +60,13 @@ export function FileList({ orgId, kbId, initialFiles, initialCursor }: Props) {
       else notify.error(error);
     },
   );
+  // Uploading changes the KB: a reader sees the files without a drop zone.
+  const canUpload = useCan("knowledge_bases.update");
   const requestId = (id: string) => tErr("requestId", { id });
   const empty = list.files.length === 0 && queue.items.length === 0;
   return (
     <div className={`${PAGE_COLUMN} pb-16`}>
-      <UploadDropZone onFiles={queue.add} />
+      {canUpload && <UploadDropZone onFiles={queue.add} />}
       {list.pollError !== undefined && (
         <div className="mt-4">
           <InlineAlert title={describeApiError(list.pollError, t("errors.pollFailed"), requestId)} />

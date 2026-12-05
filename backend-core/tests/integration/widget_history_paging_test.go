@@ -20,6 +20,9 @@ import (
 	widgetservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/service"
 )
 
+// historyPageSession is the page session the history fixtures were created in.
+var historyPageSession = uuid.MustParse("11111111-2222-4333-8444-555555555555")
+
 type historyAuthenticator struct {
 	claims map[string]widgetmodel.VisitorClaims
 }
@@ -46,7 +49,7 @@ func TestWidgetHistoryHTTP_PublicAndOperatorPagesStayOwned(t *testing.T) {
 	var conversation uuid.UUID
 	for index := 0; index < 5; index++ {
 		conversation = uuid.New()
-		_, err := f.pool.Exec(t.Context(), `INSERT INTO conversations(id,tenant_id,agent_id,channel,widget_id,visitor_id,title) VALUES ($1,'org-a',$2,'widget',$3,$4,'History')`, conversation, f.agentA, widgetID, firstVisitor)
+		_, err := f.pool.Exec(t.Context(), `INSERT INTO conversations(id,tenant_id,agent_id,channel,widget_id,visitor_id,title,widget_session_id) VALUES ($1,'org-a',$2,'widget',$3,$4,'History',$5)`, conversation, f.agentA, widgetID, firstVisitor, historyPageSession)
 		require.NoError(t, err)
 		for seq := 1; seq <= 5; seq++ {
 			_, err = f.pool.Exec(t.Context(), `INSERT INTO messages(conversation_id,id,tenant_id,seq,role,parts,metadata) VALUES ($1,$2,'org-a',$3,'assistant','[{"type":"text","text":"Visible"},{"type":"reasoning","text":"private reasoning"},{"type":"data-usage","data":{"private":true}},{"type":"dynamic-tool","toolCallId":"call","toolName":"Search","state":"output-available","input":{"private":true},"output":{"private":true}},{"type":"source-document","sourceId":"1","providerMetadata":{"thomas":{"n":1,"title":"Guide","fileName":"g.txt","section":"Intro","pageStart":1,"pageEnd":2,"snippet":"Visible excerpt","fileId":"private-file","blockIds":["private-block"]}}}]','{"private":"metadata"}')`, conversation, fmt.Sprintf("message-%d", seq), seq)
@@ -55,13 +58,16 @@ func TestWidgetHistoryHTTP_PublicAndOperatorPagesStayOwned(t *testing.T) {
 	}
 	svc := widgetservice.NewVisitorService(widgetservice.VisitorServiceParams{DB: f.pool, Tx: postgres.NewTransactor(f.pool), Widgets: widgetrepository.NewWidgetRepo(), Visitors: widgetrepository.NewVisitorRepo(), Messages: convrepository.NewMessageRepo(), HistoryLimit: 2})
 	controller := widgetcontroller.NewVisitorController(svc, pagination.Limits{Default: 2, Max: 100}, pagination.Limits{Default: 2, Max: 100}, pagination.Limits{Default: 2, Max: 2})
-	claims := widgetmodel.VisitorClaims{TenantID: "org-a", WidgetID: widgetID, AgentID: f.agentA, VisitorID: firstVisitor}
+	claims := widgetmodel.VisitorClaims{TenantID: "org-a", WidgetID: widgetID, AgentID: f.agentA, VisitorID: firstVisitor, SessionID: historyPageSession}
 	second := claims
 	second.VisitorID = secondVisitor
+	// Same visitor and widget, another page load: the earlier page's conversations are gone for it (RBAC D10).
+	nextPage := claims
+	nextPage.SessionID = uuid.New()
 	otherOrg := claims
 	otherOrg.TenantID = "org-b"
 	otherOrg.AgentID = f.agentB
-	public := f.router.Group("/public/v1/widgets/:key", widgetmiddleware.VisitorAuth(historyAuthenticator{claims: map[string]widgetmodel.VisitorClaims{"first": claims, "second": second, "other-org": otherOrg}}))
+	public := f.router.Group("/public/v1/widgets/:key", widgetmiddleware.VisitorAuth(historyAuthenticator{claims: map[string]widgetmodel.VisitorClaims{"first": claims, "second": second, "other-org": otherOrg, "next-page": nextPage}}))
 	public.GET("/conversations", controller.HandlePublicConversations)
 	public.GET("/conversations/:conversationId", controller.HandlePublicTranscript)
 	public.GET("/conversations/:conversationId/messages", controller.HandlePublicMessages)
@@ -88,6 +94,15 @@ func TestWidgetHistoryHTTP_PublicAndOperatorPagesStayOwned(t *testing.T) {
 	for _, collection := range []string{publicPath, path} {
 		require.Equal(t, http.StatusBadRequest, get(collection+"?cursor=!!!").Code)
 		require.Equal(t, http.StatusBadRequest, get(collection+"?limit=0").Code)
+	}
+	nextGet := func(path string) *httptest.ResponseRecorder {
+		return send(f.router, http.MethodGet, path, "", map[string]string{"Authorization": "Bearer next-page"})
+	}
+	require.Empty(t, decodeData[[]map[string]any](t, nextGet(publicPath)), "TestWidgetPublic_ConversationsOnlyFromThisPageSession: the list is empty")
+	for _, suffix := range []string{"", "/messages"} {
+		res := nextGet(publicPath + "/" + conversation.String() + suffix)
+		require.Equal(t, http.StatusNotFound, res.Code)
+		require.Contains(t, res.Body.String(), "CONVERSATION_NOT_FOUND")
 	}
 	for _, token := range []string{"second", "other-org"} {
 		for _, suffix := range []string{"", "/messages"} {

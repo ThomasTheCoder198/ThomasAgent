@@ -19,12 +19,19 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
 )
 
+// visitorSessionSeparator joins visitor and page session ids in an owner key; `:` never occurs in either.
+const visitorSessionSeparator = ":"
+
 const conversationColumns = `id, agent_id, user_id, channel, widget_id, visitor_id, mcp_key_id, title, summary, summary_through_seq, created_at, updated_at`
 
 // ownerPredicate matches the one owner a conversation has, with the owner key as $3: a user id, a visitor id or an MCP key
 // id (a visitor id is never a uuid: `vis_…`; user and key ids are random v4 uuids). Every owner-scoped statement uses
 // it, so a visitor or a key reaches only its own rows.
-const ownerPredicate = `(user_id::text = $3 OR visitor_id = $3 OR mcp_key_id::text = $3)`
+//
+// A widget request's key is `<visitor id>:<page session id>` and matches only rows created in that session, so earlier
+// page sessions and rows from before sessions existed (NULL) are unreachable (RBAC D10). A worker has no session and
+// keys by the plain visitor id.
+const ownerPredicate = `(user_id::text = $3 OR visitor_id = $3 OR visitor_id || ':' || widget_session_id::text = $3 OR mcp_key_id::text = $3)`
 
 // othersPredicate lets a reader past the owner check onto other people's rows, except the platform admin's (spec §6.2:
 // the admin's conversations are hidden from members). NOT EXISTS keeps widget and MCP rows, whose user_id is NULL, which
@@ -93,6 +100,7 @@ type conversationOwner struct {
 	userID    *uuid.UUID
 	visitorID *string
 	widgetID  *uuid.UUID
+	sessionID *uuid.UUID
 	mcpKeyID  *uuid.UUID
 	channel   string
 }
@@ -102,7 +110,12 @@ func ownerOf(ctx context.Context) (conversationOwner, error) {
 		return conversationOwner{key: caller.KeyID.String(), mcpKeyID: &caller.KeyID, channel: model.ChannelMCP}, nil
 	}
 	if visitor, ok := visitorctx.From(ctx); ok {
-		return conversationOwner{key: visitor.ID, visitorID: &visitor.ID, widgetID: &visitor.WidgetID, channel: model.ChannelWidget}, nil
+		o := conversationOwner{key: visitor.ID, visitorID: &visitor.ID, widgetID: &visitor.WidgetID, channel: model.ChannelWidget}
+		if visitor.SessionID != uuid.Nil {
+			o.key = visitor.ID + visitorSessionSeparator + visitor.SessionID.String()
+			o.sessionID = &visitor.SessionID
+		}
+		return o, nil
 	}
 	userID, err := authenticatedUserID(ctx)
 	if err != nil {
@@ -123,8 +136,8 @@ func (o conversationOwner) allows(c model.Conversation) bool {
 	}
 }
 
-const insertConversationSQL = `INSERT INTO conversations (id, tenant_id, agent_id, user_id, title, channel, widget_id, visitor_id, mcp_key_id)
-		SELECT $1, a.tenant_id, a.id, $4, $5, $6, $7, $8, $9 FROM agents a WHERE a.id = $3 AND a.tenant_id = $2`
+const insertConversationSQL = `INSERT INTO conversations (id, tenant_id, agent_id, user_id, title, channel, widget_id, visitor_id, mcp_key_id, widget_session_id)
+		SELECT $1, a.tenant_id, a.id, $4, $5, $6, $7, $8, $9, $10 FROM agents a WHERE a.id = $3 AND a.tenant_id = $2`
 
 // InsertConversation binds the owner to ctx and proves the agent belongs to its tenant.
 func (conversationRepo) InsertConversation(ctx context.Context, db postgres.DBTX, c model.Conversation) (model.Conversation, error) {
@@ -140,7 +153,7 @@ func (conversationRepo) InsertConversation(ctx context.Context, db postgres.DBTX
 		return model.Conversation{}, errors.ErrConversationNotFound
 	}
 	inserted, err := scanConversation(db.QueryRow(ctx, insertConversationSQL+` RETURNING `+conversationColumns,
-		c.ID, tenantID, c.AgentID, o.userID, c.Title, o.channel, o.widgetID, o.visitorID, o.mcpKeyID))
+		c.ID, tenantID, c.AgentID, o.userID, c.Title, o.channel, o.widgetID, o.visitorID, o.mcpKeyID, o.sessionID))
 	if stderrors.Is(err, errors.ErrConversationNotFound) {
 		return model.Conversation{}, errors.ErrAgentNotFound
 	}
@@ -162,7 +175,7 @@ func (conversationRepo) InsertConversationIfAbsent(ctx context.Context, db postg
 	}
 	var insertedID uuid.UUID
 	err = db.QueryRow(ctx, insertConversationSQL+` ON CONFLICT (id) DO NOTHING RETURNING id`,
-		c.ID, tenantID, c.AgentID, o.userID, c.Title, o.channel, o.widgetID, o.visitorID, o.mcpKeyID).Scan(&insertedID)
+		c.ID, tenantID, c.AgentID, o.userID, c.Title, o.channel, o.widgetID, o.visitorID, o.mcpKeyID, o.sessionID).Scan(&insertedID)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}

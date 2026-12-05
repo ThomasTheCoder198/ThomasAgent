@@ -6,7 +6,7 @@ Carry the verified widget visitor alongside trusted tenant context for HTTP requ
 
 ## Entry points
 
-- `With` / `From`: attach/read visitor id and widget id.
+- `With` / `From`: attach/read visitor id, widget id and page session id (`SessionID`, the token claim `sid`; `uuid.Nil` for a worker, which finishes a run the request already authorized).
 - `Hash`: the audit `vidHash`, instead of the raw visitor id.
 
 ## Dependencies

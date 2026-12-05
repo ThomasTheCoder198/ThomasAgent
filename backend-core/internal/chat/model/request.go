@@ -68,6 +68,8 @@ type ChatRequest struct {
 	Channel   Channel
 	WidgetID  *uuid.UUID
 	VisitorID string
+	// SessionID is the visitor token claim `sid`; the conversation is created in, and later readable only from, it.
+	SessionID uuid.UUID
 	// MCPKeyID is the verified MCP key of a ChannelMCP request (never a body value); UserID is empty then, AgentID
 	// is the key's Agent and ConversationID may be nil.
 	MCPKeyID uuid.UUID

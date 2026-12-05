@@ -26,6 +26,8 @@ type SessionRequest struct {
 	ParentOrigin string `json:"parentOrigin"`
 	VisitorID    string `json:"visitorId"`
 	Credential   string `json:"credential"`
+	// PageSessionID is optional; a frame cached from before the page-session change omits it.
+	PageSessionID string `json:"pageSessionId"`
 }
 
 // SessionResponse carries the credential only for a visitor created by the call.

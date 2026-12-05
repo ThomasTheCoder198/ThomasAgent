@@ -360,3 +360,84 @@ func TestWidgetPublic_VisitorSelfEraseDeletesRowsAndAuditsOnlyAHash(t *testing.T
 	require.Contains(t, meta, `"actor": "visitor"`)
 	require.Equal(t, http.StatusNotFound, f.do(http.MethodDelete, f.keyA, "/visitor", "", bearer(s)).Code, "the token outlives the visitor, the row does not")
 }
+
+func (f *widgetPublicFixture) sid(t *testing.T, session map[string]any) uuid.UUID {
+	t.Helper()
+	claims, err := f.tokens.Verify(session["token"].(string))
+	require.NoError(t, err)
+	return claims.SessionID
+}
+
+func (f *widgetPublicFixture) widgetID(t *testing.T, key string) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	require.NoError(t, f.pool.QueryRow(context.Background(), `SELECT id FROM widgets WHERE public_key = $1`, key).Scan(&id))
+	return id
+}
+
+func (f *widgetPublicFixture) insertConversation(t *testing.T, widgetID uuid.UUID, visitorID string, session any) {
+	t.Helper()
+	_, err := f.pool.Exec(context.Background(), `INSERT INTO conversations (id, tenant_id, agent_id, channel, widget_id, visitor_id, widget_session_id) VALUES ($1, 'org-a', $2, 'widget', $3, $4, $5)`,
+		uuid.New(), f.agentA, widgetID, visitorID, session)
+	require.NoError(t, err)
+}
+
+func TestWidgetSessions_MissingPageSessionIDMintsFreshSid(t *testing.T) {
+	f := newWidgetPublicFixture(t)
+	first := f.session(t, f.keyA, publicTestHost, "")
+	second := f.session(t, f.keyA, publicTestHost, "")
+	require.NotEqual(t, uuid.Nil, f.sid(t, first))
+	require.NotEqual(t, f.sid(t, first), f.sid(t, second), "a frame cached from before the change starts blank every time")
+}
+
+func TestWidgetSessions_InvalidPageSessionIDRejected(t *testing.T) {
+	f := newWidgetPublicFixture(t)
+	for _, bad := range []string{"not-a-uuid", uuid.Nil.String(), "12345"} {
+		res := f.do(http.MethodPost, f.keyA, "/sessions", `{"parentOrigin":"`+publicTestHost+`","pageSessionId":"`+bad+`"}`, nil)
+		require.Equal(t, http.StatusBadRequest, res.Code, res.Body.String())
+		require.Equal(t, "VALIDATION_FAILED", errorOf(t, res)["code"])
+		require.Contains(t, res.Body.String(), "pageSessionId")
+	}
+	require.Zero(t, f.count(t, `SELECT count(*) FROM widget_visitors`), "a refused request creates nothing")
+}
+
+func TestWidgetPublic_RefreshKeepsSid(t *testing.T) {
+	f := newWidgetPublicFixture(t)
+	page := uuid.NewString()
+	first := f.session(t, f.keyA, publicTestHost, `,"pageSessionId":"`+page+`"`)
+	identity := `,"visitorId":"` + first["visitorId"].(string) + `","credential":"` + first["credential"].(string) + `"`
+	refreshed := f.session(t, f.keyA, publicTestHost, identity+`,"pageSessionId":"`+page+`"`)
+	require.Equal(t, page, f.sid(t, first).String())
+	require.Equal(t, f.sid(t, first), f.sid(t, refreshed), "a token refresh in the same page keeps its conversation")
+	reload := f.session(t, f.keyA, publicTestHost, identity+`,"pageSessionId":"`+uuid.NewString()+`"`)
+	require.Equal(t, first["visitorId"], reload["visitorId"], "the visitor identity survives a reload")
+	require.NotEqual(t, f.sid(t, first), f.sid(t, reload))
+}
+
+func TestWidgetErase_StillErasesAllVisitorData(t *testing.T) {
+	f := newWidgetPublicFixture(t)
+	page := uuid.New()
+	s := f.session(t, f.keyA, publicTestHost, `,"pageSessionId":"`+page.String()+`"`)
+	visitorID := s["visitorId"].(string)
+	widgetID := f.widgetID(t, f.keyA)
+	for _, session := range []any{page, uuid.New(), nil} {
+		f.insertConversation(t, widgetID, visitorID, session)
+	}
+	res := f.do(http.MethodDelete, f.keyA, "/visitor", "", bearer(s))
+	require.Equal(t, http.StatusNoContent, res.Code, res.Body.String())
+	require.Zero(t, f.count(t, `SELECT count(*) FROM conversations WHERE visitor_id = $1`, visitorID), "every session's rows go, old ones included")
+	require.Zero(t, f.count(t, `SELECT count(*) FROM widget_visitors WHERE id = $1`, visitorID))
+}
+
+func TestWidgetVisitors_OperatorStillSeesAll(t *testing.T) {
+	f := newWidgetPublicFixture(t)
+	s := f.session(t, f.keyA, publicTestHost, "")
+	visitorID := s["visitorId"].(string)
+	widgetID := f.widgetID(t, f.keyA)
+	for _, session := range []any{uuid.New(), uuid.New(), nil} {
+		f.insertConversation(t, widgetID, visitorID, session)
+	}
+	get := func(path string) *httptest.ResponseRecorder { return send(f.router, http.MethodGet, path, "", nil) }
+	rows := walkCollection(t, get, widgetPathFor("org-a", f.agentA, "")+"/visitors/"+visitorID+"/conversations")
+	require.Len(t, rows, 3, "the operator ignores sid, legacy rows included")
+}

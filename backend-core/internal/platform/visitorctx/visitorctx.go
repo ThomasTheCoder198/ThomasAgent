@@ -18,6 +18,9 @@ const hashBytes = 8
 type Visitor struct {
 	ID       string
 	WidgetID uuid.UUID
+	// SessionID is the page session (token claim `sid`). A conversation is readable on the public routes only by the
+	// session that created it. uuid.Nil means no session scope: a worker finishing a run the request already authorized.
+	SessionID uuid.UUID
 }
 
 type contextKey struct{}

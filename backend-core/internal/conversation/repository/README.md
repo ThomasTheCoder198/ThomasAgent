@@ -49,3 +49,5 @@ App/widget retention excludes soft-deleted organizations; the organization DELET
 ## Reading beyond the owner (RBAC B5)
 
 `GetReadable(id, includeOthers)`: without the flag it is `GetConversation`; with it, the tenant's conversations that are not the platform admin's, plus the caller's own. The exclusion is `NOT EXISTS (SELECT 1 FROM users … kind = $admin)`: an inner join or `kind <>` would drop widget and MCP rows (NULL `user_id`). `ListPage(…, owner)`: `OwnerMine` is the old own-app list; `OwnerAll` is every channel but the admin's, plus the caller's own. `DeleteConversation(…, includeOthers)` uses the same predicate. `Creators` names users by id for the read-only label. `GetConversationForUpdate` and every other write stay owner-only.
+
+A widget request's owner key is `<visitor id>:<page session id>`, and `ownerPredicate` matches it against `visitor_id || ':' || widget_session_id`, so a visitor reaches only the conversations of its current page session; NULL (rows from before page sessions) never matches. A worker has no session in its context and keys by the plain visitor id (the run was authorized at begin).

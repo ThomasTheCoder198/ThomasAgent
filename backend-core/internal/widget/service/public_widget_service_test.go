@@ -182,7 +182,8 @@ func TestCreateSession_NewVisitorGetsCredentialAndToken(t *testing.T) {
 	require.False(t, s.RequiresIdentity)
 	claims, err := f.tokens.Verify(s.Token)
 	require.NoError(t, err)
-	require.Equal(t, model.VisitorClaims{TenantID: "org-a", WidgetID: f.widgetA.ID, AgentID: f.widgetA.AgentID, VisitorID: s.VisitorID, ParentOrigin: allowedHost}, claims)
+	require.Equal(t, model.VisitorClaims{TenantID: "org-a", WidgetID: f.widgetA.ID, AgentID: f.widgetA.AgentID, VisitorID: s.VisitorID, ParentOrigin: allowedHost, SessionID: claims.SessionID}, claims)
+	require.NotEqual(t, uuid.Nil, claims.SessionID, "a session without pageSessionId still gets a fresh sid")
 	stored := f.visitors.rows[s.VisitorID]
 	require.Equal(t, model.HashCredential(s.Credential), stored.hash, "only the hash is stored")
 	require.Equal(t, "org-a", stored.visitor.TenantID)

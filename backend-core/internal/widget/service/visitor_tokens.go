@@ -32,6 +32,7 @@ type visitorClaimsJWT struct {
 	AgentID      string `json:"aid"`
 	VisitorID    string `json:"vid"`
 	ParentOrigin string `json:"po"`
+	SessionID    string `json:"sid"`
 }
 
 type visitorTokens struct {
@@ -62,7 +63,7 @@ func (t *visitorTokens) Issue(c model.VisitorClaims) (string, time.Time, error) 
 	expires := issued.Add(t.ttl)
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, visitorClaimsJWT{
 		RegisteredClaims: jwt.RegisteredClaims{Issuer: t.issuer, IssuedAt: jwt.NewNumericDate(issued), ExpiresAt: jwt.NewNumericDate(expires), ID: t.jti()},
-		TenantID:         c.TenantID, WidgetID: c.WidgetID.String(), AgentID: c.AgentID.String(), VisitorID: c.VisitorID, ParentOrigin: c.ParentOrigin,
+		TenantID:         c.TenantID, WidgetID: c.WidgetID.String(), AgentID: c.AgentID.String(), VisitorID: c.VisitorID, ParentOrigin: c.ParentOrigin, SessionID: c.SessionID.String(),
 	})
 	token.Header[headerType] = VisitorTokenType
 	signed, err := token.SignedString(t.key)
@@ -85,10 +86,16 @@ func (t *visitorTokens) Verify(raw string) (model.VisitorClaims, error) {
 	if token.Header[headerType] != VisitorTokenType {
 		return model.VisitorClaims{}, errors.ErrVisitorTokenInvalid
 	}
-	widgetID, widgetErr := uuid.Parse(claims.WidgetID)
-	agentID, agentErr := uuid.Parse(claims.AgentID)
-	if widgetErr != nil || agentErr != nil || claims.TenantID == "" || claims.VisitorID == "" || claims.ParentOrigin == "" {
+	return claims.model()
+}
+
+// model checks the signed values are well formed; a nil sid is refused, since uuid.Nil means "no session scope".
+func (c visitorClaimsJWT) model() (model.VisitorClaims, error) {
+	widgetID, widgetErr := uuid.Parse(c.WidgetID)
+	agentID, agentErr := uuid.Parse(c.AgentID)
+	sessionID, sessionErr := uuid.Parse(c.SessionID)
+	if widgetErr != nil || agentErr != nil || sessionErr != nil || sessionID == uuid.Nil || c.TenantID == "" || c.VisitorID == "" || c.ParentOrigin == "" {
 		return model.VisitorClaims{}, errors.ErrVisitorTokenInvalid
 	}
-	return model.VisitorClaims{TenantID: claims.TenantID, WidgetID: widgetID, AgentID: agentID, VisitorID: claims.VisitorID, ParentOrigin: claims.ParentOrigin}, nil
+	return model.VisitorClaims{TenantID: c.TenantID, WidgetID: widgetID, AgentID: agentID, VisitorID: c.VisitorID, ParentOrigin: c.ParentOrigin, SessionID: sessionID}, nil
 }

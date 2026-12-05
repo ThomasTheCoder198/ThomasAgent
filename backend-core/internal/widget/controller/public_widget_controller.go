@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
@@ -14,7 +15,10 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/service"
 )
 
-const headerRetryAfter = "Retry-After"
+const (
+	headerRetryAfter   = "Retry-After"
+	fieldPageSessionID = "pageSessionId"
+)
 
 // PublicWidgetController serves /public/v1/widgets/{key}/config, /sessions and /visitor on the widget listener. The
 // token routes read the visitor from the claims VisitorAuth verified, never from the body or the path.
@@ -39,15 +43,34 @@ func (c *PublicWidgetController) HandleCreateSession(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
+	pageSessionID, err := parsePageSessionID(request.PageSessionID)
+	if err != nil {
+		httpx.Fail(ctx, err)
+		return
+	}
 	session, err := c.public.CreateSession(ctx.Request.Context(), model.SessionInput{
 		Key: ctx.Param(middleware.PathParamKey), ClientIP: c.clientIPs.Resolve(ctx.Request),
 		ParentOrigin: request.ParentOrigin, VisitorID: request.VisitorID, Credential: request.Credential,
+		PageSessionID: pageSessionID,
 	})
 	if err != nil {
 		failWithRetryAfter(ctx, err)
 		return
 	}
 	httpx.Success(ctx, http.StatusOK, dto.NewSessionResponse(session))
+}
+
+// parsePageSessionID reads the optional frame session id: absent is uuid.Nil (core mints one), a malformed one is a
+// field error. Nil itself is refused as text so a client cannot ask for the "no session" value.
+func parsePageSessionID(raw string) (uuid.UUID, error) {
+	if raw == "" {
+		return uuid.Nil, nil
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil || id == uuid.Nil {
+		return uuid.Nil, errors.FieldError(fieldPageSessionID, errors.FieldCodeInvalid)
+	}
+	return id, nil
 }
 
 func (c *PublicWidgetController) HandleSetIdentity(ctx *gin.Context) {

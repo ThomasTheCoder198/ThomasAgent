@@ -118,8 +118,14 @@ func newWidgetChatFixtureWithOptions(t *testing.T, noWorker bool) *widgetChatFix
 	claims := func(visitor string) widgetmodel.VisitorClaims {
 		return widgetmodel.VisitorClaims{TenantID: testOrgID, WidgetID: w.widgetID, AgentID: f.agent, VisitorID: visitor}
 	}
+	inSession := func(visitor string, session uuid.UUID) widgetmodel.VisitorClaims {
+		c := claims(visitor)
+		c.SessionID = session
+		return c
+	}
 	public := f.router.Group("/public/v1/widgets/:key", widgetmiddleware.VisitorAuth(historyAuthenticator{claims: map[string]widgetmodel.VisitorClaims{
-		"first": claims(widgetFirstVisitor), "other": claims(widgetOtherVisitor)}}))
+		"first": claims(widgetFirstVisitor), "other": claims(widgetOtherVisitor),
+		"page-a": inSession(widgetFirstVisitor, widgetPageA), "page-b": inSession(widgetFirstVisitor, widgetPageB)}}))
 	public.POST("/chat", controller.HandleChat)
 	public.POST("/runs/:runId/stop", controller.HandleStop)
 	return w
@@ -414,4 +420,42 @@ func TestWidgetUsage_ConcurrentEraseDoesNotRestoreVisitorID(t *testing.T) {
 	require.NoError(t, w.pool.QueryRow(ctx, `SELECT visitor_id FROM llm_usage WHERE call_key=$1`, entry.CallKey).Scan(&visitor))
 	require.Nil(t, visitor, "an insert racing an erase must retain cost without restoring the erased visitor")
 	require.Equal(t, 1, countRows(t, w.pool, `SELECT count(*) FROM llm_usage WHERE widget_id=$1`, w.widgetID))
+}
+
+var (
+	widgetPageA = uuid.MustParse("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+	widgetPageB = uuid.MustParse("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
+)
+
+func TestWidgetChat_ConversationBelongsToThePageSessionThatOpenedIt(t *testing.T) {
+	w := newWidgetChatFixture(t)
+	w.llm.Push(genkitxtest.Turn{Text: "Xin chào."})
+	first := w.send(t, context.Background(), "page-a", widgetChatPath, w.body("", "Xin chào"))
+	defer first.Body.Close()
+	conversation := first.Header.Get(headerConversation)
+	w.finish(t, first)
+	w.waitForConversationRuns(t, conversation, "completed")
+
+	var stored uuid.UUID
+	require.NoError(t, w.pool.QueryRow(t.Context(), `SELECT widget_session_id FROM conversations WHERE id = $1`, conversation).Scan(&stored))
+	require.Equal(t, widgetPageA, stored, "the conversation stores the page session it was opened in")
+
+	// Same visitor, another page load: the conversation is not theirs to continue, and nothing is written.
+	again := w.send(t, context.Background(), "page-b", widgetChatPath, w.body(conversation, "Tôi đọc lại được không?"))
+	defer again.Body.Close()
+	require.Equal(t, http.StatusNotFound, again.StatusCode)
+	require.Contains(t, readBody(t, again), "CONVERSATION_NOT_FOUND")
+	require.Equal(t, 2, countRows(t, w.pool, `SELECT count(*) FROM messages WHERE conversation_id = $1`, conversation))
+	// The run above completed although the worker has no session in its context: a worker never widens or narrows access.
+}
+
+func TestWidgetChat_RowsFromBeforePageSessionsAreNeverPubliclyReadable(t *testing.T) {
+	w := newWidgetChatFixture(t)
+	legacy := uuid.New()
+	_, err := w.pool.Exec(t.Context(), `INSERT INTO conversations(id,tenant_id,agent_id,channel,widget_id,visitor_id) VALUES ($1,$2,$3,'widget',$4,$5)`,
+		legacy, testOrgID, w.agent, w.widgetID, widgetFirstVisitor)
+	require.NoError(t, err)
+	res := w.send(t, context.Background(), "page-a", widgetChatPath, w.body(legacy.String(), "Còn đó không?"))
+	defer res.Body.Close()
+	require.Equal(t, http.StatusNotFound, res.StatusCode, "NULL widget_session_id matches no session")
 }

@@ -155,7 +155,12 @@ func (s *PublicWidgetServiceImpl) createSession(ctx context.Context, in model.Se
 	if err != nil {
 		return model.Session{}, w, err
 	}
-	token, expires, err := s.Tokens.Issue(model.VisitorClaims{TenantID: w.TenantID, WidgetID: w.ID, AgentID: w.AgentID, VisitorID: visitor.ID, ParentOrigin: origin})
+	// A frame cached from before the page-session change sends none; it gets a fresh session and starts blank.
+	sessionID := in.PageSessionID
+	if sessionID == uuid.Nil {
+		sessionID = uuid.New()
+	}
+	token, expires, err := s.Tokens.Issue(model.VisitorClaims{TenantID: w.TenantID, WidgetID: w.ID, AgentID: w.AgentID, VisitorID: visitor.ID, ParentOrigin: origin, SessionID: sessionID})
 	if err != nil {
 		return model.Session{}, w, err
 	}

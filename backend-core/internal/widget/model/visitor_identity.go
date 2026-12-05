@@ -105,6 +105,8 @@ type VisitorClaims struct {
 	AgentID      uuid.UUID
 	VisitorID    string
 	ParentOrigin string
+	// SessionID is the page session (claim `sid`); conversations are bound to it.
+	SessionID uuid.UUID
 }
 
 // PublicConfig is the visitor-visible subset of a widget plus the Agent's display name.
@@ -124,6 +126,8 @@ type SessionInput struct {
 	ParentOrigin string
 	VisitorID    string
 	Credential   string
+	// PageSessionID is the frame's per-load id; uuid.Nil (absent) makes core mint a fresh one.
+	PageSessionID uuid.UUID
 }
 
 // Session is the answer: Credential is set only for a visitor created by this call.

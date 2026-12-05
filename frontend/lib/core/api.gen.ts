@@ -2182,7 +2182,7 @@ export interface paths {
         put?: never;
         /**
          * Start or resume a visitor session and get a short-lived visitor token
-         * @description Without a credential a new visitor is created. With visitorId and credential the same visitor gets a new token; a wrong pair is VISITOR_TOKEN_INVALID. parentOrigin must be one of the widget's allowed origins, else WIDGET_ORIGIN_NOT_ALLOWED; it is copied into the token. Rate limited per IP (RATE_LIMITED).
+         * @description Without a credential a new visitor is created. With visitorId and credential the same visitor gets a new token; a wrong pair is VISITOR_TOKEN_INVALID. parentOrigin must be one of the widget's allowed origins, else WIDGET_ORIGIN_NOT_ALLOWED; it is copied into the token. Rate limited per IP (RATE_LIMITED). Conversations a visitor opens belong to the page session (pageSessionId) of that token.
          */
         post: operations["createVisitorSession"];
         delete?: never;
@@ -2267,7 +2267,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** The visitor's conversations, newest first */
+        /**
+         * The visitor's conversations, newest first
+         * @description Only the token's page session: conversations from earlier page loads, and rows from before page sessions, are CONVERSATION_NOT_FOUND.
+         */
         get: operations["listVisitorConversations"];
         put?: never;
         post?: never;
@@ -2289,7 +2292,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** One of the visitor's conversations with filtered messages */
+        /**
+         * One of the visitor's conversations with filtered messages
+         * @description Only the token's page session: conversations from earlier page loads, and rows from before page sessions, are CONVERSATION_NOT_FOUND.
+         */
         get: operations["getVisitorConversation"];
         put?: never;
         post?: never;
@@ -2378,7 +2384,10 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Visitor-owned filtered messages newest first */
+        /**
+         * Visitor-owned filtered messages newest first
+         * @description Only the token's page session: conversations from earlier page loads, and rows from before page sessions, are CONVERSATION_NOT_FOUND.
+         */
         get: operations["listPublicVisitorMessages"];
         put?: never;
         post?: never;
@@ -3951,6 +3960,11 @@ export interface components {
             visitorId?: string;
             /** @description The visitor's secret kept in the widget origin's localStorage; core stores only its SHA-256. */
             credential?: string;
+            /**
+             * Format: uuid
+             * @description The frame's per-page-load id, kept in memory only. Core signs it into the token as `sid`; a refresh in the same page sends the same id. Omitted, core mints a fresh one (a cached older frame), so the chat starts blank. A value that is not a UUID is VALIDATION_FAILED on pageSessionId.
+             */
+            pageSessionId?: string;
         };
         VisitorSession: {
             visitorId: string;

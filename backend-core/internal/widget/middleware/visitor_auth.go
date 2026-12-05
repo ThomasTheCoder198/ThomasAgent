@@ -57,7 +57,7 @@ func VisitorAuth(authenticator VisitorAuthenticator) gin.HandlerFunc {
 		// The visitor in ctx is the owner every conversation query is scoped to (visitorctx), so a route that reads or stops
 		// a run reaches only this visitor's own rows.
 		ctx := tenant.WithID(WithClaims(c.Request.Context(), claims), claims.TenantID)
-		ctx = visitorctx.With(ctx, visitorctx.Visitor{ID: claims.VisitorID, WidgetID: claims.WidgetID})
+		ctx = visitorctx.With(ctx, visitorctx.Visitor{ID: claims.VisitorID, WidgetID: claims.WidgetID, SessionID: claims.SessionID})
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	}

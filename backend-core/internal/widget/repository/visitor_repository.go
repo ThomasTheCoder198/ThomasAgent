@@ -26,8 +26,9 @@ type VisitorRepo interface {
 	SetIdentity(ctx context.Context, db postgres.DBTX, widgetID uuid.UUID, id, name, email string) error
 	List(context.Context, postgres.DBTX, uuid.UUID, *time.Time, string, int) ([]model.Visitor, error)
 	// List and Conversations read exactly limit rows (callers pass pagination.Params.Fetch()), newest first, strictly after the keyset position.
-	Conversations(ctx context.Context, db postgres.DBTX, wid uuid.UUID, visitorID string, at *time.Time, id string, limit int) ([]model.VisitorConversation, error)
-	Transcript(context.Context, postgres.DBTX, uuid.UUID, string, uuid.UUID) (model.VisitorTranscript, error)
+	// session scopes the read to one page session (public routes, RBAC D10); nil is the operator, who sees every session.
+	Conversations(ctx context.Context, db postgres.DBTX, wid uuid.UUID, visitorID string, session *uuid.UUID, at *time.Time, id string, limit int) ([]model.VisitorConversation, error)
+	Transcript(ctx context.Context, db postgres.DBTX, wid uuid.UUID, visitorID string, session *uuid.UUID, conversationID uuid.UUID) (model.VisitorTranscript, error)
 	Running(context.Context, postgres.DBTX, uuid.UUID, string) ([]convmodel.Run, error)
 	Erase(context.Context, postgres.DBTX, uuid.UUID, string) error
 	// VisitorSpendSince sums the cost of one visitor's ledger rows on a widget created at or after since (R14).
@@ -135,13 +136,13 @@ func (visitorRepo) List(ctx context.Context, db postgres.DBTX, wid uuid.UUID, at
 	return items, rows.Err()
 }
 
-func (visitorRepo) Conversations(ctx context.Context, db postgres.DBTX, wid uuid.UUID, id string, at *time.Time, afterID string, limit int) ([]model.VisitorConversation, error) {
+func (visitorRepo) Conversations(ctx context.Context, db postgres.DBTX, wid uuid.UUID, id string, session *uuid.UUID, at *time.Time, afterID string, limit int) ([]model.VisitorConversation, error) {
 	org, err := tenant.ID(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.Query(ctx, `SELECT id,title,created_at,updated_at FROM conversations WHERE tenant_id=$1 AND widget_id=$2 AND visitor_id=$3 AND ($4::timestamptz IS NULL OR (updated_at,id)<($4,$5::uuid))
- ORDER BY updated_at DESC,id DESC LIMIT $6`, org, wid, id, at, nullableUUID(afterID), limit)
+	rows, err := db.Query(ctx, `SELECT id,title,created_at,updated_at FROM conversations WHERE tenant_id=$1 AND widget_id=$2 AND visitor_id=$3 AND ($7::uuid IS NULL OR widget_session_id=$7) AND ($4::timestamptz IS NULL OR (updated_at,id)<($4,$5::uuid))
+ ORDER BY updated_at DESC,id DESC LIMIT $6`, org, wid, id, at, nullableUUID(afterID), limit, session)
 	if err != nil {
 		return nil, err
 	}
@@ -157,13 +158,13 @@ func (visitorRepo) Conversations(ctx context.Context, db postgres.DBTX, wid uuid
 	return items, rows.Err()
 }
 
-func (visitorRepo) Transcript(ctx context.Context, db postgres.DBTX, wid uuid.UUID, id string, cid uuid.UUID) (model.VisitorTranscript, error) {
+func (visitorRepo) Transcript(ctx context.Context, db postgres.DBTX, wid uuid.UUID, id string, session *uuid.UUID, cid uuid.UUID) (model.VisitorTranscript, error) {
 	org, err := tenant.ID(ctx)
 	if err != nil {
 		return model.VisitorTranscript{}, err
 	}
 	var result model.VisitorTranscript
-	err = db.QueryRow(ctx, `SELECT id,title,created_at,updated_at FROM conversations WHERE tenant_id=$1 AND widget_id=$2 AND visitor_id=$3 AND id=$4`, org, wid, id, cid).Scan(&result.Conversation.ID, &result.Conversation.Title, &result.Conversation.CreatedAt, &result.Conversation.UpdatedAt)
+	err = db.QueryRow(ctx, `SELECT id,title,created_at,updated_at FROM conversations WHERE tenant_id=$1 AND widget_id=$2 AND visitor_id=$3 AND id=$4 AND ($5::uuid IS NULL OR widget_session_id=$5)`, org, wid, id, cid, session).Scan(&result.Conversation.ID, &result.Conversation.Title, &result.Conversation.CreatedAt, &result.Conversation.UpdatedAt)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return result, errors.ErrConversationNotFound
 	}

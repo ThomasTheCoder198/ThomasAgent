@@ -242,7 +242,7 @@ func (runRepo) ClaimRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID, 
 	var queuedSeconds float64
 	err = db.QueryRow(ctx, `UPDATE runs SET lease_owner = $4, lease_token = $5, lease_until = now() + make_interval(secs => $6::float8)
 		WHERE id = $1 AND tenant_id = $2 AND status = 'running' AND lease_token IS NULL AND deadline_at > now()
-			AND EXISTS (SELECT 1 FROM conversations c WHERE c.id = runs.conversation_id AND c.tenant_id = $2 AND (c.user_id::text = $3 OR c.visitor_id = $3 OR c.mcp_key_id::text = $3))
+			AND EXISTS (SELECT 1 FROM conversations c WHERE c.id = runs.conversation_id AND c.tenant_id = $2 AND (c.user_id::text = $3 OR c.visitor_id = $3 OR c.visitor_id || ':' || c.widget_session_id::text = $3 OR c.mcp_key_id::text = $3))
 		RETURNING `+runColumns+`, EXTRACT(EPOCH FROM now() - started_at)::float8`,
 		runID, tenantID, o.key, lease.Owner, lease.Token, d.Seconds()).Scan(
 		&run.ID, &run.ConversationID, &run.AssistantMessageID, &run.Status, &run.Route, &run.ModelRef, &run.ErrorCode,

@@ -109,6 +109,11 @@ func (s *VisitorServiceImpl) List(ctx context.Context, agent uuid.UUID, params p
 	return pagination.Trim(items, params, func(v model.Visitor) string { return pagination.EncodeTime(v.LastSeenAt, v.ID) }), nil
 }
 func (s *VisitorServiceImpl) Conversations(ctx context.Context, agent uuid.UUID, id string, params pagination.Params) (pagination.Page[model.VisitorConversation], error) {
+	return s.conversations(ctx, agent, id, nil, params)
+}
+
+// conversations lists a visitor's conversations; session nil is the operator's view of every page session.
+func (s *VisitorServiceImpl) conversations(ctx context.Context, agent uuid.UUID, id string, session *uuid.UUID, params pagination.Params) (pagination.Page[model.VisitorConversation], error) {
 	w, err := s.widget(ctx, agent)
 	if err != nil {
 		return pagination.Page[model.VisitorConversation]{}, err
@@ -128,18 +133,22 @@ func (s *VisitorServiceImpl) Conversations(ctx context.Context, agent uuid.UUID,
 		}
 		at, after = &parsed, cid
 	}
-	items, err := s.Visitors.Conversations(ctx, s.DB, w.ID, id, at, after, params.Fetch())
+	items, err := s.Visitors.Conversations(ctx, s.DB, w.ID, id, session, at, after, params.Fetch())
 	if err != nil {
 		return pagination.Page[model.VisitorConversation]{}, errors.Normalize(err)
 	}
 	return pagination.Trim(items, params, func(c model.VisitorConversation) string { return pagination.EncodeTime(c.UpdatedAt, c.ID.String()) }), nil
 }
 func (s *VisitorServiceImpl) Transcript(ctx context.Context, agent uuid.UUID, id string, cid uuid.UUID) (model.VisitorTranscript, error) {
+	return s.transcript(ctx, agent, id, nil, cid)
+}
+
+func (s *VisitorServiceImpl) transcript(ctx context.Context, agent uuid.UUID, id string, session *uuid.UUID, cid uuid.UUID) (model.VisitorTranscript, error) {
 	w, err := s.widget(ctx, agent)
 	if err != nil {
 		return model.VisitorTranscript{}, err
 	}
-	result, err := s.Visitors.Transcript(ctx, s.DB, w.ID, id, cid)
+	result, err := s.Visitors.Transcript(ctx, s.DB, w.ID, id, session, cid)
 	if err != nil {
 		return model.VisitorTranscript{}, errors.Normalize(err)
 	}
@@ -186,16 +195,16 @@ func (s *VisitorServiceImpl) TranscriptMessages(ctx context.Context, agent uuid.
 	if err != nil {
 		return pagination.Page[convmodel.Message]{}, err
 	}
-	return s.readMessages(ctx, widget.ID, visitorID, conversationID, params)
+	return s.readMessages(ctx, widget.ID, visitorID, nil, conversationID, params)
 }
-func (s *VisitorServiceImpl) readMessages(ctx context.Context, widgetID uuid.UUID, visitorID string, conversationID uuid.UUID, params pagination.Params) (pagination.Page[convmodel.Message], error) {
-	if _, err := s.Visitors.Transcript(ctx, s.DB, widgetID, visitorID, conversationID); err != nil {
+func (s *VisitorServiceImpl) readMessages(ctx context.Context, widgetID uuid.UUID, visitorID string, session *uuid.UUID, conversationID uuid.UUID, params pagination.Params) (pagination.Page[convmodel.Message], error) {
+	if _, err := s.Visitors.Transcript(ctx, s.DB, widgetID, visitorID, session, conversationID); err != nil {
 		return pagination.Page[convmodel.Message]{}, errors.Normalize(err)
 	}
 	return convservice.ReadMessagePage(ctx, s.DB, s.Messages, conversationID, params)
 }
 func (s *VisitorServiceImpl) PublicConversations(ctx context.Context, claims model.VisitorClaims, params pagination.Params) (pagination.Page[model.VisitorConversation], error) {
-	return s.Conversations(ctx, claims.AgentID, claims.VisitorID, params)
+	return s.conversations(ctx, claims.AgentID, claims.VisitorID, &claims.SessionID, params)
 }
 func (s *VisitorServiceImpl) PublicTranscript(ctx context.Context, claims model.VisitorClaims, id uuid.UUID) (model.VisitorTranscript, error) {
 	widget, err := s.widget(ctx, claims.AgentID)
@@ -205,7 +214,7 @@ func (s *VisitorServiceImpl) PublicTranscript(ctx context.Context, claims model.
 	if widget.ID != claims.WidgetID {
 		return model.VisitorTranscript{}, errors.ErrConversationNotFound
 	}
-	transcript, err := s.Transcript(ctx, claims.AgentID, claims.VisitorID, id)
+	transcript, err := s.transcript(ctx, claims.AgentID, claims.VisitorID, &claims.SessionID, id)
 	transcript.CitationVisibility = widget.CitationVisibility
 	return transcript, err
 }
@@ -217,7 +226,7 @@ func (s *VisitorServiceImpl) PublicMessages(ctx context.Context, claims model.Vi
 	if widget.ID != claims.WidgetID {
 		return pagination.Page[convmodel.Message]{}, errors.ErrConversationNotFound
 	}
-	page, err := s.readMessages(ctx, claims.WidgetID, claims.VisitorID, id, params)
+	page, err := s.readMessages(ctx, claims.WidgetID, claims.VisitorID, &claims.SessionID, id, params)
 	page.Items = model.FilterMessages(page.Items, widget.CitationVisibility)
 	return page, err
 }
@@ -237,7 +246,7 @@ func (s *VisitorServiceImpl) PublicSourcePreview(ctx context.Context, claims mod
 	if widget.ID != claims.WidgetID {
 		return model.SourcePreview{}, errors.ErrConversationNotFound
 	}
-	if _, err := s.Visitors.Transcript(ctx, s.DB, claims.WidgetID, claims.VisitorID, id); err != nil {
+	if _, err := s.Visitors.Transcript(ctx, s.DB, claims.WidgetID, claims.VisitorID, &claims.SessionID, id); err != nil {
 		return model.SourcePreview{}, errors.Normalize(err)
 	}
 	if widget.CitationVisibility != model.CitationViewer {

@@ -200,7 +200,7 @@ func publicContext(ctx context.Context, req model.ChatRequest) (context.Context,
 		if req.WidgetID == nil || req.AgentID == nil || req.VisitorID == "" {
 			return ctx, errors.ErrInternalError.WithCause(errors.ErrWidgetRequestIncomplete)
 		}
-		return WithVisitor(ctx, *req.WidgetID, req.VisitorID), nil
+		return WithVisitor(ctx, *req.WidgetID, req.VisitorID, req.SessionID), nil
 	case model.ChannelMCP:
 		if req.MCPKeyID == uuid.Nil || req.AgentID == nil {
 			return ctx, errors.ErrInternalError.WithCause(errors.ErrMCPRequestIncomplete)
@@ -299,8 +299,8 @@ func (s *ChatServiceImpl) preparePublic(ctx context.Context, req model.ChatReque
 }
 
 // WithVisitor puts the widget visitor into ctx, where the conversation repositories read the owner of every query.
-func WithVisitor(ctx context.Context, widgetID uuid.UUID, visitorID string) context.Context {
-	return visitorctx.With(ctx, visitorctx.Visitor{ID: visitorID, WidgetID: widgetID})
+func WithVisitor(ctx context.Context, widgetID uuid.UUID, visitorID string, sessionID uuid.UUID) context.Context {
+	return visitorctx.With(ctx, visitorctx.Visitor{ID: visitorID, WidgetID: widgetID, SessionID: sessionID})
 }
 
 // prepareRegenerate keeps the dropped answer's id for the new answer (R6). When the last message is the user's (the

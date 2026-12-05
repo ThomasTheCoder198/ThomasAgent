@@ -21,7 +21,7 @@ func tokenConfig() config.WidgetConfig {
 }
 
 func sampleClaims() model.VisitorClaims {
-	return model.VisitorClaims{TenantID: "org-a", WidgetID: uuid.New(), AgentID: uuid.New(), VisitorID: "vis_0123456789abcdefghijkl", ParentOrigin: "http://127.0.0.1:8300"}
+	return model.VisitorClaims{TenantID: "org-a", WidgetID: uuid.New(), AgentID: uuid.New(), VisitorID: "vis_0123456789abcdefghijkl", ParentOrigin: "http://127.0.0.1:8300", SessionID: uuid.New()}
 }
 
 func newTokens(now *time.Time) VisitorTokens {
@@ -44,7 +44,7 @@ func TestVisitorTokens_RoundTrip(t *testing.T) {
 	require.Equal(t, "thomas-visitor+jwt", parsed.Header["typ"])
 	require.Equal(t, "HS256", parsed.Header["alg"])
 	m := parsed.Claims.(jwt.MapClaims)
-	for _, name := range []string{"iss", "oid", "wid", "aid", "vid", "po", "iat", "exp", "jti"} {
+	for _, name := range []string{"iss", "oid", "wid", "aid", "vid", "po", "sid", "iat", "exp", "jti"} {
 		require.Contains(t, m, name)
 	}
 	require.NotContains(t, m, "org", "po is deliberately not named org")
@@ -110,6 +110,8 @@ func TestVisitorTokens_RejectsEverythingElse(t *testing.T) {
 		"bad wid":       signed(t, jwt.SigningMethodHS256, hs, "thomas-visitor+jwt", with("wid", "nope")),
 		"no oid":        signed(t, jwt.SigningMethodHS256, hs, "thomas-visitor+jwt", with("oid", "")),
 		"no vid":        signed(t, jwt.SigningMethodHS256, hs, "thomas-visitor+jwt", with("vid", nil)),
+		"no sid":        signed(t, jwt.SigningMethodHS256, hs, "thomas-visitor+jwt", with("sid", nil)),
+		"nil sid":       signed(t, jwt.SigningMethodHS256, hs, "thomas-visitor+jwt", with("sid", uuid.Nil.String())),
 		"no po":         signed(t, jwt.SigningMethodHS256, hs, "thomas-visitor+jwt", with("po", nil)),
 		"issued ahead":  signed(t, jwt.SigningMethodHS256, hs, "thomas-visitor+jwt", with("iat", now.Add(time.Hour).Unix())),
 		"tampered body": good[:strings.LastIndex(good, ".")-2] + "xx" + good[strings.LastIndex(good, "."):],

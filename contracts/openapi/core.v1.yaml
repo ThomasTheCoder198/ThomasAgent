@@ -2567,6 +2567,7 @@ paths:
         Without a credential a new visitor is created. With visitorId and credential the same visitor gets a new token;
         a wrong pair is VISITOR_TOKEN_INVALID. parentOrigin must be one of the widget's allowed origins, else
         WIDGET_ORIGIN_NOT_ALLOWED; it is copied into the token. Rate limited per IP (RATE_LIMITED).
+        Conversations a visitor opens belong to the page session (pageSessionId) of that token.
       security: []
       requestBody:
         required: true
@@ -2684,6 +2685,8 @@ paths:
       tags: [Widget public]
       operationId: listVisitorConversations
       summary: The visitor's conversations, newest first
+      description: >-
+        Only the token's page session: conversations from earlier page loads, and rows from before page sessions, are CONVERSATION_NOT_FOUND.
       security: [{ visitorToken: [] }]
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
@@ -2713,6 +2716,8 @@ paths:
       tags: [Widget public]
       operationId: getVisitorConversation
       summary: One of the visitor's conversations with filtered messages
+      description: >-
+        Only the token's page session: conversations from earlier page loads, and rows from before page sessions, are CONVERSATION_NOT_FOUND.
       security: [{ visitorToken: [] }]
       responses:
         "200":
@@ -2806,6 +2811,8 @@ paths:
       tags: [Widget public]
       operationId: listPublicVisitorMessages
       summary: Visitor-owned filtered messages newest first
+      description: >-
+        Only the token's page session: conversations from earlier page loads, and rows from before page sessions, are CONVERSATION_NOT_FOUND.
       security: [{ visitorToken: [] }]
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
@@ -4669,6 +4676,7 @@ components:
         parentOrigin: { type: string, description: "The embedding page's origin as the loader saw it; must be in the allowlist." }
         visitorId: { type: string, description: "With credential, resumes that visitor." }
         credential: { type: string, description: "The visitor's secret kept in the widget origin's localStorage; core stores only its SHA-256." }
+        pageSessionId: { type: string, format: uuid, description: "The frame's per-page-load id, kept in memory only. Core signs it into the token as `sid`; a refresh in the same page sends the same id. Omitted, core mints a fresh one (a cached older frame), so the chat starts blank. A value that is not a UUID is VALIDATION_FAILED on pageSessionId." }
     VisitorSession:
       type: object
       additionalProperties: false

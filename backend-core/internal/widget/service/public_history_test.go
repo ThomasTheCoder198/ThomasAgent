@@ -22,7 +22,11 @@ type ownedHistoryRepo struct {
 	conversation uuid.UUID
 }
 
-func (r ownedHistoryRepo) Transcript(ctx context.Context, _ postgres.DBTX, widget uuid.UUID, visitor string, conversation uuid.UUID) (model.VisitorTranscript, error) {
+func (r ownedHistoryRepo) Transcript(ctx context.Context, _ postgres.DBTX, widget uuid.UUID, visitor string, session *uuid.UUID, conversation uuid.UUID) (model.VisitorTranscript, error) {
+	// The public routes always scope by the token's page session.
+	if session == nil {
+		return model.VisitorTranscript{}, errors.ErrInternalError
+	}
 	org, err := tenant.ID(ctx)
 	if err != nil {
 		return model.VisitorTranscript{}, err

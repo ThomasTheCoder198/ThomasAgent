@@ -72,7 +72,7 @@ type PublicChatServiceImpl struct{ PublicChatParams }
 func NewPublicChatService(p PublicChatParams) PublicChatService { return &PublicChatServiceImpl{p} }
 
 func (s *PublicChatServiceImpl) Begin(ctx context.Context, c model.VisitorClaims, in PublicChatInput) (chatmodel.StartedRun, model.CitationVisibility, error) {
-	ctx = visitorctx.With(tenant.WithID(ctx, c.TenantID), visitorctx.Visitor{ID: c.VisitorID, WidgetID: c.WidgetID})
+	ctx = visitorctx.With(tenant.WithID(ctx, c.TenantID), visitorctx.Visitor{ID: c.VisitorID, WidgetID: c.WidgetID, SessionID: c.SessionID})
 	widget, err := s.checkIdentity(ctx, c)
 	if err != nil {
 		return chatmodel.StartedRun{}, "", err
@@ -85,7 +85,7 @@ func (s *PublicChatServiceImpl) Begin(ctx context.Context, c model.VisitorClaims
 		return chatmodel.StartedRun{}, "", err
 	}
 	req := chatmodel.ChatRequest{
-		Channel: chatmodel.ChannelWidget, WidgetID: &c.WidgetID, AgentID: &c.AgentID, VisitorID: c.VisitorID,
+		Channel: chatmodel.ChannelWidget, WidgetID: &c.WidgetID, AgentID: &c.AgentID, VisitorID: c.VisitorID, SessionID: c.SessionID,
 		Trigger: chatmodel.TriggerSubmit, Message: in.Message, Lang: in.Lang,
 	}
 	if in.ConversationID != nil {

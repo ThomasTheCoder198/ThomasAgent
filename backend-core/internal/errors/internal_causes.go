@@ -4,6 +4,16 @@ import stderrors "errors"
 
 // These causes are internal control and storage failures. Public boundaries normalize them to catalog errors.
 var (
+	// ErrInviteEmailPayloadInvalid is a members.invite-email entry without a readable member id; it is never retried.
+	ErrInviteEmailPayloadInvalid = stderrors.New("invite email job: payload has no valid member id")
+	// ErrMailRejected is an SMTP 4xx reply; the job treats it as final (the plan makes 4xx non-retryable).
+	ErrMailRejected = stderrors.New("smtp: the server refused the message")
+	// ErrMailServerFailed is an SMTP 5xx reply; the job retries it.
+	ErrMailServerFailed = stderrors.New("smtp: the server answered with an error")
+	// ErrMailTLSRequired means the server offers no STARTTLS and its host is not a dev plaintext host: nothing is sent.
+	ErrMailTLSRequired = stderrors.New("smtp: STARTTLS is required but the server does not offer it")
+	// ErrMailMessageInvalid is a core bug: an address or subject carried a line break or the sender is missing.
+	ErrMailMessageInvalid    = stderrors.New("smtp: message has an invalid header value")
 	ErrVaultInvalidMasterKey = stderrors.New("vault: master key must be base64 of exactly 32 bytes")
 	ErrVaultDecrypt          = stderrors.New("vault: cannot decrypt secret")
 	ErrVaultSecretNotFound   = stderrors.New("vault: secret not found")

@@ -43,6 +43,9 @@ type MemberRepo interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 	// SetEmailStatus records the outcome of the invitation email job; sentAt is nil unless the mail was sent.
 	SetEmailStatus(ctx context.Context, id uuid.UUID, status string, sentAt *time.Time) error
+	// InviteMailContext reads the org name and the inviter's display name for the invitation email. A member whose
+	// org is soft-deleted reads as MEMBER_NOT_FOUND: there is nothing to invite to.
+	InviteMailContext(ctx context.Context, id uuid.UUID) (model.InviteMailContext, error)
 	// RenewInvite gives the invitation a new expiry and resets the email state for another send.
 	RenewInvite(ctx context.Context, id uuid.UUID, expiresAt time.Time, emailStatus string) (model.Member, error)
 
@@ -204,6 +207,25 @@ func (r *memberRepo) SetEmailStatus(ctx context.Context, id uuid.UUID, status st
 		return errors.ErrMemberNotFound
 	}
 	return nil
+}
+
+func (r *memberRepo) InviteMailContext(ctx context.Context, id uuid.UUID) (model.InviteMailContext, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return model.InviteMailContext{}, err
+	}
+	var mc model.InviteMailContext
+	err = r.db.QueryRow(ctx, `SELECT o.name, COALESCE(u.display_name, '') FROM org_members m
+		JOIN organizations o ON o.id = m.tenant_id AND o.deleted_at IS NULL
+		LEFT JOIN users u ON u.id = m.invited_by
+		WHERE m.id = $1 AND m.tenant_id = $2`, id, tenantID).Scan(&mc.OrgName, &mc.InviterName)
+	if stderrors.Is(err, pgx.ErrNoRows) {
+		return model.InviteMailContext{}, errors.ErrMemberNotFound
+	}
+	if err != nil {
+		return model.InviteMailContext{}, fmt.Errorf("read invite mail context: %w", err)
+	}
+	return mc, nil
 }
 
 func (r *memberRepo) RenewInvite(ctx context.Context, id uuid.UUID, expiresAt time.Time, emailStatus string) (model.Member, error) {

@@ -17,6 +17,9 @@ type MailConfig struct {
 	From string `env:"FROM"`
 	// Timeout bounds one SMTP dial plus delivery.
 	Timeout time.Duration `env:"TIMEOUT"`
+	// DevPlaintextHosts lists the only hosts the mailer may talk to without STARTTLS (a local catcher such as Mailpit).
+	// Every other host must offer STARTTLS; there is no silent fallback to plaintext.
+	DevPlaintextHosts []string `env:"DEV_PLAINTEXT_HOSTS" envSeparator:","`
 }
 
 // Enabled reports whether invitations can be sent.

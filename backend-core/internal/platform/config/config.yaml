@@ -290,3 +290,5 @@ CORE_PUBLIC_WEB_URL: http://localhost:3000
 CORE_MEMBERS_INVITE_TTL: 336h
 CORE_SMTP_PORT: "587"
 CORE_SMTP_TIMEOUT: 15s
+# Comma-separated hosts allowed to skip STARTTLS (dev mail catcher only). Empty: STARTTLS is always required.
+CORE_SMTP_DEV_PLAINTEXT_HOSTS: ""

@@ -50,8 +50,8 @@ import (
 
 const (
 	// workerLoopCount is the number of background loops serveWorker starts next to the probe server: the outbox
-	// relay, the periodic jobs and the chat.runs consumer.
-	workerLoopCount = 4
+	// relay, the periodic jobs and the chat.runs, organization-delete and invite-email consumers (the last only with SMTP).
+	workerLoopCount = 5
 	// chatRunsGroup is the consumer group every worker replica joins on chat.runs.
 	chatRunsGroup = "chat-run-workers"
 	// chatConsumerDependency is the readiness check that the chat.runs group exists.
@@ -187,11 +187,16 @@ func (rt *coreRuntime) runWorker(ctx context.Context) error {
 	return rt.serveWorker(ctx, pool, redisClient, rt.workerJobs(pool, refresh, attachmentPurge, googleSync), runService)
 }
 
-// serveWorker runs the HTTP probe server, the outbox relay, the chat.runs consumer and the periodic jobs until ctx
+// serveWorker runs the HTTP probe server, the outbox relay, the chat.runs, organization-delete and (when SMTP is
+// configured) invite-email consumers and the periodic jobs until ctx
 // ends or the listener fails. Either way the background loops are stopped and drained before it returns, because the
 // caller closes the database pool right after.
 func (rt *coreRuntime) serveWorker(ctx context.Context, pool *pgxpool.Pool, redisClient *redis.Client, jobs []periodic.Job, executor chatworker.Executor) error {
 	chatConsumer, chatHandler, deleteConsumer, deleteHandler, err := rt.workerConsumers(ctx, pool, redisClient, executor)
+	if err != nil {
+		return err
+	}
+	inviteConsumer, inviteHandler, err := rt.inviteEmailConsumer(ctx, pool, redisClient)
 	if err != nil {
 		return err
 	}
@@ -206,14 +211,17 @@ func (rt *coreRuntime) serveWorker(ctx context.Context, pool *pgxpool.Pool, redi
 	loopFailed := make(chan error, workerLoopCount)
 	go func() { listenResult <- server.ListenAndServe() }()
 	var loops sync.WaitGroup
-	loops.Add(workerLoopCount)
-	go func() { defer loops.Done(); reportLoopFailure(loopFailed, relay.Run(loopCtx)) }()
-	go func() { defer loops.Done(); reportLoopFailure(loopFailed, runner.Run(loopCtx, jobs)) }()
-	go func() { defer loops.Done(); reportLoopFailure(loopFailed, deleteConsumer.Run(loopCtx, deleteHandler)) }()
-	go func() {
-		defer loops.Done()
-		reportLoopFailure(loopFailed, chatConsumer.Run(loopCtx, chatHandler.Handle))
-	}()
+	startLoop := func(run func() error) {
+		loops.Add(1)
+		go func() { defer loops.Done(); reportLoopFailure(loopFailed, run()) }()
+	}
+	startLoop(func() error { return relay.Run(loopCtx) })
+	startLoop(func() error { return runner.Run(loopCtx, jobs) })
+	startLoop(func() error { return deleteConsumer.Run(loopCtx, deleteHandler) })
+	startLoop(func() error { return chatConsumer.Run(loopCtx, chatHandler.Handle) })
+	if inviteConsumer != nil {
+		startLoop(func() error { return inviteConsumer.Run(loopCtx, inviteHandler) })
+	}
 	rt.log.InfoContext(ctx, "worker started", logging.FieldAddr, rt.cfg.Worker.Addr)
 	var runErr error
 	select {

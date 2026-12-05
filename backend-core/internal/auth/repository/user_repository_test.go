@@ -113,3 +113,28 @@ func TestUserRepo_FindUserByGoogleSubAcrossTenants(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, found)
 }
+
+func TestUserRepo_BindGoogleSubOnlyForAnUnboundMember(t *testing.T) {
+	pool := pgtest.Start(t)
+	users := NewUserRepo(pool)
+	ctx := tenant.WithID(t.Context(), tenant.PlatformID)
+	admin, err := users.CreateUser(ctx, ownerEmail, "hash")
+	require.NoError(t, err)
+	first, err := users.InsertMember(ctx, "first@example.test", "First", "")
+	require.NoError(t, err)
+	second, err := users.InsertMember(ctx, "second@example.test", "Second", "")
+	require.NoError(t, err)
+
+	require.NoError(t, users.BindGoogleSub(ctx, first.ID, "sub-1"))
+	got, found, err := users.FindUserByGoogleSubAcrossTenants(ctx, "sub-1")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, first.ID, got.ID)
+
+	require.ErrorIs(t, users.BindGoogleSub(ctx, first.ID, "sub-other"), errors.ErrConflict, "an already bound member keeps their account")
+	require.ErrorIs(t, users.BindGoogleSub(ctx, second.ID, "sub-1"), errors.ErrConflict, "a sub belongs to one user")
+	require.ErrorIs(t, users.BindGoogleSub(ctx, admin.ID, "sub-admin"), errors.ErrConflict, "the admin never binds a Google account")
+	require.ErrorIs(t, users.BindGoogleSub(tenant.WithID(t.Context(), "other"), second.ID, "sub-2"), errors.ErrConflict, "another tenant's context finds no such user")
+	_, _, err = NewUserRepo(pool).FindUserByEmail(t.Context(), ownerEmail)
+	require.ErrorIs(t, err, errors.ErrMissingTenant)
+}

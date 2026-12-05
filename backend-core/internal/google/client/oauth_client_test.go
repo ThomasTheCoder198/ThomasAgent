@@ -92,3 +92,39 @@ func TestOAuthClient_RevokeSendsTheTokenInTheBodyOnly(t *testing.T) {
 	c = NewOAuthClient(OAuthClientConfig{RevokeURL: failing.URL, Timeout: time.Second}, failing.Client(), nil)
 	require.ErrorIs(t, c.Revoke(context.Background(), "t"), errors.ErrGoogleOAuthFailed)
 }
+
+func TestOAuthClient_SignInURLAndIdentity(t *testing.T) {
+	var logs bytes.Buffer
+	reply := `{"sub":"sub-1","email":"Member@Example.test","email_verified":true,"name":"Member One"}`
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(reply))
+	}))
+	defer server.Close()
+	c := NewOAuthClient(OAuthClientConfig{ClientID: "client", ClientSecret: "secret", RedirectURL: "http://localhost/cb", AuthURL: server.URL + "/auth",
+		TokenURL: server.URL + "/token", UserInfoURL: server.URL + "/userinfo", Scopes: []string{"openid", "email", "profile"}, Timeout: time.Second},
+		server.Client(), slog.New(slog.NewJSONHandler(&logs, nil)))
+	parsed, err := url.Parse(c.SignInURL("state", "verifier"))
+	require.NoError(t, err)
+	q := parsed.Query()
+	require.Equal(t, oauth2.S256ChallengeFromVerifier("verifier"), q.Get("code_challenge"))
+	require.Equal(t, "S256", q.Get("code_challenge_method"))
+	require.Equal(t, "openid email profile", q.Get("scope"))
+	require.Empty(t, q.Get("access_type"), "sign-in must not ask for a refresh token")
+	identity, err := c.Identity(context.Background(), "access")
+	require.NoError(t, err)
+	require.Equal(t, Identity{Subject: "sub-1", Email: "Member@Example.test", EmailVerified: true, Name: "Member One"}, identity)
+
+	reply = `{"sub":"sub-1","email":"m@example.test","email_verified":"true"}`
+	identity, err = c.Identity(context.Background(), "access")
+	require.NoError(t, err)
+	require.True(t, identity.EmailVerified, "the legacy string form counts")
+	reply = `{"sub":"sub-1","email":"m@example.test"}`
+	identity, err = c.Identity(context.Background(), "access")
+	require.NoError(t, err)
+	require.False(t, identity.EmailVerified, "a missing flag is not verified")
+	reply = `{"email":"m@example.test","email_verified":true}`
+	_, err = c.Identity(context.Background(), "access")
+	require.True(t, stderrors.Is(err, errors.ErrGoogleOAuthFailed), "no sub is a failed authorization")
+	require.NotContains(t, logs.String(), "example.test")
+}

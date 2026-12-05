@@ -47,3 +47,31 @@ func TestGoogleConfig_RejectsBadValues(t *testing.T) {
 	bad.RedirectURL = "not a url"
 	require.NotEmpty(t, bad.validate())
 }
+
+func TestGoogleLogin_DefaultRedirectAndSwitch(t *testing.T) {
+	setRequired(t)
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.Equal(t, "http://localhost:3000/api/v1/auth/google/callback", cfg.Google.LoginRedirectURL)
+	require.Equal(t, 10*time.Minute, cfg.Auth.GoogleStateTTL)
+	require.False(t, cfg.Google.LoginEnabled(), "sign-in stays off until the owner supplies an OAuth client")
+
+	t.Setenv("CORE_GOOGLE_CLIENT_ID", "id")
+	t.Setenv("CORE_GOOGLE_CLIENT_SECRET", "secret")
+	t.Setenv("CORE_AUTH_GOOGLE_STATE_TTL", "3m")
+	cfg, err = Load()
+	require.NoError(t, err)
+	require.True(t, cfg.Google.LoginEnabled())
+	require.Equal(t, 3*time.Minute, cfg.Auth.GoogleStateTTL)
+
+	cfg.Google.LoginRedirectURL = ""
+	require.True(t, cfg.Google.Configured())
+	require.False(t, cfg.Google.LoginEnabled(), "an empty login redirect turns only member sign-in off")
+}
+
+func TestGoogleLogin_RejectsRelativeRedirect(t *testing.T) {
+	setRequired(t)
+	t.Setenv("CORE_GOOGLE_LOGIN_REDIRECT_URL", "/api/v1/auth/google/callback")
+	_, err := Load()
+	require.ErrorContains(t, err, "CORE_GOOGLE_LOGIN_REDIRECT_URL")
+}

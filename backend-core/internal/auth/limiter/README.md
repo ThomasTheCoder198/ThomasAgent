@@ -18,3 +18,5 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./internal/auth/limiter -count=1
 
 ## Conventions
 Emails are stored only as HMACs keyed by `CORE_AUTH_LOGIN_LIMITER_KEY`. Redis failure rejects the login rather than disabling the limit.
+
+`CheckIP(ctx, ip)` counts one attempt against the IP budget alone (same script, one key); the Google sign-in callback uses it because no email is known before Google answers.

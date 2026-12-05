@@ -398,6 +398,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sign-in methods the login page may offer
+         * @description Public. `google` is true when the Google OAuth client and CORE_GOOGLE_LOGIN_REDIRECT_URL are configured. The admin password form is always available.
+         */
+        get: operations["authProviders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/google/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start Google sign-in for an invited member
+         * @description Public browser navigation. Stores a single-use state in Redis (CORE_AUTH_GOOGLE_STATE_TTL, default 10m), sets the HttpOnly `thomas_login_nonce` cookie (Path /api/v1/auth/google, SameSite=Lax, max-age equal to the state TTL) that the callback must present, and redirects to Google with PKCE S256, `state` and the scopes `openid email profile`. When Google sign-in is not configured it redirects to `/login?error=GOOGLE_NOT_CONNECTED`.
+         */
+        get: operations["googleLoginStart"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/google/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finish Google sign-in for an invited member
+         * @description Public browser navigation behind the login IP limiter (CORE_AUTH_LOGIN_IP_MAX_ATTEMPTS). CORE_GOOGLE_LOGIN_REDIRECT_URL points at the web origin, which forwards here, so the cookies are set on the web origin. The state is single use and must match the `thomas_login_nonce` cookie of the browser that started it; the cookie is cleared on every outcome. Google must report a verified email that matches a pending invitation or an active membership of a live org. Every sign-in activates all unexpired invitations of the email in one transaction with the session. Success redirects to CORE_PUBLIC_WEB_URL with thomas_session and thomas_csrf set; every refusal redirects to `/login?error=<CODE>` (AUTH_NOT_INVITED, GOOGLE_OAUTH_FAILED, RATE_LIMITED, INTERNAL_ERROR).
+         */
+        get: operations["googleLoginCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/me": {
         parameters: {
             query?: never;
@@ -3177,6 +3237,11 @@ export interface components {
                 expiresAt?: string;
             };
         };
+        ProvidersResponse: components["schemas"]["SuccessResponse"] & {
+            data: {
+                google: boolean;
+            };
+        };
         /** @enum {string} */
         ProviderKind: "openrouter" | "openai" | "anthropic" | "google" | "azure" | "ollama" | "openai_compatible" | "cohere" | "voyage" | "jina" | "typesafe";
         /** @enum {string} */
@@ -5124,6 +5189,73 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+        };
+    };
+    authProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Available sign-in providers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProvidersResponse"];
+                };
+            };
+            400: components["responses"]["Error"];
+        };
+    };
+    googleLoginStart: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to accounts.google.com, or to the login page with an error code. */
+            302: {
+                headers: {
+                    Location?: string;
+                    /** @description thomas_login_nonce */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+        };
+    };
+    googleLoginCallback: {
+        parameters: {
+            query?: {
+                state?: string;
+                code?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to the web app, or to the login page with an error code. */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
         };
     };
     me: {

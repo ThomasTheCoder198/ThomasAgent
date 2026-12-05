@@ -14,3 +14,6 @@ response bodies and transport errors so credentials cannot enter error details.
 
 ## Tests
 `go test ./internal/google/client -count=1`; all servers and credentials are synthetic.
+
+## Member sign-in (RBAC B7)
+With `OAuthClientConfig.Scopes` set to `GoogleSignInScopes` (`openid email profile`) the same client serves member sign-in: `SignInURL` builds the PKCE S256 URL without offline access, `Exchange` is unchanged, and `Identity` reads `sub`, `email`, `email_verified` (bool, or the legacy string `"true"`) and `name` from the OpenID userinfo. A reply without `sub` or `email` is `GOOGLE_OAUTH_FAILED`. `auth/client` adapts it for the auth domain.

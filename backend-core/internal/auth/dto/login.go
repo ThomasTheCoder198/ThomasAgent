@@ -25,3 +25,8 @@ func NewLoginResponse(user model.User, session model.IssuedSession) LoginRespons
 type LogoutResponse struct {
 	LoggedOut bool `json:"loggedOut"`
 }
+
+// ProvidersResponse tells the login page which sign-in methods besides the admin password are available.
+type ProvidersResponse struct {
+	Google bool `json:"google"`
+}

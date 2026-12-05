@@ -223,7 +223,7 @@ func TestLoad_AuthOverrides(t *testing.T) {
 	t.Setenv("CORE_AUTH_MIN_PASSWORD_LENGTH", "14")
 	cfg, err := Load()
 	require.NoError(t, err)
-	require.Equal(t, AuthConfig{OwnerEmail: "owner@example.com", OwnerPassword: "test-owner-password", SessionTTL: 2 * time.Hour, CookieSecure: true, LoginMaxAttempts: 4, LoginWindow: 5 * time.Minute, LoginLimiterKey: "test-login-limiter-key-with-at-least-32-characters", MinPasswordLength: 14, LoginEmailMaxAttempts: 20, LoginIPMaxAttempts: 7, SessionPurgeInterval: time.Hour, SessionTouchInterval: 5 * time.Minute, PasswordHash: PasswordHashConfig{Iterations: 2, MemoryKiB: 65536, MaxConcurrency: 4, Parallelism: 1, SaltLength: 16, KeyLength: 32}}, cfg.Auth)
+	require.Equal(t, AuthConfig{OwnerEmail: "owner@example.com", OwnerPassword: "test-owner-password", SessionTTL: 2 * time.Hour, CookieSecure: true, LoginMaxAttempts: 4, LoginWindow: 5 * time.Minute, LoginLimiterKey: "test-login-limiter-key-with-at-least-32-characters", MinPasswordLength: 14, LoginEmailMaxAttempts: 20, LoginIPMaxAttempts: 7, SessionPurgeInterval: time.Hour, SessionTouchInterval: 5 * time.Minute, GoogleStateTTL: 10 * time.Minute, PasswordHash: PasswordHashConfig{Iterations: 2, MemoryKiB: 65536, MaxConcurrency: 4, Parallelism: 1, SaltLength: 16, KeyLength: 32}}, cfg.Auth)
 }
 
 func TestLoad_RejectsWeakPasswordHashParameters(t *testing.T) {
@@ -238,11 +238,11 @@ func TestLoad_RejectsWeakPasswordHashParameters(t *testing.T) {
 }
 
 func TestLoad_RejectsNonPositiveAuthSettings(t *testing.T) {
-	for _, name := range []string{"CORE_AUTH_SESSION_TTL", "CORE_AUTH_LOGIN_WINDOW", "CORE_AUTH_LOGIN_MAX_ATTEMPTS", "CORE_AUTH_MIN_PASSWORD_LENGTH"} {
+	for _, name := range []string{"CORE_AUTH_SESSION_TTL", "CORE_AUTH_LOGIN_WINDOW", "CORE_AUTH_LOGIN_MAX_ATTEMPTS", "CORE_AUTH_MIN_PASSWORD_LENGTH", "CORE_AUTH_GOOGLE_STATE_TTL"} {
 		for _, value := range []string{"0", "-1"} {
 			t.Run(name+"/"+value, func(t *testing.T) {
 				setRequired(t)
-				if name == "CORE_AUTH_SESSION_TTL" || name == "CORE_AUTH_LOGIN_WINDOW" {
+				if name == "CORE_AUTH_SESSION_TTL" || name == "CORE_AUTH_LOGIN_WINDOW" || name == "CORE_AUTH_GOOGLE_STATE_TTL" {
 					value += "s"
 				}
 				t.Setenv(name, value)

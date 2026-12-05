@@ -35,3 +35,7 @@ Secret forms use native POST as a fallback and keep submit disabled until hydrat
 ## Session and kind
 
 `getMe(nextPath)` (`session.ts`) reads `GET /auth/me`: `{ user, kind, memberships }` (`Me` in `types.ts`). A signed-out session redirects to login. `requireUser` is `getMe(...).user`. The workspace layout builds the permissions context from `me` and the current org (`lib/permissions`).
+
+## Public auth paths
+
+`AUTH_PATHS.providers` and `/api/v1/auth/google/*` (`googleStart`, `googleCallback`) work without a session; `isPublicAuthPath` lists them with the login route. The web proxy never session-checks `/api/*` (the matcher excludes it and Next rewrites it to core), and `proxy.test.ts` pins that these paths stay unguarded. The login button that uses them is task C2.

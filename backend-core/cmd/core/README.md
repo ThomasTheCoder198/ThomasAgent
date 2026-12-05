@@ -74,3 +74,5 @@ The worker registers organization.retention.purge with typed interval/timeout/ba
 ## Org members (RBAC B2)
 
 `routes.go` mounts `/api/v1/orgs/:orgId/members…` on the org-scoped group (`registerMemberRoutes`); `container.go` builds `MemberService` (`addOrgServices`) with `config.Mail` and `config.Members`. `interim_principal.go` builds the acting principal from the session user and, for a member, their active membership of the path org. It is replaced by B3's `PrincipalFrom`. The `members.invite-email` outbox stream has no consumer until B8.
+
+Member Google sign-in (RBAC B7): `google_login.go` builds `authservice.WithGoogleLogin` from the shared Google config and `newAuthController`; `routes.go` mounts `GET /api/v1/auth/providers`, `/auth/google/start` and `/auth/google/callback` on the public `api` group (the providers route is in the label test's allowlist; the Google routes are covered by its `/api/v1/auth/google/` prefix).

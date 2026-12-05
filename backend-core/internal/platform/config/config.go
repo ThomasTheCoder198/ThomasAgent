@@ -662,21 +662,23 @@ type VaultConfig struct {
 }
 
 type AuthConfig struct {
-	OwnerEmail            string             `env:"OWNER_EMAIL"`
-	OwnerPassword         string             `env:"OWNER_PASSWORD"`
-	SessionTTL            time.Duration      `env:"SESSION_TTL"`
-	CookieSecure          bool               `env:"COOKIE_SECURE"`
-	LoginMaxAttempts      int                `env:"LOGIN_MAX_ATTEMPTS"`
-	LoginEmailMaxAttempts int                `env:"LOGIN_EMAIL_MAX_ATTEMPTS"`
-	LoginIPMaxAttempts    int                `env:"LOGIN_IP_MAX_ATTEMPTS"`
-	LoginWindow           time.Duration      `env:"LOGIN_WINDOW"`
-	LoginLimiterKey       string             `env:"LOGIN_LIMITER_KEY,required,notEmpty"`
-	MinPasswordLength     int                `env:"MIN_PASSWORD_LENGTH"`
-	TrustedProxyHeader    string             `env:"TRUSTED_PROXY_HEADER"`
-	TrustedProxyCIDRs     []string           `env:"TRUSTED_PROXY_CIDRS" envSeparator:","`
-	SessionPurgeInterval  time.Duration      `env:"SESSION_PURGE_INTERVAL"`
-	SessionTouchInterval  time.Duration      `env:"SESSION_TOUCH_INTERVAL"`
-	PasswordHash          PasswordHashConfig `envPrefix:"PASSWORD_HASH_"`
+	OwnerEmail            string        `env:"OWNER_EMAIL"`
+	OwnerPassword         string        `env:"OWNER_PASSWORD"`
+	SessionTTL            time.Duration `env:"SESSION_TTL"`
+	CookieSecure          bool          `env:"COOKIE_SECURE"`
+	LoginMaxAttempts      int           `env:"LOGIN_MAX_ATTEMPTS"`
+	LoginEmailMaxAttempts int           `env:"LOGIN_EMAIL_MAX_ATTEMPTS"`
+	LoginIPMaxAttempts    int           `env:"LOGIN_IP_MAX_ATTEMPTS"`
+	LoginWindow           time.Duration `env:"LOGIN_WINDOW"`
+	LoginLimiterKey       string        `env:"LOGIN_LIMITER_KEY,required,notEmpty"`
+	MinPasswordLength     int           `env:"MIN_PASSWORD_LENGTH"`
+	TrustedProxyHeader    string        `env:"TRUSTED_PROXY_HEADER"`
+	TrustedProxyCIDRs     []string      `env:"TRUSTED_PROXY_CIDRS" envSeparator:","`
+	SessionPurgeInterval  time.Duration `env:"SESSION_PURGE_INTERVAL"`
+	SessionTouchInterval  time.Duration `env:"SESSION_TOUCH_INTERVAL"`
+	// GoogleStateTTL is how long a started Google sign-in may wait for its callback (Redis state and nonce cookie).
+	GoogleStateTTL time.Duration      `env:"GOOGLE_STATE_TTL"`
+	PasswordHash   PasswordHashConfig `envPrefix:"PASSWORD_HASH_"`
 }
 
 type PasswordHashConfig struct {
@@ -712,6 +714,9 @@ func (c AuthConfig) validateSessionAndLogin() []error {
 	}
 	if c.SessionTTL <= 0 {
 		errs = append(errs, errors.New("CORE_AUTH_SESSION_TTL must be > 0"))
+	}
+	if c.GoogleStateTTL <= 0 {
+		errs = append(errs, errors.New("CORE_AUTH_GOOGLE_STATE_TTL must be > 0"))
 	}
 	if c.SessionPurgeInterval <= 0 {
 		errs = append(errs, errors.New("CORE_AUTH_SESSION_PURGE_INTERVAL must be > 0"))

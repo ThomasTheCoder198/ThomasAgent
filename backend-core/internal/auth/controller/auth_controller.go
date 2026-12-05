@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -36,6 +38,10 @@ type AuthControllerParams struct {
 	Logger             *slog.Logger
 	// Memberships supplies /auth/me with the member's orgs; nil answers an empty list (tests).
 	Memberships MembershipLister
+	// PublicWebURL is where the Google callback sends the browser: "/" after a sign-in, "/login?error=…" otherwise.
+	PublicWebURL string
+	// GoogleStateTTL is the max-age of the nonce cookie, equal to the lifetime of the server-side state.
+	GoogleStateTTL time.Duration
 }
 
 // MembershipLister is declared by its consumer; membership.MembershipDirectory satisfies it.
@@ -51,6 +57,8 @@ type AuthController struct {
 	clientIPs    *httpx.ClientIPResolver
 	log          *slog.Logger
 	memberships  MembershipLister
+	webURL       string
+	stateTTL     time.Duration
 }
 
 func NewAuthController(params AuthControllerParams) *AuthController {
@@ -61,6 +69,8 @@ func NewAuthController(params AuthControllerParams) *AuthController {
 		clientIPs:    httpx.NewClientIPResolver(params.TrustedProxyHeader, params.TrustedProxyCIDRs),
 		log:          params.Logger,
 		memberships:  params.Memberships,
+		webURL:       strings.TrimRight(params.PublicWebURL, "/"),
+		stateTTL:     params.GoogleStateTTL,
 	}
 }
 

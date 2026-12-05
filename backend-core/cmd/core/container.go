@@ -30,7 +30,6 @@ import (
 	proxyservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/service"
 	approvalrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/repository"
 	authcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/controller"
-	authlimiter "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/limiter"
 	authrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/repository"
 	authservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
 	budgetcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/controller"
@@ -533,7 +532,7 @@ func (rt *coreRuntime) provisionPolicy() retry.Policy {
 }
 
 func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) (ServiceContainer, error) {
-	authService := authservice.NewAuthService(repositories.UserRepo, repositories.SessionRepo, pool, rt.cfg.Auth, time.Now)
+	authService := authservice.NewAuthService(repositories.UserRepo, repositories.SessionRepo, pool, rt.cfg.Auth, time.Now, rt.googleLoginOptions(redisClient)...)
 	if err := authService.EnsureOwner(tenant.WithID(ctx, tenant.PlatformID)); err != nil {
 		return ServiceContainer{}, err
 	}
@@ -673,29 +672,21 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 		AttachmentController:   attachmentcontroller.NewAttachmentController(services.AttachmentService, listLimits, maxBodyBytes, rt.attachmentRecorder(), rt.cfg.Attachment.ImageCacheMaxAge),
 		GoogleController:       googlecontroller.NewGoogleController(services.Google.Auth, rt.cfg.Google.ConnectedURL),
 		KBSourceController:     googlecontroller.NewKBSourceController(services.Google.Sources, listLimits, maxBodyBytes),
-		AuthController: authcontroller.NewAuthController(authcontroller.AuthControllerParams{
-			AuthService:        services.AuthService,
-			Limiter:            authlimiter.NewLoginLimiter(redisClient, rt.cfg.Auth, []byte(rt.cfg.Auth.LoginLimiterKey)),
-			CookieSecure:       rt.cfg.Auth.CookieSecure,
-			TrustedProxyHeader: rt.cfg.Auth.TrustedProxyHeader,
-			TrustedProxyCIDRs:  proxyNetworks,
-			Logger:             rt.log,
-			Memberships:        services.MembershipDirectory,
-		}),
-		ProviderController:   llmcontroller.NewProviderController(services.ProviderService, services.ModelSyncService, maxBodyBytes, listLimits),
-		LLMModelController:   llmcontroller.NewLLMModelController(services.LLMModelService, maxBodyBytes, listLimits),
-		ModelProbeController: llmcontroller.NewModelProbeController(services.ModelProbeService),
-		RoleController:       llmcontroller.NewRoleController(services.RoleService, maxBodyBytes),
-		OrgRoleController:    llmcontroller.NewOrgRoleController(services.OrgRoleService, maxBodyBytes),
-		BudgetController:     budgetcontroller.NewBudgetController(services.BudgetService, maxBodyBytes),
-		UsageController:      usagecontroller.NewUsageController(services.UsageService, listLimits),
-		InspectorController:  inspectorcontroller.NewInspectorController(services.InspectorService),
-		CandidateController:  evalcontroller.NewCandidateController(services.CandidateService, rt.cfg.Conversation, maxBodyBytes),
-		JobsController:       jobscontroller.NewJobsController(services.DeadLetterService, maxBodyBytes, pagination.Limits{Default: rt.cfg.Jobs.DeadLetterPageLimit, Max: rt.cfg.Jobs.DeadLetterPageLimit}),
-		SigningKeyController: appcontroller.NewSigningKeyController(clients.Signer, rt.cfg.App.JWKSMaxAge),
-		MCPServerController:  mcpcontroller.NewMCPServerController(services.MCPServerService, services.MCPSyncService, maxBodyBytes, listLimits, mcpcontroller.WithOAuth(services.MCPOAuthService)),
-		MCPOAuthController:   mcpcontroller.NewOAuthController(services.MCPOAuthService),
-		ComposioController:   composiocontroller.NewComposioController(services.ComposioService, maxBodyBytes, listLimits),
+		AuthController:         rt.newAuthController(services, redisClient, proxyNetworks),
+		ProviderController:     llmcontroller.NewProviderController(services.ProviderService, services.ModelSyncService, maxBodyBytes, listLimits),
+		LLMModelController:     llmcontroller.NewLLMModelController(services.LLMModelService, maxBodyBytes, listLimits),
+		ModelProbeController:   llmcontroller.NewModelProbeController(services.ModelProbeService),
+		RoleController:         llmcontroller.NewRoleController(services.RoleService, maxBodyBytes),
+		OrgRoleController:      llmcontroller.NewOrgRoleController(services.OrgRoleService, maxBodyBytes),
+		BudgetController:       budgetcontroller.NewBudgetController(services.BudgetService, maxBodyBytes),
+		UsageController:        usagecontroller.NewUsageController(services.UsageService, listLimits),
+		InspectorController:    inspectorcontroller.NewInspectorController(services.InspectorService),
+		CandidateController:    evalcontroller.NewCandidateController(services.CandidateService, rt.cfg.Conversation, maxBodyBytes),
+		JobsController:         jobscontroller.NewJobsController(services.DeadLetterService, maxBodyBytes, pagination.Limits{Default: rt.cfg.Jobs.DeadLetterPageLimit, Max: rt.cfg.Jobs.DeadLetterPageLimit}),
+		SigningKeyController:   appcontroller.NewSigningKeyController(clients.Signer, rt.cfg.App.JWKSMaxAge),
+		MCPServerController:    mcpcontroller.NewMCPServerController(services.MCPServerService, services.MCPSyncService, maxBodyBytes, listLimits, mcpcontroller.WithOAuth(services.MCPOAuthService)),
+		MCPOAuthController:     mcpcontroller.NewOAuthController(services.MCPOAuthService),
+		ComposioController:     composiocontroller.NewComposioController(services.ComposioService, maxBodyBytes, listLimits),
 
 		OrganizationController: orgcontroller.NewOrganizationController(services.OrganizationService, maxBodyBytes, listLimits, rt.cfg.OrganizationDelete.Retention),
 		AppProxyController:     proxycontroller.NewAppProxyController(services.AppProxyService, maxBodyBytes),

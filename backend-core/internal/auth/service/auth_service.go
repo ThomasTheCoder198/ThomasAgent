@@ -40,6 +40,12 @@ type AuthService interface {
 	PurgeExpiredSessions(ctx context.Context) (int64, error)
 	// PurgeExpiredSessionsAcrossTenants is for the periodic system job only.
 	PurgeExpiredSessionsAcrossTenants(ctx context.Context) (int64, error)
+	// GoogleLoginEnabled tells the login page whether to offer "Sign in with Google".
+	GoogleLoginEnabled() bool
+	// StartGoogleLogin stores a single-use state and returns Google's URL plus the nonce the controller sets as a cookie.
+	StartGoogleLogin(ctx context.Context) (redirectURL, nonce string, err error)
+	// CompleteGoogleLogin finishes the callback. nonce is the browser's cookie; it must equal the one stored with the state.
+	CompleteGoogleLogin(ctx context.Context, state, code, nonce string) (model.User, model.IssuedSession, error)
 }
 
 // passwordChecker is the part of the Argon2id hasher the service uses; tests wrap it to watch the decoy compare.
@@ -57,10 +63,14 @@ type AuthServiceImpl struct {
 	config    config.AuthConfig
 	now       func() time.Time
 	passwords passwordChecker
+	google    *googleLogin
 }
 
-func NewAuthService(users repository.UserRepo, sessions repository.SessionRepo, db postgres.TransactionDB, authConfig config.AuthConfig, now func() time.Time) AuthService {
-	return &AuthServiceImpl{
+// Option adds an optional capability to the service.
+type Option func(*AuthServiceImpl)
+
+func NewAuthService(users repository.UserRepo, sessions repository.SessionRepo, db postgres.TransactionDB, authConfig config.AuthConfig, now func() time.Time, options ...Option) AuthService {
+	service := &AuthServiceImpl{
 		users:     users,
 		sessions:  sessions,
 		db:        db,
@@ -68,6 +78,10 @@ func NewAuthService(users repository.UserRepo, sessions repository.SessionRepo, 
 		now:       now,
 		passwords: newPasswordHasher(authConfig.PasswordHash),
 	}
+	for _, option := range options {
+		option(service)
+	}
+	return service
 }
 
 func (s *AuthServiceImpl) EnsureOwner(ctx context.Context) error {
@@ -157,15 +171,6 @@ func (s *AuthServiceImpl) RecordFailedLogin(ctx context.Context) error {
 // issueSession stores the session and its login audit row in one transaction; a failed rollback
 // keeps both causes.
 func (s *AuthServiceImpl) issueSession(ctx context.Context, user model.User) (session model.IssuedSession, resultErr error) {
-	sessionToken, err := newRandomToken()
-	if err != nil {
-		return model.IssuedSession{}, err
-	}
-	csrfToken, err := newRandomToken()
-	if err != nil {
-		return model.IssuedSession{}, err
-	}
-	expiresAt := s.now().Add(s.config.SessionTTL)
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return model.IssuedSession{}, errors.ErrInternalError.WithCause(err)
@@ -175,14 +180,33 @@ func (s *AuthServiceImpl) issueSession(ctx context.Context, user model.User) (se
 			resultErr = errors.ErrInternalError.WithCause(stderrors.Join(resultErr, err))
 		}
 	}()
+	issued, err := s.issueSessionInTx(ctx, tx, user)
+	if err != nil {
+		return model.IssuedSession{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return model.IssuedSession{}, errors.ErrInternalError.WithCause(err)
+	}
+	return issued, nil
+}
+
+// issueSessionInTx writes the session and the login audit row into the caller's transaction, so a Google sign-in can
+// commit its activations and its session together.
+func (s *AuthServiceImpl) issueSessionInTx(ctx context.Context, tx pgx.Tx, user model.User) (model.IssuedSession, error) {
+	sessionToken, err := newRandomToken()
+	if err != nil {
+		return model.IssuedSession{}, err
+	}
+	csrfToken, err := newRandomToken()
+	if err != nil {
+		return model.IssuedSession{}, err
+	}
+	expiresAt := s.now().Add(s.config.SessionTTL)
 	if err := s.sessions.CreateSessionInTx(ctx, tx, user.ID, model.HashSessionToken(sessionToken), csrfToken, expiresAt); err != nil {
 		return model.IssuedSession{}, err
 	}
 	loginEvent := audit.Event{Actor: auditActorOwner, Action: auditActionLogin, TargetType: auditTargetUser, TargetID: user.ID.String()}
 	if err := audit.Record(ctx, tx, loginEvent); err != nil {
-		return model.IssuedSession{}, errors.ErrInternalError.WithCause(err)
-	}
-	if err := tx.Commit(ctx); err != nil {
 		return model.IssuedSession{}, errors.ErrInternalError.WithCause(err)
 	}
 	return model.IssuedSession{Token: sessionToken, CSRFToken: csrfToken, ExpiresAt: expiresAt}, nil

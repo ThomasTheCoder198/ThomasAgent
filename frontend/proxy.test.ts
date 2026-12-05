@@ -65,6 +65,15 @@ describe("proxy matcher and the installable app", () => {
   });
 
   it.each([
+    "/api/v1/auth/login",
+    "/api/v1/auth/providers",
+    "/api/v1/auth/google/start",
+    "/api/v1/auth/google/callback?state=s&code=c",
+  ])("lets a logged-out browser reach the public auth route %s", (url) => {
+    expect(matches(url)).toBe(false);
+  });
+
+  it.each([
     "/",
     "/chat",
     "/chat/3f2b",

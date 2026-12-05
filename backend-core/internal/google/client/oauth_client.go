@@ -25,11 +25,16 @@ const (
 	GoogleEmailScope  = "https://www.googleapis.com/auth/userinfo.email"
 )
 
+// GoogleSignInScopes are the OpenID scopes of member sign-in: identity only, no Drive access.
+var GoogleSignInScopes = []string{"openid", "email", "profile"}
+
 type OAuthClientConfig struct {
 	ClientID, ClientSecret, RedirectURL string
 	AuthURL, TokenURL, UserInfoURL      string
 	RevokeURL                           string
-	Timeout                             time.Duration
+	// Scopes replaces the Drive scopes; member sign-in sets the OpenID ones.
+	Scopes  []string
+	Timeout time.Duration
 }
 
 type OAuthClient struct {
@@ -45,11 +50,20 @@ func NewOAuthClient(cfg OAuthClientConfig, httpClient *http.Client, log *slog.Lo
 }
 
 func (c *OAuthClient) config() *oauth2.Config {
-	return &oauth2.Config{ClientID: c.cfg.ClientID, ClientSecret: c.cfg.ClientSecret, RedirectURL: c.cfg.RedirectURL, Scopes: []string{GoogleDriveScope, GoogleEmailScope}, Endpoint: oauth2.Endpoint{AuthURL: c.cfg.AuthURL, TokenURL: c.cfg.TokenURL, AuthStyle: oauth2.AuthStyleInParams}}
+	scopes := c.cfg.Scopes
+	if len(scopes) == 0 {
+		scopes = []string{GoogleDriveScope, GoogleEmailScope}
+	}
+	return &oauth2.Config{ClientID: c.cfg.ClientID, ClientSecret: c.cfg.ClientSecret, RedirectURL: c.cfg.RedirectURL, Scopes: scopes, Endpoint: oauth2.Endpoint{AuthURL: c.cfg.AuthURL, TokenURL: c.cfg.TokenURL, AuthStyle: oauth2.AuthStyleInParams}}
 }
 
 func (c *OAuthClient) AuthorizationURL(state, verifier string) string {
 	return c.config().AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", "consent"))
+}
+
+// SignInURL is the authorization URL of member sign-in: PKCE S256 and no offline access, because sign-in keeps no Google token.
+func (c *OAuthClient) SignInURL(state, verifier string) string {
+	return c.config().AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("prompt", "select_account"))
 }
 
 func (c *OAuthClient) Exchange(ctx context.Context, code, verifier string) (*oauth2.Token, error) {
@@ -111,6 +125,48 @@ func (c *OAuthClient) Email(ctx context.Context, token string) (email string, er
 		return "", errors.ErrGoogleOAuthFailed
 	}
 	return body.Email, nil
+}
+
+// Identity is what Google's OpenID userinfo says about the signed-in account. Subject never changes for an account,
+// while the email can.
+type Identity struct {
+	Subject       string
+	Email         string
+	EmailVerified bool
+	Name          string
+}
+
+// Identity reads the userinfo of an access token. A reply without sub or email is a failed authorization.
+func (c *OAuthClient) Identity(ctx context.Context, token string) (identity Identity, err error) {
+	start := time.Now()
+	defer func() { c.record(ctx, "identity", start, err) }()
+	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.cfg.UserInfoURL, nil)
+	if err != nil {
+		return Identity{}, errors.ErrGoogleOAuthFailed
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return Identity{}, errors.ErrGoogleOAuthFailed
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return Identity{}, errors.ErrGoogleOAuthFailed
+	}
+	var body struct {
+		Sub           string          `json:"sub"`
+		Email         string          `json:"email"`
+		EmailVerified json.RawMessage `json:"email_verified"`
+		Name          string          `json:"name"`
+	}
+	if err = json.NewDecoder(io.LimitReader(resp.Body, maxMetadataBytes)).Decode(&body); err != nil || body.Sub == "" || body.Email == "" {
+		return Identity{}, errors.ErrGoogleOAuthFailed
+	}
+	// Google sends a bool; older tokens sent the string "true". Anything else is not verified.
+	verified := string(body.EmailVerified) == "true" || string(body.EmailVerified) == `"true"`
+	return Identity{Subject: body.Sub, Email: body.Email, EmailVerified: verified, Name: body.Name}, nil
 }
 
 // Revoke tells Google to forget a token. The token travels in the form body, never the URL, so no access log keeps it.

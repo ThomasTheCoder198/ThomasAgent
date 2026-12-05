@@ -206,6 +206,64 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
         "400": { $ref: "#/components/responses/Error" }
+  /api/v1/auth/providers:
+    get:
+      tags: [Auth]
+      operationId: authProviders
+      summary: Sign-in methods the login page may offer
+      description: >-
+        Public. `google` is true when the Google OAuth client and CORE_GOOGLE_LOGIN_REDIRECT_URL are configured.
+        The admin password form is always available.
+      security: []
+      responses:
+        "200":
+          description: Available sign-in providers.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProvidersResponse" }
+        "400": { $ref: "#/components/responses/Error" }
+  /api/v1/auth/google/start:
+    get:
+      tags: [Auth]
+      operationId: googleLoginStart
+      summary: Start Google sign-in for an invited member
+      description: >-
+        Public browser navigation. Stores a single-use state in Redis (CORE_AUTH_GOOGLE_STATE_TTL, default 10m), sets the
+        HttpOnly `thomas_login_nonce` cookie (Path /api/v1/auth/google, SameSite=Lax, max-age equal to the state TTL) that the
+        callback must present, and redirects to Google with PKCE S256, `state` and the scopes `openid email profile`.
+        When Google sign-in is not configured it redirects to `/login?error=GOOGLE_NOT_CONNECTED`.
+      security: []
+      responses:
+        "302":
+          description: Redirect to accounts.google.com, or to the login page with an error code.
+          headers:
+            Location: { schema: { type: string } }
+            Set-Cookie: { schema: { type: string }, description: "thomas_login_nonce" }
+        "400": { $ref: "#/components/responses/Error" }
+  /api/v1/auth/google/callback:
+    get:
+      tags: [Auth]
+      operationId: googleLoginCallback
+      summary: Finish Google sign-in for an invited member
+      description: >-
+        Public browser navigation behind the login IP limiter (CORE_AUTH_LOGIN_IP_MAX_ATTEMPTS). CORE_GOOGLE_LOGIN_REDIRECT_URL
+        points at the web origin, which forwards here, so the cookies are set on the web origin. The state is single use and
+        must match the `thomas_login_nonce` cookie of the browser that started it; the cookie is cleared on every outcome.
+        Google must report a verified email that matches a pending invitation or an active membership of a live org. Every
+        sign-in activates all unexpired invitations of the email in one transaction with the session. Success redirects to
+        CORE_PUBLIC_WEB_URL with thomas_session and thomas_csrf set; every refusal redirects to `/login?error=<CODE>`
+        (AUTH_NOT_INVITED, GOOGLE_OAUTH_FAILED, RATE_LIMITED, INTERNAL_ERROR).
+      security: []
+      parameters:
+        - { name: state, in: query, required: false, schema: { type: string } }
+        - { name: code, in: query, required: false, schema: { type: string } }
+        - { name: error, in: query, required: false, schema: { type: string } }
+      responses:
+        "302":
+          description: Redirect to the web app, or to the login page with an error code.
+          headers:
+            Location: { schema: { type: string } }
+        "400": { $ref: "#/components/responses/Error" }
   /api/v1/auth/me:
     get:
       tags: [Auth]
@@ -3932,6 +3990,17 @@ components:
                 user: { $ref: "#/components/schemas/User" }
                 csrfToken: { type: string }
                 expiresAt: { type: string, format: date-time }
+    ProvidersResponse:
+      allOf:
+        - { $ref: "#/components/schemas/SuccessResponse" }
+        - type: object
+          required: [data]
+          properties:
+            data:
+              type: object
+              required: [google]
+              properties:
+                google: { type: boolean }
     ProviderKind:
       type: string
       enum:

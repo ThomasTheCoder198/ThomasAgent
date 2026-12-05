@@ -30,6 +30,8 @@ const (
 	scriptTTLIndex       = 1
 	scriptTrippedIndex   = 2
 	scriptEmailKeyNumber = 2
+	// noEmailKey is the script argument for "no key is the email budget" (position 0 never matches a Lua index).
+	noEmailKey = 0
 )
 
 // incrementWithTTL bumps every counter atomically, repairs a counter that lost its TTL, and
@@ -127,6 +129,26 @@ func (l *LoginLimiter) Check(ctx context.Context, email, ip string) (LoginLimitD
 		return decision, errors.ErrRateLimited.WithDetails(map[string]any{RetryAfterSecondsDetail: retryAfterSeconds})
 	}
 	return decision, nil
+}
+
+// CheckIP counts one attempt against the IP budget alone and returns RATE_LIMITED, with retryAfterSeconds, when it is
+// spent. The Google callback uses it: no email is known before Google answers. It shares the budget of password logins.
+func (l *LoginLimiter) CheckIP(ctx context.Context, ip string) error {
+	if l.configurationInvalid {
+		return errors.ErrInternalError
+	}
+	reply, err := l.script.Run(ctx, l.redisClient, []string{limiterIPKeyPrefix + ip}, max(l.window.Milliseconds(), 1), noEmailKey, l.ipMax).Int64Slice()
+	if err != nil {
+		return errors.ErrInternalError.WithCause(fmt.Errorf("login limiter increment: %w", err))
+	}
+	if len(reply) != scriptResultLength {
+		return errors.ErrInternalError
+	}
+	if reply[scriptBlockedIndex] == 1 {
+		retryAfterSeconds := max(int64(math.Ceil(float64(reply[scriptTTLIndex])/float64(time.Second/time.Millisecond))), 1)
+		return errors.ErrRateLimited.WithDetails(map[string]any{RetryAfterSecondsDetail: retryAfterSeconds})
+	}
+	return nil
 }
 
 // ResetLogin clears the email budgets after a successful login; the IP budget stays until it expires.

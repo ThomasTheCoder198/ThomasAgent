@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	authcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/controller"
 	authmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	customappcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/controller"
 	membermiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/middleware"
@@ -28,6 +29,8 @@ var unauthenticatedRoutes = map[string]bool{
 	http.MethodGet + " /readyz":                         true,
 	http.MethodGet + " " + customappcontroller.JWKSPath: true,
 	http.MethodPost + " " + loginPath:                   true,
+	// The login page asks which sign-in methods exist before anyone has a session.
+	http.MethodGet + " " + authcontroller.ProvidersPath: true,
 }
 
 // unauthenticatedPrefixes are the public families: the Google sign-in routes (RBAC B7 adds them) and the widget's

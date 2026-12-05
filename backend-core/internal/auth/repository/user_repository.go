@@ -5,13 +5,18 @@ import (
 	stderrors "errors"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
+
+// pgUniqueViolation is the SQLSTATE of a unique constraint failure.
+const pgUniqueViolation = "23505"
 
 // UserRepo stores users of the tenant in ctx.
 type UserRepo interface {
@@ -25,6 +30,9 @@ type UserRepo interface {
 	FindUserByEmail(ctx context.Context, email string) (model.User, string, error)
 	// FindUserByGoogleSubAcrossTenants is the Google sign-in entry point: the verified sub, not a tenant, selects the user.
 	FindUserByGoogleSubAcrossTenants(ctx context.Context, sub string) (model.User, bool, error)
+	// BindGoogleSub gives a member with no Google account (never signed in, or cleared by a removal) the verified sub.
+	// ErrConflict means the member already has one, or the sub belongs to another user.
+	BindGoogleSub(ctx context.Context, userID uuid.UUID, sub string) error
 }
 
 type userRepo struct {
@@ -121,4 +129,24 @@ func (r *userRepo) FindUserByGoogleSubAcrossTenants(ctx context.Context, sub str
 		return model.User{}, false, fmt.Errorf("find user by google sub: %w", err)
 	}
 	return user, true, nil
+}
+
+func (r *userRepo) BindGoogleSub(ctx context.Context, userID uuid.UUID, sub string) error {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return err
+	}
+	tag, err := r.db.Exec(ctx, `UPDATE users SET google_sub = $3 WHERE id = $1 AND tenant_id = $2 AND kind = $4 AND google_sub IS NULL`,
+		userID, tenantID, sub, model.KindMember)
+	var pgErr *pgconn.PgError
+	if stderrors.As(err, &pgErr) && pgErr.Code == pgUniqueViolation {
+		return errors.ErrConflict
+	}
+	if err != nil {
+		return fmt.Errorf("bind google sub: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return errors.ErrConflict
+	}
+	return nil
 }

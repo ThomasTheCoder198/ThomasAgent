@@ -10,12 +10,15 @@ import (
 )
 
 // publicPaths take no session or CSRF, so they have no 401 or 403 to document: the probes, the JWKS and the MCP OAuth
-// callback (found by its signed state, M3b).
+// callback (found by its signed state, M3b), and the member sign-in routes (RBAC B7), which exist to get a session.
 var publicPaths = map[string]bool{
-	"/healthz":                   true,
-	"/readyz":                    true,
-	"/.well-known/jwks.json":     true,
-	"/api/v1/mcp/oauth/callback": true,
+	"/healthz":                     true,
+	"/readyz":                      true,
+	"/.well-known/jwks.json":       true,
+	"/api/v1/mcp/oauth/callback":   true,
+	"/api/v1/auth/providers":       true,
+	"/api/v1/auth/google/start":    true,
+	"/api/v1/auth/google/callback": true,
 }
 
 // publicPrefixes are the widget listener's surfaces (M7): the visitor token, not a session, authenticates them, and

@@ -8,6 +8,7 @@ import (
 
 	proxymodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/model"
 	attachmentcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/controller"
+	authcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/controller"
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	authservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
 	composiocontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/controller"
@@ -70,6 +71,10 @@ func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 	engine.GET(appcontroller.JWKSPath, httpx.LimitRequestDuration(mw.requestTimeout), c.SigningKeyController.HandleJWKS)
 	api := engine.Group("", httpx.LimitRequestDuration(mw.requestTimeout))
 	api.POST(loginPath, c.AuthController.HandleLogin)
+	// Member sign-in is public by design: it is how a member gets a session. The callback sits behind the login IP limiter.
+	api.GET(authcontroller.ProvidersPath, c.AuthController.HandleProviders)
+	api.GET(authcontroller.GoogleStartPath, c.AuthController.HandleGoogleStart)
+	api.GET(authcontroller.GoogleCallbackPath, c.AuthController.HandleGoogleCallback)
 
 	// Every group below RequireSession starts with DenyUnlabeled: a route added without Register is refused.
 	session := api.Group("", authmiddleware.RequireSession(mw.authService, mw.cookieSecure), membermiddleware.DenyUnlabeled(mw.labels))

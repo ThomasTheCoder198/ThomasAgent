@@ -34,8 +34,8 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run "TestChatRepo
 
 ## Conventions
 
-- Every row carries `tenant_id` and is read under the tenant in ctx, never under a client parameter. Conversation access also checks `user_id` from the authenticated context; another user sees the same not-found result as another org.
-- `conversations.channel` is `app` or `widget` (M7). Widget conversations have no `user_id` (they name a visitor), so every query here keeps filtering by the authenticated `user_id`, and the list also filters `channel = 'app'`: a widget conversation never shows in the operator chat list.
+- Every row carries `tenant_id` and is read under the tenant in ctx, never under a client parameter. Conversation writes and the default (`owner=me`) reads also check `user_id` from the authenticated context; another user sees the same not-found result as another org. The wider read for a holder of `conversations.read` is the one exception (see "Members read all, write only their own (RBAC B5)" below).
+- `conversations.channel` is `app` or `widget` (M7). Widget conversations have no `user_id` (they name a visitor), so every write, and the default `owner=me` list, keep filtering by the authenticated `user_id`, and that list also filters `channel = 'app'`: a widget conversation never shows in the operator's own chat list. `owner=all` (RBAC B5) lists every channel for a holder of `conversations.read`.
 - `conversations.channel` also takes `mcp` (agent MCP server): the owner is an MCP key (`mcp_key_id`, `platform/mcpcaller`), the row has no user, visitor or widget, and the list stays app-only. Channel `mcp` conversations are not touched by the app retention purge: `MCPRetentionService.PurgeInactiveMCPConversations` (job `mcp-conversations.purge`, `CORE_MCP_SERVER_RETENTION`) deletes the idle ones in batches (`CORE_MCP_SERVER_PURGE_BATCH`), skipping any with a running run; `llm_usage` rows stay.
 - Messages are keyed `(conversation_id, id)`, so a client-chosen id is scoped to its conversation.
 - `seq` is assigned by `InsertMessage` while the caller holds the conversation row lock (`GetConversationForUpdate`).

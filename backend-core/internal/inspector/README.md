@@ -34,8 +34,8 @@ The integration tests start Postgres with testcontainers; on the Windows host se
 
 ## Conventions
 - **Tenancy (rule 11).** The run is read through the tenant in ctx (the org middleware), then its conversation through
-  tenant and session user, and `conversation.UserID` must equal the `userID` argument. Another org's run, another
-  user's run, an unknown id and a malformed id are all `NOT_FOUND` (404, never 403), whatever `orgId` the path names.
+  tenant and session user, and `conversation.UserID` must equal the `userID` argument, unless the principal holds `conversations.read` (then any
+  conversation but the platform admin's, see "Other users' runs" below). Another org's run, an unreadable user's run, an unknown id and a malformed id are all `NOT_FOUND` (404, never 403), whatever `orgId` the path names.
   Only the hidden codes (`RUN_NOT_ACTIVE`, `CONVERSATION_NOT_FOUND`) become `NOT_FOUND`; a database outage stays a 5xx.
 - **Cost join (R13).** Ledger rows join to steps by `(run_id, step)`. `Calls` is the rows on the step, `Attempts` the
   sum of their `attempts`, `CostUSD` the sum of the priced rows rounded to the column's six decimals, and `nil` when no

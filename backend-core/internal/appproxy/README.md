@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The generic data plane between the browser and an app (today only ragx): `/api/v1/orgs/{orgId}/apps/ragx/{path}` forwards to `{CORE_RAGX_URL}/v1/{path}` with a short-lived App token for that org. Core never learns the app's routes (spec §14.2). M3a reuses this domain for Custom Apps. It does not own organizations (`RequireOrg` comes from `internal/organization`) or the ragx client (`internal/platform/ragx`).
+The generic data plane between the browser and an app (today only ragx): `/api/v1/orgs/{orgId}/apps/ragx/{path}` forwards to `{CORE_RAGX_URL}/v1/{path}` with a short-lived App token for that org. Core does not know the app's individual routes, only path prefixes and their permissions (see Conventions). M3a reuses this domain for Custom Apps. It does not own organizations (`RequireOrg` comes from `internal/organization`) or the ragx client (`internal/platform/ragx`).
 
 ## Entry points
 
@@ -10,7 +10,7 @@ The generic data plane between the browser and an app (today only ragx): `/api/v
 |---|---|---|
 | `controller/` | Reads the request (body capped by `CORE_HTTP_MAX_BODY_BYTES`), writes the app's answer back | `AppProxyController.HandleForward` |
 | `service/` | Path, method and `Idempotency-Key` checks; picks the scope | `AppProxyService`, `Forwarder` |
-| `model/` | `AppCall`, `AppResponse`, the method-to-scope table | `ForwardedMethods`, `ScopeFor` |
+| `model/` | `AppCall`, `AppResponse`, the method-to-scope table, the path-to-permission rules | `ForwardedMethods`, `ScopeFor`, `RequiredFor`, `AppProxyLabel` |
 
 Middleware order on the route: `LimitRequestDuration` → `RequireSession` (CSRF on unsafe methods) → `RequireOrg` → the proxy.
 
@@ -29,7 +29,22 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run AppProxy -cou
 
 ## Conventions
 
-- Core never learns app routes: the path is forwarded, so a new ragx route needs no core change.
+- **Deliberate change (RBAC B4, spec §6.3):** the old rule "core never learns app routes" no longer holds. Core still does not know individual app routes, but it knows path **prefixes and their permissions** from `contracts/permissions.json` (`appProxy`, generated as `permission.AppProxyGroups`). A new ragx route under a known prefix is judged by method and shape; one under an unknown prefix is admin-only until the contract lists it.
+- The route carries the label `AppProxy`; `Enforce` resolves it at request time with `model.RequiredFor(method, path)` and applies the same principal check as any label. A non-member never gets here (`RequireMember` answers `NOT_FOUND` first); a member without the permission gets `FORBIDDEN`; the platform admin passes every label.
+
+| Method and path (after the org prefix) | Needs |
+|---|---|
+| `GET`/`HEAD` under a known prefix | `<group>.read` |
+| `GET knowledge-bases/{kb}/files/{file}/preview` and `.../download-url` (citation) | any of `chat.use`, `conversations.read`, `knowledge_bases.read` |
+| `POST knowledge-bases` | `knowledge_bases.create` |
+| `DELETE knowledge-bases/{kb}` | `knowledge_bases.delete` |
+| any other `POST`/`PUT`/`PATCH`/`DELETE` under `knowledge-bases` (uploads, confirm, retry, file or source delete, rename) | `knowledge_bases.update` |
+| `POST jobs/.../replay` | `debug.update` |
+| `DELETE jobs/...` | `debug.delete` |
+| unknown prefix (`orgs/...`), any other method or shape | platform admin only |
+
+- The decision is made on the **normalized** path (`NormalizeAppPath`): URL-decoded once by gin, duplicate slashes collapsed, `.` dropped, `..` resolved and never above the root. `knowledge-bases/x/../../orgs` is judged as `orgs`, so a crafted path cannot match a weaker rule. The service still refuses a non-canonical path with `NOT_FOUND` before anything is forwarded.
+- A refusal is logged once, at WARN (`permission denied`), with the path **prefix** (`path_prefix`), the missing permission and the user id; the full path and its ids are never logged.
 - Scope by method (one table, `model.methodScopes`, drives both the registered methods and the scope):
 
 | Method | Scope |

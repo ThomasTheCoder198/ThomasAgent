@@ -119,8 +119,8 @@ func TestEnforce_LabelTable(t *testing.T) {
 		{"platformAdmin admin", PlatformAdmin(), admin, true},
 		{"platformAdmin member", PlatformAdmin(), model.Principal{Kind: authmodel.KindMember, Permissions: setOf(t, "members.delete")}, false},
 		{"authenticated member without anything", Authenticated(), none, true},
-		{"appProxy member (until B4)", AppProxy(), chatOnly, false},
-		{"appProxy admin", AppProxy(), admin, true},
+		{"appProxy label alone: member", AppProxy("path", resolveNothing), chatOnly, false},
+		{"appProxy label alone: admin", AppProxy("path", resolveNothing), admin, true},
 		{"zero label", Label{}, admin, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -209,4 +209,24 @@ func TestContextPrincipalReader_IsUnauthenticatedWithoutAPrincipal(t *testing.T)
 	got, err := ContextPrincipalReader{}.Principal(WithPrincipal(context.Background(), want))
 	require.NoError(t, err)
 	require.Equal(t, want, got)
+}
+
+func resolveNothing(string, string) (Label, string) { return PlatformAdmin(), "" }
+
+func TestEnforce_AppProxyResolvesLabelPerPath(t *testing.T) {
+	chatOnly := model.Principal{Kind: authmodel.KindMember, Permissions: setOf(t, "chat.use")}
+	resolve := func(_, path string) (Label, string) {
+		if path == "/open" {
+			return Perm(permission.ChatUse), "open"
+		}
+		return PlatformAdmin(), "other"
+	}
+	r := httpx.NewRouter(nil)
+	r.Use(func(c *gin.Context) {
+		c.Request = c.Request.WithContext(WithPrincipal(c.Request.Context(), chatOnly))
+		c.Next()
+	})
+	r.GET("/x/*path", enforce(AppProxy("path", resolve), nil), func(c *gin.Context) { c.Status(http.StatusOK) })
+	require.Equal(t, http.StatusOK, do(r, http.MethodGet, "/x/open").Code)
+	require.Equal(t, http.StatusForbidden, do(r, http.MethodGet, "/x/secret").Code)
 }

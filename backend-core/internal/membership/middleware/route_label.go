@@ -33,6 +33,7 @@ const (
 	logRoute      = "route"
 	logMethod     = "method"
 	logLabel      = "label"
+	logPathPrefix = "path_prefix"
 	logUserID     = "user_id"
 )
 
@@ -40,7 +41,14 @@ const (
 type Label struct {
 	kind  labelKind
 	codes []permission.Code
+	// pathParam and resolve belong to AppProxy only: the permission depends on the proxied path.
+	pathParam string
+	resolve   PathResolver
 }
+
+// PathResolver maps a proxied call to the label it needs and to the path prefix to log (never the full path, which
+// carries ids). The unknown case must return PlatformAdmin, never the zero Label.
+type PathResolver func(method, path string) (Label, string)
 
 // Perm needs one permission of the path org.
 func Perm(c permission.Code) Label { return Label{kind: kindPerm, codes: []permission.Code{c}} }
@@ -60,9 +68,12 @@ func PlatformAdmin() Label { return Label{kind: kindPlatformAdmin} }
 // Authenticated passes any signed-in user; the fixed list of such routes is in the middleware README.
 func Authenticated() Label { return Label{kind: kindAuthenticated} }
 
-// AppProxy marks the generic app route. Until B4 resolves a permission per path it behaves as PlatformAdmin, so a
-// member reaches no Knowledge Base data through it.
-func AppProxy() Label { return Label{kind: kindAppProxy} }
+// AppProxy marks the generic app route. Enforce asks resolve for the label of the path in the route parameter
+// pathParam at request time and applies it like any other label (RBAC B4, spec §6.3). On its own the label allows
+// only the admin, so a caller that skips the resolution still opens nothing.
+func AppProxy(pathParam string, resolve PathResolver) Label {
+	return Label{kind: kindAppProxy, pathParam: pathParam, resolve: resolve}
+}
 
 // Codes returns the permission codes the label names.
 func (l Label) Codes() []permission.Code { return append([]permission.Code(nil), l.codes...) }
@@ -84,20 +95,23 @@ func (l Label) valid() bool {
 	case kindPerm, kindOwnerOr:
 		return len(l.codes) == 1 && isKnownCode(l.codes[0])
 	case kindAnyOf:
-		if len(l.codes) == 0 {
-			return false
-		}
-		for _, code := range l.codes {
-			if !isKnownCode(code) {
-				return false
-			}
-		}
-		return true
-	case kindPlatformAdmin, kindAuthenticated, kindAppProxy:
+		return len(l.codes) > 0 && allKnown(l.codes)
+	case kindAppProxy:
+		return len(l.codes) == 0 && l.pathParam != "" && l.resolve != nil
+	case kindPlatformAdmin, kindAuthenticated:
 		return len(l.codes) == 0
 	default:
 		return false
 	}
+}
+
+func allKnown(codes []permission.Code) bool {
+	for _, code := range codes {
+		if !isKnownCode(code) {
+			return false
+		}
+	}
+	return true
 }
 
 func isKnownCode(code permission.Code) bool {
@@ -187,12 +201,16 @@ func enforce(label Label, log *slog.Logger) gin.HandlerFunc {
 			httpx.Fail(ctx, errors.ErrUnauthenticated)
 			return
 		}
-		if !label.allows(p) {
+		effective, prefix := label, ""
+		if label.kind == kindAppProxy {
+			effective, prefix = label.resolve(ctx.Request.Method, ctx.Param(label.pathParam))
+		}
+		if !effective.allows(p) {
 			if log != nil {
 				// The label names the missing permission; the user id finds the member, and no email is logged.
 				log.WarnContext(ctx.Request.Context(), "permission denied", slog.String(logUserID, p.UserID.String()),
 					slog.String(logging.FieldErrorCode, string(errors.CodeForbidden)), slog.String(logMethod, ctx.Request.Method), slog.String(logRoute, httpx.RoutePattern(ctx)),
-					slog.String(logLabel, label.String()))
+					slog.String(logLabel, effective.String()), slog.String(logPathPrefix, prefix))
 			}
 			httpx.Fail(ctx, errors.ErrForbidden)
 			return

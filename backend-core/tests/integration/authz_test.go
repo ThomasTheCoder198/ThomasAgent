@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/model"
 	authcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/controller"
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	authrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/repository"
@@ -94,6 +95,9 @@ func newAuthzFixture(t *testing.T) *authzFixture {
 	reg.Register(orgScoped, http.MethodPost, membercontroller.CollectionPath, membermiddleware.Perm(permission.MembersCreate), members.HandleInviteMember)
 	reg.Register(orgScoped, http.MethodPatch, membercontroller.ItemPath, membermiddleware.Perm(permission.MembersUpdate), members.HandleUpdateMember)
 	reg.Register(orgScoped, http.MethodDelete, membercontroller.ItemPath, membermiddleware.Perm(permission.MembersDelete), members.HandleDeleteMember)
+	for _, method := range appmodel.ForwardedMethods() {
+		reg.Register(orgScoped, method, proxyTestRoute, appmodel.AppProxyLabel(), func(c *gin.Context) { c.Status(http.StatusOK) })
+	}
 	f.router = router
 	return f
 }

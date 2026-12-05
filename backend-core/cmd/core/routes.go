@@ -79,7 +79,7 @@ func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 	// Session (with CSRF) first, then membership, then RequireOrg: an unknown or unready org never reaches the proxy.
 	orgScoped := labeledRoutes{group: session.Group("", member, orgmiddleware.RequireOrg(mw.organizations)), labels: mw.labels, observe: mw.observeHandler}
 	for _, method := range proxymodel.ForwardedMethods() {
-		orgScoped.handle(method, appProxyRoute, membermiddleware.AppProxy(), c.AppProxyController.HandleForward)
+		orgScoped.handle(method, appProxyRoute, proxymodel.AppProxyLabel(), c.AppProxyController.HandleForward)
 	}
 	registerOrgRoutes(orgScoped, c)
 

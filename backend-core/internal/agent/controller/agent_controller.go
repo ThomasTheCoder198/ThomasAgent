@@ -7,8 +7,10 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/dto"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	membermiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
@@ -43,8 +45,17 @@ func (c *AgentController) HandleListAgents(ctx *gin.Context) {
 		return
 	}
 	page, err := c.agentService.List(ctx.Request.Context(), params, ctx.Query(pagination.QueryText))
-	httpx.RespondPage(ctx, http.StatusOK, dto.NewAgentResponses(page.Items), page.Info(params), err)
+	httpx.RespondPage(ctx, http.StatusOK, dto.NewAgentResponses(page.Items, showOverrides(ctx)), page.Info(params), err)
 }
+
+// isMember is true for an org member; the platform admin, and a request with no principal, are not members. The admin
+// alone sets and sees model overrides (RBAC D11, spec §5.5).
+func isMember(ctx *gin.Context) bool {
+	principal, ok := membermiddleware.PrincipalFrom(ctx.Request.Context())
+	return ok && !principal.IsPlatformAdmin()
+}
+
+func showOverrides(ctx *gin.Context) bool { return !isMember(ctx) }
 
 func (c *AgentController) HandleCreateAgent(ctx *gin.Context) {
 	var request dto.CreateAgentRequest
@@ -52,8 +63,12 @@ func (c *AgentController) HandleCreateAgent(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
+	if isMember(ctx) && len(request.ModelOverrides) > 0 {
+		httpx.Fail(ctx, errors.FieldForbidden(model.FieldModelOverrides))
+		return
+	}
 	agent, err := c.agentService.Create(ctx.Request.Context(), request.ToInput())
-	httpx.Respond(ctx, http.StatusCreated, dto.NewAgentResponse(agent), err)
+	httpx.Respond(ctx, http.StatusCreated, dto.NewAgentResponse(agent, showOverrides(ctx)), err)
 }
 
 func (c *AgentController) HandleGetAgent(ctx *gin.Context) {
@@ -63,7 +78,7 @@ func (c *AgentController) HandleGetAgent(ctx *gin.Context) {
 		return
 	}
 	agent, err := c.agentService.Get(ctx.Request.Context(), id)
-	httpx.Respond(ctx, http.StatusOK, dto.NewAgentResponse(agent), err)
+	httpx.Respond(ctx, http.StatusOK, dto.NewAgentResponse(agent, showOverrides(ctx)), err)
 }
 
 func (c *AgentController) HandleUpdateAgent(ctx *gin.Context) {
@@ -77,8 +92,13 @@ func (c *AgentController) HandleUpdateAgent(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
+	// A null value removes an override, which is still a model decision, so any non-empty map is refused; {} is allowed.
+	if isMember(ctx) && len(request.ModelOverrides) > 0 {
+		httpx.Fail(ctx, errors.FieldForbidden(model.FieldModelOverrides))
+		return
+	}
 	agent, err := c.agentService.Update(ctx.Request.Context(), id, request.ToPatch())
-	httpx.Respond(ctx, http.StatusOK, dto.NewAgentResponse(agent), err)
+	httpx.Respond(ctx, http.StatusOK, dto.NewAgentResponse(agent, showOverrides(ctx)), err)
 }
 
 func (c *AgentController) HandleDeleteAgent(ctx *gin.Context) {

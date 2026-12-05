@@ -77,3 +77,5 @@ Provider-filtered `GET /models` pages a Redis snapshot of persisted models by `(
 Successful sync refreshes after commit; manual add/delete, capability edits and provider update/delete invalidate after commit. Manual models and capability edits remain authoritative. `cache/` implements atomic version rotation and invalidation fencing. `CORE_LLM_MODEL_CACHE_TTL` defaults to `1h`. See `service/README.md` and `cache/README.md`.
 
 `PATCH /models/{id}` edits display name, capabilities, context window and prices (absent keeps, null clears; sync may overwrite a synced row's metadata, only capabilities are sticky). `DELETE /models/{id}` is refused with `LLM_MODEL_IN_USE` (409) while a role uses the model or any Agent pins it in `model_overrides` (no foreign key, checked under the row lock).
+
+- `ResolvedModel.DisplayName` (RBAC B6) is the catalog name of the resolved model; the agent response shows it as `effectiveChatModel`. It carries no price, provider or key.

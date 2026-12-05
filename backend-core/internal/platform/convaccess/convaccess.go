@@ -1,6 +1,7 @@
 // Package convaccess answers one question for every service that touches a conversation: may the acting principal use a
 // permission code beyond owning the row. The services keep their own ownership checks; this only widens a read or a
-// delete to other people's rows when the org's permissions say so.
+// delete to other people's rows when the org's permissions say so. The chat service reuses it for the member-only
+// rules of B6 (no model choice, no money without usage.read), because it needs the same "which principal is this" answer.
 package convaccess
 
 import (
@@ -38,6 +39,13 @@ func principalOf(ctx context.Context, principals PrincipalReader) (membermodel.P
 func Holds(ctx context.Context, principals PrincipalReader, code permission.Code) bool {
 	principal, ok := principalOf(ctx, principals)
 	return ok && principal.Can(code)
+}
+
+// IsMember reports whether the request's principal is an org member, not the platform admin. No principal is not a
+// member: a worker, a widget visitor and an MCP key have their own rules.
+func IsMember(ctx context.Context, principals PrincipalReader) bool {
+	principal, ok := principalOf(ctx, principals)
+	return ok && !principal.IsPlatformAdmin()
 }
 
 // Lacks reports whether a principal is present and does not hold code. With no principal it is false: such a caller is

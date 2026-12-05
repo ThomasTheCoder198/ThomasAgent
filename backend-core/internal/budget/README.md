@@ -76,3 +76,6 @@ with testcontainers; on the Windows host set `DOCKER_HOST`, `TESTCONTAINERS_DOCK
 - `BUDGET_DAILY_EXCEEDED` on every send → today's spend reached the effective cap → raise today's cap or the daily cap.
 - `VALIDATION_FAILED` on a raise → `dailyUsd` is not above the cap in force; send a larger value.
 - `unpricedCallsToday` grows → calls whose cost is unknown count as 0 in the sum; price the model (see `internal/usage`).
+
+## Member refusals (RBAC B6, plan D12)
+A member without `usage.read` who is refused for `BUDGET_DAILY_EXCEEDED` receives only `code` and `details.scope` (`model.ScopeOnly`, applied by the chat service's `Begin`): no `spentUsd`, `limitUsd` or `resetsAt`. The admin and a holder of `usage.read` keep the full details. `RUN_BUDGET_EXCEEDED` never carried amounts.

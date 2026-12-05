@@ -56,6 +56,8 @@ const (
 	loginPath   = "/api/v1/auth/login"
 	pathOrgs    = "/api/v1/orgs"
 	pathOrgByID = "/api/v1/orgs/:orgId"
+	// usageOrgQuery is the query parameter that names the org of a /usage read; it equals the usage controller's.
+	usageOrgQuery = "orgId"
 )
 
 func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
@@ -71,7 +73,7 @@ func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 
 	// Every group below RequireSession starts with DenyUnlabeled: a route added without Register is refused.
 	session := api.Group("", authmiddleware.RequireSession(mw.authService, mw.cookieSecure), membermiddleware.DenyUnlabeled(mw.labels))
-	registerSessionRoutes(labeledRoutes{group: session, labels: mw.labels, observe: mw.observeHandler}, c)
+	registerSessionRoutes(labeledRoutes{group: session, labels: mw.labels, observe: mw.observeHandler}, c, mw.members)
 	// A path with an org is checked for membership first: a non-member gets NOT_FOUND, never ORG_DELETING.
 	member := membermiddleware.RequireMember(mw.members)
 	registerOrgPathRoutes(labeledRoutes{group: session.Group("", member), labels: mw.labels, observe: mw.observeHandler}, c)
@@ -94,11 +96,11 @@ func registerRoutes(engine *gin.Engine, c ControllerContainer, mw middlewares) {
 
 // registerSessionRoutes registers the routes that name no org: the session itself, the org collection, and the
 // operator's platform catalog. Only Authenticated lets a member in.
-func registerSessionRoutes(r labeledRoutes, c ControllerContainer) {
+func registerSessionRoutes(r labeledRoutes, c ControllerContainer, members membermiddleware.MembershipLookup) {
 	authenticated, admin := membermiddleware.Authenticated(), membermiddleware.PlatformAdmin()
 	r.POST("/api/v1/auth/logout", authenticated, c.AuthController.HandleLogout)
 	r.GET("/api/v1/auth/me", authenticated, c.AuthController.HandleMe)
-	registerPlatformRoutes(r, c)
+	registerPlatformRoutes(r, c, members)
 	r.GET(pathOrgs, authenticated, c.OrganizationController.HandleListOrganizations)
 	r.POST(pathOrgs, admin, c.OrganizationController.HandleCreateOrganization)
 	r.GET(appcontroller.SigningKeysPath, admin, c.SigningKeyController.HandleListSigningKeys)
@@ -120,9 +122,11 @@ func registerOrgPathRoutes(r labeledRoutes, c ControllerContainer) {
 }
 
 // registerPlatformRoutes registers the operator's platform-level routes: providers, models, roles, budget and usage.
-// Members never call them (spec §5.5); B6 relaxes /usage* for members with usage.read.
-func registerPlatformRoutes(r labeledRoutes, c ControllerContainer) {
+// Members never call them (spec §5.5), except /usage*: with orgId=<own org> a member holding usage.read reads their own
+// org's usage (spec §6.4, RBAC B6); without orgId the usage routes stay admin-only.
+func registerPlatformRoutes(r labeledRoutes, c ControllerContainer, members membermiddleware.MembershipLookup) {
 	admin := membermiddleware.PlatformAdmin()
+	usage := membermiddleware.OrgQuery(usageOrgQuery, permission.UsageRead, members)
 	r.GET("/api/v1/providers", admin, c.ProviderController.HandleListProviders)
 	r.POST("/api/v1/providers", admin, c.ProviderController.HandleCreateProvider)
 	r.PATCH("/api/v1/providers/:providerId", admin, c.ProviderController.HandleUpdateProvider)
@@ -141,11 +145,11 @@ func registerPlatformRoutes(r labeledRoutes, c ControllerContainer) {
 	r.GET("/api/v1/budget", admin, c.BudgetController.HandleGetBudget)
 	r.PUT("/api/v1/budget", admin, c.BudgetController.HandleUpdateLimits)
 	r.POST("/api/v1/budget/raise-today", admin, c.BudgetController.HandleRaiseToday)
-	r.GET("/api/v1/usage", admin, c.UsageController.HandleGetUsage)
-	r.GET("/api/v1/usage/days", admin, c.UsageController.HandleListDays)
-	r.GET("/api/v1/usage/models", admin, c.UsageController.HandleListModels)
-	r.GET("/api/v1/usage/roles", admin, c.UsageController.HandleListRoles)
-	r.GET("/api/v1/usage/tools", admin, c.UsageController.HandleListTools)
+	r.GET("/api/v1/usage", usage, c.UsageController.HandleGetUsage)
+	r.GET("/api/v1/usage/days", usage, c.UsageController.HandleListDays)
+	r.GET("/api/v1/usage/models", usage, c.UsageController.HandleListModels)
+	r.GET("/api/v1/usage/roles", usage, c.UsageController.HandleListRoles)
+	r.GET("/api/v1/usage/tools", usage, c.UsageController.HandleListTools)
 }
 
 // registerOrgRoutes registers the business routes that run behind RequireMember and RequireOrg.

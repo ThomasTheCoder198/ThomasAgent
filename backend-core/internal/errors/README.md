@@ -72,3 +72,5 @@ ORG_NOT_DELETABLE protects the platform tenant; ORG_DELETING fences organization
 ## Organization restore window (2026-11-14)
 
 Restore catalog codes: ORG_NAME_TAKEN (409) and ORG_RESTORE_CONFLICT (409), generated from contracts/errors.yaml.
+
+- `FieldForbidden(field)` (RBAC B6): `FORBIDDEN` (403) whose `details.fields` names the field only the platform admin may send (`modelId` on chat, `modelOverrides` on agents), in the same shape as `FieldError` with code `FORBIDDEN`.

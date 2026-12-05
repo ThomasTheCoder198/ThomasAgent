@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/costmask"
 )
 
 type RenameConversationRequest struct {
@@ -92,8 +93,14 @@ type RunSummaryResponse struct {
 	Status    model.RunStatus `json:"status"`
 	ErrorCode string          `json:"errorCode"`
 	RequestID string          `json:"requestId"`
-	// CostUSD has no omitempty: null means nothing was priced, which is not the same as free.
-	CostUSD *float64 `json:"costUsd"`
+	// Cost marshals null when nothing was priced, which is not the same as free; a caller without usage.read gets no key
+	// at all (omitzero drops a hidden cost, RBAC D12).
+	Cost costmask.Cost `json:"costUsd,omitzero"`
+}
+
+func newRunSummaryResponse(run model.RunSummary) RunSummaryResponse {
+	return RunSummaryResponse{ID: run.ID, Status: run.Status, ErrorCode: run.ErrorCode, RequestID: run.RequestID,
+		Cost: costmask.Mask(run.CostUSD, !run.CostHidden)}
 }
 
 type ConversationDetailResponse struct {
@@ -115,7 +122,7 @@ func NewConversationDetailResponse(d model.ConversationDetail) ConversationDetai
 	}
 	var lastRun *RunSummaryResponse
 	if d.LastRun != nil {
-		summary := RunSummaryResponse(*d.LastRun)
+		summary := newRunSummaryResponse(*d.LastRun)
 		lastRun = &summary
 	}
 	return ConversationDetailResponse{ID: d.ID, Title: d.Title, AgentID: d.AgentID, Scope: NewChatScopeResponse(d.Scope), LastRun: lastRun, Messages: messages,

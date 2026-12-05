@@ -24,3 +24,5 @@ cd backend-core && go test ./internal/platform/convaccess/...
 
 ## Common failures
 - A member sees only their own conversations → they lack `conversations.read`, or the service was built without a reader.
+
+- `IsMember` (RBAC B6) is true for a present principal that is not the platform admin. The chat service uses it to refuse a member's `modelId`; `Lacks(usage.read)` is what hides money (the conversation, inspector and chat services).

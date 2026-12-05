@@ -20,6 +20,9 @@ const (
 	// FieldCodeNotSupportedForSource refuses a setting the tool's source kind cannot honour (M3b R14: no public MCP tools).
 	FieldCodeNotSupportedForSource = "NOT_SUPPORTED_FOR_SOURCE"
 
+	// FieldCodeForbidden marks a field the caller's role may not send at all (RBAC D11: a member's modelId and modelOverrides).
+	FieldCodeForbidden = "FORBIDDEN"
+
 	detailsKeyFields = "fields"
 	fieldKeyName     = "field"
 	fieldKeyCode     = "code"
@@ -30,6 +33,14 @@ func FieldError(field, code string) *AppError {
 	return New(CodeValidationFailed, WithDetails(map[string]any{
 		detailsKeyFields: []map[string]string{{fieldKeyName: field, fieldKeyCode: code}},
 	}))
+}
+
+// FieldForbidden answers FORBIDDEN for a request that names a field only the platform admin may set, in the same
+// details shape as FieldError, so the client can tell which field was refused.
+func FieldForbidden(field string) *AppError {
+	return ErrForbidden.WithDetails(map[string]any{
+		detailsKeyFields: []map[string]string{{fieldKeyName: field, fieldKeyCode: FieldCodeForbidden}},
+	})
 }
 
 // FieldConflict reports a unique value that already exists, in the same details shape as FieldError.

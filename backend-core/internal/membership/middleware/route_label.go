@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
@@ -25,6 +26,9 @@ const (
 	kindPlatformAdmin labelKind = "platformAdmin"
 	kindAuthenticated labelKind = "authenticated"
 	kindAppProxy      labelKind = "appProxy"
+	// kindOrgQuery is a platform route that also serves one org's own members: the org comes from a query parameter, not
+	// the path (RBAC B6, the /usage routes).
+	kindOrgQuery labelKind = "orgQuery"
 )
 
 // Log keys of a refused route.
@@ -44,6 +48,9 @@ type Label struct {
 	// pathParam and resolve belong to AppProxy only: the permission depends on the proxied path.
 	pathParam string
 	resolve   PathResolver
+	// queryParam and members belong to OrgQuery only.
+	queryParam string
+	members    MembershipLookup
 }
 
 // PathResolver maps a proxied call to the label it needs and to the path prefix to log (never the full path, which
@@ -75,6 +82,14 @@ func AppProxy(pathParam string, resolve PathResolver) Label {
 	return Label{kind: kindAppProxy, pathParam: pathParam, resolve: resolve}
 }
 
+// OrgQuery labels a platform route that a member may also call for their own org (spec §6.4). The admin passes as on
+// PlatformAdmin. A member must name the org in the query parameter queryParam: with none the route stays admin-only
+// (FORBIDDEN); an org they do not belong to is NOT_FOUND, the answer RequireMember gives; a member without code in that
+// org is FORBIDDEN. members is the same lookup RequireMember uses, so a permission change applies on the next request.
+func OrgQuery(queryParam string, code permission.Code, members MembershipLookup) Label {
+	return Label{kind: kindOrgQuery, codes: []permission.Code{code}, queryParam: queryParam, members: members}
+}
+
 // Codes returns the permission codes the label names.
 func (l Label) Codes() []permission.Code { return append([]permission.Code(nil), l.codes...) }
 
@@ -96,13 +111,22 @@ func (l Label) valid() bool {
 		return len(l.codes) == 1 && isKnownCode(l.codes[0])
 	case kindAnyOf:
 		return len(l.codes) > 0 && allKnown(l.codes)
-	case kindAppProxy:
-		return len(l.codes) == 0 && l.pathParam != "" && l.resolve != nil
+	case kindAppProxy, kindOrgQuery:
+		return l.validParameterized()
 	case kindPlatformAdmin, kindAuthenticated:
 		return len(l.codes) == 0
 	default:
 		return false
 	}
+}
+
+// validParameterized checks the two labels that carry a parameter beside their codes: AppProxy a path parameter and a
+// resolver, OrgQuery one known code and a query parameter. A missing members lookup is not invalid: enforce fails closed.
+func (l Label) validParameterized() bool {
+	if l.kind == kindAppProxy {
+		return len(l.codes) == 0 && l.pathParam != "" && l.resolve != nil
+	}
+	return len(l.codes) == 1 && isKnownCode(l.codes[0]) && l.queryParam != ""
 }
 
 func allKnown(codes []permission.Code) bool {
@@ -134,7 +158,8 @@ func (l Label) allows(p model.Principal) bool {
 		return p.CanAny(permission.ChatUse, l.codes[0])
 	case kindAuthenticated:
 		return true
-	case kindPlatformAdmin, kindAppProxy:
+	case kindPlatformAdmin, kindAppProxy, kindOrgQuery:
+		// OrgQuery's member path is decided in enforce, which has the request; on its own the label opens only the admin.
 		return p.IsPlatformAdmin()
 	default:
 		return false
@@ -202,21 +227,60 @@ func enforce(label Label, log *slog.Logger) gin.HandlerFunc {
 			return
 		}
 		effective, prefix := label, ""
+		if label.kind == kindOrgQuery && !p.IsPlatformAdmin() {
+			scoped, err := orgQueryPrincipal(ctx, label)
+			if err != nil {
+				logRefusal(ctx, log, p, effective, prefix, err)
+				httpx.Fail(ctx, err)
+				return
+			}
+			ctx.Request = ctx.Request.WithContext(WithPrincipal(ctx.Request.Context(), scoped))
+			ctx.Next()
+			return
+		}
 		if label.kind == kindAppProxy {
 			effective, prefix = label.resolve(ctx.Request.Method, ctx.Param(label.pathParam))
 		}
 		if !effective.allows(p) {
-			if log != nil {
-				// The label names the missing permission; the user id finds the member, and no email is logged.
-				log.WarnContext(ctx.Request.Context(), "permission denied", slog.String(logUserID, p.UserID.String()),
-					slog.String(logging.FieldErrorCode, string(errors.CodeForbidden)), slog.String(logMethod, ctx.Request.Method), slog.String(logRoute, httpx.RoutePattern(ctx)),
-					slog.String(logLabel, effective.String()), slog.String(logPathPrefix, prefix))
-			}
+			logRefusal(ctx, log, p, effective, prefix, errors.ErrForbidden)
 			httpx.Fail(ctx, errors.ErrForbidden)
 			return
 		}
 		ctx.Next()
 	}
+}
+
+// logRefusal logs a refused route once, at WARN. The label names the missing permission; the user id finds the member,
+// and no email is logged.
+func logRefusal(ctx *gin.Context, log *slog.Logger, p model.Principal, label Label, prefix string, refusal error) {
+	if log == nil {
+		return
+	}
+	log.WarnContext(ctx.Request.Context(), "permission denied", slog.String(logUserID, p.UserID.String()),
+		slog.String(logging.FieldErrorCode, string(errors.CodeOf(refusal))), slog.String(logMethod, ctx.Request.Method), slog.String(logRoute, httpx.RoutePattern(ctx)),
+		slog.String(logLabel, label.String()), slog.String(logPathPrefix, prefix))
+}
+
+// orgQueryPrincipal is the member side of OrgQuery: the org named in the query, loaded as RequireMember loads a path
+// org, then the label's permission in it. Every refusal is decided here, before any handler runs.
+func orgQueryPrincipal(ctx *gin.Context, label Label) (model.Principal, error) {
+	orgID := ctx.Query(label.queryParam)
+	if orgID == "" || label.members == nil {
+		// No lookup is a wiring gap (only a route test builds routes without one): fail closed, to admin only.
+		return model.Principal{}, errors.ErrForbidden
+	}
+	user, ok := authmiddleware.UserFromContext(ctx.Request.Context())
+	if !ok {
+		return model.Principal{}, errors.ErrUnauthenticated
+	}
+	principal, err := loadPrincipal(ctx.Request.Context(), label.members, user, orgID)
+	if err != nil {
+		return model.Principal{}, err
+	}
+	if !principal.Can(label.codes[0]) {
+		return model.Principal{}, errors.ErrForbidden
+	}
+	return principal, nil
 }
 
 // DenyUnlabeled is group-level middleware on every group derived from RequireSession. A route the registry does not

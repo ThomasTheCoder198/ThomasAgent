@@ -163,6 +163,8 @@ type RunSummary struct {
 	ErrorCode string
 	RequestID string
 	CostUSD   *float64
+	// CostHidden is set for a caller without usage.read (RBAC D12): CostUSD is then left empty and the response omits the key.
+	CostHidden bool
 }
 
 type RunStep struct {

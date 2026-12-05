@@ -107,7 +107,29 @@ func (s *InspectorServiceImpl) Inspect(ctx context.Context, runID, userID uuid.U
 		}
 		inspected = append(inspected, item)
 	}
-	return model.Inspection{Run: run, ResumedByRunID: resumedBy, Steps: inspected, UnpricedCalls: unpriced}, nil
+	return s.maskMoney(ctx, model.Inspection{Run: run, ResumedByRunID: resumedBy, Steps: inspected, UnpricedCalls: unpriced}), nil
+}
+
+// maskMoney is D12: a caller with a principal that lacks usage.read gets the inspection without any amount.
+func (s *InspectorServiceImpl) maskMoney(ctx context.Context, in model.Inspection) model.Inspection {
+	if convaccess.Lacks(ctx, s.principals, permission.UsageRead) {
+		return withoutMoney(in)
+	}
+	return in
+}
+
+// withoutMoney clears every amount of an inspection (D12). The count of unpriced calls goes too: with the amounts gone
+// it only says "something was not priced", which is a billing detail.
+func withoutMoney(in model.Inspection) model.Inspection {
+	in.CostHidden, in.UnpricedCalls = true, 0
+	in.Run.CostUSD = nil
+	steps := make([]model.InspectedStep, len(in.Steps))
+	for i, step := range in.Steps {
+		step.CostUSD, step.CostSource = nil, model.CostSourceNone
+		steps[i] = step
+	}
+	in.Steps = steps
+	return in
 }
 
 // hideUnseen turns what the user cannot see into NOT_FOUND; an outage stays an outage, never a 404.

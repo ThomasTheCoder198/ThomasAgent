@@ -26,6 +26,9 @@ type Inspection struct {
 	Steps          []InspectedStep
 	// UnpricedCalls counts every unpriced ledger row of the run, also a row whose step was never recorded.
 	UnpricedCalls int64
+	// CostHidden is set for a caller without usage.read (RBAC D12): every amount is cleared here and the response
+	// omits the costUsd keys. Tokens, durations and steps stay.
+	CostHidden bool
 }
 
 // InspectedStep is a run step plus what its model calls cost. Detail stays metadata only (R7).

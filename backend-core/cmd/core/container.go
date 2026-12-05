@@ -416,7 +416,7 @@ func (rt *coreRuntime) newChatService(pool *pgxpool.Pool, redisClient *redis.Cli
 		},
 	}
 	return chatservice.NewChatService(chatservice.ChatDeps{
-		Attachments: attachments, Checks: checks, Store: store, Jobs: publisher, Stream: reader, Control: control.NewBus(redisClient), Config: rt.cfg.Chat, Log: rt.log,
+		Attachments: attachments, Checks: checks, Store: store, Jobs: publisher, Stream: reader, Control: control.NewBus(redisClient), Config: rt.cfg.Chat, Log: rt.log, Principals: membermiddleware.ContextPrincipalReader{},
 	})
 }
 

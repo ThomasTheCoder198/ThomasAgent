@@ -51,13 +51,15 @@ var CoreChatRoles = []Role{RoleChatDefault, RoleChatFast, RoleVision, RoleDecisi
 // API key. FallbackFrom is set when an unassigned role fell back. KeyVersion changes when the key is replaced
 // ("" for a keyless provider) so clients cached per key can be refreshed without ever keying on the key.
 type ResolvedModel struct {
-	Role          Role
-	ProviderID    uuid.UUID
-	ProviderKind  ProviderKind
-	BaseURL       string
-	APIKey        string
-	KeyVersion    string
-	ModelRef      string
+	Role         Role
+	ProviderID   uuid.UUID
+	ProviderKind ProviderKind
+	BaseURL      string
+	APIKey       string
+	KeyVersion   string
+	ModelRef     string
+	// DisplayName is the catalog's human name; the agent response shows it as the model a chat will use (RBAC D11).
+	DisplayName   string
 	Capabilities  []Capability
 	ContextWindow *int
 	EmbeddingDims *int

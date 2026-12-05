@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -213,4 +214,31 @@ func TestAgentHTTP_PatchRefusesBadInputBeforeCallingRagx(t *testing.T) {
 	f.ragx.setResponder(ragxError(http.StatusInternalServerError, "INTERNAL_ERROR"))
 	res = send(f.router, http.MethodPatch, "/api/v1/orgs/org-a/agents/"+first, `{"kbId":"`+uuid.NewString()+`"}`, nil)
 	require.Equal(t, http.StatusServiceUnavailable, res.Code, res.Body.String())
+}
+
+// effectiveChatModel names what a chat will use, in the run's own order: the Agent's chat.default pin, then the platform
+// role; no model resolves means null, never a failed read (RBAC D11).
+func TestAgentHTTP_EffectiveChatModelFollowsPinThenRole(t *testing.T) {
+	f := newAgentFixture(t)
+	kb := uuid.New()
+	f.ragx.setResponder(kbResponder(map[uuid.UUID]string{kb: "KB"}))
+	provider := seedProvider(t, f.llm)
+	roleModel := seedChatModel(t, f.llm, provider, "x/role-model", llmmodel.CapabilityChat, llmmodel.CapabilityTools)
+	pinned := seedChatModel(t, f.llm, provider, "x/pinned-model", llmmodel.CapabilityChat, llmmodel.CapabilityTools)
+	effective := func(res *httptest.ResponseRecorder) any { return dataOf(t, res)["effectiveChatModel"] }
+
+	res := send(f.router, http.MethodPost, "/api/v1/orgs/org-a/agents", `{"name":"A","kbId":"`+kb.String()+`"}`, nil)
+	require.Equal(t, http.StatusCreated, res.Code, res.Body.String())
+	id := dataOf(t, res)["id"].(string)
+	require.Nil(t, effective(res), "no role assigned and no pin: null, and the create still succeeds")
+
+	require.NoError(t, f.llm.roles.AssignRole(platformContext(context.Background()), llmmodel.RoleChatDefault, roleModel))
+	res = send(f.router, http.MethodGet, "/api/v1/orgs/org-a/agents/"+id, "", nil)
+	require.Equal(t, map[string]any{"displayName": "x/role-model"}, effective(res))
+
+	res = send(f.router, http.MethodPatch, "/api/v1/orgs/org-a/agents/"+id, `{"modelOverrides":{"chat.default":"`+pinned.String()+`"}}`, nil)
+	require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+	require.Equal(t, map[string]any{"displayName": "x/pinned-model"}, effective(res), "a pin beats the role")
+	list := listOf(t, send(f.router, http.MethodGet, "/api/v1/orgs/org-a/agents", "", nil))
+	require.Equal(t, map[string]any{"displayName": "x/pinned-model"}, list[0].(map[string]any)["effectiveChatModel"])
 }

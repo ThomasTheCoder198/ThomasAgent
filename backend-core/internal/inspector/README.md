@@ -60,4 +60,7 @@ The run in the response carries `resumedFromRunId` (the parked run this one cont
 
 ## Other users' runs (RBAC B5)
 
-`Inspect` reads the run's conversation with `GetReadable(includeOthers)`, where `includeOthers` is `conversations.read` held by the principal (`Deps`: `PrincipalReader`, nil means own runs only). A holder sees runs of other people's conversations, but never the platform admin's: those are `NOT_FOUND`, like an unknown run. Costs are not gated here yet (B6).
+`Inspect` reads the run's conversation with `GetReadable(includeOthers)`, where `includeOthers` is `conversations.read` held by the principal (`Deps`: `PrincipalReader`, nil means own runs only). A holder sees runs of other people's conversations, but never the platform admin's: those are `NOT_FOUND`, like an unknown run. 
+
+## Money (RBAC B6, plan D12)
+Without `usage.read` (a principal that lacks it; no principal keeps the amounts) `Inspect` clears every amount: `Inspection.CostHidden` is set, `run.costUsd` and each step's `costUsd` are dropped (the keys are absent, via `costmask.Cost` with `omitzero`), `costSource` is `""` and `unpricedCalls` is 0. Tokens, durations, steps and `modelRef` stay. The admin and a holder of `usage.read` get today's shape, with `null` for an unpriced run.

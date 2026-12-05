@@ -6,7 +6,7 @@ Request-time authorization for RBAC (spec `docs/superpowers/specs/2026-12-05-rba
 ## Entry points
 - `RequireMember(MembershipLookup)`: after `RequireSession`, **before** `RequireOrg`, on every route with `:orgId`. The platform admin passes without a lookup. A member needs an active membership of the path org. A non-member, a pending invitee, an unknown or soft-deleted org: `NOT_FOUND`, so nothing about another org's state (`ORG_DELETING`, `ORG_NOT_PROVISIONED`) leaks. A user of unknown kind: `FORBIDDEN`.
 - `PrincipalFrom(ctx)`, `WithPrincipal`; `model.Principal{UserID, Kind, OrgID, Permissions}` lives in `internal/membership/model` (plan D5), `Can(code)` is true for every code for the admin.
-- Labels: `Perm(code)`, `AnyOf(codes…)`, `OwnerOr(code)` (passes `chat.use` or the code; the service decides "own"), `PlatformAdmin()`, `Authenticated()`, `AppProxy(pathParam, resolver)` (`Enforce` asks the resolver for the label of the proxied path at request time; the proxy's resolver is `appproxy/model.AppProxyLabel`, rules in the app proxy README).
+- Labels: `Perm(code)`, `AnyOf(codes…)`, `OwnerOr(code)` (passes `chat.use` or the code; the service decides "own"), `PlatformAdmin()`, `Authenticated()`, `AppProxy(pathParam, resolver)` (`Enforce` asks the resolver for the label of the proxied path at request time; the proxy's resolver is `appproxy/model.AppProxyLabel`, rules in the app proxy README), `OrgQuery(queryParam, code, lookup)` (B6, the `/usage*` routes: the admin passes; a member must name an org in `?orgId=`: none → `FORBIDDEN`, an org they are not an active member of → `NOT_FOUND` as `RequireMember` answers, a member without `code` there → `FORBIDDEN`. `Enforce` loads the membership with the same lookup and puts that org's principal in ctx before the handler runs; no lookup wired fails closed).
 - `(*LabelRegistry).Register(group, method, path, label, handlers…)` records the label and mounts `Enforce(label)` before the handler. It panics on an unknown permission code, an empty or zero label and a duplicate route. (The plan wrote `Register` as a package function; it is a method because the registry is injected, not global.)
 - `DenyUnlabeled(registry)`: group-level middleware right after `RequireSession` on the `session` and `stream` groups. A matched route the registry does not know answers `FORBIDDEN`, so runtime deny-by-default does not depend on the route test.
 - `Enforce(label)`: runs after `RequireOrg`; `FORBIDDEN` when the label does not allow the principal. On a route with no org the principal is built from the session user only, so a member passes only `Authenticated`.
@@ -34,7 +34,7 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run "TestAuthz|Te
 - Routes are registered only through `labeledRoutes` in `cmd/core` (it calls `Register`); the public routes (health, JWKS, login, the Google sign-in routes of B7, the widget's `/public/` API) are an explicit allowlist in `routes_authz_test.go`.
 - `Authenticated()` is a fixed list: `/auth/me`, `/auth/logout`, `GET /orgs`, the MCP and Drive OAuth callbacks, and `GET /orgs/:orgId` (which also needs membership).
 - `PUT …/widget` is labeled `widget.update`; the widget controller requires `widget.create` when the agent has no widget yet.
-- `/usage*` is `PlatformAdmin` here; B6 relaxes it. The app proxy is `AppProxy`; its per-path permission is resolved by `appproxy/model.RequiredFor` (B4).
+- `/usage*` is `OrgQuery(usage.read)` (B6, spec §6.4): with no `orgId` it stays admin-only. The org budget routes (`/orgs/:orgId/budget*`) and `/budget*` stay `PlatformAdmin`: `usage.read` opens usage, never the caps. The app proxy is `AppProxy`; its per-path permission is resolved by `appproxy/model.RequiredFor` (B4).
 - Mapping notes: resend is `members.update`; disconnecting a Composio account is `tools.delete` (by method); attachment presign, confirm and delete, rename and stop/steer are `chat.use` (the service checks ownership); save-to-KB is `knowledge_bases.update` (the service also needs `chat.use` and ownership); the visitors routes use `conversations.read` and `conversations.delete`.
 
 ## Route labels
@@ -113,11 +113,11 @@ Generated from the registry by the route test; `:orgId` routes run behind `Requi
 | `GET` | `/orgs/:orgId/runs/:runId/inspector` | `ownerOr(conversations.read)` |
 | `GET` | `/orgs/:orgId/tool-calls` | `perm(tools.read)` |
 | `GET` | `/providers` | `platformAdmin` |
-| `GET` | `/usage` | `platformAdmin` |
-| `GET` | `/usage/days` | `platformAdmin` |
-| `GET` | `/usage/models` | `platformAdmin` |
-| `GET` | `/usage/roles` | `platformAdmin` |
-| `GET` | `/usage/tools` | `platformAdmin` |
+| `GET` | `/usage` | `orgQuery(usage.read)` |
+| `GET` | `/usage/days` | `orgQuery(usage.read)` |
+| `GET` | `/usage/models` | `orgQuery(usage.read)` |
+| `GET` | `/usage/roles` | `orgQuery(usage.read)` |
+| `GET` | `/usage/tools` | `orgQuery(usage.read)` |
 | `HEAD` | `/orgs/:orgId/apps/ragx/*path` | `appProxy` |
 | `PATCH` | `/models/:modelId` | `platformAdmin` |
 | `PATCH` | `/orgs/:orgId` | `platformAdmin` |

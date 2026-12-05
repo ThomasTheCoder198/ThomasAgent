@@ -65,3 +65,6 @@ The ledger `role` is free text. `eval_judge` (`llmmodel.RoleEvalJudge`, M6 6.1-5
 `LedgerCall` and `Entry` also carry `MCPKeyID` for the calls of an MCP run; it is stored as is (no foreign key and no lookup), so deleting a key or purging its conversations never deletes a cost row.
 
 The visitor lookup takes `FOR KEY SHARE`, serializing the usage insert with the erase service's visitor `FOR UPDATE` lock. An insert either commits before erase clears the visitor or stores NULL after deletion, including concurrent writes.
+
+## Members (RBAC B6, spec §6.4)
+The five `/usage*` routes carry the `OrgQuery(orgId, usage.read)` label. With no `orgId` they are the operator's all-tenant view (admin only; a member gets `FORBIDDEN`, even with `usage.read`). A member holding `usage.read` reads `?orgId=<own org>` only: an org they do not belong to is `NOT_FOUND`, and a member without `usage.read` there is `FORBIDDEN`. The label decides before the handler runs, so these handlers and the services below are unchanged. Prices stay visible to them (the owner's rule: a customer sees their org's usage). The org budget routes stay admin-only.

@@ -65,8 +65,11 @@ type Agent struct {
 	AttachmentPolicy AttachmentPolicy
 	KBName           string
 	KBMissing        bool
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	// EffectiveChatModel is the display name of the model a chat with this Agent uses now: its chat.default override,
+	// else the org/platform chat.default role. Empty when none resolves. Read-side only, never stored (RBAC D11).
+	EffectiveChatModel string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 type AgentInput struct {

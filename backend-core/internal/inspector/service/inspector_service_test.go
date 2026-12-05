@@ -12,6 +12,7 @@ import (
 	authmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/inspector/service"
 	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
@@ -293,6 +294,65 @@ func TestInspector_OtherUsersRunNeedsConversationsRead(t *testing.T) {
 			}
 			require.NoError(t, err)
 			require.Len(t, got.Steps, 1)
+		})
+	}
+}
+
+// TestInspector_CostOmittedWithoutUsageRead is D12: a caller with a principal that lacks usage.read gets no amount
+// anywhere in the response (the key is absent, not null), while tokens, durations and steps stay. The admin and a holder
+// of usage.read keep the amounts, and an unpriced run is still null for them.
+func TestInspector_CostOmittedWithoutUsageRead(t *testing.T) {
+	owner := uuid.New()
+	principal := func(kind authmodel.Kind, codes ...permission.Code) service.PrincipalReader {
+		set := permission.Set{}
+		for _, code := range codes {
+			set[code] = struct{}{}
+		}
+		return principalFunc(func(context.Context) (membermodel.Principal, error) {
+			return membermodel.Principal{UserID: owner, Kind: kind, Permissions: set}, nil
+		})
+	}
+	inspect := func(t *testing.T, principals service.PrincipalReader) map[string]any {
+		t.Helper()
+		s := newScenario([]convmodel.RunStep{step(1, convmodel.StepKindModel, `{}`)}, []usagemodel.Entry{entry(1, usagemodel.CostSourceProvider, usd(0.25), 1)})
+		s.runs.run.CostUSD, s.runs.run.InputTokens, s.runs.run.OutputTokens = usd(0.25), 30, 7
+		got, err := service.NewInspectorService(nil, s.runs, s.conv, s.ledger, principals, "").Inspect(t.Context(), s.runs.run.ID, s.userID)
+		require.NoError(t, err)
+		raw, err := json.Marshal(dto.NewRunInspection(got))
+		require.NoError(t, err)
+		var out map[string]any
+		require.NoError(t, json.Unmarshal(raw, &out))
+		return out
+	}
+	run := func(out map[string]any) map[string]any { return out["run"].(map[string]any) }
+	first := func(out map[string]any) map[string]any { return out["steps"].([]any)[0].(map[string]any) }
+
+	for name, principals := range map[string]service.PrincipalReader{
+		"member with chat.use only":      principal(authmodel.KindMember, permission.ChatUse),
+		"member with conversations.read": principal(authmodel.KindMember, permission.ChatUse, permission.ConversationsRead),
+	} {
+		t.Run(name, func(t *testing.T) {
+			out := inspect(t, principals)
+			require.NotContains(t, run(out), "costUsd")
+			require.NotContains(t, first(out), "costUsd")
+			require.Equal(t, "", first(out)["costSource"], "the pricing source goes with the amount")
+			require.EqualValues(t, 0, out["unpricedCalls"])
+			require.EqualValues(t, 30, run(out)["inputTokens"], "tokens stay")
+			require.EqualValues(t, 7, run(out)["outputTokens"])
+			require.Equal(t, "req-1", run(out)["requestId"])
+		})
+	}
+
+	for name, principals := range map[string]service.PrincipalReader{
+		"member with usage.read": principal(authmodel.KindMember, permission.ChatUse, permission.UsageRead),
+		"platform admin":         principal(authmodel.KindPlatformAdmin),
+		"no principal (worker)":  nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			out := inspect(t, principals)
+			require.InDelta(t, 0.25, run(out)["costUsd"], 1e-9)
+			require.InDelta(t, 0.25, first(out)["costUsd"], 1e-9)
+			require.Equal(t, "provider", first(out)["costSource"])
 		})
 	}
 }

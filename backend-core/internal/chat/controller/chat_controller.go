@@ -2,6 +2,7 @@
 package controller
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -11,8 +12,11 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	membermiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/costmask"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/permission"
 )
 
 const (
@@ -56,7 +60,18 @@ func (c *ChatController) HandleChat(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	c.streamer.Stream(ctx, started, nil)
+	c.streamer.Stream(ctx, started, nil, costFilter(requestCtx)...)
+}
+
+// costFilter is D12 for the live stream: a member without usage.read gets the data-usage chunk with no costUsd. No
+// principal (a test, a route outside the member chain) filters nothing; the admin and a member holding usage.read pass
+// through.
+func costFilter(ctx context.Context) []FrameFilter {
+	principal, ok := membermiddleware.PrincipalFrom(ctx)
+	if !ok || principal.Can(permission.UsageRead) {
+		return nil
+	}
+	return []FrameFilter{costmask.StripFrame}
 }
 
 // HandleStopRun is idempotent: 202 with the row's status whatever it is. A run the caller cannot see is NOT_FOUND.

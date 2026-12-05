@@ -590,12 +590,18 @@ paths:
         - name: orgId
           in: query
           required: false
-          description: Omitted or empty means all tenants. An unknown orgId returns an all-zero summary.
+          description: >-
+            Omitted or empty means all tenants and is for the platform admin only: an org member without it gets 403 FORBIDDEN.
+            A member holding `usage.read` of that org reads their own org's usage with `orgId=<own org>`; an org they do not
+            belong to is 404 NOT_FOUND, and a member without `usage.read` there is 403 FORBIDDEN. For the admin an unknown orgId
+            returns an all-zero summary. The same rule holds for /usage/days, /usage/models, /usage/roles and /usage/tools.
           schema: { type: string, maxLength: 200 }
       responses:
         "200": { $ref: "#/components/responses/UsageSummary" }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Error" }
   /api/v1/budget:
     get:
       tags: [Budget]
@@ -983,6 +989,7 @@ paths:
           description: >-
             BUDGET_DAILY_EXCEEDED. error.details carries spentUsd, limitUsd, resetsAt and scope: "platform" when the
             platform's daily cap was reached, "org" when this org's own daily cap was (spentUsd is then the org's spend).
+            An org member without usage.read gets only `details.scope`: no spentUsd, limitUsd or resetsAt (RBAC D12).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
@@ -2881,6 +2888,7 @@ paths:
                   - { type: object, required: [meta], properties: { meta: { $ref: "#/components/schemas/PageMeta" } } }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Error" }
   /api/v1/usage/models:
     get:
@@ -2906,6 +2914,7 @@ paths:
                   - { type: object, required: [meta], properties: { meta: { $ref: "#/components/schemas/PageMeta" } } }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Error" }
   /api/v1/usage/roles:
     get:
@@ -2931,6 +2940,7 @@ paths:
                   - { type: object, required: [meta], properties: { meta: { $ref: "#/components/schemas/PageMeta" } } }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Error" }
   /api/v1/usage/tools:
     get:
@@ -2956,6 +2966,7 @@ paths:
                   - { type: object, required: [meta], properties: { meta: { $ref: "#/components/schemas/PageMeta" } } }
         "400": { $ref: "#/components/responses/Error" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Error" }
 
   /api/v1/orgs/{orgId}/members:
@@ -3415,9 +3426,25 @@ components:
         kbId: { type: string, format: uuid }
         kbName: { type: string, description: "From ragx at read time; empty when the KB is missing or ragx could not be reached." }
         kbMissing: { type: boolean, description: "True only when ragx reports KB_NOT_FOUND." }
-        modelOverrides: { $ref: "#/components/schemas/ModelOverrides" }
+        modelOverrides:
+          allOf: [{ $ref: "#/components/schemas/ModelOverrides" }]
+          description: "Admin-only field (RBAC D11): an org member always receives `{}`, whatever the Agent pins."
+        effectiveChatModel:
+          oneOf:
+            - { $ref: "#/components/schemas/EffectiveChatModel" }
+            - { type: "null" }
+          description: >-
+            The model a chat with this Agent uses now, for every caller: the Agent's chat.default pin, else the org or platform
+            chat.default role. Null when none resolves. Optional in the type so earlier fixtures stay valid; core always sends it.
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    EffectiveChatModel:
+      type: object
+      additionalProperties: false
+      required: [displayName]
+      description: Only the catalog's display name; no id, price, provider or key reaches a member.
+      properties:
+        displayName: { type: string }
     AgentCreate:
       type: object
       additionalProperties: false
@@ -3428,7 +3455,9 @@ components:
         description: { type: string, maxLength: 280 }
         instructions: { type: string, maxLength: 8000 }
         kbId: { type: string, format: uuid }
-        modelOverrides: { $ref: "#/components/schemas/ModelOverrides" }
+        modelOverrides:
+          allOf: [{ $ref: "#/components/schemas/ModelOverrides" }]
+          description: "Admin only. A non-empty map from an org member is 403 FORBIDDEN (details.fields[0].field = modelOverrides); `{}` is allowed."
     AgentPatch:
       type: object
       additionalProperties: false
@@ -3441,7 +3470,7 @@ components:
         modelOverrides:
           type: object
           additionalProperties: false
-          description: A null value removes that role's pin.
+          description: "A null value removes that role's pin. Admin only for a non-empty map; an org member sending one gets 403 FORBIDDEN (details.fields[0].field = modelOverrides)."
           properties:
             chat.default: { type: [string, "null"], format: uuid }
             chat.fast: { type: [string, "null"], format: uuid }
@@ -3537,7 +3566,7 @@ components:
         status: { type: string, enum: [running, completed, failed, cancelled, awaiting_approval, resumed] }
         errorCode: { type: string, description: Catalog code of a failed run; empty otherwise }
         requestId: { type: string, description: The X-Request-Id of the chat request that started the run; empty for runs created before it was stored }
-        costUsd: { type: [number, "null"], description: "What the run's LLM calls cost, from the priced ledger entries; null while the run is open or when nothing was priced (never 0 for unknown). Core always sends the key; it is not required so earlier clients keep compiling." }
+        costUsd: { type: [number, "null"], description: "What the run's LLM calls cost, from the priced ledger entries; null while the run is open or when nothing was priced (never 0 for unknown). Core sends the key (null or a number) except to a member without usage.read, who never receives it; it is not required so earlier clients keep compiling." }
     DeadLetterSource:
       type: string
       enum: ["core:chat.runs", "ragx:thomas.ingest.requested", "ragx:thomas.kb.purge.requested"]
@@ -3658,7 +3687,7 @@ components:
         errorCode: { type: string, description: Catalog code of a failed run; empty otherwise }
         inputTokens: { type: integer, format: int64 }
         outputTokens: { type: integer, format: int64 }
-        costUsd: { type: [number, "null"], description: "The run's priced LLM spend; null when nothing was priced (never 0 for unknown)." }
+        costUsd: { type: [number, "null"], description: "The run's priced LLM spend; null when nothing was priced (never 0 for unknown). Omitted for a member without usage.read (the type stays required until the web handles the absence, RBAC C5)." }
         startedAt: { type: string, format: date-time }
         finishedAt: { type: [string, "null"], format: date-time, description: Null while the run is open }
         requestId: { type: string, description: The X-Request-Id of the chat request that started the run; empty for runs created before it was stored }
@@ -3687,11 +3716,11 @@ components:
             rewrite: `kind` is `corrective` (a retried empty kb_search; also toolCallId and ragxTraceId) or `followup`
             (the follow-up question rewrite; `standalone` says chat.fast judged the question already standalone).
             citation_check: pairs, flagged. compaction: summarizedTurns. title: empty. A step from before M4 has an empty object.
-        costUsd: { type: [number, "null"], description: "Sum of the step's priced ledger rows; null when none was priced." }
+        costUsd: { type: [number, "null"], description: "Sum of the step's priced ledger rows; null when none was priced. Omitted for a member without usage.read (the type stays required until the web handles the absence, RBAC C5)." }
         costSource:
           type: string
           enum: ["", provider, price_table, unknown, mixed]
-          description: Empty when the step has no ledger row; mixed when its calls have different sources.
+          description: Empty when the step has no ledger row (and for a member without usage.read); mixed when its calls have different sources.
         calls: { type: integer, minimum: 0, description: Ledger rows on the step }
         attempts: { type: integer, minimum: 0, description: Sum of the provider attempts of those rows }
         traceUrl: { type: string, description: "CORE_PHOENIX_URL + /redirects/traces/ + the step's ragxTraceId; empty without either." }
@@ -3705,7 +3734,7 @@ components:
         agentId: { type: string, format: uuid, description: Required when the conversation is new; must match its Agent otherwise }
         trigger: { type: string, enum: [submit-message, regenerate-message] }
         messageId: { type: string, minLength: 1, maxLength: 128, description: "regenerate-message: the last assistant message to replace, or the last user message when no answer was saved" }
-        modelId: { type: string, format: uuid, description: The composer's model for this run; it must have the chat and tools capabilities }
+        modelId: { type: string, format: uuid, description: "The composer's model for this run; it must have the chat and tools capabilities. Admin only: an org member who sends it gets 403 FORBIDDEN (details.fields[0].field = modelId) and chats with the Agent's default model (see Agent.effectiveChatModel)." }
         message:
           type: object
           description: >-
@@ -3795,7 +3824,7 @@ components:
         runId: { type: string, format: uuid }
         inputTokens: { type: integer, format: int64 }
         outputTokens: { type: integer, format: int64 }
-        costUsd: { type: [number, "null"], description: Null when the provider reports no cost }
+        costUsd: { type: [number, "null"], description: "Null when the provider reports no cost. Omitted, in the live stream and in stored messages, for a member without usage.read (RBAC D12)." }
         ttftMs: { type: integer, format: int64 }
         durationMs: { type: integer, format: int64 }
         contextWindow: { type: integer, description: Effective context window of the chat model; the configured default when the provider reports none }

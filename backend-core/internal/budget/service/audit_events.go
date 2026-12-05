@@ -1,5 +1,7 @@
 package service
 
+import "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/model"
+
 // Audit vocabulary of this domain; the values are stored in audit_events and must not change.
 const (
 	auditTargetBudget        = "budget"
@@ -19,7 +21,7 @@ const (
 const (
 	fieldDailyUSD  = "dailyUsd"
 	fieldRunUSD    = "runUsd"
-	detailScope    = "scope"
+	detailScope    = model.DetailScope
 	detailSpentUSD = "spentUsd"
 	detailLimitUSD = "limitUsd"
 	detailResetsAt = "resetsAt"

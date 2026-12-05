@@ -2680,11 +2680,18 @@ export interface components {
             kbName: string;
             /** @description True only when ragx reports KB_NOT_FOUND. */
             kbMissing: boolean;
+            /** @description Admin-only field (RBAC D11): an org member always receives `{}`, whatever the Agent pins. */
             modelOverrides: components["schemas"]["ModelOverrides"];
+            /** @description The model a chat with this Agent uses now, for every caller: the Agent's chat.default pin, else the org or platform chat.default role. Null when none resolves. Optional in the type so earlier fixtures stay valid; core always sends it. */
+            effectiveChatModel?: components["schemas"]["EffectiveChatModel"] | null;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        /** @description Only the catalog's display name; no id, price, provider or key reaches a member. */
+        EffectiveChatModel: {
+            displayName: string;
         };
         AgentCreate: {
             /** @description Defaults to auto when omitted. */
@@ -2694,6 +2701,7 @@ export interface components {
             instructions?: string;
             /** Format: uuid */
             kbId: string;
+            /** @description Admin only. A non-empty map from an org member is 403 FORBIDDEN (details.fields[0].field = modelOverrides); `{}` is allowed. */
             modelOverrides?: components["schemas"]["ModelOverrides"];
         };
         AgentPatch: {
@@ -2704,7 +2712,7 @@ export interface components {
             instructions?: string;
             /** Format: uuid */
             kbId?: string;
-            /** @description A null value removes that role's pin. */
+            /** @description A null value removes that role's pin. Admin only for a non-empty map; an org member sending one gets 403 FORBIDDEN (details.fields[0].field = modelOverrides). */
             modelOverrides?: {
                 /** Format: uuid */
                 "chat.default"?: string | null;
@@ -2796,7 +2804,7 @@ export interface components {
             errorCode: string;
             /** @description The X-Request-Id of the chat request that started the run; empty for runs created before it was stored */
             requestId: string;
-            /** @description What the run's LLM calls cost, from the priced ledger entries; null while the run is open or when nothing was priced (never 0 for unknown). Core always sends the key; it is not required so earlier clients keep compiling. */
+            /** @description What the run's LLM calls cost, from the priced ledger entries; null while the run is open or when nothing was priced (never 0 for unknown). Core sends the key (null or a number) except to a member without usage.read, who never receives it; it is not required so earlier clients keep compiling. */
             costUsd?: number | null;
         };
         /**
@@ -2929,7 +2937,7 @@ export interface components {
             inputTokens: number;
             /** Format: int64 */
             outputTokens: number;
-            /** @description The run's priced LLM spend; null when nothing was priced (never 0 for unknown). */
+            /** @description The run's priced LLM spend; null when nothing was priced (never 0 for unknown). Omitted for a member without usage.read (the type stays required until the web handles the absence, RBAC C5). */
             costUsd: number | null;
             /** Format: date-time */
             startedAt: string;
@@ -2973,10 +2981,10 @@ export interface components {
             detail: {
                 [key: string]: unknown;
             };
-            /** @description Sum of the step's priced ledger rows; null when none was priced. */
+            /** @description Sum of the step's priced ledger rows; null when none was priced. Omitted for a member without usage.read (the type stays required until the web handles the absence, RBAC C5). */
             costUsd: number | null;
             /**
-             * @description Empty when the step has no ledger row; mixed when its calls have different sources.
+             * @description Empty when the step has no ledger row (and for a member without usage.read); mixed when its calls have different sources.
              * @enum {string}
              */
             costSource: "" | "provider" | "price_table" | "unknown" | "mixed";
@@ -3005,7 +3013,7 @@ export interface components {
             messageId?: string;
             /**
              * Format: uuid
-             * @description The composer's model for this run; it must have the chat and tools capabilities
+             * @description The composer's model for this run; it must have the chat and tools capabilities. Admin only: an org member who sends it gets 403 FORBIDDEN (details.fields[0].field = modelId) and chats with the Agent's default model (see Agent.effectiveChatModel).
              */
             modelId?: string;
             /** @description submit-message only. Either a user message (role user; text and file parts; file url must be attachment:<uuid>, with mediaType and filename; files are app channel only) or, to answer the approvals of a run parked on an `ask` tool (M3a R1), the assistant message the run stored (role assistant). That continuation carries `messageId` equal to message.id and, for every pending approval of the parked run, one tool part (`dynamic-tool` or `tool-<name>`) with `toolCallId`, `state: approval-responded` and `approval {id, approved, reason?}`; `reason: always-allow` with `approved: true` also sets the tool's policy to `auto`. A missing decision is VALIDATION_FAILED (message.parts, APPROVAL_MISSING), never a denial. The browser's `input` or `output` of a tool part is ignored: the App only receives the input the run parked with. */
@@ -3094,7 +3102,7 @@ export interface components {
             inputTokens: number;
             /** Format: int64 */
             outputTokens: number;
-            /** @description Null when the provider reports no cost */
+            /** @description Null when the provider reports no cost. Omitted, in the live stream and in stored messages, for a member without usage.read (RBAC D12). */
             costUsd: number | null;
             /** Format: int64 */
             ttftMs: number;
@@ -5569,7 +5577,7 @@ export interface operations {
                 from?: string;
                 /** @description Exclusive UTC end. Omit both bounds to use CORE_USAGE_DEFAULT_RANGE_DAYS; supplying only one bound is VALIDATION_FAILED. The range is capped by CORE_USAGE_MAX_RANGE_DAYS. */
                 to?: string;
-                /** @description Omitted or empty means all tenants. An unknown orgId returns an all-zero summary. */
+                /** @description Omitted or empty means all tenants and is for the platform admin only: an org member without it gets 403 FORBIDDEN. A member holding `usage.read` of that org reads their own org's usage with `orgId=<own org>`; an org they do not belong to is 404 NOT_FOUND, and a member without `usage.read` there is 403 FORBIDDEN. For the admin an unknown orgId returns an all-zero summary. The same rule holds for /usage/days, /usage/models, /usage/roles and /usage/tools. */
                 orgId?: string;
             };
             header?: never;
@@ -5581,6 +5589,8 @@ export interface operations {
             200: components["responses"]["UsageSummary"];
             400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Error"];
         };
     };
     getBudget: {
@@ -6172,7 +6182,7 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
-            /** @description BUDGET_DAILY_EXCEEDED. error.details carries spentUsd, limitUsd, resetsAt and scope: "platform" when the platform's daily cap was reached, "org" when this org's own daily cap was (spentUsd is then the org's spend). */
+            /** @description BUDGET_DAILY_EXCEEDED. error.details carries spentUsd, limitUsd, resetsAt and scope: "platform" when the platform's daily cap was reached, "org" when this org's own daily cap was (spentUsd is then the org's spend). An org member without usage.read gets only `details.scope`: no spentUsd, limitUsd or resetsAt (RBAC D12). */
             402: {
                 headers: {
                     [name: string]: unknown;
@@ -8760,6 +8770,7 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["Error"];
         };
     };
@@ -8795,6 +8806,7 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["Error"];
         };
     };
@@ -8830,6 +8842,7 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["Error"];
         };
     };
@@ -8865,6 +8878,7 @@ export interface operations {
             };
             400: components["responses"]["Error"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["Error"];
         };
     };

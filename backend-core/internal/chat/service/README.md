@@ -247,3 +247,6 @@ In `prepare` (after `loadResume`, so a continuation finds its numbers restored) 
 `Begin` calls `RunService.CheckImages` after `prepare` (it needs the Agent): a new `image/*` file the model cannot read natively and the vision role cannot describe is `ATTACHMENT_VISION_UNAVAILABLE` (409) before any run exists, so the composer keeps its draft. The vision description's cost goes on the ledger by the describer and is not added to the run's own cap total (it is one bounded call, cached for every later turn).
 
 Citation claim splitting keeps adjacent trailing markers with terminal punctuation (including stacked [n] and [n.k] markers), so each sentence is checked against its own evidence.
+
+## Member rules (RBAC B6, plan D11 and D12)
+`ChatDeps.Principals` (optional, `membermiddleware.ContextPrincipalReader` in the container) lets `Begin` tell an org member from the platform admin. A member who sends `modelId` gets `FORBIDDEN` with `details.fields[0] = {field: "modelId", code: "FORBIDDEN"}` before anything is validated, checked or stored; they chat with the Agent's default model. A member without `usage.read` who is refused for the budget gets `BUDGET_DAILY_EXCEEDED` with only `details.scope` (`budgetmodel.ScopeOnly`); the amounts and `resetsAt` go. With no principal (worker, widget, MCP) neither rule applies.

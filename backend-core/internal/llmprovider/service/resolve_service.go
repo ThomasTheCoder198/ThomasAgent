@@ -88,7 +88,7 @@ func (s *ResolveServiceImpl) load(ctx context.Context, modelID uuid.UUID, role m
 	}
 	// The provider was read under the platform scope above, so its row belongs to the platform tenant.
 	return model.ResolvedModel{Role: role, ProviderID: access.ID, ProviderKind: access.Kind, BaseURL: access.BaseURL,
-		APIKey: access.APIKey, KeyVersion: access.KeyVersion, ModelRef: llmModel.ModelRef, Capabilities: llmModel.Capabilities,
+		APIKey: access.APIKey, KeyVersion: access.KeyVersion, ModelRef: llmModel.ModelRef, DisplayName: llmModel.DisplayName, Capabilities: llmModel.Capabilities,
 		ContextWindow: llmModel.ContextWindow, EmbeddingDims: llmModel.EmbeddingDims, ProviderTenantID: tenant.PlatformID}, nil
 }
 

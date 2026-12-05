@@ -57,3 +57,5 @@ Every way a conversation row goes away (the user's delete, `PurgeInactiveConvers
 - **Delete**: the creator always; another user's (or a widget or MCP conversation) needs `conversations.delete` (`DeleteConversation(..., includeOthers)`); without it `CONVERSATION_NOT_FOUND`. A member never deletes the admin's.
 - The route labels (`OwnerOr(conversations.read|delete)`) only let a request in; these services decide ownership.
 - Run `TestConversations_*` for the whole rule set.
+
+- **Money is hidden without `usage.read` (RBAC B6, D12).** For a principal that lacks it, `Get` and `Messages` strip `costUsd` from the stored `data-usage` parts (`costmask.StripParts`) and `lastRun` carries no `costUsd` key (`RunSummary.CostHidden`, omitted by `costmask.Cost`). The admin and a holder of `usage.read` keep the amounts.

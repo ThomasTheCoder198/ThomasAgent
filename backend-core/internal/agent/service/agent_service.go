@@ -27,9 +27,11 @@ type KnowledgeBaseLookup interface {
 	GetKnowledgeBase(ctx context.Context, kbID uuid.UUID) (ragx.KnowledgeBase, error)
 }
 
-// ModelResolver checks an override against a platform model; llmprovider's ResolveService implements it.
+// ModelResolver checks an override against a platform model and names the model a chat will use; llmprovider's
+// ResolveService implements it.
 type ModelResolver interface {
 	ResolveModel(ctx context.Context, modelID uuid.UUID) (llmmodel.ResolvedModel, error)
+	Resolve(ctx context.Context, role llmmodel.Role) (llmmodel.ResolvedModel, error)
 }
 
 type AgentService interface {
@@ -77,6 +79,7 @@ func (s *AgentServiceImpl) List(ctx context.Context, params pagination.Params, q
 	page := pagination.Trim(rows, params, func(a model.Agent) string { return pagination.EncodeTime(a.CreatedAt, a.ID.String()) })
 	agents := page.Items
 	names := map[uuid.UUID]kbView{}
+	chat := newChatModelNames(ctx, s.models, s.log)
 	for i := range agents {
 		view, seen := names[agents[i].KBID]
 		if !seen {
@@ -84,6 +87,7 @@ func (s *AgentServiceImpl) List(ctx context.Context, params pagination.Params, q
 			names[agents[i].KBID] = view
 		}
 		agents[i].KBName, agents[i].KBMissing = view.name, view.missing
+		agents[i].EffectiveChatModel = chat.of(agents[i])
 	}
 	return page, nil
 }
@@ -134,6 +138,9 @@ func (s *AgentServiceImpl) Create(ctx context.Context, in model.AgentInput) (mod
 		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionCreate, TargetType: auditTargetAgent, TargetID: created.ID.String()})
 	})
 	created.KBName = kbName
+	if err == nil {
+		created.EffectiveChatModel = newChatModelNames(ctx, s.models, s.log).of(created)
+	}
 	return created, err
 }
 
@@ -175,6 +182,7 @@ func (s *AgentServiceImpl) Update(ctx context.Context, id uuid.UUID, patch model
 	}
 	if patch.KBID != nil {
 		updated.KBName = kbName
+		updated.EffectiveChatModel = newChatModelNames(ctx, s.models, s.log).of(updated)
 		return updated, nil
 	}
 	return s.withKB(ctx, updated), nil
@@ -227,6 +235,7 @@ func (s *AgentServiceImpl) lookupKB(ctx context.Context, kbID uuid.UUID) kbView 
 func (s *AgentServiceImpl) withKB(ctx context.Context, agent model.Agent) model.Agent {
 	view := s.lookupKB(ctx, agent.KBID)
 	agent.KBName, agent.KBMissing = view.name, view.missing
+	agent.EffectiveChatModel = newChatModelNames(ctx, s.models, s.log).of(agent)
 	return agent
 }
 

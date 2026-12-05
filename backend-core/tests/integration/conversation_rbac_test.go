@@ -474,3 +474,49 @@ func TestConversations_MemberCannotReadAdminConversationByID(t *testing.T) {
 		require.Equal(t, http.StatusNotFound, res.Code, "saving is writing")
 	}
 }
+
+// D12 end to end: the stored data-usage part, the run summary of the detail and the inspector all carry an amount for
+// the admin and a holder of usage.read, and none for a member without it (the key is absent, not null).
+func TestConversations_MemberReadsNoCostWithoutUsageRead(t *testing.T) {
+	f := newRBACFixture(t)
+	a := f.member(t, "a")
+	conv, run := f.conversationOf(t, a, "câu hỏi của A")
+	ctx := context.Background()
+	_, err := f.pool.Exec(ctx, `UPDATE runs SET cost_usd = 0.5, input_tokens = 30, output_tokens = 7 WHERE id = $1`, run)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(ctx, `UPDATE messages SET parts = $2::jsonb WHERE conversation_id = $1`, conv,
+		`[{"type":"text","text":"trả lời"},{"type":"data-usage","id":"u","data":{"inputTokens":30,"outputTokens":7,"costUsd":0.5,"ttftMs":1}}]`)
+	require.NoError(t, err)
+
+	inspector := func(headers map[string]string) string {
+		res := send(f.router, http.MethodGet, rbacOrgPath+"/runs/"+run.String()+"/inspector", "", headers)
+		require.Equal(t, http.StatusOK, res.Code, res.Body.String())
+		return res.Body.String()
+	}
+	reads := func(headers map[string]string) (detail, messages, inspected string) {
+		status, detail := f.get("/conversations/"+conv.String(), headers)
+		require.Equal(t, http.StatusOK, status, detail)
+		status, messages = f.get("/conversations/"+conv.String()+"/messages", headers)
+		require.Equal(t, http.StatusOK, status, messages)
+		return detail, messages, inspector(headers)
+	}
+
+	owner := f.asMember(a, permission.ChatUse)
+	detail, messages, inspected := reads(owner)
+	for name, body := range map[string]string{"detail": detail, "messages": messages, "inspector": inspected} {
+		require.NotContains(t, body, "costUsd", "%s must carry no amount for a member without usage.read", name)
+	}
+	require.Contains(t, detail, `"lastRun"`, "the run summary stays, only the amount goes")
+	require.Contains(t, messages, `"inputTokens":30`, "tokens in the usage part stay")
+	require.Contains(t, inspected, `"inputTokens":30`)
+
+	for name, headers := range map[string]map[string]string{
+		"member with usage.read": f.asMember(a, permission.ChatUse, permission.UsageRead),
+		"platform admin":         f.asAdmin(),
+	} {
+		detail, messages, inspected = reads(headers)
+		for part, body := range map[string]string{"detail": detail, "messages": messages, "inspector": inspected} {
+			require.Contains(t, body, `"costUsd":0.5`, "%s keeps the amount for the %s", part, name)
+		}
+	}
+}

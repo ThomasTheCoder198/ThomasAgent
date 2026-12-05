@@ -18,6 +18,7 @@ import (
 	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/convaccess"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/costmask"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/permission"
@@ -146,6 +147,7 @@ func (s *ConversationServiceImpl) Get(ctx context.Context, id uuid.UUID) (model.
 	if err != nil {
 		return model.ConversationDetail{}, errors.Normalize(err)
 	}
+	messages = s.withoutMoney(ctx, messages)
 	agent, err := s.agents.GetAgent(ctx, s.pool, conversation.AgentID)
 	if err != nil {
 		return model.ConversationDetail{}, errors.Normalize(err)
@@ -176,7 +178,30 @@ func (s *ConversationServiceImpl) lastRun(ctx context.Context, conversationID uu
 	if !ok {
 		return nil, nil
 	}
-	return &model.RunSummary{ID: run.ID, Status: run.Status, ErrorCode: run.ErrorCode, RequestID: run.RequestID, CostUSD: run.CostUSD}, nil
+	summary := &model.RunSummary{ID: run.ID, Status: run.Status, ErrorCode: run.ErrorCode, RequestID: run.RequestID, CostUSD: run.CostUSD}
+	if s.hidesMoney(ctx) {
+		summary.CostUSD, summary.CostHidden = nil, true
+	}
+	return summary, nil
+}
+
+// hidesMoney is D12: a caller with a principal that lacks usage.read never receives an amount. No principal (a
+// worker, a test) keeps today's behaviour, because the route label already stopped anyone who should not be here.
+func (s *ConversationServiceImpl) hidesMoney(ctx context.Context) bool {
+	return convaccess.Lacks(ctx, s.principals, permission.UsageRead)
+}
+
+// withoutMoney removes costUsd from the data-usage parts of messages read for a caller that may not see money.
+func (s *ConversationServiceImpl) withoutMoney(ctx context.Context, messages []model.Message) []model.Message {
+	if !s.hidesMoney(ctx) {
+		return messages
+	}
+	out := make([]model.Message, len(messages))
+	for i, message := range messages {
+		message.Parts = costmask.StripParts(message.Parts)
+		out[i] = message
+	}
+	return out
 }
 
 // lookupKB never fails a read. Index amendment 18: only KB_NOT_FOUND marks the KB missing; an outage leaves the name
@@ -216,5 +241,7 @@ func (s *ConversationServiceImpl) Messages(ctx context.Context, id uuid.UUID, pa
 	if _, err := s.readable(ctx, id); err != nil {
 		return pagination.Page[model.Message]{}, errors.Normalize(err)
 	}
-	return ReadMessagePage(ctx, s.pool, s.messages, id, params)
+	page, err := ReadMessagePage(ctx, s.pool, s.messages, id, params)
+	page.Items = s.withoutMoney(ctx, page.Items)
+	return page, err
 }

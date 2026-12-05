@@ -8,13 +8,17 @@ import (
 
 	"github.com/google/uuid"
 
+	budgetmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/runstream"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/convaccess"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpcaller"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/permission"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/visitorctx"
 )
 
@@ -22,6 +26,7 @@ const (
 	// historyProbeTurns is how much history regenerate reads: the last turn holds the message it targets.
 	historyProbeTurns = 1
 	fieldAgentID      = "agentId"
+	fieldModelID      = "modelId"
 
 	logRunBegun      = "chat run begun"
 	logPublishFailed = "chat job publish failed; the outbox relay will deliver it"
@@ -53,7 +58,16 @@ type ChatService interface {
 	Stop(ctx context.Context, runID uuid.UUID) (convmodel.RunStatus, error)
 }
 
+// PrincipalReader loads the acting principal (declared by its consumer, rule 2; membermiddleware.ContextPrincipalReader
+// satisfies it). It is how Begin tells an org member from the admin for the B6 rules: no model choice, no money
+// without usage.read.
+type PrincipalReader interface {
+	Principal(ctx context.Context) (membermodel.Principal, error)
+}
+
 type ChatDeps struct {
+	// Principals is optional; nil (a worker, a test) means no member rule applies.
+	Principals PrincipalReader
 	// Attachments gates the file parts of a submit; nil refuses any file part as ATTACHMENT_NOT_FOUND.
 	Attachments AttachmentGate
 	Checks      ChatChecks
@@ -80,12 +94,7 @@ func (s *ChatServiceImpl) Begin(ctx context.Context, req model.ChatRequest) (mod
 	if err != nil {
 		return model.StartedRun{}, err
 	}
-	if err := s.deps.Checks.Validate(req); err != nil {
-		return model.StartedRun{}, err
-	}
-	// D1: after Validate (a malformed request keeps VALIDATION_FAILED), before anything is stored or queued, so a refusal
-	// is a plain JSON 402. It is not a reservation (Review Focus 1).
-	if err := s.deps.Checks.CheckBudget(ctx); err != nil {
+	if err := s.preflight(ctx, req); err != nil {
 		return model.StartedRun{}, err
 	}
 	if req.Continuation != nil {
@@ -119,6 +128,40 @@ func (s *ChatServiceImpl) Begin(ctx context.Context, req model.ChatRequest) (mod
 	}
 	s.publish(ctx, run, outboxID)
 	return model.StartedRun{ConversationID: target.conversationID, RunID: run.ID, AssistantMessageID: run.AssistantMessageID, DeadlineAt: run.DeadlineAt}, nil
+}
+
+// preflight is every refusal that needs no state: the member's model choice (D11) first, so a member never learns
+// whether the model they named exists; then Validate (a malformed request keeps VALIDATION_FAILED); then D1's daily
+// check, before anything is stored or queued, so a refusal is a plain JSON 402. It is not a reservation (Review Focus 1).
+func (s *ChatServiceImpl) preflight(ctx context.Context, req model.ChatRequest) error {
+	if err := s.refuseMemberModel(ctx, req); err != nil {
+		return err
+	}
+	if err := s.deps.Checks.Validate(req); err != nil {
+		return err
+	}
+	if err := s.deps.Checks.CheckBudget(ctx); err != nil {
+		return s.redactBudgetRefusal(ctx, err)
+	}
+	return nil
+}
+
+// refuseMemberModel is D11: only the admin picks a model; a member chats with the Agent's default. It runs before
+// anything else, so a member never learns whether the model they named exists.
+func (s *ChatServiceImpl) refuseMemberModel(ctx context.Context, req model.ChatRequest) error {
+	if req.ModelID != nil && convaccess.IsMember(ctx, s.deps.Principals) {
+		return errors.FieldForbidden(fieldModelID)
+	}
+	return nil
+}
+
+// redactBudgetRefusal is D12: a member without usage.read learns that the budget is spent and whose cap it was
+// (details.scope), never the amounts.
+func (s *ChatServiceImpl) redactBudgetRefusal(ctx context.Context, err error) error {
+	if convaccess.Lacks(ctx, s.deps.Principals, permission.UsageRead) {
+		return budgetmodel.ScopeOnly(err)
+	}
+	return err
 }
 
 // checkFiles proves the files of a submit are the caller's and ready, before anything is stored or queued: a file still

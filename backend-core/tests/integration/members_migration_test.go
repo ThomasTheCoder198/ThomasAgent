@@ -13,6 +13,7 @@ import (
 )
 
 const (
+	// Down goes to the step before members rather than "one step", so later migrations do not break the test.
 	beforeMembersStep = "20261122000003_google.sql"
 )
 
@@ -85,7 +86,7 @@ func TestMembersMigration(t *testing.T) {
 	})
 
 	t.Run("down refuses while members exist, then drops everything and up restores it", func(t *testing.T) {
-		require.Error(t, postgres.Migrate(ctx, url, migrations.FS, postgres.Down), "members exist: down must not delete their rows")
+		require.Error(t, postgres.MigrateDownTo(ctx, url, migrations.FS, beforeMembersStep), "members exist: down must not delete their rows")
 		var kindColumns int
 		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'kind'`).Scan(&kindColumns))
 		require.Equal(t, 1, kindColumns, "a refused down leaves the schema intact")
@@ -95,7 +96,7 @@ func TestMembersMigration(t *testing.T) {
 
 		_, err := pool.Exec(ctx, `DELETE FROM users WHERE kind = 'member'`)
 		require.NoError(t, err)
-		require.NoError(t, postgres.Migrate(ctx, url, migrations.FS, postgres.Down))
+		require.NoError(t, postgres.MigrateDownTo(ctx, url, migrations.FS, beforeMembersStep))
 		var exists bool
 		require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass('org_members') IS NOT NULL`).Scan(&exists))
 		require.False(t, exists)

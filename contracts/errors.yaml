@@ -437,3 +437,19 @@ errors:
     status: 409
     retryable: false
     message: {"vi": "Nguồn đã có trong kho tri thức.", "en": "The source already exists in this knowledge base."}
+  - code: AUTH_NOT_INVITED
+    status: 403
+    retryable: false
+    message: {"vi": "Email này chưa được mời vào tổ chức nào.", "en": "This email has not been invited to any organization."}
+  - code: MEMBER_NOT_FOUND
+    status: 404
+    retryable: false
+    message: {"vi": "Không tìm thấy thành viên.", "en": "The member was not found."}
+  - code: MEMBER_ALREADY_EXISTS
+    status: 409
+    retryable: false
+    message: {"vi": "Email này đã là thành viên của tổ chức.", "en": "This email is already a member of the organization."}
+  - code: MEMBER_IS_PLATFORM_ADMIN
+    status: 409
+    retryable: false
+    message: {"vi": "Email này thuộc quản trị viên hệ thống, không thể mời làm thành viên.", "en": "This email belongs to the platform admin and cannot be invited as a member."}

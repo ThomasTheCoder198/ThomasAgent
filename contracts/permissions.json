@@ -1,0 +1,175 @@
+{
+  "$schema": "./permissions.schema.json",
+  "version": 1,
+  "actions": [
+    { "key": "read", "label": { "vi": "Xem", "en": "View" } },
+    { "key": "create", "label": { "vi": "Tạo", "en": "Create" } },
+    { "key": "update", "label": { "vi": "Sửa", "en": "Edit" } },
+    { "key": "delete", "label": { "vi": "Xoá", "en": "Delete" } },
+    { "key": "use", "label": { "vi": "Dùng", "en": "Use" } }
+  ],
+  "groups": [
+    {
+      "key": "chat",
+      "actions": ["use"],
+      "label": { "vi": "Chat với Agent", "en": "Chat with agents" },
+      "description": {
+        "vi": "Tạo và tiếp tục hội thoại của mình, dừng và duyệt tool trong run của mình.",
+        "en": "Start and continue your own conversations, stop runs and approve tools in your own runs."
+      }
+    },
+    {
+      "key": "conversations",
+      "actions": ["read", "delete"],
+      "label": { "vi": "Hội thoại trong org", "en": "Org conversations" },
+      "description": {
+        "vi": "Xem mọi hội thoại của org ở chế độ chỉ đọc (trừ hội thoại của admin) và xoá hội thoại của người khác.",
+        "en": "Read every org conversation in view-only mode (except the admin's) and delete other people's conversations."
+      }
+    },
+    {
+      "key": "agents",
+      "actions": ["read", "create", "update", "delete"],
+      "label": { "vi": "Agent", "en": "Agents" },
+      "description": {
+        "vi": "Instructions, nguồn tool, cấu hình Agent. Không gồm ghi đè model.",
+        "en": "Instructions, tool sources and Agent settings. Model overrides are not included."
+      }
+    },
+    {
+      "key": "knowledge_bases",
+      "actions": ["read", "create", "update", "delete"],
+      "label": { "vi": "Knowledge Base", "en": "Knowledge bases" },
+      "description": {
+        "vi": "Kho tri thức, tệp, nguồn Google và kết nối Google Drive của org.",
+        "en": "Knowledge bases, files, Google sources and the org's Google Drive connection."
+      }
+    },
+    {
+      "key": "tools",
+      "actions": ["read", "create", "update", "delete"],
+      "label": { "vi": "Tools", "en": "Tools" },
+      "description": {
+        "vi": "Custom App, máy chủ MCP, Composio và nhật ký gọi tool.",
+        "en": "Custom Apps, MCP servers, Composio and tool call logs."
+      }
+    },
+    {
+      "key": "widget",
+      "actions": ["read", "create", "update", "delete"],
+      "label": { "vi": "Widget", "en": "Widget" },
+      "description": {
+        "vi": "Cấu hình widget nhúng của Agent và xoay khoá.",
+        "en": "The Agent's embeddable widget settings and key rotation."
+      }
+    },
+    {
+      "key": "mcp_keys",
+      "actions": ["read", "create", "update", "delete"],
+      "label": { "vi": "MCP key của Agent", "en": "Agent MCP keys" },
+      "description": {
+        "vi": "Tạo, sửa và thu hồi khoá MCP của Agent.",
+        "en": "Create, edit and revoke an Agent's MCP keys."
+      }
+    },
+    {
+      "key": "usage",
+      "actions": ["read"],
+      "label": { "vi": "Usage của org", "en": "Org usage" },
+      "description": {
+        "vi": "Xem usage và chi phí của chính org này.",
+        "en": "View this org's own usage and costs."
+      }
+    },
+    {
+      "key": "debug",
+      "actions": ["read", "create", "update", "delete"],
+      "label": { "vi": "Gỡ lỗi", "en": "Debugging" },
+      "description": {
+        "vi": "Eval candidates, dead letters và tóm tắt ingest.",
+        "en": "Eval candidates, dead letters and the ingest summary."
+      }
+    },
+    {
+      "key": "members",
+      "actions": ["read", "create", "update", "delete"],
+      "label": { "vi": "Thành viên", "en": "Members" },
+      "description": {
+        "vi": "Mời, sửa quyền và xoá thành viên của org.",
+        "en": "Invite, edit permissions of and remove org members."
+      }
+    }
+  ],
+  "requires": {
+    "chat.use": ["agents.read"],
+    "agents.create": ["knowledge_bases.read", "tools.read"],
+    "agents.update": ["knowledge_bases.read", "tools.read"]
+  },
+  "presets": [
+    {
+      "key": "chat_only",
+      "label": { "vi": "Chỉ chat", "en": "Chat only" },
+      "permissions": ["chat.use", "agents.read", "conversations.read"]
+    },
+    {
+      "key": "content_editor",
+      "label": { "vi": "Biên tập nội dung", "en": "Content editor" },
+      "permissions": [
+        "chat.use",
+        "agents.read",
+        "agents.update",
+        "conversations.read",
+        "knowledge_bases.read",
+        "knowledge_bases.create",
+        "knowledge_bases.update",
+        "knowledge_bases.delete",
+        "tools.read",
+        "widget.read",
+        "widget.update",
+        "usage.read"
+      ]
+    },
+    {
+      "key": "org_admin",
+      "label": { "vi": "Quản trị org", "en": "Org admin" },
+      "permissions": [
+        "chat.use",
+        "conversations.read",
+        "conversations.delete",
+        "agents.read",
+        "agents.create",
+        "agents.update",
+        "agents.delete",
+        "knowledge_bases.read",
+        "knowledge_bases.create",
+        "knowledge_bases.update",
+        "knowledge_bases.delete",
+        "tools.read",
+        "tools.create",
+        "tools.update",
+        "tools.delete",
+        "widget.read",
+        "widget.create",
+        "widget.update",
+        "widget.delete",
+        "mcp_keys.read",
+        "mcp_keys.create",
+        "mcp_keys.update",
+        "mcp_keys.delete",
+        "usage.read",
+        "debug.read",
+        "debug.create",
+        "debug.update",
+        "debug.delete",
+        "members.read",
+        "members.create",
+        "members.update",
+        "members.delete"
+      ]
+    }
+  ],
+  "appProxy": [
+    { "prefix": "knowledge-bases", "group": "knowledge_bases" },
+    { "prefix": "jobs", "group": "debug" }
+  ]
+}

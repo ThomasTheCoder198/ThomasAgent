@@ -22,6 +22,7 @@ const (
 	CodeAttachmentVisionUnavailable Code = "ATTACHMENT_VISION_UNAVAILABLE"
 	CodeAuthCsrfInvalid             Code = "AUTH_CSRF_INVALID"
 	CodeAuthInvalidCredentials      Code = "AUTH_INVALID_CREDENTIALS"
+	CodeAuthNotInvited              Code = "AUTH_NOT_INVITED"
 	CodeAuthSessionExpired          Code = "AUTH_SESSION_EXPIRED"
 	CodeBudgetDailyExceeded         Code = "BUDGET_DAILY_EXCEEDED"
 	CodeClientNetworkError          Code = "CLIENT_NETWORK_ERROR"
@@ -75,6 +76,9 @@ const (
 	CodeMCPServerSlugTaken          Code = "MCP_SERVER_SLUG_TAKEN"
 	CodeMCPToolFailed               Code = "MCP_TOOL_FAILED"
 	CodeMCPUnavailable              Code = "MCP_UNAVAILABLE"
+	CodeMemberAlreadyExists         Code = "MEMBER_ALREADY_EXISTS"
+	CodeMemberIsPlatformAdmin       Code = "MEMBER_IS_PLATFORM_ADMIN"
+	CodeMemberNotFound              Code = "MEMBER_NOT_FOUND"
 	CodeMethodNotAllowed            Code = "METHOD_NOT_ALLOWED"
 	CodeNotFound                    Code = "NOT_FOUND"
 	CodeOrgDeleting                 Code = "ORG_DELETING"
@@ -134,6 +138,7 @@ const (
 	ErrAttachmentVisionUnavailable NamedError = NamedError(CodeAttachmentVisionUnavailable)
 	ErrAuthCsrfInvalid             NamedError = NamedError(CodeAuthCsrfInvalid)
 	ErrAuthInvalidCredentials      NamedError = NamedError(CodeAuthInvalidCredentials)
+	ErrAuthNotInvited              NamedError = NamedError(CodeAuthNotInvited)
 	ErrAuthSessionExpired          NamedError = NamedError(CodeAuthSessionExpired)
 	ErrBudgetDailyExceeded         NamedError = NamedError(CodeBudgetDailyExceeded)
 	ErrClientNetworkError          NamedError = NamedError(CodeClientNetworkError)
@@ -187,6 +192,9 @@ const (
 	ErrMCPServerSlugTaken          NamedError = NamedError(CodeMCPServerSlugTaken)
 	ErrMCPToolFailed               NamedError = NamedError(CodeMCPToolFailed)
 	ErrMCPUnavailable              NamedError = NamedError(CodeMCPUnavailable)
+	ErrMemberAlreadyExists         NamedError = NamedError(CodeMemberAlreadyExists)
+	ErrMemberIsPlatformAdmin       NamedError = NamedError(CodeMemberIsPlatformAdmin)
+	ErrMemberNotFound              NamedError = NamedError(CodeMemberNotFound)
 	ErrMethodNotAllowed            NamedError = NamedError(CodeMethodNotAllowed)
 	ErrNotFound                    NamedError = NamedError(CodeNotFound)
 	ErrOrgDeleting                 NamedError = NamedError(CodeOrgDeleting)
@@ -264,6 +272,8 @@ func LookupDefinition(code Code) ErrorDefinition {
 		return ErrorDefinition{HTTPStatus: 403, Retryable: false, MessageVI: "Yêu cầu không hợp lệ, vui lòng tải lại trang.", MessageEN: "Invalid request, please reload the page."}
 	case CodeAuthInvalidCredentials:
 		return ErrorDefinition{HTTPStatus: 401, Retryable: false, MessageVI: "Email hoặc mật khẩu không đúng.", MessageEN: "Incorrect email or password."}
+	case CodeAuthNotInvited:
+		return ErrorDefinition{HTTPStatus: 403, Retryable: false, MessageVI: "Email này chưa được mời vào tổ chức nào.", MessageEN: "This email has not been invited to any organization."}
 	case CodeAuthSessionExpired:
 		return ErrorDefinition{HTTPStatus: 401, Retryable: false, MessageVI: "Phiên đăng nhập đã hết hạn.", MessageEN: "Your session has expired."}
 	case CodeBudgetDailyExceeded:
@@ -370,6 +380,12 @@ func LookupDefinition(code Code) ErrorDefinition {
 		return ErrorDefinition{HTTPStatus: 502, Retryable: false, MessageVI: "Công cụ MCP báo lỗi.", MessageEN: "The MCP tool reported an error."}
 	case CodeMCPUnavailable:
 		return ErrorDefinition{HTTPStatus: 502, Retryable: false, MessageVI: "Kết nối MCP client không tới được máy chủ MCP.", MessageEN: "The MCP client connection cannot reach the MCP server."}
+	case CodeMemberAlreadyExists:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Email này đã là thành viên của tổ chức.", MessageEN: "This email is already a member of the organization."}
+	case CodeMemberIsPlatformAdmin:
+		return ErrorDefinition{HTTPStatus: 409, Retryable: false, MessageVI: "Email này thuộc quản trị viên hệ thống, không thể mời làm thành viên.", MessageEN: "This email belongs to the platform admin and cannot be invited as a member."}
+	case CodeMemberNotFound:
+		return ErrorDefinition{HTTPStatus: 404, Retryable: false, MessageVI: "Không tìm thấy thành viên.", MessageEN: "The member was not found."}
 	case CodeMethodNotAllowed:
 		return ErrorDefinition{HTTPStatus: 405, Retryable: false, MessageVI: "Phương thức không được hỗ trợ.", MessageEN: "This method is not allowed."}
 	case CodeNotFound:

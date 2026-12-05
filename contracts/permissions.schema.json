@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://thomasagent.local/contracts/permissions.schema.json",
+  "title": "ThomasAgent org permission catalog",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "actions", "groups", "requires", "presets", "appProxy"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "const": 1 },
+    "actions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "label"],
+        "properties": {
+          "key": { "$ref": "#/$defs/snakeKey" },
+          "label": { "$ref": "#/$defs/localized" }
+        }
+      }
+    },
+    "groups": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "actions", "label", "description"],
+        "properties": {
+          "key": { "$ref": "#/$defs/snakeKey" },
+          "actions": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/snakeKey" }
+          },
+          "label": { "$ref": "#/$defs/localized" },
+          "description": { "$ref": "#/$defs/localized" }
+        }
+      }
+    },
+    "requires": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/code" },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "uniqueItems": true,
+        "items": { "$ref": "#/$defs/code" }
+      }
+    },
+    "presets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "label", "permissions"],
+        "properties": {
+          "key": { "$ref": "#/$defs/snakeKey" },
+          "label": { "$ref": "#/$defs/localized" },
+          "permissions": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/code" }
+          }
+        }
+      }
+    },
+    "appProxy": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["prefix", "group"],
+        "properties": {
+          "prefix": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+          "group": { "$ref": "#/$defs/snakeKey" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "snakeKey": { "type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$" },
+    "code": { "type": "string", "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*\\.[a-z][a-z0-9]*$" },
+    "localized": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vi", "en"],
+      "properties": {
+        "vi": { "type": "string", "minLength": 1 },
+        "en": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

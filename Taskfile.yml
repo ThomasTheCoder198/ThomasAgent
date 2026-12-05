@@ -26,6 +26,7 @@ tasks:
     desc: Regenerate code and the Postman collection from contracts/
     cmds:
       - go run ./cmd/errorcodegen -in errors.yaml -go ../backend-core/internal/errors/errors.go -py ../ragx/src/thomas_ragx/platform/error_codes_gen.py -ts ../frontend/lib/errors/codes.gen.ts
+      - go run ./cmd/permissiongen -in permissions.json -go ../backend-core/internal/platform/permission/codes_gen.go -ts ../frontend/lib/permissions/catalog.gen.ts
       - go run ./cmd/apptokengen -out app-token.json
       - cp app-manifest.schema.json ../backend-core/internal/customapp/manifest/app-manifest.schema.json
       - npm run lint:openapi

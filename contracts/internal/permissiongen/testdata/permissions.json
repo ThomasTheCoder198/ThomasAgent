@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "actions": [
+    { "key": "read", "label": { "vi": "Xem", "en": "View" } },
+    { "key": "update", "label": { "vi": "Sửa", "en": "Edit" } },
+    { "key": "use", "label": { "vi": "Dùng", "en": "Use" } }
+  ],
+  "groups": [
+    {
+      "key": "chat",
+      "actions": ["use"],
+      "label": { "vi": "Chat", "en": "Chat" },
+      "description": { "vi": "Chat với Agent", "en": "Chat with agents" }
+    },
+    {
+      "key": "mcp_keys",
+      "actions": ["read", "update"],
+      "label": { "vi": "MCP key", "en": "MCP keys" },
+      "description": { "vi": "Khoá MCP", "en": "MCP keys" }
+    }
+  ],
+  "requires": { "chat.use": ["mcp_keys.read"] },
+  "presets": [{ "key": "chat_only", "label": { "vi": "Chỉ chat", "en": "Chat only" }, "permissions": ["chat.use"] }],
+  "appProxy": [{ "prefix": "knowledge-bases", "group": "mcp_keys" }]
+}

@@ -11,6 +11,8 @@ Single source for error codes and shared schemas used by the Go core, Python RAG
 - `errors.yaml` — authoritative error codes, HTTP statuses, retryability, and VI/EN messages.
   Includes authentication and LLM provider catalog errors (`INTERNAL_TOKEN_INVALID` stays registered but is unused since M1.2) and the M1.3 ingest and retrieval codes (`INGEST_CONTENT_CHANGED`, `INGEST_PARSE_FAILED`, `INGEST_NO_TEXT`, `INGEST_EMBEDDING_MISMATCH`, `KB_NODE_NOT_FOUND`).
   M3a adds the Custom App codes: `APP_NOT_FOUND`, `APP_VERSION_NOT_FOUND`, `APP_VERSION_EXISTS`, `APP_UNAVAILABLE`, `APP_DESTINATION_REJECTED`, `APP_RESPONSE_INVALID`, `APP_TOOL_FAILED`, `TOOL_NOT_FOUND`, `TOOL_APPROVAL_NOT_FOUND`, `TOOL_APPROVAL_CLOSED`, `TOOL_APPROVAL_DENIED`, `TOOL_APPROVAL_EXPIRED` and `RUN_TOOL_ABORTED`.
+- `permissions.json` — the org permission catalog: actions, groups (`<group>.<action>` codes with VI/EN labels), explicit `requires`, quick presets and the app proxy prefix table. `permissions.schema.json` is its JSON Schema (editor aid; `internal/permissiongen` enforces the same rules and more, such as known codes in `requires`, presets and `appProxy`). `task gen` writes `backend-core/internal/platform/permission/codes_gen.go` and `frontend/lib/permissions/catalog.gen.ts`; each side has a drift test that reads this file.
+  The member error codes `AUTH_NOT_INVITED`, `MEMBER_NOT_FOUND`, `MEMBER_ALREADY_EXISTS` and `MEMBER_IS_PLATFORM_ADMIN` live in `errors.yaml`; "member lacks permission" reuses `FORBIDDEN`.
 - `request-id.json` — the `X-Request-Id` header, its pattern and prefixes, with valid/invalid examples. There is no
   generator: Go (`backend-core/internal/platform/requestid`), Python (`ragx/.../platform/request_id.py`) and
   TypeScript (`frontend/lib/api/request-id.ts`) copy the values and each has a test that reads this file.
@@ -25,6 +27,7 @@ Single source for error codes and shared schemas used by the Go core, Python RAG
 - `npm run gen:ragx-types` — `openapi-typescript` turns `openapi/ragx.v1.yaml` into `frontend/lib/ragx/api.gen.ts` (run by `task gen`, never edited). It lives here, not in `frontend/`, because its peer dependency `typescript ^5` conflicts with the frontend's TypeScript 6; `typescript@5.9.3` is pinned in this package only.
 - `cmd/errorcodegen` — command invoked by `task gen`.
 - `internal/errorcodegen` — catalog parser and Go, Python, and TypeScript renderers.
+- `cmd/permissiongen`, `internal/permissiongen` — permission catalog parser and Go and TypeScript renderers (golden tests in `testdata/`, refresh with `UPDATE_GOLDEN=1`).
 - `openapi/core.v1.yaml` — source of truth for the core HTTP API.
 - `postman/postprocess.mjs` — adds collection scripts and orders the generated request flow.
 

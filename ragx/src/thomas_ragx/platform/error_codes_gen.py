@@ -22,6 +22,7 @@ class ErrorCode(StrEnum):
     ATTACHMENT_VISION_UNAVAILABLE = "ATTACHMENT_VISION_UNAVAILABLE"
     AUTH_CSRF_INVALID = "AUTH_CSRF_INVALID"
     AUTH_INVALID_CREDENTIALS = "AUTH_INVALID_CREDENTIALS"
+    AUTH_NOT_INVITED = "AUTH_NOT_INVITED"
     AUTH_SESSION_EXPIRED = "AUTH_SESSION_EXPIRED"
     BUDGET_DAILY_EXCEEDED = "BUDGET_DAILY_EXCEEDED"
     CLIENT_NETWORK_ERROR = "CLIENT_NETWORK_ERROR"
@@ -75,6 +76,9 @@ class ErrorCode(StrEnum):
     MCP_SERVER_SLUG_TAKEN = "MCP_SERVER_SLUG_TAKEN"
     MCP_TOOL_FAILED = "MCP_TOOL_FAILED"
     MCP_UNAVAILABLE = "MCP_UNAVAILABLE"
+    MEMBER_ALREADY_EXISTS = "MEMBER_ALREADY_EXISTS"
+    MEMBER_IS_PLATFORM_ADMIN = "MEMBER_IS_PLATFORM_ADMIN"
+    MEMBER_NOT_FOUND = "MEMBER_NOT_FOUND"
     METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED"
     NOT_FOUND = "NOT_FOUND"
     ORG_DELETING = "ORG_DELETING"
@@ -142,6 +146,7 @@ ERROR_DEFINITIONS: Final[dict[ErrorCode, ErrorDefinition]] = {
     ErrorCode.ATTACHMENT_VISION_UNAVAILABLE: ErrorDefinition(http_status=409, retryable=False, message_vi="Không có mô hình đọc ảnh.", message_en="No vision model is available."),
     ErrorCode.AUTH_CSRF_INVALID: ErrorDefinition(http_status=403, retryable=False, message_vi="Yêu cầu không hợp lệ, vui lòng tải lại trang.", message_en="Invalid request, please reload the page."),
     ErrorCode.AUTH_INVALID_CREDENTIALS: ErrorDefinition(http_status=401, retryable=False, message_vi="Email hoặc mật khẩu không đúng.", message_en="Incorrect email or password."),
+    ErrorCode.AUTH_NOT_INVITED: ErrorDefinition(http_status=403, retryable=False, message_vi="Email này chưa được mời vào tổ chức nào.", message_en="This email has not been invited to any organization."),
     ErrorCode.AUTH_SESSION_EXPIRED: ErrorDefinition(http_status=401, retryable=False, message_vi="Phiên đăng nhập đã hết hạn.", message_en="Your session has expired."),
     ErrorCode.BUDGET_DAILY_EXCEEDED: ErrorDefinition(http_status=402, retryable=False, message_vi="Đã dùng hết ngân sách hôm nay.", message_en="Today's budget is used up."),
     ErrorCode.CLIENT_NETWORK_ERROR: ErrorDefinition(http_status=503, retryable=True, message_vi="Không kết nối được tới máy chủ.", message_en="Could not reach the server."),
@@ -195,6 +200,9 @@ ERROR_DEFINITIONS: Final[dict[ErrorCode, ErrorDefinition]] = {
     ErrorCode.MCP_SERVER_SLUG_TAKEN: ErrorDefinition(http_status=409, retryable=False, message_vi="Mã định danh kết nối MCP client đã được dùng.", message_en="This MCP client connection slug is already in use."),
     ErrorCode.MCP_TOOL_FAILED: ErrorDefinition(http_status=502, retryable=False, message_vi="Công cụ MCP báo lỗi.", message_en="The MCP tool reported an error."),
     ErrorCode.MCP_UNAVAILABLE: ErrorDefinition(http_status=502, retryable=False, message_vi="Kết nối MCP client không tới được máy chủ MCP.", message_en="The MCP client connection cannot reach the MCP server."),
+    ErrorCode.MEMBER_ALREADY_EXISTS: ErrorDefinition(http_status=409, retryable=False, message_vi="Email này đã là thành viên của tổ chức.", message_en="This email is already a member of the organization."),
+    ErrorCode.MEMBER_IS_PLATFORM_ADMIN: ErrorDefinition(http_status=409, retryable=False, message_vi="Email này thuộc quản trị viên hệ thống, không thể mời làm thành viên.", message_en="This email belongs to the platform admin and cannot be invited as a member."),
+    ErrorCode.MEMBER_NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy thành viên.", message_en="The member was not found."),
     ErrorCode.METHOD_NOT_ALLOWED: ErrorDefinition(http_status=405, retryable=False, message_vi="Phương thức không được hỗ trợ.", message_en="This method is not allowed."),
     ErrorCode.NOT_FOUND: ErrorDefinition(http_status=404, retryable=False, message_vi="Không tìm thấy tài nguyên.", message_en="The resource was not found."),
     ErrorCode.ORG_DELETING: ErrorDefinition(http_status=409, retryable=False, message_vi="Tổ chức đang được xoá.", message_en="The organization is being deleted."),

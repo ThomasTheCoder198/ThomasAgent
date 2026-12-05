@@ -20,6 +20,7 @@ export type Membership = Schemas["Membership"];
 export type Member = Schemas["Member"];
 export type MemberInvite = Schemas["MemberInvite"];
 export type MemberPermissionsUpdate = Schemas["MemberPermissionsUpdate"];
+export type MemberResend = Schemas["MemberResend"];
 
 export type Agent = Schemas["Agent"];
 export type AgentCreate = Schemas["AgentCreate"];

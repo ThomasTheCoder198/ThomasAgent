@@ -67,7 +67,7 @@ const ORG_RULES: OrgRule[] = [
     need: (method) =>
       method === "GET" ? "tools.read" : method === "DELETE" ? "tools.delete" : "tools.update",
   },
-  { method: "POST", pattern: /^\/members\/[^/]+\/resend$/, need: "members.update" },
+  { method: "POST", pattern: /^\/members\/[^/]+\/resend$/, need: "members.create" },
   { pattern: /^\/members(\/.*)?$/, need: byMethod("members") },
 ];
 

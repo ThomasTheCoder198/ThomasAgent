@@ -8,6 +8,7 @@ export const PAGE_SIZE = {
   agents: 20,
   knowledgeBases: 20,
   tools: 5,
+  members: 20,
 } as const;
 
 /** Debounce for a list's server-side `q` search, so typing does not fire one request per key. */

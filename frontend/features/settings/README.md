@@ -67,3 +67,7 @@ Assignable core roles are chat.default, chat.fast, vision and decision. Vision i
 ## Member view (RBAC C3)
 
 A member never reaches the platform tab, providers, roles, budget or Jobs. `getSettingsData(orgId, access)` returns `null` without any request for a member, and the page renders `components/MemberSettings` (the org tab only) when they hold `members.read`, otherwise the 404 state. `components/MembersSlot` is the empty place the Members section (C4) mounts into.
+
+## Members (RBAC C4)
+
+`components/MembersSlot.tsx` mounts `features/members/MembersSection`: at the end of the org tab for the platform admin (`OrgMembers` in `SettingsModels`, outside the Save bar draft because member changes save at once), and as the whole page of `MemberSettings` for a member with `members.read`. `page.tsx` passes the org id and, for a member, the signed-in email from `getMe()`.

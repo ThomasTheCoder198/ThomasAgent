@@ -29,3 +29,7 @@ No ink borders on shared components. `--border` is the soft `--divider` hairline
 ## Search fields and links (owner 2026-11-11)
 
 `SearchField` is the one search input: a flat row inside menus, `framed` (input stroke, field fill) on pages such as the Agents list and the Composio catalog. Its focus is quiet: the stroke and the glass turn to ink, with no violet ring or halo. Links and the `link` Button are never underlined (owner 2026-11-12), not at rest and not on hover: a link is `text-link font-medium`, and hover turns its colour to `foreground`.
+
+## Tooltip (RBAC C4)
+
+`Tooltip.tsx` wraps Radix Tooltip (`TooltipProvider`, `Tooltip`, `TooltipTrigger`, `TooltipContent`) on the floating-layer skin (popover surface, hairline, soft lift). Put the trigger on a focusable control: a natively `disabled` control gets no focus or pointer events, so a locked control that needs a reason uses `aria-disabled` instead (see `features/members/PermissionMatrix.tsx`).

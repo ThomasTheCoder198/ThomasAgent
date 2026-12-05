@@ -116,6 +116,8 @@ describe("SettingsPage streaming", () => {
     try {
       const page = await SettingsPage();
       expect(page.type).toBe(MemberSettings);
+      // The Members section needs the org and who is signed in, so their own row has no actions.
+      expect(page.props).toEqual({ orgId: "org-1", selfEmail: "me@example.test" });
       expect(mocks.getSettingsData).not.toHaveBeenCalled();
       expect(mocks.loadDeadLetters).not.toHaveBeenCalled();
     } finally {
@@ -125,6 +127,13 @@ describe("SettingsPage streaming", () => {
 });
 
 const access = vi.hoisted(() => ({ current: { isPlatformAdmin: true, permissions: [] as string[] } }));
+vi.mock("@/features/auth/session", () => ({
+  getMe: async () => ({
+    user: { id: "u1", email: "me@example.test", displayName: "Me" },
+    kind: "member",
+    memberships: [],
+  }),
+}));
 vi.mock("@/lib/permissions/server", () => ({
   getAccess: async () => access.current,
   requireCan: async () => access.current,

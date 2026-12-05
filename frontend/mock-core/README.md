@@ -110,3 +110,5 @@ Source-option search uses the Agent source fold for case/accent-insensitive Viet
 ## Organization restore window (2026-11-14)
 
 Organization fixtures include the generated lifecycle timestamps and restore-window seconds required by the core response schema.
+
+- Members (RBAC C4): resend needs `members.create` and answers `MEMBER_ALREADY_EXISTS` for an active member; a member cannot patch or remove their own row or a holder of codes they lack (`FORBIDDEN`); the seed has an unexpired invitation with `emailStatus=not_configured` (`copy@example.com`) so the Copy login link path runs under `dev:mock`.

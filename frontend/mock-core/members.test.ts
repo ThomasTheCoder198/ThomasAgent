@@ -3,7 +3,14 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 
-import { inviteMember, listMembers, patchMember, removeMember, resetMembers } from "./members.ts";
+import {
+  inviteMember,
+  listMembers,
+  patchMember,
+  removeMember,
+  resendMember,
+  resetMembers,
+} from "./members.ts";
 import { DEMO_ORG_ID } from "./orgs.ts";
 
 function call(
@@ -90,7 +97,45 @@ describe("mock-core members", () => {
       JSON.parse(listed.body)
         .data.map((m: { status: string }) => m.status)
         .sort(),
-    ).toEqual(["active", "expired", "invited"]);
+    ).toEqual(["active", "expired", "invited", "invited"]);
+  });
+
+  it("resends only to a pending or expired invitation and keeps an invite with no mail as not_configured", async () => {
+    resetMembers();
+    const rows = JSON.parse((await call((q, r) => listMembers(q, r, DEMO_ORG_ID), "GET")).body).data;
+    const byEmail = (email: string) => rows.find((m: { email: string }) => m.email === email);
+    expect(byEmail("copy@example.com").emailStatus).toBe("not_configured");
+    const active = await call(
+      (q, r) => resendMember(q, r, DEMO_ORG_ID, byEmail("an@example.com").id),
+      "POST",
+    );
+    expect(JSON.parse(active.body).error.code).toBe("MEMBER_ALREADY_EXISTS");
+    const expired = await call(
+      (q, r) => resendMember(q, r, DEMO_ORG_ID, byEmail("old@example.com").id),
+      "POST",
+    );
+    expect(JSON.parse(expired.body).data.status).toBe("invited");
+  });
+
+  it("refuses a member editing or removing a holder of permissions they lack (5.4)", async () => {
+    resetMembers();
+    const rows = JSON.parse((await call((q, r) => listMembers(q, r, DEMO_ORG_ID), "GET")).body).data;
+    const stronger = rows.find((m: { email: string }) => m.email === "binh@example.com");
+    // binh holds agents.update (and the codes it implies); a chat_only member holds none of those.
+    const patched = await call(
+      (q, r) => patchMember(q, r, DEMO_ORG_ID, stronger.id),
+      "PATCH",
+      { permissions: ["chat.use"] },
+      "member:chat_only",
+    );
+    expect(JSON.parse(patched.body).error.code).toBe("FORBIDDEN");
+    const removed = await call(
+      (q, r) => removeMember(q, r, DEMO_ORG_ID, stronger.id),
+      "DELETE",
+      undefined,
+      "member:chat_only",
+    );
+    expect(JSON.parse(removed.body).error.code).toBe("FORBIDDEN");
   });
 
   it("loads under Node's strip-only TypeScript mode, the way `npm run mock-core` runs it", () => {

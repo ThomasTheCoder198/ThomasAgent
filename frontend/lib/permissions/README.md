@@ -41,3 +41,7 @@ The UI only hides: core stays the authority and answers `FORBIDDEN` (missing cod
 - `useCan` / `useIsPlatformAdmin` / `useAccess` hide controls: a control the caller lacks is **not rendered** (never disabled). Form fields of a profile without `*.update` are shown read-only with no Save bar.
 - Platform data (models, providers, roles, budget, signing keys, jobs summary) is requested only for the platform admin; loaders take an `Access` and skip the call for a member.
 - Tests: `testing.tsx` (`AsMember`, `AsAdmin`, `presetSet`) wraps a component in a provider; `test-admin.ts` stands in for `useCan` in tests that drive controls as the admin.
+
+## Members matrix (RBAC C4)
+
+`features/members` renders `PERMISSION_GROUPS`, `PRESETS` and `normalize` as the permission matrix; see its README for how locks follow `REQUIRES` and the actor's own set.

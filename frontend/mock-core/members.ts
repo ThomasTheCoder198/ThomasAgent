@@ -45,6 +45,14 @@ const seeded = (): Map<string, Member[]> =>
           inviteExpiresAt: "2099-01-01T00:00:00Z",
         }),
         seedMember({
+          email: "copy@example.com",
+          permissions: normalize(["chat.use"]),
+          status: "invited",
+          inviteExpiresAt: "2099-01-01T00:00:00Z",
+          emailStatus: "not_configured",
+          emailSentAt: null,
+        }),
+        seedMember({
           email: "old@example.com",
           permissions: normalize(["chat.use"]),
           status: "expired",
@@ -94,6 +102,13 @@ function exceedsActor(req: IncomingMessage, orgId: string, granted: readonly str
   return granted.some((code) => !can(held, code as Parameters<typeof can>[1]));
 }
 
+/** Spec 5.4: a member cannot touch their own row or a holder of permissions they lack; the admin is bound by none. */
+function refusesActor(req: IncomingMessage, orgId: string, member: Member): boolean {
+  const actor = actorOf(req);
+  if (actor.kind === "platform_admin") return false;
+  return actor.user.email.toLowerCase() === member.email || exceedsActor(req, orgId, member.permissions);
+}
+
 export async function inviteMember(req: IncomingMessage, res: ServerResponse, orgId: string) {
   const body = await readJson<{ email?: string; permissions?: unknown }>(req);
   const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
@@ -125,6 +140,7 @@ export async function inviteMember(req: IncomingMessage, res: ServerResponse, or
 export async function patchMember(req: IncomingMessage, res: ServerResponse, orgId: string, id: string) {
   const member = membersOf(orgId).find((m) => m.id === id);
   if (!member) return sendError(req, res, ErrorCode.MEMBER_NOT_FOUND);
+  if (refusesActor(req, orgId, member)) return sendError(req, res, ErrorCode.FORBIDDEN);
   const body = await readJson<{ permissions?: unknown }>(req);
   const permissions = parsePermissions(body?.permissions);
   if (!permissions) {
@@ -138,7 +154,7 @@ export async function patchMember(req: IncomingMessage, res: ServerResponse, org
 export function resendMember(req: IncomingMessage, res: ServerResponse, orgId: string, id: string) {
   const member = membersOf(orgId).find((m) => m.id === id);
   if (!member) return sendError(req, res, ErrorCode.MEMBER_NOT_FOUND);
-  if (member.status === "active") return sendError(req, res, ErrorCode.CONFLICT);
+  if (member.status === "active") return sendError(req, res, ErrorCode.MEMBER_ALREADY_EXISTS);
   const now = Date.now();
   member.status = "invited";
   member.emailStatus = "sent";
@@ -150,7 +166,9 @@ export function resendMember(req: IncomingMessage, res: ServerResponse, orgId: s
 export function removeMember(req: IncomingMessage, res: ServerResponse, orgId: string, id: string) {
   const rows = membersOf(orgId);
   const index = rows.findIndex((m) => m.id === id);
-  if (index < 0) return sendError(req, res, ErrorCode.MEMBER_NOT_FOUND);
+  const target = rows[index];
+  if (!target) return sendError(req, res, ErrorCode.MEMBER_NOT_FOUND);
+  if (refusesActor(req, orgId, target)) return sendError(req, res, ErrorCode.FORBIDDEN);
   rows.splice(index, 1);
   res.writeHead(HTTP_NO_CONTENT);
   res.end();

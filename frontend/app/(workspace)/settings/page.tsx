@@ -12,6 +12,7 @@ import { MemberSettings } from "@/features/settings/components/MemberSettings";
 import type { Loaded } from "@/lib/api/loaded";
 import type { DeadLetterSourceList } from "@/lib/core/types";
 import { canAccess, type Access } from "@/lib/permissions/access";
+import { getMe } from "@/features/auth/session";
 import { getAccess } from "@/lib/permissions/server";
 
 const ORG_SCOPE = "org";
@@ -31,9 +32,10 @@ function jobsRow(orgId: string | undefined, deadLetters: Promise<Loaded<DeadLett
   );
 }
 
-function memberSettings(hasOrg: boolean, access: Access) {
-  if (!hasOrg || !canAccess(access, "members.read")) notFound();
-  return <MemberSettings />;
+async function memberSettings(org: { id: string } | null, access: Access) {
+  if (!org || !canAccess(access, "members.read")) notFound();
+  const { user } = await getMe();
+  return <MemberSettings orgId={org.id} selfEmail={user.email} />;
 }
 
 /**
@@ -46,7 +48,7 @@ export default async function SettingsPage({
   const { org, failed } = await getCurrentOrg();
   const access = await getAccess(org?.id);
   // A member sees the Members section of their org only; without `members.read` there is nothing here for them.
-  if (!access.isPlatformAdmin) return memberSettings(org !== null, access);
+  if (!access.isPlatformAdmin) return memberSettings(org, access);
   const deadLetters = org ? safeSectionRead(loadDeadLetters(org.id)) : null;
   const data = await getSettingsData(org?.id ?? null, access);
   if (!data) notFound();

@@ -68,6 +68,8 @@ type Props = {
   fieldRef?: Ref<HTMLTextAreaElement>;
   /** The chat's attachment tray (app channel only, R2); without it the composer takes no files. */
   attachments?: ComposerAttachments;
+  /** A member chooses no model (D11): the Agent's default model, as a plain read-only label in the picker's place. */
+  modelLabel?: string;
 };
 
 /** The composer's pills share one 32px height; the Select trigger and the badges must line up. */
@@ -119,6 +121,19 @@ function ScopePills({ scope, toolCount }: { scope: ChatScope; toolCount: ToolCou
         </Badge>
       )}
     </>
+  );
+}
+
+/** A member chooses no model (D11), so in the picker's place: the Agent's default model, as plain read-only text. */
+function ModelLabel({ name }: { name: string | undefined }) {
+  const t = useTranslations("chat");
+  const isAdmin = useIsPlatformAdmin();
+  if (isAdmin || !name) return null;
+  const text = t("modelLabel", { name });
+  return (
+    <Badge variant="outline" className={cn(PILL, "text-muted-foreground max-w-48 min-w-0")} title={text}>
+      <span className="truncate">{text}</span>
+    </Badge>
   );
 }
 
@@ -393,6 +408,7 @@ export function Composer({
   restore,
   fieldRef,
   attachments,
+  modelLabel,
 }: Props) {
   const t = useTranslations("chat");
   // Only the admin chooses models (D11); core refuses a member's `modelId`, so the picker is not rendered for them.
@@ -453,6 +469,7 @@ export function Composer({
             className={cn(PILL, "border-border text-muted-foreground max-w-48 min-w-0 max-md:min-h-11")}
           />
         )}
+        <ModelLabel name={modelLabel} />
         {scope && <ScopePills scope={scope} toolCount={toolCount} />}
         <ContextMeter ratio={contextRatio} />
         <Actions

@@ -39,6 +39,15 @@ describe("MessageFoot", () => {
     expect(screen.queryByText(/\$0\.00/)).toBeNull();
   });
 
+  it("says nothing of cost when core withheld the key (a member without usage.read)", () => {
+    const bare: Partial<typeof usage> = { ...usage };
+    delete bare.costUsd;
+    show(bare as typeof usage);
+    expect(screen.queryByText(en.common.costUnknown)).toBeNull();
+    expect(screen.queryByText(/\$/)).toBeNull();
+    expect(screen.getByText(usage.runId)).toBeVisible();
+  });
+
   it("keeps a priced zero as a real zero", () => {
     show({ ...usage, costUsd: 0 });
     expect(screen.getByText("$0.00")).toBeVisible();

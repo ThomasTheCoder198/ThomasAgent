@@ -48,3 +48,7 @@ Tools list, App detail and MCP detail supply their own PageHeader and therefore 
 - `RecentsList` loads 20 at a time (`recents-server.ts` first page, `fetchRecentsPage`); `PageHeader` clamps titles to two lines with a `title`.
 
 Shared `Breadcrumb` renders muted caption ancestor links with ChevronRight separators, focus rings and 44px mobile targets. Tools, Agent and KB detail headers use it.
+
+## Recents: "Của tôi | Tất cả" (RBAC C5)
+
+With `conversations.read` (the admin always) `RecentsList` shows a `SegmentedChoice` above the list. "Tất cả" fetches the org's conversations with `owner=all` (the server's first page is only ever the viewer's own, so it is fetched fresh); the choice is local state and changes `fetchRecentsPage`, so nothing refetches in a loop. Without the permission the control is not rendered and the list stays `owner=me`.

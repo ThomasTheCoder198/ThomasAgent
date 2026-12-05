@@ -8,6 +8,7 @@ import { InlineAlert } from "@/components/ui/InlineAlert";
 import type { Locale } from "@/i18n/config";
 import { ErrorCode, errorDefinitions } from "@/lib/errors/codes.gen";
 import { formatCost } from "@/lib/format";
+import { useIsPlatformAdmin } from "@/lib/permissions/useCan";
 
 import { formatResetsAt } from "./format";
 import { RaiseTodayDialog } from "./RaiseTodayDialog";
@@ -31,10 +32,19 @@ type Props = {
 export function BudgetNotice({ details, orgId, onRaised, returnFocusRef }: Props) {
   const t = useTranslations("budget");
   const locale = useLocale() as Locale;
+  const isAdmin = useIsPlatformAdmin();
   const [raising, setRaising] = useState(false);
+  // A member (D12) is told to contact an administrator: no figures, and the cap is the admin's to raise.
+  if (details.amountsHidden) {
+    return (
+      <div className="mb-3">
+        <InlineAlert title={t("memberDailyExceeded")} />
+      </div>
+    );
+  }
   const isOrg = details.scope === "org";
   // An org refusal can only be raised through its org; without the id there is nothing to offer.
-  const canRaise = !isOrg || orgId !== undefined;
+  const canRaise = isAdmin && (!isOrg || orgId !== undefined);
   return (
     <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <InlineAlert title={errorDefinitions[ErrorCode.BUDGET_DAILY_EXCEEDED].message[locale]}>

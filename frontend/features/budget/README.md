@@ -40,3 +40,7 @@ bunx playwright test e2e/budget-usage.spec.ts   # against `bun run dev:mock`
 - Save stays disabled → a cap is empty, 0 or not a number → fix the field named in its message.
 - The raise is refused (`VALIDATION_FAILED`) → the typed amount is not above the cap in force → type a larger one.
 - Every send is refused → today's spend reached the effective cap → raise today's cap or the saved daily cap.
+
+## Members (RBAC C5)
+
+`BudgetRefusal` is either the full figures or `{ scope, amountsHidden: true }` (core keeps only `details.scope` for a member without `usage.read`). `BudgetNotice` shows the figures and the raise button only to the admin; a member reads "contact an administrator". `useRunCap` makes no request for a member (the budget is admin-only).

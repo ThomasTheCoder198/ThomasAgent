@@ -9,7 +9,7 @@ import { agentToolSources, resetToolSources } from "./agent-tool-sources.ts";
 import * as attachments from "./attachments.ts";
 import * as google from "./google.ts";
 import { createAgent, deleteAgent, getAgent, listAgents, patchAgent, resetAgents } from "./agents.ts";
-import { guard, login, logout, me, switchActor } from "./auth.ts";
+import { actorOf, guard, login, logout, me, switchActor } from "./auth.ts";
 import { authorize } from "./permissions.ts";
 import {
   inviteMember,
@@ -32,7 +32,7 @@ import { resetCatalog, roles } from "./catalog.ts";
 import { chat, resetRuns, steerMock, stopRun } from "./chat/handler.ts";
 import { mockConfig } from "./config.ts";
 import { getObjectResponse, postObject, preflight } from "./fake-s3.ts";
-import { getConversation, listConversations, resetConversations } from "./conversations.ts";
+import { getConversation, listConversations, resetConversations, type Viewer } from "./conversations.ts";
 import { sendData, sendError, sendPage } from "./http.ts";
 import { getInspector, resetInspector } from "./inspector.ts";
 import {
@@ -71,6 +71,11 @@ const ORG = "/api/v1/orgs/([^/]+)";
 /** Core pages conversations 30 at a time (max 100). */
 const CONVERSATION_PAGE_LIMIT = 30;
 const CONVERSATION_MAX_LIMIT = 100;
+/** Who reads the conversations: the session's actor, and the list's `owner=me|all` (default `me`, as in core). */
+const viewerOf = (req: IncomingMessage): Viewer => ({
+  actor: actorOf(req),
+  owner: new URL(req.url ?? "/", "http://mock").searchParams.get("owner") === "all" ? "all" : "me",
+});
 const orgOf = (raw: string | undefined) => decodeURIComponent(raw ?? "");
 const idOf = (raw: string | undefined) => decodeURIComponent(raw ?? "");
 
@@ -84,7 +89,7 @@ const routes: Route[] = [
     method: "GET",
     pattern: new RegExp(`^${ORG}/conversations/([^/]+)/messages$`),
     handler: (q, r, [o, id]) => {
-      const found = getConversation(orgOf(o), idOf(id));
+      const found = getConversation(orgOf(o), idOf(id), viewerOf(q));
       return found
         ? sendPage(q, r, found.messages.slice().reverse(), {
             defaultLimit: CONVERSATION_PAGE_LIMIT,
@@ -419,7 +424,7 @@ const routes: Route[] = [
     method: "GET",
     pattern: new RegExp(`^${ORG}/conversations$`),
     handler: (q, r, [o]) =>
-      sendPage(q, r, listConversations(orgOf(o)), {
+      sendPage(q, r, listConversations(orgOf(o), viewerOf(q)), {
         defaultLimit: CONVERSATION_PAGE_LIMIT,
         maxLimit: CONVERSATION_MAX_LIMIT,
       }),

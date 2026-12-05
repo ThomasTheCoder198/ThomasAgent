@@ -6,13 +6,15 @@ import { STEER_MAX_RUNES, type ChatMessage, type ChatRequestBody } from "../../f
 import type { RunSummary, SteerRequest } from "../../lib/core/types.ts";
 import { ErrorCode } from "../../lib/errors/codes.gen.ts";
 import { listAgentsOf } from "../agents.ts";
-import { currentUserId } from "../auth.ts";
+import { actorOf, currentUserId } from "../auth.ts";
 import { dailyRefusal, exhaustBudget } from "../budget.ts";
 import {
   approvalStateOf,
   closePendingApprovals,
+  creatorOf,
   getConversation,
   saveConversation,
+  writableBy,
 } from "../conversations.ts";
 import { markUnpriced } from "../inspector.ts";
 import { readJson, requestIdOf, sendData, sendError, sendErrorDetails, sendFieldError } from "../http.ts";
@@ -198,6 +200,25 @@ function beginRun({ req, orgId, body, decision, clock }: Begin) {
   return { runId, run };
 }
 
+/**
+ * The Agent a send goes to, or undefined after the refusal is written. Only the creator chats in a conversation (the
+ * admin included): core answers as if another user's conversation did not exist.
+ */
+function writableAgentOrRefused(
+  req: IncomingMessage,
+  res: ServerResponse,
+  orgId: string,
+  body: ChatRequestBody,
+): string | undefined {
+  if (!writableBy(orgId, body.id, actorOf(req))) {
+    sendError(req, res, ErrorCode.CONVERSATION_NOT_FOUND);
+    return undefined;
+  }
+  const agentId = agentFor(orgId, body);
+  if (!agentId) sendError(req, res, ErrorCode.AGENT_NOT_FOUND);
+  return agentId;
+}
+
 export async function chat(req: IncomingMessage, res: ServerResponse, orgId: string) {
   const body = await readJson<ChatRequestBody>(req);
   if (!body?.message) {
@@ -208,11 +229,9 @@ export async function chat(req: IncomingMessage, res: ServerResponse, orgId: str
   if (refusedForBudget(req, res, scenario)) return;
   const files = attachedOrRefused(req, res, resolveAttachments(orgId, body.id, body.message));
   if (!files) return;
-  const agentId = agentFor(orgId, body);
-  if (!agentId) {
-    sendError(req, res, ErrorCode.AGENT_NOT_FOUND);
-    return;
-  }
+  const agentId = writableAgentOrRefused(req, res, orgId, body);
+  if (!agentId) return;
+  const actor = actorOf(req);
   const clock = new RunClock();
   res.on("close", () => clock.abort());
   const decision = body.message.role === "assistant" ? approvalDecision(body.message) : undefined;
@@ -234,11 +253,18 @@ export async function chat(req: IncomingMessage, res: ServerResponse, orgId: str
     onEnd: ({ messages }) => {
       const end = endOf(clock, failureCode, parked);
       run.status = end.status;
-      saveConversation(orgId, body.id, agentId, messages, {
-        id: runId,
-        ...end,
-        requestId: typeof requestId === "string" ? requestId : "",
-      });
+      saveConversation(
+        orgId,
+        body.id,
+        agentId,
+        messages,
+        {
+          id: runId,
+          ...end,
+          requestId: typeof requestId === "string" ? requestId : "",
+        },
+        creatorOf(actor),
+      );
     },
   });
   // `no-transform` stops intermediaries (including Next's gzip on rewrites) from buffering the stream.

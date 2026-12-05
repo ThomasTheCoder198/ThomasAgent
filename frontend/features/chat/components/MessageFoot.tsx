@@ -76,9 +76,12 @@ export function MessageFoot({ text, usage, onInspect, onRegenerate }: Props) {
           <span>{usage.runId}</span>
           <span>{t("tokens", { count: formatTokens(usage.inputTokens + usage.outputTokens, locale) })}</span>
           {/* R3: no provider cost and no price row is "unknown", never a confident $0.00. */}
-          <span>
-            {typeof usage.costUsd === "number" ? formatCost(usage.costUsd, locale) : common("costUnknown")}
-          </span>
+          {/* No key at all means core withheld the amount from a member without usage.read (D12): say nothing. */}
+          {usage.costUsd !== undefined && (
+            <span>
+              {typeof usage.costUsd === "number" ? formatCost(usage.costUsd, locale) : common("costUnknown")}
+            </span>
+          )}
           <span>{t("ttft", { seconds: formatSeconds(usage.ttftMs, locale) })}</span>
         </p>
       )}

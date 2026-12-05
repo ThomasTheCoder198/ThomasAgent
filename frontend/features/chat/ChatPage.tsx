@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 
 import { listAgents } from "@/features/agents/server";
+import { getMe } from "@/features/auth/session";
 import { ServiceUnavailable } from "@/features/knowledge-bases/components/LoadFailure";
 import { NoOrgState } from "@/features/orgs/NoOrgState";
 import { getCurrentOrg } from "@/features/orgs/server";
@@ -11,11 +12,10 @@ import { getAccess } from "@/lib/permissions/server";
 
 import { ChatSurface } from "./ChatSurface";
 import type { ConversationDetail } from "./contract";
+import { MEMBER_MODEL_CHOICE } from "./model-choice";
 import { scopeOfAgent } from "./scope";
+import { viewOnlyOf } from "./view-only";
 import { getConversation, getModelChoice } from "./server";
-
-/** A member chooses no model (D11): no models, providers or roles are read for them (platform routes). */
-const MEMBER_MODEL_CHOICE = { models: [], defaultModelId: undefined, providerNames: {}, hasModels: false };
 
 /**
  * What the surface starts from. A stored conversation is bound to its Agent (R12) and offers no Agent picker; a new
@@ -56,6 +56,16 @@ async function modelsFor(orgId: string, isAdmin: boolean, agents: Agent[]) {
   return { agentModels, modelChoice: await getModelChoice(orgId, Object.values(agentModels)) };
 }
 
+/** Agent id -> its default chat model's name, for the label a member sees in place of the picker. */
+function modelLabelsOf(agents: Agent[]): Record<string, string> {
+  const labels: Record<string, string> = {};
+  for (const agent of agents) {
+    const name = agent.effectiveChatModel?.displayName;
+    if (name) labels[agent.id] = name;
+  }
+  return labels;
+}
+
 /** Server half of a chat route: resolves the org, loads what core knows, then hands over to the stream. */
 export async function ChatPage({
   chatId,
@@ -70,11 +80,12 @@ export async function ChatPage({
   const { org, failed, requestId } = await getCurrentOrg();
   if (failed) return <ServiceUnavailable requestId={requestId} />; // a 5xx is not "no organization" (frontend rule 9)
   if (!org) return <NoOrgState />;
-  const [t, conversation, agents, access] = await Promise.all([
+  const [t, conversation, agents, access, me] = await Promise.all([
     getTranslations("shell"),
     fresh ? null : getConversation(org.id, chatId),
     listAgents(org.id),
     getAccess(org.id),
+    getMe(),
   ]);
   if (requireExisting && !conversation) notFound();
   if (!agents.ok) return <ServiceUnavailable requestId={agents.requestId} />;
@@ -87,6 +98,8 @@ export async function ChatPage({
       chatId={chatId}
       {...start}
       modelChoice={modelChoice}
+      viewOnly={viewOnlyOf(conversation, me.user.id)}
+      agentModelLabels={access.isPlatformAdmin ? undefined : modelLabelsOf(agents.data)}
       agentModels={agentModels}
       conversationPath={`/chat/${encodeURIComponent(chatId)}`}
     />

@@ -448,5 +448,7 @@ describe("a member without usage.read", () => {
     expect(screen.getByRole("button", { name: /chat/i })).toBeInTheDocument();
     expect(screen.queryByText(/\$\d/)).not.toBeInTheDocument();
     expect(screen.queryByText(en.common.costUnknown)).not.toBeInTheDocument();
+    // No "Cost" column and no "–" placeholder either: the figure does not exist for this viewer.
+    expect(screen.queryByText(en.evidence.cost)).not.toBeInTheDocument();
   });
 });

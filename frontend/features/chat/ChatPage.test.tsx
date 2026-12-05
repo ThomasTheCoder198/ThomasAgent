@@ -4,6 +4,7 @@ const current = vi.hoisted(() => ({ value: { org: null, orgs: [], failed: false 
 vi.mock("next-intl/server", () => ({ getTranslations: async () => (key: string) => key }));
 vi.mock("@/features/orgs/server", () => ({ getCurrentOrg: async () => current.value }));
 vi.mock("@/features/agents/server", () => ({ listAgents: vi.fn() }));
+vi.mock("@/features/auth/session", () => ({ getMe: async () => ({ user: { id: "u-me" } }) }));
 vi.mock("./server", () => ({ getConversation: vi.fn(), getModelChoice: vi.fn() }));
 
 import { ServiceUnavailable } from "@/features/knowledge-bases/components/LoadFailure";

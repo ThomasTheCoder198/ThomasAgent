@@ -20,6 +20,7 @@ import { useOrgBudgetDraft } from "./useOrgBudgetDraft";
 import { validateOptionalUsd } from "./usd-input";
 
 const refresh = vi.fn();
+vi.mock("@/lib/permissions/useCan", () => import("@/lib/permissions/test-admin"));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 const updateOrgBudget = vi.fn();
 const raiseOrgToday = vi.fn();

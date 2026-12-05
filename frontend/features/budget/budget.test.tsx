@@ -20,6 +20,7 @@ import { saveBarState } from "@/features/settings/save-bar";
 import { validateUsd } from "./usd-input";
 
 const refresh = vi.fn();
+vi.mock("@/lib/permissions/useCan", () => import("@/lib/permissions/test-admin"));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 const updateBudget = vi.fn();
 const raiseToday = vi.fn();

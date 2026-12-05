@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { createUIMessageStream, readUIMessageStream, type UIMessageStreamWriter } from "ai";
 
 import type { ChatMessage, ConversationDetail, ConversationSummary } from "../features/chat/contract.ts";
@@ -6,7 +8,7 @@ import type { RunSummary } from "../lib/core/types.ts";
 import { listAgentsOf } from "./agents.ts";
 import { runPhaseOne, runPhaseTwo } from "./chat/script.ts";
 import { RunClock } from "./chat/writer.ts";
-import { owner } from "./auth.ts";
+import { owner, type Actor } from "./auth.ts";
 import { refundScript } from "./fixtures/refund-policy.ts";
 
 /** In-memory conversation store, per org; it resets whenever the fake core restarts. */
@@ -15,9 +17,25 @@ const SEEDED_RUN = "R-0142";
 
 type Stored = ConversationDetail & { lines: string[]; updatedAt: string };
 
+/** A second member of every org, so a viewer can open a conversation somebody else created (read-only). */
+export const colleague = { id: randomUUID(), displayName: "Mock colleague" };
+const COLLEAGUE_SEED = "c-dong-nghiep";
+
 /** Every mock conversation is a platform chat created by the mock owner, as core reports it (`source`, `createdBy`). */
 const SOURCE_PLATFORM = "platform" as const;
 const ownerAsCreator = { userId: owner.id, displayName: owner.displayName };
+const colleagueAsCreator = { userId: colleague.id, displayName: colleague.displayName };
+
+/** Who is asking and which list: core's `owner=me|all`. No viewer (a test, a script) sees everything. */
+export type Viewer = { actor: Actor; owner?: "me" | "all" };
+
+/** Core hides the admin's conversations from every member (rbac §6.2); a member sees the rest only with `all`. */
+function visibleTo(viewer: Viewer | undefined, createdBy: Stored["createdBy"]): boolean {
+  if (!viewer) return true;
+  const mine = createdBy?.userId === viewer.actor.user.id;
+  if (viewer.owner !== "all") return mine;
+  return mine || viewer.actor.kind === "platform_admin" || createdBy?.userId !== owner.id;
+}
 
 const stores = new Map<string, Map<string, Stored>>();
 
@@ -73,6 +91,7 @@ const seedTitles: Array<{ id: string; title: string; lines: string[]; hours: num
   { id: "c-pr-128", title: "Review PR #128 ingest worker", lines: ["mcp"], hours: 52 },
   { id: "c-hop-phap-che", title: "Lịch họp với đội pháp chế", lines: ["cmp"], hours: 75 },
   { id: "c-rrf-rerank", title: "Giải thích RRF vs rerank", lines: [], hours: 98 },
+  { id: COLLEAGUE_SEED, title: "Câu hỏi về quy trình duyệt hợp đồng", lines: ["kb"], hours: 2 },
 ];
 
 /** Seeded on first read per org, bound to the org's first Agent; with no Agent there is no seed. */
@@ -89,7 +108,7 @@ function storeOf(orgId: string): Map<string, Stored> {
         title,
         agentId: agent.id,
         source: SOURCE_PLATFORM,
-        createdBy: ownerAsCreator,
+        createdBy: id === COLLEAGUE_SEED ? colleagueAsCreator : ownerAsCreator,
         lines,
         updatedAt: hoursAgo(hours),
         scope: scopeOfAgent(agent),
@@ -107,8 +126,9 @@ export function resetConversations() {
   stores.clear();
 }
 
-export function listConversations(orgId: string): ConversationSummary[] {
+export function listConversations(orgId: string, viewer?: Viewer): ConversationSummary[] {
   return [...storeOf(orgId).values()]
+    .filter((c) => visibleTo(viewer, c.createdBy))
     .map(({ id, title, agentId, lines, updatedAt, source, createdBy }) => ({
       id,
       title,
@@ -121,9 +141,10 @@ export function listConversations(orgId: string): ConversationSummary[] {
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
-export function getConversation(orgId: string, id: string): ConversationDetail | undefined {
+/** With a viewer, a member gets `undefined` for the admin's conversations (core answers `CONVERSATION_NOT_FOUND`). */
+export function getConversation(orgId: string, id: string, viewer?: Viewer): ConversationDetail | undefined {
   const found = storeOf(orgId).get(id);
-  if (!found) return undefined;
+  if (!found || !visibleTo(viewer && { ...viewer, owner: "all" }, found.createdBy)) return undefined;
   const { id: foundId, title, agentId, source, createdBy, scope, messages, lastRun } = found;
   return { id: foundId, title, agentId, source, createdBy, scope, messages, lastRun };
 }
@@ -180,11 +201,16 @@ function titleOf(messages: ChatMessage[], fallback: string): string {
 type StoredConversation = NonNullable<ReturnType<ReturnType<typeof storeOf>["get"]>>;
 
 /** What a saved conversation keeps from the one it replaces: its title, source and creator. */
-function identityOf(existing: StoredConversation | undefined, messages: ChatMessage[], id: string) {
+function identityOf(
+  existing: StoredConversation | undefined,
+  messages: ChatMessage[],
+  id: string,
+  creator: Stored["createdBy"],
+) {
   return {
     title: existing?.title ?? titleOf(messages, id),
     source: existing?.source ?? SOURCE_PLATFORM,
-    createdBy: existing?.createdBy ?? ownerAsCreator,
+    createdBy: existing?.createdBy ?? creator,
   };
 }
 
@@ -205,6 +231,7 @@ export function saveConversation(
   agentId: string,
   messages: ChatMessage[],
   lastRun: RunSummary | null = null,
+  creator: Stored["createdBy"] = ownerAsCreator,
 ) {
   const store = storeOf(orgId);
   const existing = store.get(id);
@@ -216,7 +243,18 @@ export function saveConversation(
     lines: ["kb"],
     updatedAt: new Date().toISOString(),
     messages,
-    ...identityOf(existing, messages, id),
+    ...identityOf(existing, messages, id, creator),
     ...carriedOver(existing, agent, lastRun),
   });
+}
+
+/** The creator a conversation saved by this request's actor carries. */
+export function creatorOf(actor: Actor): NonNullable<Stored["createdBy"]> {
+  return { userId: actor.user.id, displayName: actor.user.displayName };
+}
+
+/** Core lets only the creator write to a conversation, whoever else may read it (rbac §6.2). */
+export function writableBy(orgId: string, id: string, actor: Actor): boolean {
+  const existing = storeOf(orgId).get(id);
+  return !existing || existing.createdBy?.userId === actor.user.id;
 }

@@ -10,6 +10,7 @@ import messages from "@/messages/en.json";
 import type { RunNotice as Notice } from "../run-notice";
 import { RunNotice } from "./RunNotice";
 
+vi.mock("@/lib/permissions/useCan", () => import("@/lib/permissions/test-admin"));
 vi.mock("@/components/Orb", () => ({ Orb: () => null }));
 const getBudget = vi.fn();
 vi.mock("@/features/budget/api", () => ({ getBudget: (...a: unknown[]) => getBudget(...a) }));

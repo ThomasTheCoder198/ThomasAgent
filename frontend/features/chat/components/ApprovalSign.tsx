@@ -1,13 +1,14 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { useContext, useId, useState } from "react";
 
 import { lineIcons } from "@/components/lineIcons";
 import { lineBg } from "@/components/lines";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/cn";
 
+import { ChatReadOnlyContext } from "../ChatReadOnlyContext";
 import type { ToolStation } from "../run-view";
 import { SourceBadge } from "./SourceBadge";
 
@@ -39,6 +40,7 @@ export function ApprovalSign({ station, onDecide, disabled }: Props) {
     setAnswered(approvalId);
     onDecide({ approvalId, approved, always });
   };
+  const readOnly = useContext(ChatReadOnlyContext);
   const closed = station.closedReason;
   return (
     <section
@@ -72,7 +74,7 @@ export function ApprovalSign({ station, onDecide, disabled }: Props) {
           </div>
         ))}
       </dl>
-      {!closed && (
+      {!closed && !readOnly && (
         <>
           <div className="flex flex-wrap items-center gap-2">
             <Button disabled={locked} onClick={() => decide(true)}>

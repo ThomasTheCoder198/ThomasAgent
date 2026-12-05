@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import { act, render as plainRender, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactElement } from "react";
@@ -12,6 +13,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => nav.path }));
 const api = vi.hoisted(() => ({ apiFetchPage: vi.fn() }));
 vi.mock("@/lib/api/client", () => api);
 
+import { AsAdmin, AsMember, presetSet } from "@/lib/permissions/testing";
 import messages from "@/messages/vi.json";
 
 import { RecentsList } from "./RecentsList";
@@ -92,5 +94,48 @@ describe("RecentsList", () => {
       expect(api.apiFetchPage.mock.calls.at(-1)?.[0]).toContain("/orgs/org-a/conversations"),
     );
     nav.path = "/chat";
+  });
+});
+
+describe("RecentsList owner choice", () => {
+  const props = { recents: [row("a1", "Của tôi 1")], orgId: "org-a", orgIds: ["org-a"], labels };
+
+  it("is hidden for a member without conversations.read", () => {
+    render(
+      <AsMember codes={["chat.use"]}>
+        <RecentsList {...props} activeHref="/chat" />
+      </AsMember>,
+    );
+    expect(screen.queryByRole("radio", { name: "Tất cả" })).toBeNull();
+    expect(screen.queryByRole("radio", { name: "Của tôi" })).toBeNull();
+  });
+
+  it("is shown with conversations.read and asks owner=all only when chosen", async () => {
+    api.apiFetchPage.mockReset().mockResolvedValue({
+      data: [{ id: "x1", title: "Của đồng nghiệp", lines: [] }],
+      page: { cursor: null, limit: 20 },
+    });
+    render(
+      <AsMember codes={presetSet("chat_only")}>
+        <RecentsList {...props} activeHref="/chat" />
+      </AsMember>,
+    );
+    expect(api.apiFetchPage).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("radio", { name: "Tất cả" }));
+    expect(await screen.findByRole("link", { name: "Của đồng nghiệp" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Của tôi 1" })).toBeNull();
+    expect(api.apiFetchPage).toHaveBeenCalledTimes(1);
+    expect(api.apiFetchPage.mock.calls[0]?.[0]).toContain("owner=all");
+    await userEvent.click(screen.getByRole("radio", { name: "Của tôi" }));
+    expect(screen.getByRole("link", { name: "Của tôi 1" })).toBeInTheDocument();
+  });
+
+  it("is shown to the platform admin", () => {
+    render(
+      <AsAdmin>
+        <RecentsList {...props} activeHref="/chat" />
+      </AsAdmin>,
+    );
+    expect(screen.getByRole("radio", { name: "Tất cả" })).toBeInTheDocument();
   });
 });

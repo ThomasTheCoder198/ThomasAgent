@@ -133,4 +133,14 @@ describe("chat server loaders", () => {
     expect(choice.models).toEqual([]);
     expect(choice.hasModels).toBe(true);
   });
+
+  it("requests no catalog for a member: no models, providers, roles or budget", async () => {
+    core({});
+    const { getModelChoice } = await import("./server");
+    const choice = await getModelChoice("o1", ["m3"], { isPlatformAdmin: false, permissions: ["chat.use"] });
+    expect(choice).toMatchObject({ models: [], hasModels: false, defaultModelId: undefined });
+    expect(seen).toEqual([]);
+    const platform = /\/api\/v1\/(models|providers|model-roles|budget)|\/model-roles|\/budget/;
+    expect(seen.filter((path) => platform.test(path))).toEqual([]);
+  });
 });

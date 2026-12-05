@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ChatOrgContext } from "./ChatOrgContext";
+import { ChatReadOnlyContext } from "./ChatReadOnlyContext";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 
@@ -25,6 +26,7 @@ import { ChatHeader } from "./components/ChatHeader";
 import { HeroIntro, heroStep, heroStyle, HeroSources } from "./components/ChatHero";
 import { Composer } from "./components/Composer";
 import { RunNotice } from "./components/RunNotice";
+import { ViewOnlyNotice } from "./components/ViewOnlyNotice";
 import type { ChatMessage, ChatScope } from "./contract";
 import { EvidencePanel } from "./evidence/EvidencePanel";
 import type { RunView } from "./run-view";
@@ -34,6 +36,7 @@ import { useEvidence } from "./useEvidence";
 import { useStickToBottom } from "./useStickToBottom";
 import { useAgentToolCount } from "./useAgentToolCount";
 import { useConversationTitle } from "./useConversationTitle";
+import type { ViewOnly } from "./view-only";
 
 export type ChatSurfaceProps = {
   orgId: string;
@@ -50,7 +53,15 @@ export type ChatSurfaceProps = {
   agentModels?: Record<string, string>;
   /** The route the conversation gets once its first message is sent. */
   conversationPath: string;
+  /** Set when the viewer did not start this conversation: it is read-only, with no composer or run controls. */
+  viewOnly?: ViewOnly;
+  /** Agent id -> the label of its default chat model, shown to a member in place of the model picker (D11). */
+  agentModelLabels?: Record<string, string>;
 };
+
+/** The label of the scoped Agent's default model, if the page loaded one (members only). */
+const modelLabelOf = (labels: Record<string, string> | undefined, scope: ChatScope | null) =>
+  scope ? labels?.[scope.agent.id] : undefined;
 
 /** Thread, hero and composer share one centred 768px column; gutters are 16px on phones, 24px from md. */
 const CHAT_COLUMN = "mx-auto w-full max-w-3xl px-4 md:px-6";
@@ -62,10 +73,12 @@ function Thread({
   session,
   evidence,
   stored,
+  readOnly,
 }: {
   session: Session;
   evidence: Evidence;
   stored: ConversationAttachments;
+  readOnly: boolean;
 }) {
   const { messages, busy, status, notice } = session;
   const lastIndex = messages.length - 1;
@@ -88,7 +101,7 @@ function Thread({
             onInspect={() => evidence.inspect(message.id)}
             // The notice below already offers the retry after a stopped, failed or dropped run.
             onRegenerate={
-              index === lastIndex && status === "ready" && !notice && !session.approvalPending
+              !readOnly && index === lastIndex && status === "ready" && !notice && !session.approvalPending
                 ? session.retry
                 : undefined
             }
@@ -96,7 +109,7 @@ function Thread({
         ),
       )}
       {awaitingFirstChunk && <PendingReply />}
-      {notice && <RunNotice notice={notice} onRetry={session.retry} />}
+      {notice && <RunNotice notice={notice} onRetry={readOnly ? undefined : session.retry} />}
     </div>
   );
 }
@@ -133,6 +146,8 @@ type BodyProps = {
   lastView: RunView | undefined;
   scope: ChatScope | null;
   modelChoice: ModelChoice;
+  viewOnly: ViewOnly | undefined;
+  modelLabel: string | undefined;
 };
 
 /**
@@ -183,7 +198,18 @@ function useComposerAttachments(
   return { composer: { ...queue, readyCount }, send };
 }
 
-function ChatBody({ orgId, chatId, session, stored, evidence, lastView, scope, modelChoice }: BodyProps) {
+function ChatBody({
+  orgId,
+  chatId,
+  session,
+  stored,
+  evidence,
+  lastView,
+  scope,
+  modelChoice,
+  viewOnly,
+  modelLabel,
+}: BodyProps) {
   const toolCount = useAgentToolCount(orgId, scope?.agent.id);
   const threadRef = useStickToBottom<HTMLDivElement>(session.messages);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -197,7 +223,7 @@ function ChatBody({ orgId, chatId, session, stored, evidence, lastView, scope, m
         <HeroIntro className="order-1 pt-8 pb-6 md:pb-8" />
       ) : (
         <div ref={threadRef} className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]">
-          <Thread session={session} evidence={evidence} stored={stored} />
+          <Thread session={session} evidence={evidence} stored={stored} readOnly={viewOnly !== undefined} />
         </div>
       )}
       <div
@@ -209,34 +235,41 @@ function ChatBody({ orgId, chatId, session, stored, evidence, lastView, scope, m
           empty && "animate-rise order-3 md:order-2",
         )}
       >
-        {session.budget && (
-          <BudgetNotice
-            details={session.budget.details}
-            orgId={session.budget.orgId}
-            onRaised={session.budget.onRaised}
-            returnFocusRef={fieldRef}
-          />
+        {viewOnly ? (
+          <ViewOnlyNotice viewOnly={viewOnly} />
+        ) : (
+          <>
+            {session.budget && (
+              <BudgetNotice
+                details={session.budget.details}
+                orgId={session.budget.orgId}
+                onRaised={session.budget.onRaised}
+                returnFocusRef={fieldRef}
+              />
+            )}
+            <Composer
+              busy={session.busy}
+              fieldRef={fieldRef}
+              blocked={session.budget !== undefined}
+              approvalPending={session.approvalPending}
+              restore={session.refusal ? { key: session.refusal.key, text: session.refusal.text } : undefined}
+              onSend={files.send}
+              attachments={files.composer}
+              onStop={() => void session.stop()}
+              onSteer={(text) => void session.steer(text)}
+              canSteer={session.canSteer}
+              models={modelChoice.models}
+              providerNames={modelChoice.providerNames}
+              hasModels={modelChoice.hasModels}
+              modelId={session.modelId}
+              onModelChange={session.setModelId}
+              scope={scope}
+              toolCount={toolCount}
+              contextRatio={contextRatio(lastView, modelChoice, session.modelId)}
+              modelLabel={modelLabel}
+            />
+          </>
         )}
-        <Composer
-          busy={session.busy}
-          fieldRef={fieldRef}
-          blocked={session.budget !== undefined}
-          approvalPending={session.approvalPending}
-          restore={session.refusal ? { key: session.refusal.key, text: session.refusal.text } : undefined}
-          onSend={files.send}
-          attachments={files.composer}
-          onStop={() => void session.stop()}
-          onSteer={(text) => void session.steer(text)}
-          canSteer={session.canSteer}
-          models={modelChoice.models}
-          providerNames={modelChoice.providerNames}
-          hasModels={modelChoice.hasModels}
-          modelId={session.modelId}
-          onModelChange={session.setModelId}
-          scope={scope}
-          toolCount={toolCount}
-          contextRatio={contextRatio(lastView, modelChoice, session.modelId)}
-        />
       </div>
       {empty && <HeroSources className="order-2 pb-4 max-md:mb-auto md:order-3 md:pb-0" />}
     </div>
@@ -255,6 +288,8 @@ export function ChatSurface({
   modelChoice,
   agentModels,
   conversationPath,
+  viewOnly,
+  agentModelLabels,
 }: ChatSurfaceProps) {
   const [agentId, setAgentId] = useState(scope?.agent.id);
   const picked = agents.find((a) => a.id === agentId);
@@ -287,42 +322,46 @@ export function ChatSurface({
 
   return (
     <ChatOrgContext value={orgId}>
-      <AttachmentPreviewContext value={evidence.view}>
-        <div className="flex h-full min-h-0">
-          <div className="flex min-w-0 flex-1 flex-col">
-            <ChatHeader
-              title={title}
-              agentName={liveScope?.agent.name}
-              // A conversation stays bound to its Agent once it has a message, so only the empty chat offers the choice.
-              choice={session.messages.length === 0 ? { agents, agentId, onChange: setAgentId } : undefined}
-              runId={lastView?.runId}
-              onInspect={lastView ? () => evidence.inspect() : undefined}
-            />
-            {noAgent ? (
-              <NoAgent />
-            ) : (
-              <ChatBody
-                orgId={orgId}
-                chatId={chatId}
-                session={session}
-                stored={stored}
-                evidence={evidence}
-                lastView={lastView}
-                scope={liveScope}
-                modelChoice={modelChoice}
+      <ChatReadOnlyContext value={viewOnly !== undefined}>
+        <AttachmentPreviewContext value={evidence.view}>
+          <div className="flex h-full min-h-0">
+            <div className="flex min-w-0 flex-1 flex-col">
+              <ChatHeader
+                title={title}
+                agentName={liveScope?.agent.name}
+                // A conversation stays bound to its Agent once it has a message, so only the empty chat offers the choice.
+                choice={session.messages.length === 0 ? { agents, agentId, onChange: setAgentId } : undefined}
+                runId={lastView?.runId}
+                onInspect={lastView ? () => evidence.inspect() : undefined}
               />
-            )}
+              {noAgent ? (
+                <NoAgent />
+              ) : (
+                <ChatBody
+                  orgId={orgId}
+                  chatId={chatId}
+                  session={session}
+                  stored={stored}
+                  evidence={evidence}
+                  lastView={lastView}
+                  scope={liveScope}
+                  modelChoice={modelChoice}
+                  viewOnly={viewOnly}
+                  modelLabel={modelLabelOf(agentModelLabels, liveScope)}
+                />
+              )}
+            </div>
+            <EvidenceDock
+              orgId={orgId}
+              conversationId={chatId}
+              evidence={evidence}
+              view={panelView}
+              live={live}
+              attachmentStatus={stored.statusOf}
+            />
           </div>
-          <EvidenceDock
-            orgId={orgId}
-            conversationId={chatId}
-            evidence={evidence}
-            view={panelView}
-            live={live}
-            attachmentStatus={stored.statusOf}
-          />
-        </div>
-      </AttachmentPreviewContext>
+        </AttachmentPreviewContext>
+      </ChatReadOnlyContext>
     </ChatOrgContext>
   );
 }

@@ -5,6 +5,9 @@ import { pageQuery, type FetchPage } from "@/lib/pagination";
 
 export type RecentItem = { id: string; title: string; lines: ToolLine[] };
 
+/** Whose conversations the list shows: the viewer's own (default), or the org's, which needs `conversations.read`. */
+export type RecentOwner = "me" | "all";
+
 /**
  * The sidebar's Recent list is drawn on the server, before a new conversation has its title. The chat surface tells it
  * about the conversation once core has named it, so the list updates without a navigation or a server refresh (which
@@ -29,9 +32,9 @@ export function withAnnounced(announced: RecentItem[], item: RecentItem): Recent
 
 /** One page of the org's conversations for the sidebar (core pages 30 by default; the sidebar asks for its own size). */
 export const fetchRecentsPage =
-  (orgId: string, locale: Locale): FetchPage<RecentItem> =>
+  (orgId: string, locale: Locale, owner: RecentOwner = "me"): FetchPage<RecentItem> =>
   async (cursor, limit, _q, signal) => {
-    const path = `/api/v1/orgs/${encodeURIComponent(orgId)}/conversations?${pageQuery(limit, cursor)}`;
+    const path = `/api/v1/orgs/${encodeURIComponent(orgId)}/conversations?${pageQuery(limit, cursor)}${owner === "all" ? "&owner=all" : ""}`;
     const { data, page } = await apiFetchPage<{ id: string; title: string; lines: string[] }[]>(path, {
       locale,
       signal,

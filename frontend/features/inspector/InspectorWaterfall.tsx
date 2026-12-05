@@ -95,6 +95,25 @@ function RequestId({ id }: { id: string }) {
   );
 }
 
+/** Core omits every amount for a member without usage.read (D12): no key means no figure, not a "–". */
+function RunCostFigure({ inspection, label }: { inspection: RunInspection; label: string }) {
+  if (inspection.run.costUsd === undefined) return null;
+  return (
+    <Figure label={label}>
+      <CostText cost={runCostOf(inspection)} />
+    </Figure>
+  );
+}
+
+function StepCost({ step }: { step: InspectedStep }) {
+  if (step.costUsd === undefined) return null;
+  return (
+    <span className="tabular text-muted-foreground max-w-[7.5rem] truncate text-right text-xs">
+      <CostText cost={stepCostOf(step)} />
+    </span>
+  );
+}
+
 function Figure({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
@@ -186,9 +205,7 @@ function RunSummary({
       </div>
       <dl className="flex flex-wrap gap-x-6 gap-y-2">
         <Figure label={evidence("duration")}>{duration === undefined ? NO_FIGURE : seconds(duration)}</Figure>
-        <Figure label={evidence("cost")}>
-          <CostText cost={runCostOf(inspection)} />
-        </Figure>
+        <RunCostFigure inspection={inspection} label={evidence("cost")} />
         <Figure label={usage("tokensLabel")}>
           {usage("tokensValue", {
             input: formatTokens(run.inputTokens, locale),
@@ -264,9 +281,7 @@ function StepRow({ step, timeline, station, open, onToggle }: RowProps) {
             </span>
           )}
           <span className="tabular text-xs">{seconds(step.durationMs)}</span>
-          <span className="tabular text-muted-foreground max-w-[7.5rem] truncate text-right text-xs">
-            <CostText cost={stepCostOf(step)} />
-          </span>
+          <StepCost step={step} />
         </span>
         {step.durationMs === 0 && <span className="sr-only">{t("zeroDuration")}</span>}
         <span aria-hidden className="bg-secondary relative mt-1.5 block h-2 rounded-sm">

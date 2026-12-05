@@ -1,16 +1,18 @@
 "use client";
 
-import { useLocale } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 
 import { LineDots } from "@/components/LineDots";
 import { ListStates } from "@/components/ListStates";
+import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useLiveOrgId } from "@/features/orgs/useLiveOrgId";
 import { useCursorList } from "@/hooks/useCursorList";
 import type { Locale } from "@/i18n/config";
 import { PAGE_SIZE } from "@/lib/pagination";
 import { cn } from "@/lib/cn";
+import { useCan } from "@/lib/permissions/useCan";
 
 import { NavLink } from "./NavLink";
 import {
@@ -19,6 +21,7 @@ import {
   RECENT_UPDATED_EVENT,
   withAnnounced,
   type RecentItem,
+  type RecentOwner,
 } from "./recents";
 import { rowLink } from "./sidebar-style";
 
@@ -56,14 +59,43 @@ function useLiveRecents({ recents, orgId, next, orgIds }: Props) {
 
 /** The server's Recent rows plus the conversations the chat surface announced since the page was drawn. */
 export function RecentsList(props: Props) {
-  const { key, orgId, initial } = useLiveRecents(props);
+  const live = useLiveRecents(props);
+  // Core refuses `owner=all` without `conversations.read`, so the control (and the wider list) exists only with it.
+  const canViewAll = useCan("conversations.read");
+  const [chosen, setChosen] = useState<RecentOwner>("me");
+  const owner = canViewAll ? chosen : "me";
   return (
-    <RecentsRows
-      key={key}
-      orgId={orgId}
-      initial={initial}
-      labels={props.labels}
-      activeHref={props.activeHref}
+    <>
+      <h2 className="text-muted-foreground text-caption px-3 pt-6 pb-2 font-medium">
+        {props.labels.recents}
+      </h2>
+      {canViewAll && <OwnerChoice value={owner} onChange={setChosen} />}
+      <RecentsRows
+        // The server's first page is the viewer's own conversations; "all" always fetches its own first page.
+        key={`${live.key}:${owner}`}
+        orgId={live.orgId}
+        initial={owner === "me" ? live.initial : undefined}
+        owner={owner}
+        labels={props.labels}
+        activeHref={props.activeHref}
+      />
+    </>
+  );
+}
+
+function OwnerChoice({ value, onChange }: { value: RecentOwner; onChange: (value: RecentOwner) => void }) {
+  const t = useTranslations("shell");
+  return (
+    <SegmentedChoice
+      legend={t("recentsScope")}
+      hideLegend
+      className="px-3 pb-2"
+      value={value}
+      onChange={onChange}
+      options={[
+        { value: "me", label: t("recentsMine") },
+        { value: "all", label: t("recentsAll") },
+      ]}
     />
   );
 }
@@ -72,13 +104,14 @@ type RowsProps = {
   orgId: string | undefined;
   /** The server's first page; absent, the list fetches page one itself. */
   initial: { recents: RecentItem[]; next: string | null } | undefined;
+  owner: RecentOwner;
   labels: Labels;
   activeHref: string;
 };
 
-function RecentsRows({ orgId, initial, labels, activeHref }: RowsProps) {
+function RecentsRows({ orgId, initial, owner, labels, activeHref }: RowsProps) {
   const locale = useLocale() as Locale;
-  const fetchPage = useMemo(() => fetchRecentsPage(orgId ?? "", locale), [orgId, locale]);
+  const fetchPage = useMemo(() => fetchRecentsPage(orgId ?? "", locale, owner), [orgId, locale, owner]);
   const list = useCursorList(fetchPage, {
     limit: PAGE_SIZE.recents,
     getId,
@@ -101,7 +134,6 @@ function RecentsRows({ orgId, initial, labels, activeHref }: RowsProps) {
   const rows = mergeRecents(list.items, announced);
   return (
     <>
-      <h2 className="text-muted-foreground text-caption px-3 pt-6 pb-2 font-medium">{labels.recents}</h2>
       <ul className="scroll-quiet flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         {rows.length === 0 && list.status !== "loading" && (
           <li className="text-muted-foreground text-caption px-3 leading-snug">{labels.recentsEmpty}</li>

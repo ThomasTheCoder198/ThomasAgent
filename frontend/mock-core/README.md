@@ -112,3 +112,7 @@ Source-option search uses the Agent source fold for case/accent-insensitive Viet
 Organization fixtures include the generated lifecycle timestamps and restore-window seconds required by the core response schema.
 
 - Members (RBAC C4): resend needs `members.create` and answers `MEMBER_ALREADY_EXISTS` for an active member; a member cannot patch or remove their own row or a holder of codes they lack (`FORBIDDEN`); the seed has an unexpired invitation with `emailStatus=not_configured` (`copy@example.com`) so the Copy login link path runs under `dev:mock`.
+
+## Conversations follow the actor (RBAC C5)
+
+`conversations.ts` honours `owner=me|all` and the mock actor (`?as=member` via `/__mock/as`): the admin's seeded conversations are hidden from a member, "Mock colleague" owns one seeded conversation (`c-dong-nghiep`) that a member sees under "Tất cả" read-only, a chat saved by the handler is attributed to the acting user, and writing to someone else's conversation answers `CONVERSATION_NOT_FOUND`. Costs are not stripped for members in the mock.

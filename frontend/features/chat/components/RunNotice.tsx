@@ -11,11 +11,13 @@ import { useRunCap } from "@/features/budget/useRunCap";
 import type { Locale } from "@/i18n/config";
 import { ErrorCode, errorDefinitions } from "@/lib/errors/codes.gen";
 import { formatCost } from "@/lib/format";
+import { useIsPlatformAdmin } from "@/lib/permissions/useCan";
 
 import type { RunNotice as Notice } from "../run-notice";
 import { OrbNote } from "./OrbNote";
 
-type Props = { notice: Notice; onRetry: () => void };
+/** `onRetry` is absent in a conversation the viewer cannot write to: the notice then offers no retry. */
+type Props = { notice: Notice; onRetry?: () => void };
 
 function RequestId({ id }: { id: string | undefined }) {
   const t = useTranslations("common");
@@ -27,8 +29,9 @@ function RequestId({ id }: { id: string | undefined }) {
   );
 }
 
-function Retry({ onRetry }: { onRetry: () => void }) {
+function Retry({ onRetry }: { onRetry: (() => void) | undefined }) {
   const t = useTranslations("chat");
+  if (!onRetry) return null;
   return (
     <Button variant="outline" onClick={onRetry}>
       <RotateCcw aria-hidden />
@@ -41,10 +44,18 @@ function Retry({ onRetry }: { onRetry: () => void }) {
  * D2: the run ended at its per-run cap. Its last model step may have produced only tool calls, so the message can
  * hold tool results and sources and no answer text; the notice says so, and offers the retry and the cap's setting.
  */
-function RunCapNotice({ requestId, onRetry }: { requestId: string | undefined; onRetry: () => void }) {
+function RunCapNotice({
+  requestId,
+  onRetry,
+}: {
+  requestId: string | undefined;
+  onRetry: (() => void) | undefined;
+}) {
   const t = useTranslations("budget");
   const locale = useLocale() as Locale;
   const cap = useRunCap();
+  // The per-run cap is a platform setting: only the admin gets the link to it (D12).
+  const isAdmin = useIsPlatformAdmin();
   return (
     <div className="mb-8 flex flex-col gap-3">
       <InlineAlert
@@ -54,9 +65,11 @@ function RunCapNotice({ requestId, onRetry }: { requestId: string | undefined; o
       </InlineAlert>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Retry onRetry={onRetry} />
-        <Button asChild variant="outline">
-          <Link href={BUDGET_SETTINGS_HREF}>{t("openSettings")}</Link>
-        </Button>
+        {isAdmin && (
+          <Button asChild variant="outline">
+            <Link href={BUDGET_SETTINGS_HREF}>{t("openSettings")}</Link>
+          </Button>
+        )}
         <RequestId id={requestId} />
       </div>
     </div>

@@ -8,7 +8,11 @@ export type BudgetScope = "platform" | "org";
  * `details` of `BUDGET_DAILY_EXCEEDED`: what was spent against which cap, and when the day turns over (D1). For
  * scope `org`, `spentUsd` is the org's own spend and `limitUsd` its own cap.
  */
-export type BudgetRefusal = { spentUsd: number; limitUsd: number; resetsAt: string; scope: BudgetScope };
+export type BudgetRefusal = { scope: BudgetScope } & (
+  | { amountsHidden?: false; spentUsd: number; limitUsd: number; resetsAt: string }
+  /** A member without `usage.read` gets the scope only (D12): no amounts, no way to raise the cap. */
+  | { amountsHidden: true }
+);
 
 const isNonnegativeFinite = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0;
@@ -22,11 +26,16 @@ const scopeOf = (value: unknown): BudgetScope | undefined => {
   return value === "org" ? "org" : undefined;
 };
 
+/** Core keeps only `scope` for a member without `usage.read` (D12). */
+const hasNoAmounts = (details: Record<string, unknown> | undefined) =>
+  ["spentUsd", "limitUsd", "resetsAt"].every((key) => details?.[key] === undefined);
+
 /** Reads the refusal off a failed send; anything else, or details that do not parse, is not a budget refusal. */
 export function budgetRefusalOf(error: ApiError | undefined): BudgetRefusal | undefined {
   if (error?.code !== ErrorCode.BUDGET_DAILY_EXCEEDED) return undefined;
   const { spentUsd, limitUsd, resetsAt, scope } = error.details ?? {};
   const known = scopeOf(scope);
+  if (known && hasNoAmounts(error.details)) return { scope: known, amountsHidden: true };
   if (!isNonnegativeFinite(spentUsd) || !isNonnegativeFinite(limitUsd) || !isTimestamp(resetsAt) || !known) {
     return undefined;
   }

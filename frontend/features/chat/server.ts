@@ -11,7 +11,9 @@ import { ORG_ROLE_PATHS } from "@/features/settings/contract";
 import { serverFetchOptional as optional, serverFetchPage } from "@/lib/api/server";
 import { collectCursorPages, cursorPath, PAGE_SIZE, pageQuery } from "@/lib/pagination";
 import type { OrgModelRole } from "@/lib/core/types";
+import { isMemberAccess, type Access } from "@/lib/permissions/access";
 
+import { MEMBER_MODEL_CHOICE } from "./model-choice";
 import { CHAT_PATHS, type ConversationDetail, type ConversationSummary } from "./contract";
 
 const DEFAULT_CHAT_ROLE = "chat.default";
@@ -64,7 +66,10 @@ export async function loadChatModels(stopAt?: string | readonly string[]): Promi
 export async function getModelChoice(
   orgId: string,
   agentModelIds: readonly string[] = [],
+  access?: Access,
 ): Promise<ModelChoice> {
+  // Models, providers and roles are platform data: a member chooses no model (D11) and never requests them.
+  if (access && isMemberAccess(access)) return MEMBER_MODEL_CHOICE;
   const [roles, providers, first] = await Promise.all([
     optional<OrgModelRole[]>(ORG_ROLE_PATHS.roles(orgId), []),
     optional<Provider[]>(PROVIDER_PATHS.providers, []),

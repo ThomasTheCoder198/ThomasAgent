@@ -155,7 +155,7 @@ func TestMCPOAuthFlow_AnotherUserCannotUseTheState(t *testing.T) {
 	f := newOAuthFlowFixture(t)
 	authorizationURL, state := f.start(t, "org-a")
 	var other uuid.UUID
-	require.NoError(t, f.pool.QueryRow(t.Context(), `INSERT INTO users (tenant_id, email, password_hash) VALUES ('default', 'other@example.com', 'x') RETURNING id`).Scan(&other))
+	require.NoError(t, f.pool.QueryRow(t.Context(), `INSERT INTO users (tenant_id, email, password_hash, kind) VALUES ('default', 'other@example.com', 'x', 'platform_admin') RETURNING id`).Scan(&other))
 	_, err := f.pool.Exec(t.Context(), `UPDATE mcp_oauth_states SET user_id = $2 WHERE state = $1`, state, other)
 	require.NoError(t, err)
 

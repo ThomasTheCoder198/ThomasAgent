@@ -21,7 +21,7 @@ func TestConversationRetentionAcrossTenantsAndActiveRuns(t *testing.T) {
 		require.NoError(t, err)
 		for userIndex := range 2 {
 			userID, agentID := uuid.New(), uuid.New()
-			_, err = pool.Exec(t.Context(), `INSERT INTO users (id, tenant_id, email, password_hash) VALUES ($1,$2,$3,'hash')`, userID, org, uuid.NewString()+"@example.com")
+			_, err = pool.Exec(t.Context(), `INSERT INTO users (id, tenant_id, email, password_hash, kind) VALUES ($1,$2,$3,'hash', 'platform_admin')`, userID, org, uuid.NewString()+"@example.com")
 			require.NoError(t, err)
 			_, err = pool.Exec(t.Context(), `INSERT INTO agents (id, tenant_id, name, kb_id) VALUES ($1,$2,$3,$4)`, agentID, org, uuid.NewString(), uuid.New())
 			require.NoError(t, err)

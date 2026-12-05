@@ -406,7 +406,7 @@ func TestOutboxRelayAlias_LogsOneDeprecationLineAndRunsWorker(t *testing.T) {
 func TestServeHTTP_DoesNotRunPeriodicJobs(t *testing.T) {
 	env := startWorkerEnv(t)
 	ctx := tenant.WithID(t.Context(), tenant.PlatformID)
-	_, err := env.pool.Exec(ctx, `INSERT INTO users (tenant_id, email, password_hash) VALUES ($1, 'purge@example.com', 'x')`, tenant.PlatformID)
+	_, err := env.pool.Exec(ctx, `INSERT INTO users (tenant_id, email, password_hash, kind) VALUES ($1, 'purge@example.com', 'x', 'platform_admin')`, tenant.PlatformID)
 	require.NoError(t, err)
 	_, err = env.pool.Exec(ctx, `INSERT INTO sessions (tenant_id, user_id, token_hash, csrf_token, expires_at)
 		SELECT $1, id, convert_to($2, 'UTF8'), 'csrf', now() - interval '1 hour' FROM users LIMIT 1`, tenant.PlatformID, expiredToken)

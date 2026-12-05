@@ -29,7 +29,7 @@ func TestWidgetRetention_TenantsWindowsVisitorsAndAppIsolation(t *testing.T) {
 		agent, user, wid := uuid.New(), uuid.New(), uuid.New()
 		_, err := pool.Exec(ctx, `INSERT INTO organizations(id,tenant_id,name,external_parsing) VALUES($1,'default',$1,true)`, org)
 		require.NoError(t, err)
-		_, err = pool.Exec(ctx, `INSERT INTO users(id,tenant_id,email,password_hash) VALUES($1,$2,$3,'hash')`, user, org, org+"@example.com")
+		_, err = pool.Exec(ctx, `INSERT INTO users(id,tenant_id,email,password_hash, kind) VALUES($1,$2,$3,'hash', 'platform_admin')`, user, org, org+"@example.com")
 		require.NoError(t, err)
 		_, err = pool.Exec(ctx, `INSERT INTO agents(id,tenant_id,name,kb_id) VALUES($1,$2,'retention',$3)`, agent, org, uuid.New())
 		require.NoError(t, err)

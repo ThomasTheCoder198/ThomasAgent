@@ -4,7 +4,7 @@
 Domain types of login: users, stored sessions and freshly issued sessions, plus the rules that belong to them (email normalization, token hashing). No I/O.
 
 ## Entry points
-- `User`, `NormalizeEmail` (`user.go`)
+- `User` (with `Kind`: `KindPlatformAdmin` | `KindMember`, and `GoogleSub`), `NormalizeEmail` (`user.go`)
 - `Session`, `IssuedSession`, `HashSessionToken` (`session.go`)
 
 ## Dependencies

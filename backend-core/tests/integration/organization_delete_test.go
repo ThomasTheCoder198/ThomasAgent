@@ -59,7 +59,7 @@ func TestOrganizationDeleteHTTP_DurablePurgeAndIsolation(t *testing.T) {
 			}
 			path := "/api/v1/orgs/" + id + "?confirmName=" + url.QueryEscape("Delete me")
 			ownerID, conversationID, runID := uuid.New(), uuid.New(), uuid.New()
-			_, err := pool.Exec(ctx, `INSERT INTO users(id,tenant_id,email,password_hash) VALUES($1,'default','operator@example.test','test-hash')`, ownerID)
+			_, err := pool.Exec(ctx, `INSERT INTO users(id,tenant_id,email,password_hash, kind) VALUES($1,'default','operator@example.test','test-hash', 'platform_admin')`, ownerID)
 			require.NoError(t, err)
 			var agentID uuid.UUID
 			require.NoError(t, pool.QueryRow(ctx, `SELECT id FROM agents WHERE tenant_id=$1`, id).Scan(&agentID))

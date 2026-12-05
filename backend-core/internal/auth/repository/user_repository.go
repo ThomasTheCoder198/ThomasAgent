@@ -15,10 +15,16 @@ import (
 
 // UserRepo stores users of the tenant in ctx.
 type UserRepo interface {
-	CountUsers(ctx context.Context) (int, error)
+	// CountAdmins counts platform admins only: members must never stop the owner bootstrap.
+	CountAdmins(ctx context.Context) (int, error)
+	// CreateUser inserts a platform admin, the only kind that has a password.
 	CreateUser(ctx context.Context, email, passwordHash string) (model.User, error)
-	// FindUserByEmail returns the user and the stored Argon2id password hash.
+	// InsertMember inserts a password-less member; an empty googleSub leaves it unbound until the first Google sign-in.
+	InsertMember(ctx context.Context, email, displayName, googleSub string) (model.User, error)
+	// FindUserByEmail returns the user and the stored Argon2id password hash, which is empty for members.
 	FindUserByEmail(ctx context.Context, email string) (model.User, string, error)
+	// FindUserByGoogleSubAcrossTenants is the Google sign-in entry point: the verified sub, not a tenant, selects the user.
+	FindUserByGoogleSubAcrossTenants(ctx context.Context, sub string) (model.User, bool, error)
 }
 
 type userRepo struct {
@@ -30,14 +36,14 @@ func NewUserRepo(db postgres.DBTX) UserRepo {
 	return &userRepo{db: db}
 }
 
-func (r *userRepo) CountUsers(ctx context.Context) (int, error) {
+func (r *userRepo) CountAdmins(ctx context.Context) (int, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
 		return 0, err
 	}
 	var count int
-	if err = r.db.QueryRow(ctx, `SELECT count(*) FROM users WHERE tenant_id = $1`, tenantID).Scan(&count); err != nil {
-		return 0, fmt.Errorf("count users: %w", err)
+	if err = r.db.QueryRow(ctx, `SELECT count(*) FROM users WHERE tenant_id = $1 AND kind = $2`, tenantID, model.KindPlatformAdmin).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count admins: %w", err)
 	}
 	return count, nil
 }
@@ -47,10 +53,10 @@ func (r *userRepo) CreateUser(ctx context.Context, email, passwordHash string) (
 	if err != nil {
 		return model.User{}, err
 	}
-	user := model.User{Email: email}
-	err = r.db.QueryRow(ctx, `INSERT INTO users (tenant_id, email, password_hash) VALUES ($3, $1, $2)
+	user := model.User{Email: email, Kind: model.KindPlatformAdmin}
+	err = r.db.QueryRow(ctx, `INSERT INTO users (tenant_id, email, password_hash, kind) VALUES ($3, $1, $2, $4)
 		ON CONFLICT (tenant_id, email) DO NOTHING RETURNING id, display_name`,
-		email, passwordHash, tenantID).Scan(&user.ID, &user.DisplayName)
+		email, passwordHash, tenantID, model.KindPlatformAdmin).Scan(&user.ID, &user.DisplayName)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return model.User{}, errors.ErrConflict
 	}
@@ -60,20 +66,59 @@ func (r *userRepo) CreateUser(ctx context.Context, email, passwordHash string) (
 	return user, nil
 }
 
+func (r *userRepo) InsertMember(ctx context.Context, email, displayName, googleSub string) (model.User, error) {
+	tenantID, err := tenant.ID(ctx)
+	if err != nil {
+		return model.User{}, err
+	}
+	user := model.User{Email: email, DisplayName: displayName, Kind: model.KindMember}
+	var sub *string
+	if googleSub != "" {
+		sub = &googleSub
+	}
+	err = r.db.QueryRow(ctx, `INSERT INTO users (tenant_id, email, display_name, kind, google_sub) VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT DO NOTHING RETURNING id`,
+		tenantID, email, displayName, model.KindMember, sub).Scan(&user.ID)
+	if stderrors.Is(err, pgx.ErrNoRows) {
+		return model.User{}, errors.ErrConflict
+	}
+	if err != nil {
+		return model.User{}, fmt.Errorf("insert member: %w", err)
+	}
+	user.GoogleSub = sub
+	return user, nil
+}
+
 func (r *userRepo) FindUserByEmail(ctx context.Context, email string) (model.User, string, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
 		return model.User{}, "", err
 	}
 	var user model.User
-	var passwordHash string
-	err = r.db.QueryRow(ctx, `SELECT id, email, display_name, password_hash FROM users WHERE email = $1 AND tenant_id = $2`, email, tenantID).
-		Scan(&user.ID, &user.Email, &user.DisplayName, &passwordHash)
+	var passwordHash *string
+	err = r.db.QueryRow(ctx, `SELECT id, email, display_name, kind, google_sub, password_hash FROM users WHERE email = $1 AND tenant_id = $2`, email, tenantID).
+		Scan(&user.ID, &user.Email, &user.DisplayName, &user.Kind, &user.GoogleSub, &passwordHash)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return model.User{}, "", errors.ErrNotFound
 	}
 	if err != nil {
 		return model.User{}, "", fmt.Errorf("find user: %w", err)
 	}
-	return user, passwordHash, nil
+	if passwordHash == nil {
+		return user, "", nil
+	}
+	return user, *passwordHash, nil
+}
+
+func (r *userRepo) FindUserByGoogleSubAcrossTenants(ctx context.Context, sub string) (model.User, bool, error) {
+	var user model.User
+	err := r.db.QueryRow(ctx, `SELECT id, email, display_name, kind, google_sub FROM users WHERE google_sub = $1`, sub).
+		Scan(&user.ID, &user.Email, &user.DisplayName, &user.Kind, &user.GoogleSub)
+	if stderrors.Is(err, pgx.ErrNoRows) {
+		return model.User{}, false, nil
+	}
+	if err != nil {
+		return model.User{}, false, fmt.Errorf("find user by google sub: %w", err)
+	}
+	return user, true, nil
 }

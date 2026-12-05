@@ -90,7 +90,7 @@ func TestWorker_ARunBegunByTheAPIEndsThroughTheWorker(t *testing.T) {
 		VALUES ($1, $2, $1, false, 'ready', true)`, chatTestOrg, tenant.PlatformID)
 	require.NoError(t, err)
 	var userID uuid.UUID
-	require.NoError(t, env.pool.QueryRow(ctx, `INSERT INTO users (tenant_id, email, password_hash) VALUES ($1, 'owner@test.local', 'x') RETURNING id`, tenant.PlatformID).Scan(&userID))
+	require.NoError(t, env.pool.QueryRow(ctx, `INSERT INTO users (tenant_id, email, password_hash, kind) VALUES ($1, 'owner@test.local', 'x', 'platform_admin') RETURNING id`, tenant.PlatformID).Scan(&userID))
 	apiCtx := authmiddleware.WithUser(tenant.WithID(ctx, chatTestOrg), authmodel.User{ID: userID})
 	agent, err := agentrepository.NewAgentRepo().InsertAgent(apiCtx, env.pool, agentmodel.Agent{ID: uuid.New(), Name: "A", KBID: uuid.New()})
 	require.NoError(t, err)

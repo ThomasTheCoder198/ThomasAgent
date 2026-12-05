@@ -40,7 +40,7 @@ func TestOrganizationSoftDelete_RestoreWindow(t *testing.T) {
 	_, err := pool.Exec(ctx, `INSERT INTO agents(id,tenant_id,name,kb_id) VALUES($1,$2,'preserved',$3)`, agentID, id, fixedDefaultKB)
 	require.NoError(t, err)
 	ownerID, conversationID, widgetID := uuid.New(), uuid.New(), uuid.New()
-	_, err = pool.Exec(ctx, `INSERT INTO users(id,tenant_id,email,password_hash) VALUES($1,'default','restore@example.test','hash')`, ownerID)
+	_, err = pool.Exec(ctx, `INSERT INTO users(id,tenant_id,email,password_hash, kind) VALUES($1,'default','restore@example.test','hash', 'platform_admin')`, ownerID)
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `INSERT INTO conversations(id,tenant_id,agent_id,user_id,updated_at) VALUES($1,$2,$3,$4,now()-interval '2 days')`, conversationID, id, agentID, ownerID)
 	require.NoError(t, err)

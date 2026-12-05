@@ -71,10 +71,10 @@ func (r *sessionRepo) FindSession(ctx context.Context, tokenHash []byte) (model.
   UPDATE sessions SET last_seen_at=now()
   WHERE token_hash=$1 AND tenant_id=$2 AND expires_at>now()
    AND last_seen_at<now()-($3 * interval '1 second')
- ) SELECT s.id, s.tenant_id, s.user_id, s.csrf_token, s.expires_at, s.expires_at<=now(), u.id, u.email, u.display_name
+ ) SELECT s.id, s.tenant_id, s.user_id, s.csrf_token, s.expires_at, s.expires_at<=now(), u.id, u.email, u.display_name, u.kind, u.google_sub
   FROM sessions s JOIN users u ON u.id=s.user_id AND u.tenant_id=s.tenant_id
   WHERE s.token_hash=$1 AND s.tenant_id=$2`, tokenHash, tenantID, r.touchInterval.Seconds()).
-		Scan(&session.ID, &session.TenantID, &session.UserID, &session.CSRFToken, &session.ExpiresAt, &session.Expired, &user.ID, &user.Email, &user.DisplayName)
+		Scan(&session.ID, &session.TenantID, &session.UserID, &session.CSRFToken, &session.ExpiresAt, &session.Expired, &user.ID, &user.Email, &user.DisplayName, &user.Kind, &user.GoogleSub)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return model.User{}, model.Session{}, errors.ErrNotFound
 	}

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Bootstraps the operator, verifies Argon2id passwords, issues hashed sessions, and serves cookie-based login, logout and current-user endpoints.
+Bootstraps the operator (a `platform_admin`), verifies Argon2id passwords for admins only (members are password-less and sign in with Google, RBAC task B7), issues hashed sessions, and serves cookie-based login, logout and current-user endpoints.
 M0.2 data belongs to the [Platform tenant](../../../docs/glossary.md) (`default`). Repository writes and reads require `tenant_id` from trusted server context through `tenant.ID`, which returns an error when scope is absent. Login and startup bootstrap explicitly establish platform scope; session middleware derives scope from the stored session row. Client and model parameters never select a tenant.
 
 ## Entry points
@@ -60,5 +60,7 @@ Middleware preserves the response writer and request cancellation. Session reads
 
 - An empty owner email or short bootstrap password requires CORE_AUTH_OWNER_EMAIL and CORE_AUTH_OWNER_PASSWORD. Expired or missing sessions return catalog auth errors.
 - AUTH_CSRF_INVALID means the unsafe request omitted or mismatched X-CSRF-Token; RATE_LIMITED means an email/IP, email-global or IP-only attempt limit was exceeded. Login errors use the same response for unknown email and wrong password; `/me` exposes only ID, email and display name.
+
+`users.kind` is `platform_admin` or `member`; `org_members` (migration `20261206000001`) holds a member's permissions per org and is read by the membership domain (B2). Password login refuses members through the decoy compare path, and `EnsureOwner` counts admins only. To test as a member without Google, follow `docs/runbooks/e2e-member-session.md`.
 
 Emails are normalized before lookup. Only SHA-256 token hashes are stored; CSRF tokens accompany issued sessions. Session creation and successful-login audit recording share one transaction. Failed logins are logged without credentials; only the first account-limit transition is audited. Session lifetime, Argon2id parameters, hash concurrency, trusted-proxy header/CIDRs and bootstrap password length come from typed config. Bootstrap holds a transaction advisory lock before counting and creating users, so concurrent startups with different emails still create one owner. Session queries explicitly scope the trusted tenant, throttle `last_seen_at` refresh, and the service periodically purges expired rows. Login and `/me` responses use `Cache-Control: no-store`.

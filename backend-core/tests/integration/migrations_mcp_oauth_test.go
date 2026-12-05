@@ -65,7 +65,7 @@ func TestMigrations_MCPOAuth_StateIsBoundToServerUserAndSecret(t *testing.T) {
 	serverA := seedOAuthServer(t, db, "org-a", "alpha")
 	secret := seedMCPSecret(t, db, "org-a")
 	var user string
-	require.NoError(t, db.QueryRow(ctx, `INSERT INTO users (tenant_id, email, password_hash) VALUES ('org-a', 'a@example.com', 'x') RETURNING id`).Scan(&user))
+	require.NoError(t, db.QueryRow(ctx, `INSERT INTO users (tenant_id, email, password_hash, kind) VALUES ('org-a', 'a@example.com', 'x', 'platform_admin') RETURNING id`).Scan(&user))
 	insert := func(state, tenant string) error {
 		_, err := db.Exec(ctx, `INSERT INTO mcp_oauth_states (state, tenant_id, server_id, user_id, code_verifier_secret_id, expires_at)
 			VALUES ($1, $2, $3, $4, $5, now() + interval '10 minutes')`, state, tenant, serverA, user, secret)

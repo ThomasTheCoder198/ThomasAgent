@@ -25,7 +25,7 @@ func seedReadyOrg(t *testing.T, pool *pgxpool.Pool, id string) {
 func seedUser(t *testing.T, pool *pgxpool.Pool, email string) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
-	require.NoError(t, pool.QueryRow(context.Background(), `INSERT INTO users (tenant_id, email, password_hash) VALUES ($1, $2, 'x') RETURNING id`,
+	require.NoError(t, pool.QueryRow(context.Background(), `INSERT INTO users (tenant_id, email, password_hash, kind) VALUES ($1, $2, 'x', 'platform_admin') RETURNING id`,
 		tenant.PlatformID, email).Scan(&id))
 	return id
 }

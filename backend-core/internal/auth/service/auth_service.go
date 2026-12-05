@@ -42,13 +42,21 @@ type AuthService interface {
 	PurgeExpiredSessionsAcrossTenants(ctx context.Context) (int64, error)
 }
 
+// passwordChecker is the part of the Argon2id hasher the service uses; tests wrap it to watch the decoy compare.
+type passwordChecker interface {
+	ready() error
+	hash(ctx context.Context, password string) (string, error)
+	compare(ctx context.Context, password, encodedHash string) (bool, error)
+	compareWithDecoy(ctx context.Context, password string) error
+}
+
 type AuthServiceImpl struct {
 	users     repository.UserRepo
 	sessions  repository.SessionRepo
 	db        postgres.TransactionDB
 	config    config.AuthConfig
 	now       func() time.Time
-	passwords *passwordHasher
+	passwords passwordChecker
 }
 
 func NewAuthService(users repository.UserRepo, sessions repository.SessionRepo, db postgres.TransactionDB, authConfig config.AuthConfig, now func() time.Time) AuthService {
@@ -76,8 +84,9 @@ func (s *AuthServiceImpl) EnsureOwner(ctx context.Context) error {
 		return errors.ErrInternalError.WithCause(err)
 	}
 	users := repository.NewUserRepo(tx)
-	userCount, err := users.CountUsers(ctx)
-	if err != nil || userCount > 0 {
+	// Members never count: an invited member must not prevent the owner from being created.
+	adminCount, err := users.CountAdmins(ctx)
+	if err != nil || adminCount > 0 {
 		return err
 	}
 	if err := s.createOwner(ctx, users); err != nil {
@@ -108,13 +117,15 @@ func (s *AuthServiceImpl) Login(ctx context.Context, email, password string) (mo
 	}
 	user, passwordHash, err := s.users.FindUserByEmail(ctx, model.NormalizeEmail(email))
 	if stderrors.Is(err, errors.ErrNotFound) {
-		if err := s.passwords.compareWithDecoy(ctx, password); err != nil {
-			return model.User{}, model.IssuedSession{}, fmt.Errorf("compare timing hash: %w", err)
-		}
-		return model.User{}, model.IssuedSession{}, errors.ErrAuthInvalidCredentials
+		return model.User{}, model.IssuedSession{}, s.rejectWithDecoy(ctx, password)
 	}
 	if err != nil {
 		return model.User{}, model.IssuedSession{}, err
+	}
+	// Members sign in with Google only. They take the decoy path so the error and the timing match a wrong
+	// password, which keeps member emails from being told apart from unknown ones.
+	if !user.IsPlatformAdmin() || passwordHash == "" {
+		return model.User{}, model.IssuedSession{}, s.rejectWithDecoy(ctx, password)
 	}
 	matches, err := s.passwords.compare(ctx, password, passwordHash)
 	if err != nil {
@@ -128,6 +139,15 @@ func (s *AuthServiceImpl) Login(ctx context.Context, email, password string) (mo
 		return model.User{}, model.IssuedSession{}, err
 	}
 	return user, issued, nil
+}
+
+// rejectWithDecoy spends one Argon2id compare and answers like a wrong password, so unknown emails and
+// accounts that cannot use a password look identical in error and timing.
+func (s *AuthServiceImpl) rejectWithDecoy(ctx context.Context, password string) error {
+	if err := s.passwords.compareWithDecoy(ctx, password); err != nil {
+		return fmt.Errorf("compare timing hash: %w", err)
+	}
+	return errors.ErrAuthInvalidCredentials
 }
 
 func (s *AuthServiceImpl) RecordFailedLogin(ctx context.Context) error {

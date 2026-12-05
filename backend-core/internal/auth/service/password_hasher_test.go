@@ -63,8 +63,8 @@ func TestPasswordHashCancelledWaitReturnsRetryableCatalogError(t *testing.T) {
 	require.NoError(t, svc.EnsureOwner(ctx))
 	queried := make(chan struct{})
 	notifyingUsers.scanned = queried
-	for range cap(svc.(*AuthServiceImpl).passwords.slots) {
-		svc.(*AuthServiceImpl).passwords.slots <- struct{}{}
+	for range cap(svc.(*AuthServiceImpl).passwords.(*passwordHasher).slots) {
+		svc.(*AuthServiceImpl).passwords.(*passwordHasher).slots <- struct{}{}
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	result := make(chan error, 1)
@@ -75,12 +75,12 @@ func TestPasswordHashCancelledWaitReturnsRetryableCatalogError(t *testing.T) {
 	select {
 	case err = <-result:
 	case <-time.After(250 * time.Millisecond):
-		<-svc.(*AuthServiceImpl).passwords.slots
+		<-svc.(*AuthServiceImpl).passwords.(*passwordHasher).slots
 		<-result
 		t.Fatal("password hash ignores canceled context while waiting for capacity")
 	}
-	for len(svc.(*AuthServiceImpl).passwords.slots) > 0 {
-		<-svc.(*AuthServiceImpl).passwords.slots
+	for len(svc.(*AuthServiceImpl).passwords.(*passwordHasher).slots) > 0 {
+		<-svc.(*AuthServiceImpl).passwords.(*passwordHasher).slots
 	}
 	require.ErrorIs(t, err, context.Canceled)
 	var appErr *errors.AppError

@@ -97,7 +97,7 @@ func TestGoogleCallback_UnknownOrExpiredStateFails(t *testing.T) {
 	require.NoError(t, err)
 	state := mustQuery(t, authURL).Get("state")
 	other := uuid.New()
-	_, err = f.pool.Exec(t.Context(), `INSERT INTO users (id, tenant_id, email, password_hash) VALUES ($1, 'default', 'x@test.local', 'x')`, other)
+	_, err = f.pool.Exec(t.Context(), `INSERT INTO users (id, tenant_id, email, password_hash, kind) VALUES ($1, 'default', 'x@test.local', 'x', 'platform_admin')`, other)
 	require.NoError(t, err)
 	stranger := authmiddleware.WithUser(context.Background(), authmodel.User{ID: other})
 	requireGoogleCode(t, f.auth.Callback(stranger, googleOAuthCallback(state, "code")), errors.CodeGoogleOAuthFailed)

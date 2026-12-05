@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { Organization, OrganizationInput } from "../features/orgs/contract.ts";
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
+import { actorOf } from "./auth.ts";
 import { readJson, requestLocale, sendData, sendError, sendPage } from "./http.ts";
 
 const HTTP_CREATED = 201;
@@ -86,7 +87,15 @@ function sendErrorMessage(req: IncomingMessage): string {
 }
 
 export function listOrgs(req: IncomingMessage, res: ServerResponse) {
-  sendPage(req, res, store, { searchText: (org) => org.name });
+  const actor = actorOf(req);
+  // A member lists only their own orgs, by name, like core.
+  const visible =
+    actor.kind === "platform_admin"
+      ? store
+      : store
+          .filter((org) => actor.memberships.some((m) => m.orgId === org.id))
+          .sort((a, b) => a.name.localeCompare(b.name));
+  sendPage(req, res, visible, { searchText: (org) => org.name });
 }
 
 export function getOrg(req: IncomingMessage, res: ServerResponse, id: string) {

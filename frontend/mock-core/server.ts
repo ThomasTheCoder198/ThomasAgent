@@ -9,7 +9,16 @@ import { agentToolSources, resetToolSources } from "./agent-tool-sources.ts";
 import * as attachments from "./attachments.ts";
 import * as google from "./google.ts";
 import { createAgent, deleteAgent, getAgent, listAgents, patchAgent, resetAgents } from "./agents.ts";
-import { guard, login, logout, me } from "./auth.ts";
+import { guard, login, logout, me, switchActor } from "./auth.ts";
+import { authorize } from "./permissions.ts";
+import {
+  inviteMember,
+  listMembers,
+  patchMember,
+  removeMember,
+  resendMember,
+  resetMembers,
+} from "./members.ts";
 import {
   getBudget,
   getOrgBudget,
@@ -149,6 +158,8 @@ const routes: Route[] = [
   },
   { method: "GET", pattern: new RegExp(`^${ORG}/tool-calls$`), handler: tools.toolCalls },
   { method: "POST", pattern: /^\/api\/v1\/auth\/login$/, handler: login, public: true },
+  // Fake-core only: signs in as the owner or as a demo-org member (`?as=member&preset=chat_only`), no password.
+  { method: "GET", pattern: /^\/__mock\/as$/, handler: switchActor, public: true },
   // Fake-core only, outside /api/v1 so the web app can never reach it: e2e restores seeded state per test.
   {
     method: "POST",
@@ -165,6 +176,7 @@ const routes: Route[] = [
       else if (agent) resetAgents(agent);
       else {
         resetOrgs();
+        resetMembers();
         tools.resetTools();
         resetMcp();
         resetMcpKeys();
@@ -330,6 +342,31 @@ const routes: Route[] = [
     method: "POST",
     pattern: new RegExp(`^${ORG}/budget/raise-today$`),
     handler: (q, r, [o]) => raiseOrgToday(q, r, orgOf(o)),
+  },
+  {
+    method: "GET",
+    pattern: new RegExp(`^${ORG}/members$`),
+    handler: (q, r, [o]) => listMembers(q, r, orgOf(o)),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^${ORG}/members$`),
+    handler: (q, r, [o]) => inviteMember(q, r, orgOf(o)),
+  },
+  {
+    method: "PATCH",
+    pattern: new RegExp(`^${ORG}/members/([^/]+)$`),
+    handler: (q, r, [o, id]) => patchMember(q, r, orgOf(o), idOf(id)),
+  },
+  {
+    method: "POST",
+    pattern: new RegExp(`^${ORG}/members/([^/]+)/resend$`),
+    handler: (q, r, [o, id]) => resendMember(q, r, orgOf(o), idOf(id)),
+  },
+  {
+    method: "DELETE",
+    pattern: new RegExp(`^${ORG}/members/([^/]+)$`),
+    handler: (q, r, [o, id]) => removeMember(q, r, orgOf(o), idOf(id)),
   },
   // Core's generic app proxy to ragx: every method, one pattern, dispatched like ragx would.
   ...PROXY_METHODS.map((method): Route => ({ method, pattern: RAGX_PROXY_PATTERN, handler: ragxProxy })),
@@ -535,7 +572,7 @@ async function dispatch(req: IncomingMessage, res: ServerResponse) {
   for (const route of routes) {
     const match = route.pattern.exec(path);
     if (!match || route.method !== req.method) continue;
-    if (!route.public && !guard(req, res)) return;
+    if (!route.public && !(guard(req, res) && authorize(req, res))) return;
     await route.handler(req, res, match.slice(1));
     return;
   }

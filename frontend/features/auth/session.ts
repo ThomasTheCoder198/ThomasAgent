@@ -6,21 +6,25 @@ import { ApiError } from "@/lib/api/client";
 import { serverFetch } from "@/lib/api/server";
 import { ErrorCode } from "@/lib/errors/codes.gen";
 
-import { AUTH_PATHS, loginUrl } from "./paths";
-import type { SessionUser } from "./types";
+import { AUTH_PATHS, HOME_ROUTE, loginUrl } from "./paths";
+import type { Me, SessionUser } from "./types";
 
-export type { SessionUser } from "./types";
+export type { Me, SessionUser } from "./types";
 
 const SIGNED_OUT_CODES = new Set<string>([ErrorCode.UNAUTHENTICATED, ErrorCode.AUTH_SESSION_EXPIRED]);
 
-export async function requireUser(nextPath: string): Promise<SessionUser> {
+/** The signed-in identity; a signed-out session redirects to login and returns to `nextPath` afterwards. */
+export async function getMe(nextPath: string = HOME_ROUTE): Promise<Me> {
   try {
-    const { user } = await serverFetch<{ user: SessionUser }>(AUTH_PATHS.me);
-    return user;
+    return await serverFetch<Me>(AUTH_PATHS.me);
   } catch (err) {
     if (err instanceof ApiError && SIGNED_OUT_CODES.has(err.code)) {
       redirect(loginUrl(nextPath));
     }
     throw err;
   }
+}
+
+export async function requireUser(nextPath: string): Promise<SessionUser> {
+  return (await getMe(nextPath)).user;
 }

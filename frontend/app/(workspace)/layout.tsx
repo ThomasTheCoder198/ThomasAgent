@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 
-import { requireUser } from "@/features/auth/session";
+import { getMe } from "@/features/auth/session";
 import { orgHome } from "@/features/orgs/contract";
 import { OrgPlate } from "@/features/orgs/OrgPlate";
 import { getCurrentOrg } from "@/features/orgs/server";
@@ -14,16 +14,20 @@ import { ShellFrame } from "@/features/shell/ShellFrame";
 import { Sidebar, type NavItem } from "@/features/shell/Sidebar";
 import { isCollapsedValue, SIDEBAR_COOKIE } from "@/features/shell/sidebar-state";
 import { UserMenu } from "@/features/shell/UserMenu";
+import { accessFor } from "@/lib/permissions/access";
+import { PermissionsProvider } from "@/lib/permissions/PermissionsProvider";
 import { pathFromHeaders } from "@/lib/request-path";
 
 export default async function WorkspaceLayout({ children }: { children: ReactNode }) {
   const path = pathFromHeaders(await headers());
-  const user = await requireUser(path);
+  const me = await getMe(path);
+  const { user } = me;
   const [t, jar, currentOrg] = await Promise.all([getTranslations(), cookies(), getCurrentOrg()]);
   const { org: current, orgs, orgsNext, failed } = currentOrg;
   const { recents, next: recentsNext } = current
     ? await listRecentsPage(current.id)
     : { recents: [], next: null };
+  const access = accessFor(me, current?.id);
   const orgIds = orgs.map((org) => org.id);
   const items: NavItem[] = [
     { href: "/agents", label: t("shell.agents"), icon: Bot },
@@ -40,40 +44,42 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
     { href: SETTINGS_ROUTE, label: t("shell.settings"), icon: Settings },
   ];
   return (
-    <ShellFrame
-      initialCollapsed={isCollapsedValue(jar.get(SIDEBAR_COOKIE)?.value)}
-      labels={{
-        openMenu: t("shell.openMenu"),
-        closeMenu: t("shell.closeMenu"),
-        collapse: t("shell.collapse"),
-        expand: t("shell.expand"),
-        drawerTitle: t("shell.nav"),
-      }}
-      sidebar={
-        <Sidebar
-          items={items}
-          recents={recents}
-          recentsOrgId={current?.id}
-          recentsNext={recentsNext}
-          recentsOrgIds={orgIds}
-          user={user}
-          activeHref={path}
-          footer={<UserMenu />}
-          org={<OrgPlate orgs={orgs} nextCursor={orgsNext} current={current} failed={failed} />}
-          toggle={<CollapseButton />}
-          labels={{
-            newChat: t("shell.newChat"),
-            recents: t("shell.recents"),
-            recentsEmpty: t("empty.recentsEmpty"),
-            recentsRetention: t("shell.recentsRetention"),
-            untitled: t("shell.untitled"),
-            tenant: t("shell.tenant"),
-            nav: t("shell.nav"),
-          }}
-        />
-      }
-    >
-      {children}
-    </ShellFrame>
+    <PermissionsProvider isPlatformAdmin={access.isPlatformAdmin} permissions={access.permissions}>
+      <ShellFrame
+        initialCollapsed={isCollapsedValue(jar.get(SIDEBAR_COOKIE)?.value)}
+        labels={{
+          openMenu: t("shell.openMenu"),
+          closeMenu: t("shell.closeMenu"),
+          collapse: t("shell.collapse"),
+          expand: t("shell.expand"),
+          drawerTitle: t("shell.nav"),
+        }}
+        sidebar={
+          <Sidebar
+            items={items}
+            recents={recents}
+            recentsOrgId={current?.id}
+            recentsNext={recentsNext}
+            recentsOrgIds={orgIds}
+            user={user}
+            activeHref={path}
+            footer={<UserMenu />}
+            org={<OrgPlate orgs={orgs} nextCursor={orgsNext} current={current} failed={failed} />}
+            toggle={<CollapseButton />}
+            labels={{
+              newChat: t("shell.newChat"),
+              recents: t("shell.recents"),
+              recentsEmpty: t("empty.recentsEmpty"),
+              recentsRetention: t("shell.recentsRetention"),
+              untitled: t("shell.untitled"),
+              tenant: t("shell.tenant"),
+              nav: t("shell.nav"),
+            }}
+          />
+        }
+      >
+        {children}
+      </ShellFrame>
+    </PermissionsProvider>
   );
 }

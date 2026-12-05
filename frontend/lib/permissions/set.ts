@@ -1,4 +1,4 @@
-import { PERMISSION_CODES, REQUIRES, type PermissionCode } from "./catalog.gen";
+import { PERMISSION_CODES, REQUIRES, type PermissionCode } from "./catalog.gen.ts";
 
 const CODE_SEPARATOR = ".";
 const READ_ACTION = "read";

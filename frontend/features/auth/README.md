@@ -31,3 +31,7 @@ npm run e2e -- e2e/login.spec.ts
 - Redirect loop to `/login` → core is unreachable or the cookie is not first-party → keep `/api/v1` on the same origin via the rewrite.
 
 Secret forms use native POST as a fallback and keep submit disabled until hydration (`hooks/useHydrated`). Login posts only to `/login` natively; the proxy discards that body and redirects to a clean GET. Credentials are never read from the URL.
+
+## Session and kind
+
+`getMe(nextPath)` (`session.ts`) reads `GET /auth/me`: `{ user, kind, memberships }` (`Me` in `types.ts`). A signed-out session redirects to login. `requireUser` is `getMe(...).user`. The workspace layout builds the permissions context from `me` and the current org (`lib/permissions`).

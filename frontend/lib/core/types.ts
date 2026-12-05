@@ -15,6 +15,12 @@ export type ToolCall = Schemas["ToolCall"];
 export type AgentToolSources = Schemas["AgentToolSources"];
 export type UploadAppRequest = Schemas["UploadAppRequest"];
 
+export type UserKind = Schemas["UserKind"];
+export type Membership = Schemas["Membership"];
+export type Member = Schemas["Member"];
+export type MemberInvite = Schemas["MemberInvite"];
+export type MemberPermissionsUpdate = Schemas["MemberPermissionsUpdate"];
+
 export type Agent = Schemas["Agent"];
 export type AgentCreate = Schemas["AgentCreate"];
 export type AgentPatch = Schemas["AgentPatch"];

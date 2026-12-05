@@ -1,0 +1,94 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { Readable } from "node:stream";
+import { describe, expect, it } from "vitest";
+
+import { inviteMember, listMembers, patchMember, removeMember, resetMembers } from "./members.ts";
+import { DEMO_ORG_ID } from "./orgs.ts";
+
+function call(
+  handler: (req: IncomingMessage, res: ServerResponse) => unknown,
+  method: string,
+  body?: unknown,
+  as?: string,
+) {
+  const req = Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]), {
+    method,
+    url: "/",
+    headers: { cookie: as ? `thomas_mock_as=${as}` : "" },
+  }) as unknown as IncomingMessage;
+  const out = { status: 0, body: "" };
+  const res = {
+    writeHead: (status: number) => {
+      out.status = status;
+    },
+    end: (text?: string) => {
+      out.body = text ?? "";
+    },
+  } as unknown as ServerResponse;
+  return Promise.resolve(handler(req, res)).then(() => out);
+}
+
+describe("mock-core members", () => {
+  it("invites with normalized permissions, then lists, patches and removes", async () => {
+    resetMembers();
+    const created = await call((q, r) => inviteMember(q, r, DEMO_ORG_ID), "POST", {
+      email: " New@Example.com ",
+      permissions: ["agents.update"],
+    });
+    expect(created.status).toBe(201);
+    const member = JSON.parse(created.body).data;
+    expect(member.email).toBe("new@example.com");
+    expect(member.permissions).toEqual([
+      "agents.read",
+      "agents.update",
+      "knowledge_bases.read",
+      "tools.read",
+    ]);
+
+    const dup = await call((q, r) => inviteMember(q, r, DEMO_ORG_ID), "POST", {
+      email: "new@example.com",
+      permissions: [],
+    });
+    expect(JSON.parse(dup.body).error.code).toBe("MEMBER_ALREADY_EXISTS");
+
+    const patched = await call((q, r) => patchMember(q, r, DEMO_ORG_ID, member.id), "PATCH", {
+      permissions: ["chat.use"],
+    });
+    expect(JSON.parse(patched.body).data.permissions).toEqual(["agents.read", "chat.use"]);
+
+    expect((await call((q, r) => removeMember(q, r, DEMO_ORG_ID, member.id), "DELETE")).status).toBe(204);
+    const gone = await call((q, r) => removeMember(q, r, DEMO_ORG_ID, member.id), "DELETE");
+    expect(JSON.parse(gone.body).error.code).toBe("MEMBER_NOT_FOUND");
+  });
+
+  it("validates the email and permission codes, and stops a member granting what they lack", async () => {
+    resetMembers();
+    const bad = await call((q, r) => inviteMember(q, r, DEMO_ORG_ID), "POST", {
+      email: "nope",
+      permissions: [],
+    });
+    expect(JSON.parse(bad.body).error.details.fields[0].field).toBe("email");
+    const unknown = await call((q, r) => inviteMember(q, r, DEMO_ORG_ID), "POST", {
+      email: "a@b.co",
+      permissions: ["x.y"],
+    });
+    expect(JSON.parse(unknown.body).error.details.fields[0].field).toBe("permissions");
+    const over = await call(
+      (q, r) => inviteMember(q, r, DEMO_ORG_ID),
+      "POST",
+      { email: "a@b.co", permissions: ["members.delete"] },
+      "member:content_editor",
+    );
+    expect(JSON.parse(over.body).error.code).toBe("FORBIDDEN");
+  });
+
+  it("lists the seeded members", async () => {
+    resetMembers();
+    const listed = await call((q, r) => listMembers(q, r, DEMO_ORG_ID), "GET");
+    expect(
+      JSON.parse(listed.body)
+        .data.map((m: { status: string }) => m.status)
+        .sort(),
+    ).toEqual(["active", "expired", "invited"]);
+  });
+});

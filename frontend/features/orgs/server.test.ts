@@ -79,6 +79,19 @@ describe("getCurrentOrg", () => {
     expect(current.orgs.map((o) => o.id)).toEqual(["a"]);
   });
 
+  it("moves a member whose cookie or path names a foreign org to their first org (spec 4.3)", async () => {
+    // Core's list is member-filtered and by name; a foreign org answers 404 on GET /orgs/{id}.
+    core([org("mine-a"), org("mine-b")]);
+    const { getCurrentOrg } = await import("./server");
+    cookieJar.set("thomas_org", "foreign");
+    expect((await getCurrentOrg()).org?.id).toBe("mine-a");
+    pathname = "/orgs/foreign/knowledge-bases";
+    expect((await getCurrentOrg()).org?.id).toBe("mine-a");
+    cookieJar.delete("thomas_org");
+    pathname = "/chat";
+    expect((await getCurrentOrg()).org?.id).toBe("mine-a");
+  });
+
   it("reports a failed org list instead of pretending there is no org", async () => {
     core(null);
     const { getCurrentOrg } = await import("./server");

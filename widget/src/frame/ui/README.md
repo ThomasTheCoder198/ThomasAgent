@@ -11,7 +11,7 @@ composer, identity form, erase confirm. Plain DOM, no framework (frame budget is
   network and the parent window, so tests inject fakes.
 - `citations.ts`: sanitised markdown plus `[n]` / `[n.k]` → section pills (collapsed `×N`).
 - `boot.ts`: reads the frame meta, config and session, wires services, posts close/unread to the
-  parent origin, resumes the newest conversation. Runs only where `#app` and the meta tag exist.
+  parent origin, starts a blank chat on every load (no conversation list is read). Runs only where `#app` and the meta tag exist.
 
 ## Dependencies
 

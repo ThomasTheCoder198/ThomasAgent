@@ -87,3 +87,6 @@ task widget:build
 - Size gate fails: inspect dependency cost; do not raise the budget to hide growth.
 - Type aliases fail: regenerate the shared contracts with `task gen` before linting.
 - Assets missing: run `task widget:build`; the Go embed/Docker stage is owned by 7.3-2.
+
+## Blank chat on every load
+The frame draws a `pageSessionId` (`crypto.randomUUID()`, memory only) per page load and sends it with every session request. Core binds a conversation to that page session, so a reload shows an empty chat and the visitor cannot reopen earlier chats; the visitor identity, spend caps and "erase my data" still work from `localStorage`.

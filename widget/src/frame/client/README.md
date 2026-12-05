@@ -11,7 +11,9 @@ or the AI SDK. The frame UI consumes a small `ChatClient` interface.
   subscriptions; delayed recovery through stored conversation reads.
 - `sse.ts`: incremental SSE framing over native streams, with a decoder fallback.
 - `api.ts`: bearer-only fetch, one 401 refresh, catalog error messages and request IDs.
-- `session.ts`: `readFrameMeta`, credential storage fallback, session issuance and
+- `session.ts`: `readFrameMeta`, credential storage fallback, session issuance (each `createSession`
+  draws one in-memory `pageSessionId` with `crypto.randomUUID()` and sends it on every issue, so a
+  reload starts a new core page session and a token refresh keeps this one) and
   token refresh scheduling. Call `dispose()` to stop the refresh timer.
 
 ## Dependencies

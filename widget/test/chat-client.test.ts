@@ -204,6 +204,7 @@ describe("widget chat transport", () => {
     expect(fetcher).toHaveBeenCalledTimes(4);
     expect(JSON.parse(String(fetcher.mock.calls[2][1]?.body))).toEqual({
       parentOrigin: "https://parent.example",
+      pageSessionId: expect.any(String),
       visitorId: "visitor-1",
       credential: "secret",
     });
@@ -374,6 +375,7 @@ describe("visitor sessions and catalog errors", () => {
     expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body)).credential).toBe("secret");
     expect(JSON.parse(String(fetcher.mock.calls[2][1]?.body))).toEqual({
       parentOrigin: "https://parent.example",
+      pageSessionId: expect.any(String),
     });
   });
   it("provides polite vi/en catalog messages and an identity-form signal", () => {

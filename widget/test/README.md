@@ -11,6 +11,8 @@ Offline regression coverage for loader, frame, preview and public chat transport
 - `loader.test.ts`.
 - `markdown.test.ts`.
 - `preview.test.ts`.
+- `session.test.ts`: the page session id is stable within a session and new per page load.
+- `boot.test.ts`: a frame boot reads no conversation list.
 - `types.test.ts`.
 - `ui.test.ts`.
 

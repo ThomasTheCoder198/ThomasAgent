@@ -21,6 +21,8 @@ export interface SessionOptions {
   storage?: Pick<Storage, "getItem" | "setItem">;
   locale?: Locale;
   now?: () => number;
+  /** Test seam; production draws a random UUID once per createSession. */
+  newPageSessionId?: () => string;
 }
 
 export function readFrameMeta(
@@ -46,6 +48,9 @@ export function createSession(options: SessionOptions): Session {
   const fetcher = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
   const storageKey = STORAGE_PREFIX + options.key;
+  // One id per page load, never stored: core binds this page's conversations to it, so a reload (a new
+  // createSession) starts blank while a token refresh in the same page keeps its chat.
+  const pageSessionId = (options.newPageSessionId ?? (() => crypto.randomUUID()))();
   let storage = options.storage;
   let credential: Credential | undefined;
   let current: VisitorSession | undefined;
@@ -76,6 +81,7 @@ export function createSession(options: SessionOptions): Session {
         headers: requestHeaders(options.locale, { "Content-Type": "application/json" }),
         body: JSON.stringify({
           parentOrigin: options.parentOrigin,
+          pageSessionId,
           ...saved,
         } satisfies VisitorSessionInput),
       });

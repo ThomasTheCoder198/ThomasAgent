@@ -2,7 +2,7 @@ import { WidgetApi, requestHeaders, responseError, widgetPath } from "../client/
 import { createChatClient } from "../client/chat-client";
 import { createSession, readFrameMeta } from "../client/session";
 import { pickLocale } from "../i18n";
-import type { VisitorIdentityInput, WidgetConfigPublic, WidgetConversation } from "../../types";
+import type { VisitorIdentityInput, WidgetConfigPublic } from "../../types";
 import { mountApp } from "./app";
 import type { PreviewData } from "./app";
 
@@ -72,11 +72,6 @@ export async function bootFrame(doc: Document = document): Promise<void> {
       unread: () => post(UNREAD_MESSAGE),
     },
   });
-  // Resume the newest stored conversation; a failure here must not block a fresh chat.
-  try {
-    const newest = (await api.page<WidgetConversation[]>("/conversations")).data[0];
-    if (newest) await client.load(newest.id);
-  } catch {
-    /* the empty greeting state is a valid start */
-  }
+  // Every page load starts a blank chat: no conversation list is read here, and core would answer only
+  // for this page session anyway.
 }

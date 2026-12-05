@@ -16,7 +16,7 @@ import { UnitInput } from "./UnitInput";
 
 type SectionProps = { draft: WidgetDraft };
 
-function StatusAndOrigins({ draft, todaySpendUsd }: SectionProps & { todaySpendUsd: number }) {
+function StatusAndOrigins({ draft, todaySpendUsd }: SectionProps & { todaySpendUsd?: number }) {
   const t = useTranslations("widget");
   const locale = useLocale();
   const { fields, serverErrors, edit } = draft;
@@ -32,9 +32,11 @@ function StatusAndOrigins({ draft, todaySpendUsd }: SectionProps & { todaySpendU
             disabled={noOrigins}
             onCheckedChange={(enabled) => edit({ enabled })}
           />
-          <p className="tabular text-muted-foreground text-xs">
-            {t("spendToday", { amount: formatCost(todaySpendUsd, locale) })}
-          </p>
+          {todaySpendUsd !== undefined && (
+            <p className="tabular text-muted-foreground text-xs">
+              {t("spendToday", { amount: formatCost(todaySpendUsd, locale) })}
+            </p>
+          )}
         </div>
       </SettingsSection>
       <SettingsSection index={1} title={t("originsTitle")} hint={t("originsHint")}>
@@ -224,7 +226,7 @@ function Limits({ draft }: SectionProps) {
 }
 
 /** Settings rows, in the order an operator works: switch on, who may embed, how it looks, what it shows, what it may cost. */
-export function WidgetForm({ draft, todaySpendUsd }: SectionProps & { todaySpendUsd: number }) {
+export function WidgetForm({ draft, todaySpendUsd }: SectionProps & { todaySpendUsd?: number }) {
   return (
     <>
       <StatusAndOrigins draft={draft} todaySpendUsd={todaySpendUsd} />

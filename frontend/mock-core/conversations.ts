@@ -109,7 +109,15 @@ export function resetConversations() {
 
 export function listConversations(orgId: string): ConversationSummary[] {
   return [...storeOf(orgId).values()]
-    .map(({ id, title, agentId, lines, updatedAt, source, createdBy }) => ({ id, title, agentId, lines, updatedAt, source, createdBy }))
+    .map(({ id, title, agentId, lines, updatedAt, source, createdBy }) => ({
+      id,
+      title,
+      agentId,
+      lines,
+      updatedAt,
+      source,
+      createdBy,
+    }))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
@@ -169,6 +177,28 @@ function titleOf(messages: ChatMessage[], fallback: string): string {
   return firstText?.type === "text" ? firstText.text.slice(0, TITLE_LIMIT) : fallback;
 }
 
+type StoredConversation = NonNullable<ReturnType<ReturnType<typeof storeOf>["get"]>>;
+
+/** What a saved conversation keeps from the one it replaces: its title, source and creator. */
+function identityOf(existing: StoredConversation | undefined, messages: ChatMessage[], id: string) {
+  return {
+    title: existing?.title ?? titleOf(messages, id),
+    source: existing?.source ?? SOURCE_PLATFORM,
+    createdBy: existing?.createdBy ?? ownerAsCreator,
+  };
+}
+
+/** ...and its scope and last run. */
+function carriedOver(
+  existing: StoredConversation | undefined,
+  agent: AgentOfStore,
+  lastRun: RunSummary | null,
+) {
+  return { scope: existing?.scope ?? scopeOfAgent(agent), lastRun: lastRun ?? existing?.lastRun ?? null };
+}
+
+type AgentOfStore = NonNullable<ReturnType<typeof listAgentsOf>[number]>;
+
 export function saveConversation(
   orgId: string,
   id: string,
@@ -182,14 +212,11 @@ export function saveConversation(
   if (!agent) return;
   store.set(id, {
     id,
-    title: existing?.title ?? titleOf(messages, id),
     agentId: agent.id,
-    source: existing?.source ?? SOURCE_PLATFORM,
-    createdBy: existing?.createdBy ?? ownerAsCreator,
     lines: ["kb"],
     updatedAt: new Date().toISOString(),
-    scope: existing?.scope ?? scopeOfAgent(agent),
     messages,
-    lastRun: lastRun ?? existing?.lastRun ?? null,
+    ...identityOf(existing, messages, id),
+    ...carriedOver(existing, agent, lastRun),
   });
 }

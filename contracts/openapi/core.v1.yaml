@@ -3676,7 +3676,7 @@ components:
     InspectedRun:
       type: object
       additionalProperties: false
-      required: [id, conversationId, assistantMessageId, status, route, modelRef, errorCode, inputTokens, outputTokens, costUsd, startedAt, finishedAt, requestId]
+      required: [id, conversationId, assistantMessageId, status, route, modelRef, errorCode, inputTokens, outputTokens, startedAt, finishedAt, requestId]
       properties:
         id: { type: string, format: uuid }
         conversationId: { type: string, format: uuid }
@@ -3687,7 +3687,7 @@ components:
         errorCode: { type: string, description: Catalog code of a failed run; empty otherwise }
         inputTokens: { type: integer, format: int64 }
         outputTokens: { type: integer, format: int64 }
-        costUsd: { type: [number, "null"], description: "The run's priced LLM spend; null when nothing was priced (never 0 for unknown). Omitted for a member without usage.read (the type stays required until the web handles the absence, RBAC C5)." }
+        costUsd: { type: [number, "null"], description: "The run's priced LLM spend; null when nothing was priced (never 0 for unknown). Omitted for a member without usage.read." }
         startedAt: { type: string, format: date-time }
         finishedAt: { type: [string, "null"], format: date-time, description: Null while the run is open }
         requestId: { type: string, description: The X-Request-Id of the chat request that started the run; empty for runs created before it was stored }
@@ -3696,7 +3696,7 @@ components:
     InspectedStep:
       type: object
       additionalProperties: false
-      required: [step, kind, name, outcome, errorCode, inputTokens, outputTokens, durationMs, startedAt, detail, costUsd, costSource, calls, attempts, traceUrl]
+      required: [step, kind, name, outcome, errorCode, inputTokens, outputTokens, durationMs, startedAt, detail, costSource, calls, attempts, traceUrl]
       properties:
         step: { type: integer, minimum: 1, description: The logical step number the ledger rows join on }
         kind: { type: string, enum: [router, model, tool, rewrite, citation_check, compaction, title] }
@@ -3716,7 +3716,7 @@ components:
             rewrite: `kind` is `corrective` (a retried empty kb_search; also toolCallId and ragxTraceId) or `followup`
             (the follow-up question rewrite; `standalone` says chat.fast judged the question already standalone).
             citation_check: pairs, flagged. compaction: summarizedTurns. title: empty. A step from before M4 has an empty object.
-        costUsd: { type: [number, "null"], description: "Sum of the step's priced ledger rows; null when none was priced. Omitted for a member without usage.read (the type stays required until the web handles the absence, RBAC C5)." }
+        costUsd: { type: [number, "null"], description: "Sum of the step's priced ledger rows; null when none was priced. Omitted for a member without usage.read." }
         costSource:
           type: string
           enum: ["", provider, price_table, unknown, mixed]
@@ -3819,7 +3819,7 @@ components:
       type: object
       description: The data-usage stream part, sent once at the end of a completed run.
       additionalProperties: false
-      required: [runId, inputTokens, outputTokens, costUsd, ttftMs, durationMs, contextWindow]
+      required: [runId, inputTokens, outputTokens, ttftMs, durationMs, contextWindow]
       properties:
         runId: { type: string, format: uuid }
         inputTokens: { type: integer, format: int64 }
@@ -4496,7 +4496,7 @@ components:
     Widget:
       type: object
       additionalProperties: false
-      required: [id, agentId, publicKey, enabled, allowedOrigins, citationVisibility, identityForm, greeting, accentColor, locale, dailyUsd, visitorDailyUsd, retentionDays, embedSnippet, todaySpendUsd, createdAt, updatedAt]
+      required: [id, agentId, publicKey, enabled, allowedOrigins, citationVisibility, identityForm, greeting, accentColor, locale, dailyUsd, visitorDailyUsd, retentionDays, embedSnippet, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         agentId: { type: string, format: uuid }
@@ -4512,7 +4512,7 @@ components:
         visitorDailyUsd: { type: [number, "null"], description: "Per-visitor daily spend cap in USD; null = no cap." }
         retentionDays: { type: integer, minimum: 1, maximum: 3650 }
         embedSnippet: { type: string, description: "The one-line script tag to paste into the site." }
-        todaySpendUsd: { type: number, minimum: 0, description: "Cost in USD of the widget's LLM calls since 00:00 UTC today; 0 before any visitor chat." }
+        todaySpendUsd: { type: number, minimum: 0, description: "Cost in USD of the widget's LLM calls since 00:00 UTC today; 0 before any visitor chat. Omitted for a member without usage.read (RBAC D12); dailyUsd and visitorDailyUsd are settings and always present." }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
     WidgetInput:
@@ -4533,7 +4533,7 @@ components:
     McpKey:
       type: object
       additionalProperties: false
-      required: [id, name, keyPrefix, status, ratePerMinute, dailyCapUsd, expiresAt, lastUsedAt, callsToday, spendTodayUsd, createdAt]
+      required: [id, name, keyPrefix, status, ratePerMinute, dailyCapUsd, expiresAt, lastUsedAt, callsToday, createdAt]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -4544,7 +4544,7 @@ components:
         expiresAt: { type: [string, "null"], format: date-time }
         lastUsedAt: { type: [string, "null"], format: date-time, description: "Rounded to CORE_MCP_SERVER_LAST_USED_RESOLUTION." }
         callsToday: { type: integer, minimum: 0, description: "ask_agent calls since 00:00 UTC today." }
-        spendTodayUsd: { type: number, minimum: 0, description: "Cost in USD of the key's LLM calls since 00:00 UTC today." }
+        spendTodayUsd: { type: number, minimum: 0, description: "Cost in USD of the key's LLM calls since 00:00 UTC today. Omitted for a member without usage.read (RBAC D12); dailyCapUsd is a setting and always present." }
         createdAt: { type: string, format: date-time }
     McpKeyInput:
       type: object
@@ -4620,13 +4620,13 @@ components:
     WidgetVisitor:
       type: object
       additionalProperties: false
-      required: [id, conversationCount, spendUsd, createdAt, lastSeenAt]
+      required: [id, conversationCount, createdAt, lastSeenAt]
       properties:
         id: { type: string }
         name: { type: [string, "null"] }
         email: { type: [string, "null"] }
         conversationCount: { type: integer, minimum: 0 }
-        spendUsd: { type: number, minimum: 0, description: "Lifetime spend for this visitor in this widget." }
+        spendUsd: { type: number, minimum: 0, description: "Lifetime spend for this visitor in this widget. Omitted for a member without usage.read (RBAC D12)." }
         createdAt: { type: string, format: date-time }
         lastSeenAt: { type: string, format: date-time }
     WidgetCitationLocator:

@@ -89,7 +89,7 @@ function inspectionOf(runId: string): RunInspection {
       ? withUnpricedModel(withRewrite(STANDARD_STEPS))
       : STANDARD_STEPS;
   const steps = templates.map((template, index) => stepOf(runId, template, index + 1, legacy));
-  const priced = steps.flatMap((s) => (s.costUsd === null ? [] : [s.costUsd]));
+  const priced = steps.flatMap((s) => (s.costUsd == null ? [] : [s.costUsd]));
   const duration = RUN_DURATION_MS + (unpriced ? REWRITE_STEP.durationMs : 0);
   return {
     run: {

@@ -80,7 +80,7 @@ function StationTable({ stations, usage, runId }: TableProps) {
                 {tChat("tokens", { count: formatTokens(usage.inputTokens + usage.outputTokens, locale) })}
               </td>
               <td className="pt-1 text-right">
-                {usage.costUsd !== null && `${t("cost")} ${formatCost(usage.costUsd, locale)}`}
+                {typeof usage.costUsd === "number" && `${t("cost")} ${formatCost(usage.costUsd, locale)}`}
               </td>
             </tr>
           )}

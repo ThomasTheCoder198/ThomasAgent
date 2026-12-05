@@ -11,6 +11,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/service"
+	membermiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
@@ -65,7 +66,7 @@ func (c *MCPKeyController) HandleListKeys(ctx *gin.Context) {
 		return
 	}
 	page, err := c.keys.List(ctx.Request.Context(), agent, params)
-	httpx.RespondPage(ctx, http.StatusOK, dto.NewKeyListResponse(page.Items, model.EndpointURL(c.PublicOrigin, agent), c.Enabled), page.Info(params), err)
+	httpx.RespondPage(ctx, http.StatusOK, dto.NewKeyListResponse(page.Items, model.EndpointURL(c.PublicOrigin, agent), c.Enabled, membermiddleware.SeesMoney(ctx.Request.Context())), page.Info(params), err)
 }
 
 func (c *MCPKeyController) HandleCreateKey(ctx *gin.Context) {
@@ -84,7 +85,7 @@ func (c *MCPKeyController) HandleCreateKey(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	httpx.Success(ctx, http.StatusCreated, dto.NewKeyCreatedResponse(view, secret, model.EndpointURL(c.PublicOrigin, agent)))
+	httpx.Success(ctx, http.StatusCreated, dto.NewKeyCreatedResponse(view, secret, model.EndpointURL(c.PublicOrigin, agent), membermiddleware.SeesMoney(ctx.Request.Context())))
 }
 
 func (c *MCPKeyController) HandleUpdateKey(ctx *gin.Context) {
@@ -132,5 +133,5 @@ func respondKey(ctx *gin.Context, view model.KeyView, err error) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	httpx.Success(ctx, http.StatusOK, dto.NewKeyResponse(view))
+	httpx.Success(ctx, http.StatusOK, dto.NewKeyResponse(view, membermiddleware.SeesMoney(ctx.Request.Context())))
 }

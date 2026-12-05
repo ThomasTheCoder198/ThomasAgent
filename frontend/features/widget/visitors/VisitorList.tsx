@@ -63,7 +63,9 @@ export function VisitorList({ state, onOpen, onMore, onRetry }: Props) {
                   )}
                 </TableCell>
                 <TableCell className="tabular text-right">{v.conversationCount}</TableCell>
-                <TableCell className="tabular text-right">{formatCost(v.spendUsd, locale)}</TableCell>
+                <TableCell className="tabular text-right">
+                  {v.spendUsd === undefined ? "" : formatCost(v.spendUsd, locale)}
+                </TableCell>
                 <TableCell className="text-muted-foreground text-caption hidden text-right sm:table-cell">
                   {formatDateTime(v.lastSeenAt, locale)}
                 </TableCell>

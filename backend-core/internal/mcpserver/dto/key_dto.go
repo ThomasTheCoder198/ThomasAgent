@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/costmask"
 )
 
 // KeyRequest is the body of POST /agents/{agentId}/mcp-keys. A missing or null limit means the platform default (rate)
@@ -46,15 +47,17 @@ type KeyResponse struct {
 	ExpiresAt     *time.Time `json:"expiresAt"`
 	LastUsedAt    *time.Time `json:"lastUsedAt"`
 	CallsToday    int        `json:"callsToday"`
-	SpendTodayUSD float64    `json:"spendTodayUsd"`
-	CreatedAt     time.Time  `json:"createdAt"`
+	// SpendTodayUSD is what the key consumed today: omitted for a member without usage.read (RBAC D12). DailyCapUSD is a
+	// setting and stays visible.
+	SpendTodayUSD costmask.Cost `json:"spendTodayUsd,omitzero"`
+	CreatedAt     time.Time     `json:"createdAt"`
 }
 
-func NewKeyResponse(v model.KeyView) KeyResponse {
+func NewKeyResponse(v model.KeyView, seeMoney bool) KeyResponse {
 	k := v.Key
 	return KeyResponse{ID: k.ID, Name: k.Name, KeyPrefix: k.Prefix, Status: string(v.Status), RatePerMinute: k.RatePerMinute,
 		DailyCapUSD: k.DailyCapUSD, ExpiresAt: k.ExpiresAt, LastUsedAt: k.LastUsedAt, CallsToday: v.CallsToday,
-		SpendTodayUSD: v.SpendTodayUSD, CreatedAt: k.CreatedAt}
+		SpendTodayUSD: costmask.Amount(v.SpendTodayUSD, seeMoney), CreatedAt: k.CreatedAt}
 }
 
 // KeyCreatedResponse is McpKeyCreated, the only response that carries a secret.
@@ -64,8 +67,8 @@ type KeyCreatedResponse struct {
 	EndpointURL string      `json:"endpointUrl"`
 }
 
-func NewKeyCreatedResponse(v model.KeyView, secret, endpointURL string) KeyCreatedResponse {
-	return KeyCreatedResponse{Key: NewKeyResponse(v), Secret: secret, EndpointURL: endpointURL}
+func NewKeyCreatedResponse(v model.KeyView, secret, endpointURL string, seeMoney bool) KeyCreatedResponse {
+	return KeyCreatedResponse{Key: NewKeyResponse(v, seeMoney), Secret: secret, EndpointURL: endpointURL}
 }
 
 // KeyListResponse is McpKeyList; the page cursor travels in meta.page.
@@ -75,10 +78,10 @@ type KeyListResponse struct {
 	ServerEnabled bool          `json:"serverEnabled"`
 }
 
-func NewKeyListResponse(items []model.KeyView, endpointURL string, serverEnabled bool) KeyListResponse {
+func NewKeyListResponse(items []model.KeyView, endpointURL string, serverEnabled, seeMoney bool) KeyListResponse {
 	out := make([]KeyResponse, 0, len(items))
 	for _, v := range items {
-		out = append(out, NewKeyResponse(v))
+		out = append(out, NewKeyResponse(v, seeMoney))
 	}
 	return KeyListResponse{Items: out, EndpointURL: endpointURL, ServerEnabled: serverEnabled}
 }

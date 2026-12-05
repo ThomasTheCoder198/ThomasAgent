@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -85,4 +86,12 @@ func TestOrgQuery_LabelIsRegisteredLikeAnyOther(t *testing.T) {
 	require.Panics(t, func() {
 		NewLabelRegistry(nil).Register(&engine.RouterGroup, http.MethodGet, "/y", OrgQuery("", permission.UsageRead, nil), func(*gin.Context) {})
 	}, "no query parameter names no org")
+}
+
+func TestSeesMoney(t *testing.T) {
+	ctx := func(p model.Principal) context.Context { return WithPrincipal(context.Background(), p) }
+	require.True(t, SeesMoney(context.Background()), "no principal (worker, test) keeps the amounts")
+	require.True(t, SeesMoney(ctx(model.Principal{Kind: authmodel.KindPlatformAdmin})))
+	require.True(t, SeesMoney(ctx(model.Principal{Kind: authmodel.KindMember, Permissions: setOf(t, string(permission.UsageRead))})))
+	require.False(t, SeesMoney(ctx(model.Principal{Kind: authmodel.KindMember, Permissions: setOf(t, string(permission.ChatUse))})))
 }

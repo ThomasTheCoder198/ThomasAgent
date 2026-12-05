@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/costmask"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
 )
@@ -18,13 +19,14 @@ type VisitorResponse struct {
 	CreatedAt         time.Time `json:"createdAt"`
 	LastSeenAt        time.Time `json:"lastSeenAt"`
 	ConversationCount int       `json:"conversationCount"`
-	SpendUSD          float64   `json:"spendUsd"`
+	// SpendUSD is what the visitor consumed: omitted for a member without usage.read (RBAC D12).
+	SpendUSD costmask.Cost `json:"spendUsd,omitzero"`
 }
 
-func NewVisitorResponses(items []model.Visitor) []VisitorResponse {
+func NewVisitorResponses(items []model.Visitor, seeMoney bool) []VisitorResponse {
 	result := make([]VisitorResponse, 0, len(items))
 	for _, v := range items {
-		result = append(result, VisitorResponse{ID: v.ID, Name: v.Name, Email: v.Email, CreatedAt: v.CreatedAt, LastSeenAt: v.LastSeenAt, ConversationCount: v.ConversationCount, SpendUSD: v.SpendUSD})
+		result = append(result, VisitorResponse{ID: v.ID, Name: v.Name, Email: v.Email, CreatedAt: v.CreatedAt, LastSeenAt: v.LastSeenAt, ConversationCount: v.ConversationCount, SpendUSD: costmask.Amount(v.SpendUSD, seeMoney)})
 	}
 	return result
 }

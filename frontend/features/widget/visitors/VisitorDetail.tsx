@@ -101,8 +101,9 @@ export function VisitorDetail({ orgId, agentId, visitor, onBack, onErased }: Pro
           <p className="text-muted-foreground text-sm break-all">{visitor.email}</p>
         )}
         <p className="text-muted-foreground tabular text-caption mt-1">
-          {t("lastSeen", { when: formatDateTime(visitor.lastSeenAt, locale) })} ·{" "}
-          {t("spend", { amount: formatCost(visitor.spendUsd, locale) })}
+          {t("lastSeen", { when: formatDateTime(visitor.lastSeenAt, locale) })}
+          {visitor.spendUsd !== undefined &&
+            ` · ${t("spend", { amount: formatCost(visitor.spendUsd, locale) })}`}
         </p>
       </div>
       <RemoteBoundary state={state} onRetry={reload} failedTitle={t("conversationsFailed")}>

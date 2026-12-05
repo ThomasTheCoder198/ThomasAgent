@@ -13,6 +13,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/permission"
 )
 
 // PathParamOrgID is the org route parameter RequireMember reads; it equals the organization middleware's.
@@ -90,6 +91,13 @@ func principalOrUser(ctx context.Context) (model.Principal, bool) {
 		return model.Principal{}, false
 	}
 	return model.Principal{UserID: user.ID, Kind: user.Kind}, true
+}
+
+// SeesMoney is the D12 rule for a controller: false only for a request whose principal lacks usage.read. The admin, a
+// member holding it and a request with no principal (a worker, a test) see amounts.
+func SeesMoney(ctx context.Context) bool {
+	p, ok := PrincipalFrom(ctx)
+	return !ok || p.Can(permission.UsageRead)
 }
 
 // ContextPrincipalReader gives the membership service the principal the middleware loaded; the service stays safe

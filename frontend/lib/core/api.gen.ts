@@ -2937,8 +2937,8 @@ export interface components {
             inputTokens: number;
             /** Format: int64 */
             outputTokens: number;
-            /** @description The run's priced LLM spend; null when nothing was priced (never 0 for unknown). Omitted for a member without usage.read (the type stays required until the web handles the absence, RBAC C5). */
-            costUsd: number | null;
+            /** @description The run's priced LLM spend; null when nothing was priced (never 0 for unknown). Omitted for a member without usage.read. */
+            costUsd?: number | null;
             /** Format: date-time */
             startedAt: string;
             /**
@@ -2981,8 +2981,8 @@ export interface components {
             detail: {
                 [key: string]: unknown;
             };
-            /** @description Sum of the step's priced ledger rows; null when none was priced. Omitted for a member without usage.read (the type stays required until the web handles the absence, RBAC C5). */
-            costUsd: number | null;
+            /** @description Sum of the step's priced ledger rows; null when none was priced. Omitted for a member without usage.read. */
+            costUsd?: number | null;
             /**
              * @description Empty when the step has no ledger row (and for a member without usage.read); mixed when its calls have different sources.
              * @enum {string}
@@ -3103,7 +3103,7 @@ export interface components {
             /** Format: int64 */
             outputTokens: number;
             /** @description Null when the provider reports no cost. Omitted, in the live stream and in stored messages, for a member without usage.read (RBAC D12). */
-            costUsd: number | null;
+            costUsd?: number | null;
             /** Format: int64 */
             ttftMs: number;
             /** Format: int64 */
@@ -3782,8 +3782,8 @@ export interface components {
             retentionDays: number;
             /** @description The one-line script tag to paste into the site. */
             embedSnippet: string;
-            /** @description Cost in USD of the widget's LLM calls since 00:00 UTC today; 0 before any visitor chat. */
-            todaySpendUsd: number;
+            /** @description Cost in USD of the widget's LLM calls since 00:00 UTC today; 0 before any visitor chat. Omitted for a member without usage.read (RBAC D12); dailyUsd and visitorDailyUsd are settings and always present. */
+            todaySpendUsd?: number;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -3830,8 +3830,8 @@ export interface components {
             lastUsedAt: string | null;
             /** @description ask_agent calls since 00:00 UTC today. */
             callsToday: number;
-            /** @description Cost in USD of the key's LLM calls since 00:00 UTC today. */
-            spendTodayUsd: number;
+            /** @description Cost in USD of the key's LLM calls since 00:00 UTC today. Omitted for a member without usage.read (RBAC D12); dailyCapUsd is a setting and always present. */
+            spendTodayUsd?: number;
             /** Format: date-time */
             createdAt: string;
         };
@@ -3909,8 +3909,8 @@ export interface components {
             name?: string | null;
             email?: string | null;
             conversationCount: number;
-            /** @description Lifetime spend for this visitor in this widget. */
-            spendUsd: number;
+            /** @description Lifetime spend for this visitor in this widget. Omitted for a member without usage.read (RBAC D12). */
+            spendUsd?: number;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */

@@ -56,7 +56,7 @@ export type StepCostView =
  */
 export function stepCostOf(step: InspectedStep): StepCostView {
   if (step.costSource === "unknown") return { kind: "unknown" };
-  if (step.costUsd === null) return { kind: "none" };
+  if (step.costUsd == null) return { kind: "none" }; // absent for a member without usage.read
   return step.costSource === "mixed"
     ? { kind: "mixed", usd: step.costUsd }
     : { kind: "priced", usd: step.costUsd };
@@ -64,7 +64,7 @@ export function stepCostOf(step: InspectedStep): StepCostView {
 
 /** The whole run's cost: null with unpriced calls is "unknown" (the ledger has them), null otherwise is "–". */
 export function runCostOf({ run, unpricedCalls }: RunInspection): StepCostView {
-  if (run.costUsd !== null)
+  if (run.costUsd != null)
     return unpricedCalls > 0 ? { kind: "mixed", usd: run.costUsd } : { kind: "priced", usd: run.costUsd };
   return unpricedCalls > 0 ? { kind: "unknown" } : { kind: "none" };
 }

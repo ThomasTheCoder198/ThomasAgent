@@ -28,6 +28,10 @@ type Cost struct {
 // Mask returns the cost for a caller that may see money when seeMoney is true, and a hidden one otherwise.
 func Mask(usd *float64, seeMoney bool) Cost { return Cost{USD: usd, Hidden: !seeMoney} }
 
+// Amount is Mask for a measured amount that is never unknown (a daily spend sum): a visible one marshals as the number,
+// exactly as the plain float64 did.
+func Amount(usd float64, seeMoney bool) Cost { return Mask(&usd, seeMoney) }
+
 // IsZero makes `json:",omitzero"` drop a hidden cost.
 func (c Cost) IsZero() bool { return c.Hidden }
 

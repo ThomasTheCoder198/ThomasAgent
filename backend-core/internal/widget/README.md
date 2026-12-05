@@ -44,3 +44,5 @@ The public surface starts here: `GET /public/v1/widgets/{key}/config`, `POST …
 Operator and public conversation previews contain only the newest configured default message page. Dedicated `/messages` reads page backwards by sequence/id. Public conversation routes are visitor-token authenticated and use the signed widget/visitor/org; public history exposes text parts and empty metadata, while operator history keeps stored parts. The widget client loads one newest page.
 
 Spend caps (7.4-3): the public chat refuses a message with `402 WIDGET_BUDGET_EXCEEDED` (`details.scope` `platform|org|widget|visitor`) once a daily cap is reached, before any run exists; the first platform, org or widget block of a UTC day also writes audit `widget.budget_exceeded` and increments `core_widget_budget_blocked_total` once, which the Grafana rule `core-widget-budget-blocked` alerts on. See `service/README.md`.
+
+- `todaySpendUsd` (widget) and `spendUsd` (visitors) are omitted for a member without `usage.read` (RBAC D12, `costmask`); `dailyUsd` and `visitorDailyUsd` are settings and stay.

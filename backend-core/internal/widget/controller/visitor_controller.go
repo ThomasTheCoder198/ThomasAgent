@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	membermiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/dto"
@@ -46,7 +47,7 @@ func (c *VisitorController) HandleListVisitors(ctx *gin.Context) {
 		return
 	}
 	page, err := c.visitors.List(ctx.Request.Context(), agent, params)
-	httpx.RespondPage(ctx, http.StatusOK, dto.NewVisitorResponses(page.Items), page.Info(params), err)
+	httpx.RespondPage(ctx, http.StatusOK, dto.NewVisitorResponses(page.Items, membermiddleware.SeesMoney(ctx.Request.Context())), page.Info(params), err)
 }
 func (c *VisitorController) HandleVisitorConversations(ctx *gin.Context) {
 	agent, err := agentID(ctx, errors.ErrWidgetNotFound)

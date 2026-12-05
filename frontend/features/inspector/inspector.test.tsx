@@ -429,3 +429,24 @@ describe("approval chain links", () => {
     expect(screen.getByRole("button", { name: /Tiếp tục từ lượt chạy 7a1f0c52/ })).toBeInTheDocument();
   });
 });
+
+describe("a member without usage.read", () => {
+  it("renders the inspector when core sends no costUsd anywhere, and states no cost", () => {
+    const run: Partial<RunInspection["run"]> = { ...inspection([]).run };
+    delete run.costUsd;
+    const bare: Partial<InspectedStep> = step({ step: 1, kind: "model", name: "chat", calls: 1 });
+    delete bare.costUsd;
+    render(
+      withIntl(
+        <InspectorWaterfall
+          inspection={{ run, steps: [bare], unpricedCalls: 0 } as RunInspection}
+          stations={[]}
+        />,
+      ),
+    );
+
+    expect(screen.getByRole("button", { name: /chat/i })).toBeInTheDocument();
+    expect(screen.queryByText(/\$\d/)).not.toBeInTheDocument();
+    expect(screen.queryByText(en.common.costUnknown)).not.toBeInTheDocument();
+  });
+});

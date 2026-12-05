@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/costmask"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
 )
 
@@ -45,12 +46,14 @@ type WidgetResponse struct {
 	VisitorDailyUSD    *float64  `json:"visitorDailyUsd"`
 	RetentionDays      int       `json:"retentionDays"`
 	EmbedSnippet       string    `json:"embedSnippet"`
-	TodaySpendUSD      float64   `json:"todaySpendUsd"`
-	CreatedAt          time.Time `json:"createdAt"`
-	UpdatedAt          time.Time `json:"updatedAt"`
+	// TodaySpendUSD is what the widget consumed today: omitted for a member without usage.read (RBAC D12). DailyUSD and
+	// VisitorDailyUSD are settings and stay visible.
+	TodaySpendUSD costmask.Cost `json:"todaySpendUsd,omitzero"`
+	CreatedAt     time.Time     `json:"createdAt"`
+	UpdatedAt     time.Time     `json:"updatedAt"`
 }
 
-func NewWidgetResponse(view model.WidgetView) WidgetResponse {
+func NewWidgetResponse(view model.WidgetView, seeMoney bool) WidgetResponse {
 	w := view.Widget
 	origins := w.AllowedOrigins
 	if origins == nil {
@@ -59,7 +62,7 @@ func NewWidgetResponse(view model.WidgetView) WidgetResponse {
 	return WidgetResponse{ID: w.ID, AgentID: w.AgentID, PublicKey: w.PublicKey, Enabled: w.Enabled, AllowedOrigins: origins,
 		CitationVisibility: string(w.CitationVisibility), IdentityForm: string(w.IdentityForm), Greeting: w.Greeting,
 		AccentColor: w.AccentColor, Locale: w.Locale, DailyUSD: w.DailyUSD, VisitorDailyUSD: w.VisitorDailyUSD,
-		RetentionDays: w.RetentionDays, EmbedSnippet: view.EmbedSnippet, TodaySpendUSD: view.TodaySpendUSD,
+		RetentionDays: w.RetentionDays, EmbedSnippet: view.EmbedSnippet, TodaySpendUSD: costmask.Amount(view.TodaySpendUSD, seeMoney),
 		CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt}
 }
 

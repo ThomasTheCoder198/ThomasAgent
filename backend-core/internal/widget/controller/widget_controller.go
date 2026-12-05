@@ -110,5 +110,5 @@ func respondWidget(ctx *gin.Context, view widgetmodel.WidgetView, err error) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	httpx.Success(ctx, http.StatusOK, dto.NewWidgetResponse(view))
+	httpx.Success(ctx, http.StatusOK, dto.NewWidgetResponse(view, membermiddleware.SeesMoney(ctx.Request.Context())))
 }

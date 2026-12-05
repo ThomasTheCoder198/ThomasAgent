@@ -137,7 +137,7 @@ export function KeyTable({ keys, onEdit, onRevoke }: Props) {
               <TableCell className="px-2 text-right">
                 <span className="tabular block">{key.callsToday}</span>
                 <span className="text-muted-foreground text-caption block whitespace-nowrap">
-                  {formatCost(key.spendTodayUsd, locale)}
+                  {key.spendTodayUsd === undefined ? "" : formatCost(key.spendTodayUsd, locale)}
                 </span>
                 <span className="text-muted-foreground text-caption block whitespace-nowrap">
                   {key.dailyCapUsd === null

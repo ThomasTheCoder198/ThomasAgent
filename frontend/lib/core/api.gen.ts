@@ -1240,7 +1240,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** @description The org's conversations, most recently updated first, one cursor page at a time. Send the previous response's meta.page.cursor to get the next page; a null cursor marks the last page. Every row has lines ["kb"] because every Agent has one KB. A conversation only exists after a chat (M2b), so this request is not part of the API collection's run yet. `owner=me` (the default) lists the caller's own platform conversations. `owner=all` needs conversations.read (FORBIDDEN without it) and lists every conversation of the org, whatever its source (platform, widget, MCP), except the platform admin's, which only the admin sees; the caller's own conversations are always included. Conversations of other people are read-only: only the creator can chat in one. */
+        /** @description The org's conversations, most recently updated first, one cursor page at a time. Send the previous response's meta.page.cursor to get the next page; a null cursor marks the last page. Every row has lines ["kb"] because every Agent has one KB. A conversation only exists after a chat (M2b), so this request is not part of the API collection's run yet. The list is scoped by the caller's permissions, not by a parameter (a stale `owner` query parameter is ignored): the platform admin sees every conversation of the org (platform chats of all users, widget, MCP); a member with conversations.read sees every conversation except those created by the platform admin; any other member sees only their own. Conversations of other people are read-only: only the creator can chat in one. 403 comes only from the route label, for a member who holds neither chat.use nor conversations.read. */
         get: operations["listConversations"];
         put?: never;
         post?: never;
@@ -6724,8 +6724,6 @@ export interface operations {
                 cursor?: components["parameters"]["Cursor"];
                 /** @description Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`. */
                 limit?: components["parameters"]["Limit"];
-                /** @description Whose conversations to list. `all` needs the conversations.read permission. */
-                owner?: "me" | "all";
             };
             header?: never;
             path: {

@@ -53,9 +53,9 @@ type ConversationRepo interface {
 	GetReadable(ctx context.Context, db postgres.DBTX, id uuid.UUID, includeOthers bool) (model.Conversation, error)
 	GetConversationForUpdate(ctx context.Context, db postgres.DBTX, id uuid.UUID) (model.Conversation, error)
 	// ListPage returns up to limit+1 rows after (afterUpdated, afterID); the extra row tells the caller a next page exists.
-	// OwnerMine lists the caller's app conversations; OwnerAll lists every channel's conversations but the admin's, plus the
-	// caller's own, so the caller must hold conversations.read (the service checks).
-	ListPage(ctx context.Context, db postgres.DBTX, afterUpdated *time.Time, afterID uuid.UUID, limit int, owner model.OwnerFilter) ([]model.Conversation, error)
+	// ScopeOwn lists the caller's app conversations; ScopeReadable lists every channel's conversations but the admin's, plus
+	// the caller's own (the service picks the scope from the caller's permissions).
+	ListPage(ctx context.Context, db postgres.DBTX, afterUpdated *time.Time, afterID uuid.UUID, limit int, scope model.ListScope) ([]model.Conversation, error)
 	// Creators names the users behind the given conversations' user ids, for the read-only label.
 	Creators(ctx context.Context, db postgres.DBTX, userIDs []uuid.UUID) (map[uuid.UUID]model.Creator, error)
 	SetTitle(ctx context.Context, db postgres.DBTX, id uuid.UUID, title string) error
@@ -220,7 +220,7 @@ func getOwned(ctx context.Context, db postgres.DBTX, id uuid.UUID, lock string) 
 }
 
 // ListPage reads exactly limit rows; the caller asks for pagination.Params.Fetch() to learn whether a next page exists.
-func (conversationRepo) ListPage(ctx context.Context, db postgres.DBTX, afterUpdated *time.Time, afterID uuid.UUID, limit int, owner model.OwnerFilter) ([]model.Conversation, error) {
+func (conversationRepo) ListPage(ctx context.Context, db postgres.DBTX, afterUpdated *time.Time, afterID uuid.UUID, limit int, scope model.ListScope) ([]model.Conversation, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
 		return nil, err
@@ -229,17 +229,15 @@ func (conversationRepo) ListPage(ctx context.Context, db postgres.DBTX, afterUpd
 	if err != nil {
 		return nil, err
 	}
-	scope := `channel = 'app' AND user_id = $2`
-	if owner == model.OwnerAll {
-		// $6 is the admin's kind. The caller's own rows stay in even when the caller is the admin.
-		scope = `(user_id = $2 OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id = conversations.user_id AND u.kind = $6))`
-	}
+	where := `channel = 'app' AND user_id = $2`
 	args := []any{tenantID, userID, afterUpdated, afterID, limit}
-	if owner == model.OwnerAll {
+	if scope == model.ScopeReadable {
+		// $6 is the admin's kind. The caller's own rows stay in even when the caller is the admin.
+		where = `(user_id = $2 OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id = conversations.user_id AND u.kind = $6))`
 		args = append(args, platformAdminKind)
 	}
 	rows, err := db.Query(ctx, `SELECT `+conversationColumns+` FROM conversations
-		WHERE tenant_id = $1 AND `+scope+` AND ($3::timestamptz IS NULL OR (updated_at, id) < ($3, $4))
+		WHERE tenant_id = $1 AND `+where+` AND ($3::timestamptz IS NULL OR (updated_at, id) < ($3, $4))
 		ORDER BY updated_at DESC, id DESC LIMIT $5`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list conversations: %w", err)

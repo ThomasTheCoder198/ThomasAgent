@@ -25,8 +25,9 @@ import (
 )
 
 type ConversationService interface {
-	// List with OwnerAll needs conversations.read; without it the answer is FORBIDDEN, not an empty list.
-	List(ctx context.Context, params pagination.Params, owner model.OwnerFilter) (pagination.Page[model.ConversationSummary], error)
+	// List is scoped by the caller's permissions: the admin and conversations.read see every readable conversation, anyone
+	// else only their own. It never answers FORBIDDEN.
+	List(ctx context.Context, params pagination.Params) (pagination.Page[model.ConversationSummary], error)
 	Get(ctx context.Context, id uuid.UUID) (model.ConversationDetail, error)
 	Messages(ctx context.Context, id uuid.UUID, params pagination.Params) (pagination.Page[model.Message], error)
 	Rename(ctx context.Context, id uuid.UUID, title string) error
@@ -74,10 +75,18 @@ func (s *ConversationServiceImpl) readable(ctx context.Context, id uuid.UUID) (m
 	return s.conversations.GetReadable(ctx, s.pool, id, s.readsOthers(ctx))
 }
 
-func (s *ConversationServiceImpl) List(ctx context.Context, params pagination.Params, owner model.OwnerFilter) (pagination.Page[model.ConversationSummary], error) {
-	if owner == model.OwnerAll && !s.readsOthers(ctx) {
-		return pagination.Page[model.ConversationSummary]{}, errors.ErrForbidden
+// listScope is the list's only scoping input (owner decision 2026-12-06): the caller's permissions. The admin and a
+// holder of conversations.read list everything they may read; anyone else, and a caller with no principal, lists only
+// their own. There is no request parameter and no refusal, so the answer for a caller without the permission is
+// simply the shorter list.
+func (s *ConversationServiceImpl) listScope(ctx context.Context) model.ListScope {
+	if s.readsOthers(ctx) {
+		return model.ScopeReadable
 	}
+	return model.ScopeOwn
+}
+
+func (s *ConversationServiceImpl) List(ctx context.Context, params pagination.Params) (pagination.Page[model.ConversationSummary], error) {
 	var after *time.Time
 	var afterID uuid.UUID
 	if params.Cursor != "" {
@@ -91,7 +100,7 @@ func (s *ConversationServiceImpl) List(ctx context.Context, params pagination.Pa
 		}
 		after, afterID = &at, parsed
 	}
-	rows, err := s.conversations.ListPage(ctx, s.pool, after, afterID, params.Fetch(), owner)
+	rows, err := s.conversations.ListPage(ctx, s.pool, after, afterID, params.Fetch(), s.listScope(ctx))
 	if err != nil {
 		return pagination.Page[model.ConversationSummary]{}, errors.Normalize(err)
 	}

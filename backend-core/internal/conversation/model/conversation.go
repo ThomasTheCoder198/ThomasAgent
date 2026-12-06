@@ -82,12 +82,13 @@ func SourceOf(channel string) string {
 	}
 }
 
-// OwnerFilter says whose conversations a list returns: the caller's own, or every one the caller may read.
-type OwnerFilter int
+// ListScope says whose conversations a list returns. It comes from the caller's permissions, never from the request:
+// the caller's own only, or every one the caller may read (the platform admin and a holder of conversations.read).
+type ListScope int
 
 const (
-	OwnerMine OwnerFilter = iota
-	OwnerAll
+	ScopeOwn ListScope = iota
+	ScopeReadable
 )
 
 // Creator is the user who created a conversation, for labelling read-only ones.

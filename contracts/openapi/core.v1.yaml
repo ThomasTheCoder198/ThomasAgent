@@ -1377,19 +1377,15 @@ paths:
         The org's conversations, most recently updated first, one cursor page at a time. Send the previous
         response's meta.page.cursor to get the next page; a null cursor marks the last page. Every row has
         lines ["kb"] because every Agent has one KB. A conversation only exists after a chat (M2b), so this
-        request is not part of the API collection's run yet. `owner=me` (the default) lists the caller's own
-        platform conversations. `owner=all` needs conversations.read (FORBIDDEN without it) and lists every
-        conversation of the org, whatever its source (platform, widget, MCP), except the platform admin's, which
-        only the admin sees; the caller's own conversations are always included. Conversations of other people are
-        read-only: only the creator can chat in one.
+        request is not part of the API collection's run yet. The list is scoped by the caller's permissions, not by a
+        parameter (a stale `owner` query parameter is ignored): the platform admin sees every conversation of the
+        org (platform chats of all users, widget, MCP); a member with conversations.read sees every conversation
+        except those created by the platform admin; any other member sees only their own. Conversations of other
+        people are read-only: only the creator can chat in one. 403 comes only from the route label, for a member
+        who holds neither chat.use nor conversations.read.
       parameters:
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
-        - name: owner
-          in: query
-          required: false
-          description: Whose conversations to list. `all` needs the conversations.read permission.
-          schema: { type: string, enum: [me, all], default: me }
       responses:
         "200":
           description: One page of conversations.

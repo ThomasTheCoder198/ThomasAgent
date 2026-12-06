@@ -290,7 +290,10 @@ func TestConversations_StopSteerApproveOwnerOnly(t *testing.T) {
 	require.NoError(t, err, "the creator still can")
 }
 
-func TestConversations_ListAllNeedsPermission(t *testing.T) {
+// TestConversations_ListScopeFollowsPermission pins the one-list rule (owner decision 2026-12-06): the list is scoped by
+// the caller's permissions alone. There is no owner parameter (a stale client may still send one: it changes nothing)
+// and no 403 for any caller.
+func TestConversations_ListScopeFollowsPermission(t *testing.T) {
 	f := newRBACFixture(t)
 	a, b, c := f.member(t, "a"), f.member(t, "b"), f.member(t, "c")
 	own, _ := f.conversationOf(t, a, "của A")
@@ -309,38 +312,41 @@ func TestConversations_ListAllNeedsPermission(t *testing.T) {
 		return out
 	}
 
-	noRead := f.asMember(a, permission.ChatUse)
-	status, body := f.get("/conversations?owner=all", noRead)
-	require.Equal(t, http.StatusForbidden, status, body)
-	require.Equal(t, "FORBIDDEN", rbacErrorCode(t, body))
-	require.ElementsMatch(t, []string{own.String()}, ids(noRead, ""), "owner defaults to me")
-	require.ElementsMatch(t, []string{own.String()}, ids(noRead, "?owner=me"))
-	status, _ = f.get("/conversations?owner=bogus", noRead)
-	require.Equal(t, http.StatusBadRequest, status)
-
-	reader := f.asMember(b, permission.ChatUse, permission.ConversationsRead)
-	require.Empty(t, ids(reader, ""), "me is still only B's own")
-	all := ids(reader, "?owner=all")
-	require.ElementsMatch(t, []string{own.String(), others.String(), widgetConv.String(), mcpConv.String()}, all,
-		"every channel's conversations but the admin's")
-	require.NotContains(t, all, adminConv.String())
-
-	admin := ids(f.asAdmin(), "?owner=all")
-	// The fixture itself starts one conversation for its admin user (f.conv), so the admin's list has it too.
-	require.ElementsMatch(t, []string{own.String(), others.String(), adminConv.String(), f.conv.String(), widgetConv.String(), mcpConv.String()}, admin, "the admin reads all")
-
-	res := send(f.router, http.MethodGet, rbacOrgPath+"/conversations?owner=all&"+url.Values{"limit": {"50"}}.Encode(), "", reader)
-	sources := map[string]any{}
-	for _, item := range listOf(t, res) {
-		row := item.(map[string]any)
-		sources[row["id"].(string)] = row["source"]
-		if row["id"] == widgetConv.String() || row["id"] == mcpConv.String() {
-			require.Nil(t, row["createdBy"], "a widget or MCP conversation has no creating user")
+	t.Run("a member without conversations.read lists only their own", func(t *testing.T) {
+		noRead := f.asMember(a, permission.ChatUse)
+		require.ElementsMatch(t, []string{own.String()}, ids(noRead, ""))
+		for _, stale := range []string{"?owner=all", "?owner=me", "?owner=bogus"} {
+			require.ElementsMatch(t, []string{own.String()}, ids(noRead, stale), "the retired owner parameter is ignored: "+stale)
 		}
-	}
-	require.Equal(t, "platform", sources[own.String()])
-	require.Equal(t, "widget", sources[widgetConv.String()])
-	require.Equal(t, "mcp", sources[mcpConv.String()])
+	})
+
+	t.Run("a member with conversations.read lists everything except the admin's", func(t *testing.T) {
+		reader := f.asMember(b, permission.ChatUse, permission.ConversationsRead)
+		all := ids(reader, "")
+		require.ElementsMatch(t, []string{own.String(), others.String(), widgetConv.String(), mcpConv.String()}, all)
+		require.NotContains(t, all, adminConv.String())
+		require.ElementsMatch(t, all, ids(reader, "?owner=me"), "owner=me no longer narrows the list")
+
+		res := send(f.router, http.MethodGet, rbacOrgPath+"/conversations?"+url.Values{"limit": {"50"}}.Encode(), "", reader)
+		sources := map[string]any{}
+		creators := map[string]any{}
+		for _, item := range listOf(t, res) {
+			row := item.(map[string]any)
+			sources[row["id"].(string)] = row["source"]
+			creators[row["id"].(string)] = row["createdBy"]
+		}
+		require.Equal(t, "platform", sources[own.String()])
+		require.Equal(t, "widget", sources[widgetConv.String()])
+		require.Equal(t, "mcp", sources[mcpConv.String()])
+		require.Nil(t, creators[widgetConv.String()], "a widget conversation has no creating user")
+		require.Nil(t, creators[mcpConv.String()], "an MCP conversation has no creating user")
+		require.Equal(t, a.String(), creators[own.String()].(map[string]any)["userId"])
+	})
+
+	t.Run("the platform admin lists every conversation of the org", func(t *testing.T) {
+		// The fixture itself starts one conversation for its admin user (f.conv), so the admin's list has it too.
+		require.ElementsMatch(t, []string{own.String(), others.String(), adminConv.String(), f.conv.String(), widgetConv.String(), mcpConv.String()}, ids(f.asAdmin(), ""))
+	})
 }
 
 // seedPublicConversations inserts one widget and one MCP conversation (no user owns them) for the Agent of the fixture.

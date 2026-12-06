@@ -3,25 +3,24 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 
+import type { ViewOnly } from "@/features/chat/view-only";
 import { LineDots } from "@/components/LineDots";
 import { ListStates } from "@/components/ListStates";
-import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useLiveOrgId } from "@/features/orgs/useLiveOrgId";
 import { useCursorList } from "@/hooks/useCursorList";
 import type { Locale } from "@/i18n/config";
 import { PAGE_SIZE } from "@/lib/pagination";
 import { cn } from "@/lib/cn";
-import { useCan } from "@/lib/permissions/useCan";
 
 import { NavLink } from "./NavLink";
 import {
   fetchRecentsPage,
   mergeRecents,
   RECENT_UPDATED_EVENT,
+  recentCreator,
   withAnnounced,
   type RecentItem,
-  type RecentOwner,
 } from "./recents";
 import { rowLink } from "./sidebar-style";
 
@@ -31,6 +30,8 @@ type Props = {
   recents: RecentItem[];
   labels: Labels;
   activeHref: string;
+  /** The signed-in user: a row someone else created carries a quiet creator label. */
+  viewerId?: string;
   /** The org the rows belong to and the cursor of the page after `recents`; without both the list does not load more. */
   orgId?: string;
   next?: string | null;
@@ -60,22 +61,16 @@ function useLiveRecents({ recents, orgId, next, orgIds }: Props) {
 /** The server's Recent rows plus the conversations the chat surface announced since the page was drawn. */
 export function RecentsList(props: Props) {
   const live = useLiveRecents(props);
-  // Core refuses `owner=all` without `conversations.read`, so the control (and the wider list) exists only with it.
-  const canViewAll = useCan("conversations.read");
-  const [chosen, setChosen] = useState<RecentOwner>("me");
-  const owner = canViewAll ? chosen : "me";
   return (
     <>
       <h2 className="text-muted-foreground text-caption px-3 pt-6 pb-2 font-medium">
         {props.labels.recents}
       </h2>
-      {canViewAll && <OwnerChoice value={owner} onChange={setChosen} />}
       <RecentsRows
-        // The server's first page is the viewer's own conversations; "all" always fetches its own first page.
-        key={`${live.key}:${owner}`}
+        key={live.key}
         orgId={live.orgId}
-        initial={owner === "me" ? live.initial : undefined}
-        owner={owner}
+        initial={live.initial}
+        viewerId={props.viewerId}
         labels={props.labels}
         activeHref={props.activeHref}
       />
@@ -83,35 +78,27 @@ export function RecentsList(props: Props) {
   );
 }
 
-function OwnerChoice({ value, onChange }: { value: RecentOwner; onChange: (value: RecentOwner) => void }) {
-  const t = useTranslations("shell");
-  return (
-    <SegmentedChoice
-      legend={t("recentsScope")}
-      hideLegend
-      className="px-3 pb-2"
-      value={value}
-      onChange={onChange}
-      options={[
-        { value: "me", label: t("recentsMine") },
-        { value: "all", label: t("recentsAll") },
-      ]}
-    />
-  );
-}
-
 type RowsProps = {
   orgId: string | undefined;
   /** The server's first page; absent, the list fetches page one itself. */
   initial: { recents: RecentItem[]; next: string | null } | undefined;
-  owner: RecentOwner;
+  viewerId: string | undefined;
   labels: Labels;
   activeHref: string;
 };
 
-function RecentsRows({ orgId, initial, owner, labels, activeHref }: RowsProps) {
+/** The creator's name, or what the source is when no member made it (widget visitor, MCP key). */
+function creatorLabel(creator: ViewOnly, t: ReturnType<typeof useTranslations<"shell">>): string {
+  if (creator.kind === "member") return creator.name;
+  if (creator.kind === "widget") return t("recentByWidget");
+  if (creator.kind === "mcp") return t("recentByMcp");
+  return t("recentByUnknown");
+}
+
+function RecentsRows({ orgId, initial, viewerId, labels, activeHref }: RowsProps) {
   const locale = useLocale() as Locale;
-  const fetchPage = useMemo(() => fetchRecentsPage(orgId ?? "", locale, owner), [orgId, locale, owner]);
+  const t = useTranslations("shell");
+  const fetchPage = useMemo(() => fetchRecentsPage(orgId ?? "", locale), [orgId, locale]);
   const list = useCursorList(fetchPage, {
     limit: PAGE_SIZE.recents,
     getId,
@@ -141,16 +128,24 @@ function RecentsRows({ orgId, initial, owner, labels, activeHref }: RowsProps) {
         {rows.map((r) => {
           const href = `/chat/${r.id}`;
           const title = r.title.trim() || labels.untitled;
+          const creator = viewerId ? recentCreator(r, viewerId) : undefined;
           return (
             <li key={r.id}>
               <NavLink
                 href={href}
                 match="exact"
                 serverPath={activeHref}
-                className={cn(rowLink, "grid grid-cols-[1fr_auto] gap-2 px-3")}
+                className={cn(rowLink, "grid grid-cols-[1fr_auto] gap-2 px-3", creator && "py-1.5")}
               >
-                <span className={cn("truncate", !r.title.trim() && "text-muted-foreground")} title={title}>
-                  {title}
+                <span className="flex min-w-0 flex-col">
+                  <span className={cn("truncate", !r.title.trim() && "text-muted-foreground")} title={title}>
+                    {title}
+                  </span>
+                  {creator && (
+                    <span className="text-muted-foreground text-caption truncate leading-snug">
+                      {creatorLabel(creator, t)}
+                    </span>
+                  )}
                 </span>
                 <LineDots lines={r.lines} />
               </NavLink>

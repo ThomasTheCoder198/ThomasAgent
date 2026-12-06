@@ -10,18 +10,25 @@ const member: Actor = {
   user: { id: "member-1", email: "m@x.test", displayName: "Mock member" },
   memberships: [{ orgId: DEMO_ORG_ID, permissions: ["chat.use", "conversations.read"] }],
 };
-const ids = (actor: Actor, listOwner: "me" | "all") =>
-  listConversations(DEMO_ORG_ID, { actor, owner: listOwner }).map((c) => c.id);
+const memberWithoutRead: Actor = {
+  ...member,
+  memberships: [{ orgId: DEMO_ORG_ID, permissions: ["chat.use"] }],
+};
+const ids = (actor: Actor) => listConversations(DEMO_ORG_ID, { actor }).map((c) => c.id);
 
 describe("mock conversations follow the actor, as core does", () => {
-  it("a member's own list is only theirs; `all` adds the colleague's but never the admin's", () => {
-    expect(ids(member, "me")).toEqual([]);
-    expect(ids(member, "all")).toEqual(["c-dong-nghiep"]);
+  it("one list scoped by permission: a reader sees the colleague's but never the admin's", () => {
+    expect(ids(member)).toEqual(["c-dong-nghiep"]);
   });
 
-  it("the admin's list: own by default, everything with `all`", () => {
-    expect(ids(admin, "me")).not.toContain("c-dong-nghiep");
-    expect(ids(admin, "all")).toContain("c-dong-nghiep");
+  it("a member without conversations.read lists only their own: here nothing, and no refusal", () => {
+    expect(ids(memberWithoutRead)).toEqual([]);
+    expect(getConversation(DEMO_ORG_ID, "c-dong-nghiep", { actor: memberWithoutRead })).toBeUndefined();
+  });
+
+  it("the admin's list is everything, the colleague's included", () => {
+    expect(ids(admin)).toContain("c-dong-nghiep");
+    expect(ids(admin)).toContain("c-hoan-tien-2026");
   });
 
   it("hides the admin's conversation from a member by id, and shows the colleague's", () => {

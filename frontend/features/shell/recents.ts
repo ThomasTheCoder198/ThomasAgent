@@ -1,12 +1,38 @@
 import { isToolLine, type ToolLine } from "@/components/lines";
+import type { ConversationSummary } from "@/features/chat/contract";
+import { viewOnlyOf, type ViewOnly } from "@/features/chat/view-only";
 import type { Locale } from "@/i18n/config";
 import { apiFetchPage } from "@/lib/api/client";
 import { pageQuery, type FetchPage } from "@/lib/pagination";
 
-export type RecentItem = { id: string; title: string; lines: ToolLine[] };
+/**
+ * One row of the sidebar. `source` and `createdBy` come from core's list, which is scoped by the viewer's permissions;
+ * a row announced by the chat surface has neither, because the viewer just made it.
+ */
+export type RecentItem = {
+  id: string;
+  title: string;
+  lines: ToolLine[];
+  source?: ConversationSummary["source"];
+  createdBy?: ConversationSummary["createdBy"];
+};
 
-/** Whose conversations the list shows: the viewer's own (default), or the org's, which needs `conversations.read`. */
-export type RecentOwner = "me" | "all";
+/** The one place a wire summary becomes a sidebar row, for the server's first page and every page after it. */
+export function toRecentItem(c: ConversationSummary): RecentItem {
+  return {
+    id: c.id,
+    title: c.title,
+    lines: c.lines.filter(isToolLine),
+    source: c.source,
+    createdBy: c.createdBy,
+  };
+}
+
+/** Who made a row the viewer cannot write to; undefined for the viewer's own conversation. */
+export function recentCreator(item: RecentItem, viewerId: string): ViewOnly | undefined {
+  if (!item.source) return undefined;
+  return viewOnlyOf({ source: item.source, createdBy: item.createdBy ?? null }, viewerId);
+}
 
 /**
  * The sidebar's Recent list is drawn on the server, before a new conversation has its title. The chat surface tells it
@@ -32,12 +58,9 @@ export function withAnnounced(announced: RecentItem[], item: RecentItem): Recent
 
 /** One page of the org's conversations for the sidebar (core pages 30 by default; the sidebar asks for its own size). */
 export const fetchRecentsPage =
-  (orgId: string, locale: Locale, owner: RecentOwner = "me"): FetchPage<RecentItem> =>
+  (orgId: string, locale: Locale): FetchPage<RecentItem> =>
   async (cursor, limit, _q, signal) => {
-    const path = `/api/v1/orgs/${encodeURIComponent(orgId)}/conversations?${pageQuery(limit, cursor)}${owner === "all" ? "&owner=all" : ""}`;
-    const { data, page } = await apiFetchPage<{ id: string; title: string; lines: string[] }[]>(path, {
-      locale,
-      signal,
-    });
-    return { data: data.map((c) => ({ id: c.id, title: c.title, lines: c.lines.filter(isToolLine) })), page };
+    const path = `/api/v1/orgs/${encodeURIComponent(orgId)}/conversations?${pageQuery(limit, cursor)}`;
+    const { data, page } = await apiFetchPage<ConversationSummary[]>(path, { locale, signal });
+    return { data: data.map(toRecentItem), page };
   };

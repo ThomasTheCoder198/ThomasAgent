@@ -8,6 +8,7 @@ import type { RunSummary } from "../lib/core/types.ts";
 import { listAgentsOf } from "./agents.ts";
 import { runPhaseOne, runPhaseTwo } from "./chat/script.ts";
 import { RunClock } from "./chat/writer.ts";
+import { can } from "../lib/permissions/set.ts";
 import { owner, type Actor } from "./auth.ts";
 import { refundScript } from "./fixtures/refund-policy.ts";
 
@@ -26,15 +27,24 @@ const SOURCE_PLATFORM = "platform" as const;
 const ownerAsCreator = { userId: owner.id, displayName: owner.displayName };
 const colleagueAsCreator = { userId: colleague.id, displayName: colleague.displayName };
 
-/** Who is asking and which list: core's `owner=me|all`. No viewer (a test, a script) sees everything. */
-export type Viewer = { actor: Actor; owner?: "me" | "all" };
+/** Who is asking. The list has no `owner` parameter: the actor's permissions scope it. No viewer (a test, a script) sees everything. */
+export type Viewer = { actor: Actor };
 
-/** Core hides the admin's conversations from every member (rbac §6.2); a member sees the rest only with `all`. */
-function visibleTo(viewer: Viewer | undefined, createdBy: Stored["createdBy"]): boolean {
+/** The admin and a holder of `conversations.read` in this org read other people's conversations (rbac §6.2). */
+function readsOthers(actor: Actor, orgId: string): boolean {
+  if (actor.kind === "platform_admin") return true;
+  const held = actor.memberships.find((m) => m.orgId === orgId)?.permissions ?? [];
+  return can(held, "conversations.read");
+}
+
+/**
+ * Core's one rule for the list and for a read by id: the viewer's own conversations, plus (with the permission) every
+ * other one except the admin's, which no member sees. Without the permission the list is just shorter, never refused.
+ */
+function visibleTo(viewer: Viewer | undefined, orgId: string, createdBy: Stored["createdBy"]): boolean {
   if (!viewer) return true;
-  const mine = createdBy?.userId === viewer.actor.user.id;
-  if (viewer.owner !== "all") return mine;
-  return mine || viewer.actor.kind === "platform_admin" || createdBy?.userId !== owner.id;
+  if (createdBy?.userId === viewer.actor.user.id) return true;
+  return readsOthers(viewer.actor, orgId) && createdBy?.userId !== owner.id;
 }
 
 const stores = new Map<string, Map<string, Stored>>();
@@ -128,7 +138,7 @@ export function resetConversations() {
 
 export function listConversations(orgId: string, viewer?: Viewer): ConversationSummary[] {
   return [...storeOf(orgId).values()]
-    .filter((c) => visibleTo(viewer, c.createdBy))
+    .filter((c) => visibleTo(viewer, orgId, c.createdBy))
     .map(({ id, title, agentId, lines, updatedAt, source, createdBy }) => ({
       id,
       title,
@@ -144,7 +154,7 @@ export function listConversations(orgId: string, viewer?: Viewer): ConversationS
 /** With a viewer, a member gets `undefined` for the admin's conversations (core answers `CONVERSATION_NOT_FOUND`). */
 export function getConversation(orgId: string, id: string, viewer?: Viewer): ConversationDetail | undefined {
   const found = storeOf(orgId).get(id);
-  if (!found || !visibleTo(viewer && { ...viewer, owner: "all" }, found.createdBy)) return undefined;
+  if (!found || !visibleTo(viewer, orgId, found.createdBy)) return undefined;
   const { id: foundId, title, agentId, source, createdBy, scope, messages, lastRun } = found;
   return { id: foundId, title, agentId, source, createdBy, scope, messages, lastRun };
 }

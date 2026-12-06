@@ -49,6 +49,6 @@ Tools list, App detail and MCP detail supply their own PageHeader and therefore 
 
 Shared `Breadcrumb` renders muted caption ancestor links with ChevronRight separators, focus rings and 44px mobile targets. Tools, Agent and KB detail headers use it.
 
-## Recents: "Của tôi | Tất cả" (RBAC C5)
+## Recents: one list, scoped by permission (RBAC F1)
 
-With `conversations.read` (the admin always) `RecentsList` shows a `SegmentedChoice` above the list. "Tất cả" fetches the org's conversations with `owner=all` (the server's first page is only ever the viewer's own, so it is fetched fresh); the choice is local state and changes `fetchRecentsPage`, so nothing refetches in a loop. Without the permission the control is not rendered and the list stays `owner=me`.
+There is no "Của tôi | Tất cả" toggle and no `owner` parameter. `RecentsList` shows what `GET …/conversations` returns: core scopes it by the viewer's permissions (the admin: everything; `conversations.read`: everything except the admin's; otherwise only their own) and never refuses it. A row the viewer did not create (`recentCreator`, built on `chat/view-only`) gets a quiet `text-caption` secondary line under the title: the creator's display name, or "Khách widget" / "MCP" for a widget or MCP conversation ("Người khác" when a name is empty). Opening it shows the existing read-only chat view. `toRecentItem` is the single wire-to-row mapper for the server's first page and the client's later pages; rows announced by the chat surface carry no creator because the viewer just made them. `Sidebar` passes `user.id` as `viewerId`.

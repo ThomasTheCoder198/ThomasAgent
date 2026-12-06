@@ -1,4 +1,3 @@
-import userEvent from "@testing-library/user-event";
 import { act, render as plainRender, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactElement } from "react";
@@ -97,45 +96,62 @@ describe("RecentsList", () => {
   });
 });
 
-describe("RecentsList owner choice", () => {
-  const props = { recents: [row("a1", "Của tôi 1")], orgId: "org-a", orgIds: ["org-a"], labels };
+describe("RecentsList creator label", () => {
+  const viewer = "me-1";
+  const mine = (id: string, title: string): RecentItem => ({
+    ...row(id, title),
+    source: "platform",
+    createdBy: { userId: viewer, displayName: "Tôi" },
+  });
+  const others: RecentItem[] = [
+    { ...row("x1", "Của đồng nghiệp"), source: "platform", createdBy: { userId: "u2", displayName: "Lan" } },
+    { ...row("x2", "Từ widget"), source: "widget", createdBy: null },
+    { ...row("x3", "Từ MCP"), source: "mcp", createdBy: null },
+    { ...row("x4", "Không tên"), source: "platform", createdBy: { userId: "u3", displayName: " " } },
+  ];
+  const props = { orgId: "org-a", orgIds: ["org-a"], labels, viewerId: viewer, activeHref: "/chat" };
 
-  it("is hidden for a member without conversations.read", () => {
-    render(
-      <AsMember codes={["chat.use"]}>
-        <RecentsList {...props} activeHref="/chat" />
-      </AsMember>,
-    );
-    expect(screen.queryByRole("radio", { name: "Tất cả" })).toBeNull();
-    expect(screen.queryByRole("radio", { name: "Của tôi" })).toBeNull();
+  it("is one list with no scope toggle for any role", () => {
+    for (const Wrap of [AsAdmin, AsMember]) {
+      const { unmount } = render(
+        <Wrap codes={presetSet("chat_only")}>
+          <RecentsList {...props} recents={[mine("a1", "Của tôi 1")]} />
+        </Wrap>,
+      );
+      expect(screen.queryByRole("radio")).toBeNull();
+      expect(screen.getByRole("link", { name: "Của tôi 1" })).toBeInTheDocument();
+      unmount();
+    }
+    expect(api.apiFetchPage).not.toHaveBeenCalled();
   });
 
-  it("is shown with conversations.read and asks owner=all only when chosen", async () => {
+  it("labels a row someone else created with the creator or the source, and leaves the viewer's own bare", () => {
+    render(<RecentsList {...props} recents={[mine("a1", "Của tôi 1"), ...others]} />);
+    expect(screen.getByRole("link", { name: "Của tôi 1" })).toHaveTextContent(/^Của tôi 1$/);
+    expect(screen.getByRole("link", { name: /Của đồng nghiệp/ })).toHaveTextContent("Lan");
+    expect(screen.getByRole("link", { name: /Từ widget/ })).toHaveTextContent("Khách widget");
+    expect(screen.getByRole("link", { name: /Từ MCP/ })).toHaveTextContent("MCP");
+    expect(screen.getByRole("link", { name: /Không tên/ })).toHaveTextContent("Người khác");
+  });
+
+  it("asks for the list without any owner parameter and keeps the creator on later pages", async () => {
     api.apiFetchPage.mockReset().mockResolvedValue({
-      data: [{ id: "x1", title: "Của đồng nghiệp", lines: [] }],
+      data: [
+        {
+          id: "x1",
+          title: "Trang hai",
+          lines: [],
+          source: "platform",
+          createdBy: { userId: "u2", displayName: "Lan" },
+        },
+      ],
       page: { cursor: null, limit: 20 },
     });
-    render(
-      <AsMember codes={presetSet("chat_only")}>
-        <RecentsList {...props} activeHref="/chat" />
-      </AsMember>,
-    );
-    expect(api.apiFetchPage).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("radio", { name: "Tất cả" }));
-    expect(await screen.findByRole("link", { name: "Của đồng nghiệp" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Của tôi 1" })).toBeNull();
-    expect(api.apiFetchPage).toHaveBeenCalledTimes(1);
-    expect(api.apiFetchPage.mock.calls[0]?.[0]).toContain("owner=all");
-    await userEvent.click(screen.getByRole("radio", { name: "Của tôi" }));
-    expect(screen.getByRole("link", { name: "Của tôi 1" })).toBeInTheDocument();
-  });
-
-  it("is shown to the platform admin", () => {
-    render(
-      <AsAdmin>
-        <RecentsList {...props} activeHref="/chat" />
-      </AsAdmin>,
-    );
-    expect(screen.getByRole("radio", { name: "Tất cả" })).toBeInTheDocument();
+    nav.path = "/orgs/org-a/knowledge-bases";
+    render(<RecentsList {...props} orgIds={["org-a", "org-b"]} recents={[]} orgId="org-b" />);
+    await waitFor(() => expect(api.apiFetchPage).toHaveBeenCalled());
+    expect(api.apiFetchPage.mock.calls[0]?.[0]).not.toContain("owner");
+    expect(await screen.findByRole("link", { name: /Trang hai/ })).toHaveTextContent("Lan");
+    nav.path = "/chat";
   });
 });

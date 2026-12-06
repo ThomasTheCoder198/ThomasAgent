@@ -71,11 +71,8 @@ const ORG = "/api/v1/orgs/([^/]+)";
 /** Core pages conversations 30 at a time (max 100). */
 const CONVERSATION_PAGE_LIMIT = 30;
 const CONVERSATION_MAX_LIMIT = 100;
-/** Who reads the conversations: the session's actor, and the list's `owner=me|all` (default `me`, as in core). */
-const viewerOf = (req: IncomingMessage): Viewer => ({
-  actor: actorOf(req),
-  owner: new URL(req.url ?? "/", "http://mock").searchParams.get("owner") === "all" ? "all" : "me",
-});
+/** Who reads the conversations: the session's actor. Its permissions scope the list, as in core. */
+const viewerOf = (req: IncomingMessage): Viewer => ({ actor: actorOf(req) });
 const orgOf = (raw: string | undefined) => decodeURIComponent(raw ?? "");
 const idOf = (raw: string | undefined) => decodeURIComponent(raw ?? "");
 
@@ -435,7 +432,7 @@ const routes: Route[] = [
     method: "GET",
     pattern: new RegExp(`^${ORG}/conversations/([^/]+)$`),
     handler: (q, r, [o, id]) => {
-      const found = getConversation(orgOf(o), idOf(id));
+      const found = getConversation(orgOf(o), idOf(id), viewerOf(q));
       return found
         ? sendData(r, { ...found, messages: found.messages.slice(-CONVERSATION_PAGE_LIMIT) })
         : sendError(q, r, ErrorCode.CONVERSATION_NOT_FOUND);

@@ -5,7 +5,7 @@ import { can } from "../lib/permissions/set.ts";
 import { actorOf, type Actor } from "./auth.ts";
 import { sendError } from "./http.ts";
 
-/** What a route needs: any signed-in user, the platform admin only, or one org permission code. */
+/** What a route needs: any signed-in user, the platform admin only, or an org permission code (`a|b` = either). */
 type Need = "session" | "platform" | string;
 type OrgRule = { method?: string; pattern: RegExp; need: Need | ((method: string, rest: string) => Need) };
 
@@ -33,7 +33,8 @@ const ORG_RULES: OrgRule[] = [
   { pattern: /^\/agents\/[^/]+\/mcp-keys(\/.*)?$/, need: byMethodSubPostUpdates("mcp_keys") },
   { pattern: /^\/agents\/[^/]+\/tool-sources\/preview$/, need: "agents.update" },
   { pattern: /^\/agents(\/.*)?$/, need: byMethod("agents") },
-  { method: "GET", pattern: /^\/conversations(\/.*)?$/, need: "conversations.read" },
+  // Core's OwnerOr(conversations.read): chat.use reads its own, conversations.read the others'. The list is scoped, not refused.
+  { method: "GET", pattern: /^\/conversations(\/.*)?$/, need: "chat.use|conversations.read" },
   { method: "DELETE", pattern: /^\/conversations\/[^/]+$/, need: "conversations.delete" },
   { pattern: /^\/conversations\/.*$/, need: "chat.use" },
   { pattern: /^\/(chat|runs\/.+)$/, need: "chat.use" },
@@ -86,7 +87,8 @@ function orgRefusal(actor: Actor, method: string, orgId: string, rest: string): 
   const need = needOf(rule, method, rest);
   if (need === "session") return null;
   if (need === "platform") return ErrorCode.FORBIDDEN;
-  return can(membership.permissions, need as Parameters<typeof can>[1]) ? null : ErrorCode.FORBIDDEN;
+  const held = need.split("|").some((code) => can(membership.permissions, code as Parameters<typeof can>[1]));
+  return held ? null : ErrorCode.FORBIDDEN;
 }
 
 function memberRefusal(actor: Actor, method: string, path: string): ErrorCode | null {

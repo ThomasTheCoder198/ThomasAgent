@@ -168,6 +168,7 @@ export function Sidebar({
           orgId={recentsOrgId}
           next={recentsNext}
           orgIds={recentsOrgIds}
+          viewerId={user.id}
           labels={labels}
           activeHref={activeHref}
         />

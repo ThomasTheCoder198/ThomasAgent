@@ -32,7 +32,7 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run "TestAuthz|Te
 
 ## Conventions
 - Routes are registered only through `labeledRoutes` in `cmd/core` (it calls `Register`); the public routes (health, JWKS, login, the Google sign-in routes of B7, the widget's `/public/` API) are an explicit allowlist in `routes_authz_test.go`.
-- `Authenticated()` is a fixed list: `/auth/me`, `/auth/logout`, `GET /orgs`, the MCP and Drive OAuth callbacks, and `GET /orgs/:orgId` (which also needs membership).
+- `Authenticated()` is a fixed list: `/auth/me`, `/auth/logout`, `GET /orgs`, the MCP and Drive OAuth callbacks, `GET /orgs/:orgId` and `GET /orgs/:orgId/conversations` (both also need membership; the conversation list is scoped by permission in its service and never refused, owner decision 2026-12-06).
 - `PUT …/widget` is labeled `widget.update`; the widget controller requires `widget.create` when the agent has no widget yet.
 - `/usage*` is `OrgQuery(usage.read)` (B6, spec §6.4): with no `orgId` it stays admin-only. The org budget routes (`/orgs/:orgId/budget*`) and `/budget*` stay `PlatformAdmin`: `usage.read` opens usage, never the caps. The app proxy is `AppProxy`; its per-path permission is resolved by `appproxy/model.RequiredFor` (B4).
 - Mapping notes: resend is `members.update`; disconnecting a Composio account is `tools.delete` (by method); attachment presign, confirm and delete, rename and stop/steer are `chat.use` (the service checks ownership); save-to-KB is `knowledge_bases.update` (the service also needs `chat.use` and ownership); the visitors routes use `conversations.read` and `conversations.delete`.
@@ -92,7 +92,7 @@ Generated from the registry by the route test; `:orgId` routes run behind `Requi
 | `GET` | `/orgs/:orgId/composio/toolkits` | `perm(tools.read)` |
 | `GET` | `/orgs/:orgId/composio/toolkits/:slug` | `perm(tools.read)` |
 | `GET` | `/orgs/:orgId/composio/tools` | `perm(tools.read)` |
-| `GET` | `/orgs/:orgId/conversations` | `ownerOr(conversations.read)` |
+| `GET` | `/orgs/:orgId/conversations` | `authenticated` |
 | `GET` | `/orgs/:orgId/conversations/:conversationId` | `ownerOr(conversations.read)` |
 | `GET` | `/orgs/:orgId/conversations/:conversationId/attachments` | `ownerOr(conversations.read)` |
 | `GET` | `/orgs/:orgId/conversations/:conversationId/attachments/:attachmentId` | `ownerOr(conversations.read)` |

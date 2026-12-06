@@ -212,11 +212,14 @@ func registerDebugRoutes(r labeledRoutes, c ControllerContainer) {
 	r.GET(jobscontroller.IngestSummaryPath, perm(permission.DebugRead), c.JobsController.HandleGetIngestSummary)
 }
 
-// registerConversationRoutes: reading is OwnerOr(conversations.read) (own with chat.use, others with the read
-// permission); renaming is the owner's own act, so it needs chat.use.
+// registerConversationRoutes: the list is open to every org member (Authenticated; RequireMember already checked the
+// membership) because the service scopes it by permission and never refuses it (owner decision 2026-12-06: a member
+// with neither chat.use nor conversations.read gets their own conversations, normally none). Reading one conversation is
+// OwnerOr(conversations.read) (own with chat.use, others with the read permission); renaming is the owner's own act,
+// so it needs chat.use.
 func registerConversationRoutes(r labeledRoutes, c ControllerContainer) {
 	read := membermiddleware.OwnerOr(permission.ConversationsRead)
-	r.GET("/api/v1/orgs/:orgId/conversations", read, c.ConversationController.HandleListConversations)
+	r.GET("/api/v1/orgs/:orgId/conversations", membermiddleware.Authenticated(), c.ConversationController.HandleListConversations)
 	r.GET("/api/v1/orgs/:orgId/conversations/:conversationId", read, c.ConversationController.HandleGetConversation)
 	r.GET("/api/v1/orgs/:orgId/conversations/:conversationId/messages", read, c.ConversationController.HandleListMessages)
 	r.PATCH("/api/v1/orgs/:orgId/conversations/:conversationId", perm(permission.ChatUse), c.ConversationController.HandleRenameConversation)

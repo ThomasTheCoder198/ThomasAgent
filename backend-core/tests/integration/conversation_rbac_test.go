@@ -320,6 +320,12 @@ func TestConversations_ListScopeFollowsPermission(t *testing.T) {
 		}
 	})
 
+	t.Run("a member holding no permission at all gets 200 and an empty list, never a refusal", func(t *testing.T) {
+		// The route label is open to every org member (cmd/core pins it); the service then scopes the rows to the caller's own.
+		none := f.member(t, "none")
+		require.Empty(t, ids(f.asMember(none), ""))
+	})
+
 	t.Run("a member with conversations.read lists everything except the admin's", func(t *testing.T) {
 		reader := f.asMember(b, permission.ChatUse, permission.ConversationsRead)
 		all := ids(reader, "")

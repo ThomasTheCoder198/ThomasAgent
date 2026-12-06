@@ -285,3 +285,18 @@ func TestRoutes_TheChatStreamChecksMembershipAndTheChatPermission(t *testing.T) 
 	rec := serve(engine, http.MethodPost, "/api/v1/orgs/"+authzOrgA+"/chat")
 	require.Equal(t, http.StatusForbidden, rec.Code, "a member without chat.use cannot start a chat")
 }
+
+// The conversation list is open to every member of the org (owner decision 2026-12-06): its service scopes the rows by
+// permission and never refuses, so even a member holding no permission at all reaches the handler. Every other
+// conversation route keeps its own label.
+func TestRoutes_AnyOrgMemberListsConversations(t *testing.T) {
+	none, err := permission.Normalize(nil)
+	require.NoError(t, err)
+	engine, _, _, probe := probedEngine(t, authmodel.KindMember, none)
+	list := "/api/v1/orgs/" + authzOrgA + "/conversations"
+	require.Equal(t, http.StatusOK, serve(engine, http.MethodGet, list).Code, "a member with no permission lists their own")
+	require.Equal(t, 1, probe.hits["GET /api/v1/orgs/:orgId/conversations"], "the handler ran")
+	require.Equal(t, http.StatusForbidden, serve(engine, http.MethodGet, list+"/"+authzDummyID).Code, "reading one still needs chat.use or conversations.read")
+	require.Equal(t, http.StatusForbidden, serve(engine, http.MethodGet, list+"/"+authzDummyID+"/messages").Code)
+	require.Equal(t, http.StatusNotFound, serve(engine, http.MethodGet, "/api/v1/orgs/"+authzOrgB+"/conversations").Code, "a foreign org is still NOT_FOUND")
+}

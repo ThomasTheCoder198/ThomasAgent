@@ -2,13 +2,14 @@
 
 ## Purpose
 
-The Settings page (`/settings`): a model for each core role, for the platform default and for the org picked in
+The Settings page (`/settings`), titled "Cài đặt" / "Settings" with tabs (see Tabs below). Its models tab: a model for each core role, for the platform default and for the org picked in
 the sidebar switcher, plus the providers those models come from. Core owns the role rules and the data; this
 module only edits them. Embedding and rerank belong to ragx and are not here.
 
 ## Entry points
 
-- `app/(workspace)/settings/page.tsx` — loads `getSettingsData` (`server.ts`) and renders `components/SettingsModels.tsx`; `?scope=org` (with an org) opens the org tab, so a link such as `/settings?scope=org` lands on it.
+- `app/(workspace)/settings/page.tsx` — resolves the visible tabs, loads `getSettingsData` (`server.ts`, admin only) and renders `components/SettingsTabs.tsx`; `?scope=org` (with an org) opens the models tab on the org scope, so a link such as `/settings?scope=org` still lands there.
+- `tabs.tsx` — the typed tab registry (`SETTINGS_TABS`: `{id, label, visible, render}`) and `initialTabId`. `components/SettingsTabs.tsx` — page title, shadcn Tabs bar, `?tab=` kept in the URL with `history.replaceState`.
 - Google Drive is not in Settings: it moved to the org's Knowledge Bases → Connectors tab (owner 2026-11-23).
 - `contract.ts` — `SETTINGS_ROUTE`, `ORG_ROLE_PATHS`, `rolePath(scope, role)` and the provider-kind rules mirrored from core.
 - `role-fit.ts` — `SETTINGS_ROLES` and `fitsRole(model, role)`, the mirror of core's `RequirementsForRole`.
@@ -64,10 +65,14 @@ Assignable core roles are chat.default, chat.fast, vision and decision. Vision i
 
 - Models: the provider menu "Models" lists its stored models; Edit changes display name, capabilities, context window and prices (blank number = unknown; the model ID is read-only) via `PATCH /api/v1/models/{id}`; Delete confirms and shows `LLM_MODEL_IN_USE` (role assigned or Agent pins it) inline.
 
+## Tabs (F2, owner 2026-12-06)
+
+Tabs, in order: **Mô hình / Models** (platform admin only; everything the page held before, `keepAlive` so an unsaved draft survives a tab switch) and **Thành viên / Members** (platform admin, or `members.read` in the current org). The active tab is `?tab=models|members`; an unknown or hidden value falls back to the first visible tab; `?scope=org` implies the models tab. A new tab is one registry entry. When only one tab is visible the bar is not drawn: the section's own heading already names it, so a one-item bar would repeat it. Below md the bar scrolls sideways if needed and triggers are 44px high.
+
 ## Member view (RBAC C3)
 
-A member never reaches the platform tab, providers, roles, budget or Jobs. `getSettingsData(orgId, access)` returns `null` without any request for a member, and the page renders `components/MemberSettings` (the org tab only) when they hold `members.read`, otherwise the 404 state. `components/MembersSlot` is the empty place the Members section (C4) mounts into.
+A member never reaches the models tab, providers, roles, budget or Jobs: the page does not call `getSettingsData` or the dead-letter read for them, and they get the Members tab when they hold `members.read`, otherwise the 404 state.
 
 ## Members (RBAC C4)
 
-`components/MembersSlot.tsx` mounts `features/members/MembersSection`: at the end of the org tab for the platform admin (`OrgMembers` in `SettingsModels`, outside the Save bar draft because member changes save at once), and as the whole page of `MemberSettings` for a member with `members.read`. `page.tsx` passes the org id and, for a member, the signed-in email from `getMe()`.
+`components/MembersSlot.tsx` is the Members tab body and mounts `features/members/MembersSection` (it was the end of the org tab before F2). Member changes save at once, so the section sits outside the models tab's Save bar draft. `page.tsx` passes the org id and, for a member, the signed-in email from `getMe()`.

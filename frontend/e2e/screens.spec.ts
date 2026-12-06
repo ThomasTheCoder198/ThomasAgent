@@ -275,7 +275,7 @@ test("@screens @real M2 captures on the real stack", async ({ page }) => {
   await eachLook(page, async (viewport, value) => {
     await page.goto("/settings");
     await applyTheme(page, value);
-    await expect(page.getByRole("heading", { level: 1, name: "Cài đặt model" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Cài đặt" })).toBeVisible();
     await report(page, "settings-platform", viewport, value);
     await page.getByRole("tab", { name: /E2E-M2 org A|Công ty/ }).click();
     await report(page, "settings-org", viewport, value);

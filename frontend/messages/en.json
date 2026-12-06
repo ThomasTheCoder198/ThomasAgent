@@ -775,8 +775,12 @@
     "restored": "Organization restored."
   },
   "settings": {
-    "title": "Model settings",
-    "subtitle": "Each role uses one model. Pick a provider, then a model; models fit for the role come first.",
+    "title": "Settings",
+    "subtitle": "Models and the people who can use this organization.",
+    "modelsIntro": "Each role uses one model. Pick a provider, then a model; models fit for the role come first.",
+    "tabsLabel": "Settings sections",
+    "tabModels": "Models",
+    "tabMembers": "Members",
     "scopeLabel": "Settings scope",
     "tabPlatform": "Platform default",
     "tabOrgFallback": "Current organization",

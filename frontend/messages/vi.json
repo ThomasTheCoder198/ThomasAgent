@@ -775,8 +775,12 @@
     "restored": "Đã khôi phục tổ chức."
   },
   "settings": {
-    "title": "Cài đặt model",
-    "subtitle": "Mỗi vai trò dùng một model. Chọn nhà cung cấp rồi chọn model; danh sách đưa lên trước model đủ năng lực cho vai trò đó.",
+    "title": "Cài đặt",
+    "subtitle": "Mô hình và những người được dùng tổ chức này.",
+    "modelsIntro": "Mỗi vai trò dùng một model. Chọn nhà cung cấp rồi chọn model; danh sách đưa lên trước model đủ năng lực cho vai trò đó.",
+    "tabsLabel": "Các mục cài đặt",
+    "tabModels": "Mô hình",
+    "tabMembers": "Thành viên",
     "scopeLabel": "Phạm vi cài đặt",
     "tabPlatform": "Mặc định nền tảng",
     "tabOrgFallback": "Tổ chức hiện tại",

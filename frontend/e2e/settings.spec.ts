@@ -30,7 +30,7 @@ test("the sidebar opens Settings with the four roles and the providers", async (
   await signIn(page, "/chat");
   await page.getByRole("link", { name: "Cài đặt" }).click();
   await expect(page).toHaveURL(/\/settings$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Cài đặt model" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Cài đặt" })).toBeVisible();
   for (const title of ["Chat chính", "Chat nhanh", "Phân loại & kiểm tra trích dẫn", "Đọc ảnh"]) {
     await expect(row(page, title)).toBeVisible();
   }

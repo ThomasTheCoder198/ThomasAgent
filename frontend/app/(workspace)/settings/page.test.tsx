@@ -27,7 +27,7 @@ vi.mock("@/features/jobs/server-sections", () => ({
   },
 }));
 
-import { MemberSettings } from "@/features/settings/components/MemberSettings";
+import { SettingsTabs } from "@/features/settings/components/SettingsTabs";
 
 import SettingsPage from "./page";
 
@@ -111,18 +111,47 @@ describe("SettingsPage streaming", () => {
     }
   });
 
-  it("gives a member with members.read the org tab only, with no platform loaders", async () => {
+  it("gives a member with members.read the Members tab only, with no platform loaders", async () => {
     access.current = { isPlatformAdmin: false, permissions: ["members.read"] };
     try {
       const page = await SettingsPage();
-      expect(page.type).toBe(MemberSettings);
+      expect(page.type).toBe(SettingsTabs);
+      expect(page.props.initialId).toBe("members");
+      expect(page.props.tabs.map((tab: { id: string }) => tab.id)).toEqual(["members"]);
       // The Members section needs the org and who is signed in, so their own row has no actions.
-      expect(page.props).toEqual({ orgId: "org-1", selfEmail: "me@example.test" });
+      expect(page.props.tabs[0].panel.props).toMatchObject({ orgId: "org-1", selfEmail: "me@example.test" });
       expect(mocks.getSettingsData).not.toHaveBeenCalled();
       expect(mocks.loadDeadLetters).not.toHaveBeenCalled();
     } finally {
       access.current = { isPlatformAdmin: true, permissions: [] };
     }
+  });
+
+  it("falls back to Members when a member asks for the models tab, still without platform loaders", async () => {
+    access.current = { isPlatformAdmin: false, permissions: ["members.read"] };
+    try {
+      const page = await SettingsPage({ searchParams: Promise.resolve({ tab: "models", scope: "org" }) });
+      expect(page.props.initialId).toBe("members");
+      expect(mocks.getSettingsData).not.toHaveBeenCalled();
+      expect(mocks.loadDeadLetters).not.toHaveBeenCalled();
+    } finally {
+      access.current = { isPlatformAdmin: true, permissions: [] };
+    }
+  });
+
+  it("gives the admin both tabs in order and opens the one asked for", async () => {
+    mocks.getSettingsData.mockResolvedValue(settingsData);
+    mocks.loadDeadLetters.mockResolvedValue({ ok: true, data: [] });
+    const open = async (searchParams?: { tab?: string; scope?: string }) =>
+      SettingsPage({ searchParams: searchParams && Promise.resolve(searchParams) });
+    const plain = await open();
+    expect(plain.props.tabs.map((tab: { id: string }) => tab.id)).toEqual(["models", "members"]);
+    expect(plain.props.initialId).toBe("models");
+    expect((await open({ tab: "members" })).props.initialId).toBe("members");
+    // Old links keep working: ?scope=org opens the models tab, and the scope reaches it.
+    const scoped = await open({ scope: "org" });
+    expect(scoped.props.initialId).toBe("models");
+    expect(scoped.props.tabs[0].panel.props.initialTab).toBe("org");
   });
 });
 

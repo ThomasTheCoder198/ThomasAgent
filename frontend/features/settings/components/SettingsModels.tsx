@@ -10,7 +10,6 @@ import { Tabs, TabsContent } from "@/components/ui/Tabs";
 import { useBudgetDraft } from "@/features/budget/useBudgetDraft";
 import { useOrgBudgetDraft } from "@/features/budget/useOrgBudgetDraft";
 import type { Model } from "@/features/registry/types";
-import { PageHeader } from "@/features/shell/PageHeader";
 import { loadedOr } from "@/lib/api/loaded";
 
 import { combineCaps, saveBarState } from "../save-bar";
@@ -18,26 +17,12 @@ import { orgOverrideCount } from "../scope-roles";
 import type { SettingsData } from "../server";
 import { useSettingsPage, type SettingsTab } from "../useSettingsPage";
 import { CapabilityDialog } from "./CapabilityDialog";
-import { MembersSlot } from "./MembersSlot";
 import { ProviderDialog } from "./ProviderDialog";
 import { ProvidersSection } from "./ProvidersSection";
 import { RoleList } from "./RoleList";
 import { ScopeBudget } from "./ScopeBudget";
 import { DiscardDialog, NoOrg } from "./ScopeParts";
 import { ScopeHints, ScopeTabs } from "./ScopeTabs";
-
-/** The tab that holds the current org's own settings, which end with the Members section. */
-const ORG_TAB: SettingsTab = "org";
-
-/** The Members section closes the org tab; mutations there save at once, so it stays out of the Save bar's draft. */
-function OrgMembers({ tab, org }: { tab: SettingsTab; org: { id: string } | null }) {
-  if (tab !== ORG_TAB || !org) return null;
-  return (
-    <div className="mt-10 pb-16">
-      <MembersSlot orgId={org.id} selfEmail={null} />
-    </div>
-  );
-}
 
 type Props = SettingsData & {
   /** The org picked in the sidebar switcher; null when core lists none. */
@@ -100,22 +85,19 @@ export function SettingsModels({
   const overrides = orgOverrideCount(loadedOr(orgRoles ?? { ok: true, data: [] }, []));
 
   return (
-    <div className="h-full overflow-y-auto">
+    <>
       <Tabs
         value={page.tab}
         onValueChange={(next) => page.changeTab(next as SettingsTab)}
         className="min-h-full gap-0"
       >
-        <PageHeader
-          title={t("title")}
-          body={t("subtitle")}
-          actions={
-            <Button variant="outline" onClick={() => setAddingProvider(true)}>
-              <Plus aria-hidden />
-              {t("addProvider")}
-            </Button>
-          }
-        />
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 pb-6 sm:flex-row sm:items-start sm:justify-between md:px-6 lg:px-8">
+          <p className="text-muted-foreground max-w-lede">{t("modelsIntro")}</p>
+          <Button variant="outline" className="shrink-0" onClick={() => setAddingProvider(true)}>
+            <Plus aria-hidden />
+            {t("addProvider")}
+          </Button>
+        </div>
         <ScopeTabs orgName={org?.name} overrides={overrides} />
         <TabsContent
           key={`${page.tab}-${page.resetKey}`}
@@ -147,7 +129,6 @@ export function SettingsModels({
             orgCaps={orgCaps}
           />
           {jobsLink}
-          <OrgMembers tab={page.tab} org={org} />
         </TabsContent>
         <ProvidersSection providers={providers} models={models} />
         <SaveBar {...saveBar} onSave={() => saveChanged(page, caps)} onDiscard={page.discard} />
@@ -157,6 +138,6 @@ export function SettingsModels({
         <CapabilityDialog model={editingModel} onOpenChange={(open) => !open && setEditingModel(null)} />
       )}
       {page.pendingTab && <DiscardDialog onCancel={page.cancelTabChange} onConfirm={page.confirmTabChange} />}
-    </div>
+    </>
   );
 }

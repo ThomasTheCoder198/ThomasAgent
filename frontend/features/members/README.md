@@ -6,8 +6,8 @@ The Members section of Settings (RBAC C4): the org's members and pending invitat
 
 ## Entry points
 
-- `MembersSection.tsx` — mounted by `features/settings/components/MembersSlot.tsx`: at the end of the org tab for the platform admin, and as the whole page for a member with `members.read`. Takes `orgId` and `selfEmail` (the signed-in member's email; null for the admin, who has no member row).
-- `MembersTable.tsx` — shadcn Table over `usePagedList` (cursor pages, server-side `q` search, skeleton rows, Pager). Below md the status and permission summary fold under the email; there is no sideways scrolling.
+- `MembersSection.tsx` — mounted by `features/settings/components/MembersSlot.tsx`, the Settings → Members tab (admin, or a member with `members.read`). Takes `orgId` and `selfEmail` (the signed-in member's email; null for the admin, who has no member row).
+- `MembersTable.tsx` — shadcn Table over `usePagedList` (cursor pages, server-side `q` search, skeleton rows on the first load only, Pager). Below md the status and permission summary fold under the email; there is no sideways scrolling.
 - `MemberActions.tsx` / `row-actions.ts` — the row menu. `actionsFor` decides what a row offers: nothing on the actor's own row (matched by lower-cased email, since the DTO has no `userId`) or on a holder of permissions the actor lacks; Resend for `invited` and `expired`; Copy login link only for an unexpired invitation with `emailStatus=not_configured`; remove asks first (`ConfirmDelete`, destructive button).
 - `MemberDialog.tsx` — invite (email, presets, matrix) and edit (matrix only). `MEMBER_ALREADY_EXISTS` and `MEMBER_IS_PLATFORM_ADMIN` become errors on the email field; `FORBIDDEN` and the rest are toasts (`lib/notify.ts`).
 - `PermissionMatrix.tsx` / `matrix.ts` — groups x actions from `lib/permissions/catalog.gen.ts` (nothing hand-copied). `matrix.ts` is pure: `toggle`, `lockOf`, `presetSet`, `presetFor`, `presetAllowed`, `isWithin`.
@@ -21,6 +21,8 @@ The Members section of Settings (RBAC C4): the org's members and pending invitat
 - The login link is `<web origin>/login`. Core's API exposes no URL, and the origin is the web app's own, which is what `CORE_PUBLIC_WEB_URL` is for the same deployment.
 - Invites and resends send the UI locale, which core uses as the email language (spec §7.3).
 - The form requires at least one permission even though core accepts an empty list: a member with none can do nothing.
+
+- A new search keeps the table mounted: `usePagedList(…, resetKey)` returns to page one and leaves the old rows (dimmed, `aria-busy`) until the answer arrives. Keying the table on the query used to flash a skeleton table for every search (F2 glitch).
 
 ## Dependencies
 

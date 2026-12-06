@@ -23,7 +23,6 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	platformjobs "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mailer"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/redisx/redistest"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/retry"
@@ -68,7 +67,7 @@ func newInviteEmailFixture(t *testing.T) *inviteEmailFixture {
 	noWait := retry.Policy{RetryConfig: config.RetryConfig{MaxAttempts: 2, BaseDelay: time.Millisecond, MaxDelay: time.Millisecond},
 		Sleep: func(context.Context, time.Duration) error { return nil }, Rand: func() float64 { return 0 }}
 	f.now = time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
-	handler := memberservice.NewInviteEmailHandler(f.pool, func(db postgres.DBTX) memberrepository.MemberRepo { return memberrepository.NewMemberRepo(db) },
+	handler := memberservice.NewInviteEmailHandler(f.pool, memberrepository.NewMemberRepo,
 		f.mailer, memberclient.NewSentMarker(f.redis), memberservice.InviteEmailSettings{
 			PublicWebURL: inviteWebURL, MaxDeliveries: inviteMaxDeliveries, SentTTL: time.Hour, ClaimLease: time.Minute, Retry: noWait,
 		}, log, func() time.Time { return f.now })

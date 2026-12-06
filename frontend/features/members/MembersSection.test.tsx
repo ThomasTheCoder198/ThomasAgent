@@ -186,4 +186,57 @@ describe("MembersSection", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
     expect(await screen.findByText("joined@example.test")).toBeInTheDocument();
   });
+
+  it("keeps the table mounted while a search loads: no skeleton table flashes before the answer (F2 glitch)", async () => {
+    let answer!: (page: unknown) => void;
+    mount(
+      <AsAdmin>
+        <MembersSection orgId="org1" selfEmail={null} />
+      </AsAdmin>,
+    );
+    await screen.findByText("joined@example.test");
+    const table = screen.getByRole("table");
+    listPage.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => {
+      if (document.querySelector('[data-slot="skeleton"]')) seen.push("skeleton");
+      if (!document.body.contains(table)) seen.push("table remounted");
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search members" }), "đasa");
+    await waitFor(() => expect(listPage).toHaveBeenLastCalledWith(null, 20, "đasa", expect.anything()));
+    // The old rows stay, marked busy, until the answer arrives.
+    expect(screen.getByText("joined@example.test")).toBeInTheDocument();
+    expect(table.closest("[aria-busy]")).not.toBeNull();
+    watch.disconnect();
+    expect(seen).toEqual([]);
+    answer({ data: [], page: { cursor: null, limit: 20 } });
+    expect(await screen.findByText(messages.members.noMatch)).toBeInTheDocument();
+  });
+
+  it("shows no skeleton when the next search also has no match", async () => {
+    listPage.mockImplementation(async () => ({ data: [], page: { cursor: null, limit: 20 } }));
+    mount(
+      <AsAdmin>
+        <MembersSection orgId="org1" selfEmail={null} />
+      </AsAdmin>,
+    );
+    await screen.findByText(messages.members.empty);
+    const box = screen.getByRole("searchbox", { name: "Search members" });
+    const watch = new MutationObserver(() => {
+      if (document.querySelector('[data-slot="skeleton"]')) throw new Error("skeleton flashed");
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    await userEvent.type(box, "đasa");
+    expect(await screen.findByText(messages.members.noMatch)).toBeInTheDocument();
+    await userEvent.type(box, "x");
+    await waitFor(() => expect(listPage).toHaveBeenLastCalledWith(null, 20, "đasax", expect.anything()));
+    watch.disconnect();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
 });

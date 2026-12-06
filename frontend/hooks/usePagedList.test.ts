@@ -54,3 +54,53 @@ describe("usePagedList under React Strict Mode", () => {
     expect(result.current.failed).toBe(false);
   });
 });
+
+describe("usePagedList resetKey", () => {
+  it("goes back to page one and keeps the old rows until the new search answers", async () => {
+    const answers = new Map<string, (r: unknown) => void>();
+    const fetchPage = vi.fn(
+      (cursor: string | null, _limit: number, q: string) =>
+        new Promise((resolve) => answers.set(`${q}|${cursor ?? ""}`, resolve)),
+    );
+    const { result, rerender } = renderHook(
+      ({ q }) => usePagedList(cursorSource(fetchPage as never, 1, q), q),
+      { initialProps: { q: "" } },
+    );
+    expect(result.current.settled).toBe(false);
+    await waitFor(() => expect(answers.has("|")).toBe(true));
+    act(() => answers.get("|")?.({ data: ["a"], page: { cursor: "c1", limit: 1 } }));
+    await waitFor(() => expect(result.current.items).toEqual(["a"]));
+    expect(result.current.settled).toBe(true);
+
+    rerender({ q: "x" });
+    expect(result.current.items).toEqual(["a"]);
+    expect(result.current.loading).toBe(true);
+    expect(result.current.settled).toBe(true);
+    await waitFor(() => expect(answers.has("x|")).toBe(true));
+    act(() => answers.get("x|")?.({ data: [], page: { cursor: null, limit: 1 } }));
+    await waitFor(() => expect(result.current.items).toEqual([]));
+    expect(result.current.page).toBe(1);
+  });
+
+  it("ignores a stale answer: the first search answers after the second", async () => {
+    const answers = new Map<string, (r: unknown) => void>();
+    const fetchPage = vi.fn(
+      (_cursor: string | null, _limit: number, q: string, signal: AbortSignal) =>
+        new Promise((resolve, reject) => {
+          answers.set(q, resolve);
+          signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        }),
+    );
+    const { result, rerender } = renderHook(
+      ({ q }) => usePagedList(cursorSource(fetchPage as never, 1, q), q),
+      { initialProps: { q: "a" } },
+    );
+    await waitFor(() => expect(answers.has("a")).toBe(true));
+    rerender({ q: "ab" });
+    await waitFor(() => expect(answers.has("ab")).toBe(true));
+    act(() => answers.get("a")?.({ data: ["old"], page: { cursor: null, limit: 1 } }));
+    act(() => answers.get("ab")?.({ data: ["new"], page: { cursor: null, limit: 1 } }));
+    await waitFor(() => expect(result.current.items).toEqual(["new"]));
+    expect(result.current.failed).toBe(false);
+  });
+});

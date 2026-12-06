@@ -31,6 +31,8 @@ export type PagedList<T> = {
   /** 1-based number of the page on screen. */
   page: number;
   loading: boolean;
+  /** A first answer (or failure) has arrived. Until then there is nothing to keep on screen but a skeleton. */
+  settled: boolean;
   failed: boolean;
   canPrev: boolean;
   canNext: boolean;
@@ -73,11 +75,14 @@ function usePageRequest<T>(
         if (signal.aborted) return;
         setView(slice);
         setStack((s) =>
-          target.op === "push" ? [...s, target.cursor] : target.op === "pop" ? s.slice(0, -1) : s,
+          target.op === "push" ? [...s, target.cursor] : target.op === "pop" ? s.slice(0, -1) : [null],
         );
         setOutcome({ key, failed: false });
       } catch {
-        if (!signal.aborted) setOutcome({ key, failed: true });
+        if (signal.aborted) return;
+        // Rows kept while a new search loaded belong to the old search; a failed answer must not leave them up.
+        if (target.op === "init") setView({ items: [], next: null });
+        setOutcome({ key, failed: true });
       }
     };
     queueMicrotask(() => {
@@ -92,7 +97,7 @@ function usePageRequest<T>(
  * the cursor the current page handed out. The stack only changes once the requested page has arrived, so a failed
  * page keeps the one on screen and `retry` asks for the same page again.
  */
-export function usePagedList<T>(source: PageSource<T>): PagedList<T> {
+export function usePagedList<T>(source: PageSource<T>, resetKey = ""): PagedList<T> {
   const [stack, setStack] = useState<(string | null)[]>([null]);
   const [view, setView] = useState<View<T>>({ items: [], next: null });
   const [target, setTarget] = useState<Target>({ cursor: null, op: "init" });
@@ -103,6 +108,15 @@ export function usePagedList<T>(source: PageSource<T>): PagedList<T> {
     sourceRef.current = source;
   });
   const key = `${target.op}:${target.cursor ?? ""}:${attempt}`;
+
+  // A new `resetKey` (the search text changed) goes back to the first page but keeps the rows on screen until the
+  // answer arrives, so a search never remounts the list or flashes a skeleton over it.
+  const [seenReset, setSeenReset] = useState(resetKey);
+  if (seenReset !== resetKey) {
+    setSeenReset(resetKey);
+    setTarget({ cursor: null, op: "init" });
+    setAttempt((n) => n + 1);
+  }
 
   usePageRequest(sourceRef, target, key, { setView, setStack, setOutcome });
 
@@ -121,6 +135,7 @@ export function usePagedList<T>(source: PageSource<T>): PagedList<T> {
     items: view.items,
     page: stack.length,
     loading,
+    settled: outcome !== null,
     failed: !loading && outcome.failed,
     canPrev: stack.length > 1,
     canNext: view.next !== null,

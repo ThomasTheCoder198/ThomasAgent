@@ -76,7 +76,7 @@ export function MembersSection({ orgId, selfEmail }: Props) {
         placeholder={t("searchPlaceholder")}
         aria-label={t("search")}
       />
-      <MembersTable key={`${orgId}|${q}|${version}`} ctx={ctx} q={q} />
+      <MembersTable key={orgId} ctx={ctx} q={q} version={version} />
       {inviting && (
         <MemberDialog
           orgId={orgId}

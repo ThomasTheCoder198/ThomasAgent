@@ -91,13 +91,19 @@ function SkeletonRows({ count }: { count: number }) {
   );
 }
 
-/** One page of members for the search text `q`. Remount it (a new `key`) to go back to the first page. */
-export function MembersTable({ ctx, q }: { ctx: Ctx; q: string }) {
+/**
+ * One page of members for the search text `q`. A new `q` or `version` goes back to the first page inside the same
+ * mounted table: the rows on screen stay (dimmed) until the answer arrives, so typing never flashes a skeleton.
+ */
+export function MembersTable({ ctx, q, version }: { ctx: Ctx; q: string; version: number }) {
   const t = useTranslations("members");
   const common = useTranslations("common");
   const locale = useLocale() as Locale;
-  const list = usePagedList(cursorSource(listMembersPage(ctx.orgId, locale), PAGE_SIZE.members, q));
-  const first = list.loading && list.items.length === 0;
+  const list = usePagedList(
+    cursorSource(listMembersPage(ctx.orgId, locale), PAGE_SIZE.members, q),
+    `${q}|${version}`,
+  );
+  const first = !list.settled;
   if (list.failed && list.items.length === 0) {
     return (
       <InlineAlert title={t("loadFailed")}>
@@ -114,6 +120,7 @@ export function MembersTable({ ctx, q }: { ctx: Ctx; q: string }) {
     <div
       onKeyDown={pagerKeyHandler({ ...list, onPrev: list.prev, onNext: list.next })}
       aria-busy={list.loading || undefined}
+      className="transition-opacity duration-150 aria-busy:opacity-60 motion-reduce:transition-none"
     >
       <Table aria-label={t("title")}>
         <TableHeader>

@@ -5,6 +5,7 @@ Membership rules: invite, update, remove, resend, delegation, audit, outbox enqu
 
 ## Entry points
 - `MemberService` / `NewMemberService(params)` (`member_service.go`), `Principal` and `PrincipalReader` (`principal.go`)
+- `NewInviteEmailSource(db, newRepo, publicWebURL)` (`invite_email_source.go`) — `mailer.Source` adapter for `members.invite-email`.
 
 ## Dependencies
 - Uses: see the domain README (`internal/membership/README.md`)

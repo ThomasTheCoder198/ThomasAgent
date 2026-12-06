@@ -51,3 +51,5 @@ Agent MCP server: `core_mcp_server_requests_total{outcome}` (`ok|refused|failed|
 Widget spend caps (M7 7.4-3): `core_widget_budget_blocked_total{scope}` (`platform|org|widget|visitor`). Platform, org and widget scopes count once per widget and day (the operator alert, Grafana rule `core-widget-budget-blocked`); `visitor` counts every refused message.
 
 `core_auth_google_login_total{outcome}` (`auth_google.go`, RBAC B7) counts Google sign-in callbacks; the outcome set is the `AuthGoogle*` constants and `ObserveAuthGoogleLogin` maps anything else to `error`.
+
+`core_mail_deliveries_total{provider,outcome}` and `core_mail_delivery_duration_seconds{provider,outcome}` (`mail.go`, F3) record RED metrics for the generic mail delivery pipeline; `ObserveMailDelivery` bounds `outcome` to the `MailOutcome*` constants (`error` otherwise) and never emits addresses, subjects, or tenant ids.

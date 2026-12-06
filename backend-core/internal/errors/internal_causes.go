@@ -13,7 +13,9 @@ var (
 	// ErrMailTLSRequired means the server offers no STARTTLS and its host is not a dev plaintext host: nothing is sent.
 	ErrMailTLSRequired = stderrors.New("smtp: STARTTLS is required but the server does not offer it")
 	// ErrMailMessageInvalid is a core bug: an address or subject carried a line break or the sender is missing.
-	ErrMailMessageInvalid    = stderrors.New("smtp: message has an invalid header value")
+	ErrMailMessageInvalid = stderrors.New("smtp: message has an invalid header value")
+	// ErrMailProviderUnknown means CORE_MAIL_PROVIDER names a provider that is not registered.
+	ErrMailProviderUnknown   = stderrors.New("mail: unknown CORE_MAIL_PROVIDER")
 	ErrVaultInvalidMasterKey = stderrors.New("vault: master key must be base64 of exactly 32 bytes")
 	ErrVaultDecrypt          = stderrors.New("vault: cannot decrypt secret")
 	ErrVaultSecretNotFound   = stderrors.New("vault: secret not found")

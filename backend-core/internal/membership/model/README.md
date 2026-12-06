@@ -5,6 +5,7 @@ Domain types of members and invitations: effective status, locale rule, the invi
 
 ## Entry points
 - `Member`, `EffectiveStatus`, `NormalizeLocale`, `StreamInviteEmail`, `InviteEmailPayload` (`member.go`)
+- `InviteMailContext`, `InviteEmailData`, `InviteEmailTemplate` (`invite_email.go`, implementing `mailer.Template[InviteEmailData]`)
 
 ## Dependencies
 - Uses: see the domain README (`internal/membership/README.md`)

@@ -71,8 +71,8 @@ The worker registers organization.retention.purge with typed interval/timeout/ba
 
 `routes.go` mounts the attachment routes (`registerAttachmentRoutes`); the API container builds `AttachmentService` and hands the chat service an `AttachmentResolver` as its `Attachments` gate. The worker builds the same resolver for the prompt, passes `ragx.Caller` as `AttachmentTools`, and registers the periodic job `attachments.purge` (`attachment_purge.go`, `CORE_ATTACHMENT_PURGE_*`), which `workerJobs` takes as its third argument.
 
-## Org members (RBAC B2)
+## Org members (RBAC B2 / B8 / F3)
 
-`routes.go` mounts `/api/v1/orgs/:orgId/members…` on the org-scoped group (`registerMemberRoutes`); `container.go` builds `MemberService` (`addOrgServices`) with `config.Mail` and `config.Members`. `interim_principal.go` builds the acting principal from the session user and, for a member, their active membership of the path org. It is replaced by B3's `PrincipalFrom`. The `members.invite-email` outbox stream has no consumer until B8.
+`routes.go` mounts `/api/v1/orgs/:orgId/members…` on the org-scoped group (`registerMemberRoutes`); `container.go` builds `MemberService` (`addOrgServices`) with `config.Mail` and `config.Members`. `runtime.go` validates `CORE_MAIL_PROVIDER` at startup via `mailer.ValidateProvider`. `invite_email.go` wires `members.invite-email` using `mailer.New(cfg.Mail)`, `mailer.NewRedisSentMarker`, `mailer.NewDeliveryHandler`, and `memberservice.NewInviteEmailSource` when `Mail.Enabled()` is true.
 
 Member Google sign-in (RBAC B7): `google_login.go` builds `authservice.WithGoogleLogin` from the shared Google config and `newAuthController`; `routes.go` mounts `GET /api/v1/auth/providers`, `/auth/google/start` and `/auth/google/callback` on the public `api` group (the providers route is in the label test's allowlist; the Google routes are covered by its `/api/v1/auth/google/` prefix).

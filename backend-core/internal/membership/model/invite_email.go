@@ -1,11 +1,11 @@
 package model
 
 import (
-	"bytes"
 	"fmt"
-	"html/template"
 	"strings"
 	"time"
+
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mailer"
 )
 
 // InviteMailContext is what the invitation email needs besides the member row: the org's name and who invited.
@@ -18,19 +18,11 @@ type InviteMailContext struct {
 // InviteEmailData is everything an invitation email may show. There is no token: signing in with Google using the
 // invited address is the whole acceptance.
 type InviteEmailData struct {
-	Locale      string
 	OrgName     string
 	InviterName string
 	Email       string
 	LoginURL    string
 	ExpiresAt   time.Time
-}
-
-// InviteEmail is the rendered message; Subject is a single line.
-type InviteEmail struct {
-	Subject string
-	Text    string
-	HTML    string
 }
 
 const productName = "Thomas"
@@ -69,12 +61,9 @@ var inviteCopies = map[string]inviteCopy{
 	},
 }
 
-// oneLine collapses any whitespace, line breaks included: a name goes into the Subject header.
-func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
-
 // lines are the plain-text paragraphs, in order; the HTML version is built from the same list.
 func (c inviteCopy) lines(d InviteEmailData) (intro, login, signIn, expiry, ignore string) {
-	org, inviter := oneLine(d.OrgName), oneLine(d.InviterName)
+	org, inviter := mailer.OneLine(d.OrgName), mailer.OneLine(d.InviterName)
 	if inviter == "" {
 		intro = fmt.Sprintf(c.introNoInviter, org)
 	} else {
@@ -84,8 +73,8 @@ func (c inviteCopy) lines(d InviteEmailData) (intro, login, signIn, expiry, igno
 		fmt.Sprintf(c.expiryLine, d.ExpiresAt.UTC().Format(c.dateLayout)), c.ignoreLine
 }
 
-// htmlPage has no scripts, styles from the web, images or tracking links. html/template escapes every value.
-var htmlPage = template.Must(template.New("invite").Parse(`<!doctype html>
+// inviteHTMLTemplate has no scripts, styles from the web, images or tracking links. html/template escapes every value.
+const inviteHTMLTemplate = `<!doctype html>
 <html lang="{{.Lang}}"><head><meta charset="utf-8"><title>{{.Subject}}</title></head>
 <body style="font-family: sans-serif; line-height: 1.5; color: #1a1a1a;">
 <p>{{.Intro}}</p>
@@ -94,26 +83,27 @@ var htmlPage = template.Must(template.New("invite").Parse(`<!doctype html>
 <p>{{.Expiry}}</p>
 <p style="color: #666666;">{{.Ignore}}</p>
 </body></html>
-`))
+`
 
-// BuildInviteEmail renders the VI or EN invitation (anything else falls back to Vietnamese, the product default).
-func BuildInviteEmail(d InviteEmailData) (InviteEmail, error) {
-	d.Locale = NormalizeLocale(d.Locale)
-	c := inviteCopies[d.Locale]
-	org, inviter := oneLine(d.OrgName), oneLine(d.InviterName)
+// InviteEmailTemplate renders the VI or EN invitation (anything else falls back to Vietnamese, the product default).
+var InviteEmailTemplate = mailer.MustHTMLTemplate("invite", inviteHTMLTemplate, buildInviteContent)
+
+func buildInviteContent(locale string, d InviteEmailData) (mailer.Content, error) {
+	lang := NormalizeLocale(locale)
+	c := inviteCopies[lang]
+	org, inviter := mailer.OneLine(d.OrgName), mailer.OneLine(d.InviterName)
 	subject := fmt.Sprintf(c.subjectNoInviter, org)
 	if inviter != "" {
 		subject = fmt.Sprintf(c.subjectWithInviter, inviter, org)
 	}
 	intro, login, signIn, expiry, ignore := c.lines(d)
-	var page bytes.Buffer
-	err := htmlPage.Execute(&page, map[string]string{
-		"Lang": d.Locale, "Subject": subject, "Intro": intro, "LoginLabel": c.loginLabel, "LoginURL": d.LoginURL,
-		"SignIn": signIn, "Expiry": expiry, "Ignore": ignore,
-	})
-	if err != nil {
-		return InviteEmail{}, fmt.Errorf("render invite email: %w", err)
-	}
 	text := strings.Join([]string{intro, login, signIn, expiry, ignore}, "\n\n") + "\n"
-	return InviteEmail{Subject: subject, Text: text, HTML: page.String()}, nil
+	return mailer.Content{
+		Subject: subject,
+		Text:    text,
+		HTMLData: map[string]string{
+			"Lang": lang, "Subject": subject, "Intro": intro, "LoginLabel": c.loginLabel, "LoginURL": d.LoginURL,
+			"SignIn": signIn, "Expiry": expiry, "Ignore": ignore,
+		},
+	}, nil
 }

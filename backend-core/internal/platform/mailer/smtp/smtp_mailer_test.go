@@ -1,4 +1,4 @@
-package mailer
+package smtp
 
 import (
 	"bufio"
@@ -19,6 +19,7 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mailer/mailmsg"
 )
 
 const testHost = "127.0.0.1"
@@ -179,7 +180,7 @@ func newMailer(t *testing.T, f *fakeSMTP, pool *x509.CertPool, plaintext ...stri
 	return m
 }
 
-var sample = Message{To: "member@example.test", Subject: "Lời mời tham gia", Text: "hello text", HTML: "<p>hello html</p>"}
+var sample = mailmsg.Message{To: "member@example.test", Subject: "Lời mời tham gia", Text: "hello text", HTML: "<p>hello html</p>"}
 
 func TestSMTPMailer_SendsWithSTARTTLS(t *testing.T) {
 	f, pool := startFake(t, true)
@@ -268,17 +269,7 @@ func TestSMTPMailer_ReplyClassesAndTransport(t *testing.T) {
 	})
 }
 
-func TestMessage_RejectsHeaderInjectionAndBadAddress(t *testing.T) {
-	for name, m := range map[string]Message{
-		"newline in subject": {To: "a@example.test", Subject: "x\r\nBcc: y@example.test", Text: "t"},
-		"newline in to":      {To: "a@example.test\r\nBcc: y@example.test", Subject: "s", Text: "t"},
-		"not an address":     {To: "nobody", Subject: "s", Text: "t"},
-		"empty body":         {To: "a@example.test", Subject: "s"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			require.ErrorIs(t, m.validate(), errors.ErrInternalError)
-		})
-	}
+func TestSMTPMailer_RejectsInvalidFrom(t *testing.T) {
 	_, err := NewSMTPMailer(config.MailConfig{Host: "h", Port: 25, From: "not an address"})
 	require.Error(t, err)
 }

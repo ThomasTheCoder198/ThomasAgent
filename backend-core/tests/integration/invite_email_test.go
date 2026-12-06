@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
-	memberclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/client"
 	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
 	memberrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/repository"
 	memberservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/service"
@@ -29,8 +28,9 @@ import (
 )
 
 const (
-	inviteWebURL        = "https://app.example.test/"
-	inviteMaxDeliveries = 4
+	inviteWebURL           = "https://app.example.test/"
+	inviteMaxDeliveries    = 4
+	inviteSentMarkerPrefix = "core:invite-email:"
 )
 
 // recordingMailer captures every message and answers with a scripted error.
@@ -67,10 +67,17 @@ func newInviteEmailFixture(t *testing.T) *inviteEmailFixture {
 	noWait := retry.Policy{RetryConfig: config.RetryConfig{MaxAttempts: 2, BaseDelay: time.Millisecond, MaxDelay: time.Millisecond},
 		Sleep: func(context.Context, time.Duration) error { return nil }, Rand: func() float64 { return 0 }}
 	f.now = time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
-	handler := memberservice.NewInviteEmailHandler(f.pool, memberrepository.NewMemberRepo,
-		f.mailer, memberclient.NewSentMarker(f.redis), memberservice.InviteEmailSettings{
-			PublicWebURL: inviteWebURL, MaxDeliveries: inviteMaxDeliveries, SentTTL: time.Hour, ClaimLease: time.Minute, Retry: noWait,
-		}, log, func() time.Time { return f.now })
+	source := memberservice.NewInviteEmailSource(f.pool, memberrepository.NewMemberRepo, inviteWebURL)
+	handler := mailer.NewDeliveryHandler(mailer.DeliveryParams{
+		Source: source,
+		Mailer: f.mailer,
+		Sent:   mailer.NewRedisSentMarker(f.redis, inviteSentMarkerPrefix),
+		Settings: mailer.DeliverySettings{
+			Provider: mailer.ProviderSMTP, MaxDeliveries: inviteMaxDeliveries, SentTTL: time.Hour, ClaimLease: time.Minute, Retry: noWait,
+		},
+		Log: log,
+		Now: func() time.Time { return f.now },
+	})
 	f.handle = handler.Handle
 	return f
 }

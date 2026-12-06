@@ -11,6 +11,7 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mailer"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/metrics"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/telemetry"
 )
@@ -28,6 +29,9 @@ type coreRuntime struct {
 func newCoreRuntime(ctx context.Context) (*coreRuntime, error) {
 	cfg, err := config.Load()
 	if err != nil {
+		return nil, err
+	}
+	if err := mailer.ValidateProvider(cfg.Mail.Provider); err != nil {
 		return nil, err
 	}
 	tel, err := telemetry.Setup(ctx, cfg.ServiceName, cfg.Environment, cfg.LogsOTLPEndpoint)

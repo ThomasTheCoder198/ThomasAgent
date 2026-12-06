@@ -1,16 +1,21 @@
 # Mailer
 
 ## Purpose
-Sends one plain-text plus HTML email over SMTP. It owns the wire protocol, TLS policy and error classification; it knows nothing about invitations, templates or retries (callers retry with `internal/platform/retry`).
+Provides a provider-agnostic outbound email interface, provider factory, localized HTML template renderer, Redis-backed idempotency marker, and reusable job delivery pipeline. Transport implementations live in subpackages (`smtp/`).
 
 ## Entry points
-- `mailer.Mailer` (`Send(ctx, Message) error`), the interface consumers depend on.
-- `mailer.NewSMTPMailer(config.MailConfig)` builds the SMTP implementation; `cmd/core/invite_email.go` wires it into the worker.
-- `Message{To, Subject, Text, HTML}`; `render` builds a `multipart/alternative` body with quoted-printable parts. A line break in the address or subject is refused, so a value cannot smuggle in a header.
+- `mailer.Mailer` (`Send(ctx, Message) error`) — the interface consumers depend on.
+- `mailer.New(cfg config.MailConfig) (Mailer, error)` and `mailer.ValidateProvider(name)` — pick and construct the configured provider (`CORE_MAIL_PROVIDER`, default `smtp` from `config.yaml`) from `mailer.DefaultRegistry()`; an unknown or empty provider returns `errors.ErrMailProviderUnknown`. `mailer.Registry` is the map type tests extend with a fake provider.
+- `mailer.Message` — alias of `mailmsg.Message`, the provider-neutral message with `Validate()`.
+- `mailer.Template[T]` / `mailer.MustHTMLTemplate` — localized `{Subject, Text, HTML}` rendering with `html/template` escaping built in.
+- `mailer.NewRedisSentMarker(redis, keyPrefix)` — claim-then-confirm Redis idempotency marker keyed by `outbox_id`.
+- `mailer.NewDeliveryHandler(DeliveryParams)` — reusable `jobs.Handler` taking a domain `mailer.Source` (`Load`, `MarkSent`, `MarkFailed`) and owning idempotency, retry/backoff, final-failure handling, RED metrics (`DeliveryRecorder`), boundary logs, and error classification.
+- `smtp/` — SMTP transport with mandatory STARTTLS.
+- `mailmsg/` — leaf package holding `Message`; both this package (registry) and every provider import it, which is why `mailer.Message` is an alias: the registry imports the providers, so a provider cannot import `mailer` back.
 
 ## Dependencies
-- Uses: `internal/platform/config` (`CORE_SMTP_*`), `internal/errors`, stdlib `net/smtp`.
-- Used by: `cmd/core` (invite email consumer).
+- Uses: `internal/platform/{config,jobs,logging,metrics,retry}`, `internal/platform/mailer/{smtp,mailmsg}`, `internal/errors`, `github.com/redis/go-redis/v9`.
+- Used by: `cmd/core` (runtime validation and invite-email worker wiring), `internal/membership` (`InviteEmailTemplate`, `InviteEmailSource`).
 
 ## Run & test
 ```bash
@@ -19,12 +24,11 @@ go test ./internal/platform/mailer/... -count=1
 ```
 
 ## Conventions
-- **STARTTLS is required.** The only exception is a host listed in `CORE_SMTP_DEV_PLAINTEXT_HOSTS` (a local catcher such as Mailpit). A server without STARTTLS fails with `ErrMailTLSRequired`; there is never a silent plaintext fallback, and a bad certificate is a final error.
-- **Classification:** a 4xx reply is final (`INTERNAL_ERROR`, cause `ErrMailRejected`); a 5xx reply, a timeout, a reset or a DNS failure is retryable (`DEPENDENCY_TIMEOUT`). Reply text is dropped because it can echo the recipient.
-- One deadline (`CORE_SMTP_TIMEOUT`, or the context's if sooner) covers dial, TLS and delivery.
-- Never log the address, subject or body. `CORE_SMTP_PASSWORD` lives in `.env` only.
-- Mail is off until `CORE_SMTP_HOST` and `CORE_SMTP_FROM` are both set.
+- Adding a new provider (for example SendGrid or SES) requires one new subpackage under `internal/platform/mailer/<provider>` and one entry in `DefaultRegistry` (`factory.go`), with no changes to callers.
+- `Message.Validate()` rejects empty fields, invalid addresses, and `\r`/`\n` in `To` or `Subject` before reaching any provider.
+- Never log email addresses, subjects, bodies, or raw dependency error text; logs carry `stream`, `target_id`, `outcome`, `error_code`, and `duration_ms` (`request_id` comes from context).
+- Mail stays off until `CORE_SMTP_HOST` and `CORE_SMTP_FROM` are both set (`config.Mail.Enabled()`).
 
 ## Common failures
+- Startup fails with `CORE_MAIL_PROVIDER ... unknown CORE_MAIL_PROVIDER` → set `CORE_MAIL_PROVIDER=smtp` (or omit it to use `config.yaml`'s default).
 - Invites show `not_configured` → `CORE_SMTP_HOST`/`CORE_SMTP_FROM` unset → set them in `deploy/core/.env` and restart core and the worker.
-- `email_status=failed` with cause `ErrMailTLSRequired` → the relay offers no STARTTLS → use a relay with STARTTLS (dev catcher: list its host in `CORE_SMTP_DEV_PLAINTEXT_HOSTS`).

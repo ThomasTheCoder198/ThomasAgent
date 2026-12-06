@@ -121,6 +121,8 @@ type Metrics struct {
 	googleSync         *prometheus.CounterVec
 	authGoogleLogin    *prometheus.CounterVec
 	attachmentRequests *prometheus.CounterVec
+	mailDeliveries     *prometheus.CounterVec
+	mailDeliveryDur    *prometheus.HistogramVec
 }
 
 func New(httpBuckets, llmBuckets []float64) *Metrics {
@@ -135,6 +137,7 @@ func New(httpBuckets, llmBuckets []float64) *Metrics {
 	collector.addGoogle()
 	collector.addAuthGoogle()
 	collector.addAttachment()
+	collector.addMail(llmBuckets)
 	collector.registry.MustRegister(collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return collector
 }

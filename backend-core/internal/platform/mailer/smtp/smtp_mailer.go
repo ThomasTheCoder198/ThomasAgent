@@ -1,26 +1,39 @@
-package mailer
+package smtp
 
 import (
+	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
+	"encoding/hex"
 	stderrors "errors"
 	"fmt"
+	"mime"
+	"mime/quotedprintable"
 	"net"
 	"net/mail"
 	"net/smtp"
 	"net/textproto"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mailer/mailmsg"
 )
 
 const (
-	extStartTLS = "STARTTLS"
-	extAuth     = "AUTH"
-	// smtpClientErrorFloor..smtpServerErrorFloor classify a reply: 400-499 is final for the job, 500-599 retried (the plan's rule).
+	extStartTLS      = "STARTTLS"
+	extAuth          = "AUTH"
+	boundaryBytes    = 12
+	messageIDBytes   = 12
+	headerLineBreaks = "\r\n"
+	dateFormat       = time.RFC1123Z
+	utf8Charset      = "utf-8"
+	qpEncoding       = "quoted-printable"
+	// smtpClientErrorFloor..smtpServerErrorFloor classify a reply: 400-499 is final for the job, 500-599 retried.
 	smtpClientErrorFloor = 400
 	smtpServerErrorFloor = 500
 	smtpErrorCeiling     = 600
@@ -59,12 +72,12 @@ func (m *SMTPMailer) plaintextAllowed() bool {
 }
 
 // Send delivers one message. Errors never carry the address, the subject or the body.
-func (m *SMTPMailer) Send(ctx context.Context, msg Message) error {
-	if err := msg.validate(); err != nil {
-		return err
+func (m *SMTPMailer) Send(ctx context.Context, msg mailmsg.Message) error {
+	to, err := mail.ParseAddress(msg.To)
+	if err != nil {
+		return errors.ErrInternalError.WithCause(errors.ErrMailMessageInvalid)
 	}
-	to, _ := mail.ParseAddress(msg.To)
-	body, err := render(m.from, to, msg, m.now())
+	body, err := renderMIME(m.from, to, msg, m.now())
 	if err != nil {
 		return errors.ErrInternalError.WithCause(err)
 	}
@@ -184,4 +197,60 @@ func transportKind(err error) string {
 		return "network " + opErr.Op
 	}
 	return "io"
+}
+
+func randomHex(n int) (string, error) {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("random bytes: %w", err)
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// renderMIME builds an RFC 5322 multipart/alternative body (text first, HTML last, so clients prefer the richer one).
+func renderMIME(from, to *mail.Address, m mailmsg.Message, now time.Time) ([]byte, error) {
+	boundary, err := randomHex(boundaryBytes)
+	if err != nil {
+		return nil, err
+	}
+	idLocal, err := randomHex(messageIDBytes)
+	if err != nil {
+		return nil, err
+	}
+	domain := from.Address[strings.LastIndex(from.Address, "@")+1:]
+	var b bytes.Buffer
+	header := func(name, value string) { b.WriteString(name + ": " + value + headerLineBreaks) }
+	header("From", from.String())
+	header("To", to.String())
+	header("Subject", mime.QEncoding.Encode(utf8Charset, m.Subject))
+	header("Date", now.UTC().Format(dateFormat))
+	header("Message-ID", "<"+idLocal+"@"+domain+">")
+	header("MIME-Version", "1.0")
+	header("Content-Type", `multipart/alternative; boundary="`+boundary+`"`)
+	b.WriteString(headerLineBreaks)
+	for _, part := range []struct{ contentType, body string }{{"text/plain", m.Text}, {"text/html", m.HTML}} {
+		if part.body == "" {
+			continue
+		}
+		if err := writeMIMEPart(&b, boundary, part.contentType, part.body); err != nil {
+			return nil, err
+		}
+	}
+	b.WriteString("--" + boundary + "--" + headerLineBreaks)
+	return b.Bytes(), nil
+}
+
+func writeMIMEPart(b *bytes.Buffer, boundary, contentType, body string) error {
+	b.WriteString("--" + boundary + headerLineBreaks)
+	b.WriteString("Content-Type: " + contentType + "; charset=" + utf8Charset + headerLineBreaks)
+	b.WriteString("Content-Transfer-Encoding: " + qpEncoding + headerLineBreaks + headerLineBreaks)
+	w := quotedprintable.NewWriter(b)
+	if _, err := w.Write([]byte(body)); err != nil {
+		return fmt.Errorf("encode body: %w", err)
+	}
+	if err := w.Close(); err != nil {
+		return fmt.Errorf("encode body: %w", err)
+	}
+	b.WriteString(headerLineBreaks)
+	return nil
 }

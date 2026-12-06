@@ -36,6 +36,7 @@ func TestLoad_AppliesDefaults(t *testing.T) {
 	require.Equal(t, 30*time.Second, cfg.Worker.DrainTimeout)
 	require.Equal(t, 2*time.Minute, cfg.SessionPurgeTimeout)
 	require.Equal(t, 10*time.Minute, cfg.ConversationRetentionPurgeTimeout)
+	require.Equal(t, "smtp", cfg.Mail.Provider)
 }
 
 func TestLoad_RejectsInvalidWorkerTimeouts(t *testing.T) {

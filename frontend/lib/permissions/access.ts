@@ -3,7 +3,7 @@ import type { Me } from "@/features/auth/types";
 import type { PermissionCode } from "./catalog.gen";
 import { can } from "./set";
 
-export const PLATFORM_ADMIN_KIND = "platform_admin";
+const PLATFORM_ADMIN_KIND = "platform_admin";
 
 export type Access = {
   /** The platform admin holds every permission in every org, so no set is listed for them. */

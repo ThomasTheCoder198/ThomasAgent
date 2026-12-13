@@ -8,7 +8,7 @@ import { PageHeader } from "@/features/shell/PageHeader";
 
 import type { SettingsTabId } from "../tabs";
 
-export const TAB_PARAM = "tab";
+const TAB_PARAM = "tab";
 
 export type SettingsTabView = { id: SettingsTabId; label: string; keepAlive: boolean; panel: ReactNode };
 

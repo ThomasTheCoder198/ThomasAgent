@@ -12,7 +12,7 @@ const TAB_READ: Partial<Record<AgentTab, PermissionCode>> = {
 };
 
 /** Models is the admin's: only the admin chooses models (D11). A member never sees the tab. */
-export function canSeeAgentTab(access: Access, tab: AgentTab): boolean {
+function canSeeAgentTab(access: Access, tab: AgentTab): boolean {
   if (tab === "models") return access.isPlatformAdmin;
   const code = TAB_READ[tab];
   return code === undefined || canAccess(access, code);

@@ -38,7 +38,7 @@ export type SettingsTabDef = {
  * The Settings tabs, in order. A new tab (General, Notifications…) is one entry here: the page, the tab bar and the
  * URL handling do not change.
  */
-export const SETTINGS_TABS: readonly SettingsTabDef[] = [
+const SETTINGS_TABS: readonly SettingsTabDef[] = [
   {
     id: "models",
     label: "tabModels",

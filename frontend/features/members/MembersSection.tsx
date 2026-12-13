@@ -2,11 +2,11 @@
 
 import { UserPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { SearchField } from "@/components/ui/SearchField";
-import { LIST_SEARCH_DEBOUNCE_MS } from "@/lib/pagination";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useAccess, useCan } from "@/lib/permissions/useCan";
 
 import { MemberDialog } from "./MemberDialog";
@@ -17,15 +17,6 @@ type Props = {
   /** The signed-in user's email, so their own row has no actions (a member cannot edit or remove themself). */
   selfEmail: string | null;
 };
-
-function useDebounced(value: string): string {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(value), LIST_SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(id);
-  }, [value]);
-  return debounced;
-}
 
 /**
  * Settings → org → Members: the table, search, and (with `members.create`) the invite dialog. What the viewer can
@@ -41,7 +32,7 @@ export function MembersSection({ orgId, selfEmail }: Props) {
   const [query, setQuery] = useState("");
   const [inviting, setInviting] = useState(false);
   const [version, setVersion] = useState(0);
-  const q = useDebounced(query);
+  const q = useDebouncedValue(query);
   const held = useMemo(
     () => (access.isPlatformAdmin ? null : new Set(access.permissions)),
     [access.isPlatformAdmin, access.permissions],

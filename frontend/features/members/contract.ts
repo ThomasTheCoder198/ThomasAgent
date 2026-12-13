@@ -14,7 +14,6 @@ export const MEMBER_PATHS = {
 export type { Member, MemberInvite, MemberPermissionsUpdate, MemberResend };
 
 export type MemberStatus = Member["status"];
-export type EmailStatus = Member["emailStatus"];
 
 /** Core normalizes emails to lower case and trims them; the session email is compared the same way. */
 export const normalizeEmail = (email: string): string => email.trim().toLowerCase();

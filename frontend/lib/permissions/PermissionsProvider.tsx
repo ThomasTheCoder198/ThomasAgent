@@ -5,7 +5,7 @@ import { createContext, useMemo, type ReactNode } from "react";
 import type { Access } from "./access";
 
 /** Outside a provider nobody can do anything: a missing provider must never grant access. */
-export const NO_ACCESS: Access = { isPlatformAdmin: false, permissions: [] };
+const NO_ACCESS: Access = { isPlatformAdmin: false, permissions: [] };
 
 export const PermissionsContext = createContext<Access>(NO_ACCESS);
 

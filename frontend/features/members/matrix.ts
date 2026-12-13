@@ -29,7 +29,7 @@ export const shown = (chosen: Chosen): ReadonlySet<PermissionCode> => new Set(no
 export const toPermissions = (chosen: Chosen): PermissionCode[] => normalize([...chosen]);
 
 /** The tick that keeps `code` on, or null when `code` stands on its own and can be unticked. */
-export function requiredBy(code: PermissionCode, chosen: Chosen): PermissionCode | null {
+function requiredBy(code: PermissionCode, chosen: Chosen): PermissionCode | null {
   for (const other of chosen) {
     if (other !== code && normalize([other]).includes(code)) return other;
   }
@@ -39,7 +39,7 @@ export function requiredBy(code: PermissionCode, chosen: Chosen): PermissionCode
 /** Why a cell cannot be changed: `held` is the actor lacking the code (5.4), `required` another tick needs it. */
 export type Lock = { kind: "notHeld" } | { kind: "required"; by: PermissionCode };
 
-export const isHeld = (code: PermissionCode, held: Held): boolean => held === null || held.has(code);
+const isHeld = (code: PermissionCode, held: Held): boolean => held === null || held.has(code);
 
 export function lockOf(code: PermissionCode, chosen: Chosen, held: Held): Lock | null {
   if (!isHeld(code, held)) return { kind: "notHeld" };

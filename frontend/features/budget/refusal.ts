@@ -2,7 +2,7 @@ import type { ApiError } from "@/lib/api/client";
 import { ErrorCode } from "@/lib/errors/codes.gen";
 
 /** Whose daily cap refused the send: the platform's, or the org's own (M6 6.2-5). */
-export type BudgetScope = "platform" | "org";
+type BudgetScope = "platform" | "org";
 
 /**
  * `details` of `BUDGET_DAILY_EXCEEDED`: what was spent against which cap, and when the day turns over (D1). For

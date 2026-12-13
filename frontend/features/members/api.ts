@@ -2,8 +2,13 @@ import type { Locale } from "@/i18n/config";
 import { apiFetch, apiFetchPage } from "@/lib/api/client";
 import { pageQuery, type FetchPage } from "@/lib/pagination";
 
-import { MEMBER_PATHS, type Member, type MemberInvite, type MemberPermissionsUpdate } from "./contract";
-import type { MemberResend } from "./contract";
+import {
+  MEMBER_PATHS,
+  type Member,
+  type MemberInvite,
+  type MemberPermissionsUpdate,
+  type MemberResend,
+} from "./contract";
 
 /** One page of members; `q` matches the email or the display name. */
 export const listMembersPage =

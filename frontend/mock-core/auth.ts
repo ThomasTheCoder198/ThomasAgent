@@ -19,7 +19,7 @@ export const owner = { id: randomUUID(), email: mockConfig.ownerEmail, displayNa
 const memberUser = { id: randomUUID(), email: "member@thomas.local", displayName: "Mock member" };
 
 /** Fake-core only: `/__mock/as?as=member&preset=chat_only` sets this cookie (cookies ignore the port, so the web sees it). */
-export const MOCK_AS_COOKIE = "thomas_mock_as";
+const MOCK_AS_COOKIE = "thomas_mock_as";
 const AS_ADMIN = "admin";
 const AS_MEMBER = "member";
 const DEFAULT_PRESET = "chat_only";

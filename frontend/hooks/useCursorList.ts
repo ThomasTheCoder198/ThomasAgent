@@ -11,12 +11,9 @@ import {
 } from "react";
 
 import { ApiError } from "@/lib/api/client";
-import {
-  LIST_LOAD_MARGIN_PX,
-  LIST_SEARCH_DEBOUNCE_MS,
-  type FetchPage,
-  type PageMeta,
-} from "@/lib/pagination";
+import { LIST_LOAD_MARGIN_PX, type FetchPage, type PageMeta } from "@/lib/pagination";
+
+import { useDebouncedValue } from "./useDebouncedValue";
 
 export type CursorListStatus = "idle" | "loading" | "loadingMore" | "refreshing" | "error" | "end";
 
@@ -89,17 +86,6 @@ async function fetchNext<T>(
   } catch (err) {
     return { ...base, status: "error", requestId: err instanceof ApiError ? err.requestId : undefined };
   }
-}
-
-/** Debounced copy of `value`: the list refetches only once typing pauses. */
-function useDebounced(value: string): string {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    if (value === debounced) return;
-    const timer = setTimeout(() => setDebounced(value), LIST_SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [value, debounced]);
-  return debounced;
 }
 
 /**
@@ -208,7 +194,7 @@ function usePageLoader<T>(
 export function useCursorList<T>(fetchPage: FetchPage<T>, options: Options<T>): CursorList<T> {
   const { limit, q = "", initial, getId, enabled = true, loadMarginPx = LIST_LOAD_MARGIN_PX } = options;
   const normalizedQ = q.trim();
-  const debouncedQ = useDebounced(normalizedQ);
+  const debouncedQ = useDebouncedValue(normalizedQ);
   const [state, setState] = useState<State<T>>(() => initialState(initial));
   const live = useRef({ fetchPage, getId, state, q: normalizedQ });
   const abortRef = useRef<AbortController | null>(null);

@@ -3,8 +3,8 @@ import { ErrorCode } from "@/lib/errors/codes.gen";
 
 import { EMAIL_PATTERN, normalizeEmail } from "./contract";
 
-export type EmailProblem = "required" | "invalid" | "taken" | "admin";
-export type PermissionsProblem = "required";
+type EmailProblem = "required" | "invalid" | "taken" | "admin";
+type PermissionsProblem = "required";
 export type InviteProblems = { email?: EmailProblem; permissions?: PermissionsProblem };
 
 /**

@@ -4,6 +4,8 @@ const (
 	FieldDurationMS = "duration_ms"
 	FieldError      = "error"
 	FieldErrorCode  = "error_code"
+	FieldEvent      = "event"
+	FieldOutcome    = "outcome"
 	FieldCount      = "count"
 	FieldDirection  = "direction"
 	FieldAddr       = "addr"

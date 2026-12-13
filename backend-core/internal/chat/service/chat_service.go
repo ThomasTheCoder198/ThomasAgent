@@ -36,7 +36,6 @@ const (
 	logFieldStatus   = "status"
 	logStatusFailed  = "chat run status unreadable"
 	logRelayFailed   = "chat relay lost the run stream"
-	logFieldOutcome  = "outcome"
 
 	outcomeClientGone = "client_gone"
 	outcomeRelayed    = "terminal_relayed"
@@ -428,6 +427,6 @@ func (s *ChatServiceImpl) stopParked(ctx context.Context, runID uuid.UUID) (conv
 }
 
 func (s *ChatServiceImpl) logEnd(ctx context.Context, run model.StartedRun, outcome string, started time.Time) {
-	s.deps.Log.InfoContext(context.WithoutCancel(ctx), logStreamEnded, logging.FieldRunID, run.RunID, logFieldOutcome, outcome,
+	s.deps.Log.InfoContext(context.WithoutCancel(ctx), logStreamEnded, logging.FieldRunID, run.RunID, logging.FieldOutcome, outcome,
 		logging.FieldDurationMS, s.deps.Now().Sub(started).Milliseconds())
 }

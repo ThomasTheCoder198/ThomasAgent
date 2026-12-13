@@ -24,8 +24,6 @@ const (
 
 	logFieldStream     = "stream"
 	logFieldTargetID   = "target_id"
-	logFieldOutcome    = "outcome"
-	logFieldErrorCode  = "error_code"
 	logFieldDeliveries = "deliveries"
 )
 
@@ -110,8 +108,8 @@ func (h *deliveryHandler) Handle(ctx context.Context, msg platformjobs.Message) 
 		// delivery failure) is not the right label.
 		classified := classifyError(err)
 		h.observe(metrics.MailOutcomeError, wallStart)
-		h.log.WarnContext(ctx, "mail load failed", logFieldStream, msg.Stream, logFieldOutcome, metrics.MailOutcomeError,
-			logFieldErrorCode, errors.CodeOf(classified), logging.FieldDurationMS, time.Since(wallStart).Milliseconds())
+		h.log.WarnContext(ctx, "mail load failed", logFieldStream, msg.Stream, logging.FieldOutcome, metrics.MailOutcomeError,
+			logging.FieldErrorCode, errors.CodeOf(classified), logging.FieldDurationMS, time.Since(wallStart).Milliseconds())
 		return classified
 	}
 	if d.SkipReason != "" {
@@ -133,7 +131,7 @@ func (h *deliveryHandler) sendOnce(ctx context.Context, d Delivery, msg platform
 		claimErr := errors.ErrDependencyTimeout.WithCause(err)
 		h.observe(outcomeWillRetry, wallStart)
 		h.log.WarnContext(ctx, "mail claim failed", logFieldStream, msg.Stream, logFieldTargetID, d.TargetID,
-			logFieldOutcome, outcomeWillRetry, logFieldErrorCode, errors.CodeOf(claimErr),
+			logging.FieldOutcome, outcomeWillRetry, logging.FieldErrorCode, errors.CodeOf(claimErr),
 			logging.FieldDurationMS, time.Since(wallStart).Milliseconds())
 		return claimErr
 	}
@@ -154,7 +152,7 @@ func (h *deliveryHandler) sendOnce(ctx context.Context, d Delivery, msg platform
 	if err := h.sent.Complete(ctx, dedupeKey, h.settings.SentTTL); err != nil {
 		// The mail is out; a lost marker risks one duplicate on redelivery, which beats losing the email.
 		h.log.WarnContext(ctx, "mail sent marker not stored", logFieldStream, msg.Stream,
-			logFieldTargetID, d.TargetID, logFieldErrorCode, errors.CodeOf(err))
+			logFieldTargetID, d.TargetID, logging.FieldErrorCode, errors.CodeOf(err))
 	}
 	return h.finishSent(ctx, d, msg.Stream, outcomeSent, wallStart)
 }
@@ -189,7 +187,7 @@ func (h *deliveryHandler) handleFailure(ctx context.Context, d Delivery, msg pla
 	if !final {
 		h.observe(outcomeWillRetry, wallStart)
 		h.log.WarnContext(ctx, "mail delivery attempt failed", logFieldStream, msg.Stream, logFieldTargetID, d.TargetID,
-			logFieldOutcome, outcomeWillRetry, logFieldErrorCode, errors.CodeOf(classified),
+			logging.FieldOutcome, outcomeWillRetry, logging.FieldErrorCode, errors.CodeOf(classified),
 			logFieldDeliveries, msg.Deliveries, logging.FieldDurationMS, time.Since(wallStart).Milliseconds())
 		return classified
 	}
@@ -199,14 +197,14 @@ func (h *deliveryHandler) handleFailure(ctx context.Context, d Delivery, msg pla
 	}
 	h.observe(outcomeFailed, wallStart)
 	h.log.WarnContext(ctx, "mail delivery failed", logFieldStream, msg.Stream, logFieldTargetID, d.TargetID,
-		logFieldOutcome, outcomeFailed, logFieldErrorCode, errors.CodeOf(classified),
+		logging.FieldOutcome, outcomeFailed, logging.FieldErrorCode, errors.CodeOf(classified),
 		logFieldDeliveries, msg.Deliveries, logging.FieldDurationMS, time.Since(wallStart).Milliseconds())
 	return classified
 }
 
 func (h *deliveryHandler) logOutcome(ctx context.Context, stream, targetID, outcome string, wallStart time.Time) {
 	h.log.InfoContext(ctx, "mail delivery handled", logFieldStream, stream, logFieldTargetID, targetID,
-		logFieldOutcome, outcome, logging.FieldDurationMS, time.Since(wallStart).Milliseconds())
+		logging.FieldOutcome, outcome, logging.FieldDurationMS, time.Since(wallStart).Milliseconds())
 }
 
 func (h *deliveryHandler) observe(outcome string, wallStart time.Time) {

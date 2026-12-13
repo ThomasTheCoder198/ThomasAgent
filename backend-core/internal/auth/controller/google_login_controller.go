@@ -11,21 +11,22 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/util"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 )
 
 // Public routes of member sign-in. The two Google routes are browser navigations, so every outcome is a redirect.
 const (
-	ProvidersPath          = "/api/v1/auth/providers"
-	GoogleStartPath        = "/api/v1/auth/google/start"
-	GoogleCallbackPath     = "/api/v1/auth/google/callback"
-	loginPagePath          = "/login"
-	loginErrorQuery        = "error"
-	landingPagePath        = "/"
-	googleStateQuery       = "state"
-	googleCodeQuery        = "code"
-	loginRedirectLogEvent  = "auth.google_login.redirect"
-	headerReferrerPolicy   = "Referrer-Policy"
-	referrerPolicyNoReffer = "no-referrer"
+	ProvidersPath            = "/api/v1/auth/providers"
+	GoogleStartPath          = "/api/v1/auth/google/start"
+	GoogleCallbackPath       = "/api/v1/auth/google/callback"
+	loginPagePath            = "/login"
+	loginErrorQuery          = "error"
+	landingPagePath          = "/"
+	googleStateQuery         = "state"
+	googleCodeQuery          = "code"
+	loginRedirectLogEvent    = "auth.google_login.redirect"
+	headerReferrerPolicy     = "Referrer-Policy"
+	referrerPolicyNoReferrer = "no-referrer"
 )
 
 // HandleProviders tells the login page whether to show the Google button.
@@ -51,7 +52,7 @@ func (c *AuthController) HandleGoogleCallback(ctx *gin.Context) {
 	res, req := ctx.Writer, ctx.Request
 	res.Header().Set(httpx.HeaderCacheControl, httpx.CacheControlNoStore)
 	// The URL carries the one-time code; keep it out of the Referer of whatever page follows.
-	res.Header().Set(headerReferrerPolicy, referrerPolicyNoReffer)
+	res.Header().Set(headerReferrerPolicy, referrerPolicyNoReferrer)
 	nonce, _ := req.Cookie(util.LoginNonceCookie)
 	util.ClearLoginNonceCookie(res, c.cookieSecure)
 	if err := c.limiter.CheckIP(req.Context(), c.clientIP(req)); err != nil {
@@ -79,7 +80,7 @@ func (c *AuthController) redirectToLogin(ctx *gin.Context, err error) {
 	if appErr.HTTPStatus() >= http.StatusInternalServerError {
 		code = string(errors.CodeInternalError)
 		if c.log != nil {
-			c.log.ErrorContext(ctx.Request.Context(), "google sign-in failed", slog.String("event", loginRedirectLogEvent), slog.String("error_code", string(appErr.Code)))
+			c.log.ErrorContext(ctx.Request.Context(), "google sign-in failed", slog.String(logging.FieldEvent, loginRedirectLogEvent), slog.String(logging.FieldErrorCode, string(appErr.Code)))
 		}
 	}
 	target := c.webURL + loginPagePath + "?" + url.Values{loginErrorQuery: {code}}.Encode()

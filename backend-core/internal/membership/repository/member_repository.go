@@ -17,10 +17,11 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
-// memberSelect reads a member with the display name of the user it is bound to (empty while the invite is pending).
+// memberColumns reads a member with the display name of the user it is bound to (empty while the invite is pending).
 const memberColumns = `m.id, m.tenant_id, m.email, m.user_id, COALESCE(u.display_name, ''), m.permissions, m.status, m.invited_by,
 	m.invited_at, m.invite_expires_at, m.joined_at, m.email_status, m.email_sent_at`
 
+// memberSelect is the read of one or more members; callers append the WHERE clause.
 const memberSelect = `SELECT ` + memberColumns + ` FROM org_members m LEFT JOIN users u ON u.id = m.user_id`
 
 // returningMember reads the row a write just produced (CTE "m") together with its user's display name.

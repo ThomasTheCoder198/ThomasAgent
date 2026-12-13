@@ -14,6 +14,7 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
@@ -35,7 +36,6 @@ const (
 
 	logSessionMessage = "widget session"
 	logFieldWidgetID  = "widget_id"
-	logFieldOutcome   = "outcome"
 )
 
 // PublicMetrics counts the public routes' events (R16); metrics.Metrics implements it.
@@ -132,7 +132,7 @@ func (s *PublicWidgetServiceImpl) CreateSession(ctx context.Context, in model.Se
 	}
 	s.Metrics.ObserveWidgetSession(outcome)
 	if s.Log != nil && err == nil {
-		s.Log.InfoContext(ctx, logSessionMessage, logFieldWidgetID, w.ID.String(), logFieldOutcome, outcome)
+		s.Log.InfoContext(ctx, logSessionMessage, logFieldWidgetID, w.ID.String(), logging.FieldOutcome, outcome)
 	}
 	return session, err
 }

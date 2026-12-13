@@ -25,6 +25,19 @@ const (
 	GoogleEmailScope  = "https://www.googleapis.com/auth/userinfo.email"
 )
 
+const (
+	authPromptParam       = "prompt"
+	promptConsent         = "consent"
+	promptSelectAccount   = "select_account"
+	errorCodeInvalidGrant = "invalid_grant"
+	bearerScheme          = "Bearer"
+	operationExchange     = "exchange"
+	operationRefresh      = "refresh"
+	operationUserinfo     = "userinfo"
+	operationIdentity     = "identity"
+	operationRevoke       = "revoke"
+)
+
 // GoogleSignInScopes are the OpenID scopes of member sign-in: identity only, no Drive access.
 var GoogleSignInScopes = []string{"openid", "email", "profile"}
 
@@ -58,12 +71,12 @@ func (c *OAuthClient) config() *oauth2.Config {
 }
 
 func (c *OAuthClient) AuthorizationURL(state, verifier string) string {
-	return c.config().AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", "consent"))
+	return c.config().AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oauth2.AccessTypeOffline, oauth2.SetAuthURLParam(authPromptParam, promptConsent))
 }
 
 // SignInURL is the authorization URL of member sign-in: PKCE S256 and no offline access, because sign-in keeps no Google token.
 func (c *OAuthClient) SignInURL(state, verifier string) string {
-	return c.config().AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("prompt", "select_account"))
+	return c.config().AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam(authPromptParam, promptSelectAccount))
 }
 
 func (c *OAuthClient) Exchange(ctx context.Context, code, verifier string) (*oauth2.Token, error) {
@@ -72,7 +85,7 @@ func (c *OAuthClient) Exchange(ctx context.Context, code, verifier string) (*oau
 	defer cancel()
 	token, err := c.config().Exchange(context.WithValue(ctx, oauth2.HTTPClient, c.http), code, oauth2.VerifierOption(verifier))
 	token, err = safeToken(token, err, false)
-	c.record(ctx, "exchange", start, err)
+	c.record(ctx, operationExchange, start, err)
 	return token, err
 }
 
@@ -82,46 +95,65 @@ func (c *OAuthClient) Refresh(ctx context.Context, refreshToken string) (*oauth2
 	defer cancel()
 	token, err := c.config().TokenSource(context.WithValue(ctx, oauth2.HTTPClient, c.http), &oauth2.Token{RefreshToken: refreshToken, Expiry: time.Unix(0, 0)}).Token()
 	token, err = safeToken(token, err, true)
-	c.record(ctx, "refresh", start, err)
+	c.record(ctx, operationRefresh, start, err)
 	return token, err
 }
 
 func safeToken(token *oauth2.Token, err error, refresh bool) (*oauth2.Token, error) {
 	if err != nil {
 		var retrieve *oauth2.RetrieveError
-		if refresh && stderrors.As(err, &retrieve) && retrieve.ErrorCode == "invalid_grant" {
+		if refresh && stderrors.As(err, &retrieve) && retrieve.ErrorCode == errorCodeInvalidGrant {
 			return nil, errors.ErrGoogleAuthRequired
 		}
 		return nil, errors.ErrGoogleOAuthFailed
 	}
-	if token == nil || token.AccessToken == "" || !strings.EqualFold(token.Type(), "Bearer") || token.Expiry.IsZero() {
+	if token == nil || token.AccessToken == "" || !strings.EqualFold(token.Type(), bearerScheme) || token.Expiry.IsZero() {
 		return nil, errors.ErrGoogleOAuthFailed
 	}
 	return token, nil
 }
 
-func (c *OAuthClient) Email(ctx context.Context, token string) (email string, err error) {
-	start := time.Now()
-	defer func() { c.record(ctx, "userinfo", start, err) }()
+// userInfo is the part of Google's OpenID userinfo reply that Email and Identity read.
+type userInfo struct {
+	Sub           string          `json:"sub"`
+	Email         string          `json:"email"`
+	EmailVerified json.RawMessage `json:"email_verified"`
+	Name          string          `json:"name"`
+}
+
+// fetchUserInfo asks the userinfo endpoint who owns token. Every failure is ErrGoogleOAuthFailed: the cause is never
+// shown to the caller. Callers time and record the call themselves, under their own operation name.
+func (c *OAuthClient) fetchUserInfo(ctx context.Context, token string) (userInfo, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.cfg.UserInfoURL, nil)
 	if err != nil {
-		return "", errors.ErrGoogleOAuthFailed
+		return userInfo{}, errors.ErrGoogleOAuthFailed
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", bearerScheme+" "+token)
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", errors.ErrGoogleOAuthFailed
+		return userInfo{}, errors.ErrGoogleOAuthFailed
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return "", errors.ErrGoogleOAuthFailed
+		return userInfo{}, errors.ErrGoogleOAuthFailed
 	}
-	var body struct {
-		Email string `json:"email"`
+	var body userInfo
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxMetadataBytes)).Decode(&body); err != nil {
+		return userInfo{}, errors.ErrGoogleOAuthFailed
 	}
-	if err = json.NewDecoder(io.LimitReader(resp.Body, maxMetadataBytes)).Decode(&body); err != nil || body.Email == "" {
+	return body, nil
+}
+
+func (c *OAuthClient) Email(ctx context.Context, token string) (email string, err error) {
+	start := time.Now()
+	defer func() { c.record(ctx, operationUserinfo, start, err) }()
+	body, err := c.fetchUserInfo(ctx, token)
+	if err != nil {
+		return "", err
+	}
+	if body.Email == "" {
 		return "", errors.ErrGoogleOAuthFailed
 	}
 	return body.Email, nil
@@ -139,29 +171,12 @@ type Identity struct {
 // Identity reads the userinfo of an access token. A reply without sub or email is a failed authorization.
 func (c *OAuthClient) Identity(ctx context.Context, token string) (identity Identity, err error) {
 	start := time.Now()
-	defer func() { c.record(ctx, "identity", start, err) }()
-	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.cfg.UserInfoURL, nil)
+	defer func() { c.record(ctx, operationIdentity, start, err) }()
+	body, err := c.fetchUserInfo(ctx, token)
 	if err != nil {
-		return Identity{}, errors.ErrGoogleOAuthFailed
+		return Identity{}, err
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return Identity{}, errors.ErrGoogleOAuthFailed
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return Identity{}, errors.ErrGoogleOAuthFailed
-	}
-	var body struct {
-		Sub           string          `json:"sub"`
-		Email         string          `json:"email"`
-		EmailVerified json.RawMessage `json:"email_verified"`
-		Name          string          `json:"name"`
-	}
-	if err = json.NewDecoder(io.LimitReader(resp.Body, maxMetadataBytes)).Decode(&body); err != nil || body.Sub == "" || body.Email == "" {
+	if body.Sub == "" || body.Email == "" {
 		return Identity{}, errors.ErrGoogleOAuthFailed
 	}
 	// Google sends a bool; older tokens sent the string "true". Anything else is not verified.
@@ -172,7 +187,7 @@ func (c *OAuthClient) Identity(ctx context.Context, token string) (identity Iden
 // Revoke tells Google to forget a token. The token travels in the form body, never the URL, so no access log keeps it.
 func (c *OAuthClient) Revoke(ctx context.Context, token string) (err error) {
 	start := time.Now()
-	defer func() { c.record(ctx, "revoke", start, err) }()
+	defer func() { c.record(ctx, operationRevoke, start, err) }()
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.RevokeURL, strings.NewReader(url.Values{"token": {token}}.Encode()))

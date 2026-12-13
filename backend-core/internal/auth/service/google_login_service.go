@@ -16,6 +16,7 @@ import (
 	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/actor"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/metrics"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
@@ -124,7 +125,7 @@ func (s *AuthServiceImpl) CompleteGoogleLogin(ctx context.Context, state, code, 
 	s.google.observe(failure.outcome)
 	// One WARN per refusal with the outcome only: an email, a sub or a code in the log would identify the person.
 	if s.google.Log != nil && failure.outcome != metrics.AuthGoogleError {
-		s.google.Log.WarnContext(ctx, "google sign-in refused", slog.String("event", "auth.google_login.refused"), slog.String("outcome", failure.outcome))
+		s.google.Log.WarnContext(ctx, "google sign-in refused", slog.String(logging.FieldEvent, "auth.google_login.refused"), slog.String(logging.FieldOutcome, failure.outcome))
 	}
 	return model.User{}, model.IssuedSession{}, errors.Normalize(failure.err)
 }

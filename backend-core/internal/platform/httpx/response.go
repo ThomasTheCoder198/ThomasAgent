@@ -3,6 +3,7 @@ package httpx
 import (
 	"context"
 	"encoding/json"
+	stderrors "errors"
 	"net/http"
 	"slices"
 
@@ -11,6 +12,9 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
 )
+
+// StatusClientClosedRequest is the nginx convention for a request the client abandoned before the answer was ready.
+const StatusClientClosedRequest = 499
 
 const (
 	mediaTypeJSON   = MediaTypeJSON
@@ -118,6 +122,11 @@ func WriteErrorExposing(w http.ResponseWriter, r *http.Request, err error, expos
 		return
 	}
 	status := appErr.HTTPStatus()
+	if status >= http.StatusInternalServerError && clientCancelled(r, err) {
+		// The client caused this and is gone: not a server fault, so no error log and no body.
+		w.WriteHeader(StatusClientClosedRequest)
+		return
+	}
 	body := ErrorDetail{
 		Code:      string(appErr.Code),
 		Message:   appErr.LocalizedMessage(errors.LangFromHeader(r.Header.Get(HeaderAcceptLanguage))),
@@ -135,6 +144,12 @@ func WriteErrorExposing(w http.ResponseWriter, r *http.Request, err error, expos
 		logBoundaryError(r, appErr)
 	}
 	writeJSON(w, status, errorResponse{Error: body})
+}
+
+// clientCancelled is true only when the request's own context was cancelled and err is that cancellation; a server-side
+// deadline (context.DeadlineExceeded) or an unrelated failure stays a server error.
+func clientCancelled(r *http.Request, err error) bool {
+	return stderrors.Is(r.Context().Err(), context.Canceled) && stderrors.Is(err, context.Canceled)
 }
 
 func logBoundaryError(r *http.Request, appErr *errors.AppError) {

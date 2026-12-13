@@ -3,6 +3,8 @@ package httpx
 import (
 	"context"
 	"encoding/json"
+	stderrors "errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -233,6 +235,41 @@ func TestWriteErrorExposing_KeepsTheCatalogCodeOfAnAllowedServerError(t *testing
 			require.NotContains(t, rec.Body.String(), "deadline exceeded", "the cause stays in the log")
 			require.Nil(t, body.Details)
 			require.Len(t, logged, 1, "a server error is still logged once, at the boundary")
+		})
+	}
+}
+
+func TestWriteError_ClientCancelledRequestIs499WithoutErrorLog(t *testing.T) {
+	var logged []*errors.AppError
+	logger := func(_ context.Context, e *errors.AppError) { logged = append(logged, e) }
+	cancelled, cancel := context.WithCancel(withErrorLogger(context.Background(), logger))
+	cancel()
+	live := withErrorLogger(context.Background(), logger)
+	wrapped := fmt.Errorf("read chat attachments: %w", context.Canceled)
+	for name, tc := range map[string]struct {
+		ctx    context.Context
+		err    error
+		status int
+		logged int
+	}{
+		"cancelled ctx and wrapped cancel":     {cancelled, wrapped, StatusClientClosedRequest, 0},
+		"deadline on cancelled ctx":            {cancelled, context.DeadlineExceeded, http.StatusInternalServerError, 1},
+		"other error on cancelled ctx":         {cancelled, stderrors.New("boom"), http.StatusInternalServerError, 1},
+		"cancel error but request ctx is live": {live, wrapped, http.StatusInternalServerError, 1},
+		"deadline on live ctx":                 {live, context.DeadlineExceeded, http.StatusInternalServerError, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logged = nil
+			req := httptest.NewRequestWithContext(tc.ctx, http.MethodGet, "/x", nil)
+			rec := httptest.NewRecorder()
+
+			WriteError(rec, req, tc.err)
+
+			require.Equal(t, tc.status, rec.Code)
+			require.Len(t, logged, tc.logged)
+			if tc.status == http.StatusInternalServerError {
+				require.Equal(t, "INTERNAL_ERROR", decodeResponse(t, rec).Error.Code)
+			}
 		})
 	}
 }

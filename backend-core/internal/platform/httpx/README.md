@@ -46,6 +46,8 @@ Callers must supply access logging middleware before registering routes.
 
 Rule 4 exception: `WriteErrorExposing` / `FailExposing` / `RespondExposing` keep the catalog code and localized message of the listed 5xx codes instead of INTERNAL_ERROR. Only the model Test endpoint uses it (PROVIDER_UNAVAILABLE, DEPENDENCY_TIMEOUT: generic messages, cause stays in the log); every other 5xx is still masked.
 
+Client cancellation: when the request's own context is cancelled and a 5xx error is that cancellation (`context.Canceled`), `WriteErrorExposing` answers `StatusClientClosedRequest` (499, nginx convention) with no body and does not call the error logger, because the client caused it. The access log records 499 at warn and metrics label it 499. `context.DeadlineExceeded` and any other failure stay 5xx with the error log.
+
 ## Common failures
 - Stream arrives all at once: a proxy or middleware is buffering — see spike S8.
 - `Send` returns `errors.ErrEventStreamClosed`: the client is gone, stop producing.

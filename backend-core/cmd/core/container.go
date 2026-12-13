@@ -82,6 +82,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	platformjobs "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mailer"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/oncegate"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
@@ -600,7 +601,7 @@ func (rt *coreRuntime) newMemberService(pool *pgxpool.Pool, repositories Reposit
 	return memberservice.NewMemberService(memberservice.MemberServiceParams{
 		DB: pool, Tx: postgres.NewTransactor(pool), NewRepo: memberrepository.NewMemberRepo, Users: repositories.UserRepo,
 		Principals: membermiddleware.ContextPrincipalReader{}, Audit: audit.NewWriter(),
-		Enqueue: platformjobs.EnqueueOutbox, Mail: rt.cfg.Mail, Members: rt.cfg.Members, Now: time.Now,
+		Enqueue: platformjobs.EnqueueOutbox, MailEnabled: mailer.Enabled(rt.cfg.Mail), Members: rt.cfg.Members, Now: time.Now,
 	})
 }
 

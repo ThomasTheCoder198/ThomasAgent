@@ -60,7 +60,7 @@ type inviteEmailFixture struct {
 
 func newInviteEmailFixture(t *testing.T) *inviteEmailFixture {
 	t.Helper()
-	f := &inviteEmailFixture{membersFixture: newMembersFixture(t, mailOn), mailer: &recordingMailer{}, redis: redistest.Start(t), logs: &bytes.Buffer{}}
+	f := &inviteEmailFixture{membersFixture: newMembersFixture(t, true), mailer: &recordingMailer{}, redis: redistest.Start(t), logs: &bytes.Buffer{}}
 	_, err := f.pool.Exec(context.Background(), `UPDATE users SET display_name = 'Olivia Owner' WHERE id = $1`, f.admin)
 	require.NoError(t, err)
 	log := slog.New(slog.NewTextHandler(f.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))

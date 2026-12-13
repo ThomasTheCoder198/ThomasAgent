@@ -5,7 +5,7 @@ Provides a provider-agnostic outbound email interface, provider factory, localiz
 
 ## Entry points
 - `mailer.Mailer` (`Send(ctx, Message) error`) — the interface consumers depend on.
-- `mailer.New(cfg config.MailConfig) (Mailer, error)` and `mailer.ValidateProvider(name)` — pick and construct the configured provider (`CORE_MAIL_PROVIDER`, default `smtp` from `config.yaml`) from `mailer.DefaultRegistry()`; an unknown or empty provider returns `errors.ErrMailProviderUnknown`. `mailer.Registry` is the map type tests extend with a fake provider.
+- `mailer.New(cfg config.MailConfig) (Mailer, error)` and `mailer.ValidateProvider(name)` — pick and construct the configured provider (`CORE_MAIL_PROVIDER`, default `smtp` from `config.yaml`) from `mailer.DefaultRegistry()`; an unknown or empty provider returns `errors.ErrMailProviderUnknown`. `mailer.Registry` maps a provider name to a `Provider` (its factory and its `Configured` predicate); tests extend it with a fake provider. `mailer.Enabled(cfg)` asks the selected provider whether it is configured.
 - `mailer.Message` — alias of `mailmsg.Message`, the provider-neutral message with `Validate()`.
 - `mailer.Template[T]` / `mailer.MustHTMLTemplate` — localized `{Subject, Text, HTML}` rendering with `html/template` escaping built in.
 - `mailer.NewRedisSentMarker(redis, keyPrefix)` — claim-then-confirm Redis idempotency marker keyed by `outbox_id`.
@@ -24,10 +24,10 @@ go test ./internal/platform/mailer/... -count=1
 ```
 
 ## Conventions
-- Adding a new provider (for example SendGrid or SES) requires one new subpackage under `internal/platform/mailer/<provider>` and one entry in `DefaultRegistry` (`factory.go`), with no changes to callers.
+- Adding a new provider (for example SendGrid or SES) requires one new subpackage under `internal/platform/mailer/<provider>` and one `Provider` entry in `DefaultRegistry` (`factory.go`), with no changes to callers.
 - `Message.Validate()` rejects empty fields, invalid addresses, and `\r`/`\n` in `To` or `Subject` before reaching any provider.
 - Never log email addresses, subjects, bodies, or raw dependency error text; logs carry `stream`, `target_id`, `outcome`, `error_code`, and `duration_ms` (`request_id` comes from context).
-- Mail stays off until `CORE_SMTP_HOST` and `CORE_SMTP_FROM` are both set (`config.Mail.Enabled()`).
+- Mail stays off until the selected provider is configured (`mailer.Enabled`); for SMTP that means `CORE_SMTP_HOST` and `CORE_SMTP_FROM` are both set (`smtp.Configured`).
 
 ## Common failures
 - Startup fails with `CORE_MAIL_PROVIDER ... unknown CORE_MAIL_PROVIDER` → set `CORE_MAIL_PROVIDER=smtp` (or omit it to use `config.yaml`'s default).

@@ -37,8 +37,6 @@ const (
 	membersInviteTT = 14 * 24 * time.Hour
 )
 
-var mailOn = config.MailConfig{Host: "smtp.example.test", From: "noreply@example.test", Port: 587, Timeout: time.Second}
-
 // fakePrincipals stands in for the request principal (B3): the test picks who is acting.
 type fakePrincipals struct{ current membermodel.Principal }
 
@@ -58,7 +56,7 @@ type membersFixture struct {
 	router  *gin.Engine
 }
 
-func newMembersFixture(t *testing.T, mail config.MailConfig) *membersFixture {
+func newMembersFixture(t *testing.T, mailEnabled bool) *membersFixture {
 	t.Helper()
 	pool := pgtest.Start(t)
 	seedReadyOrg(t, pool, membersOrg)
@@ -68,7 +66,7 @@ func newMembersFixture(t *testing.T, mail config.MailConfig) *membersFixture {
 	f.actor = &fakePrincipals{current: membermodel.Principal{UserID: f.admin, Kind: authmodel.KindPlatformAdmin}}
 	f.svc = memberservice.NewMemberService(memberservice.MemberServiceParams{
 		DB: pool, Tx: postgres.NewTransactor(pool), NewRepo: memberrepository.NewMemberRepo, Users: authrepository.NewUserRepo(pool),
-		Principals: f.actor, Audit: audit.NewWriter(), Enqueue: platformjobs.EnqueueOutbox, Mail: mail,
+		Principals: f.actor, Audit: audit.NewWriter(), Enqueue: platformjobs.EnqueueOutbox, MailEnabled: mailEnabled,
 		Members: config.MembersConfig{InviteTTL: membersInviteTT}, Now: func() time.Time { return f.now },
 	})
 	router := httpx.NewRouter(nil)
@@ -131,7 +129,7 @@ func (f *membersFixture) auditRows(t *testing.T) int {
 }
 
 func TestMembers_InviteNormalizesEmailAndPermissions(t *testing.T) {
-	f := newMembersFixture(t, mailOn)
+	f := newMembersFixture(t, true)
 	member, err := f.svc.Invite(f.ctx, "  Jane.Doe@Example.COM ", []string{"agents.update", "chat.use"}, "en")
 	require.NoError(t, err)
 	require.Equal(t, "jane.doe@example.com", member.Email)
@@ -186,7 +184,7 @@ func jsonOf(t *testing.T, v any) string {
 }
 
 func TestMembers_InviteDuplicateIsConflict(t *testing.T) {
-	f := newMembersFixture(t, mailOn)
+	f := newMembersFixture(t, true)
 	_, err := f.svc.Invite(f.ctx, "dup@example.com", []string{"chat.use"}, "vi")
 	require.NoError(t, err)
 	_, err = f.svc.Invite(f.ctx, " DUP@example.com", []string{"agents.read"}, "vi")
@@ -202,7 +200,7 @@ func TestMembers_InviteDuplicateIsConflict(t *testing.T) {
 }
 
 func TestMembers_InviteAdminEmailRefused(t *testing.T) {
-	f := newMembersFixture(t, mailOn)
+	f := newMembersFixture(t, true)
 	_, err := f.svc.Invite(f.ctx, "  OWNER@example.test ", []string{"chat.use"}, "vi")
 	require.ErrorIs(t, err, errors.ErrMemberIsPlatformAdmin)
 	require.Zero(t, f.memberRows(t))
@@ -217,7 +215,7 @@ func TestMembers_InviteAdminEmailRefused(t *testing.T) {
 }
 
 func TestMembers_DelegationRules(t *testing.T) {
-	f := newMembersFixture(t, mailOn)
+	f := newMembersFixture(t, true)
 	ownSet := perms(t, "chat.use", "members.read", "members.create", "members.update", "members.delete", "agents.read")
 	actorUser, err := authrepository.NewUserRepo(f.pool).InsertMember(tenant.WithID(f.ctx, tenant.PlatformID), "delegate@example.test", "Delegate", "sub-delegate")
 	require.NoError(t, err)
@@ -290,7 +288,7 @@ func TestMembers_DelegationRules(t *testing.T) {
 }
 
 func TestMembers_RemovingLastOrgDeletesSessions(t *testing.T) {
-	f := newMembersFixture(t, mailOn)
+	f := newMembersFixture(t, true)
 	seedReadyOrg(t, f.pool, "org-second")
 	platformCtx := tenant.WithID(f.ctx, tenant.PlatformID)
 	user, err := authrepository.NewUserRepo(f.pool).InsertMember(platformCtx, "two@example.test", "Two Orgs", "google-sub-two")
@@ -334,7 +332,7 @@ func TestMembers_RemovingLastOrgDeletesSessions(t *testing.T) {
 }
 
 func TestMembers_ResendRenewsExpiryAndEnqueues(t *testing.T) {
-	f := newMembersFixture(t, mailOn)
+	f := newMembersFixture(t, true)
 	invited, err := f.svc.Invite(f.ctx, "late@example.test", []string{"chat.use"}, "vi")
 	require.NoError(t, err)
 	_, err = f.pool.Exec(context.Background(), `UPDATE org_members SET email_status = 'failed' WHERE id = $1`, invited.ID)
@@ -364,7 +362,7 @@ func TestMembers_ResendRenewsExpiryAndEnqueues(t *testing.T) {
 }
 
 func TestMembers_NotConfiguredMailSkipsOutbox(t *testing.T) {
-	f := newMembersFixture(t, config.MailConfig{Port: 587, Timeout: time.Second})
+	f := newMembersFixture(t, false)
 	member, err := f.svc.Invite(f.ctx, "nomail@example.test", []string{"chat.use"}, "vi")
 	require.NoError(t, err)
 	require.Equal(t, membermodel.EmailNotConfigured, member.EmailStatus)
@@ -376,7 +374,7 @@ func TestMembers_NotConfiguredMailSkipsOutbox(t *testing.T) {
 }
 
 func TestMembers_EveryMutationWritesAnAuditRow(t *testing.T) {
-	f := newMembersFixture(t, mailOn)
+	f := newMembersFixture(t, true)
 	// RequireSession puts the signed-in user in ctx; the audit rows then name that user (plan D6).
 	ctx := actor.WithActor(f.ctx, actor.UserPrefix+f.admin.String())
 	member, err := f.svc.Invite(ctx, "audit@example.test", []string{"chat.use"}, "vi")
@@ -403,7 +401,7 @@ func TestMembers_EveryMutationWritesAnAuditRow(t *testing.T) {
 }
 
 func TestMembers_ListPagesAndSearches(t *testing.T) {
-	f := newMembersFixture(t, mailOn)
+	f := newMembersFixture(t, true)
 	for _, email := range []string{"c@example.test", "a@example.test", "b@other.test"} {
 		_, err := f.svc.Invite(f.ctx, email, []string{"chat.use"}, "vi")
 		require.NoError(t, err)
@@ -442,7 +440,7 @@ func emailsOf(members []membermodel.Member) []string {
 }
 
 func TestMembers_CrossTenantReadsAndActivation(t *testing.T) {
-	f := newMembersFixture(t, mailOn)
+	f := newMembersFixture(t, true)
 	seedReadyOrg(t, f.pool, "org-b")
 	seedReadyOrg(t, f.pool, "org-deleted")
 	for _, org := range []string{membersOrg, "org-b", "org-deleted"} {
@@ -481,7 +479,7 @@ func TestMembers_CrossTenantReadsAndActivation(t *testing.T) {
 // The deletion fence is the database's last line: RequireOrg answers ORG_DELETING first over HTTP, and a write that
 // still reaches the table raises ORG_DELETING there (surfacing as INTERNAL_ERROR with that cause, like every tenant table).
 func TestMembers_SoftDeletedOrgRefusesWrites(t *testing.T) {
-	f := newMembersFixture(t, mailOn)
+	f := newMembersFixture(t, true)
 	member, err := f.svc.Invite(f.ctx, "fenced@example.test", []string{"chat.use"}, "vi")
 	require.NoError(t, err)
 	_, err = f.pool.Exec(context.Background(), `UPDATE organizations SET deleted_at = now(), purge_after = now() + interval '1 day' WHERE id = $1`, membersOrg)
@@ -494,7 +492,7 @@ func TestMembers_SoftDeletedOrgRefusesWrites(t *testing.T) {
 }
 
 func TestMembers_HTTPSurface(t *testing.T) {
-	f := newMembersFixture(t, mailOn)
+	f := newMembersFixture(t, true)
 	base := "/api/v1/orgs/" + membersOrg + "/members"
 
 	res := send(f.router, http.MethodPost, base, `{"email":"Http@Example.test","permissions":["agents.update"]}`, nil)

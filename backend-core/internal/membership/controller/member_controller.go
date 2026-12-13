@@ -48,6 +48,14 @@ func memberID(ctx *gin.Context) (uuid.UUID, error) {
 	return id, nil
 }
 
+// requirePermissionsField refuses a body that leaves out "permissions"; an empty list is a valid, empty set.
+func requirePermissionsField(permissions []string) error {
+	if permissions == nil {
+		return errors.FieldError(fieldPermissions, errors.FieldCodeRequired)
+	}
+	return nil
+}
+
 // locale prefers the body's choice and falls back to the language of the request.
 func locale(ctx *gin.Context, requested string) string {
 	if requested != "" {
@@ -72,8 +80,8 @@ func (c *MemberController) HandleInviteMember(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	if request.Permissions == nil {
-		httpx.Fail(ctx, errors.FieldError(fieldPermissions, errors.FieldCodeRequired))
+	if err := requirePermissionsField(request.Permissions); err != nil {
+		httpx.Fail(ctx, err)
 		return
 	}
 	member, err := c.members.Invite(ctx.Request.Context(), request.Email, request.Permissions, locale(ctx, request.Locale))
@@ -91,8 +99,8 @@ func (c *MemberController) HandleUpdateMember(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	if request.Permissions == nil {
-		httpx.Fail(ctx, errors.FieldError(fieldPermissions, errors.FieldCodeRequired))
+	if err := requirePermissionsField(request.Permissions); err != nil {
+		httpx.Fail(ctx, err)
 		return
 	}
 	member, err := c.members.UpdatePermissions(ctx.Request.Context(), id, request.Permissions)

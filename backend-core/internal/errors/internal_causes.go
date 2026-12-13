@@ -6,6 +6,8 @@ import stderrors "errors"
 var (
 	// ErrInviteEmailPayloadInvalid is a members.invite-email entry without a readable member id; it is never retried.
 	ErrInviteEmailPayloadInvalid = stderrors.New("invite email job: payload has no valid member id")
+	// ErrInviteChangedDuringSignIn is a core bug: an invitation was read as pending, then changed before sign-in activated it.
+	ErrInviteChangedDuringSignIn = stderrors.New("sign-in: an invitation changed while the member was signing in")
 	// ErrMailRejected is an SMTP 4xx reply; the job treats it as final (the plan makes 4xx non-retryable).
 	ErrMailRejected = stderrors.New("smtp: the server refused the message")
 	// ErrMailServerFailed is an SMTP 5xx reply; the job retries it.

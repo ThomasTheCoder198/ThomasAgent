@@ -15,7 +15,7 @@ func TestMembersDefaults_InviteTTLIsTwoWeeksAndMailIsOff(t *testing.T) {
 	require.Equal(t, "http://localhost:3000", cfg.PublicWebURL)
 	require.Equal(t, "smtp", cfg.Mail.Provider)
 	require.Equal(t, 587, cfg.Mail.Port)
-	require.False(t, cfg.Mail.Enabled(), "mail stays off until the owner supplies a host and a sender")
+	require.Empty(t, cfg.Mail.Host, "mail stays off until the owner supplies a host and a sender")
 }
 
 func TestMembersConfig_EnvOverridesTheDefaults(t *testing.T) {
@@ -38,7 +38,6 @@ func TestMembersConfig_EnvOverridesTheDefaults(t *testing.T) {
 	require.Equal(t, []string{"mailpit", "localhost"}, cfg.Mail.DevPlaintextHosts)
 	require.Equal(t, "https://app.example.com", cfg.PublicWebURL)
 	require.Equal(t, "ses", cfg.Mail.Provider)
-	require.True(t, cfg.Mail.Enabled())
 }
 
 func TestMembersConfig_RejectsBadValues(t *testing.T) {
@@ -56,10 +55,4 @@ func TestMembersConfig_RejectsBadValues(t *testing.T) {
 			require.ErrorContains(t, err, key)
 		})
 	}
-}
-
-func TestMailConfig_EnabledNeedsHostAndFrom(t *testing.T) {
-	require.False(t, MailConfig{Host: "smtp.example.com"}.Enabled())
-	require.False(t, MailConfig{From: "a@example.com"}.Enabled())
-	require.True(t, MailConfig{Host: "smtp.example.com", From: "a@example.com"}.Enabled())
 }

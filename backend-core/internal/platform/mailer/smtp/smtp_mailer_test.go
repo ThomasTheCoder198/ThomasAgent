@@ -273,3 +273,9 @@ func TestSMTPMailer_RejectsInvalidFrom(t *testing.T) {
 	_, err := NewSMTPMailer(config.MailConfig{Host: "h", Port: 25, From: "not an address"})
 	require.Error(t, err)
 }
+
+func TestConfigured_NeedsHostAndFrom(t *testing.T) {
+	require.False(t, Configured(config.MailConfig{Host: "smtp.example.com"}))
+	require.False(t, Configured(config.MailConfig{From: "a@example.com"}))
+	require.True(t, Configured(config.MailConfig{Host: "smtp.example.com", From: "a@example.com"}))
+}

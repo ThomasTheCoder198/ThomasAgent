@@ -33,7 +33,6 @@ const (
 
 // Log keys of a refused route.
 const (
-	logPermission = "permission"
 	logRoute      = "route"
 	logMethod     = "method"
 	logLabel      = "label"

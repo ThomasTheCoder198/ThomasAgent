@@ -16,20 +16,29 @@ const ProviderSMTP = "smtp"
 // ProviderFactory constructs one provider's Mailer from typed MailConfig.
 type ProviderFactory func(cfg config.MailConfig) (Mailer, error)
 
-// Registry maps a CORE_MAIL_PROVIDER value to its factory. Adding SendGrid or SES later is one new subpackage plus one
+// Provider is what the registry knows about one transport: how to build it and when the owner has configured it.
+type Provider struct {
+	New        ProviderFactory
+	Configured func(cfg config.MailConfig) bool
+}
+
+// Registry maps a CORE_MAIL_PROVIDER value to its provider. Adding SendGrid or SES later is one new subpackage plus one
 // entry in DefaultRegistry, with no change to callers.
-type Registry map[string]ProviderFactory
+type Registry map[string]Provider
 
 // DefaultRegistry lists the providers shipped with core. It builds a fresh map each call so no package-level state
 // can be mutated.
 func DefaultRegistry() Registry {
 	return Registry{
-		ProviderSMTP: func(cfg config.MailConfig) (Mailer, error) {
-			m, err := smtp.NewSMTPMailer(cfg)
-			if err != nil {
-				return nil, err
-			}
-			return m, nil
+		ProviderSMTP: {
+			New: func(cfg config.MailConfig) (Mailer, error) {
+				m, err := smtp.NewSMTPMailer(cfg)
+				if err != nil {
+					return nil, err
+				}
+				return m, nil
+			},
+			Configured: smtp.Configured,
 		},
 	}
 }
@@ -50,12 +59,22 @@ func (r Registry) New(cfg config.MailConfig) (Mailer, error) {
 	if err := r.Validate(cfg.Provider); err != nil {
 		return nil, err
 	}
-	inner, err := r[NormalizeProvider(cfg.Provider)](cfg)
+	inner, err := r[NormalizeProvider(cfg.Provider)].New(cfg)
 	if err != nil {
 		return nil, err
 	}
 	return validatedMailer{inner: inner}, nil
 }
+
+// Enabled reports whether the selected provider is registered and configured; with mail off, invitations are stored
+// as not_configured and nothing is queued.
+func (r Registry) Enabled(cfg config.MailConfig) bool {
+	provider, ok := r[NormalizeProvider(cfg.Provider)]
+	return ok && provider.Configured(cfg)
+}
+
+// Enabled reports whether the shipped provider named by cfg.Provider is configured.
+func Enabled(cfg config.MailConfig) bool { return DefaultRegistry().Enabled(cfg) }
 
 // New builds the Mailer for cfg.Provider from the shipped providers.
 func New(cfg config.MailConfig) (Mailer, error) { return DefaultRegistry().New(cfg) }

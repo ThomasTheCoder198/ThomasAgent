@@ -55,7 +55,10 @@ func (p *recordingProvider) Send(_ context.Context, m Message) error {
 func TestRegistry_AddingAProviderNeedsOnlyAnEntry(t *testing.T) {
 	provider := &recordingProvider{}
 	registry := DefaultRegistry()
-	registry["fake"] = func(config.MailConfig) (Mailer, error) { return provider, nil }
+	registry["fake"] = Provider{
+		New:        func(config.MailConfig) (Mailer, error) { return provider, nil },
+		Configured: func(config.MailConfig) bool { return true },
+	}
 
 	m, err := registry.New(config.MailConfig{Provider: "fake"})
 	require.NoError(t, err)
@@ -67,4 +70,17 @@ func TestRegistry_AddingAProviderNeedsOnlyAnEntry(t *testing.T) {
 
 	_, shippedOnly := DefaultRegistry()["fake"]
 	require.False(t, shippedOnly, "DefaultRegistry builds a fresh map, so tests cannot leak entries")
+}
+
+func TestEnabled_AsksTheSelectedProvider(t *testing.T) {
+	smtpOn := config.MailConfig{Provider: ProviderSMTP, Host: "smtp.example.test", From: "noreply@example.test"}
+	require.True(t, Enabled(smtpOn))
+	require.True(t, Enabled(config.MailConfig{Provider: " SMTP ", Host: smtpOn.Host, From: smtpOn.From}), "the provider name is normalized")
+	require.False(t, Enabled(config.MailConfig{Provider: ProviderSMTP}), "SMTP needs a host and a sender")
+	require.False(t, Enabled(config.MailConfig{Provider: "unknown", Host: smtpOn.Host, From: smtpOn.From}), "an unregistered provider is never enabled")
+
+	registry := DefaultRegistry()
+	registry["fake"] = Provider{Configured: func(cfg config.MailConfig) bool { return cfg.Username != "" }}
+	require.True(t, registry.Enabled(config.MailConfig{Provider: "fake", Username: "key"}), "each provider decides for itself")
+	require.False(t, registry.Enabled(config.MailConfig{Provider: "fake", Host: smtpOn.Host, From: smtpOn.From}))
 }

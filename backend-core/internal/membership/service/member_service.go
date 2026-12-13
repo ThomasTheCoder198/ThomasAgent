@@ -70,9 +70,10 @@ type MemberServiceParams struct {
 	Principals PrincipalReader
 	Audit      AuditWriter
 	Enqueue    OutboxEnqueuer
-	Mail       config.MailConfig
-	Members    config.MembersConfig
-	Now        func() time.Time
+	// MailEnabled is mailer.Enabled for the configured provider; without it invites are stored as not_configured.
+	MailEnabled bool
+	Members     config.MembersConfig
+	Now         func() time.Time
 }
 
 type memberService struct{ MemberServiceParams }
@@ -267,7 +268,7 @@ func (s *memberService) Resend(ctx context.Context, id uuid.UUID, locale string)
 
 // initialEmailStatus is "pending" when a mailer can deliver and "not_configured" when the owner has to copy the link.
 func (s *memberService) initialEmailStatus() string {
-	if s.Mail.Enabled() {
+	if s.MailEnabled {
 		return model.EmailPending
 	}
 	return model.EmailNotConfigured
@@ -276,7 +277,7 @@ func (s *memberService) initialEmailStatus() string {
 // queueEmail stores the invitation email job beside the member row, so a committed invite always has its job. With no
 // mailer configured nothing is queued.
 func (s *memberService) queueEmail(ctx context.Context, tx pgx.Tx, member model.Member, locale string) error {
-	if !s.Mail.Enabled() {
+	if !s.MailEnabled {
 		return nil
 	}
 	_, err := s.Enqueue(ctx, tx, model.StreamInviteEmail, model.InviteEmailPayload{MemberID: member.ID.String(), Locale: locale})
@@ -285,7 +286,7 @@ func (s *memberService) queueEmail(ctx context.Context, tx pgx.Tx, member model.
 
 func (s *memberService) record(ctx context.Context, tx pgx.Tx, p model.Principal, action string, memberID uuid.UUID, metadata map[string]any) error {
 	return s.Audit.Record(ctx, tx, audit.Event{
-		Actor: auditActorOwner, Action: action, TargetType: auditTargetMember, TargetID: memberID.String(), Metadata: metadata,
+		Actor: auditActorOwner, Action: action, TargetType: model.AuditTargetMember, TargetID: memberID.String(), Metadata: metadata,
 	})
 }
 

@@ -21,12 +21,11 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
-// Audit vocabulary of Google sign-in; the values are stored in audit_events and must not change.
+// Audit metadata of Google sign-in; the values are stored in audit_events and must not change. The action and target
+// are membermodel.AuditActionActivate and AuditTargetMember, shared with member management.
 const (
-	auditActionMemberActivate = "member.activate"
-	auditTargetMember         = "member"
-	auditMetaVia              = "via"
-	auditViaGoogle            = "google"
+	auditMetaVia   = "via"
+	auditViaGoogle = "google"
 )
 
 // GoogleSignIn is what the service needs from Google, declared here by its consumer. auth/client adapts the shared
@@ -255,10 +254,10 @@ func (s *AuthServiceImpl) activateInvites(ctx context.Context, tx pgx.Tx, user m
 		return errors.ErrInternalError.WithCause(err)
 	}
 	if activated != len(pending) {
-		return errors.ErrInternalError.WithCause(stderrors.New("an invitation changed during sign-in"))
+		return errors.ErrInternalError.WithCause(errors.ErrInviteChangedDuringSignIn)
 	}
 	for _, invite := range pending {
-		event := audit.Event{Action: auditActionMemberActivate, TargetType: auditTargetMember, TargetID: invite.ID.String(), Metadata: map[string]any{auditMetaVia: auditViaGoogle}}
+		event := audit.Event{Action: membermodel.AuditActionActivate, TargetType: membermodel.AuditTargetMember, TargetID: invite.ID.String(), Metadata: map[string]any{auditMetaVia: auditViaGoogle}}
 		if err := audit.Record(tenant.WithID(ctx, invite.OrgID), tx, event); err != nil {
 			return errors.ErrInternalError.WithCause(err)
 		}

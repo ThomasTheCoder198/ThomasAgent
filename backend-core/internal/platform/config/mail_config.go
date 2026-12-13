@@ -7,9 +7,9 @@ import (
 )
 
 // MailConfig configures outgoing email delivery (spec 2026-12-05 §7.3). Provider selects the mailer implementation
-// (CORE_MAIL_PROVIDER, default smtp). Mail stays off until the owner supplies a host and a sender: Enabled is the
-// switch, so an invite is still created and the owner copies the login link by hand. Password is a secret and belongs
-// in .env only; config.yaml never carries it.
+// (CORE_MAIL_PROVIDER, default smtp). Mail stays off until the selected provider has what it needs (mailer.Enabled), so
+// an invite is still created and the owner copies the login link by hand. Password is a secret and belongs in .env only;
+// config.yaml never carries it.
 type MailConfig struct {
 	Provider string `env:"MAIL_PROVIDER"`
 	Host     string `env:"SMTP_HOST"`
@@ -24,9 +24,6 @@ type MailConfig struct {
 	// Every other host must offer STARTTLS; there is no silent fallback to plaintext.
 	DevPlaintextHosts []string `env:"SMTP_DEV_PLAINTEXT_HOSTS" envSeparator:","`
 }
-
-// Enabled reports whether invitations can be sent.
-func (c MailConfig) Enabled() bool { return c.Host != "" && c.From != "" }
 
 // validate names a key in every message and never echoes a value, so the password cannot reach logs.
 func (c MailConfig) validate() []error {

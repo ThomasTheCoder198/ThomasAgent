@@ -54,6 +54,10 @@ type SMTPMailer struct {
 	now       func() time.Time
 }
 
+// Configured reports whether the owner supplied what SMTP delivery needs: a host and a sender. It lives here, not in
+// config, because other providers are configured by other keys.
+func Configured(cfg config.MailConfig) bool { return cfg.Host != "" && cfg.From != "" }
+
 // NewSMTPMailer validates the sender once; a bad CORE_SMTP_FROM fails at startup, not on the first invitation.
 func NewSMTPMailer(cfg config.MailConfig, opts ...Option) (*SMTPMailer, error) {
 	from, err := mail.ParseAddress(cfg.From)

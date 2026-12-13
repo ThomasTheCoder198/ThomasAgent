@@ -26,7 +26,7 @@ const (
 // group starts at "0" (Consumer.EnsureGroup), so invitations queued before the first worker with mail started are
 // delivered too.
 func (rt *coreRuntime) inviteEmailConsumer(ctx context.Context, pool *pgxpool.Pool, redisClient *redis.Client) (*jobs.Consumer, jobs.Handler, error) {
-	if !rt.cfg.Mail.Enabled() {
+	if !mailer.Enabled(rt.cfg.Mail) {
 		return nil, nil, nil
 	}
 	mailClient, err := mailer.New(rt.cfg.Mail)

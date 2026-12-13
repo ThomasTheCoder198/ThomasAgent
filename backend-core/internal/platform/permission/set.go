@@ -12,8 +12,14 @@ const (
 	permissionsField = "permissions"
 	// codeSeparator joins group and action in a code ("agents.read").
 	codeSeparator = "."
-	// readAction is implied by every other action of the same group.
-	readAction = "read"
+)
+
+// The actions of the catalog. Read is implied by every other action of the same group.
+const (
+	ActionRead   = "read"
+	ActionCreate = "create"
+	ActionUpdate = "update"
+	ActionDelete = "delete"
 )
 
 // Set is a normalized collection of permission codes.
@@ -26,6 +32,9 @@ var known = func() map[Code]struct{} {
 	}
 	return codes
 }()
+
+// Compose is the code of an action in a group ("agents", "read" -> "agents.read"); it is not checked against the catalog.
+func Compose(group, action string) Code { return Code(group + codeSeparator + action) }
 
 // GroupOf returns the group part of a code ("agents.read" -> "agents").
 func GroupOf(code Code) string {
@@ -60,8 +69,8 @@ func Normalize(codes []string) (Set, error) {
 		}
 		set[code] = struct{}{}
 		queue = append(queue, Requires[code]...)
-		if ActionOf(code) != readAction {
-			if read := Code(GroupOf(code) + codeSeparator + readAction); isKnown(read) {
+		if ActionOf(code) != ActionRead {
+			if read := Compose(GroupOf(code), ActionRead); isKnown(read) {
 				queue = append(queue, read)
 			}
 		}

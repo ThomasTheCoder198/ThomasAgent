@@ -10,22 +10,15 @@ import (
 
 // Groups whose paths have a shape of their own (spec §6.3). The other groups of permission.AppProxyGroups get the
 // plain method rule.
-const (
-	groupKnowledgeBases = "knowledge_bases"
-	groupDebug          = "debug"
+var (
+	groupKnowledgeBases = permission.GroupOf(permission.KnowledgeBasesRead)
+	groupDebug          = permission.GroupOf(permission.DebugRead)
 )
 
 const (
 	pathSeparator  = "/"
 	currentSegment = "."
 	parentSegment  = ".."
-)
-
-const (
-	actionRead   = "read"
-	actionCreate = "create"
-	actionUpdate = "update"
-	actionDelete = "delete"
 )
 
 // Path shapes of the rules below, counted in segments after normalization.
@@ -87,8 +80,7 @@ func RequiredFor(method, path string) (membershipmw.Label, bool) {
 	if !ok {
 		return membershipmw.PlatformAdmin(), false
 	}
-	code := permission.Code(group + "." + action)
-	return membershipmw.Perm(code), true
+	return membershipmw.Perm(permission.Compose(group, action)), true
 }
 
 func isCitationOpen(method string, segments []string) bool {
@@ -106,7 +98,7 @@ func isCitationOpen(method string, segments []string) bool {
 
 func actionFor(group, method string, segments []string) (string, bool) {
 	if method == http.MethodGet || method == http.MethodHead {
-		return actionRead, true
+		return permission.ActionRead, true
 	}
 	switch group {
 	case groupKnowledgeBases:
@@ -121,11 +113,11 @@ func actionFor(group, method string, segments []string) (string, bool) {
 func knowledgeBaseWriteAction(method string, segments []string) (string, bool) {
 	switch {
 	case method == http.MethodPost && len(segments) == kbCollectionSegments:
-		return actionCreate, true
+		return permission.ActionCreate, true
 	case method == http.MethodDelete && len(segments) == kbItemSegments:
-		return actionDelete, true
+		return permission.ActionDelete, true
 	case isWriteMethod(method):
-		return actionUpdate, true
+		return permission.ActionUpdate, true
 	default:
 		return "", false
 	}
@@ -134,9 +126,9 @@ func knowledgeBaseWriteAction(method string, segments []string) (string, bool) {
 func debugWriteAction(method string, segments []string) (string, bool) {
 	switch {
 	case method == http.MethodDelete:
-		return actionDelete, true
+		return permission.ActionDelete, true
 	case method == http.MethodPost && segments[len(segments)-1] == replaySegment:
-		return actionUpdate, true
+		return permission.ActionUpdate, true
 	default:
 		return "", false
 	}

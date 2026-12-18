@@ -16,7 +16,11 @@ type Props = {
   index?: number;
 };
 
-/** One settings row: what it is on the left, the control on the right (1fr : 2fr from lg, stacked on phones). */
+/**
+ * One settings row: what it is on the left, the control on the right (1fr : 2fr from lg, stacked on phones).
+ * From lg the title line is as tall as a 36px control (`h-9`) and centred in it, so the title and the first control
+ * share one centre line instead of sitting 6px apart at the top edge.
+ */
 export function SettingsSection({ id, title, hint, action, children, className, index = 0 }: Props) {
   return (
     <section
@@ -28,8 +32,8 @@ export function SettingsSection({ id, title, hint, action, children, className, 
       )}
     >
       <div>
-        <h2 className="text-base font-semibold">{title}</h2>
-        {hint && <p className="text-muted-foreground mt-1 text-sm leading-relaxed">{hint}</p>}
+        <h2 className="text-base font-semibold lg:flex lg:min-h-9 lg:items-center">{title}</h2>
+        {hint && <p className="text-muted-foreground mt-1 text-sm leading-relaxed lg:mt-0">{hint}</p>}
         {action && <div className="mt-3">{action}</div>}
       </div>
       <div className="min-w-0">{children}</div>

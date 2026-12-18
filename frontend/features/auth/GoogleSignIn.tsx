@@ -9,9 +9,9 @@ import { AUTH_PATHS } from "./paths";
 export function GoogleSignIn() {
   const t = useTranslations("auth");
   return (
-    <Button asChild variant="outline" size="lg" className="w-full bg-white text-neutral-800 hover:bg-neutral-50">
+    <Button asChild variant="outline" size="lg" className="bg-field w-full gap-3">
       <a href={AUTH_PATHS.googleStart}>
-        <GoogleMark className="size-[18px]" />
+        <GoogleMark className="size-5" />
         {t("google")}
       </a>
     </Button>

@@ -48,3 +48,8 @@ export async function fetchConversation(
 export function fetchRecents(orgId: string, locale: Locale): Promise<ConversationSummary[]> {
   return apiFetch<ConversationSummary[]>(CHAT_PATHS.conversations(orgId), { locale });
 }
+
+/** Deletes the conversation and its messages for good; core answers 204, or 404 `CONVERSATION_NOT_FOUND`. */
+export async function deleteConversation(orgId: string, chatId: string, locale: Locale): Promise<void> {
+  await apiFetch<undefined>(CHAT_PATHS.conversation(orgId, chatId), { method: "DELETE", locale });
+}

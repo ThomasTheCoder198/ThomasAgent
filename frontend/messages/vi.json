@@ -339,7 +339,11 @@
     "collapse": "Thu gọn sidebar",
     "expand": "Mở rộng sidebar",
     "preferences": "Tuỳ chọn",
-    "recentsRetention": "Hội thoại tự xoá sau 30 ngày không hoạt động"
+    "recentsRetention": "Hội thoại tự xoá sau 30 ngày không hoạt động",
+    "deleteConversation": "Xoá hội thoại: {title}",
+    "deleteConversationTitle": "Xoá hội thoại này?",
+    "deleteConversationBody": "“{title}” và toàn bộ tin nhắn sẽ bị xoá vĩnh viễn. Không thể hoàn tác.",
+    "deleteConversationDone": "Đã xoá hội thoại."
   },
   "empty": {
     "toolsTitle": "Chưa kết nối công cụ nào",

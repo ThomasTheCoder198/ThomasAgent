@@ -1,28 +1,23 @@
 "use client";
 
-import { useLocale, useTranslations } from "next-intl";
+import { useLocale } from "next-intl";
 import { useEffect, useMemo, useState } from "react";
 
-import type { ViewOnly } from "@/features/chat/view-only";
-import { LineDots } from "@/components/LineDots";
 import { ListStates } from "@/components/ListStates";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useLiveOrgId } from "@/features/orgs/useLiveOrgId";
 import { useCursorList } from "@/hooks/useCursorList";
 import type { Locale } from "@/i18n/config";
 import { PAGE_SIZE } from "@/lib/pagination";
-import { cn } from "@/lib/cn";
 
-import { NavLink } from "./NavLink";
+import { RecentRow } from "./RecentRow";
 import {
   fetchRecentsPage,
   mergeRecents,
   RECENT_UPDATED_EVENT,
-  recentCreator,
   withAnnounced,
   type RecentItem,
 } from "./recents";
-import { rowLink } from "./sidebar-style";
 
 type Labels = { recents: string; recentsEmpty: string; recentsRetention: string; untitled: string };
 
@@ -87,17 +82,8 @@ type RowsProps = {
   activeHref: string;
 };
 
-/** The creator's name, or what the source is when no member made it (widget visitor, MCP key). */
-function creatorLabel(creator: ViewOnly, t: ReturnType<typeof useTranslations<"shell">>): string {
-  if (creator.kind === "member") return creator.name;
-  if (creator.kind === "widget") return t("recentByWidget");
-  if (creator.kind === "mcp") return t("recentByMcp");
-  return t("recentByUnknown");
-}
-
 function RecentsRows({ orgId, initial, viewerId, labels, activeHref }: RowsProps) {
   const locale = useLocale() as Locale;
-  const t = useTranslations("shell");
   const fetchPage = useMemo(() => fetchRecentsPage(orgId ?? "", locale), [orgId, locale]);
   const list = useCursorList(fetchPage, {
     limit: PAGE_SIZE.recents,
@@ -118,40 +104,26 @@ function RecentsRows({ orgId, initial, viewerId, labels, activeHref }: RowsProps
     window.addEventListener(RECENT_UPDATED_EVENT, onUpdated);
     return () => window.removeEventListener(RECENT_UPDATED_EVENT, onUpdated);
   }, []);
-  const rows = mergeRecents(list.items, announced);
+  // A deleted row leaves at once; the id filter also keeps it away if a later page or an announcement brings it back.
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const rows = mergeRecents(list.items, announced).filter((r) => !removed.has(r.id));
   return (
     <>
       <ul className="scroll-quiet flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
         {rows.length === 0 && list.status !== "loading" && (
           <li className="text-muted-foreground text-caption px-3 leading-snug">{labels.recentsEmpty}</li>
         )}
-        {rows.map((r) => {
-          const href = `/chat/${r.id}`;
-          const title = r.title.trim() || labels.untitled;
-          const creator = viewerId ? recentCreator(r, viewerId) : undefined;
-          return (
-            <li key={r.id}>
-              <NavLink
-                href={href}
-                match="exact"
-                serverPath={activeHref}
-                className={cn(rowLink, "grid grid-cols-[1fr_auto] gap-2 px-3", creator && "py-1.5")}
-              >
-                <span className="flex min-w-0 flex-col">
-                  <span className={cn("truncate", !r.title.trim() && "text-muted-foreground")} title={title}>
-                    {title}
-                  </span>
-                  {creator && (
-                    <span className="text-muted-foreground text-caption truncate leading-snug">
-                      {creatorLabel(creator, t)}
-                    </span>
-                  )}
-                </span>
-                <LineDots lines={r.lines} />
-              </NavLink>
-            </li>
-          );
-        })}
+        {rows.map((r) => (
+          <RecentRow
+            key={r.id}
+            item={r}
+            title={r.title.trim() || labels.untitled}
+            activeHref={activeHref}
+            viewerId={viewerId}
+            orgId={orgId}
+            onDeleted={(id) => setRemoved((current) => new Set(current).add(id))}
+          />
+        ))}
         <li>
           <ListStates
             status={list.status}

@@ -339,7 +339,11 @@
     "collapse": "Collapse sidebar",
     "expand": "Expand sidebar",
     "preferences": "Preferences",
-    "recentsRetention": "Conversations are deleted after 30 days without activity"
+    "recentsRetention": "Conversations are deleted after 30 days without activity",
+    "deleteConversation": "Delete conversation: {title}",
+    "deleteConversationTitle": "Delete this conversation?",
+    "deleteConversationBody": "“{title}” and all its messages will be permanently deleted. This cannot be undone.",
+    "deleteConversationDone": "Conversation deleted."
   },
   "empty": {
     "toolsTitle": "No tools connected",

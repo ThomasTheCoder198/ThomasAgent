@@ -8,7 +8,7 @@ vi.mock("./NavLink", () => ({
 }));
 
 const nav = vi.hoisted(() => ({ path: "/chat" }));
-vi.mock("next/navigation", () => ({ usePathname: () => nav.path }));
+vi.mock("next/navigation", () => ({ usePathname: () => nav.path, useRouter: () => ({ push: vi.fn() }) }));
 const api = vi.hoisted(() => ({ apiFetchPage: vi.fn() }));
 vi.mock("@/lib/api/client", () => api);
 

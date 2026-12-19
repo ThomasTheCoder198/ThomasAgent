@@ -32,8 +32,15 @@ import { resetCatalog, roles } from "./catalog.ts";
 import { chat, resetRuns, steerMock, stopRun } from "./chat/handler.ts";
 import { mockConfig } from "./config.ts";
 import { getObjectResponse, postObject, preflight } from "./fake-s3.ts";
-import { getConversation, listConversations, resetConversations, type Viewer } from "./conversations.ts";
-import { sendData, sendError, sendPage } from "./http.ts";
+import {
+  deletableBy,
+  deleteConversation,
+  getConversation,
+  listConversations,
+  resetConversations,
+  type Viewer,
+} from "./conversations.ts";
+import { sendData, sendError, sendNoContent, sendPage } from "./http.ts";
 import { getInspector, resetInspector } from "./inspector.ts";
 import {
   discardDeadLetter,
@@ -436,6 +443,19 @@ const routes: Route[] = [
       return found
         ? sendData(r, { ...found, messages: found.messages.slice(-CONVERSATION_PAGE_LIMIT) })
         : sendError(q, r, ErrorCode.CONVERSATION_NOT_FOUND);
+    },
+  },
+  {
+    method: "DELETE",
+    pattern: new RegExp(`^${ORG}/conversations/([^/]+)$`),
+    handler: (q, r, [o, id]) => {
+      const org = orgOf(o);
+      const convId = idOf(id);
+      if (!getConversation(org, convId, viewerOf(q)))
+        return sendError(q, r, ErrorCode.CONVERSATION_NOT_FOUND);
+      if (!deletableBy(org, convId, actorOf(q))) return sendError(q, r, ErrorCode.FORBIDDEN);
+      deleteConversation(org, convId);
+      return sendNoContent(r);
     },
   },
   {

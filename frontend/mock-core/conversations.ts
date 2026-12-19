@@ -268,3 +268,18 @@ export function writableBy(orgId: string, id: string, actor: Actor): boolean {
   const existing = storeOf(orgId).get(id);
   return !existing || existing.createdBy?.userId === actor.user.id;
 }
+
+/** Core's `OwnerOr(conversations.delete)`: the creator, or a holder of the permission in this org (the admin holds all). */
+export function deletableBy(orgId: string, id: string, actor: Actor): boolean {
+  const existing = storeOf(orgId).get(id);
+  if (!existing) return true;
+  if (existing.createdBy?.userId === actor.user.id) return true;
+  if (actor.kind === "platform_admin") return true;
+  const held = actor.memberships.find((m) => m.orgId === orgId)?.permissions ?? [];
+  return can(held, "conversations.delete");
+}
+
+/** Returns whether a conversation was there to delete. */
+export function deleteConversation(orgId: string, id: string): boolean {
+  return storeOf(orgId).delete(id);
+}

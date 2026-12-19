@@ -92,12 +92,19 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
   lease and deadline still cancel it); one that times out is skipped (`llm.call` with `DEPENDENCY_TIMEOUT`, no partial summary,
   title falls back to the question) and the complete answer stays `completed`. Decider calls keep `CORE_LLM_DECISION_TIMEOUT`.
   The title and the summary are stored before the stream ends, so a recents refetch after `finish` sees them.
-- **Citation check (O4, B2-11)** (`citations.go`). After a completed answer each `[n]` / `[n.k]` marker pairs its
-  sentence (markers removed) with the cited block, or all blocks of the cited source, on role `decision` (System One
-  Noul, or the chat fallback's yes/no), at most `CORE_CHAT_CITATION_MAX_PAIRS`. `.` ends a sentence only before
-  whitespace or the end and never inside `[...]`; markers written after the full stop belong to the sentence before; a
-  source the run never returned is skipped. `data-citations` is emitted only when a pair falls under
-  `CORE_CHAT_CITATION_FLAG_BELOW`; its absence means "nothing flagged, or not checked".
+- **Citation check (O4, B2-11)** (`citations.go`). After a completed answer each sentence (markers removed) is one
+  pair with the blocks its `[n]` / `[n.k]` markers cite (every block of the source for a bare `[n]`, each block once, in
+  citation order), on role `decision` (System One Noul, or the chat fallback's yes/no), at most
+  `CORE_CHAT_CITATION_MAX_PAIRS` pairs. Stacked markers (`[9.7][9.8]`, `[3.4][4.4]`) are judged together because a
+  sentence often combines facts of several blocks or sources, so each block alone would fail it; a sentence that its
+  blocks do not support together still fails, and a pair that fails is flagged on every source it cites (one
+  `CitationFlag` per source, so the UI marks each source's pills; the `citation_check` step counts pairs, not flags).
+  The evidence stays bounded by `CORE_CHAT_CITATION_EVIDENCE_MAX_RUNES`, keeping the texts that share the most words
+  with the claim. `.` ends a sentence only before whitespace or the end and never inside `[...]`; `…` and `...` end one
+  only before whitespace, markers or the end and never inside parentheses (`(kèm …tên file…), agent dùng` is one
+  claim); markers written after the full stop belong to the sentence before; a source the run never returned adds no
+  evidence. `data-citations` is emitted only when a pair falls under `CORE_CHAT_CITATION_FLAG_BELOW`; its absence
+  means "nothing flagged, or not checked".
 - **What the model reads as a source number** (`sources.go`, `prompt.go`). Numbers are minted in tool-request order (`runTools` presents after the parallel fetch), so the model reads them in the order they were handed out; a chunk keeps its first number, so a later result that repeats chunks lists them in ragx's rank order, not number order. Every block label starts with its result's `source`. The stored message and the UI list parallel calls in the order their `tool-input-available` events were emitted (inside the concurrent fetch), which can be the reverse of the request order: that is display only, history never replays tool output. A section read of a node a search already returned is a new source, not a reuse: a search label's `k` is relative to the chunk and a section label's to the section, so sharing a number would give one `[n.k]` two meanings. `citationLabelRule` tells the model that a marker is the source number and a block is cited by its whole label: a model that read `[11.5]` wrote `[5]`, which the check then judged against another source's evidence (run 28fafaa8). Pinned by `TestSources_ModelReadsEveryLabelUnderItsOwnSourceNumber` and `prompt_citation_internal_test.go`.
 - **Compaction (O1, R18, B2-5)** (`compaction.go`). When the latest finished run's largest step input reached
   `CORE_CHAT_COMPACTION_RATIO` of `chat.default`'s window, or a backlog lies before the loaded window (`historyGap`),
@@ -247,7 +254,7 @@ In `prepare` (after `loadResume`, so a continuation finds its numbers restored) 
 
 `Begin` calls `RunService.CheckImages` after `prepare` (it needs the Agent): a new `image/*` file the model cannot read natively and the vision role cannot describe is `ATTACHMENT_VISION_UNAVAILABLE` (409) before any run exists, so the composer keeps its draft. The vision description's cost goes on the ledger by the describer and is not added to the run's own cap total (it is one bounded call, cached for every later turn).
 
-Citation claim splitting keeps adjacent trailing markers with terminal punctuation (including stacked [n] and [n.k] markers), so each sentence is checked against its own evidence.
+Citation claim splitting keeps adjacent trailing markers with terminal punctuation (including stacked [n] and [n.k] markers), so each sentence is checked against the evidence its own markers cite, together.
 
 ## Member rules (RBAC B6, plan D11 and D12)
 `ChatDeps.Principals` (optional, `membermiddleware.ContextPrincipalReader` in the container) lets `Begin` tell an org member from the platform admin. A member who sends `modelId` gets `FORBIDDEN` with `details.fields[0] = {field: "modelId", code: "FORBIDDEN"}` before anything is validated, checked or stored; they chat with the Agent's default model. A member without `usage.read` who is refused for the budget gets `BUDGET_DAILY_EXCEEDED` with only `details.scope` (`budgetmodel.ScopeOnly`); the amounts and `resetsAt` go. With no principal (worker, widget, MCP) neither rule applies.

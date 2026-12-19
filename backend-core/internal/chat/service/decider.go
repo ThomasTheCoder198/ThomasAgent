@@ -72,8 +72,10 @@ func (d RouteDecision) FastScore() float64 {
 	return mass
 }
 
+// CitationPair is one claim and the evidence of every source its markers cite; SourceIDs are those sources.
 type CitationPair struct {
-	SourceID, Claim, Evidence string
+	SourceIDs       []string
+	Claim, Evidence string
 }
 
 // routeOption is the pre-router's question; the criteria are what Jev reads.

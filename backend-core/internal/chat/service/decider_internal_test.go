@@ -13,8 +13,8 @@ import (
 )
 
 var citationPairs = []CitationPair{
-	{SourceID: "S1", Claim: "Hoàn tiền trong 30 ngày.", Evidence: "Khách được hoàn tiền trong vòng 30 ngày."},
-	{SourceID: "S2", Claim: "Hoàn tiền trong 90 ngày.", Evidence: "Khách được hoàn tiền trong vòng 30 ngày."},
+	{SourceIDs: []string{"S1"}, Claim: "Hoàn tiền trong 30 ngày.", Evidence: "Khách được hoàn tiền trong vòng 30 ngày."},
+	{SourceIDs: []string{"S2"}, Claim: "Hoàn tiền trong 90 ngày.", Evidence: "Khách được hoàn tiền trong vòng 30 ngày."},
 }
 
 func noulAnswer(probability float64) map[string]any {

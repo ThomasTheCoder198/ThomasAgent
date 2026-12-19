@@ -22,10 +22,13 @@ const (
 	stepKindCitationCheck  = convmodel.StepKindCitationCheck
 	logCitationCheckFailed = "chat citation check failed"
 	evidenceSeparator      = "\n"
-	sentenceTerminators    = "!?…\n"
+	sentenceTerminators    = "!?\n"
 	fullStop               = '.'
+	ellipsis               = '…'
 	bracketOpen            = '['
 	bracketClose           = ']'
+	parenOpen              = '('
+	parenClose             = ')'
 )
 
 var (
@@ -83,85 +86,129 @@ func (r *run) askCitations(decider Decider, pairs []CitationPair) ([]float64, er
 		}
 		return nil, err
 	}
-	r.recordStep(step, stepKindCitationCheck, "", outcomeSuccess, nil, usage, started, citationDetail{Pairs: len(pairs), Flagged: len(r.flagsFor(pairs, probabilities))})
+	r.recordStep(step, stepKindCitationCheck, "", outcomeSuccess, nil, usage, started, citationDetail{Pairs: len(pairs), Flagged: r.flaggedPairs(probabilities)})
 	return probabilities, nil
 }
 
-// flagsFor keeps the pairs whose support probability is under CORE_CHAT_CITATION_FLAG_BELOW.
+// flagsFor keeps the pairs whose support probability is under CORE_CHAT_CITATION_FLAG_BELOW. A pair judged on the
+// evidence of several sources flags each of them, because the evidence fails together and the UI marks pills by source.
 func (r *run) flagsFor(pairs []CitationPair, probabilities []float64) []model.CitationFlag {
 	var flags []model.CitationFlag
 	for i, probability := range probabilities {
-		if probability < r.svc.deps.Config.CitationFlagBelow {
-			flags = append(flags, model.CitationFlag{SourceID: pairs[i].SourceID, Claim: pairs[i].Claim, Probability: probability})
+		if !r.unsupported(probability) {
+			continue
+		}
+		for _, sourceID := range pairs[i].SourceIDs {
+			flags = append(flags, model.CitationFlag{SourceID: sourceID, Claim: pairs[i].Claim, Probability: probability})
 		}
 	}
 	return flags
 }
 
-// citationPairs is B2-11: each marker of a sentence pairs the sentence, markers removed, with the cited block or
-// with all blocks of the cited source. Capped at CORE_CHAT_CITATION_MAX_PAIRS.
+// flaggedPairs counts the pairs flagsFor flags, so the step detail compares like with like with its pair count.
+func (r *run) flaggedPairs(probabilities []float64) int {
+	count := 0
+	for _, probability := range probabilities {
+		if r.unsupported(probability) {
+			count++
+		}
+	}
+	return count
+}
+
+func (r *run) unsupported(probability float64) bool {
+	return probability < r.svc.deps.Config.CitationFlagBelow
+}
+
+// citationPairs is B2-11: a sentence, markers removed, is one pair with every block its markers cite (all blocks of a
+// source cited as [n]), capped at CORE_CHAT_CITATION_MAX_PAIRS.
 func (r *run) citationPairs(answer string) []CitationPair {
 	var pairs []CitationPair
 	previous := ""
 	for _, sentence := range splitSentences(answer) {
 		if lead := leadingMarkers.FindString(sentence); lead != "" {
-			pairs = r.appendPairs(pairs, previous, lead)
+			pairs = r.appendPair(pairs, previous, lead)
 			sentence = sentence[len(lead):]
 		}
 		claim := cleanClaim(sentence)
 		if claim == "" {
 			continue
 		}
-		pairs = r.appendPairs(pairs, claim, sentence)
+		pairs = r.appendPair(pairs, claim, sentence)
 		previous = claim
 	}
 	return pairs
 }
 
-func (r *run) appendPairs(pairs []CitationPair, claim, text string) []CitationPair {
-	if claim == "" {
+// appendPair judges the markers of one sentence together: stacked markers ("[9.7][9.8]", "[3.4][4.4]") often split one
+// claim across blocks or sources, so each cited block alone would fail a claim that the blocks support jointly. A claim
+// that no cited block supports, alone or together, still fails.
+func (r *run) appendPair(pairs []CitationPair, claim, text string) []CitationPair {
+	if claim == "" || len(pairs) >= r.svc.deps.Config.CitationMaxPairs {
 		return pairs
 	}
-	seen := map[string]bool{}
-	for _, match := range model.CitationMarker.FindAllStringSubmatch(text, -1) {
-		if len(pairs) >= r.svc.deps.Config.CitationMaxPairs {
-			return pairs
-		}
-		n, err := strconv.Atoi(match[1])
-		if err != nil || seen[match[0]] {
-			continue
-		}
-		seen[match[0]] = true
-		evidence := evidenceText(r.sources.evidence(n), n, match[2], claim, r.svc.deps.Config.CitationEvidenceMaxRunes)
-		if evidence == "" { // a source this run never returned: nothing to check against
-			continue
-		}
-		pairs = append(pairs, CitationPair{SourceID: sourceIDPrefix + strconv.Itoa(n), Claim: claim, Evidence: evidence})
+	cited := r.citedEvidence(text)
+	if len(cited.texts) == 0 { // sources this run never returned: nothing to check against
+		return pairs
 	}
-	return pairs
+	evidence := joinEvidence(cited.texts, claim, r.svc.deps.Config.CitationEvidenceMaxRunes)
+	return append(pairs, CitationPair{SourceIDs: cited.sourceIDs, Claim: claim, Evidence: evidence})
 }
 
-// evidenceText is the cited block ([n.k]) or the blocks of source n ([n]). A source whose blocks together pass max runes
-// (0 = no bound) is cut to the blocks that share the most words with the claim, in their own order, so a long page is
-// judged by the paragraphs that carry the claim, as a KB block would be.
-func evidenceText(blocks []evidenceBlock, n int, block, claim string, max int) string {
-	if block != "" {
-		k, err := strconv.Atoi(block)
+// citedEvidence is what the markers of text point at: the sources in first-cited order and each cited block once.
+type citedEvidence struct {
+	sourceIDs []string
+	texts     []string
+}
+
+func (r *run) citedEvidence(text string) citedEvidence {
+	var cited citedEvidence
+	seenSources, seenBlocks := map[int]bool{}, map[string]bool{}
+	for _, match := range model.CitationMarker.FindAllStringSubmatch(text, -1) {
+		n, err := strconv.Atoi(match[1])
 		if err != nil {
-			return ""
+			continue
 		}
-		label := fmt.Sprintf(labelFormat, n, k)
+		blocks := citedBlocks(r.sources.evidence(n), n, match[2])
+		if len(blocks) == 0 {
+			continue
+		}
+		if !seenSources[n] {
+			seenSources[n] = true
+			cited.sourceIDs = append(cited.sourceIDs, sourceIDPrefix+strconv.Itoa(n))
+		}
 		for _, b := range blocks {
-			if b.Label == label {
-				return b.Text
+			if !seenBlocks[b.Label] {
+				seenBlocks[b.Label] = true
+				cited.texts = append(cited.texts, b.Text)
 			}
 		}
-		return ""
 	}
-	texts := make([]string, 0, len(blocks))
+	return cited
+}
+
+// citedBlocks is the block a marker names ([n.k]) or every block of source n ([n]); none for a block that does not exist.
+func citedBlocks(blocks []evidenceBlock, n int, block string) []evidenceBlock {
+	if block == "" {
+		return blocks
+	}
+	k, err := strconv.Atoi(block)
+	if err != nil {
+		return nil
+	}
+	label := fmt.Sprintf(labelFormat, n, k)
 	for _, b := range blocks {
-		texts = append(texts, b.Text)
+		if b.Label == label {
+			return []evidenceBlock{b}
+		}
 	}
+	return nil
+}
+
+// joinEvidence joins the cited texts in citation order. Texts that together pass max runes (0 = no bound) are cut to the
+// ones that share the most words with the claim, in their own order, so a long page is judged by the paragraphs that
+// carry the claim, as a KB block would be.
+func joinEvidence(texts []string, claim string, max int) string {
 	whole := strings.Join(texts, evidenceSeparator)
 	if max <= 0 || utf8.RuneCountInString(whole) <= max {
 		return whole
@@ -217,20 +264,16 @@ func wordSet(text string) map[string]bool {
 }
 
 // splitSentences keeps trailing citation markers with the sentence they support.
-// It ends at ! ? … or a newline, and at a full stop followed by markers, whitespace or the end,
-// never inside [...] (labels like [1.2]) and never inside a number like 7.5.
+// It ends at ! ? or a newline, and at a full stop or an ellipsis followed by markers, whitespace or the end,
+// never inside [...] (labels like [1.2]), never inside a number like 7.5 and never at an ellipsis inside (...).
 func splitSentences(text string) []string {
 	runes := []rune(text)
 	var sentences []string
-	start, depth := 0, 0
+	start := 0
+	var open nesting
 	for i, c := range runes {
-		switch {
-		case c == bracketOpen:
-			depth++
-		case c == bracketClose && depth > 0:
-			depth--
-		}
-		if depth == 0 && endsSentence(runes, i) {
+		open.track(c)
+		if open.brackets == 0 && endsSentence(runes, i, open.parens > 0) {
 			end := trailingCitationEnd(runes, i+1)
 			sentences = append(sentences, string(runes[start:end]))
 			start = end
@@ -242,13 +285,43 @@ func splitSentences(text string) []string {
 	return sentences
 }
 
-// endsSentence recognizes full stops before citations without splitting decimal numbers.
-func endsSentence(runes []rune, i int) bool {
+// nesting counts the [ and ( still open; a stray closer never goes below zero.
+type nesting struct{ brackets, parens int }
+
+func (n *nesting) track(c rune) {
+	switch {
+	case c == bracketOpen:
+		n.brackets++
+	case c == bracketClose && n.brackets > 0:
+		n.brackets--
+	case c == parenOpen:
+		n.parens++
+	case c == parenClose && n.parens > 0:
+		n.parens--
+	}
+}
+
+// endsSentence recognizes full stops before citations without splitting decimal numbers. An ellipsis is a pause inside
+// a sentence unless it closes one, so it also ends nothing inside parentheses or before a word.
+func endsSentence(runes []rune, i int, insideParens bool) bool {
 	c := runes[i]
-	if strings.ContainsRune(sentenceTerminators, c) {
+	switch {
+	case isEllipsis(runes, i):
+		return !insideParens && endsBeforeBoundary(runes, i)
+	case strings.ContainsRune(sentenceTerminators, c):
 		return true
 	}
-	return c == fullStop && (i+1 == len(runes) || unicode.IsSpace(runes[i+1]) || trailingCitationEnd(runes, i+1) > i+1)
+	return c == fullStop && endsBeforeBoundary(runes, i)
+}
+
+// isEllipsis is the single character … or the last dot of ".." and longer runs.
+func isEllipsis(runes []rune, i int) bool {
+	return runes[i] == ellipsis || (runes[i] == fullStop && i > 0 && runes[i-1] == fullStop)
+}
+
+// endsBeforeBoundary is true when runes[i] is followed by the end, whitespace or citation markers.
+func endsBeforeBoundary(runes []rune, i int) bool {
+	return i+1 == len(runes) || unicode.IsSpace(runes[i+1]) || trailingCitationEnd(runes, i+1) > i+1
 }
 
 func trailingCitationEnd(runes []rune, start int) int {

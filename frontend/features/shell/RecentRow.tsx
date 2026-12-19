@@ -56,7 +56,10 @@ function DeleteRecent({ item, title, orgId, onDeleted }: DeleteProps) {
     if (!orgId) return;
     await deleteConversation(orgId, item.id, locale);
     onDeleted(item.id);
-    if (pathname === `/chat/${item.id}`) router.push(NEW_CHAT_HREF);
+    if (pathname === `/chat/${item.id}`) {
+      router.push(NEW_CHAT_HREF);
+      router.refresh();
+    }
   }
 
   return (

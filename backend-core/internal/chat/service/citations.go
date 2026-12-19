@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -123,68 +124,101 @@ func (r *run) unsupported(probability float64) bool {
 // citationPairs is B2-11: a sentence, markers removed, is one pair with every block its markers cite (all blocks of a
 // source cited as [n]), capped at CORE_CHAT_CITATION_MAX_PAIRS.
 func (r *run) citationPairs(answer string) []CitationPair {
-	var pairs []CitationPair
-	previous := ""
+	var sentences []citedSentence
 	for _, sentence := range splitSentences(answer) {
-		if lead := leadingMarkers.FindString(sentence); lead != "" {
-			pairs = r.appendPair(pairs, previous, lead)
-			sentence = sentence[len(lead):]
+		lead := leadingMarkers.FindString(sentence)
+		if lead != "" && len(sentences) > 0 { // written after the full stop: they cite the sentence before, with its own markers
+			sentences[len(sentences)-1].text += lead
 		}
-		claim := cleanClaim(sentence)
-		if claim == "" {
-			continue
+		sentence = sentence[len(lead):]
+		if claim := cleanClaim(sentence); claim != "" {
+			sentences = append(sentences, citedSentence{claim: claim, text: sentence})
 		}
-		pairs = r.appendPair(pairs, claim, sentence)
-		previous = claim
+	}
+	var pairs []CitationPair
+	for _, sentence := range sentences {
+		pairs = r.appendPair(pairs, sentence)
 	}
 	return pairs
 }
 
+// citedSentence is a claim and the text that carries its markers.
+type citedSentence struct{ claim, text string }
+
 // appendPair judges the markers of one sentence together: stacked markers ("[9.7][9.8]", "[3.4][4.4]") often split one
 // claim across blocks or sources, so each cited block alone would fail a claim that the blocks support jointly. A claim
 // that no cited block supports, alone or together, still fails.
-func (r *run) appendPair(pairs []CitationPair, claim, text string) []CitationPair {
-	if claim == "" || len(pairs) >= r.svc.deps.Config.CitationMaxPairs {
+func (r *run) appendPair(pairs []CitationPair, sentence citedSentence) []CitationPair {
+	if len(pairs) >= r.svc.deps.Config.CitationMaxPairs {
 		return pairs
 	}
-	cited := r.citedEvidence(text)
+	cited := r.citedEvidence(sentence)
 	if len(cited.texts) == 0 { // sources this run never returned: nothing to check against
 		return pairs
 	}
-	evidence := joinEvidence(cited.texts, claim, r.svc.deps.Config.CitationEvidenceMaxRunes)
-	return append(pairs, CitationPair{SourceIDs: cited.sourceIDs, Claim: claim, Evidence: evidence})
+	return append(pairs, CitationPair{SourceIDs: cited.sourceIDs, Claim: sentence.claim, Evidence: strings.Join(cited.texts, evidenceSeparator)})
 }
 
-// citedEvidence is what the markers of text point at: the sources in first-cited order and each cited block once.
+// citedEvidence is what the markers of a sentence point at: the sources in first-cited order and the evidence text of
+// each marker once, in citation order.
 type citedEvidence struct {
 	sourceIDs []string
 	texts     []string
 }
 
-func (r *run) citedEvidence(text string) citedEvidence {
-	var cited citedEvidence
-	seenSources, seenBlocks := map[int]bool{}, map[string]bool{}
+// citedMarker is a marker that points at blocks this run returned.
+type citedMarker struct {
+	n      int
+	named  bool
+	blocks []evidenceBlock
+}
+
+func (r *run) citedMarkers(text string) []citedMarker {
+	var markers []citedMarker
 	for _, match := range model.CitationMarker.FindAllStringSubmatch(text, -1) {
 		n, err := strconv.Atoi(match[1])
 		if err != nil {
 			continue
 		}
-		blocks := citedBlocks(r.sources.evidence(n), n, match[2])
-		if len(blocks) == 0 {
-			continue
+		if blocks := citedBlocks(r.sources.evidence(n), n, match[2]); len(blocks) > 0 {
+			markers = append(markers, citedMarker{n: n, named: match[2] != "", blocks: blocks})
 		}
-		if !seenSources[n] {
-			seenSources[n] = true
-			cited.sourceIDs = append(cited.sourceIDs, sourceIDPrefix+strconv.Itoa(n))
+	}
+	return markers
+}
+
+// citedEvidence bounds only the blocks of a source cited as [n]: a block a marker names is the unit the claim was
+// written from, so it goes whole and joining it with others never costs it the room it needs. A source cited as [n] and
+// by name sends the named blocks once, as named.
+func (r *run) citedEvidence(sentence citedSentence) citedEvidence {
+	markers := r.citedMarkers(sentence.text)
+	named := map[string]bool{}
+	for _, m := range markers {
+		if m.named {
+			named[m.blocks[0].Label] = true
 		}
-		for _, b := range blocks {
-			if !seenBlocks[b.Label] {
-				seenBlocks[b.Label] = true
-				cited.texts = append(cited.texts, b.Text)
-			}
+	}
+	var cited citedEvidence
+	seenSources, seenTexts := map[int]bool{}, map[string]bool{}
+	for _, m := range markers {
+		if !seenSources[m.n] {
+			seenSources[m.n] = true
+			cited.sourceIDs = append(cited.sourceIDs, sourceIDPrefix+strconv.Itoa(m.n))
+		}
+		text := m.blocks[0].Text
+		if !m.named {
+			text = boundedSource(withoutLabels(m.blocks, named), sentence.claim, r.svc.deps.Config.CitationEvidenceMaxRunes)
+		}
+		if text != "" && !seenTexts[text] {
+			seenTexts[text] = true
+			cited.texts = append(cited.texts, text)
 		}
 	}
 	return cited
+}
+
+func withoutLabels(blocks []evidenceBlock, labels map[string]bool) []evidenceBlock {
+	return slices.DeleteFunc(slices.Clone(blocks), func(b evidenceBlock) bool { return labels[b.Label] })
 }
 
 // citedBlocks is the block a marker names ([n.k]) or every block of source n ([n]); none for a block that does not exist.
@@ -205,10 +239,14 @@ func citedBlocks(blocks []evidenceBlock, n int, block string) []evidenceBlock {
 	return nil
 }
 
-// joinEvidence joins the cited texts in citation order. Texts that together pass max runes (0 = no bound) are cut to the
-// ones that share the most words with the claim, in their own order, so a long page is judged by the paragraphs that
-// carry the claim, as a KB block would be.
-func joinEvidence(texts []string, claim string, max int) string {
+// boundedSource joins the blocks of a source cited as [n]. Blocks that together pass max runes (0 = no bound) are cut to
+// the ones that share the most words with the claim, in their own order, so a long page is judged by the paragraphs
+// that carry the claim, as a KB block would be.
+func boundedSource(blocks []evidenceBlock, claim string, max int) string {
+	texts := make([]string, 0, len(blocks))
+	for _, b := range blocks {
+		texts = append(texts, b.Text)
+	}
 	whole := strings.Join(texts, evidenceSeparator)
 	if max <= 0 || utf8.RuneCountInString(whole) <= max {
 		return whole

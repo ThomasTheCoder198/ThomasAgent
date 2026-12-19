@@ -99,8 +99,10 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
   sentence often combines facts of several blocks or sources, so each block alone would fail it; a sentence that its
   blocks do not support together still fails, and a pair that fails is flagged on every source it cites (one
   `CitationFlag` per source, so the UI marks each source's pills; the `citation_check` step counts pairs, not flags).
-  The evidence stays bounded by `CORE_CHAT_CITATION_EVIDENCE_MAX_RUNES`, keeping the texts that share the most words
-  with the claim. `.` ends a sentence only before whitespace or the end and never inside `[...]`; `…` and `...` end one
+  Joint evidence is the price: a sentence that cites one supporting block and one irrelevant source passes, so a
+  misattributed pill beside a correct one is no longer flagged. A block named `[n.k]` is sent whole; only the blocks
+  of a source cited as `[n]` are bounded by `CORE_CHAT_CITATION_EVIDENCE_MAX_RUNES`, keeping the texts that share the
+  most words with the claim. Markers written after the full stop join the pair of the sentence before. `.` ends a sentence only before whitespace or the end and never inside `[...]`; `…` and `...` end one
   only before whitespace, markers or the end and never inside parentheses (`(kèm …tên file…), agent dùng` is one
   claim); markers written after the full stop belong to the sentence before; a source the run never returned adds no
   evidence. `data-citations` is emitted only when a pair falls under `CORE_CHAT_CITATION_FLAG_BELOW`; its absence

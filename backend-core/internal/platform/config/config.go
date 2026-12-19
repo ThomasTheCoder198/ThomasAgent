@@ -103,7 +103,8 @@ type ChatConfig struct {
 	CitationCheckEnabled      bool    `env:"CITATION_CHECK_ENABLED"`
 	CitationFlagBelow         float64 `env:"CITATION_FLAG_BELOW"`
 	CitationMaxPairs          int     `env:"CITATION_MAX_PAIRS"`
-	// CitationEvidenceMaxRunes bounds the evidence of one citation pair like a KB block is bounded; 0 sends it whole.
+	// CitationEvidenceMaxRunes bounds the blocks of a source cited as [n], like a KB block is bounded; a block named [n.k] is
+	// always sent whole. 0 sends everything whole.
 	CitationEvidenceMaxRunes int `env:"CITATION_EVIDENCE_MAX_RUNES"`
 	ToolOutputMaxChars       int `env:"TOOL_OUTPUT_MAX_CHARS"`
 	TitleMaxRunes            int `env:"TITLE_MAX_RUNES"`

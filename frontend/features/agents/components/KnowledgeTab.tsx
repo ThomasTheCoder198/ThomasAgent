@@ -30,7 +30,7 @@ export function KnowledgeTab({ agent, draft, update, knowledgeBases }: Props) {
   const storedIsKnown = list.some((kb) => kb.id === agent.kbId);
   const unknownSelected = !storedIsKnown && draft.kbId === agent.kbId;
   return (
-    <SettingsSection title={t("tabKnowledge")} hint={t("kbHint")}>
+    <SettingsSection alignControl title={t("tabKnowledge")} hint={t("kbHint")}>
       <div className="flex flex-col gap-3">
         <Field label={t("tabKnowledge")} hideLabel>
           {(control) => (

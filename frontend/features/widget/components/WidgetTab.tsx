@@ -112,7 +112,7 @@ function DeleteSection({
   const router = useRouter();
   const [open, setOpen] = useState(false);
   return (
-    <SettingsSection index={7} title={t("deleteTitle")} hint={t("deleteHint")}>
+    <SettingsSection alignControl index={7} title={t("deleteTitle")} hint={t("deleteHint")}>
       <Button variant="destructive" onClick={() => setOpen(true)}>
         <Trash2 aria-hidden />
         {t("delete")}

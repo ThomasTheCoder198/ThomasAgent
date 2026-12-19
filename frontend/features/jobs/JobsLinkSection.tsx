@@ -34,7 +34,7 @@ export function JobsLinkSection({ deadLetters, index }: Props) {
   if (!deadLetters) return null;
   const { count, partial } = deadLetters.ok ? summarize(deadLetters.data) : { count: 0, partial: false };
   return (
-    <SettingsSection id="failed-jobs" title={t("title")} hint={t("hint")} index={index}>
+    <SettingsSection alignControl id="failed-jobs" title={t("title")} hint={t("hint")} index={index}>
       <div className="flex flex-col items-start gap-3">
         <Button asChild variant="outline">
           <Link href={JOBS_PAGE_PATH}>{t("open")}</Link>

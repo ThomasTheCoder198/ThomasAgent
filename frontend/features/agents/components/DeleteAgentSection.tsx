@@ -24,7 +24,7 @@ export function DeleteAgentSection({ orgId, id, name, index }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   return (
-    <SettingsSection index={index} title={t("deleteTitle")} hint={t("deleteHint")}>
+    <SettingsSection alignControl index={index} title={t("deleteTitle")} hint={t("deleteHint")}>
       <Button variant="destructive" onClick={() => setOpen(true)}>
         <Trash2 aria-hidden />
         {t("delete")}

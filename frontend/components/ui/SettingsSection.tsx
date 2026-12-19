@@ -12,16 +12,28 @@ type Props = {
   action?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** The row's first control is a lone 36px button or field: the title then shares its centre line from lg. */
+  alignControl?: boolean;
   /** Position among the rows that enter together; later rows start a beat after earlier ones. */
   index?: number;
 };
 
 /**
  * One settings row: what it is on the left, the control on the right (1fr : 2fr from lg, stacked on phones).
- * From lg the title line is as tall as a 36px control (`h-9`) and centred in it, so the title and the first control
- * share one centre line instead of sitting 6px apart at the top edge.
+ * By default the title sits on the first text line of the control side (a field label or a sentence).
+ * `alignControl` is for a row that opens with one button or field: from lg the title line is as tall as that control,
+ * so the two share a centre line instead of sitting 6px apart at the top edge.
  */
-export function SettingsSection({ id, title, hint, action, children, className, index = 0 }: Props) {
+export function SettingsSection({
+  id,
+  title,
+  hint,
+  action,
+  children,
+  className,
+  alignControl,
+  index = 0,
+}: Props) {
   return (
     <section
       id={id}
@@ -32,8 +44,14 @@ export function SettingsSection({ id, title, hint, action, children, className, 
       )}
     >
       <div>
-        <h2 className="text-base font-semibold lg:flex lg:min-h-9 lg:items-center">{title}</h2>
-        {hint && <p className="text-muted-foreground mt-1 text-sm leading-relaxed lg:mt-0">{hint}</p>}
+        <h2 className={cn("text-base font-semibold", alignControl && "lg:flex lg:min-h-9 lg:items-center")}>
+          {title}
+        </h2>
+        {hint && (
+          <p className={cn("text-muted-foreground mt-1 text-sm leading-relaxed", alignControl && "lg:mt-0")}>
+            {hint}
+          </p>
+        )}
         {action && <div className="mt-3">{action}</div>}
       </div>
       <div className="min-w-0">{children}</div>

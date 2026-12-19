@@ -19,6 +19,7 @@ function ConnectorRow({
   const Icon = connector.icon;
   return (
     <SettingsSection
+      alignControl
       id={connector.id}
       index={index}
       title={

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import type { ViewOnly } from "@/features/chat/view-only";
 import { deleteConversation } from "@/features/chat/api";
 import { ConfirmDelete } from "@/features/knowledge-bases/components/ConfirmDelete";
+import { NEW_CHAT_ROUTE } from "@/features/orgs/contract";
 import type { Locale } from "@/i18n/config";
 import { cn } from "@/lib/cn";
 import { useCan } from "@/lib/permissions/useCan";
@@ -17,9 +18,6 @@ import { useCan } from "@/lib/permissions/useCan";
 import { NavLink } from "./NavLink";
 import { recentCreator, type RecentItem } from "./recents";
 import { rowLink } from "./sidebar-style";
-
-/** Where the viewer lands when the conversation they are reading is deleted: a fresh chat. */
-const NEW_CHAT_HREF = "/chat";
 
 type Props = {
   item: RecentItem;
@@ -57,7 +55,7 @@ function DeleteRecent({ item, title, orgId, onDeleted }: DeleteProps) {
     await deleteConversation(orgId, item.id, locale);
     onDeleted(item.id);
     if (pathname === `/chat/${item.id}`) {
-      router.push(NEW_CHAT_HREF);
+      router.push(NEW_CHAT_ROUTE);
       router.refresh();
     }
   }

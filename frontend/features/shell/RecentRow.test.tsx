@@ -7,8 +7,11 @@ vi.mock("./NavLink", () => ({
   NavLink: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a>,
 }));
 
-const nav = vi.hoisted(() => ({ path: "/chat", push: vi.fn() }));
-vi.mock("next/navigation", () => ({ usePathname: () => nav.path, useRouter: () => ({ push: nav.push }) }));
+const nav = vi.hoisted(() => ({ path: "/chat", push: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => nav.path,
+  useRouter: () => ({ push: nav.push, refresh: nav.refresh }),
+}));
 const chat = vi.hoisted(() => ({ deleteConversation: vi.fn() }));
 vi.mock("@/features/chat/api", () => chat);
 const notify = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), info: vi.fn(), problem: vi.fn() }));
@@ -124,6 +127,7 @@ describe("RecentRow delete", () => {
     expect(screen.getByRole("link", { name: /Của Lan/ })).toBeInTheDocument();
     expect(notify.success).toHaveBeenCalledWith(messages.shell.deleteConversationDone);
     expect(nav.push).not.toHaveBeenCalled();
+    expect(nav.refresh).not.toHaveBeenCalled();
   });
 
   it("goes to a new chat when the open conversation is deleted", async () => {
@@ -138,6 +142,10 @@ describe("RecentRow delete", () => {
     await screen.findByRole("alertdialog");
     await confirm();
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/chat"));
+    // The refresh mints a new chat id; a push alone keeps the deleted conversation's surface.
+    expect(nav.refresh).toHaveBeenCalledTimes(1);
+    expect(notify.success).toHaveBeenCalledWith(messages.shell.deleteConversationDone);
+    expect(notify.error).not.toHaveBeenCalled();
   });
 
   it("keeps the row and toasts the error when the delete fails", async () => {
@@ -154,5 +162,7 @@ describe("RecentRow delete", () => {
     await waitFor(() => expect(notify.error).toHaveBeenCalledWith(error));
     expect(screen.getByRole("link", { name: "Của tôi", hidden: true })).toBeInTheDocument();
     expect(nav.push).not.toHaveBeenCalled();
+    expect(nav.refresh).not.toHaveBeenCalled();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
   });
 });

@@ -9,7 +9,11 @@ import { getAuthProviders } from "@/features/auth/providers";
 import { PreferencesMenu } from "@/features/preferences/PreferencesMenu";
 
 /** The login hero introduces the product above its focused sign-in window. */
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string | string[] }> }) {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ next?: string; error?: string | string[] }>;
+}) {
   const t = await getTranslations("auth");
   const { next, error } = await searchParams;
   const providers = await getAuthProviders();

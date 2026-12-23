@@ -7,7 +7,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { SettingsSection } from "@/components/ui/SettingsSection";
-import { ConfirmDelete } from "@/features/knowledge-bases/components/ConfirmDelete";
+import { ConfirmDelete } from "@/components/ConfirmDelete";
 import type { Locale } from "@/i18n/config";
 
 import { deleteAgent } from "../api";

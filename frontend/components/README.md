@@ -4,13 +4,15 @@
 
 Presentational building blocks with no data fetching. `ui/` holds the shadcn/ui controls (Radix underneath)
 restyled to the Editorial Trust system in `ifixai.ai-design.md`;
-the top level holds the brand wordmark and the tool-source components that feature code composes.
+the top level holds the brand wordmark, the tool-source components and the shared compositions (lists, the delete
+confirmation) that feature code composes.
 
 ## Entry points
 
 `lines.ts` also maps the core wire name `composio` to the established `cmp` token and supplies orb colour variables/fallbacks.
 
 - `lines.ts` — the single map from a line (`kb | mcp | cmp | app | model`) to its classes; use it instead of writing colours.
+- `ConfirmDelete.tsx` — the shared confirmation for a destructive action: an AlertDialog that names the item, runs the injected `onConfirm`, toasts the outcome and stays open on failure. `confirmLabel` / `cancelLabel` replace `common.delete` / `common.cancel`.
 - `lineIcons.ts` — one glyph per tool line (KB library, MCP plug, Composio workflow, Apps window), shared by the run line, approval signs and Agent settings.
 - `BrandMark.tsx` — the wordmark: a 16px violet square and "ThomasAgent" in Newsreader (`labelClassName` lets the rail hide the text). `LineBadge.tsx` — a tool source's name pill in its line colour (`lineBg` + `onLine`, a contrast-checked pair). `LineDots.tsx` — small dots for the sources a conversation or nav item touches.
 - `ui/Button.tsx` — `Button` (`variant`: `default | outline | secondary | ghost | destructive | link`; `size`: `sm | default | lg | hero | icon | icon-sm`; `asChild`; `pending`). Only `default` wears the sticker (ink outline + hard offset shadow, lifts on hover, sinks on press). Hover/press are Motion springs (`motion.button`; `asChild` keeps a CSS equivalent); the file is `"use client"`, so server components may render it but must not call `buttonVariants`. `pending` sets `aria-busy`, disables the button and puts a `Loader2` spinner before the label (it replaces the glyph on icon sizes). Every size is at least 44px tall below md. An icon-only button needs `aria-label` (and `title`).

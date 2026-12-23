@@ -20,7 +20,7 @@ import { useNotify } from "@/lib/useNotify";
 
 import { deleteFile, retryFile } from "../api";
 import { fetchDownloadUrl } from "../upload";
-import { ConfirmDelete } from "./ConfirmDelete";
+import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { FileStatusBadge } from "./FileStatusBadge";
 
 type Props = {

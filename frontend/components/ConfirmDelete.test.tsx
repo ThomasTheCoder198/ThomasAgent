@@ -29,7 +29,7 @@ function renderConfirm() {
 }
 
 const clickDelete = () =>
-  act(async () => void fireEvent.click(screen.getByRole("button", { name: messages.kb.delete })));
+  act(async () => void fireEvent.click(screen.getByRole("button", { name: messages.common.delete })));
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -50,6 +50,6 @@ describe("ConfirmDelete", () => {
     expect(notify.error).toHaveBeenCalledWith(error);
     expect(notify.success).not.toHaveBeenCalled();
     expect(onOpenChange).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: messages.kb.delete })).toBeEnabled();
+    expect(screen.getByRole("button", { name: messages.common.delete })).toBeEnabled();
   });
 });

@@ -26,7 +26,7 @@ The Members section of Settings (RBAC C4): the org's members and pending invitat
 
 ## Dependencies
 
-- Uses: `lib/permissions` (catalog, `normalize`, `useAccess`/`useCan`), `hooks/usePagedList`, `components/ui` (Table, Badge, Dialog, AlertDialog, DropdownMenu, Checkbox, Tooltip, Skeleton, Field, SearchField), `features/knowledge-bases/components/ConfirmDelete`, `lib/useNotify`.
+- Uses: `lib/permissions` (catalog, `normalize`, `useAccess`/`useCan`), `hooks/usePagedList`, `components/ui` (Table, Badge, Dialog, AlertDialog, DropdownMenu, Checkbox, Tooltip, Skeleton, Field, SearchField), `components/ConfirmDelete`, `lib/useNotify`.
 - Used by: `features/settings` (MembersSlot).
 
 ## Run & test

@@ -26,7 +26,7 @@ Core owns OAuth, tokens and Drive; the browser only gets a short-lived `drive.fi
 ## Dependencies
 
 - Uses: `lib/api/client`, `lib/notify`, `components/ui` (SettingsSection, Badge, DropdownMenu, AlertDialog via
-  `ConfirmDelete`), `features/knowledge-bases` (`ConfirmDelete`, `kbFileAnchor`, layout).
+  `components/ConfirmDelete`), `features/knowledge-bases` (`kbFileAnchor`, layout).
 - Used by: `features/settings/components/SettingsModels.tsx` (org tab), the KB detail page.
 
 ## Run & test

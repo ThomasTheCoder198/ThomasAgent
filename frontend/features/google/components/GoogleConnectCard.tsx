@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { ConfirmDelete } from "@/features/knowledge-bases/components/ConfirmDelete";
+import { ConfirmDelete } from "@/components/ConfirmDelete";
 import type { Locale } from "@/i18n/config";
 import { describeError } from "@/lib/notify";
 import { formatDateTime } from "@/lib/format";

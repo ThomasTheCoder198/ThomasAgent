@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { SettingsSection } from "@/components/ui/SettingsSection";
 import { SaveBar } from "@/components/ui/SaveBar";
-import { ConfirmDelete } from "@/features/knowledge-bases/components/ConfirmDelete";
+import { ConfirmDelete } from "@/components/ConfirmDelete";
 import type { Locale } from "@/i18n/config";
 import type { Loaded } from "@/lib/api/loaded";
 import type { Widget } from "@/lib/core/types";

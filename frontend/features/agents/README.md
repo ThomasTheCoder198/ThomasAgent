@@ -46,7 +46,7 @@ An Agent whose KB ragx no longer has (`kbMissing`) shows a destructive "KB delet
 
 ## Dependencies
 
-- Uses: `components/ui` (Tabs, Select, SegmentedChoice, SettingsSection, Field, Input, Textarea, InlineAlert, Badge, Skeleton, Button), `components/metro` (LineBadge, LineDots), `components/lineIcons`, `features/shell` (PageHeader, EmptyState, MenuButton), `lib/useNotify`, `features/registry/types`, `features/knowledge-bases` (`listKnowledgeBases`, `ConfirmDelete`), `features/orgs/contract` (`orgHome`), `lib/api` (`serverFetchResult`, `Loaded`), `lib/core/types`, `lib/ragx/types`.
+- Uses: `components/ui` (Tabs, Select, SegmentedChoice, SettingsSection, Field, Input, Textarea, InlineAlert, Badge, Skeleton, Button), `components/metro` (LineBadge, LineDots), `components/lineIcons`, `features/shell` (PageHeader, EmptyState, MenuButton), `lib/useNotify`, `features/registry/types`, `features/knowledge-bases` (`listKnowledgeBases`), `components/ConfirmDelete`, `features/orgs/contract` (`orgHome`), `lib/api` (`serverFetchResult`, `Loaded`), `lib/core/types`, `lib/ragx/types`.
 - Used by: `app/(workspace)/agents/*`.
 
 ## Run & test

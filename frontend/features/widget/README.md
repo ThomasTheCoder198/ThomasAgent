@@ -22,7 +22,7 @@ from `lib/core/api.gen.ts` (`Widget`, `WidgetInput`). No widget yet is `WIDGET_N
 
 ## Dependencies
 
-- Uses: `features/budget/usd-input` (cap parsing: `,` or `.`, empty = no cap), `components/ui/SaveBar`, `features/knowledge-bases/components/ConfirmDelete`, shadcn controls in `components/ui`.
+- Uses: `features/budget/usd-input` (cap parsing: `,` or `.`, empty = no cap), `components/ui/SaveBar`, `components/ConfirmDelete`, shadcn controls in `components/ui`.
 - Used by: `features/agents/AgentSettings.tsx` (tab `widget`), `features/agents/server.ts` (`getAgentPage` loads the widget).
 
 ## Run & test

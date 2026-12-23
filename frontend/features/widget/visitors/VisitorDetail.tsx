@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/Button";
-import { ConfirmDelete } from "@/features/knowledge-bases/components/ConfirmDelete";
+import { ConfirmDelete } from "@/components/ConfirmDelete";
 import type { Locale } from "@/i18n/config";
 import type { WidgetConversation, WidgetVisitor } from "@/lib/core/types";
 import { formatCost, formatDateTime } from "@/lib/format";

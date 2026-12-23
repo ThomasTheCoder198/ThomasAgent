@@ -27,7 +27,7 @@ type Props = {
   returnFocusRef?: RefObject<HTMLElement | null>;
   /** The destructive button's words when they are not "Delete" (Remove source, Disconnect). */
   confirmLabel?: string;
-  /** The cancel button's words, for dialogs outside the KB namespace. */
+  /** The cancel button's words when they are not "Cancel". */
   cancelLabel?: string;
 };
 
@@ -42,7 +42,7 @@ export function ConfirmDelete({
   confirmLabel,
   cancelLabel,
 }: Props) {
-  const t = useTranslations("kb");
+  const t = useTranslations("common");
   const notify = useNotify();
   const [pending, setPending] = useState(false);
 

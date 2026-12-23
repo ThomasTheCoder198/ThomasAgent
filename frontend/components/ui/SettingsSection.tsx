@@ -12,7 +12,7 @@ type Props = {
   action?: ReactNode;
   children: ReactNode;
   className?: string;
-  /** The row's first control is a lone 36px button or field: the title then shares its centre line from lg. */
+  /** The row's first control is a lone 36px button, field or segmented control: the title then shares its centre line from lg. */
   alignControl?: boolean;
   /** Position among the rows that enter together; later rows start a beat after earlier ones. */
   index?: number;
@@ -21,7 +21,7 @@ type Props = {
 /**
  * One settings row: what it is on the left, the control on the right (1fr : 2fr from lg, stacked on phones).
  * By default the title sits on the first text line of the control side (a field label or a sentence).
- * `alignControl` is for a row that opens with one button or field: from lg the title line is as tall as that control,
+ * `alignControl` is for a row that opens with one button, field or segmented control: from lg the title line is as tall as that control,
  * so the two share a centre line instead of sitting 6px apart at the top edge.
  */
 export function SettingsSection({

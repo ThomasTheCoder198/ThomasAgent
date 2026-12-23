@@ -103,9 +103,16 @@ export function RoleRow(props: Props) {
     ),
   };
 
+  const opensWithSourceChoice = role === "decision" && scope.scope === "platform";
+
   return (
-    <SettingsSection index={props.index} title={label} hint={t(`roleHint.${role}`)}>
-      {role === "decision" && scope.scope === "platform" && (
+    <SettingsSection
+      index={props.index}
+      title={label}
+      hint={t(`roleHint.${role}`)}
+      alignControl={opensWithSourceChoice}
+    >
+      {opensWithSourceChoice && (
         <SegmentedChoice
           legend={t("decisionSource", { role: label })}
           hideLegend

@@ -9,7 +9,7 @@ import { LineDots } from "@/components/LineDots";
 import { Button } from "@/components/ui/Button";
 import type { ViewOnly } from "@/features/chat/view-only";
 import { deleteConversation } from "@/features/chat/api";
-import { ConfirmDelete } from "@/features/knowledge-bases/components/ConfirmDelete";
+import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { NEW_CHAT_ROUTE } from "@/features/orgs/contract";
 import type { Locale } from "@/i18n/config";
 import { cn } from "@/lib/cn";
@@ -112,6 +112,8 @@ export function RecentRow({ item, title, activeHref, viewerId, orgId, onDeleted 
         className={cn(
           rowLink,
           "grid grid-cols-[1fr_auto] gap-2 px-3",
+          // The delete button lies over the link but outside it, so the link's own hover ends on the button.
+          "not-aria-[current=page]:group-hover/recent:bg-sidebar-accent/60",
           creator && "py-1.5",
           canDelete && "pr-10 max-md:pr-13",
         )}

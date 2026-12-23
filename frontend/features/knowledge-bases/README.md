@@ -15,7 +15,7 @@ this module only speaks to it through core. Preview UI arrives with M1.3.
 - `useFiles.ts` — paging, `upsert` / `remove`, and polling while a file is in flight.
 - `server.ts` — page loaders returning `KbLoad<T>` (`notFound`, `serviceDown`, `requestId`); `api.ts` — client mutations.
 - `layout.ts` — `PAGE_COLUMN` (the `max-w-5xl` content column with the 16/24/32px gutters) and the Thinking Orb sizes (32 for the org status block, 20 inside a badge).
-- `components/` — `KbPageHeader` (the detail screen's header with back link and meta row, plus its skeleton; the list uses the shell `PageHeader`), `KnowledgeBaseList`, `KnowledgeBaseHeader` (the detail header with Rename and Delete), `KnowledgeBaseDialogs` (`NewKnowledgeBaseButton`, create/rename), `ConfirmDelete`, `KnowledgeBaseSkeletons` (the two `loading.tsx` screens), `FileList`, `FileRow`, `FileStatusBadge`, `UploadRow`, `UploadDropZone`, `OrgStatusStation`, `LoadFailure` (`ServiceUnavailable` and the inline `LoadFailure`).
+- `components/` — `KbPageHeader` (the detail screen's header with back link and meta row, plus its skeleton; the list uses the shell `PageHeader`), `KnowledgeBaseList`, `KnowledgeBaseHeader` (the detail header with Rename and Delete), `KnowledgeBaseDialogs` (`NewKnowledgeBaseButton`, create/rename), `KnowledgeBaseSkeletons` (the two `loading.tsx` screens), `FileList`, `FileRow`, `FileStatusBadge`, `UploadRow`, `UploadDropZone`, `OrgStatusStation`, `LoadFailure` (`ServiceUnavailable` and the inline `LoadFailure`).
 - Routes: `app/(workspace)/orgs/[orgId]/layout.tsx` (404 for an unknown org; `OrgStatusStation` while the org is not `ready`), `.../knowledge-bases` and `.../knowledge-bases/[kbId]`; `/knowledge-bases` redirects to the current org's list.
 
 ## Data path

@@ -15,7 +15,7 @@ import type { KnowledgeBase } from "@/lib/ragx/types";
 import { useCan } from "@/lib/permissions/useCan";
 
 import { deleteKnowledgeBase } from "../api";
-import { ConfirmDelete } from "./ConfirmDelete";
+import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { KbPageHeader } from "./KbPageHeader";
 import { RenameKnowledgeBaseDialog } from "./KnowledgeBaseDialogs";
 

@@ -14,7 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/DropdownMenu";
-import { ConfirmDelete } from "@/features/knowledge-bases/components/ConfirmDelete";
+import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { kbFileAnchor } from "@/features/knowledge-bases/components/FileRow";
 import { INLINE_ORB_SIZE } from "@/features/knowledge-bases/layout";
 import type { Locale } from "@/i18n/config";

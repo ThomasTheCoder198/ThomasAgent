@@ -9,6 +9,7 @@ import { useIsBelowMd } from "@/hooks/useMediaQuery";
 
 import { DrawerCloseContext } from "./DrawerClose";
 import { MenuButton } from "./MenuButton";
+import { RemovedRecentsProvider } from "./removed-recents";
 import { pageOwnsHeader, ShellMenuContext, type ShellMenu } from "./shell-menu";
 import { useSidebarRail } from "./useSidebarRail";
 
@@ -56,34 +57,36 @@ export function ShellFrame({ sidebar, initialCollapsed, labels, children }: Prop
   }
 
   return (
-    <ShellMenuContext.Provider value={menu}>
-      <div className="group/shell flex h-dvh overflow-hidden" data-collapsed={rail.collapsed}>
-        <div className="hidden md:flex">{sidebar}</div>
-        <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-          <SheetContent
-            side="left"
-            chrome={SHEET_CHROME_NONE}
-            showCloseButton={false}
-            aria-describedby={undefined}
-            onClick={closeOnLink}
-            className="bg-sidebar text-sidebar-foreground gap-0 border-r md:hidden"
-          >
-            <SheetTitle className="sr-only">{labels.drawerTitle}</SheetTitle>
-            <DrawerCloseContext.Provider value={labels.closeMenu}>{sidebar}</DrawerCloseContext.Provider>
-          </SheetContent>
-        </Sheet>
-        {/* `contain: layout` makes this column the containing block of fixed descendants, so the floating SaveBar spans the
-            content beside the sidebar (full or rail) instead of the window. */}
-        <div className="flex min-w-0 flex-1 flex-col [contain:layout]">
-          {!pageOwnsHeader(pathname) && (
-            <header className="bg-sidebar border-divider flex h-14 shrink-0 items-center gap-2 border-b px-2 md:hidden">
-              <MenuButton />
-              <BrandMark label="ThomasAgent" />
-            </header>
-          )}
-          <main className="min-h-0 min-w-0 flex-1">{children}</main>
+    <RemovedRecentsProvider>
+      <ShellMenuContext.Provider value={menu}>
+        <div className="group/shell flex h-dvh overflow-hidden" data-collapsed={rail.collapsed}>
+          <div className="hidden md:flex">{sidebar}</div>
+          <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
+            <SheetContent
+              side="left"
+              chrome={SHEET_CHROME_NONE}
+              showCloseButton={false}
+              aria-describedby={undefined}
+              onClick={closeOnLink}
+              className="bg-sidebar text-sidebar-foreground gap-0 border-r md:hidden"
+            >
+              <SheetTitle className="sr-only">{labels.drawerTitle}</SheetTitle>
+              <DrawerCloseContext.Provider value={labels.closeMenu}>{sidebar}</DrawerCloseContext.Provider>
+            </SheetContent>
+          </Sheet>
+          {/* `contain: layout` makes this column the containing block of fixed descendants, so the floating SaveBar spans the
+              content beside the sidebar (full or rail) instead of the window. */}
+          <div className="flex min-w-0 flex-1 flex-col [contain:layout]">
+            {!pageOwnsHeader(pathname) && (
+              <header className="bg-sidebar border-divider flex h-14 shrink-0 items-center gap-2 border-b px-2 md:hidden">
+                <MenuButton />
+                <BrandMark label="ThomasAgent" />
+              </header>
+            )}
+            <main className="min-h-0 min-w-0 flex-1">{children}</main>
+          </div>
         </div>
-      </div>
-    </ShellMenuContext.Provider>
+      </ShellMenuContext.Provider>
+    </RemovedRecentsProvider>
   );
 }

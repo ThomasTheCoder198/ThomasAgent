@@ -18,6 +18,7 @@ import {
   withAnnounced,
   type RecentItem,
 } from "./recents";
+import { useRemovedRecents } from "./removed-recents";
 
 type Labels = { recents: string; recentsEmpty: string; recentsRetention: string; untitled: string };
 
@@ -105,7 +106,7 @@ function RecentsRows({ orgId, initial, viewerId, labels, activeHref }: RowsProps
     return () => window.removeEventListener(RECENT_UPDATED_EVENT, onUpdated);
   }, []);
   // A deleted row leaves at once; the id filter also keeps it away if a later page or an announcement brings it back.
-  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const { removed, remove } = useRemovedRecents();
   const rows = mergeRecents(list.items, announced).filter((r) => !removed.has(r.id));
   return (
     <>
@@ -121,7 +122,7 @@ function RecentsRows({ orgId, initial, viewerId, labels, activeHref }: RowsProps
             activeHref={activeHref}
             viewerId={viewerId}
             orgId={orgId}
-            onDeleted={(id) => setRemoved((current) => new Set(current).add(id))}
+            onDeleted={remove}
           />
         ))}
         <li>

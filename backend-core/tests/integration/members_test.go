@@ -60,7 +60,9 @@ func newMembersFixture(t *testing.T, mailEnabled bool) *membersFixture {
 	t.Helper()
 	pool := pgtest.Start(t)
 	seedReadyOrg(t, pool, membersOrg)
-	f := &membersFixture{pool: pool, ctx: tenant.WithID(context.Background(), membersOrg), now: time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC),
+	// The controller reads the wall clock for a member's status, so the service's clock must start at it: a fixed
+	// date turns every invitation "expired" one InviteTTL later.
+	f := &membersFixture{pool: pool, ctx: tenant.WithID(context.Background(), membersOrg), now: time.Now().UTC().Truncate(time.Second),
 		adminEm: "owner@example.test", repo: memberrepository.NewMemberRepo(pool)}
 	f.admin = seedUser(t, pool, f.adminEm)
 	f.actor = &fakePrincipals{current: membermodel.Principal{UserID: f.admin, Kind: authmodel.KindPlatformAdmin}}

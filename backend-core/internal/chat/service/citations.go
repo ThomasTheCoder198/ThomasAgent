@@ -30,6 +30,9 @@ const (
 	bracketClose           = ']'
 	parenOpen              = '('
 	parenClose             = ')'
+	leadInEnd              = ":"
+	// emphasisMarks close bold or italic text, which hides the colon of "**Steps:**".
+	emphasisMarks = "*_"
 )
 
 var (
@@ -137,13 +140,21 @@ func (r *run) citationPairs(answer string) []CitationPair {
 	}
 	var pairs []CitationPair
 	for _, sentence := range sentences {
-		pairs = r.appendPair(pairs, sentence)
+		if !isLeadIn(sentence.claim) {
+			pairs = r.appendPair(pairs, sentence)
+		}
 	}
 	return pairs
 }
 
 // citedSentence is a claim and the text that carries its markers.
 type citedSentence struct{ claim, text string }
+
+// isLeadIn is true for a claim that ends with a colon: it introduces what follows and states no fact, so judging it
+// would flag correct sources. It is asked only when pairing, so markers on the next line stay with the lead-in.
+func isLeadIn(claim string) bool {
+	return strings.HasSuffix(strings.TrimRight(claim, emphasisMarks), leadInEnd)
+}
 
 // appendPair judges the markers of one sentence together: stacked markers ("[9.7][9.8]", "[3.4][4.4]") often split one
 // claim across blocks or sources, so each cited block alone would fail a claim that the blocks support jointly. A claim

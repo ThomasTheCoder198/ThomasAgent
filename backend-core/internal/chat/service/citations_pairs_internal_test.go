@@ -59,6 +59,40 @@ func TestCitationPairs_MarkersAfterTheFullStopJoinTheSentenceBefore(t *testing.T
 	}, pairs)
 }
 
+// A lead-in states no fact, so its markers are judged against nothing; the sentences around it are judged as before.
+func TestCitationPairs_ALeadInEndingWithAColonMakesNoPair(t *testing.T) {
+	leadIns := map[string]string{
+		"markers after the colon":  "Các bước như sau: [1.1][2.1]",
+		"markers before the colon": "Các bước như sau [1.1][2.1]:",
+		"bold":                     "**Các bước như sau:** [1.1][2.1]",
+		"markers on the next line": "Các bước như sau:\n[1.1][2.1]",
+	}
+	for name, leadIn := range leadIns {
+		t.Run(name, func(t *testing.T) {
+			r := pairsRun(map[int][]evidenceBlock{1: {{Label: "[1.1]", Text: "AAA"}}, 2: {{Label: "[2.1]", Text: "BBB"}}})
+
+			pairs := r.citationPairs("Câu trước [1.1].\n" + leadIn + "\nCâu sau [2.1].")
+
+			require.Equal(t, []CitationPair{
+				{SourceIDs: []string{"S1"}, Claim: "Câu trước.", Evidence: "AAA"},
+				{SourceIDs: []string{"S2"}, Claim: "Câu sau.", Evidence: "BBB"},
+			}, pairs)
+		})
+	}
+}
+
+// A colon inside a sentence is not a lead-in: the fact after it is judged with the label.
+func TestCitationPairs_ALabelAndItsFactIsStillPaired(t *testing.T) {
+	r := pairsRun(map[int][]evidenceBlock{1: {{Label: "[1.1]", Text: "AAA"}}})
+
+	pairs := r.citationPairs("Hoàn tiền: trong 7 ngày [1.1].\n**Đổi trả:** trong 30 ngày [1.1]")
+
+	require.Equal(t, []CitationPair{
+		{SourceIDs: []string{"S1"}, Claim: "Hoàn tiền: trong 7 ngày.", Evidence: "AAA"},
+		{SourceIDs: []string{"S1"}, Claim: "**Đổi trả:** trong 30 ngày", Evidence: "AAA"},
+	}, pairs)
+}
+
 // Naming a block of a source that the sentence also cites as [n] must not send that block twice, or cut it with the
 // bounded rest of the source.
 func TestCitationPairs_ANamedBlockOfABareSourceIsSentOnceAndWhole(t *testing.T) {

@@ -102,7 +102,10 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run TestChatRunLo
   Joint evidence is the price: a sentence that cites one supporting block and one irrelevant source passes, so a
   misattributed pill beside a correct one is no longer flagged. A block named `[n.k]` is sent whole; only the blocks
   of a source cited as `[n]` are bounded by `CORE_CHAT_CITATION_EVIDENCE_MAX_RUNES`, keeping the texts that share the
-  most words with the claim. Markers written after the full stop join the pair of the sentence before. `.` ends a sentence only before whitespace or the end and never inside `[...]`; `…` and `...` end one
+  most words with the claim. A sentence that ends with `:` (markers removed, closing `*`/`_` aside) is a lead-in: it
+  introduces what follows, states no fact and makes no pair, whether its markers sit before the colon, after it or on
+  the next line. The price is that a fact written as a lead-in (`Hoàn tiền trong 7 ngày nếu [1.1]:`) is not checked;
+  `Label: fact [1.1]` does not end with `:` and is checked whole. Markers written after the full stop join the pair of the sentence before. `.` ends a sentence only before whitespace or the end and never inside `[...]`; `…` and `...` end one
   only before whitespace, markers or the end and never inside parentheses (`(kèm …tên file…), agent dùng` is one
   claim); markers written after the full stop belong to the sentence before; a source the run never returned adds no
   evidence. `data-citations` is emitted only when a pair falls under `CORE_CHAT_CITATION_FLAG_BELOW`; its absence

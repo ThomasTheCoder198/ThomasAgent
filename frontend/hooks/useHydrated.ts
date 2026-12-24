@@ -6,7 +6,7 @@ const subscribe = () => () => {};
 const clientSnapshot = () => true;
 const serverSnapshot = () => false;
 
-/** Keep native secret-form submission unavailable until React has attached its handlers. */
+/** False on the server and during hydration: for what needs the DOM or attached handlers. */
 export function useHydrated(): boolean {
   return useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
 }

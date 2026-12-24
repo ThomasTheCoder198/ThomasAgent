@@ -1,18 +1,20 @@
 /** Core's widget registry (contracts/openapi/core.v1.yaml, tag Widgets), org-scoped; an Agent has at most one widget. */
 const enc = encodeURIComponent;
+const widgetPath = (orgId: string, agentId: string) =>
+  `/api/v1/orgs/${enc(orgId)}/agents/${enc(agentId)}/widget`;
+const visitorPath = (orgId: string, agentId: string, visitorId: string) =>
+  `${widgetPath(orgId, agentId)}/visitors/${enc(visitorId)}`;
 
 export const WIDGET_PATHS = {
-  widget: (orgId: string, agentId: string) => `/api/v1/orgs/${enc(orgId)}/agents/${enc(agentId)}/widget`,
-  rotateKey: (orgId: string, agentId: string) =>
-    `/api/v1/orgs/${enc(orgId)}/agents/${enc(agentId)}/widget/rotate-key`,
+  widget: widgetPath,
+  rotateKey: (orgId: string, agentId: string) => `${widgetPath(orgId, agentId)}/rotate-key`,
   visitors: (orgId: string, agentId: string, cursor?: string) =>
-    `/api/v1/orgs/${enc(orgId)}/agents/${enc(agentId)}/widget/visitors${cursor ? `?cursor=${enc(cursor)}` : ""}`,
-  visitor: (orgId: string, agentId: string, visitorId: string) =>
-    `/api/v1/orgs/${enc(orgId)}/agents/${enc(agentId)}/widget/visitors/${enc(visitorId)}`,
+    `${widgetPath(orgId, agentId)}/visitors${cursor ? `?cursor=${enc(cursor)}` : ""}`,
+  visitor: visitorPath,
   visitorConversations: (orgId: string, agentId: string, visitorId: string) =>
-    `/api/v1/orgs/${enc(orgId)}/agents/${enc(agentId)}/widget/visitors/${enc(visitorId)}/conversations`,
+    `${visitorPath(orgId, agentId, visitorId)}/conversations`,
   visitorConversation: (orgId: string, agentId: string, visitorId: string, conversationId: string) =>
-    `/api/v1/orgs/${enc(orgId)}/agents/${enc(agentId)}/widget/visitors/${enc(visitorId)}/conversations/${enc(conversationId)}`,
+    `${visitorPath(orgId, agentId, visitorId)}/conversations/${enc(conversationId)}`,
 } as const;
 
 /** Mirror core's CORE_WIDGET_* defaults and the widgets table CHECKs so the form refuses early; core stays the authority. */

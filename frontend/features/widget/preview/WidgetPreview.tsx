@@ -7,7 +7,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type CSSProperties,
   type KeyboardEvent,
   type RefObject,
@@ -15,6 +14,8 @@ import {
 import { createPortal } from "react-dom";
 
 import type { ChatClient } from "../../../../widget/src/frame/client/chat-client";
+import { useHydrated } from "@/hooks/useHydrated";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { Locale } from "@/i18n/config";
 import { cn } from "@/lib/cn";
 
@@ -46,20 +47,6 @@ class LiveSettings {
   update(fields: WidgetFields) {
     this.fields = fields;
   }
-}
-
-const noSubscription = () => () => {};
-
-function useMedia(query: string): boolean {
-  const [matches, setMatches] = useState(false);
-  useEffect(() => {
-    const list = window.matchMedia(query);
-    const read = () => setMatches(list.matches);
-    read();
-    list.addEventListener("change", read);
-    return () => list.removeEventListener("change", read);
-  }, [query]);
-  return matches;
 }
 
 /** The Save bar slides up over the page's bottom edge while there are unsaved edits; the bubble rides above it. */
@@ -222,12 +209,9 @@ function PreviewBubble({ ref, open, style, widgetStyled, label, onToggle }: Bubb
 export function WidgetPreview({ orgId, agentId, agentName, fields }: Props) {
   const uiLocale = useLocale() as Locale;
   const [open, setOpen] = useState(false);
-  const mounted = useSyncExternalStore(
-    noSubscription,
-    () => true,
-    () => false,
-  );
-  const compact = useMedia(COMPACT_QUERY);
+  // The portal needs `document`, so nothing is drawn on the server or during hydration.
+  const mounted = useHydrated();
+  const compact = useMediaQuery(COMPACT_QUERY);
   const clearance = useSaveBarClearance();
   const bubble = useRef<HTMLButtonElement>(null);
   const host = useRef<HTMLDivElement>(null);

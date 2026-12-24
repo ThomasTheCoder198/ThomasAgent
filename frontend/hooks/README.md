@@ -34,4 +34,4 @@ npx vitest run hooks components/Pager.test.tsx
 
 - A list that loads everything at once: the scroll container is taller than the rows and `loadMarginPx` is large; use a bounded `max-h` or margin 0.
 
-- `useHydrated.ts` returns false during server rendering and initial hydration, then true once React subscribes; secret-form submit buttons use it to keep native submission unavailable before handlers attach.
+- `useHydrated.ts` returns false during server rendering and initial hydration, then true once React subscribes; secret-form submit buttons use it to keep native submission unavailable before handlers attach, and the widget preview before it portals into `document`.

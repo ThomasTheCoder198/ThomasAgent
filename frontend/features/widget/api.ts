@@ -38,7 +38,7 @@ export const listVisitors = async (
   return { items: data, nextCursor: page.cursor };
 };
 
-/** One page (core's default size); the visitor detail shows these until FB-5 adds its pager. */
+/** One page of core's default size; the visitor detail has no pager, so older conversations are not listed. */
 export const listVisitorConversations = async (
   orgId: string,
   agentId: string,

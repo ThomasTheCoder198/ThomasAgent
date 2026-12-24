@@ -5,7 +5,8 @@ import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 
 import { getSourceOptions, previewSourceOptions, type SourceOption } from "../source-options";
-import { toolsTabHref, type AgentSource } from "../tool-source";
+import { toolsTabHref } from "@/features/tools/contract";
+import type { AgentSource } from "../tool-source";
 import { ApiError } from "@/lib/api/client";
 import type { Agent, AppSummary, AppTool, AgentToolSources } from "@/lib/core/types";
 import messages from "@/messages/en.json";

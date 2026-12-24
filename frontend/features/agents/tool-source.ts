@@ -1,6 +1,6 @@
 import type { AppSummary } from "@/lib/core/types";
 import type { MCPServer } from "@/features/tools/mcp/types";
-import { appPage, mcpPage, TOOLS_TAB_PARAM, type ToolsTab } from "@/features/tools/contract";
+import { appPage, mcpPage, toolsTabHref, type ToolsTab } from "@/features/tools/contract";
 import type { ComposioSettings } from "@/features/tools/composio/types";
 import type { SourceOption } from "./source-options";
 
@@ -40,8 +40,6 @@ export type AgentSource = Pick<AppSummary, "sourceId" | "toolCount" | "name"> & 
   inactive?: boolean;
 };
 
-/** Where each source type is managed and added: the Tools page, on that source's tab. */
-export const toolsTabHref = (tab: ToolsTab) => `/tools?${TOOLS_TAB_PARAM}=${tab}`;
 export const SOURCE_TAB: Record<SourceLine, ToolsTab> = { app: "apps", mcp: "mcp", cmp: "composio" };
 
 /** A status worth a line of text: anything but a healthy check. */

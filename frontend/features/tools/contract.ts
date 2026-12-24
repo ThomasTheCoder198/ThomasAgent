@@ -34,8 +34,6 @@ export const TOOLS_PATHS = {
   agentSources: (orgId: string, id: string) => `${org(orgId)}/agents/${encodeURIComponent(id)}/tool-sources`,
   signingKeys: "/api/v1/apps/signing-keys",
 };
-export const appPage = (id: string) => `/tools/${encodeURIComponent(id)}`;
-export const mcpPage = (id: string) => `/tools/mcp/${encodeURIComponent(id)}`;
 
 /** Rows per page of every Tools list (Apps, servers, accounts, tools, versions, calls). */
 export const TOOLS_PAGE_SIZE = PAGE_SIZE.tools;
@@ -45,6 +43,11 @@ export type ToolsTab = (typeof TOOLS_TABS)[number];
 export const TOOLS_TAB_PARAM = "tab";
 export const toolsTabOf = (raw: string | undefined): ToolsTab =>
   TOOLS_TABS.find((tab) => tab === raw) ?? TOOLS_TABS[0];
+export const TOOLS_ROUTE = "/tools";
+export const appPage = (id: string) => `${TOOLS_ROUTE}/${encodeURIComponent(id)}`;
+export const mcpPage = (id: string) => `${TOOLS_ROUTE}/mcp/${encodeURIComponent(id)}`;
+/** Where each source type is managed and added: the index, on that source's tab. */
+export const toolsTabHref = (tab: ToolsTab) => `${TOOLS_ROUTE}?${TOOLS_TAB_PARAM}=${tab}`;
 /** Tabs of an App detail page and of an MCP server detail page. */
 export const APP_DETAIL_TABS = ["tools", "versions", "connection", "calls"] as const;
 export const MCP_DETAIL_TABS = ["tools", "connection"] as const;

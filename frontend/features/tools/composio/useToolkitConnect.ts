@@ -9,8 +9,8 @@ import { useNotify } from "@/lib/useNotify";
 import { connectToolkit } from "./api";
 import { COMPOSIO_POPUP_FEATURES, COMPOSIO_POPUP_NAME } from "./constants";
 import type { ComposioToolkitStatus } from "./types";
-import { watchToolkitStatus } from "./toolkit_status_watcher";
-import { withdrawIfUnconnected, withdrawToolkit } from "./toolkit_withdraw";
+import { watchToolkitStatus } from "./toolkit-status-watcher";
+import { withdrawIfUnconnected, withdrawToolkit } from "./toolkit-withdraw";
 
 /** One Connect in flight: the toolkit, and the link to offer when the browser blocked the popup. */
 export type PendingConnect = { slug: string; fallbackUrl?: string };

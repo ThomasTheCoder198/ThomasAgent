@@ -3,10 +3,12 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { components } from "../lib/core/api.gen.ts";
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
 import { readJson, sendPage, sendData, sendError, sendFieldError, sendNoContent } from "./http.ts";
-import { COMPOSIO_MAX_TOOLKITS, COMPOSIO_TOOLKIT_PATTERN } from "../features/tools/composio/validation.ts";
 import { MOCK_MAX_TOOLKITS, resetToolkitAccounts, toolkitRoute } from "./composio-toolkits.ts";
 type Settings = components["schemas"]["ComposioSettings"] & { tools?: components["schemas"]["Tool"][] };
 type Tool = components["schemas"]["Tool"];
+// Core's limits on an org's toolkit list (contracts/core.yaml).
+const COMPOSIO_MAX_TOOLKITS = 50;
+const COMPOSIO_TOOLKIT_PATTERN = /^[a-z0-9_]{1,64}$/;
 let platformConfigured = true;
 const connections = new Map<string, Settings>();
 const accountStatuses = new Map<string, string>();

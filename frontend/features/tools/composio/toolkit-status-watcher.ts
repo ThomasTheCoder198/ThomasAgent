@@ -1,10 +1,11 @@
+import type { Locale } from "@/i18n/config";
 import { getToolkitStatus } from "./api";
 import { COMPOSIO_CONNECTED_MESSAGE, COMPOSIO_CONNECT_WINDOW_MS, COMPOSIO_STATE_POLL_MS } from "./constants";
 import type { ComposioToolkitStatus } from "./types";
 
 type Options = {
   orgId: string;
-  locale: "en" | "vi";
+  locale: Locale;
   slug: string;
   popup: Window | null;
   initial: ComposioToolkitStatus;

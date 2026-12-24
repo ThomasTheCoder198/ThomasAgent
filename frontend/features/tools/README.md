@@ -11,7 +11,7 @@ Manage the selected organization's Custom Apps through core's generated contract
 - `mcp/`: MCP registry, status, write-only header credentials, OAuth redirect/return, test/refresh and tool review. `/tools/mcp/[serverId]` uses the selected org. App, MCP and Composio index sections fail independently.
 - `composio/`: platform-key notice (no key input), searchable cursor-paged toolkit catalog, org-shared account status, connect/disconnect actions, meta-tool refresh and shared tool rows. Slugs stay internal. No-auth toolkits enable without opening a popup; sandbox tools start off per OD-2 with editable policies. DTO aliases come from generated core contracts.
 
-- `contract.ts`: encoded org paths, the manifest byte ceiling, policy values, documentation URL, `TOOLS_PAGE_SIZE` (5), `TOOLS_TABS`/`toolsTabOf` (an unknown `?tab=` falls back to Apps) and the detail tab ids.
+- `contract.ts`: encoded org paths, the manifest byte ceiling, policy values, documentation URL, `TOOLS_PAGE_SIZE` (5), the route and page links (`TOOLS_ROUTE`, `appPage`, `mcpPage`, `toolsTabHref`), `TOOLS_TABS`/`toolsTabOf` (an unknown `?tab=` falls back to Apps) and the detail tab ids.
 - `pages.ts`: one `PageSource` per paged list (apps, MCP servers, Composio accounts/tools, App tools/versions, MCP tools, tool calls), all `cursorSource` over `?limit=5&cursor=`.
 - `api.ts`: upload/activate/delete, tool PATCH, source replacement, cursor call history.
 - `server.ts`: App metadata and signing keys; only an explicit APP_NOT_FOUND/404 becomes not-found. Tools, versions and calls are loaded by the client lists, one page at a time. `getAgentSources` stays for the Agent tab.

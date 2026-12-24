@@ -1,9 +1,9 @@
 import { useTranslations } from "next-intl";
 import { Breadcrumb } from "@/features/shell/Breadcrumb";
-import type { ToolsTab } from "../contract";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/features/shell/PageHeader";
+import { TOOLS_ROUTE, toolsTabHref, type ToolsTab } from "../contract";
 
 export function DetailHeader({
   title,
@@ -22,8 +22,8 @@ export function DetailHeader({
       <div className="mx-auto w-full max-w-5xl px-4 pt-6 md:px-6 md:pt-10 lg:px-8">
         <Breadcrumb
           items={[
-            { href: "/tools", label: t("title") },
-            { href: `/tools?tab=${tab}`, label: t(`sourceTabs.${tab}`) },
+            { href: TOOLS_ROUTE, label: t("title") },
+            { href: toolsTabHref(tab), label: t(`sourceTabs.${tab}`) },
           ]}
         />
       </div>

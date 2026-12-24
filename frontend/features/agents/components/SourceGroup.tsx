@@ -14,7 +14,8 @@ import { ApiError } from "@/lib/api/client";
 import { cn } from "@/lib/cn";
 import { AGENT_SOURCES_PAGE_SIZE, AGENT_SOURCE_ROW_MIN_HEIGHT_PX, type AgentSourceScope } from "../contract";
 import { EMPTY_SOURCE_COUNTS, getSourceOptions, type SourceCounts } from "../source-options";
-import { SOURCE_TAB, sourceOptionRow, toolsTabHref, type AgentSource, type SourceLine } from "../tool-source";
+import { toolsTabHref } from "@/features/tools/contract";
+import { SOURCE_TAB, sourceOptionRow, type AgentSource, type SourceLine } from "../tool-source";
 import { AgentSourceRow } from "./AgentSourceRow";
 
 const groupTitle = { app: "appsTitle", mcp: "mcpTitle", cmp: "composioTitle" } as const;

@@ -17,7 +17,7 @@ from tenacity import AsyncRetrying
 
 from thomas_ragx.ingest.figure_filter import FigureInfo, should_describe
 from thomas_ragx.parsing.model import Block, BlockType, LocatorKind, ParsedDocument, pdf_bbox
-from thomas_ragx.parsing.registry import IMAGE_EXTENSIONS
+from thomas_ragx.parsing.registry import IMAGE_EXTENSIONS, PDF_EXTENSION
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
 from thomas_ragx.platform.tracing import ATTR_SPAN_KIND
 from thomas_ragx.providers.chat import ChatRecorder
@@ -31,7 +31,6 @@ FIGURE_PROMPT: Final = (
 )
 SPAN_KIND_LLM: Final = "LLM"
 DEFAULT_MAX_TOKENS: Final = 300
-PDF_EXTENSION: Final = ".pdf"
 log = structlog.get_logger(__name__)
 
 

@@ -21,7 +21,14 @@ from thomas_ragx.api.app import create_app
 from thomas_ragx.db.migrate import migrate_down, migrate_up
 from thomas_ragx.db.outbox import KNOWN_STREAMS
 from thomas_ragx.db.pool import create_pool
-from thomas_ragx.eval.compare import EXIT_GATE_ERROR, GateError, compare
+from thomas_ragx.eval.compare import (
+    EXIT_GATE_ERROR,
+    METRIC_MRR,
+    METRIC_RECALL,
+    RECALL_KS,
+    GateError,
+    compare,
+)
 from thomas_ragx.eval.fetch import FetchRefused, fetch_document
 from thomas_ragx.eval.freeze import check_frozen, freeze, sample_table, write_text_atomic
 from thomas_ragx.eval.golden import GoldenError, file_sha256, load_golden
@@ -29,18 +36,19 @@ from thomas_ragx.eval.golden_build import (
     CHARS_PER_TOKEN,
     FIGURE_PAGES_PER_DOC,
     FIGURE_QUOTA_KEY,
-    PDF_SUFFIX,
     VERDICT_MAX_TOKENS,
+    VERIFIER_NOTE,
     ChartRegionRule,
     DocText,
     GoldenInputError,
-    LiteLlmCompleter,
+    LiteLLMCompleter,
     LlmGenerator,
     LlmVerifier,
     Scope,
     build_set,
     estimate_generation_usd,
     figure_candidates,
+    has_vision,
     load_doc_texts,
     load_figure_pages,
     next_id_number,
@@ -48,7 +56,6 @@ from thomas_ragx.eval.golden_build import (
     plan_figure_pages,
     price_of,
     quota_for_doc,
-    requires_vision,
     stratified_sample,
 )
 from thomas_ragx.eval.manifest import load_manifest, save_manifest, verify_manifest
@@ -59,6 +66,7 @@ from thomas_ragx.eval.publish import publish as publish_report
 from thomas_ragx.eval.runner import EvalRunner
 from thomas_ragx.eval.slices import THIN_SLICE_ITEMS
 from thomas_ragx.kb import repository as kbs
+from thomas_ragx.parsing.registry import PDF_EXTENSION
 from thomas_ragx.platform.config import Config, load_config
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
@@ -100,7 +108,9 @@ DROPPED_FILE: Final = "set.dropped.json"
 MANIFEST_FILE: Final = "manifest.json"
 FROZEN_SUFFIX: Final = ".frozen.json"
 DROP_OWNER: Final = "owner"
-VERIFIER_NOTE: Final = "verifierNote"
+DEFAULT_SAMPLE_SIZE: Final = 24
+DEFAULT_SAMPLE_SEED: Final = 7
+AREA_RATIO_DECIMALS: Final = 2
 log = structlog.get_logger(__name__)
 
 app = typer.Typer(no_args_is_help=True)
@@ -116,19 +126,23 @@ usage_app = typer.Typer(no_args_is_help=True)
 app.add_typer(usage_app, name="usage")
 
 
+def _load_logged_config() -> Config:
+    config = load_config()
+    configure_logging(config.log_level, config.service_name, config.environment)
+    return config
+
+
 @migrate_app.command("up")
 def migrate_up_command() -> None:
     apply_litellm_policy(os.environ)
-    config = load_config()
-    configure_logging(config.log_level, config.service_name, config.environment)
+    config = _load_logged_config()
     migrate_up(config.database_url.get_secret_value())
 
 
 @migrate_app.command("down")
 def migrate_down_command(steps: int = typer.Option(1, min=1)) -> None:
     apply_litellm_policy(os.environ)
-    config = load_config()
-    configure_logging(config.log_level, config.service_name, config.environment)
+    config = _load_logged_config()
     migrate_down(config.database_url.get_secret_value(), steps)
 
 
@@ -155,9 +169,8 @@ def serve() -> None:
 @app.command()
 def bootstrap() -> None:
     apply_litellm_policy(os.environ)
-    config = load_config()
+    config = _load_logged_config()
     apply_trace_content_policy(config, os.environ)
-    configure_logging(config.log_level, config.service_name, config.environment)
     bootstrap_module.run(config)
 
 
@@ -183,9 +196,8 @@ async def _run_worker_process(config: Config) -> None:
 @app.command()
 def worker() -> None:
     apply_litellm_policy(os.environ)
-    config = load_config()
+    config = _load_logged_config()
     apply_trace_content_policy(config, os.environ)
-    configure_logging(config.log_level, config.service_name, config.environment)
     asyncio.run(_run_worker_process(config))
 
 
@@ -205,8 +217,7 @@ async def _seed_dev(config: Config) -> None:
 def seed_dev() -> None:
     """Offline embedding model + role so a dev stack can provision orgs; refused outside RAG_ENV=dev."""
     apply_litellm_policy(os.environ)
-    config = load_config()
-    configure_logging(config.log_level, config.service_name, config.environment)
+    config = _load_logged_config()
     if config.environment != DEV_ENVIRONMENT:
         log.error("seed-dev refused outside dev", environment=config.environment)
         raise typer.Exit(code=1)
@@ -236,8 +247,7 @@ def usage_report_command(
     as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output.")] = False,
 ) -> None:
     """Provider spend from the usage ledger; unknown-cost rows are always counted beside every cost."""
-    config = load_config()
-    configure_logging(config.log_level, config.service_name, config.environment)
+    config = _load_logged_config()
     now = datetime.now(UTC)
     try:
         start = parse_since(since, now)
@@ -277,8 +287,7 @@ def dlq_replay(
 ) -> None:
     """Move dead letters back to their stream; run it inside the worker container."""
     apply_litellm_policy(os.environ)
-    config = load_config()
-    configure_logging(config.log_level, config.service_name, config.environment)
+    config = _load_logged_config()
     if stream not in KNOWN_STREAMS or (not entry_id and not replay_all):
         log.error("dlq replay needs a known stream and --entry-id or --all", stream=stream)
         raise typer.Exit(code=1)
@@ -360,9 +369,8 @@ def eval_run(
 ) -> None:
     """Score retrieval of a golden set against a live KB; run it inside the worker container."""
     apply_litellm_policy(os.environ)
-    config = load_config()
+    config = _load_logged_config()
     apply_trace_content_policy(config, os.environ)
-    configure_logging(config.log_level, config.service_name, config.environment)
     started = perf_counter()
     # Bound here so the context is copied into asyncio.run and covers the completion line too (rule 6).
     with structlog.contextvars.bound_contextvars(request_id=new_job_id(), org_id=org):
@@ -384,8 +392,8 @@ def eval_run(
         log.info(
             "eval finished",
             scored=report["counts"]["scored"],
-            recall_at_5=report["metrics"]["recall@5"]["value"],
-            mrr=report["metrics"]["mrr"]["value"],
+            recall_at_5=report["metrics"][METRIC_RECALL.format(k=RECALL_KS[0])]["value"],
+            mrr=report["metrics"][METRIC_MRR]["value"],
             thin_slices=_thin_slices(report),
             duration_ms=elapsed_ms(started),
         )
@@ -432,8 +440,7 @@ def golden_fetch(
     out: Annotated[Path, typer.Option("--out", help="Directory for <sha256>.<ext> binaries")],
 ) -> None:
     """Download the manifest's documents (https only, size capped, no redirects) and pin their hashes."""
-    config = load_config()
-    configure_logging(config.log_level, config.service_name, config.environment)
+    config = _load_logged_config()
     started = perf_counter()
     with structlog.contextvars.bound_contextvars(request_id=new_job_id()):
         try:
@@ -461,8 +468,7 @@ def golden_verify(
     sources: Annotated[Path, typer.Option("--sources", file_okay=False)],
 ) -> None:
     """Check every stored document against its pinned sha256; exits 1 listing the problems."""
-    config = load_config()
-    configure_logging(config.log_level, config.service_name, config.environment)
+    _load_logged_config()
     started = perf_counter()
     with structlog.contextvars.bound_contextvars(request_id=new_job_id()):
         try:
@@ -587,7 +593,7 @@ async def _golden_generate(
     handles = await golden_model_handles(config, wanted)
     generator, verifier = handles[generator_id], handles[verifier_id]
     figure = handles[figure_id] if figure_id is not None else None
-    if figure is not None and not requires_vision(figure):
+    if figure is not None and not has_vision(figure):
         raise GoldenRefused("--figure-generator-model needs the vision capability")
     plan = _figure_plan(config, options, all_docs, docs) if figure is not None else {}
     text_docs = docs if scope.text else []
@@ -621,8 +627,8 @@ async def _golden_generate(
             "nothing was spent"
         )
 
-    def completer(handle: ModelHandle, max_tokens: int) -> LiteLlmCompleter:
-        return LiteLlmCompleter(handle, max_tokens=max_tokens, retrying_factory=lambda: retrying(config))
+    def completer(handle: ModelHandle, max_tokens: int) -> LiteLLMCompleter:
+        return LiteLLMCompleter(handle, max_tokens=max_tokens, retrying_factory=lambda: retrying(config))
 
     max_chars = config.eval_generation_input_tokens_per_doc * CHARS_PER_TOKEN
     output_tokens = config.eval_generation_output_tokens_per_doc
@@ -703,8 +709,7 @@ def golden_generate(
 ) -> None:
     """Generate and verify candidate items from the fetched documents; refuses above eval_max_setup_usd."""
     apply_litellm_policy(os.environ)
-    config = load_config()
-    configure_logging(config.log_level, config.service_name, config.environment)
+    config = _load_logged_config()
     with _golden_boundary("generate"):
         models = _golden_models(generator_model, verifier_model, figure_generator_model)
         if only and after_set is None:
@@ -724,12 +729,11 @@ def golden_figure_candidates(
     ] = None,
 ) -> None:
     """Print one JSON line per chart-sized PDF page with its text-layer number count (no model call)."""
-    config = load_config()
-    configure_logging(config.log_level, config.service_name, config.environment)
+    config = _load_logged_config()
     with _golden_boundary("figure-candidates"):
         manifest_docs = load_manifest(manifest)
         wanted = set(file or [])
-        available = {doc.file for doc in manifest_docs if Path(doc.file).suffix.lower() == PDF_SUFFIX}
+        available = {doc.file for doc in manifest_docs if Path(doc.file).suffix.lower() == PDF_EXTENSION}
         if unknown := wanted - available:
             raise GoldenRefused(f"--file {sorted(unknown)} is not a PDF in the manifest")
         selected = [
@@ -747,7 +751,7 @@ def golden_figure_candidates(
                         {
                             "file": doc.file,
                             "page": candidate.page,
-                            "chartAreaRatio": round(candidate.chart_area_ratio, 2),
+                            "chartAreaRatio": round(candidate.chart_area_ratio, AREA_RATIO_DECIMALS),
                             "numericTokens": candidate.numeric_tokens,
                             "outsideChartTokens": candidate.outside_chart_tokens,
                         },
@@ -764,8 +768,7 @@ def golden_filter(
     reject: Annotated[list[str] | None, typer.Option("--reject", help="Item id the owner rejected")] = None,
 ) -> None:
     """Write set.jsonl from the candidates minus the owner's rejections, validated by the loader."""
-    config = load_config()
-    configure_logging(config.log_level, config.service_name, config.environment)
+    _load_logged_config()
     with _golden_boundary("filter"):
         rejected = set(reject or [])
         lines = [line for line in candidate.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -790,12 +793,11 @@ def golden_filter(
 def golden_sample(
     set_path: Annotated[Path, typer.Option("--set", exists=True, dir_okay=False)],
     out: Annotated[Path, typer.Option("--out", help="Markdown table for the owner review")],
-    n: Annotated[int, typer.Option("--n", min=1)] = 24,
-    seed: Annotated[int, typer.Option("--seed")] = 7,
+    n: Annotated[int, typer.Option("--n", min=1)] = DEFAULT_SAMPLE_SIZE,
+    seed: Annotated[int, typer.Option("--seed")] = DEFAULT_SAMPLE_SEED,
 ) -> None:
     """Stratified sample (every category, at least two figure items) as a Markdown table."""
-    config = load_config()
-    configure_logging(config.log_level, config.service_name, config.environment)
+    _load_logged_config()
     with _golden_boundary("sample"):
         items = load_golden(set_path)
         rows = (
@@ -818,8 +820,7 @@ def golden_freeze(
     ] = False,
 ) -> None:
     """Pin the set and manifest hashes for all of M6; refuses without the owner's review."""
-    config = load_config()
-    configure_logging(config.log_level, config.service_name, config.environment)
+    _load_logged_config()
     with _golden_boundary("freeze"):
         freeze(
             set_path,
@@ -904,8 +905,7 @@ def eval_publish(
     ] = False,
 ) -> None:
     """Link an experiment of the report to the set's Phoenix dataset (ids and scores only by default)."""
-    config = load_config()
-    configure_logging(config.log_level, config.service_name, config.environment)
+    _load_logged_config()
     started = perf_counter()
     with structlog.contextvars.bound_contextvars(request_id=new_job_id()):
         try:

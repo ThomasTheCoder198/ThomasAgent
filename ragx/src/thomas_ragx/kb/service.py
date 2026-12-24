@@ -1,25 +1,28 @@
 import uuid
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager, nullcontext
+from contextlib import nullcontext
 from typing import Final, Protocol
 from uuid import UUID
 
 from psycopg import errors as pg_errors
 
 from thomas_ragx.auth.caller import Caller
-from thomas_ragx.db.outbox import PURGE_KIND_KB, PURGE_KIND_ORG, STREAM_KB_PURGE_REQUESTED, enqueue_outbox
-from thomas_ragx.db.pool import Pool
+from thomas_ragx.db.outbox import (
+    PAYLOAD_KB_ID,
+    PAYLOAD_KIND,
+    PURGE_KIND_KB,
+    PURGE_KIND_ORG,
+    STREAM_KB_PURGE_REQUESTED,
+    enqueue_outbox,
+)
+from thomas_ragx.db.pool import Connection, Pool, transaction
 from thomas_ragx.kb import repository
 from thomas_ragx.kb.model import DEFAULT_KB_NAME, KnowledgeBase, Org
-from thomas_ragx.kb.repository import Connection
 from thomas_ragx.platform.error_codes_gen import ErrorCode
-from thomas_ragx.platform.errors import AppError
+from thomas_ragx.platform.errors import FIELD_INVALID, AppError, field_error
 from thomas_ragx.platform.pagination import (
-    CODE_INVALID,
     FIELD_CURSOR,
     decode_cursor,
     encode_cursor,
-    field_error,
     page_params,
     split_page,
 )
@@ -28,6 +31,8 @@ from thomas_ragx.registry.model import ModelRecord, ProviderAccess, Role
 from thomas_ragx.registry.service import LLMProviderService
 
 KB_CURSOR_PARTS: Final = 3
+EMBEDDING_DIMENSIONS_FIELD: Final = "embeddingDimensions"
+CODE_TOO_LARGE: Final = "TOO_LARGE"
 FLAG_SET: Final = "1"
 FLAG_CLEAR: Final = "0"
 
@@ -41,7 +46,7 @@ def decode_kb_cursor(value: str) -> tuple[bool, str, UUID]:
     try:
         return flag == FLAG_SET, name, UUID(kb_id)
     except ValueError:
-        raise field_error(FIELD_CURSOR, CODE_INVALID) from None
+        raise field_error(FIELD_CURSOR, FIELD_INVALID) from None
 
 
 async def require_org(conn: Connection, org_id: str) -> None:
@@ -87,10 +92,7 @@ class KnowledgeBaseService:
         if native is None:
             raise AppError(ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH)
         if requested > native:
-            raise AppError(
-                ErrorCode.VALIDATION_FAILED,
-                details={"fields": [{"field": "embeddingDimensions", "code": "TOO_LARGE"}]},
-            )
+            raise field_error(EMBEDDING_DIMENSIONS_FIELD, CODE_TOO_LARGE)
         if requested == native:
             return None, None
         returned = await self._probe.probe_embedding_dimensions(handle.access, handle.record, requested)
@@ -100,17 +102,12 @@ class KnowledgeBaseService:
             )  # the vectors would not fit the collection
         return requested, handle.record.id
 
-    @asynccontextmanager
-    async def _transaction(self) -> AsyncIterator[Connection]:
-        async with self._pool.connection() as conn, conn.transaction():
-            yield conn
-
     async def provision(
         self, caller: Caller, org_id: str, name: str, external_parsing: bool, settings_version: int
     ) -> Org:
         if org_id != caller.org_id:
             raise AppError(ErrorCode.FORBIDDEN)
-        async with self._transaction() as conn:
+        async with transaction(self._pool) as conn:
             await conn.execute(b"SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (caller.org_id,))
             await repository.upsert_org(conn, org_id, name, external_parsing, settings_version)
             # The row lock serializes concurrent first provisions; the partial unique index is the backstop.
@@ -138,7 +135,7 @@ class KnowledgeBaseService:
     async def delete_org(self, caller: Caller, org_id: str, request_id: str) -> None:
         if org_id != caller.org_id:
             raise AppError(ErrorCode.FORBIDDEN)
-        async with self._transaction() as conn:
+        async with transaction(self._pool) as conn:
             await conn.execute(b"SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (caller.org_id,))
             org = await repository.lock_org(conn, caller.org_id)
             if org is None:
@@ -153,7 +150,7 @@ class KnowledgeBaseService:
                 (caller.org_id,),
             )
             await enqueue_outbox(
-                conn, caller.org_id, STREAM_KB_PURGE_REQUESTED, {"kind": PURGE_KIND_ORG}, request_id
+                conn, caller.org_id, STREAM_KB_PURGE_REQUESTED, {PAYLOAD_KIND: PURGE_KIND_ORG}, request_id
             )
 
     async def create(
@@ -174,7 +171,7 @@ class KnowledgeBaseService:
         async with probe_scope:
             dims_override, probed_model_id = await self._checked_dims_override(embedding_dimensions)
         try:
-            async with self._transaction() as conn:
+            async with transaction(self._pool) as conn:
                 await require_org(conn, caller.org_id)
                 model = await self._registry.role_model(conn, Role.EMBEDDING)
                 if probed_model_id is not None and model.id != probed_model_id:
@@ -206,7 +203,7 @@ class KnowledgeBaseService:
 
     async def rename(self, caller: Caller, kb_id: UUID, name: str) -> KnowledgeBase:
         try:
-            async with self._transaction() as conn:
+            async with transaction(self._pool) as conn:
                 await require_org(conn, caller.org_id)
                 if not await repository.rename_kb(conn, caller.org_id, kb_id, name):
                     raise AppError(ErrorCode.KB_NOT_FOUND)
@@ -218,7 +215,7 @@ class KnowledgeBaseService:
         return renamed
 
     async def delete(self, caller: Caller, kb_id: UUID, request_id: str) -> None:
-        async with self._transaction() as conn:
+        async with transaction(self._pool) as conn:
             await require_org(conn, caller.org_id)
             kb = await repository.lock_kb(conn, caller.org_id, kb_id)
             if kb is None:
@@ -230,6 +227,6 @@ class KnowledgeBaseService:
                 conn,
                 caller.org_id,
                 STREAM_KB_PURGE_REQUESTED,
-                {"kind": PURGE_KIND_KB, "kb_id": str(kb_id)},
+                {PAYLOAD_KIND: PURGE_KIND_KB, PAYLOAD_KB_ID: str(kb_id)},
                 request_id,
             )

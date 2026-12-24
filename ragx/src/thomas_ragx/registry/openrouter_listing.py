@@ -7,6 +7,7 @@ from typing import Any, Final
 import httpx
 import structlog
 
+from thomas_ragx.platform.constants import OUTCOME_ERROR, OUTCOME_SUCCESS
 from thomas_ragx.platform.timing import elapsed_ms
 from thomas_ragx.registry.listing import LISTING_ROUTES, ListedModel
 from thomas_ragx.registry.model import Capability, ModelFacts, ProviderAccess, ProviderKind
@@ -19,8 +20,6 @@ MODALITY_IMAGE: Final = "image"
 MODALITY_EMBEDDINGS: Final = "embeddings"
 PARAM_TOOLS: Final = "tools"
 PARAM_REASONING: Final = "reasoning"
-OUTCOME_SUCCESS: Final = "success"
-OUTCOME_ERROR: Final = "error"
 log = structlog.get_logger(__name__)
 
 

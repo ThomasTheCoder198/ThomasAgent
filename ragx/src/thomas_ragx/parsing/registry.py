@@ -11,6 +11,7 @@ from thomas_ragx.parsing.text_files import MarkdownParser, TextParser
 
 # Images need OCR; without Datalab there is nothing to parse (ruling A21).
 IMAGE_EXTENSIONS: Final = frozenset({".png", ".jpg", ".jpeg"})
+PDF_EXTENSION: Final = ".pdf"
 
 
 class Parser(Protocol):

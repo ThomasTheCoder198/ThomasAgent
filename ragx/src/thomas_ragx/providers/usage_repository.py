@@ -5,10 +5,7 @@ from decimal import Decimal
 from typing import Final
 from uuid import UUID
 
-from psycopg import AsyncConnection
-from psycopg.rows import DictRow
-
-type Connection = AsyncConnection[DictRow]
+from thomas_ragx.db.pool import Connection
 
 COST_SOURCE_PROVIDER: Final = "provider"
 COST_SOURCE_PRICE_TABLE: Final = "price_table"

@@ -1,11 +1,19 @@
 import re
-from typing import Final, cast
+from typing import cast
 from uuid import UUID
 
 import structlog
 from redis.asyncio import Redis
 
-from thomas_ragx.db.outbox import KNOWN_STREAMS, PURGE_KIND_FILE, PURGE_KIND_KB, PURGE_KIND_ORG
+from thomas_ragx.db.outbox import (
+    KNOWN_STREAMS,
+    PAYLOAD_FILE_ID,
+    PAYLOAD_KB_ID,
+    PAYLOAD_KIND,
+    PURGE_KIND_FILE,
+    PURGE_KIND_KB,
+    PURGE_KIND_ORG,
+)
 from thomas_ragx.db.pool import Pool
 from thomas_ragx.ingest.job import IngestJob
 from thomas_ragx.ingest.pipeline import IngestPipeline
@@ -24,11 +32,9 @@ from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.providers import usage_repository
 from thomas_ragx.retrieval.qdrant_store import QdrantStore
-from thomas_ragx.worker.consumer import StreamMessage
+from thomas_ragx.worker.consumer import DEAD_LETTER_SUFFIX, StreamMessage
+from thomas_ragx.worker.relay import FIELD_ORG_ID
 
-FIELD_KIND: Final = "kind"
-FIELD_KB_ID: Final = "kb_id"
-FIELD_FILE_ID: Final = "file_id"
 log = structlog.get_logger(__name__)
 
 
@@ -54,7 +60,7 @@ class IngestDeadLetter:
         self._pool = pool
 
     async def __call__(self, message: StreamMessage, error_code: str) -> None:
-        file_id = _uuid_field(message, FIELD_FILE_ID)
+        file_id = _uuid_field(message, PAYLOAD_FILE_ID)
         code = _catalog_code(error_code)
         async with self._pool.connection() as conn:
             marked = await files.mark_ingest_failed(conn, message.org_id, file_id, code)
@@ -97,13 +103,13 @@ class PurgeHandler:
         self._redis_batch_size = redis_batch_size
 
     async def __call__(self, message: StreamMessage) -> None:
-        kind = message.payload.get(FIELD_KIND)
+        kind = message.payload.get(PAYLOAD_KIND)
         if kind == PURGE_KIND_ORG:
             await self._purge_org(message.org_id)
             return
-        kb_id = _uuid_field(message, FIELD_KB_ID)
+        kb_id = _uuid_field(message, PAYLOAD_KB_ID)
         if kind == PURGE_KIND_FILE:
-            await self._purge_file(message.org_id, kb_id, _uuid_field(message, FIELD_FILE_ID))
+            await self._purge_file(message.org_id, kb_id, _uuid_field(message, PAYLOAD_FILE_ID))
         elif kind == PURGE_KIND_KB:
             await self._purge_kb(message.org_id, kb_id)
         else:
@@ -161,14 +167,14 @@ class PurgeHandler:
     async def _purge_org_redis(self, org_id: str) -> None:
         if self._redis is not None:
             for stream in KNOWN_STREAMS:
-                for key in (stream, stream + ".dlq"):
+                for key in (stream, stream + DEAD_LETTER_SUFFIX):
                     cursor = "-"
                     while entries := cast(
                         list[tuple[str, dict[str, str]]],
                         await self._redis.xrange(key, min=cursor, count=self._redis_batch_size),
                     ):
                         for entry_id, fields in entries:
-                            if fields.get("org_id") == org_id:
+                            if fields.get(FIELD_ORG_ID) == org_id:
                                 await self._redis.xdel(key, entry_id)
                         cursor = "(" + entries[-1][0]
             async for key in self._redis.scan_iter(match=f"*{org_id}*"):

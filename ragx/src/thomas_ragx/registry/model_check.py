@@ -6,8 +6,9 @@ from typing import Any, Final, Protocol
 import structlog
 from structlog.contextvars import get_contextvars
 
+from thomas_ragx.platform.constants import OUTCOME_ERROR, OUTCOME_SUCCESS
 from thomas_ragx.platform.error_codes_gen import ErrorCode
-from thomas_ragx.platform.errors import AppError
+from thomas_ragx.platform.errors import FIELD_REQUIRED, AppError, field_error
 from thomas_ragx.platform.timing import elapsed_ms
 from thomas_ragx.providers.openrouter_rerank import rerank as openrouter_rerank
 from thomas_ragx.providers.usage import (
@@ -28,8 +29,6 @@ PROBE_MAX_TOKENS: Final = 1
 PROMPT_TOKENS: Final = "prompt_tokens"
 COMPLETION_TOKENS: Final = "completion_tokens"
 COST: Final = "cost"
-OUTCOME_SUCCESS: Final = "success"
-OUTCOME_ERROR: Final = "error"
 # A 4xx on `dimensions` means the model cannot do it; these five say something else (key, credits, quota,
 # timeout), and blaming the model for them would hide the real cause (ruling R-8u).
 NOT_ABOUT_DIMENSIONS: Final = frozenset(
@@ -147,10 +146,7 @@ class LiteLLMModelChecker:
                 detail=CallDetail(OPERATION_CHAT, units=1),
             )
         else:
-            raise AppError(
-                ErrorCode.VALIDATION_FAILED,
-                details={"fields": [{"field": "capabilities", "code": "REQUIRED"}]},
-            )
+            raise field_error("capabilities", FIELD_REQUIRED)
         return None
 
     async def _attributed[T](self, call: Callable[[], Awaitable[T]]) -> T:

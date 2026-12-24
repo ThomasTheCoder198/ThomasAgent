@@ -14,12 +14,13 @@ from opentelemetry.trace import Tracer
 from thomas_ragx.attachments.factory import create_attachment_service
 from thomas_ragx.attachments.model import FIELD_ATTACHMENT_ID
 from thomas_ragx.db.outbox import (
+    PAYLOAD_FILE_ID,
+    PAYLOAD_KB_ID,
     STREAM_ATTACHMENT_REQUESTED,
     STREAM_INGEST_REQUESTED,
     STREAM_KB_PURGE_REQUESTED,
 )
 from thomas_ragx.ingest.indexing import create_indexing
-from thomas_ragx.ingest.job import FIELD_FILE_ID, FIELD_KB_ID
 from thomas_ragx.ingest.pipeline import IngestPipeline
 from thomas_ragx.parsing.datalab import create_converter
 from thomas_ragx.parsing.pdf_router import route_pdf
@@ -65,9 +66,9 @@ def _usage_scope(usage: UsageLedger, stream: str, message: StreamMessage) -> Usa
         org_id=message.org_id,
         flow=USAGE_FLOWS[stream],
         request_id=message.request_id,
-        kb_id=_payload_text(payload, FIELD_KB_ID),
+        kb_id=_payload_text(payload, PAYLOAD_KB_ID),
         # An attachment is its own file: its id fills the same column an ingested file's id does.
-        file_id=_payload_text(payload, FIELD_FILE_ID) or _payload_text(payload, FIELD_ATTACHMENT_ID),
+        file_id=_payload_text(payload, PAYLOAD_FILE_ID) or _payload_text(payload, FIELD_ATTACHMENT_ID),
     )
 
 
@@ -83,7 +84,7 @@ def _traced(tracer: Tracer, stream: str, handler: Handler, usage: UsageLedger) -
             attributes.update(
                 {
                     key: str(message.payload[key])
-                    for key in (FIELD_KB_ID, FIELD_FILE_ID)
+                    for key in (PAYLOAD_KB_ID, PAYLOAD_FILE_ID)
                     if key in message.payload
                 }
             )

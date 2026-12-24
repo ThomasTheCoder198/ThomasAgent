@@ -8,15 +8,15 @@ from typing import Final, Protocol
 import structlog
 from openai import AsyncOpenAI
 
+from thomas_ragx.platform.constants import OUTCOME_ERROR, OUTCOME_SUCCESS
 from thomas_ragx.platform.error_codes_gen import ErrorCode
-from thomas_ragx.platform.errors import AppError
+from thomas_ragx.platform.errors import FIELD_REQUIRED, AppError, field_error
 from thomas_ragx.platform.timing import elapsed_ms
 from thomas_ragx.registry.model import ModelFacts, ProviderAccess, ProviderKind
+from thomas_ragx.registry.model_info import LITELLM_PROVIDER_NAMES
 
 # openai's SDK refuses an empty key; keyless local servers (Ollama, vLLM) ignore this value.
 KEYLESS_PLACEHOLDER: Final = "keyless"
-OUTCOME_SUCCESS: Final = "success"
-OUTCOME_ERROR: Final = "error"
 log = structlog.get_logger(__name__)
 
 
@@ -41,7 +41,6 @@ class ListedModel:
 @dataclass(frozen=True)
 class ListingRoute:
     method: ListingMethod
-    litellm_provider: str = ""
     default_base_url: str = ""
     requires_api_key: bool = True
 
@@ -49,27 +48,19 @@ class ListingRoute:
 # The M1.1 probe of LiteLLM 1.101.2 decided these rows.
 # Its OpenAI lister drops the base-URL path, so these servers use the official openai SDK.
 LISTING_ROUTES: Final[Mapping[ProviderKind, ListingRoute]] = {
-    ProviderKind.OPENAI: ListingRoute(ListingMethod.LITELLM, litellm_provider="openai"),
-    ProviderKind.ANTHROPIC: ListingRoute(ListingMethod.LITELLM, litellm_provider="anthropic"),
-    ProviderKind.GOOGLE: ListingRoute(ListingMethod.LITELLM, litellm_provider="gemini"),
-    ProviderKind.OLLAMA: ListingRoute(
-        ListingMethod.LITELLM, litellm_provider="ollama", requires_api_key=False
-    ),
+    ProviderKind.OPENAI: ListingRoute(ListingMethod.LITELLM),
+    ProviderKind.ANTHROPIC: ListingRoute(ListingMethod.LITELLM),
+    ProviderKind.GOOGLE: ListingRoute(ListingMethod.LITELLM),
+    ProviderKind.OLLAMA: ListingRoute(ListingMethod.LITELLM, requires_api_key=False),
     # OpenRouter's lists are public: Sync works before the operator has a key.
     ProviderKind.OPENROUTER: ListingRoute(
         ListingMethod.OPENROUTER, default_base_url="https://openrouter.ai/api/v1", requires_api_key=False
     ),
     ProviderKind.OPENAI_COMPATIBLE: ListingRoute(ListingMethod.OPENAI_SDK, requires_api_key=False),
     ProviderKind.AZURE: ListingRoute(ListingMethod.MANUAL),
-    ProviderKind.COHERE: ListingRoute(
-        ListingMethod.CATALOG, litellm_provider="cohere", requires_api_key=False
-    ),
-    ProviderKind.VOYAGE: ListingRoute(
-        ListingMethod.CATALOG, litellm_provider="voyage", requires_api_key=False
-    ),
-    ProviderKind.JINA: ListingRoute(
-        ListingMethod.CATALOG, litellm_provider="jina_ai", requires_api_key=False
-    ),
+    ProviderKind.COHERE: ListingRoute(ListingMethod.CATALOG, requires_api_key=False),
+    ProviderKind.VOYAGE: ListingRoute(ListingMethod.CATALOG, requires_api_key=False),
+    ProviderKind.JINA: ListingRoute(ListingMethod.CATALOG, requires_api_key=False),
 }
 
 
@@ -79,10 +70,6 @@ class ModelLister(Protocol):
 
 def _key(access: ProviderAccess) -> str | None:
     return access.api_key.get_secret_value() if access.api_key is not None else None
-
-
-def _required_field(field: str) -> AppError:
-    return AppError(ErrorCode.VALIDATION_FAILED, details={"fields": [{"field": field, "code": "REQUIRED"}]})
 
 
 def _litellm_models(provider: str, access: ProviderAccess) -> list[str]:
@@ -99,7 +86,7 @@ def _litellm_models(provider: str, access: ProviderAccess) -> list[str]:
 
 class LiteLLMLister:
     async def list_models(self, access: ProviderAccess) -> list[ListedModel]:
-        provider = LISTING_ROUTES[access.kind].litellm_provider
+        provider = LITELLM_PROVIDER_NAMES[access.kind]
         return [ListedModel(name) for name in await asyncio.to_thread(_litellm_models, provider, access)]
 
 
@@ -107,7 +94,7 @@ class OpenAICompatibleLister:
     async def list_models(self, access: ProviderAccess) -> list[ListedModel]:
         base_url = access.base_url or LISTING_ROUTES[access.kind].default_base_url
         if not base_url:
-            raise _required_field("baseUrl")
+            raise field_error("baseUrl", FIELD_REQUIRED)
         client = AsyncOpenAI(base_url=base_url, api_key=_key(access) or KEYLESS_PLACEHOLDER)
         try:
             return [ListedModel(model.id) async for model in client.models.list()]
@@ -131,7 +118,7 @@ class ModelListing:
         if route.method is ListingMethod.MANUAL:
             raise AppError(ErrorCode.LLM_PROVIDER_SYNC_UNSUPPORTED)
         if route.requires_api_key and access.api_key is None:
-            raise _required_field("apiKey")
+            raise field_error("apiKey", FIELD_REQUIRED)
         started = perf_counter()
         outcome = OUTCOME_ERROR
         error_type = ""

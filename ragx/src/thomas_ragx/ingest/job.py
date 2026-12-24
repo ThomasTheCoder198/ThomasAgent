@@ -1,14 +1,10 @@
 from dataclasses import dataclass
-from typing import Final
 from uuid import UUID
 
+from thomas_ragx.db.outbox import PAYLOAD_FILE_ID, PAYLOAD_KB_ID, PAYLOAD_VERSION
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.worker.consumer import StreamMessage
-
-FIELD_KB_ID: Final = "kb_id"
-FIELD_FILE_ID: Final = "file_id"
-FIELD_VERSION: Final = "version"
 
 
 @dataclass(frozen=True)
@@ -24,9 +20,9 @@ class IngestJob:
         try:
             return cls(
                 org_id=message.org_id,
-                kb_id=UUID(str(message.payload[FIELD_KB_ID])),
-                file_id=UUID(str(message.payload[FIELD_FILE_ID])),
-                version=int(message.payload[FIELD_VERSION]),
+                kb_id=UUID(str(message.payload[PAYLOAD_KB_ID])),
+                file_id=UUID(str(message.payload[PAYLOAD_FILE_ID])),
+                version=int(message.payload[PAYLOAD_VERSION]),
                 request_id=message.request_id,
             )
         except (KeyError, ValueError, TypeError):

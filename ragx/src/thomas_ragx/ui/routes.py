@@ -25,7 +25,7 @@ from thomas_ragx.admin.service import AdminService
 from thomas_ragx.platform.config import Config
 from thomas_ragx.platform.constants import HTTP_STATUS_SERVER_ERROR
 from thomas_ragx.platform.error_codes_gen import ErrorCode
-from thomas_ragx.platform.errors import AppError
+from thomas_ragx.platform.errors import FIELD_INVALID, AppError, field_error
 from thomas_ragx.platform.http_response import request_id_of
 from thomas_ragx.platform.request_id import is_valid_request_id
 from thomas_ragx.registry.listing import LISTING_ROUTES, ListingMethod
@@ -240,10 +240,6 @@ def _failed_page(
     )
 
 
-def _field_error(field: str) -> AppError:
-    return AppError(ErrorCode.VALIDATION_FAILED, details={"fields": [{"field": field, "code": "INVALID"}]})
-
-
 def _text(form: FormData, name: str) -> str:
     value = form.get(name)
     return value.strip() if isinstance(value, str) else ""
@@ -258,21 +254,21 @@ def _uuid(form: FormData, name: str) -> UUID:
     try:
         return UUID(_text(form, name))
     except ValueError:
-        raise _field_error(name) from None
+        raise field_error(name, FIELD_INVALID) from None
 
 
 def _kind(form: FormData) -> ProviderKind:
     try:
         return ProviderKind(_text(form, "kind"))
     except ValueError:
-        raise _field_error("kind") from None
+        raise field_error("kind", FIELD_INVALID) from None
 
 
 def _capabilities(form: FormData) -> frozenset[Capability]:
     try:
         return frozenset(Capability(str(value)) for value in form.getlist("capabilities"))
     except ValueError:
-        raise _field_error("capabilities") from None
+        raise field_error("capabilities", FIELD_INVALID) from None
 
 
 def _capable_models_by_role(models: list[ModelRecord]) -> dict[Role, list[ModelRecord]]:

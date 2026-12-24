@@ -1,8 +1,12 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from psycopg import AsyncConnection
 from psycopg.rows import DictRow, dict_row
 from psycopg_pool import AsyncConnectionPool
 
-type Pool = AsyncConnectionPool[AsyncConnection[DictRow]]
+type Connection = AsyncConnection[DictRow]
+type Pool = AsyncConnectionPool[Connection]
 
 
 def create_pool(conninfo: str, min_size: int, max_size: int) -> Pool:
@@ -15,3 +19,9 @@ def create_pool(conninfo: str, min_size: int, max_size: int) -> Pool:
         connection_class=AsyncConnection[DictRow],
         kwargs={"row_factory": dict_row},
     )
+
+
+@asynccontextmanager
+async def transaction(pool: Pool) -> AsyncIterator[Connection]:
+    async with pool.connection() as conn, conn.transaction():
+        yield conn

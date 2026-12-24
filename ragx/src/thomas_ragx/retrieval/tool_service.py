@@ -8,10 +8,9 @@ from opentelemetry.trace import Status, StatusCode, Tracer
 from psycopg.rows import DictRow
 
 from thomas_ragx.auth.caller import Caller
-from thomas_ragx.db.pool import Pool
+from thomas_ragx.db.pool import Connection, Pool
 from thomas_ragx.kb import repository as kbs
 from thomas_ragx.kb.model import KnowledgeBase
-from thomas_ragx.kb.repository import Connection
 from thomas_ragx.kb.service import require_org
 from thomas_ragx.platform.constants import HTTP_STATUS_SERVER_ERROR
 from thomas_ragx.platform.error_codes_gen import ErrorCode

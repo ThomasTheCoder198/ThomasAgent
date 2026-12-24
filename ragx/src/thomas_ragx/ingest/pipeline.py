@@ -43,6 +43,8 @@ STEP_CHUNK: Final = "chunk"
 STEP_EMBED: Final = "embed"
 STEP_INDEX: Final = "index"
 STEP_PREVIEW: Final = "preview"
+SPAN_PREFIX: Final = "rag.ingest."
+SPAN_INGEST_PARSE: Final = SPAN_PREFIX + STEP_PARSE
 PREVIEW_CONTENT_TYPE: Final = "application/json"
 OUTCOME_FAILED: Final = "failed"
 log = structlog.get_logger(__name__)
@@ -91,7 +93,7 @@ class IngestPipeline:
         started = perf_counter()
         try:
             with self._tracer.start_as_current_span(
-                f"rag.ingest.{name}",
+                SPAN_PREFIX + name,
                 record_exception=False,
                 set_status_on_exception=False,
                 attributes={

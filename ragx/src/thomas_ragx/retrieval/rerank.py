@@ -9,6 +9,7 @@ import structlog
 from structlog.contextvars import get_contextvars
 from tenacity import AsyncRetrying
 
+from thomas_ragx.platform.constants import OUTCOME_ERROR, OUTCOME_SUCCESS
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
@@ -22,8 +23,6 @@ from thomas_ragx.providers.usage import (
 )
 from thomas_ragx.registry.model import ModelHandle, ProviderKind
 
-OUTCOME_SUCCESS: Final = "success"
-OUTCOME_ERROR: Final = "error"
 RESULT_INDEX: Final = "index"
 RESULT_SCORE: Final = "relevance_score"
 log = structlog.get_logger(__name__)

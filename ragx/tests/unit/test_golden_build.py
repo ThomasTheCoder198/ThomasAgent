@@ -17,7 +17,7 @@ from thomas_ragx.eval.golden_build import (
     ChartRegionRule,
     DocText,
     GoldenInputError,
-    LiteLlmCompleter,
+    LiteLLMCompleter,
     LlmGenerator,
     LlmVerifier,
     Price,
@@ -435,7 +435,7 @@ async def test_the_completer_calls_litellm_with_system_user_and_image_parts(
         return type("R", (), {"choices": [type("C", (), {"message": message})()]})()
 
     monkeypatch.setattr(golden_build.litellm, "acompletion", fake)
-    text = await LiteLlmCompleter(_handle(), max_tokens=77).complete("sys", "usr", (b"png",))
+    text = await LiteLLMCompleter(_handle(), max_tokens=77).complete("sys", "usr", (b"png",))
     assert text == "[]"
     call = calls[0]
     assert call["max_tokens"] == 77 and call["api_key"] == "sk"

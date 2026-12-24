@@ -2,12 +2,10 @@ import uuid
 from datetime import datetime
 from uuid import UUID
 
-from psycopg import AsyncConnection
 from psycopg.rows import DictRow
 
 from thomas_ragx.admin.model import AdminSession
-
-type Connection = AsyncConnection[DictRow]
+from thomas_ragx.db.pool import Connection
 
 
 async def insert_admin(conn: Connection, email: str, password_hash: str) -> bool:

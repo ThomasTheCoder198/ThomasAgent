@@ -1,7 +1,11 @@
 from enum import StrEnum
-from typing import Any
+from typing import Any, Final
 
 from thomas_ragx.platform.error_codes_gen import ERROR_DEFINITIONS, ErrorCode
+
+# `details.fields[].code` values shared by more than one validator.
+FIELD_INVALID: Final = "INVALID"
+FIELD_REQUIRED: Final = "REQUIRED"
 
 
 class Lang(StrEnum):
@@ -39,3 +43,11 @@ class AppError(Exception):
             return self.message
         spec = ERROR_DEFINITIONS[self.code]
         return spec.message_en if lang is Lang.EN else spec.message_vi
+
+
+def fields_error(fields: list[dict[str, str]]) -> AppError:
+    return AppError(ErrorCode.VALIDATION_FAILED, details={"fields": fields})
+
+
+def field_error(field: str, code: str) -> AppError:
+    return fields_error([{"field": field, "code": code}])

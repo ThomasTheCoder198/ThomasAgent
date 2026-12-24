@@ -1,6 +1,5 @@
 import uuid
-from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Final
 from urllib.parse import urlsplit
@@ -9,9 +8,9 @@ from uuid import UUID
 from psycopg import errors as pg_errors
 from pydantic import SecretStr
 
-from thomas_ragx.db.pool import Pool
+from thomas_ragx.db.pool import Connection, Pool, transaction
 from thomas_ragx.platform.error_codes_gen import ErrorCode
-from thomas_ragx.platform.errors import AppError
+from thomas_ragx.platform.errors import FIELD_INVALID, FIELD_REQUIRED, AppError, field_error, fields_error
 from thomas_ragx.registry import repository
 from thomas_ragx.registry.listing import ModelListing
 from thomas_ragx.registry.model import (
@@ -28,7 +27,6 @@ from thomas_ragx.registry.model import (
     Role,
 )
 from thomas_ragx.registry.model_check import ModelChecker
-from thomas_ragx.registry.repository import Connection
 from thomas_ragx.registry.vault import Sealed, Vault, provider_key_aad
 
 NAME_MAX_LENGTH: Final = 200
@@ -36,14 +34,10 @@ HTTPS_SCHEME: Final = "https"
 HTTP_SCHEME: Final = "http"
 
 
-def _field_error(field: str, code: str) -> AppError:
-    return AppError(ErrorCode.VALIDATION_FAILED, details={"fields": [{"field": field, "code": code}]})
-
-
 def _clean_name(name: str) -> str:
     cleaned = name.strip()
     if not cleaned or len(cleaned) > NAME_MAX_LENGTH:
-        raise _field_error("name", "INVALID")
+        raise field_error("name", FIELD_INVALID)
     return cleaned
 
 
@@ -58,7 +52,7 @@ def _clean_base_url(kind: ProviderKind, base_url: str) -> str:
         parts = urlsplit(cleaned)
         parts.port  # noqa: B018 - reading it validates the port
     except ValueError:
-        raise _field_error("baseUrl", "INVALID") from None
+        raise field_error("baseUrl", FIELD_INVALID) from None
     # userinfo would smuggle credentials into a URL that is stored and shown in clear.
     if (
         parts.scheme not in schemes
@@ -66,7 +60,7 @@ def _clean_base_url(kind: ProviderKind, base_url: str) -> str:
         or "@" in parts.netloc
         or any(char.isspace() for char in cleaned)
     ):
-        raise _field_error("baseUrl", "INVALID")
+        raise field_error("baseUrl", FIELD_INVALID)
     return cleaned
 
 
@@ -77,15 +71,15 @@ def _provider_field_errors(
     rules = KIND_RULES[kind]
     errors: list[dict[str, str]] = []
     if check_key and rules.api_key_required and key_missing:
-        errors.append({"field": "apiKey", "code": "REQUIRED"})
+        errors.append({"field": "apiKey", "code": FIELD_REQUIRED})
     if rules.base_url is BaseUrlRule.REQUIRED and not base_url:
-        errors.append({"field": "baseUrl", "code": "REQUIRED"})
+        errors.append({"field": "baseUrl", "code": FIELD_REQUIRED})
     return errors
 
 
 def _require_provider_fields(errors: list[dict[str, str]]) -> None:
     if errors:
-        raise AppError(ErrorCode.VALIDATION_FAILED, details={"fields": errors})
+        raise fields_error(errors)
 
 
 def _require_role_fit(role: Role, model: ModelRecord) -> None:
@@ -128,11 +122,6 @@ class LLMProviderService:
         self._checker = checker
         self._describe = describe
 
-    @asynccontextmanager
-    async def _transaction(self) -> AsyncIterator[Connection]:
-        async with self._pool.connection() as conn, conn.transaction():
-            yield conn
-
     def _seal(self, provider_id: UUID, api_key: SecretStr | None) -> Sealed | None:
         if api_key is None or not api_key.get_secret_value():
             return None
@@ -158,7 +147,7 @@ class LLMProviderService:
             _provider_field_errors(kind, cleaned_url, key_missing=sealed is None, check_key=True)
         )
         try:
-            async with self._transaction() as conn:
+            async with transaction(self._pool) as conn:
                 return await repository.insert_provider(
                     conn, provider_id, kind, cleaned_name, cleaned_url, sealed
                 )
@@ -170,7 +159,7 @@ class LLMProviderService:
     ) -> Provider:
         cleaned_name = _clean_name(name)
         try:
-            async with self._transaction() as conn:
+            async with transaction(self._pool) as conn:
                 # Lock order is provider, then its models, everywhere. Locking first makes the URL compared
                 # below the committed one, so a concurrent edit cannot leave this URL with that edit key.
                 existing = await repository.get_provider_row_for_update(conn, provider_id)
@@ -200,7 +189,7 @@ class LLMProviderService:
 
     async def delete_provider(self, provider_id: UUID) -> None:
         try:
-            async with self._transaction() as conn:
+            async with transaction(self._pool) as conn:
                 # Provider first, then its models, like every other path.
                 if await repository.get_provider_row_for_update(conn, provider_id) is None:
                     raise AppError(ErrorCode.LLM_PROVIDER_NOT_FOUND)
@@ -217,7 +206,7 @@ class LLMProviderService:
         async with self._pool.connection() as conn:
             access = await self._access(conn, provider_id)
         listed = {model.name: model for model in await self._listing.list_models(access)}
-        async with self._transaction() as conn:
+        async with transaction(self._pool) as conn:
             await self._lock_provider_unchanged(conn, provider_id, access)
             for name in sorted(listed):
                 # A list that carries facts is the authority; LiteLLM's bundled map only fills a bare name.
@@ -234,7 +223,7 @@ class LLMProviderService:
         context_window: int | None,
     ) -> ModelRecord:
         try:
-            async with self._transaction() as conn:
+            async with transaction(self._pool) as conn:
                 if await repository.get_provider_row(conn, provider_id) is None:
                     raise AppError(ErrorCode.LLM_PROVIDER_NOT_FOUND)
                 return await repository.insert_manual_model(
@@ -250,7 +239,7 @@ class LLMProviderService:
             raise AppError(ErrorCode.LLM_NAME_TAKEN) from None
 
     async def update_model(self, model_id: UUID, capabilities: frozenset[Capability]) -> ModelRecord:
-        async with self._transaction() as conn:
+        async with transaction(self._pool) as conn:
             updated = await repository.update_model(conn, model_id, capabilities)
         if updated is None:
             raise AppError(ErrorCode.LLM_MODEL_NOT_FOUND)
@@ -258,7 +247,7 @@ class LLMProviderService:
 
     async def delete_model(self, model_id: UUID) -> None:
         try:
-            async with self._transaction() as conn:
+            async with transaction(self._pool) as conn:
                 if not await repository.delete_model(conn, model_id):
                     raise AppError(ErrorCode.LLM_MODEL_NOT_FOUND)
         except (pg_errors.ForeignKeyViolation, pg_errors.RestrictViolation):
@@ -277,12 +266,12 @@ class LLMProviderService:
         if not _needs_measuring(model):
             await self._checker.check(access, model)
             # A success only counts for the address it was made against.
-            async with self._transaction() as conn:
+            async with transaction(self._pool) as conn:
                 await self._lock_provider_unchanged(conn, model.provider_id, access)
             return
         # The probe call is the test, so one provider call both proves the model works and sizes it.
         dims = await self._checker.measure_embedding_dims(access, model)
-        async with self._transaction() as conn:
+        async with transaction(self._pool) as conn:
             await self._lock_provider_unchanged(conn, model.provider_id, access)
             await repository.set_measured_dims(conn, model_id, dims)
 
@@ -317,7 +306,7 @@ class LLMProviderService:
                     plans[role] = await self._plan_role(role, model_id)
                 except AppError as exc:
                     raise _tag_role(exc, role) from exc
-        async with self._transaction() as conn:
+        async with transaction(self._pool) as conn:
             for role, model_id in todo.items():
                 try:
                     if model_id is None:
@@ -363,7 +352,7 @@ class LLMProviderService:
         await repository.assign_role(conn, role, model_id)
 
     async def clear_role(self, role: Role) -> None:
-        async with self._transaction() as conn:
+        async with transaction(self._pool) as conn:
             await repository.clear_role(conn, role)
 
     async def roles(self) -> dict[Role, ModelRecord | None]:

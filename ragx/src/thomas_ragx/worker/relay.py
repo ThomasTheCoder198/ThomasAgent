@@ -8,7 +8,7 @@ import structlog
 from redis.asyncio import Redis
 
 from thomas_ragx.db.pool import Pool
-from thomas_ragx.worker.metrics import OUTCOME_ERROR, OUTCOME_SUCCESS
+from thomas_ragx.platform.constants import OUTCOME_ERROR, OUTCOME_SUCCESS
 
 FIELD_PAYLOAD: Final = "payload"
 FIELD_REQUEST_ID: Final = "request_id"

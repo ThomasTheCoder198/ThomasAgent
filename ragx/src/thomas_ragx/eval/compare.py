@@ -29,7 +29,14 @@ MEASURE_UNITS: Final = {
 COST_NAME: Final = "cost.perRunUsd"
 P95_NAME: Final = "latencyMs.p95"
 COST_IMPROVE_NAMES: Final = frozenset({COST_NAME, P95_NAME})
-RETRIEVAL_METRICS: Final = frozenset({"recall@5", "recall@8", "mrr", "locatorAccuracy", "noEvidenceRate"})
+RECALL_KS: Final = (5, 8)
+METRIC_RECALL: Final = "recall@{k}"
+METRIC_MRR: Final = "mrr"
+METRIC_LOCATOR: Final = "locatorAccuracy"
+METRIC_NO_EVIDENCE: Final = "noEvidenceRate"
+RETRIEVAL_METRICS: Final = frozenset(
+    {*(METRIC_RECALL.format(k=k) for k in RECALL_KS), METRIC_MRR, METRIC_LOCATOR, METRIC_NO_EVIDENCE}
+)
 E2E_METRICS: Final = RETRIEVAL_METRICS | frozenset(
     {"faithfulness", "citationPrecision", "answerRelevance", "answerCorrectness", "routerFastPrecision"}
 )

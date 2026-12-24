@@ -11,7 +11,7 @@ from opentelemetry.util.types import Attributes
 from qdrant_client.models import ScoredPoint
 
 from thomas_ragx.db.pool import Pool
-from thomas_ragx.kb.model import KnowledgeBase, collection_name_for
+from thomas_ragx.kb.model import SEARCHABLE_STATUSES, KnowledgeBase, collection_name_for
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.tracing import (
@@ -37,7 +37,6 @@ from thomas_ragx.retrieval.sparse import SparseEncoder
 
 FIELD_DOC_TYPE: Final = "doc_type"
 LABEL_FORMAT: Final = "[{source}.{block}]"
-SEARCHABLE_STATUSES: Final = ["ready", "degraded"]
 ATTR_CANDIDATES: Final = "retrieval.candidates"
 ATTR_RESULTS: Final = "retrieval.results"
 ATTR_RERANK_FALLBACK: Final = "retrieval.rerank_fallback"

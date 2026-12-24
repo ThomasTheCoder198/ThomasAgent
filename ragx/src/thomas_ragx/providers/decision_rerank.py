@@ -9,19 +9,24 @@ import structlog
 from structlog.contextvars import get_contextvars
 from tenacity import AsyncRetrying
 
-from thomas_ragx.platform.constants import HTTP_STATUS_RATE_LIMITED, HTTP_STATUS_SERVER_ERROR
+from thomas_ragx.platform.constants import (
+    HTTP_STATUS_RATE_LIMITED,
+    HTTP_STATUS_SERVER_ERROR,
+    OUTCOME_ERROR,
+    OUTCOME_SUCCESS,
+)
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
+from thomas_ragx.platform.retry import RETRY_AFTER_HEADER
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
 from thomas_ragx.providers.usage import OPERATION_RERANK, CallDetail, record_reported_usage
 from thomas_ragx.registry.model import ModelHandle
-from thomas_ragx.retrieval.rerank import OUTCOME_ERROR, OUTCOME_SUCCESS, RerankRecorder, RerankScore
+from thomas_ragx.retrieval.rerank import RerankRecorder, RerankScore
 
 # OpenRouter's alpha Decisions API, the endpoint core reaches through Genkit's System One plugin. The URL is
 # fixed because a built-in provider has no editable base URL in ragx.
 DECISIONS_URL: Final = "https://openrouter.ai/api/alpha/decisions"
 AUTHORIZATION_HEADER: Final = "Authorization"
-RETRY_AFTER_HEADER: Final = "Retry-After"
 KIND_DECISION: Final = "decision"
 QUESTION_TYPE: Final = "type"
 QUESTION_INSTRUCTIONS: Final = "instructions"

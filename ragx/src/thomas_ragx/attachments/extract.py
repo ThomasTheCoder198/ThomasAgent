@@ -4,11 +4,14 @@ from pathlib import Path
 from typing import Final
 
 from thomas_ragx.attachments.model import AttachmentMode
-from thomas_ragx.parsing.model import ParsedDocument
+from thomas_ragx.parsing.model import Block, ParsedDocument
+from thomas_ragx.parsing.registry import IMAGE_EXTENSIONS
 from thomas_ragx.parsing.service import ParseService, SpanAttributes
 
-IMAGE_EXTENSIONS: Final = frozenset({".png", ".jpg", ".jpeg"})
 MARKDOWN_SEPARATOR: Final = "\n\n"
+# Markers the model reads in the rendered text, in the product's default language.
+SHEET_MARKER: Final = "sheet"
+PAGE_MARKER: Final = "trang"
 
 
 @dataclass(frozen=True)
@@ -20,29 +23,26 @@ class ExtractResult:
     document: ParsedDocument | None = None
 
 
+def _marker(block: Block) -> tuple[str, object] | None:
+    if block.locator.sheet is not None:
+        return SHEET_MARKER, block.locator.sheet
+    if block.locator.page is not None:
+        return PAGE_MARKER, block.locator.page
+    return None
+
+
 def render_markdown(document: ParsedDocument) -> str:
     parts: list[str] = []
     previous: tuple[str, object] | None = None
     for block in document.blocks:
-        locator = block.locator
-        marker = (
-            ("sheet", locator.sheet)
-            if locator.sheet is not None
-            else ("trang", locator.page)
-            if locator.page is not None
-            else None
-        )
+        marker = _marker(block)
         if marker is not None and marker != previous:
             parts.append(f"[{marker[0]} {marker[1]}]")
         previous = marker
         parts.append(block.text)
     rendered = MARKDOWN_SEPARATOR.join(parts)
-    return (
-        MARKDOWN_SEPARATOR + rendered
-        if document.blocks
-        and (document.blocks[0].locator.page is not None or document.blocks[0].locator.sheet is not None)
-        else rendered
-    )
+    # A document that opens with a marker starts with a blank line.
+    return MARKDOWN_SEPARATOR + rendered if document.blocks and _marker(document.blocks[0]) else rendered
 
 
 async def extract_document(

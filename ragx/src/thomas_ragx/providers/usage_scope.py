@@ -12,14 +12,10 @@ from uuid import UUID
 import structlog
 
 from thomas_ragx.db.pool import Pool
+from thomas_ragx.platform.constants import OUTCOME_ERROR, OUTCOME_SUCCESS
 from thomas_ragx.platform.timing import elapsed_ms
 from thomas_ragx.providers import usage_repository
-from thomas_ragx.providers.usage import (
-    OUTCOME_ERROR,
-    OUTCOME_SUCCESS,
-    ProviderUsage,
-    collect_usage,
-)
+from thomas_ragx.providers.usage import ProviderUsage, collect_usage
 from thomas_ragx.providers.usage_repository import (
     COST_SOURCE_PRICE_TABLE,
     COST_SOURCE_PROVIDER,

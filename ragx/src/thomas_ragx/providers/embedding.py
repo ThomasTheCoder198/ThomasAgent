@@ -6,6 +6,7 @@ import litellm
 import structlog
 from tenacity import AsyncRetrying
 
+from thomas_ragx.platform.constants import OUTCOME_ERROR, OUTCOME_SUCCESS
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
@@ -13,8 +14,6 @@ from thomas_ragx.providers.litellm_errors import to_app_error
 from thomas_ragx.providers.usage import OPERATION_EMBEDDING, CallDetail, record_input_only_usage
 from thomas_ragx.registry.model import ModelHandle
 
-OUTCOME_SUCCESS: Final = "success"
-OUTCOME_ERROR: Final = "error"
 RESPONSE_INDEX: Final = "index"
 RESPONSE_EMBEDDING: Final = "embedding"
 log = structlog.get_logger(__name__)

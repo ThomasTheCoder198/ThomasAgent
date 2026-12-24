@@ -9,18 +9,12 @@ from datetime import datetime
 from typing import Final
 from uuid import UUID
 
-from thomas_ragx.platform.error_codes_gen import ErrorCode
-from thomas_ragx.platform.errors import AppError
+from thomas_ragx.platform.errors import FIELD_INVALID, field_error
 
-CODE_INVALID: Final = "INVALID"
 CODE_OUT_OF_RANGE: Final = "OUT_OF_RANGE"
 FIELD_CURSOR: Final = "cursor"
 FIELD_LIMIT: Final = "limit"
 TIME_CURSOR_PARTS: Final = 2
-
-
-def field_error(field: str, code: str) -> AppError:
-    return AppError(ErrorCode.VALIDATION_FAILED, details={"fields": [{"field": field, "code": code}]})
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,7 +55,7 @@ def decode_cursor(value: str, expected_parts: int) -> tuple[str, ...]:
             raise ValueError("cursor shape")  # noqa: TRY301 - reject malformed decoded data in this validator
         return tuple(parts)
     except (ValueError, binascii.Error, json.JSONDecodeError, TypeError):
-        raise field_error(FIELD_CURSOR, CODE_INVALID) from None
+        raise field_error(FIELD_CURSOR, FIELD_INVALID) from None
 
 
 def encode_time_cursor(created_at: datetime, row_id: UUID) -> str:
@@ -73,4 +67,4 @@ def decode_time_cursor(value: str) -> tuple[datetime, UUID]:
     try:
         return datetime.fromisoformat(first), UUID(second)
     except ValueError:
-        raise field_error(FIELD_CURSOR, CODE_INVALID) from None
+        raise field_error(FIELD_CURSOR, FIELD_INVALID) from None

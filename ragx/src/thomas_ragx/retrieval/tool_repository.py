@@ -4,9 +4,9 @@ from uuid import UUID
 
 from psycopg.rows import DictRow
 
-from thomas_ragx.kb.repository import Connection
+from thomas_ragx.db.pool import Connection
+from thomas_ragx.kb.model import SEARCHABLE_STATUSES
 
-SEARCHABLE: Final = ["ready", "degraded"]
 BEFORE_FIRST_POSITION: Final = -1  # block positions start at 0
 
 
@@ -16,7 +16,7 @@ async def searchable_file(conn: Connection, org_id: str, kb_id: UUID, file_id: U
             b"SELECT id, name FROM kb_files WHERE id = %s AND org_id = %s AND kb_id = %s AND "
             b"deleted_at IS NULL "
             b"AND status = ANY(%s)",
-            (file_id, org_id, kb_id, SEARCHABLE),
+            (file_id, org_id, kb_id, SEARCHABLE_STATUSES),
         )
     ).fetchone()
 
@@ -40,7 +40,7 @@ async def node_in_kb(conn: Connection, org_id: str, kb_id: UUID, node_id: UUID) 
             b"f ON f.id = n.file_id "
             b"WHERE n.id = %s AND n.org_id = %s AND n.kb_id = %s AND f.deleted_at IS NULL AND "
             b"f.status = ANY(%s)",
-            (node_id, org_id, kb_id, SEARCHABLE),
+            (node_id, org_id, kb_id, SEARCHABLE_STATUSES),
         )
     ).fetchone()
 

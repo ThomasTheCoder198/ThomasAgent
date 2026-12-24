@@ -6,13 +6,12 @@ import litellm
 import structlog
 from tenacity import AsyncRetrying
 
+from thomas_ragx.platform.constants import OUTCOME_ERROR, OUTCOME_SUCCESS
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
 from thomas_ragx.providers.litellm_errors import to_app_error
 from thomas_ragx.providers.usage import OPERATION_CHAT, CallDetail, record_reported_usage
 from thomas_ragx.registry.model import ModelHandle
 
-OUTCOME_SUCCESS: Final = "success"
-OUTCOME_ERROR: Final = "error"
 ROLE_USER: Final = "user"
 USAGE_INPUT_TOKENS: Final = "prompt_tokens"
 USAGE_OUTPUT_TOKENS: Final = "completion_tokens"

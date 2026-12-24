@@ -4,6 +4,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, Final
 
+from thomas_ragx.platform.constants import OUTCOME_SUCCESS
 from thomas_ragx.registry.model import ModelHandle
 
 OPERATION_EMBEDDING: Final = "embedding"
@@ -11,8 +12,6 @@ OPERATION_RERANK: Final = "rerank"
 OPERATION_VISION: Final = "vision"
 OPERATION_CHAT: Final = "chat"
 OPERATION_PARSE: Final = "parse"
-OUTCOME_SUCCESS: Final = "success"
-OUTCOME_ERROR: Final = "error"
 
 
 @dataclass(frozen=True)

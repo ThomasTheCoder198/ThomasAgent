@@ -6,11 +6,11 @@ import httpx
 from thomas_ragx.platform.constants import HTTP_STATUS_RATE_LIMITED, HTTP_STATUS_SERVER_ERROR
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
+from thomas_ragx.platform.retry import RETRY_AFTER_HEADER
 from thomas_ragx.registry.model import ProviderAccess
 
 RERANK_URL: Final = "https://openrouter.ai/api/v1/rerank"
 AUTHORIZATION_HEADER: Final = "Authorization"
-RETRY_AFTER_HEADER: Final = "Retry-After"
 
 
 async def rerank(

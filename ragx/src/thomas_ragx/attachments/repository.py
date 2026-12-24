@@ -3,7 +3,7 @@ from uuid import UUID
 
 from psycopg.rows import DictRow
 
-from thomas_ragx.kb.repository import Connection
+from thomas_ragx.db.pool import Connection
 
 
 async def get(

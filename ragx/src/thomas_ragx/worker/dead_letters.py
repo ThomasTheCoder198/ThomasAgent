@@ -6,22 +6,15 @@ from typing import Any, Final, cast
 import structlog
 from redis.asyncio import Redis
 
-from thomas_ragx.db.outbox import KNOWN_STREAMS
-from thomas_ragx.platform.pagination import (
-    CODE_INVALID,
-    FIELD_CURSOR,
-    decode_cursor,
-    encode_cursor,
-    field_error,
-)
-from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND, UTC_OFFSET_SUFFIX, UTC_SUFFIX
+from thomas_ragx.db.outbox import KNOWN_STREAMS, PAYLOAD_FILE_ID, PAYLOAD_KB_ID
+from thomas_ragx.platform.errors import FIELD_INVALID, field_error
+from thomas_ragx.platform.pagination import FIELD_CURSOR, decode_cursor, encode_cursor
+from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND, utc_iso
 from thomas_ragx.worker.consumer import DEAD_LETTER_SUFFIX, FIELD_DELIVERIES, FIELD_ERROR
 from thomas_ragx.worker.dlq import DISCARD_SCRIPT, DeadLetterReplayer, is_valid_entry_id
 from thomas_ragx.worker.relay import FIELD_ORG_ID, FIELD_PAYLOAD, FIELD_REQUEST_ID
 
-FIELD_FILE_ID: Final = "file_id"
 FIELD_FILE_ID_CAMEL: Final = "fileId"
-FIELD_KB_ID: Final = "kb_id"
 FIELD_KB_ID_CAMEL: Final = "kbId"
 FIELD_RUN_ID: Final = "run_id"
 FIELD_RUN_ID_CAMEL: Final = "runId"
@@ -40,11 +33,7 @@ log = structlog.get_logger(__name__)
 
 def failed_at(entry_id: str) -> str:
     milliseconds = int(entry_id.split("-", maxsplit=1)[0])
-    return (
-        datetime.fromtimestamp(milliseconds / MILLISECONDS_PER_SECOND, UTC)
-        .isoformat()
-        .replace(UTC_OFFSET_SUFFIX, UTC_SUFFIX)
-    )
+    return utc_iso(datetime.fromtimestamp(milliseconds / MILLISECONDS_PER_SECOND, UTC))
 
 
 def _payload_ids(raw: str) -> dict[str, str]:
@@ -56,8 +45,8 @@ def _payload_ids(raw: str) -> dict[str, str]:
         return {}
     ids: dict[str, str] = {}
     for output, aliases in (
-        (FIELD_FILE_ID_CAMEL, (FIELD_FILE_ID, FIELD_FILE_ID_CAMEL)),
-        (FIELD_KB_ID_CAMEL, (FIELD_KB_ID, FIELD_KB_ID_CAMEL)),
+        (FIELD_FILE_ID_CAMEL, (PAYLOAD_FILE_ID, FIELD_FILE_ID_CAMEL)),
+        (FIELD_KB_ID_CAMEL, (PAYLOAD_KB_ID, FIELD_KB_ID_CAMEL)),
         (FIELD_RUN_ID_CAMEL, (FIELD_RUN_ID, FIELD_RUN_ID_CAMEL)),
         (FIELD_CONVERSATION_ID_CAMEL, (FIELD_CONVERSATION_ID, FIELD_CONVERSATION_ID_CAMEL)),
     ):
@@ -135,5 +124,5 @@ def dead_letter_cursor(item: dict[str, Any]) -> str:
 def decode_dead_letter_cursor(value: str) -> tuple[str, str]:
     entry_id, stream = decode_cursor(value, DEAD_LETTER_CURSOR_PARTS)
     if stream not in KNOWN_STREAMS or not is_valid_entry_id(entry_id):
-        raise field_error(FIELD_CURSOR, CODE_INVALID)
+        raise field_error(FIELD_CURSOR, FIELD_INVALID)
     return entry_id, stream

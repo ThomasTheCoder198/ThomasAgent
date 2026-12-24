@@ -1,12 +1,19 @@
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from time import perf_counter
-from typing import Any, Final
+from typing import Any
 from uuid import UUID
 
 from thomas_ragx.db.pool import Pool
+from thomas_ragx.eval.compare import (
+    METRIC_LOCATOR,
+    METRIC_MRR,
+    METRIC_NO_EVIDENCE,
+    METRIC_RECALL,
+    RECALL_KS,
+)
 from thomas_ragx.eval.cost import CallCost, ModelPrice, price_call, retrieval_cost
-from thomas_ragx.eval.golden import Expected, GoldenItem, normalize
+from thomas_ragx.eval.golden import NO_EVIDENCE_CATEGORIES, Expected, GoldenItem, normalize
 from thomas_ragx.eval.report import (
     P50,
     P95,
@@ -17,22 +24,10 @@ from thomas_ragx.eval.report import (
     percentile,
 )
 from thomas_ragx.eval.slices import by_slice, slice_ids
-from thomas_ragx.kb.model import KnowledgeBase
+from thomas_ragx.kb.model import SEARCHABLE_STATUSES, KnowledgeBase
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
 from thomas_ragx.providers.usage import ProviderUsage, collect_usage
-from thomas_ragx.retrieval.search_service import (
-    SEARCHABLE_STATUSES,
-    SearchAnswer,
-    SearchFilters,
-    SearchService,
-)
-
-NO_EVIDENCE_CATEGORIES: Final = frozenset({"A1", "A4", "A5"})
-DEFAULT_KS: Final = (5, 8)
-METRIC_RECALL: Final = "recall@{k}"
-METRIC_MRR: Final = "mrr"
-METRIC_LOCATOR: Final = "locatorAccuracy"
-METRIC_NO_EVIDENCE: Final = "noEvidenceRate"
+from thomas_ragx.retrieval.search_service import SearchAnswer, SearchFilters, SearchService
 
 
 def _price_of(usage: ProviderUsage) -> ModelPrice | None:
@@ -61,7 +56,7 @@ class EvalRunner:
         pool: Pool,
         search: SearchService,
         *,
-        ks: Sequence[int] = DEFAULT_KS,
+        ks: Sequence[int] = RECALL_KS,
         clock: Callable[[], float] = perf_counter,
     ) -> None:
         self._pool = pool
@@ -119,6 +114,24 @@ class EvalRunner:
         return None
 
     @staticmethod
+    def _quoting_blocks(
+        e: Expected, answer: SearchAnswer, blocks: dict[str, list[dict[str, Any]]]
+    ) -> tuple[list[tuple[str, Any]], list[tuple[str, Any]]]:
+        """(block id, locator) of the blocks holding the quote: all in its file, and the cited ones."""
+        quote = normalize(e.quote)
+        truth = [
+            (b["block_id"], b["locator"]) for b in blocks.get(e.file, []) if quote in normalize(b["text"])
+        ]
+        cited = [
+            (block.block_id, block.locator)
+            for r in answer.results
+            if r.file_name == e.file
+            for block in r.blocks
+            if quote in normalize(block.text)
+        ]
+        return truth, cited
+
+    @staticmethod
     def _locator_matches(
         answer: SearchAnswer, expected: Sequence[Expected], blocks: dict[str, list[dict[str, Any]]]
     ) -> tuple[bool, ...]:
@@ -127,18 +140,7 @@ class EvalRunner:
         for e in expected:
             if not e.quote:
                 continue
-            truth = [
-                (b["block_id"], b["locator"])
-                for b in blocks.get(e.file, [])
-                if normalize(e.quote) in normalize(b["text"])
-            ]
-            cited = [
-                (block.block_id, block.locator)
-                for r in answer.results
-                if r.file_name == e.file
-                for block in r.blocks
-                if normalize(e.quote) in normalize(block.text)
-            ]
+            truth, cited = EvalRunner._quoting_blocks(e, answer, blocks)
             if cited:
                 matches.append(any(c in truth for c in cited))
         return tuple(matches)
@@ -153,21 +155,9 @@ class EvalRunner:
         hits = 0
         for e in expected:
             if e.quote:
-                truth = [
-                    (b["block_id"], b["locator"])
-                    for b in blocks.get(e.file, [])
-                    if normalize(e.quote) in normalize(b["text"])
-                ]
-                cited = [
-                    (block.block_id, block.locator)
-                    for r in answer.results
-                    if r.file_name == e.file
-                    for block in r.blocks
-                    if normalize(e.quote) in normalize(block.text)
-                ]
-                hits += any(
-                    c in truth for c in cited
-                )  # an unretrieved quote scores 0 instead of being skipped
+                truth, cited = EvalRunner._quoting_blocks(e, answer, blocks)
+                # An unretrieved quote scores 0 instead of being skipped.
+                hits += any(c in truth for c in cited)
             else:
                 hits += any(
                     EvalRunner._page_hit(r.blocks, e.page) for r in answer.results if r.file_name == e.file

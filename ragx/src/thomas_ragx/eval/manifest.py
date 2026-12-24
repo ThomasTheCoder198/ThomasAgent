@@ -1,15 +1,14 @@
-import hashlib
 import json
-import os
 import re
-import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
+from thomas_ragx.eval.freeze import write_text_atomic
+from thomas_ragx.eval.golden import file_sha256
+
 SUPPORTED_VERSION: Final = 1
-HASH_CHUNK_BYTES: Final = 1 << 20
 SHA256_HEX_LENGTH: Final = 64
 SHA256_PATTERN: Final = re.compile(rf"[0-9a-fA-F]{{{SHA256_HEX_LENGTH}}}")
 # JSON key -> dataclass field; the optional ones are filled by `fetch`.
@@ -102,22 +101,7 @@ def save_manifest(path: Path, manifest: Sequence[ManifestDocument]) -> None:
     """Atomic: a temp file in the same directory, then rename (6.1 global constraints)."""
     documents = [{key: getattr(doc, attr) for key, attr in KEYS.items()} for doc in manifest]
     body = json.dumps({"version": SUPPORTED_VERSION, "documents": documents}, ensure_ascii=False, indent=1)
-    fd, temp = tempfile.mkstemp(dir=path.parent, prefix=".manifest-")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(body + "\n")
-        Path(temp).replace(path)
-    except BaseException:
-        Path(temp).unlink(missing_ok=True)
-        raise
-
-
-def _sha256_of(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        while chunk := handle.read(HASH_CHUNK_BYTES):
-            digest.update(chunk)
-    return digest.hexdigest()
+    write_text_atomic(path, body + "\n")
 
 
 def verify_manifest(manifest: Sequence[ManifestDocument], sources_dir: Path) -> list[str]:
@@ -129,6 +113,6 @@ def verify_manifest(manifest: Sequence[ManifestDocument], sources_dir: Path) -> 
         stored = sources_dir / stored_name(doc, doc.sha256)
         if not stored.is_file():
             problems.append(f"{doc.file}: missing {stored.name}")
-        elif _sha256_of(stored) != doc.sha256:
+        elif file_sha256(stored) != doc.sha256:
             problems.append(f"{doc.file}: sha256 mismatch for {stored.name}")
     return problems

@@ -5,10 +5,9 @@ from typing import Final
 import structlog
 from redis.asyncio import Redis
 
-from thomas_ragx.db.outbox import STREAM_INGEST_REQUESTED, enqueue_outbox
+from thomas_ragx.db.outbox import STREAM_INGEST_REQUESTED, enqueue_outbox, ingest_payload
 from thomas_ragx.db.pool import Pool
 from thomas_ragx.ingest import repository as ingest
-from thomas_ragx.ingest.job import FIELD_FILE_ID, FIELD_KB_ID, FIELD_VERSION
 from thomas_ragx.ingest.repository import StalledFile
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.request_id import new_job_id
@@ -24,11 +23,6 @@ log = structlog.get_logger(__name__)
 class RecoveryResult:
     requeued: int
     failed: int
-
-
-def _payload(file: StalledFile) -> dict[str, object]:
-    # The same shape as the confirm and retry messages, so the normal ingest handler runs it.
-    return {FIELD_KB_ID: str(file.kb_id), FIELD_FILE_ID: str(file.file_id), FIELD_VERSION: file.version}
 
 
 class IngestRecovery:
@@ -51,7 +45,8 @@ class IngestRecovery:
             requeued = await ingest.requeue_stalled(conn, self._grace, self._max)
             request_ids = [new_job_id() for _ in requeued]
             for file, request_id in zip(requeued, request_ids, strict=True):
-                await enqueue_outbox(conn, file.org_id, STREAM_INGEST_REQUESTED, _payload(file), request_id)
+                payload = ingest_payload(file.kb_id, file.file_id, file.version)
+                await enqueue_outbox(conn, file.org_id, STREAM_INGEST_REQUESTED, payload, request_id)
         for file, request_id in zip(requeued, request_ids, strict=True):  # logged only once committed
             log.warning(
                 "stalled ingest requeued",
@@ -91,11 +86,12 @@ class IngestRecovery:
         )
 
     async def _write_dead_letter(self, file: StalledFile, request_id: str) -> None:
+        payload = ingest_payload(file.kb_id, file.file_id, file.version)
         # The row is already failed (retryable from the UI); the dead letter adds the replay path.
         await self._redis.xadd(
             STREAM_INGEST_REQUESTED + DEAD_LETTER_SUFFIX,
             {
-                FIELD_PAYLOAD: json.dumps(_payload(file), sort_keys=True),
+                FIELD_PAYLOAD: json.dumps(payload, sort_keys=True),
                 FIELD_REQUEST_ID: request_id,
                 FIELD_ORG_ID: file.org_id,
                 FIELD_OUTBOX_ID: "",

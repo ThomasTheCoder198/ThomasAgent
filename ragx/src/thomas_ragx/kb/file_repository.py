@@ -4,8 +4,8 @@ from uuid import UUID
 
 from psycopg.rows import DictRow
 
+from thomas_ragx.db.pool import Connection
 from thomas_ragx.kb.model import FileStatus, KbFile, UploadSlot
-from thomas_ragx.kb.repository import Connection
 
 OPERATION_UPLOAD: Final = "upload"
 OPERATION_CONFIRM: Final = "confirm"

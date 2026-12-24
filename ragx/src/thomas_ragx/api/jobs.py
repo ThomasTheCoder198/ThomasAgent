@@ -1,4 +1,3 @@
-from datetime import UTC
 from time import perf_counter
 from typing import Annotated, Any, Final
 
@@ -16,7 +15,7 @@ from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.http_response import page_body, request_id_of, success_body
 from thomas_ragx.platform.pagination import page_params
-from thomas_ragx.platform.timing import UTC_OFFSET_SUFFIX, UTC_SUFFIX, elapsed_ms
+from thomas_ragx.platform.timing import elapsed_ms, utc_iso
 from thomas_ragx.resources import Resources
 from thomas_ragx.worker.dead_letters import DeadLetterAdmin, dead_letter_cursor, decode_dead_letter_cursor
 
@@ -105,11 +104,7 @@ async def ingest_summary(request: Request, caller: JobsAdminCaller) -> dict[str,
     async with pool.connection() as conn:
         counts, oldest_pending = await count_by_status(conn, caller.org_id)
     total = sum(counts.values())
-    oldest_at = (
-        oldest_pending.astimezone(UTC).isoformat().replace(UTC_OFFSET_SUFFIX, UTC_SUFFIX)
-        if oldest_pending is not None
-        else None
-    )
+    oldest_at = utc_iso(oldest_pending) if oldest_pending is not None else None
     data = {FIELD_BY_STATUS: counts, FIELD_OLDEST_PENDING_AT: oldest_at}
     _log_boundary("ingest summary read", started, request, caller, total)
     return success_body(data, request_id_of(request))

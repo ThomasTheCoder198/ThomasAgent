@@ -9,11 +9,10 @@ from pptx import Presentation
 
 from thomas_ragx.parsing.locators import DATALAB_EXTENSIONS
 from thomas_ragx.parsing.office import EMU_PER_POINT
-from thomas_ragx.parsing.registry import IMAGE_EXTENSIONS
+from thomas_ragx.parsing.registry import IMAGE_EXTENSIONS, PDF_EXTENSION
 
 type PageSize = tuple[float, float]
 
-PDF_EXTENSION: Final = ".pdf"
 DOCX_EXTENSION: Final = ".docx"
 PPTX_EXTENSION: Final = ".pptx"
 log = structlog.get_logger(__name__)

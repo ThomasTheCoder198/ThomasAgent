@@ -2,9 +2,9 @@ from collections.abc import Iterable
 from typing import Any, Final
 from uuid import UUID
 
-from psycopg import AsyncConnection
 from psycopg.rows import DictRow
 
+from thomas_ragx.db.pool import Connection
 from thomas_ragx.registry.model import (
     Capability,
     ModelFacts,
@@ -16,7 +16,6 @@ from thomas_ragx.registry.model import (
 )
 from thomas_ragx.registry.vault import Sealed
 
-type Connection = AsyncConnection[DictRow]
 MODEL_COLUMNS: Final = (
     b"id, provider_id, name, capabilities, capabilities_edited, embedding_dims, context_window, "
     b"input_cost_per_token, output_cost_per_token, source"

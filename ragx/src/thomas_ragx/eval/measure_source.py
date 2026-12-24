@@ -7,17 +7,17 @@ from qdrant_client import AsyncQdrantClient
 
 from thomas_ragx.db.pool import Pool
 from thomas_ragx.eval.measures import CollectionInfo, DocParse
+from thomas_ragx.ingest.pipeline import SPAN_INGEST_PARSE
 from thomas_ragx.kb import repository as kbs
+from thomas_ragx.kb.model import SEARCHABLE_STATUSES
 from thomas_ragx.parsing.service import ATTR_COST, SPAN_DATALAB
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.retrieval.qdrant_store import DENSE_VECTOR, tenant_filter
-from thomas_ragx.retrieval.search_service import SEARCHABLE_STATUSES
 
 # Phoenix 20.19 REST: spans of a project, cursor paged (confirm against /openapi.json at 6.1-8).
 ROUTE_PROJECT_SPANS: Final = "/v1/projects/{project}/spans"
 SPAN_PAGE_LIMIT: Final = 1000
-SPAN_INGEST_PARSE: Final = "rag.ingest.parse"
 ATTR_FILE_ID: Final = "file_id"
 ATTR_KB_ID: Final = "kb_id"
 

@@ -7,11 +7,11 @@ from uuid import UUID
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
 
-from thomas_ragx.db.outbox import PURGE_KIND_FILE, STREAM_KB_PURGE_REQUESTED, enqueue_outbox
+from thomas_ragx.db.outbox import STREAM_KB_PURGE_REQUESTED, enqueue_outbox, file_purge_payload
+from thomas_ragx.db.pool import Connection
 from thomas_ragx.ingest.job import IngestJob
 from thomas_ragx.ingest.outline import Outline
 from thomas_ragx.kb.model import FileStatus
-from thomas_ragx.kb.repository import Connection
 from thomas_ragx.parsing.model import Block, ParsedDocument
 
 IN_PROGRESS: Final = (
@@ -311,6 +311,6 @@ async def supersede_older_versions(conn: Connection, target: IngestTarget, reque
     ).fetchall()
     retired = [row["id"] for row in rows]
     for file_id in retired:
-        payload = {"kind": PURGE_KIND_FILE, "kb_id": str(target.kb_id), "file_id": str(file_id)}
+        payload = file_purge_payload(target.kb_id, file_id)
         await enqueue_outbox(conn, target.org_id, STREAM_KB_PURGE_REQUESTED, payload, request_id)
     return retired

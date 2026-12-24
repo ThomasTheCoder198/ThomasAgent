@@ -1,15 +1,14 @@
 from typing import Final
 from uuid import UUID
 
-from psycopg import AsyncConnection
 from psycopg.rows import DictRow
 
+from thomas_ragx.db.pool import Connection
 from thomas_ragx.kb.model import KnowledgeBase, Org, collection_name_for
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.registry.model import ModelRecord
 
-type Connection = AsyncConnection[DictRow]
 KB_SELECT: Final = (
     b"SELECT kb.id, kb.org_id, kb.name, kb.is_default, kb.embedding_dims, kb.embedding_model_id, "
     b"kb.collection_name, kb.describe_images, kb.embedding_dimensions_requested, "

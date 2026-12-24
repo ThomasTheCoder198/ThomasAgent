@@ -9,11 +9,12 @@ import structlog
 from redis.asyncio import Redis
 from redis.exceptions import ResponseError
 
-from thomas_ragx.db.outbox import PURGE_KIND_ORG
+from thomas_ragx.db.outbox import PAYLOAD_KIND, PURGE_KIND_ORG
+from thomas_ragx.platform.constants import OUTCOME_SUCCESS
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.request_id import is_valid_request_id, new_job_id
 from thomas_ragx.platform.timing import elapsed_ms
-from thomas_ragx.worker.metrics import OUTCOME_DEAD_LETTER, OUTCOME_RETRY, OUTCOME_SUCCESS
+from thomas_ragx.worker.metrics import OUTCOME_DEAD_LETTER, OUTCOME_RETRY
 from thomas_ragx.worker.relay import FIELD_ORG_ID, FIELD_OUTBOX_ID, FIELD_PAYLOAD, FIELD_REQUEST_ID
 
 CONSUMER_GROUP: Final = "ragx-worker"
@@ -102,7 +103,11 @@ class StreamConsumer:
         self._is_org_deleted = is_org_deleted
 
     async def _discard_deleted(self, message: StreamMessage | None, key: str, entry_id: str | bytes) -> bool:
-        if self._is_org_deleted is None or message is None or message.payload.get("kind") == PURGE_KIND_ORG:
+        if (
+            self._is_org_deleted is None
+            or message is None
+            or message.payload.get(PAYLOAD_KIND) == PURGE_KIND_ORG
+        ):
             return False
         if not await self._is_org_deleted(message.org_id):
             return False

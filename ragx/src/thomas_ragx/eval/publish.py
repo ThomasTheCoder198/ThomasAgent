@@ -17,6 +17,7 @@ DATASET_PREFIX: Final = "m6-golden-"
 DATASET_HASH_CHARS: Final = 12
 ANNOTATOR_KIND: Final = "CODE"
 CONTENT_FLAG: Final = "--include-content"
+UNKNOWN_IDS_SHOWN: Final = 5
 
 
 class PublishError(Exception):
@@ -123,7 +124,7 @@ async def publish(
     scores = _scores(report)
     unknown = sorted(set(scores) - examples.keys())
     if unknown:
-        raise PublishError(f"dataset {name} has no example for ids {unknown[:5]}")
+        raise PublishError(f"dataset {name} has no example for ids {unknown[:UNKNOWN_IDS_SHOWN]}")
     experiment = await _send(
         client,
         "POST",

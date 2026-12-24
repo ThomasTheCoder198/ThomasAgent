@@ -1,9 +1,9 @@
 from collections.abc import Mapping
 from typing import Any, Final
 
-from thomas_ragx.registry.listing import LISTING_ROUTES, ListedModel
+from thomas_ragx.registry.listing import ListedModel
 from thomas_ragx.registry.model import ProviderAccess
-from thomas_ragx.registry.model_info import MODE_CAPABILITIES, facts_from_info
+from thomas_ragx.registry.model_info import LITELLM_PROVIDER_NAMES, MODE_CAPABILITIES, facts_from_info
 
 PROVIDER_FIELD: Final = "litellm_provider"
 MODE_FIELD: Final = "mode"
@@ -34,4 +34,4 @@ class CatalogLister:
     """Providers without a useful list endpoint: LiteLLM's bundled map, so Sync makes no network call."""
 
     async def list_models(self, access: ProviderAccess) -> list[ListedModel]:
-        return _catalog_entries(LISTING_ROUTES[access.kind].litellm_provider)
+        return _catalog_entries(LITELLM_PROVIDER_NAMES[access.kind])

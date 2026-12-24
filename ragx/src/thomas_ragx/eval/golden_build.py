@@ -27,7 +27,7 @@ from thomas_ragx.eval.golden import (
     normalize,
 )
 from thomas_ragx.eval.manifest import ManifestDocument, stored_name
-from thomas_ragx.parsing.registry import local_registry
+from thomas_ragx.parsing.registry import PDF_EXTENSION, local_registry
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
 from thomas_ragx.providers.litellm_errors import to_app_error
 from thomas_ragx.registry.model import Capability, ModelHandle
@@ -74,7 +74,6 @@ CHARS_PER_TOKEN: Final = 4
 DEFAULT_MAX_INPUT_CHARS: Final = 30_000 * CHARS_PER_TOKEN
 VERDICT_MAX_TOKENS: Final = 300
 PNG_MIME: Final = "image/png"
-PDF_SUFFIX: Final = ".pdf"
 STYLE_CLEAN: Final = "clean"
 STYLE_USER: Final = "user"
 VERIFIER_NOTE: Final = "verifierNote"
@@ -439,7 +438,7 @@ def _figure_problem(doc: DocText, item: GoldenItem, chart_rule: ChartRegionRule 
 def _page_text_outside_chart(doc: DocText, number: int, chart_rule: ChartRegionRule | None) -> str:
     """R-8j: a chart's own labels are not a second source; without a chart region the whole page counts."""
     whole = doc.pages[number - 1]
-    if chart_rule is None or doc.path is None or doc.path.suffix.lower() != PDF_SUFFIX:
+    if chart_rule is None or doc.path is None or doc.path.suffix.lower() != PDF_EXTENSION:
         return whole
     outside = outside_chart_text(doc.path, number, chart_rule)
     return whole if outside is None else outside
@@ -630,7 +629,7 @@ def figure_candidates(
     doc: DocText, *, min_area_ratio: float, chart_rule: ChartRegionRule | None = None
 ) -> list[FigureCandidate]:
     """Chart-sized PDF pages with their text-layer number counts, for the operator picking pages."""
-    if doc.path is None or doc.path.suffix.lower() != PDF_SUFFIX:
+    if doc.path is None or doc.path.suffix.lower() != PDF_EXTENSION:
         return []
     candidates = []
     for number, ratio in _chart_area_ratios(doc.path).items():
@@ -653,7 +652,7 @@ def plan_figure_pages(
     candidates = [
         (doc.file, tuple(figure_pages(doc.path, min_area_ratio=min_area_ratio)[:per_doc]))
         for doc in docs
-        if doc.path is not None and doc.path.suffix.lower() == PDF_SUFFIX
+        if doc.path is not None and doc.path.suffix.lower() == PDF_EXTENSION
     ]
     plan: dict[str, tuple[int, ...]] = {}
     total = 0
@@ -679,7 +678,7 @@ def load_figure_pages(path: Path, docs: Sequence[DocText]) -> dict[str, tuple[in
         doc = by_file.get(file)
         if doc is None:
             raise GoldenInputError(f"{path.name}: {file} is not a document that could be parsed")
-        if doc.path is None or doc.path.suffix.lower() != PDF_SUFFIX:
+        if doc.path is None or doc.path.suffix.lower() != PDF_EXTENSION:
             raise GoldenInputError(f"{path.name}: {file} is not a PDF, only PDF pages can be rendered")
         if not isinstance(pages, list) or not pages:
             raise GoldenInputError(f"{path.name}: {file} lists no pages")
@@ -739,7 +738,7 @@ def load_doc_texts(docs: Sequence[ManifestDocument], sources: Path) -> tuple[lis
                 by_page[block.locator.page or 1].append(block.text)
             count = max(parsed.page_count or 1, *by_page, 1)
             pages = tuple("\n".join(by_page.get(number, [])) for number in range(1, count + 1))
-            if not any(page.strip() for page in pages) and path.suffix.lower() != PDF_SUFFIX:
+            if not any(page.strip() for page in pages) and path.suffix.lower() != PDF_EXTENSION:
                 skipped[doc.file] = "no text layer"
             else:
                 loaded.append(DocText(doc.file, pages, path, doc.format, doc.lang))
@@ -779,11 +778,11 @@ def price_of(handle: ModelHandle) -> Price:
     )
 
 
-def requires_vision(handle: ModelHandle) -> bool:
+def has_vision(handle: ModelHandle) -> bool:
     return Capability.VISION in handle.record.capabilities
 
 
-class LiteLlmCompleter:
+class LiteLLMCompleter:
     """One LiteLLM chat call with the model's own key; document text only ever travels in the user message."""
 
     def __init__(

@@ -15,7 +15,7 @@ from thomas_ragx.parsing.locators import DATALAB_EXTENSIONS
 from thomas_ragx.parsing.model import Block, BlockType, ParsedDocument, ParseProvider, pdf_bbox
 from thomas_ragx.parsing.page_sizes import read_page_sizes
 from thomas_ragx.parsing.pdf_router import PdfRoute
-from thomas_ragx.parsing.registry import IMAGE_EXTENSIONS, ParserRegistry
+from thomas_ragx.parsing.registry import IMAGE_EXTENSIONS, PDF_EXTENSION, ParserRegistry
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.timing import elapsed_ms
@@ -24,7 +24,6 @@ from thomas_ragx.providers.usage import OPERATION_PARSE, CallDetail, record_vend
 
 SPAN_DATALAB: Final = "rag.parse.datalab"
 SPAN_LOCAL: Final = "rag.parse.local"
-PDF_EXTENSION: Final = ".pdf"
 ATTR_ROUTE: Final = "parse.route"
 ATTR_PROVIDER: Final = "parse.provider"
 ATTR_MODE: Final = "parse.mode"

@@ -57,6 +57,10 @@ class FileStatus(StrEnum):
     DEGRADED = "degraded"
 
 
+# The statuses whose blocks retrieval may return; a list because psycopg adapts a list to a SQL array.
+SEARCHABLE_STATUSES: Final = [FileStatus.READY.value, FileStatus.DEGRADED.value]
+
+
 @dataclass(frozen=True)
 class KbFile:
     id: UUID

@@ -24,8 +24,7 @@ from thomas_ragx.kb.upload import content_type_for, normalize_file_name
 from thomas_ragx.parsing.service import ParseService
 from thomas_ragx.platform.config import Config
 from thomas_ragx.platform.error_codes_gen import ErrorCode
-from thomas_ragx.platform.errors import AppError
-from thomas_ragx.platform.pagination import field_error
+from thomas_ragx.platform.errors import AppError, field_error
 from thomas_ragx.platform.request_id import new_job_id
 
 

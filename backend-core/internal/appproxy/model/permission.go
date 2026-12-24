@@ -2,6 +2,8 @@ package model
 
 import (
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 
 	membershipmw "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/middleware"
@@ -17,6 +19,7 @@ var (
 
 const (
 	pathSeparator  = "/"
+	doubleSlash    = "//"
 	currentSegment = "."
 	parentSegment  = ".."
 )
@@ -33,6 +36,23 @@ const (
 
 // citationActions open a cited file; chat members need them without the Knowledge Base permission.
 var citationActions = []string{"preview", "download-url"}
+
+// appPathPattern allows unreserved URL characters and slashes only (spec §14.2); the router already percent-decoded.
+var appPathPattern = regexp.MustCompile(`^[A-Za-z0-9._~/-]+$`)
+
+// CanonicalAppPath is the path forwarded to the app, gin's leading slash removed. It refuses what is not already
+// canonical, because ragx would get a path other than the one checked: "..", a "." segment (JoinPath would drop it) and
+// "//" (checked on raw, so a leading one is not hidden by the trim). An empty path or a trailing slash is refused too
+// (ruling P6): ragx would redirect it, which the error table would turn into a misleading 503.
+func CanonicalAppPath(raw string) (string, bool) {
+	path := strings.TrimPrefix(raw, pathSeparator)
+	if path == "" || strings.HasSuffix(path, pathSeparator) || strings.Contains(raw, doubleSlash) ||
+		strings.Contains(path, parentSegment) || slices.Contains(strings.Split(path, pathSeparator), currentSegment) ||
+		!appPathPattern.MatchString(path) {
+		return "", false
+	}
+	return path, true
+}
 
 // NormalizeAppPath is the path the permission decision is made on: duplicate slashes collapsed, "." dropped and
 // ".." resolved (never above the root), so "knowledge-bases/x/../../orgs" is judged as "orgs". gin has already
@@ -87,13 +107,7 @@ func isCitationOpen(method string, segments []string) bool {
 	if method != http.MethodGet || len(segments) != kbCitationSegments || segments[kbFilesSegmentIndex] != kbFilesSegment {
 		return false
 	}
-	last := segments[len(segments)-1]
-	for _, action := range citationActions {
-		if last == action {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(citationActions, segments[len(segments)-1])
 }
 
 func actionFor(group, method string, segments []string) (string, bool) {

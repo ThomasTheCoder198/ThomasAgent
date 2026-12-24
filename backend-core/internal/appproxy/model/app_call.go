@@ -4,14 +4,9 @@ import (
 	"net/http"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/apptoken"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 )
 
-const (
-	PathParamAppPath = "path"
-	// HeaderIdempotencyKey is httpx's spelling, so the proxy and the access log never drift.
-	HeaderIdempotencyKey = httpx.HeaderIdempotencyKey
-)
+const PathParamAppPath = "path"
 
 // AppCall is what the proxy controller read from the browser's request; nothing else can be forwarded.
 type AppCall struct {

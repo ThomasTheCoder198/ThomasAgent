@@ -40,7 +40,7 @@ func (c *AppProxyController) HandleForward(ctx *gin.Context) {
 	result, err := c.appProxyService.Forward(ctx.Request.Context(), model.AppCall{
 		Method: ctx.Request.Method, Path: ctx.Param(model.PathParamAppPath), RawQuery: ctx.Request.URL.RawQuery,
 		Route: ctx.FullPath(), ContentType: ctx.GetHeader(httpx.HeaderContentType),
-		IdempotencyKey: ctx.GetHeader(model.HeaderIdempotencyKey), AcceptLanguage: ctx.GetHeader(httpx.HeaderAcceptLanguage), Body: body,
+		IdempotencyKey: ctx.GetHeader(httpx.HeaderIdempotencyKey), AcceptLanguage: ctx.GetHeader(httpx.HeaderAcceptLanguage), Body: body,
 	})
 	if err != nil {
 		httpx.Fail(ctx, err)

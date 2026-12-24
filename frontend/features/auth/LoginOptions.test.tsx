@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 
+import { errorDefinitions } from "@/lib/errors/codes.gen";
 import en from "@/messages/en.json";
 import vi_ from "@/messages/vi.json";
 
@@ -43,15 +44,16 @@ describe("LoginOptions", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Email này chưa được mời vào tổ chức nào.");
   });
 
-  it("shows the English message and the generic one for an unknown code", () => {
+  it("shows the English message", () => {
     renderOptions({ google: true, error: "AUTH_NOT_INVITED" }, "en");
     expect(screen.getByRole("alert")).toHaveTextContent(
       "This email has not been invited to any organization.",
     );
   });
 
-  it("never echoes an unknown code", () => {
-    renderOptions({ google: true, error: "<b>pwned</b>" });
+  it("shows the generic message for an unknown code and never echoes it", () => {
+    renderOptions({ google: true, error: "<b>pwned</b>" }, "en");
+    expect(screen.getByRole("alert")).toHaveTextContent(errorDefinitions.INTERNAL_ERROR.message.en);
     expect(screen.getByRole("alert")).not.toHaveTextContent("pwned");
   });
 

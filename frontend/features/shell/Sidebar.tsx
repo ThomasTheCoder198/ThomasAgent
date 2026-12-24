@@ -9,6 +9,7 @@ import type { Line } from "@/components/lines";
 import { Button } from "@/components/ui/Button";
 import type { SessionUser } from "@/features/auth/types";
 import { cn } from "@/lib/cn";
+import { initialOf } from "@/lib/format";
 
 import { DrawerClose } from "./DrawerClose";
 import { NavGroup } from "./NavGroup";
@@ -89,7 +90,7 @@ function OwnerPlate({ user, labels, footer }: Pick<Props, "user" | "labels" | "f
         className="bg-sidebar-accent grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold"
         aria-hidden
       >
-        {name.slice(0, 1).toUpperCase()}
+        {initialOf(name)}
       </span>
       <span className={cn("min-w-0 flex-1 text-sm leading-tight", RAIL_TEXT)}>
         <span className="block truncate font-medium">{name}</span>

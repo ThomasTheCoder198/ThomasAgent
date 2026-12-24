@@ -50,6 +50,9 @@ export function formatScore(score: number, locale: string): string {
   }).format(score);
 }
 
+/** A name's first code point, upper-cased: slice(0, 1) would split a surrogate pair into a broken glyph. */
+export const initialOf = (name: string) => ([...name][0] ?? "").toUpperCase();
+
 const BYTE_STEP = 1024;
 const BYTE_UNITS = ["byte", "kilobyte", "megabyte", "gigabyte"] as const;
 

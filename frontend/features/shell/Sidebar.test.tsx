@@ -124,4 +124,10 @@ describe("Sidebar", () => {
     expect(screen.getByText("ThomasAgent").className).toMatch(/group-data-\[collapsed=true\]\/shell:sr-only/);
     expect(screen.getByText("Thomas")).toBeInTheDocument();
   });
+
+  it("takes the owner's initial as a whole character, not half of a surrogate pair", () => {
+    const named = { ...user, displayName: "😀 Thomas" };
+    render(<Sidebar items={[]} recents={[]} user={named} labels={labels} activeHref="/chat" />);
+    expect(screen.getByTitle(named.displayName).textContent).toBe("😀");
+  });
 });

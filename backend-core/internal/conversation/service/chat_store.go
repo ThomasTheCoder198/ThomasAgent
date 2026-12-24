@@ -18,11 +18,14 @@ import (
 	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
 	approvalrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/repository"
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
+	composiomodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/repository"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	apprepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/repository"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/actor"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
@@ -44,7 +47,6 @@ const (
 	fieldMessageParts = "message.parts"
 
 	// Audit rows a continuation writes (R3, OD-3): the owner's decision and the policy it may change.
-	auditActorUser        = "user:"
 	auditActionDecided    = "tool.approval.decided"
 	auditActionPolicy     = "tool.policy.changed"
 	auditTargetApproval   = "approval"
@@ -63,19 +65,7 @@ const (
 	metaAlways     = "always"
 
 	logApprovalDecided = "tool approval decided"
-
-	// auditSourceApp and auditSourceMCP mark the audit row of a parked call that never ran (R20): App and MCP tools park.
-	auditSourceApp = approvalmodel.AuditSourceApp
-	auditSourceMCP = approvalmodel.AuditSourceMCP
-
-	// auditSourceComposio marks the row of a Composio call; composioToolNamePrefix starts every Composio meta tool name
-	// (R3: they keep Composio's own names).
-	auditSourceComposio    = approvalmodel.AuditSourceComposio
-	composioToolNamePrefix = "COMPOSIO_"
-
-	fieldDecision = "decision"
-	// mcpToolNamePrefix starts the model-visible name of an MCP tool (mcpmodel.ModelToolName).
-	mcpToolNamePrefix = "mcp_"
+	logFieldDecision   = "decision"
 )
 
 // ChatStore is the persistence port of the M2 run (amendment W; the index interface, updated). Every method scopes by
@@ -372,16 +362,13 @@ func (s *ChatStoreImpl) conversationForBegin(ctx context.Context, tx pgx.Tx, in 
 	if _, err := s.agents.GetAgent(ctx, tx, in.AgentID); err != nil {
 		return model.Conversation{}, errors.Normalize(err)
 	}
-	created, err := s.conversations.InsertConversationIfAbsent(ctx, tx, model.Conversation{
+	err = s.conversations.InsertConversationIfAbsent(ctx, tx, model.Conversation{
 		ID: in.ConversationID, AgentID: in.AgentID, UserID: userID,
 	})
 	if err != nil {
 		return model.Conversation{}, errors.Normalize(err)
 	}
-	if created {
-		return s.conversations.GetConversationForUpdate(ctx, tx, in.ConversationID)
-	}
-	// A concurrent creator committed first. The new snapshot may see it only for this tenant and user.
+	// Ours or a concurrent creator's: the new snapshot shows it only to its own tenant and user.
 	return s.conversations.GetConversationForUpdate(ctx, tx, in.ConversationID)
 }
 
@@ -565,12 +552,12 @@ func (s *ChatStoreImpl) auditClosed(ctx context.Context, tx pgx.Tx, conversation
 // App tool.
 func auditSourceFor(modelName string) string {
 	switch {
-	case strings.HasPrefix(modelName, mcpToolNamePrefix):
-		return auditSourceMCP
-	case strings.HasPrefix(modelName, composioToolNamePrefix):
-		return auditSourceComposio
+	case strings.HasPrefix(modelName, mcpmodel.ModelNamePrefix):
+		return approvalmodel.AuditSourceMCP
+	case strings.HasPrefix(modelName, composiomodel.ToolNamePrefix):
+		return approvalmodel.AuditSourceComposio
 	}
-	return auditSourceApp
+	return approvalmodel.AuditSourceApp
 }
 
 // addToolSourceMeta adds the live source of a tool to an audit row: an App's id and version, or an MCP server's id and
@@ -585,14 +572,14 @@ func (s *ChatStoreImpl) addToolSourceMeta(ctx context.Context, tx pgx.Tx, approv
 	}
 	meta[approvalmodel.AuditMetaTool] = ref.ToolName
 	if ref.Kind == appmodel.SourceKindComposio {
-		meta[approvalmodel.AuditMetaSource] = auditSourceComposio
+		meta[approvalmodel.AuditMetaSource] = approvalmodel.AuditSourceComposio
 		if len(ref.Toolkits) > 0 {
 			meta[approvalmodel.AuditMetaToolkits] = ref.Toolkits
 		}
 		return nil
 	}
 	if ref.Kind == appmodel.SourceKindMCP {
-		meta[approvalmodel.AuditMetaSource] = auditSourceMCP
+		meta[approvalmodel.AuditMetaSource] = approvalmodel.AuditSourceMCP
 		meta[approvalmodel.AuditMetaServerID] = ref.ServerID.String()
 		meta[approvalmodel.AuditMetaServerSlug] = ref.ServerSlug
 		return nil
@@ -887,7 +874,7 @@ func (s *ChatStoreImpl) applyAlwaysAllow(ctx context.Context, tx pgx.Tx, consume
 		if !changed {
 			continue
 		}
-		err = audit.Record(ctx, tx, audit.Event{Actor: auditActorUser + userID.String(), Action: auditActionPolicy,
+		err = audit.Record(ctx, tx, audit.Event{Actor: actor.UserPrefix + userID.String(), Action: auditActionPolicy,
 			TargetType: auditTargetTool, TargetID: approval.ToolID.String(), Metadata: map[string]any{
 				metaToolID: approval.ToolID.String(), metaFrom: string(from), metaTo: string(appmodel.PolicyAuto), metaReason: auditReasonAlways,
 				metaApprovalID: approval.ID,
@@ -922,7 +909,7 @@ func (s *ChatStoreImpl) auditDecisions(ctx context.Context, tx pgx.Tx, consumed 
 		if approval.Status == approvalmodel.StatusApproved {
 			decision = auditDecisionApproved
 		}
-		err := audit.Record(ctx, tx, audit.Event{Actor: auditActorUser + userID.String(), Action: auditActionDecided,
+		err := audit.Record(ctx, tx, audit.Event{Actor: actor.UserPrefix + userID.String(), Action: auditActionDecided,
 			TargetType: auditTargetApproval, TargetID: approval.ID, Metadata: map[string]any{
 				metaApprovalID: approval.ID, metaDecision: decision, metaAlways: approval.Always,
 			}})
@@ -933,7 +920,7 @@ func (s *ChatStoreImpl) auditDecisions(ctx context.Context, tx pgx.Tx, consumed 
 		if approval.DecidedAt != nil {
 			waited = approval.DecidedAt.Sub(approval.CreatedAt)
 		}
-		s.log.InfoContext(ctx, logApprovalDecided, logging.FieldApprovalID, approval.ID, fieldDecision, decision, logging.FieldDurationMS, waited.Milliseconds())
+		s.log.InfoContext(ctx, logApprovalDecided, logging.FieldApprovalID, approval.ID, logFieldDecision, decision, logging.FieldDurationMS, waited.Milliseconds())
 	}
 	return nil
 }

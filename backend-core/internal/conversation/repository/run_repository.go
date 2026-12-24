@@ -25,6 +25,9 @@ const (
 	constraintOneActiveRun = "uq_runs_one_active"
 )
 
+// emptyDetail is what a step without diagnostics stores and reads back.
+var emptyDetail = json.RawMessage(`{}`)
+
 // RunRepo stores runs and their steps; every method scopes by the tenant in ctx.
 type RunRepo interface {
 	InsertRun(ctx context.Context, db postgres.DBTX, run model.Run) error
@@ -153,10 +156,11 @@ func (runRepo) GetRun(ctx context.Context, db postgres.DBTX, id uuid.UUID) (mode
 	return run, nil
 }
 
-func scanRun(row pgx.Row, run *model.Run) error {
-	return row.Scan(&run.ID, &run.ConversationID, &run.AssistantMessageID, &run.Status, &run.Route, &run.ModelRef, &run.ErrorCode,
+// scanRun reads runColumns into run, then the columns selected after them into extra.
+func scanRun(row pgx.Row, run *model.Run, extra ...any) error {
+	return row.Scan(append([]any{&run.ID, &run.ConversationID, &run.AssistantMessageID, &run.Status, &run.Route, &run.ModelRef, &run.ErrorCode,
 		&run.InputTokens, &run.OutputTokens, &run.DeadlineAt, &run.StartedAt, &run.FinishedAt, &run.RequestID,
-		&run.RequestedModelID, &run.Locale, &run.CostUSD, &run.ResumedFromRunID)
+		&run.RequestedModelID, &run.Locale, &run.CostUSD, &run.ResumedFromRunID}, extra...)...)
 }
 
 // FinishRun writes the terminal state once; a run that is no longer running is RUN_NOT_ACTIVE.
@@ -183,15 +187,11 @@ func (runRepo) InsertStep(ctx context.Context, db postgres.DBTX, step model.RunS
 	if err != nil {
 		return err
 	}
-	detail := step.Detail
-	if len(detail) == 0 {
-		detail = []byte(`{}`)
-	}
 	tag, err := db.Exec(ctx, `INSERT INTO run_steps (run_id, step, tenant_id, kind, name, outcome, error_code, input_tokens,
 		output_tokens, duration_ms, started_at, detail)
 		SELECT r.id, $2, r.tenant_id, $4, $5, $6, $7, $8, $9, $10, $11, $12 FROM runs r WHERE r.id = $1 AND r.tenant_id = $3`,
 		step.RunID, step.Step, tenantID, step.Kind, step.Name, step.Outcome, step.ErrorCode, step.InputTokens,
-		step.OutputTokens, step.DurationMS, step.StartedAt, detail)
+		step.OutputTokens, step.DurationMS, step.StartedAt, detailOf(step))
 	if err != nil {
 		return fmt.Errorf("insert run step: %w", err)
 	}
@@ -240,13 +240,11 @@ func (runRepo) ClaimRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID, 
 	}
 	var run model.Run
 	var queuedSeconds float64
-	err = db.QueryRow(ctx, `UPDATE runs SET lease_owner = $4, lease_token = $5, lease_until = now() + make_interval(secs => $6::float8)
+	err = scanRun(db.QueryRow(ctx, `UPDATE runs SET lease_owner = $4, lease_token = $5, lease_until = now() + make_interval(secs => $6::float8)
 		WHERE id = $1 AND tenant_id = $2 AND status = 'running' AND lease_token IS NULL AND deadline_at > now()
-			AND EXISTS (SELECT 1 FROM conversations c WHERE c.id = runs.conversation_id AND c.tenant_id = $2 AND (c.user_id::text = $3 OR c.visitor_id = $3 OR c.visitor_id || ':' || c.widget_session_id::text = $3 OR c.mcp_key_id::text = $3))
+			AND EXISTS (SELECT 1 FROM conversations c WHERE c.id = runs.conversation_id AND c.tenant_id = $2 AND `+ownerPredicate+`)
 		RETURNING `+runColumns+`, EXTRACT(EPOCH FROM now() - started_at)::float8`,
-		runID, tenantID, o.key, lease.Owner, lease.Token, d.Seconds()).Scan(
-		&run.ID, &run.ConversationID, &run.AssistantMessageID, &run.Status, &run.Route, &run.ModelRef, &run.ErrorCode,
-		&run.InputTokens, &run.OutputTokens, &run.DeadlineAt, &run.StartedAt, &run.FinishedAt, &run.RequestID, &run.RequestedModelID, &run.Locale, &run.CostUSD, &run.ResumedFromRunID, &queuedSeconds)
+		runID, tenantID, o.key, lease.Owner, lease.Token, d.Seconds()), &run, &queuedSeconds)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return model.Run{}, false, nil
 	}
@@ -294,21 +292,25 @@ func (runRepo) InsertFencedStep(ctx context.Context, db postgres.DBTX, lease mod
 	if err != nil {
 		return false, err
 	}
-	detail := step.Detail
-	if len(detail) == 0 {
-		detail = []byte(`{}`)
-	}
 	tag, err := db.Exec(ctx, `INSERT INTO run_steps (run_id, step, tenant_id, kind, name, outcome, error_code, input_tokens,
 		output_tokens, duration_ms, started_at, detail)
 		SELECT r.id, $3, r.tenant_id, $5, $6, $7, $8, $9, $10, $11, $12, $13 FROM runs r
 		WHERE r.id = $1 AND r.tenant_id = $2 AND r.lease_token = $4 AND r.status = 'running' AND r.lease_until > now()
 		FOR UPDATE OF r`,
 		lease.RunID, tenantID, step.Step, lease.Token, step.Kind, step.Name, step.Outcome, step.ErrorCode, step.InputTokens,
-		step.OutputTokens, step.DurationMS, step.StartedAt, detail)
+		step.OutputTokens, step.DurationMS, step.StartedAt, detailOf(step))
 	if err != nil {
 		return false, fmt.Errorf("insert fenced run step: %w", err)
 	}
 	return tag.RowsAffected() == 1, nil
+}
+
+// detailOf is the step's diagnostics, never empty.
+func detailOf(step model.RunStep) json.RawMessage {
+	if len(step.Detail) == 0 {
+		return emptyDetail
+	}
+	return step.Detail
 }
 
 // ListSteps returns the tenant's run steps in logical step order.
@@ -330,9 +332,7 @@ func (runRepo) ListSteps(ctx context.Context, db postgres.DBTX, runID uuid.UUID)
 		if err := rows.Scan(&step.RunID, &step.Step, &step.Kind, &step.Name, &step.Outcome, &step.ErrorCode, &step.InputTokens, &step.OutputTokens, &step.DurationMS, &step.StartedAt, &step.Detail); err != nil {
 			return nil, fmt.Errorf("scan run step: %w", err)
 		}
-		if len(step.Detail) == 0 {
-			step.Detail = []byte(`{}`)
-		}
+		step.Detail = detailOf(step)
 		steps = append(steps, step)
 	}
 	if err := rows.Err(); err != nil {

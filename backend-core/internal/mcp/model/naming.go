@@ -7,7 +7,8 @@ import (
 )
 
 const (
-	modelNamePrefix    = "mcp_"
+	// ModelNamePrefix starts the model-visible name of every MCP tool.
+	ModelNamePrefix    = "mcp_"
 	modelNameSeparator = "_"
 	// ModelNameMaxLen is the provider limit on a tool name (M3a R9).
 	ModelNameMaxLen = 64
@@ -42,7 +43,7 @@ func sanitizeToolName(name string) string {
 // first 6 hex characters of sha256 of the ORIGINAL name, so two different originals never collide by sanitizing. The
 // original name is what core sends in tools/call. taken is read, never mutated: the caller records the result in it.
 func ModelToolName(slug, toolName string, taken map[string]bool) string {
-	head := modelNamePrefix + slug + modelNameSeparator
+	head := ModelNamePrefix + slug + modelNameSeparator
 	tool := sanitizeToolName(toolName)
 	if full := head + tool; tool != "" && len(full) <= ModelNameMaxLen && !taken[full] {
 		return full

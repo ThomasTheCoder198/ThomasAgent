@@ -33,10 +33,12 @@ const conversationColumns = `id, agent_id, user_id, channel, widget_id, visitor_
 // keys by the plain visitor id.
 const ownerPredicate = `(user_id::text = $3 OR visitor_id = $3 OR visitor_id || ':' || widget_session_id::text = $3 OR mcp_key_id::text = $3)`
 
-// othersPredicate lets a reader past the owner check onto other people's rows, except the platform admin's (spec §6.2:
-// the admin's conversations are hidden from members). NOT EXISTS keeps widget and MCP rows, whose user_id is NULL, which
-// an inner join or a "kind <>" test would silently drop. The admin's kind is the bound parameter $4.
-const othersPredicate = `NOT EXISTS (SELECT 1 FROM users u WHERE u.id = conversations.user_id AND u.kind = $4)`
+// notOfKind lets a reader past the owner check onto other people's rows, except those of users of the kind bound to
+// kindParam, the platform admin's (spec §6.2: the admin's conversations are hidden from members). NOT EXISTS keeps widget
+// and MCP rows, whose user_id is NULL, which an inner join or a "kind <>" test would silently drop.
+func notOfKind(kindParam string) string {
+	return `NOT EXISTS (SELECT 1 FROM users u WHERE u.id = conversations.user_id AND u.kind = ` + kindParam + `)`
+}
 
 // platformAdminKind is the users.kind of the admin whose conversations stay private.
 var platformAdminKind = string(authmodel.KindPlatformAdmin)
@@ -45,7 +47,7 @@ var platformAdminKind = string(authmodel.KindPlatformAdmin)
 // user or, on a widget run, the visitor (visitorctx), on an MCP run, the key (mcpcaller).
 type ConversationRepo interface {
 	InsertConversation(ctx context.Context, db postgres.DBTX, c model.Conversation) (model.Conversation, error)
-	InsertConversationIfAbsent(ctx context.Context, db postgres.DBTX, c model.Conversation) (bool, error)
+	InsertConversationIfAbsent(ctx context.Context, db postgres.DBTX, c model.Conversation) error
 	GetConversation(ctx context.Context, db postgres.DBTX, id uuid.UUID) (model.Conversation, error)
 	// GetReadable is the read-only lookup: with includeOthers it reads by tenant and returns any conversation that is not
 	// the platform admin's (the caller's own included), widget and MCP rows too. Without it, it is GetConversation.
@@ -161,25 +163,21 @@ func (conversationRepo) InsertConversation(ctx context.Context, db postgres.DBTX
 }
 
 // InsertConversationIfAbsent keeps a concurrent first send from aborting the transaction on the id conflict.
-func (conversationRepo) InsertConversationIfAbsent(ctx context.Context, db postgres.DBTX, c model.Conversation) (bool, error) {
+func (conversationRepo) InsertConversationIfAbsent(ctx context.Context, db postgres.DBTX, c model.Conversation) error {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
-		return false, err
+		return err
 	}
 	o, err := ownerOf(ctx)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if !o.allows(c) {
-		return false, errors.ErrConversationNotFound
+		return errors.ErrConversationNotFound
 	}
-	var insertedID uuid.UUID
-	err = db.QueryRow(ctx, insertConversationSQL+` ON CONFLICT (id) DO NOTHING RETURNING id`,
-		c.ID, tenantID, c.AgentID, o.userID, c.Title, o.channel, o.widgetID, o.visitorID, o.mcpKeyID, o.sessionID).Scan(&insertedID)
-	if stderrors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	return err == nil, err
+	_, err = db.Exec(ctx, insertConversationSQL+` ON CONFLICT (id) DO NOTHING`,
+		c.ID, tenantID, c.AgentID, o.userID, c.Title, o.channel, o.widgetID, o.visitorID, o.mcpKeyID, o.sessionID)
+	return err
 }
 
 func (conversationRepo) GetConversation(ctx context.Context, db postgres.DBTX, id uuid.UUID) (model.Conversation, error) {
@@ -203,7 +201,7 @@ func (conversationRepo) GetReadable(ctx context.Context, db postgres.DBTX, id uu
 	if err != nil {
 		return model.Conversation{}, err
 	}
-	return scanConversation(db.QueryRow(ctx, `SELECT `+conversationColumns+` FROM conversations WHERE id = $1 AND tenant_id = $2 AND (`+ownerPredicate+` OR `+othersPredicate+`)`,
+	return scanConversation(db.QueryRow(ctx, `SELECT `+conversationColumns+` FROM conversations WHERE id = $1 AND tenant_id = $2 AND (`+ownerPredicate+` OR `+notOfKind("$4")+`)`,
 		id, tenantID, o.key, platformAdminKind))
 }
 
@@ -233,7 +231,7 @@ func (conversationRepo) ListPage(ctx context.Context, db postgres.DBTX, afterUpd
 	args := []any{tenantID, userID, afterUpdated, afterID, limit}
 	if scope == model.ScopeReadable {
 		// $6 is the admin's kind. The caller's own rows stay in even when the caller is the admin.
-		where = `(user_id = $2 OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id = conversations.user_id AND u.kind = $6))`
+		where = `(user_id = $2 OR ` + notOfKind("$6") + `)`
 		args = append(args, platformAdminKind)
 	}
 	rows, err := db.Query(ctx, `SELECT `+conversationColumns+` FROM conversations
@@ -298,7 +296,7 @@ func (conversationRepo) DeleteConversation(ctx context.Context, db postgres.DBTX
 	if !includeOthers {
 		return execOne(ctx, db, `DELETE FROM conversations WHERE id = $1 AND tenant_id = $2 AND `+ownerPredicate, id)
 	}
-	return execOne(ctx, db, `DELETE FROM conversations WHERE id = $1 AND tenant_id = $2 AND (`+ownerPredicate+` OR `+othersPredicate+`)`, id, platformAdminKind)
+	return execOne(ctx, db, `DELETE FROM conversations WHERE id = $1 AND tenant_id = $2 AND (`+ownerPredicate+` OR `+notOfKind("$4")+`)`, id, platformAdminKind)
 }
 
 // PurgeInactiveAcrossTenants is reserved for the system job; request paths remain tenant and user scoped.
@@ -325,7 +323,7 @@ func purgeInactiveChannel(ctx context.Context, db postgres.DBTX, channel string,
 	return tag.RowsAffected(), nil
 }
 
-// execOne runs a statement whose first three parameters are id, tenant and user, and maps "no row" to not found.
+// execOne runs a statement whose first three parameters are id, tenant and owner key, and maps "no row" to not found.
 func execOne(ctx context.Context, db postgres.DBTX, sql string, id uuid.UUID, args ...any) error {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {

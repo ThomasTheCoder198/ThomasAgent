@@ -13,6 +13,9 @@ import (
 
 // The meta tools of a Composio session keep their own names (R3).
 const (
+	// ToolNamePrefix starts the name of every Composio meta tool, so it tells them from App and MCP tools.
+	ToolNamePrefix = "COMPOSIO_"
+
 	ToolSearchTools      = "COMPOSIO_SEARCH_TOOLS"
 	ToolGetToolSchemas   = "COMPOSIO_GET_TOOL_SCHEMAS"
 	ToolManageConnection = "COMPOSIO_MANAGE_CONNECTIONS"

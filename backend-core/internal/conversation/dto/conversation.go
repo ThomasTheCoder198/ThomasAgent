@@ -116,16 +116,12 @@ type ConversationDetailResponse struct {
 }
 
 func NewConversationDetailResponse(d model.ConversationDetail) ConversationDetailResponse {
-	messages := make([]MessageResponse, 0, len(d.Messages))
-	for _, m := range d.Messages {
-		messages = append(messages, MessageResponse{ID: m.ID, Role: m.Role, Parts: m.Parts, Metadata: m.Metadata})
-	}
 	var lastRun *RunSummaryResponse
 	if d.LastRun != nil {
 		summary := newRunSummaryResponse(*d.LastRun)
 		lastRun = &summary
 	}
-	return ConversationDetailResponse{ID: d.ID, Title: d.Title, AgentID: d.AgentID, Scope: NewChatScopeResponse(d.Scope), LastRun: lastRun, Messages: messages,
+	return ConversationDetailResponse{ID: d.ID, Title: d.Title, AgentID: d.AgentID, Scope: NewChatScopeResponse(d.Scope), LastRun: lastRun, Messages: NewMessageResponses(d.Messages),
 		Source: d.Source, CreatedBy: newCreatorResponse(d.CreatedBy)}
 }
 

@@ -17,7 +17,7 @@ const SOURCE_NAMES = { kb: "KB", mcp: "MCP", cmp: "Composio", app: "Apps" } as c
 const HERO_ORB_SIZE = 64;
 
 /** Hero pieces arrive one after another: orb, title, body, composer, chips. */
-export const HERO_STAGGER_MS = 60;
+const HERO_STAGGER_MS = 60;
 export const heroStep = { orb: 0, title: 1, body: 2, composer: 3, chips: 4 } as const;
 export const heroStyle = (step: number) => staggerStyle(step, HERO_STAGGER_MS);
 

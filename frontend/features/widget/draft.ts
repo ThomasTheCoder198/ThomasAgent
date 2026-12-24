@@ -27,7 +27,7 @@ export type WidgetFields = {
 };
 
 export type FieldKey = "greeting" | "accent" | "daily" | "visitor" | "retention" | "origins";
-export type WidgetProblems = {
+type WidgetProblems = {
   greeting?: "tooLong";
   accent?: "invalid";
   daily?: UsdProblem;

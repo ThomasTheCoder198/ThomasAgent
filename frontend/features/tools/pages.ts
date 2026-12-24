@@ -21,7 +21,7 @@ export const appsSource = (orgId: string, locale: Locale) =>
   cursorSource<AppSummary>(pageFetcher(TOOLS_PATHS.apps(orgId), locale), TOOLS_PAGE_SIZE);
 export const mcpServersSource = (orgId: string, locale: Locale) =>
   cursorSource<MCPServer>(pageFetcher(TOOLS_PATHS.mcpServers(orgId), locale), TOOLS_PAGE_SIZE);
-export type ToolkitFilter = { category?: string; connected?: boolean };
+type ToolkitFilter = { category?: string; connected?: boolean };
 /** The catalog as a `FetchPage`: search text is `q`; core pages it with Composio's own cursor. */
 export function composioToolkitsFetcher(
   orgId: string,

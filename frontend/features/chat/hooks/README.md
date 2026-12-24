@@ -6,7 +6,7 @@ Chat rendering hooks, including smoothing streamed text.
 
 ## Entry points
 
-- `useSmoothText.ts`: `REVEAL_MIN_CHARS`, `REVEAL_BACKLOG_RATIO`, `REVEAL_DRAIN_MS`, `nextReveal`, `useSmoothText`.
+- `useSmoothText.ts`: `REVEAL_DRAIN_MS`, `nextReveal`, `useSmoothText`.
 
 ## Dependencies
 

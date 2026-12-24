@@ -10,7 +10,7 @@ import type { SettingsTabId } from "../tabs";
 
 const TAB_PARAM = "tab";
 
-export type SettingsTabView = { id: SettingsTabId; label: string; keepAlive: boolean; panel: ReactNode };
+type SettingsTabView = { id: SettingsTabId; label: string; keepAlive: boolean; panel: ReactNode };
 
 /** The tab lives in the URL, so a reload or a shared link lands on it. `replaceState` avoids a server round trip. */
 function writeTab(id: string) {

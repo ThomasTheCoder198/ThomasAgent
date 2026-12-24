@@ -30,5 +30,4 @@ export type AttachmentContent = {
   truncated: boolean;
 };
 
-export type AttachmentStatus = ChatAttachment["status"];
-export type AttachmentMode = NonNullable<ChatAttachment["mode"]>;
+type AttachmentMode = NonNullable<ChatAttachment["mode"]>;

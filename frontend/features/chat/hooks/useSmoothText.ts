@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 
 /** Never reveal fewer characters than this per frame, so a thin backlog still moves. */
-export const REVEAL_MIN_CHARS = 2;
+const REVEAL_MIN_CHARS = 2;
 /** Share of the backlog revealed per frame: a long backlog catches up fast, a short one glides. */
-export const REVEAL_BACKLOG_RATIO = 0.12;
+const REVEAL_BACKLOG_RATIO = 0.12;
 /** After the stream ends the unrevealed rest is shown within this time. */
 export const REVEAL_DRAIN_MS = 400;
 const MS_PER_SECOND = 1000;

@@ -24,7 +24,7 @@ export type SettingsTabContext = {
   scope: ScopeTab | undefined;
 };
 
-export type SettingsTabDef = {
+type SettingsTabDef = {
   id: SettingsTabId;
   /** Key under `settings.` in the messages. */
   label: "tabModels" | "tabMembers";

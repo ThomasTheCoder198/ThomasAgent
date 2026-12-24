@@ -34,8 +34,7 @@ type ComposioSettings = ComposioRecord & { tools?: ToolState[] };
 /* The mocked source-options route answers like core: the eligible and review counts come from the tool states. */
 const eligibleCount = (tools: ToolState[]) =>
   tools.filter((tool) => tool.policy !== "off" && !tool.needsReview && !tool.missing).length;
-const reviewCount = (tools: ToolState[]) =>
-  tools.filter((tool) => tool.needsReview && !tool.missing).length;
+const reviewCount = (tools: ToolState[]) => tools.filter((tool) => tool.needsReview && !tool.missing).length;
 const appSources = (apps: AppSummary[]): AgentSource[] =>
   apps.map((app) => ({
     sourceId: app.sourceId,

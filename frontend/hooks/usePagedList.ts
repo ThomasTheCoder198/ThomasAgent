@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FetchPage, PageMeta } from "@/lib/pagination";
 
 /** One page of a paged source; `next` is the cursor of the following page, null on the last. */
-export type PageSlice<T> = { items: T[]; next: string | null };
+type PageSlice<T> = { items: T[]; next: string | null };
 /** A source of pages by cursor; the cursor is opaque to the list. */
 export type PageSource<T> = (cursor: string | null, signal: AbortSignal) => Promise<PageSlice<T>>;
 

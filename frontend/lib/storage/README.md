@@ -8,7 +8,7 @@ cancel, and what its failures mean. It knows nothing of KBs or conversations; th
 ## Entry points
 
 - `post.ts` — `postToStorage(ticket, file, onProgress, signal)` (XHR, policy fields first, no cookie/CSRF/request id),
-  `StorageUploadError`, `NETWORK_CODE`, `INTERRUPTED_CODE`, `StorageTicket`.
+  `StorageUploadError`, `NETWORK_CODE`, `INTERRUPTED_CODE`.
 - `errors.ts` — `storageProblem(error)` maps the S3 code (else HTTP status) to `STORAGE_PROBLEMS`.
 - `useStorageFailureText.tsx` — the localized line from the shared `storage.*` messages, S3 code in mono.
 

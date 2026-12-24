@@ -27,7 +27,7 @@ export type AttachmentPolicy = (typeof ATTACHMENT_POLICIES)[number];
 export const DEFAULT_ATTACHMENT_POLICY: AttachmentPolicy = "auto";
 
 /** A list row: the Agent plus the display name of the model its `chat.default` resolves to. */
-export type AgentRow = { agent: Agent; chatModel: string };
+type AgentRow = { agent: Agent; chatModel: string };
 
 export const agentPage = (id: string) => `/agents/${enc(id)}`;
 

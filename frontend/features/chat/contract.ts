@@ -92,7 +92,7 @@ export type RunUsage = RunUsageWire;
 export type CitationRegenerated = CitationRegeneratedWire;
 export type CitationFlag = { sourceId: string; claim: string; probability: number };
 
-export type ChatDataTypes = {
+type ChatDataTypes = {
   /** Core-localized display text and machine identity; older stored parts can lack the key. */
   status: { label: string; key?: string };
   usage: RunUsage;
@@ -106,7 +106,7 @@ export type ChatDataTypes = {
   steer: { text: string };
 };
 
-export type ChatMetadata = { runId?: string };
+type ChatMetadata = { runId?: string };
 
 export type ChatMessage = UIMessage<ChatMetadata, ChatDataTypes>;
 export type ChatPart = ChatMessage["parts"][number];

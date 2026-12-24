@@ -30,7 +30,7 @@ export function dropChange(scope: SettingsScope, current: RoleCurrent): RoleChan
   return ownModelId(scope, current) ? { kind: "clear" } : undefined;
 }
 
-export type RoleViewKind = "missing" | "inherited" | "fast" | "edit";
+type RoleViewKind = "missing" | "inherited" | "fast" | "edit";
 
 /**
  * Which of the row's four faces to draw. `chosenId` with no model behind it is a deleted model; an org with

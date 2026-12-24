@@ -4,7 +4,7 @@ import type { McpKey, McpKeyCreated, McpKeyInput, McpKeyList, McpKeyPatch } from
 
 import { MCP_KEY_PATHS } from "./contract";
 
-export type McpKeyPage = McpKeyList & { nextCursor: string | null };
+type McpKeyPage = McpKeyList & { nextCursor: string | null };
 
 /** One page of keys plus the Agent's endpoint and whether the platform listener is on. */
 export const listMcpKeys = async (

@@ -8,7 +8,7 @@ import type { Locale } from "@/i18n/config";
 import { listKbSources } from "./api";
 import { SOURCE_POLL_MAX_MS, SOURCE_POLL_MS, type KbSource } from "./contract";
 
-export type SourcesState =
+type SourcesState =
   { status: "loading" } | { status: "error"; error: unknown } | { status: "ready"; sources: KbSource[] };
 
 const anySyncing = (state: SourcesState) =>

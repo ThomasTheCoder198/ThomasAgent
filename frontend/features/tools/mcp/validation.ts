@@ -2,7 +2,7 @@ import type { MCPServerCreate } from "./types";
 export const MCP_NAME_MAX = 80;
 export const MCP_SLUG_MAX = 20;
 export const MCP_SECRET_MAX_BYTES = 4096;
-export const MCP_SLUG_PATTERN = /^[a-z][a-z0-9]{1,19}$/;
+const MCP_SLUG_PATTERN = /^[a-z][a-z0-9]{1,19}$/;
 const BLOCKED_HEADERS = new Set([
   "host",
   "cookie",

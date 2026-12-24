@@ -76,7 +76,7 @@ export const createModel = (input: components["schemas"]["ModelInput"], locale: 
   apiFetch<Model>(REGISTRY_PATHS.models, { method: "POST", body: JSON.stringify(input), locale });
 
 /** An edit names only what changes; a null number clears the stored value (unknown). */
-export type ModelPatch = components["schemas"]["LLMModelPatch"];
+type ModelPatch = components["schemas"]["LLMModelPatch"];
 
 export const updateModel = (id: string, patch: ModelPatch, locale: Locale) =>
   apiFetch<Model>(PROVIDER_PATHS.model(id), { method: "PATCH", body: JSON.stringify(patch), locale });

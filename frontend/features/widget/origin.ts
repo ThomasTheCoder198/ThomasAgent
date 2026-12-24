@@ -1,7 +1,7 @@
 import { WIDGET_DEV_HTTP_HOSTS } from "./contract";
 
 export type OriginProblem = "required" | "invalid" | "insecure";
-export type OriginResult = { ok: true; origin: string } | { ok: false; problem: OriginProblem };
+type OriginResult = { ok: true; origin: string } | { ok: false; problem: OriginProblem };
 
 /** What core's NormalizeOrigin refuses outright: a wildcard, a query or a fragment. */
 const FORBIDDEN = /[*?#]/;

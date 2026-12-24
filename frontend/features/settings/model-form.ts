@@ -11,7 +11,7 @@ export const MANUAL_CAPABILITIES: readonly Capability[] = [
   "decision",
 ];
 export const MODEL_NUMBER_FIELDS = ["contextWindow", "inputPricePerMTok", "outputPricePerMTok"] as const;
-export type ModelNumberField = (typeof MODEL_NUMBER_FIELDS)[number];
+type ModelNumberField = (typeof MODEL_NUMBER_FIELDS)[number];
 export type ModelFields = Record<ModelNumberField | "modelRef" | "displayName", string> & {
   capabilities: Capability[];
 };

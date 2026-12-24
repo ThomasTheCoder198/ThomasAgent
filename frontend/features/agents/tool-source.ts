@@ -49,9 +49,9 @@ export const sourceProblem = (source: AgentSource) =>
   source.status && source.status !== "ok" ? source.status : undefined;
 
 /** The meter turns to a warning from this share of the cap, before a save would be refused. */
-export const TOOLS_NEAR_CAP_RATIO = 0.8;
+const TOOLS_NEAR_CAP_RATIO = 0.8;
 
-export type BudgetLevel = "ok" | "near" | "over";
+type BudgetLevel = "ok" | "near" | "over";
 
 export function budgetLevel(count: number, max: number): BudgetLevel {
   if (count > max) return "over";

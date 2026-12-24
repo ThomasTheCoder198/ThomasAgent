@@ -16,7 +16,7 @@ type Node = {
 };
 
 /** Names the section of source n, so two markers of one section in a cluster become one pill with ×N. */
-export type SectionOf = (n: number) => string | undefined;
+type SectionOf = (n: number) => string | undefined;
 
 export const CITE_TAG = "cite-ref";
 /**

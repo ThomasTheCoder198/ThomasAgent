@@ -15,7 +15,7 @@ import {
   type SwitchTarget,
 } from "./contract";
 
-export type SwitchOrgResult = { ok: false; requestId?: string };
+type SwitchOrgResult = { ok: false; requestId?: string };
 
 /**
  * The org switcher's pick. The destination is chosen here from a closed set (never a client-supplied URL), and the

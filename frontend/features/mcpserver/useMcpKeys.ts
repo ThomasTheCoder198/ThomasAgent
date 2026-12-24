@@ -7,7 +7,7 @@ import type { McpKey } from "@/lib/core/types";
 
 import { listMcpKeys } from "./api";
 
-export type McpKeys = { items: McpKey[]; endpointUrl: string; serverEnabled: boolean };
+type McpKeys = { items: McpKey[]; endpointUrl: string; serverEnabled: boolean };
 
 export type McpKeysState = Remote<McpKeys>;
 

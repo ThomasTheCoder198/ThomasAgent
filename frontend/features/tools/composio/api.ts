@@ -1,12 +1,7 @@
 import type { Locale } from "@/i18n/config";
 import { apiFetch } from "@/lib/api/client";
 import { TOOLS_PATHS } from "../contract";
-import type {
-  ComposioAccount,
-  ComposioConnect,
-  ComposioSettings,
-  ComposioToolkitStatus,
-} from "./types";
+import type { ComposioAccount, ComposioConnect, ComposioSettings, ComposioToolkitStatus } from "./types";
 export const refreshComposio = (orgId: string, locale: Locale) =>
   apiFetch<ComposioSettings>(TOOLS_PATHS.composio(orgId) + "/refresh", {
     method: "POST",

@@ -1,13 +1,13 @@
 /** Pure geometry for the cost-by-day bars: scale, ticks, label spacing and the bar outline. */
 
 /** Marks stay thin (dataviz): a bar never fills its slot, and never grows past this. */
-export const MAX_BAR_PX = 24;
+const MAX_BAR_PX = 24;
 /** The surface gap that separates touching bars. */
-export const BAR_GAP_PX = 2;
+const BAR_GAP_PX = 2;
 /** The rounded data end; the baseline end stays square. */
-export const BAR_RADIUS_PX = 4;
+const BAR_RADIUS_PX = 4;
 /** Room an x label needs, so labels are thinned instead of colliding. */
-export const X_LABEL_PX = 56;
+const X_LABEL_PX = 56;
 
 const TWO = 2;
 const FIVE = 5;

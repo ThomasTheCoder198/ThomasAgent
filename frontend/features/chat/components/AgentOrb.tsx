@@ -8,7 +8,7 @@ import { Orb } from "@/components/Orb";
 import { useCssColor } from "../useCssColor";
 
 /** Violet for the agent itself; a line colour for the tool source it is working in. */
-export type OrbTint = Line | "primary";
+type OrbTint = Line | "primary";
 
 const TINT_VARIABLE: Record<OrbTint, string> = {
   ...lineColorVariable,

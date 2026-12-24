@@ -19,7 +19,7 @@ import {
   type GoogleConnection,
 } from "./contract";
 
-export type ConnectionState =
+type ConnectionState =
   | { status: "loading" }
   | { status: "error"; error: unknown }
   | { status: "ready"; connection: GoogleConnection };

@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
-export type RemovedRecents = { removed: ReadonlySet<string>; remove: (id: string) => void };
+type RemovedRecents = { removed: ReadonlySet<string>; remove: (id: string) => void };
 
 const RemovedRecentsContext = createContext<RemovedRecents | null>(null);
 

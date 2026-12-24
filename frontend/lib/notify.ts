@@ -13,7 +13,7 @@ export const AUTO_DISMISS_MS = 4000;
 export const ERROR_DISMISS_MS = 8000;
 const HTTP_SERVER_ERROR = 500;
 
-export type ErrorContext = {
+type ErrorContext = {
   locale: Locale;
   /** The localized "Request ID" label; the id itself is shown in mono next to it. */
   requestIdLabel: string;

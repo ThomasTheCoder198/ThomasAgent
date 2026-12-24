@@ -3,10 +3,8 @@ import type { components } from "@/lib/core/api.gen";
 import { validateDisplayName, type NameProblem } from "@/lib/validation";
 
 /** Core's organizations API (contracts/openapi/core.v1.yaml, tag Organizations). */
-export const ragxStatuses = ["pending", "ready", "failed", "deleting"] as const;
-export type RagxStatus = (typeof ragxStatuses)[number];
-
 export type Organization = components["schemas"]["Organization"];
+export type RagxStatus = Organization["ragxStatus"];
 
 export type OrganizationInput = { name: string; externalParsing: boolean };
 

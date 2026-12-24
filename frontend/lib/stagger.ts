@@ -1,8 +1,8 @@
 import type { CSSProperties } from "react";
 
 /** Delay step between rows that enter together, and the row after which later ones arrive with the last. */
-export const STAGGER_MS = 45;
-export const STAGGER_CAP = 10;
+const STAGGER_MS = 45;
+const STAGGER_CAP = 10;
 
 /**
  * Inline delay for a staggered `animate-rise`. It is CSS rather than Motion because lists render on the server

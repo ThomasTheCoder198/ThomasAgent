@@ -11,7 +11,7 @@ import type { KbFile, UploadTicket } from "@/lib/ragx/types";
 import { StorageUploadError, confirmUpload, postToStorage, presignUpload } from "./upload";
 import { checkUpload, type UploadProblem } from "./upload-rules";
 
-export type UploadStep = "presign" | "storage" | "confirm";
+type UploadStep = "presign" | "storage" | "confirm";
 export type QueueItem = {
   id: string;
   file: File;

@@ -41,7 +41,7 @@ An Agent whose KB ragx no longer has (`kbMissing`) shows a destructive "KB delet
 - `components/ModelsTab.tsx` — one Select per role (the inherited model is the org's effective role); `ToolsTab.tsx` — read-only list of the four KB tools, each "Tự động" (ruling C2-3).
 - `MCP server` tab (`features/mcpserver`) — the Agent exposed to outside apps (tab id `mcp`, last tab). It loads its own keys client-side (no server prefetch) and has no Save bar: create, edit and revoke are separate requests. Not the Tools-page "MCP client" feature.
 - `tab-ids.ts` — tab ids and `TAB_QUERY_KEY` shared by the server page (`?tab=`) and the client.
-- `contract.ts` — org-scoped `AGENT_PATHS`, `agentRoles`, the field-length caps and `AgentRow`. The `Agent` shape is core's generated one (`lib/core/types.ts`).
+- `contract.ts` — org-scoped `AGENT_PATHS`, `agentRoles` and the field-length caps. The `Agent` shape is core's generated one (`lib/core/types.ts`).
 - `server.ts` — `listAgents(orgId)` and `getAgentPage(orgId, id)`. Everything but the Agent itself comes back as `Loaded<T>` (the org's KBs through the ragx app proxy, models, the org's model roles); a failure renders as an error state, never as an empty list. A missing Agent (`AGENT_NOT_FOUND`) is `null`, which the page turns into not-found.
 
 ## Dependencies

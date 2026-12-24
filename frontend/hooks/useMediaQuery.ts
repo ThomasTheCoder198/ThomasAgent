@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 
 /** The md breakpoint in CSS px; Tailwind's `md:` starts here with the 16px root font. */
-export const MD_MIN_WIDTH_PX = 768;
+const MD_MIN_WIDTH_PX = 768;
 
 /** Tracks a CSS media query; `serverValue` is what the first (server and hydration) render assumes. */
 export function useMediaQuery(query: string, serverValue = false): boolean {

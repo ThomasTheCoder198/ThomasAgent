@@ -26,7 +26,7 @@ export type NavItem = {
   orgScope?: OrgScope;
 };
 export type { RecentItem } from "./recents";
-export type SidebarLabels = {
+type SidebarLabels = {
   newChat: string;
   recents: string;
   recentsEmpty: string;

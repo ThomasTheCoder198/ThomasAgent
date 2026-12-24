@@ -78,13 +78,13 @@ export function lineOfStep(step: InspectedStep, station: ToolStation | undefined
 }
 
 /** The two rewrites core records under kind `rewrite`; a run from before the follow-up rewrite has no `detail.kind`. */
-export type RewriteKind = "followup" | "corrective";
+type RewriteKind = "followup" | "corrective";
 export function rewriteKindOf(detail: InspectedStep["detail"]): RewriteKind | undefined {
   return detail.kind === "followup" || detail.kind === "corrective" ? detail.kind : undefined;
 }
 
 /** The model call that wrote a flagged answer again (M6 measure 4); an ordinary model step has no such marker. */
-export const regenerateOf = (step: InspectedStep) => step.kind === "model" && step.detail.regenerate === true;
+const regenerateOf = (step: InspectedStep) => step.kind === "model" && step.detail.regenerate === true;
 
 /** The `inspector.kind.*` message of a step: the two rewrites and the regeneration get their own names, every other kind its own. */
 export function kindLabelKey(step: InspectedStep): InspectedStep["kind"] | RewriteKind | "regenerate" {
@@ -97,7 +97,7 @@ export const followUpStandaloneOf = (detail: InspectedStep["detail"]) => detail.
 
 const isKbTool = (name: string) => (KB_TOOL_NAMES as readonly string[]).includes(name);
 
-export function callIdOf(detail: InspectedStep["detail"]): string | undefined {
+function callIdOf(detail: InspectedStep["detail"]): string | undefined {
   return str(detail.toolCallId);
 }
 
@@ -124,7 +124,7 @@ export function routeLabelKey(route: string | undefined) {
   }
 }
 
-export type RouterDetail = { route: string | undefined; confidence: number | undefined; calibrated: boolean };
+type RouterDetail = { route: string | undefined; confidence: number | undefined; calibrated: boolean };
 export function routerDetailOf(detail: InspectedStep["detail"]): RouterDetail {
   return {
     route: str(detail.route),
@@ -133,7 +133,7 @@ export function routerDetailOf(detail: InspectedStep["detail"]): RouterDetail {
   };
 }
 
-export type ModelDetail = {
+type ModelDetail = {
   prompt: { system: number; history: number; summary: number } | undefined;
   toolsOffered: string[];
 };
@@ -158,7 +158,7 @@ export function citationCheckOf(
 
 export const compactionOf = (detail: InspectedStep["detail"]) => num(detail.summarizedTurns);
 
-export type Chunk = {
+type Chunk = {
   key: string;
   fileName: string;
   section: string[];

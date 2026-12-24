@@ -5,7 +5,7 @@ import { createContext, memo, useContext } from "react";
 import type { Citation } from "../run-view";
 import { Answer } from "./Answer";
 
-export type NarrationEvidence = {
+type NarrationEvidence = {
   citations: readonly Citation[];
   flagged: ReadonlySet<number>;
   selected?: number;

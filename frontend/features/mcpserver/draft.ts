@@ -15,7 +15,7 @@ export type KeyDraft = {
   date: string;
 };
 
-export type KeyField = "name" | "rate" | "cap" | "expiresAt";
+type KeyField = "name" | "rate" | "cap" | "expiresAt";
 export type KeyProblem =
   "required" | "tooLong" | "range" | "invalid" | "tooSmall" | "past" | "taken" | "serverRejected";
 export type FieldErrors = Partial<Record<KeyField, KeyProblem>>;
@@ -29,7 +29,7 @@ export const emptyDraft: KeyDraft = { name: "", rate: "", cap: "", expiry: "neve
 
 const pad = (n: number) => String(n).padStart(DATE_PAD, "0");
 /** `YYYY-MM-DD` of an instant in the operator's time zone, the value a date input holds. */
-export const dateKeyOf = (iso: string) => {
+const dateKeyOf = (iso: string) => {
   const d = new Date(iso);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };

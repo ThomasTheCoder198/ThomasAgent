@@ -8,7 +8,7 @@ import type { RunInspection } from "@/lib/core/types";
 
 import { getInspection } from "./api";
 
-export type InspectionState =
+type InspectionState =
   | { status: "idle" }
   | { status: "loading" }
   | { status: "ready"; inspection: RunInspection }

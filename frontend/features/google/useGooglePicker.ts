@@ -17,7 +17,7 @@ type PickerBuilder = {
   setCallback(callback: (result: PickerResult) => void): PickerBuilder;
   build(): { setVisible(visible: boolean): void };
 };
-export type PickerApi = {
+type PickerApi = {
   PickerBuilder: new () => PickerBuilder;
   DocsView: new (viewId?: string) => { setMimeTypes(types: string): unknown };
   ViewId: { DOCS: string };

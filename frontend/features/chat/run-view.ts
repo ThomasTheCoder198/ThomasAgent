@@ -22,7 +22,7 @@ import {
   type ToolMeta,
 } from "./contract";
 
-export type ToolState = "running" | "awaiting" | "done" | "error" | "denied";
+type ToolState = "running" | "awaiting" | "done" | "error" | "denied";
 
 export type ReasoningStation = {
   kind: "reasoning";
@@ -52,7 +52,7 @@ export type ToolStation = {
   ownerApproved: boolean;
 };
 /** R17: an instruction the operator sent while the run streamed; a note on the line, not a station of any line. */
-export type SteerStation = { kind: "steer"; id: string; text: string };
+type SteerStation = { kind: "steer"; id: string; text: string };
 export type Station = ReasoningStation | StatusStation | ToolStation | SteerStation;
 
 export type Segment = { kind: "steps"; id: string; stations: Station[] } | TextSegment;
@@ -62,7 +62,7 @@ type TextSegment = { kind: "text"; id: string; text: string; streaming: boolean 
  * Text the model wrote between tool rounds. It is part of the work, not of the answer: it sits in the one trail,
  * in order, and is not a station of any line (no tool ran, nothing was thought), so it is not in `RunView.stations`.
  */
-export type NarrationStep = { kind: "narration"; id: string; text: string };
+type NarrationStep = { kind: "narration"; id: string; text: string };
 /** One row of the work trail: a station or the model's narration between rounds. */
 export type WorkStep = Station | NarrationStep;
 
@@ -118,7 +118,7 @@ function toolMeta(part: DynamicToolPart): ToolMeta {
 }
 
 /** What the view needs from outside the message: how the thread's latest run ended, when this tab knows. */
-export type RunViewContext = {
+type RunViewContext = {
   lastRunStatus?: RunSummary["status"];
   /** Another turn follows this message, so its continuation can no longer be active. */
   historical?: boolean;
@@ -439,7 +439,7 @@ export function citedNumbers(texts: readonly string[], known: ReadonlySet<number
 /** One file's sources, under the file name as heading. */
 export type SourceGroup = { key: string; fileName: string; items: Citation[] };
 
-export type GroupedSources = {
+type GroupedSources = {
   /** Sources the answer cited, grouped by file; files and rows in order of first citation. */
   cited: SourceGroup[];
   /** Retrieved but not cited, deduped by file and section, grouped by file in retrieval order. */

@@ -108,7 +108,7 @@ export function useReadyText(): (attachment: ChatAttachment | undefined) => stri
   };
 }
 
-export type ChipTone = "default" | "failed" | "expired";
+type ChipTone = "default" | "failed" | "expired";
 
 type ChipBodyProps = {
   name: string;

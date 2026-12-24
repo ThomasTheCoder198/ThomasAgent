@@ -1,7 +1,7 @@
 /** The two page-level tabs of an org's Knowledge Bases page; the active one lives in the URL (`?tab=connectors`). */
 export const KB_TABS = ["list", "connectors"] as const;
 export type KbTab = (typeof KB_TABS)[number];
-export const KB_DEFAULT_TAB: KbTab = "list";
+const KB_DEFAULT_TAB: KbTab = "list";
 export const KB_TAB_PARAM = "tab";
 
 /** Anything but a known tab value falls back to the list, so a stale or hand-typed link still renders. */

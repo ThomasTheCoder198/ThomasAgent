@@ -11,7 +11,7 @@ export const STORAGE_PROBLEMS = [
   "interrupted",
   "rejected",
 ] as const;
-export type StorageProblem = (typeof STORAGE_PROBLEMS)[number];
+type StorageProblem = (typeof STORAGE_PROBLEMS)[number];
 
 const HTTP_INTERNAL_ERROR = 500;
 const HTTP_SERVICE_UNAVAILABLE = 503;

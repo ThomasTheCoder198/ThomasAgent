@@ -22,7 +22,7 @@ import { ImageThumb } from "./ImageThumb";
 import { SaveToKbAction, useSaveToKb, type SaveToKb } from "./SaveToKbAction";
 
 /** A file part of a stored user message: `{type:"file", mediaType, filename, url:"attachment:<id>"}` (R7). */
-export type SentFile = { id: string; name: string };
+type SentFile = { id: string; name: string };
 
 export function sentFiles(parts: readonly { type: string; url?: string; filename?: string }[]): SentFile[] {
   return parts.flatMap((part) => {

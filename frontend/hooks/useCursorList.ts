@@ -30,7 +30,7 @@ type Options<T> = {
   loadMarginPx?: number;
 };
 
-export type CursorList<T> = {
+type CursorList<T> = {
   items: T[];
   status: CursorListStatus;
   requestId?: string;

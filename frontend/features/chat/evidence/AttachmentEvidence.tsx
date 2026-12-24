@@ -73,7 +73,7 @@ export function AttachmentEvidence({
 }
 
 /** The stored text of the cited block (all of them without a `[n.k]`), else the snippet: what to find in the file. */
-export function citedPassages(citation: Citation, block: number | undefined): string[] {
+function citedPassages(citation: Citation, block: number | undefined): string[] {
   const ids = citation.locator?.blockIds ?? [];
   const exact = block !== undefined && Number.isInteger(block) ? ids[block - 1] : undefined;
   const stored = (citation.blocks ?? []).filter((b) => exact === undefined || b.blockId === exact);

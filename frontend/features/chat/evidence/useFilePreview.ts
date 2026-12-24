@@ -8,7 +8,7 @@ import type { FilePreview } from "@/lib/ragx/types";
 
 import { loadPreview } from "./preview";
 
-export type PreviewState =
+type PreviewState =
   { status: "loading" } | { status: "ready"; preview: FilePreview } | { status: "error"; error: unknown };
 
 /** The consumer is keyed by file and version, avoiding a flash of the previous preview. */

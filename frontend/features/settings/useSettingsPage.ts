@@ -15,7 +15,7 @@ export type SettingsTab = "platform" | "org";
 type Draft = ReturnType<typeof useRoleDraft>;
 
 /** Edits kept outside the role draft (the Budget guard caps): they count as unsaved when leaving a tab. */
-export type OtherEdits = { dirty: boolean; discard: () => void };
+type OtherEdits = { dirty: boolean; discard: () => void };
 const NO_OTHER_EDITS: OtherEdits = { dirty: false, discard: () => undefined };
 
 /** The active scope tab; leaving it with unsaved edits waits for the discard prompt's answer. */

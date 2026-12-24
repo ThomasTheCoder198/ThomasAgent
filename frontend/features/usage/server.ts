@@ -15,7 +15,7 @@ import type { UsageRange } from "./usage-range";
  * `refused` marks core's VALIDATION_FAILED (a range it will not serve): trying the same address again cannot help,
  * so the page offers the presets instead of Retry.
  */
-export type UsageLoad =
+type UsageLoad =
   { ok: true; data: UsageSummary } | { ok: false; message: string; requestId?: string; refused: boolean };
 
 export async function loadUsage(range: UsageRange, orgId: string | null): Promise<UsageLoad> {

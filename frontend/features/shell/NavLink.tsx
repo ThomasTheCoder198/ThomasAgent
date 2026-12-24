@@ -8,9 +8,9 @@ import type { ReactNode } from "react";
 import { orgHome } from "@/features/orgs/contract";
 import { useLiveOrgId } from "@/features/orgs/useLiveOrgId";
 
-export type MatchMode = "exact" | "section";
+type MatchMode = "exact" | "section";
 
-export function isActivePath(href: string, path: string, match: MatchMode) {
+function isActivePath(href: string, path: string, match: MatchMode) {
   return path === href || (match === "section" && path.startsWith(`${href}/`));
 }
 

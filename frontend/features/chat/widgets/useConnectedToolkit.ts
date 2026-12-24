@@ -6,7 +6,7 @@ import type { Locale } from "@/i18n/config";
 import { listComposioAccounts } from "@/features/tools/composio/api";
 import { ChatOrgContext } from "../ChatOrgContext";
 
-export const CONNECT_ACCOUNT_POLL_INTERVAL_MS = 5_000;
+const CONNECT_ACCOUNT_POLL_INTERVAL_MS = 5_000;
 const ACTIVE_ACCOUNT_STATUS = "ACTIVE";
 
 type AccountWatch = {

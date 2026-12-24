@@ -6,8 +6,8 @@ import type { FilePage } from "@/lib/ragx/types";
 
 import { REQUEST_ID_HEADER, newRequestId } from "./request-id";
 
-export const CSRF_COOKIE = "thomas_csrf";
-export const CSRF_HEADER = "X-CSRF-Token";
+const CSRF_COOKIE = "thomas_csrf";
+const CSRF_HEADER = "X-CSRF-Token";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 const NO_CONTENT = 204;
 const ACCEPTED = 202;
@@ -49,7 +49,7 @@ function isErrorCode(code: string): code is ErrorCode {
 }
 
 /** The CSRF header for a state-changing call, from the double-submit cookie; empty when there is no cookie. */
-export function csrfHeaders(): Record<string, string> {
+function csrfHeaders(): Record<string, string> {
   const csrf = readCookie(CSRF_COOKIE);
   return csrf ? { [CSRF_HEADER]: decodeURIComponent(csrf) } : {};
 }

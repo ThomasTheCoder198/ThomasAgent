@@ -1,5 +1,5 @@
 import { ApiError } from "@/lib/api/client";
-export const FIELD_CODES = [
+const FIELD_CODES = [
   "REQUIRED",
   "INVALID",
   "NOT_CLOSED",

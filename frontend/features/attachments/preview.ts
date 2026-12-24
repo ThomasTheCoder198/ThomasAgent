@@ -3,7 +3,7 @@ import { createContext } from "react";
 import type { ChatAttachment } from "./contract";
 
 /** What the evidence panel is asked to show: a stored attachment of a sent message, or a draft still in the tray. */
-export type SentTarget = {
+type SentTarget = {
   source: "sent";
   id: string;
   conversationId: string;

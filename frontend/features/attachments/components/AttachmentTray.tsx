@@ -23,7 +23,7 @@ import {
 import { ImageThumb, useObjectUrl } from "./ImageThumb";
 
 /** From this many chips the tray shows how close the message is to its cap. */
-export const TRAY_COUNTER_FROM = 15;
+const TRAY_COUNTER_FROM = 15;
 
 type Props = {
   items: readonly AttachmentItem[];

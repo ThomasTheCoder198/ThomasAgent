@@ -7,7 +7,7 @@ const SUCCESS_MIN = 200;
 const SUCCESS_MAX = 299;
 
 /** A presigned S3 POST: the URL and the policy fields, as ragx (KB files) and core (chat attachments) hand them out. */
-export type StorageTicket = { upload: { url: string; fields: Readonly<Record<string, string>> } };
+type StorageTicket = { upload: { url: string; fields: Readonly<Record<string, string>> } };
 
 /** The storage leg failed: MinIO answers XML with an S3 code and gives no request id. */
 export class StorageUploadError extends Error {

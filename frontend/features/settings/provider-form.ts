@@ -17,7 +17,7 @@ export type ProviderFields = {
 };
 
 export type FieldName = "name" | "baseUrl" | "apiKey";
-export type FieldProblem = "required" | "invalid" | "taken";
+type FieldProblem = "required" | "invalid" | "taken";
 export type FieldProblems = Partial<Record<FieldName, FieldProblem>>;
 
 /** Proper names, not translated. */
@@ -49,7 +49,7 @@ export function initialFields(provider: Provider | undefined): ProviderFields {
 
 export const showsKey = (kind: ProviderKind) => !KINDS_WITHOUT_KEY.has(kind);
 export const needsBaseUrl = (kind: ProviderKind) => KINDS_NEEDING_BASE_URL.has(kind);
-export const keyIsOptional = (kind: ProviderKind) => KINDS_WITH_OPTIONAL_KEY.has(kind);
+const keyIsOptional = (kind: ProviderKind) => KINDS_WITH_OPTIONAL_KEY.has(kind);
 
 /** Required fields the form can check before asking core (frontend rule 10); core stays the authority. */
 export function validateProvider(fields: ProviderFields, editing: boolean): FieldProblems {
@@ -105,7 +105,7 @@ export function editInput(provider: Provider, fields: ProviderFields): ProviderI
 type WireField = { field: string; code: string };
 
 /** Core's `VALIDATION_FAILED` / conflict answers name the offending fields in `details.fields`. */
-export function problemsFromCore(details: Record<string, unknown> | undefined): FieldProblems {
+function problemsFromCore(details: Record<string, unknown> | undefined): FieldProblems {
   const fields = (details?.fields as WireField[] | undefined) ?? [];
   const problems: FieldProblems = {};
   for (const { field, code } of fields) {
@@ -116,7 +116,7 @@ export function problemsFromCore(details: Record<string, unknown> | undefined): 
   return problems;
 }
 
-export type KeyHint = "apiKeyCleared" | "apiKeyKeep" | "apiKeyOptional" | "apiKeyHint";
+type KeyHint = "apiKeyCleared" | "apiKeyKeep" | "apiKeyOptional" | "apiKeyHint";
 
 /** The line under the key field: what happens to the stored key, or what the field is for. */
 export function keyHint(
@@ -130,7 +130,7 @@ export function keyHint(
   return keyIsOptional(kind) ? "apiKeyOptional" : "apiKeyHint";
 }
 
-export type ProblemKey = "fieldRequired" | "fieldInvalid" | "nameTaken";
+type ProblemKey = "fieldRequired" | "fieldInvalid" | "nameTaken";
 
 export function problemKey(problem: FieldProblem): ProblemKey {
   if (problem === "required") return "fieldRequired";

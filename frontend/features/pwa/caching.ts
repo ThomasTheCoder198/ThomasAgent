@@ -10,7 +10,7 @@ import { OFFLINE_ROUTE } from "./registration";
 
 export { OFFLINE_ROUTE };
 
-export const STATIC_CACHE_NAME = "next-static";
+const STATIC_CACHE_NAME = "next-static";
 const STATIC_PREFIX = "/_next/static/";
 const API_PREFIX = "/api/";
 /** Hashed build files never change under one URL; the cap only bounds what old deploys leave behind. */

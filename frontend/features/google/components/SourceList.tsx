@@ -28,7 +28,7 @@ import type { GoogleConnectionApi } from "../useGoogleConnection";
 import { ConnectButton } from "./GoogleConnectCard";
 
 /** The same badges as uploaded files: the state in words, colour only reinforcing it; syncing is work, so it has an orb. */
-export function SourceStatusBadge({ source }: { source: KbSource }) {
+function SourceStatusBadge({ source }: { source: KbSource }) {
   const t = useTranslations("google.sources.status");
   const label = t(source.status);
   if (source.status === "syncing")

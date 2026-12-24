@@ -11,7 +11,7 @@ Presentation components of the parent feature; API and draft logic stay in the f
 - `ModelCombobox.tsx`: `ModelCombobox`.
 - `ModelDeleteDialog.tsx`: `ModelDeleteDialog`.
 - `ModelEditDialog.tsx`: `ModelEditDialog`.
-- `ModelFormFields.tsx`: `EditedState`, `ModelFormFields`.
+- `ModelFormFields.tsx`: `ModelFormFields`.
 - `ProviderDialog.tsx`: `ProviderDialog`.
 - `ProviderFormFields.tsx`: `ProviderFormFields`.
 - Additional support and regression files are colocated.

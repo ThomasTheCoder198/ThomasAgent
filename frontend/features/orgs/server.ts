@@ -35,7 +35,7 @@ export function getOrganization(id: string): Promise<Organization | null> {
 }
 
 /** `failed` is a 5xx or an unreachable core (never "no org"); `requestId` is shown with the retry. */
-export type CurrentOrg = {
+type CurrentOrg = {
   org: Organization | null;
   /** First page of the switcher list (not every org). */
   orgs: Organization[];

@@ -10,7 +10,7 @@ import { listFiles } from "./api";
 import { FILE_POLL_INTERVAL_MS, FINAL_FILE_STATUSES } from "./contract";
 
 /** Rows of a fresh first page replace the rows with the same id; rows it adds go on top; the rest stay. */
-export function mergeFirstPage(current: readonly KbFile[], fresh: readonly KbFile[]): KbFile[] {
+function mergeFirstPage(current: readonly KbFile[], fresh: readonly KbFile[]): KbFile[] {
   const freshById = new Map(fresh.map((file) => [file.id, file]));
   const known = new Set(current.map((file) => file.id));
   return [

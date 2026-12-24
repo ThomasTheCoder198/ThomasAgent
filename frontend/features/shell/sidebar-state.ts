@@ -3,7 +3,7 @@
  * first paint (no flash). It is a per-viewer convenience, not data.
  */
 export const SIDEBAR_COOKIE = "thomas_sidebar";
-export const SIDEBAR_COLLAPSED = "collapsed";
+const SIDEBAR_COLLAPSED = "collapsed";
 const SIDEBAR_OPEN = "open";
 const ONE_YEAR_SECONDS = 31_536_000;
 

@@ -21,7 +21,7 @@ const NUMBER_PLACEHOLDERS = {
 } as const;
 
 /** Set when editing a synced model: which fields the operator changed and how to restore the provider's value. */
-export type EditedState = {
+type EditedState = {
   model: Pick<Model, "editedFields" | "providerValues">;
   resetting: boolean;
   onReset: (field: ModelEditableField) => void;

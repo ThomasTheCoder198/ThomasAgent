@@ -9,10 +9,10 @@ Shared browser/server helpers for environment settings, formatting, notification
 - `cn.ts`: `cn`.
 - `env.ts`: `env`.
 - `format.ts`: `PERCENT`, `formatSeconds`, `formatTokens`, `formatCost`, `formatCostExact`, `formatScore`.
-- `notify.ts`: `AUTO_DISMISS_MS`, `ERROR_DISMISS_MS`, `ErrorContext`, `ErrorNotice`, `describeError`, `notifySuccess`.
+- `notify.ts`: `AUTO_DISMISS_MS`, `ERROR_DISMISS_MS`, `ErrorNotice`, `describeError`, `notifySuccess`.
 - `pagination.ts`: `PAGE_SIZE`, `LIST_SEARCH_DEBOUNCE_MS`, `LIST_LOAD_MARGIN_PX`, `LIST_SKELETON_ROWS`, `PageMeta`, `PageResult`.
 - `request-path.ts`: `PATHNAME_HEADER`, `pathFromHeaders`.
-- `stagger.ts`: `STAGGER_MS`, `STAGGER_CAP`, `staggerStyle`.
+- `stagger.ts`: `staggerStyle`.
 - `useNotify.ts`: `useNotify`.
 - `storage/`: the presigned-POST storage leg shared by KB uploads and chat attachments (see its README).
 - Additional support and regression files are colocated.

@@ -17,7 +17,7 @@ import { attachmentUrl, validateAttachments, type AttachmentProblem } from "./up
 export const ATTACHMENT_POLL_MS = 1500;
 export const ATTACHMENT_POLL_MAX_MS = 120_000;
 /** Uploads that run at once; the rest wait their turn ("queued"). */
-export const ATTACHMENT_PARALLEL_UPLOADS = 3;
+const ATTACHMENT_PARALLEL_UPLOADS = 3;
 
 const HTTP_SERVER_ERROR = 500;
 const SPARE_MEDIA_TYPE = "application/octet-stream";
@@ -36,7 +36,7 @@ export type AttachmentFailure = {
 /** Client-side failure code: ragx did not finish reading the file in time. */
 export const TIMEOUT_CODE = "ATTACHMENT_TIMEOUT";
 
-export type AttachmentState = "queued" | "uploading" | "processing" | "ready" | "failed";
+type AttachmentState = "queued" | "uploading" | "processing" | "ready" | "failed";
 export type AttachmentItem = {
   /** Local key, stable across retries (a retry may get a new attachment id). */
   key: string;
@@ -70,7 +70,7 @@ class ReadTimeout extends Error {
   }
 }
 
-export function failureOf(error: unknown): AttachmentFailure {
+function failureOf(error: unknown): AttachmentFailure {
   if (error instanceof ReadTimeout) return { code: TIMEOUT_CODE, retryable: true };
   if (error instanceof StorageUploadError) return { code: error.code, retryable: true, storage: error };
   if (error instanceof ApiError) {
@@ -128,7 +128,7 @@ async function pollUntilRead(
 }
 
 /** The tray's files for `sendMessage`: `attachment:` URLs only, never the bytes (R7, 1 MiB chat body). */
-export function readyParts(items: readonly AttachmentItem[]): FileUIPart[] {
+function readyParts(items: readonly AttachmentItem[]): FileUIPart[] {
   return items.flatMap((item) =>
     item.state === "ready" && item.attachment
       ? [

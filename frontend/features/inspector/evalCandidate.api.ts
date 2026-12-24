@@ -11,7 +11,7 @@ export type EvalCandidateLabel = AddEvalCandidateRequest["label"];
 /** The order the labels are offered in. */
 export const EVAL_CANDIDATE_LABELS: readonly EvalCandidateLabel[] = ["good", "bad", "needs_review"];
 
-export type AddedCandidate = { candidate: EvalCandidate; alreadyAdded: boolean };
+type AddedCandidate = { candidate: EvalCandidate; alreadyAdded: boolean };
 
 /**
  * `POST …/runs/{runId}/eval-candidate`. Only the label and the note are sent: core reads the question, history,

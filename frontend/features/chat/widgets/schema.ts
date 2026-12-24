@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const WIDGET_LIMITS = { rows: 200, items: 50, chartPoints: 500 } as const;
+const WIDGET_LIMITS = { rows: 200, items: 50, chartPoints: 500 } as const;
 const HTTPS_PROTOCOL = "https:";
 
 export function safeWidgetUrl(value: string): string | undefined {

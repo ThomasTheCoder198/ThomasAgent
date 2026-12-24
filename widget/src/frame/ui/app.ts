@@ -8,7 +8,7 @@ import type { Source } from "./citations";
 import { errorMessage } from "../client/api";
 import { STORAGE_PREFIX } from "../client/session";
 
-export const MESSAGE_MAX_CHARS = 8000;
+const MESSAGE_MAX_CHARS = 8000;
 const COUNTER_SHOW_RATIO = 0.9;
 const PREVIEW_CONTEXT_BLOCKS = 20;
 const SCROLL_STICK_PX = 80;

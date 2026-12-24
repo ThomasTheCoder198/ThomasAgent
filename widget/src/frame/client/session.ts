@@ -5,7 +5,7 @@ import { ErrorCode } from "./error-codes";
 
 const MILLISECONDS_PER_SECOND = 1000;
 const TOKEN_REFRESH_SECONDS = 60;
-export const TOKEN_REFRESH_MARGIN_MS = TOKEN_REFRESH_SECONDS * MILLISECONDS_PER_SECOND;
+const TOKEN_REFRESH_MARGIN_MS = TOKEN_REFRESH_SECONDS * MILLISECONDS_PER_SECOND;
 export const STORAGE_PREFIX = "thomas-widget:";
 export const FRAME_META_SELECTOR = 'meta[name="thomas-widget"]';
 /** Where this widget's visitor credential is kept; erasing the visitor removes it. */

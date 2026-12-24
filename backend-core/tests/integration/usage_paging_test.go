@@ -49,7 +49,7 @@ func TestUsageHTTP_BreakdownPagesAndOrgFilter(t *testing.T) {
 	}
 	svc := usageservice.NewUsageService(auth.pool, repo, config.UsageConfig{DefaultRangeDays: 30, MaxRangeDays: 92}, func() time.Time { return base })
 	router := httpx.NewRouter(nil)
-	mountUsageCollections(router.Group("", authmiddleware.RequireSession(auth, false)), usagecontroller.NewUsageController(svc, testListLimits))
+	mountUsageCollections(router.Group("", authmiddleware.RequireSession(auth, false)), usagecontroller.NewUsageController(usageservice.NewBreakdownService(svc), testListLimits))
 	get := func(path string) *httptest.ResponseRecorder {
 		return send(router, http.MethodGet, path, "", sessionHeaders(issued.Token, issued.CSRFToken))
 	}

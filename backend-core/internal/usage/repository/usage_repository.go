@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	conversationmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
@@ -57,25 +58,11 @@ func (usageRepo) InsertEntry(ctx context.Context, db postgres.DBTX, e model.Entr
 }
 
 func (usageRepo) SumCostAcrossTenants(ctx context.Context, db postgres.DBTX, from, to time.Time) (float64, int64, error) {
-	var cost float64
-	var unpriced int64
-	err := db.QueryRow(ctx, `SELECT COALESCE(sum(cost_usd), 0)::float8, count(*) FILTER (WHERE cost_usd IS NULL)
-		FROM llm_usage WHERE created_at >= $1 AND created_at < $2`, from, to).Scan(&cost, &unpriced)
-	if err != nil {
-		return 0, 0, fmt.Errorf("sum llm usage across tenants: %w", err)
-	}
-	return cost, unpriced, nil
+	return sumCost(ctx, db, "sum llm usage across tenants", "created_at >= $1 AND created_at < $2", from, to)
 }
 
 func (usageRepo) SumCostForTenant(ctx context.Context, db postgres.DBTX, tenantID string, from, to time.Time) (float64, int64, error) {
-	var cost float64
-	var unpriced int64
-	err := db.QueryRow(ctx, `SELECT COALESCE(sum(cost_usd), 0)::float8, count(*) FILTER (WHERE cost_usd IS NULL)
-		FROM llm_usage WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3`, tenantID, from, to).Scan(&cost, &unpriced)
-	if err != nil {
-		return 0, 0, fmt.Errorf("sum llm usage for tenant: %w", err)
-	}
-	return cost, unpriced, nil
+	return sumCost(ctx, db, "sum llm usage for tenant", "tenant_id = $1 AND created_at >= $2 AND created_at < $3", tenantID, from, to)
 }
 
 func (usageRepo) ListByRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID) ([]model.Entry, error) {
@@ -109,12 +96,17 @@ func (usageRepo) SumByRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID
 	if err != nil {
 		return 0, 0, err
 	}
+	return sumCost(ctx, db, "sum llm usage by run", "run_id = $1 AND tenant_id = $2", runID, tenantID)
+}
+
+// sumCost is the one definition of spend: a NULL cost counts as 0 and is reported as unpriced.
+func sumCost(ctx context.Context, db postgres.DBTX, operation, condition string, args ...any) (float64, int64, error) {
 	var cost float64
 	var unpriced int64
-	err = db.QueryRow(ctx, `SELECT COALESCE(sum(cost_usd), 0)::float8, count(*) FILTER (WHERE cost_usd IS NULL)
-		FROM llm_usage WHERE run_id = $1 AND tenant_id = $2`, runID, tenantID).Scan(&cost, &unpriced)
+	err := db.QueryRow(ctx, `SELECT COALESCE(sum(cost_usd), 0)::float8, count(*) FILTER (WHERE cost_usd IS NULL)
+		FROM llm_usage WHERE `+condition, args...).Scan(&cost, &unpriced)
 	if err != nil {
-		return 0, 0, fmt.Errorf("sum llm usage by run: %w", err)
+		return 0, 0, fmt.Errorf("%s: %w", operation, err)
 	}
 	return cost, unpriced, nil
 }
@@ -122,12 +114,8 @@ func (usageRepo) SumByRun(ctx context.Context, db postgres.DBTX, runID uuid.UUID
 // SummaryAcrossTenants is the UsageService-only cross-tenant aggregate (R1); orgID, when present, is an explicit filter.
 func (usageRepo) SummaryAcrossTenants(ctx context.Context, db postgres.DBTX, from, to time.Time, orgID string) (model.Summary, error) {
 	summary := model.Summary{From: from, To: to}
-	summary.ByDay = []model.DayRow{}
-	summary.ByModel = []model.ModelRow{}
-	summary.ByRole = []model.RoleRow{}
-	summary.Tools = []model.ToolRow{}
 	var err error
-	summary.TotalCostUSD, summary.UnpricedCalls, err = summaryTotals(ctx, db, from, to, orgID)
+	summary.TotalCostUSD, summary.UnpricedCalls, err = sumCost(ctx, db, "sum usage summary", usageFilter, from, to, orgID)
 	if err != nil {
 		return model.Summary{}, err
 	}
@@ -153,97 +141,42 @@ func (usageRepo) SummaryAcrossTenants(ctx context.Context, db postgres.DBTX, fro
 const usageFilter = "created_at >= $1 AND created_at < $2 AND ($3 = '' OR tenant_id = $3)"
 const usageP95Quantile = 0.95
 
-func summaryTotals(ctx context.Context, db postgres.DBTX, from, to time.Time, orgID string) (float64, int64, error) {
-	var cost float64
-	var unpriced int64
-	err := db.QueryRow(ctx, `SELECT COALESCE(sum(cost_usd), 0)::float8, count(*) FILTER (WHERE cost_usd IS NULL) FROM llm_usage WHERE `+usageFilter, from, to, orgID).Scan(&cost, &unpriced)
-	if err != nil {
-		return 0, 0, fmt.Errorf("sum usage summary: %w", err)
-	}
-	return cost, unpriced, nil
-}
-
 func summaryByDay(ctx context.Context, db postgres.DBTX, from, to time.Time, orgID string) ([]model.DayRow, error) {
-	rows, err := db.Query(ctx, `SELECT date_trunc('day', created_at AT TIME ZONE $4) AT TIME ZONE $4, COALESCE(sum(cost_usd), 0)::float8,
+	days, err := queryRows[model.DayRow](ctx, db, "usage by day", `SELECT date_trunc('day', created_at AT TIME ZONE $4) AT TIME ZONE $4, COALESCE(sum(cost_usd), 0)::float8,
   sum(input_tokens), sum(output_tokens), count(*) FROM llm_usage WHERE `+usageFilter+` GROUP BY 1 ORDER BY 1`, from, to, orgID, usageUTCZone)
 	if err != nil {
-		return nil, fmt.Errorf("query usage by day: %w", err)
+		return nil, err
 	}
-	defer rows.Close()
-	result := []model.DayRow{}
-	for rows.Next() {
-		var row model.DayRow
-		if err := rows.Scan(&row.Day, &row.CostUSD, &row.InputTokens, &row.OutputTokens, &row.Calls); err != nil {
-			return nil, fmt.Errorf("scan usage by day: %w", err)
-		}
-		row.Day = row.Day.UTC()
-		result = append(result, row)
+	for i := range days {
+		days[i].Day = days[i].Day.UTC()
 	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate usage by day: %w", err)
-	}
-	return result, nil
+	return days, nil
 }
 
 func summaryByModel(ctx context.Context, db postgres.DBTX, from, to time.Time, orgID string) ([]model.ModelRow, error) {
-	rows, err := db.Query(ctx, `SELECT provider, model_ref, COALESCE(sum(cost_usd), 0)::float8, count(*), count(*) FILTER (WHERE outcome = $5),
+	return queryRows[model.ModelRow](ctx, db, "usage by model", `SELECT provider, model_ref, COALESCE(sum(cost_usd), 0)::float8, count(*), count(*) FILTER (WHERE outcome = $5),
   COALESCE(floor(percentile_cont($4) WITHIN GROUP (ORDER BY duration_ms)), 0)::bigint FROM llm_usage WHERE `+usageFilter+` GROUP BY provider, model_ref ORDER BY provider, model_ref`, from, to, orgID, usageP95Quantile, model.OutcomeError)
-	if err != nil {
-		return nil, fmt.Errorf("query usage by model: %w", err)
-	}
-	defer rows.Close()
-	result := []model.ModelRow{}
-	for rows.Next() {
-		var row model.ModelRow
-		if err := rows.Scan(&row.Provider, &row.ModelRef, &row.CostUSD, &row.Calls, &row.ErrorCalls, &row.P95DurationMS); err != nil {
-			return nil, fmt.Errorf("scan usage by model: %w", err)
-		}
-		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate usage by model: %w", err)
-	}
-	return result, nil
 }
 
 func summaryByRole(ctx context.Context, db postgres.DBTX, from, to time.Time, orgID string) ([]model.RoleRow, error) {
-	rows, err := db.Query(ctx, `SELECT role, COALESCE(sum(cost_usd), 0)::float8, count(*) FROM llm_usage WHERE `+usageFilter+` GROUP BY role ORDER BY role`, from, to, orgID)
-	if err != nil {
-		return nil, fmt.Errorf("query usage by role: %w", err)
-	}
-	defer rows.Close()
-	result := []model.RoleRow{}
-	for rows.Next() {
-		var row model.RoleRow
-		if err := rows.Scan(&row.Role, &row.CostUSD, &row.Calls); err != nil {
-			return nil, fmt.Errorf("scan usage by role: %w", err)
-		}
-		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate usage by role: %w", err)
-	}
-	return result, nil
+	return queryRows[model.RoleRow](ctx, db, "usage by role", `SELECT role, COALESCE(sum(cost_usd), 0)::float8, count(*) FROM llm_usage WHERE `+usageFilter+` GROUP BY role ORDER BY role`, from, to, orgID)
 }
 
 func summaryTools(ctx context.Context, db postgres.DBTX, from, to time.Time, orgID string) ([]model.ToolRow, error) {
-	rows, err := db.Query(ctx, `SELECT s.name, count(*), count(*) FILTER (WHERE s.outcome = $4) FROM run_steps s
+	return queryRows[model.ToolRow](ctx, db, "usage by tool", `SELECT s.name, count(*), count(*) FILTER (WHERE s.outcome = $4) FROM run_steps s
   WHERE s.kind = $5 AND s.started_at >= $1 AND s.started_at < $2
   AND ($3 = '' OR s.tenant_id = $3) GROUP BY s.name ORDER BY s.name`, from, to, orgID, model.OutcomeError, conversationmodel.StepKindTool)
+}
+
+// queryRows reads one aggregate; the selected columns follow T's field order. It never returns a nil slice.
+func queryRows[T any](ctx context.Context, db postgres.DBTX, name, sql string, args ...any) ([]T, error) {
+	rows, err := db.Query(ctx, sql, args...)
 	if err != nil {
-		return nil, fmt.Errorf("query usage by tool: %w", err)
+		return nil, fmt.Errorf("query %s: %w", name, err)
 	}
-	defer rows.Close()
-	result := []model.ToolRow{}
-	for rows.Next() {
-		var row model.ToolRow
-		if err := rows.Scan(&row.Tool, &row.Calls, &row.Errors); err != nil {
-			return nil, fmt.Errorf("scan usage by tool: %w", err)
-		}
-		result = append(result, row)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate usage by tool: %w", err)
+	result, err := pgx.CollectRows(rows, pgx.RowToStructByPos[T])
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", name, err)
 	}
 	return result, nil
 }

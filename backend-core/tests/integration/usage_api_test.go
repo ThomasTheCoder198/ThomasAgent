@@ -79,7 +79,7 @@ func TestUsageAPI_Aggregates(t *testing.T) {
 		require.NoError(t, err)
 	}
 	svc := usageservice.NewUsageService(auth.pool, usageRepo, config.UsageConfig{DefaultRangeDays: 30, MaxRangeDays: 92}, func() time.Time { return day2 })
-	ctrl := usagecontroller.NewUsageController(svc, testListLimits)
+	ctrl := usagecontroller.NewUsageController(usageservice.NewBreakdownService(svc), testListLimits)
 	router := httpx.NewRouter(nil)
 	session := router.Group("", authmiddleware.RequireSession(auth, false))
 	mountUsageCollections(session, ctrl)
@@ -177,7 +177,7 @@ func TestUsageAPI_Aggregates(t *testing.T) {
 func TestUsageAPI_RequiresSession(t *testing.T) {
 	router := httpx.NewRouter(nil)
 	auth, _ := newAuthFixture(t)
-	ctrl := usagecontroller.NewUsageController(usageservice.NewUsageService(auth.pool, usagerepository.NewUsageRepo(), config.UsageConfig{DefaultRangeDays: 30, MaxRangeDays: 92}, time.Now))
+	ctrl := usagecontroller.NewUsageController(usageservice.NewBreakdownService(usageservice.NewUsageService(auth.pool, usagerepository.NewUsageRepo(), config.UsageConfig{DefaultRangeDays: 30, MaxRangeDays: 92}, time.Now)), testListLimits)
 	mountUsageCollections(router.Group("", authmiddleware.RequireSession(auth, false)), ctrl)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, usageAPIPath, nil))
@@ -199,7 +199,7 @@ func TestUsageAPI_DayBucketsIgnoreSessionTimeZone(t *testing.T) {
 	}
 	svc := usageservice.NewUsageService(usageTimezonePool{auth.pool}, repo, config.UsageConfig{DefaultRangeDays: 30, MaxRangeDays: 92}, func() time.Time { return dayN })
 	router := httpx.NewRouter(nil)
-	mountUsageCollections(router.Group("", authmiddleware.RequireSession(auth, false)), usagecontroller.NewUsageController(svc, testListLimits))
+	mountUsageCollections(router.Group("", authmiddleware.RequireSession(auth, false)), usagecontroller.NewUsageController(usageservice.NewBreakdownService(svc), testListLimits))
 	_, issued, err := auth.Login(orgContext(tenant.PlatformID), ownerEmail, ownerPassword)
 	require.NoError(t, err)
 	request := func(from, to time.Time) *httptest.ResponseRecorder {
@@ -257,7 +257,7 @@ func TestUsageAPI_RangeIsHalfOpenAtBothBounds(t *testing.T) {
 	}
 	svc := usageservice.NewUsageService(auth.pool, repo, config.UsageConfig{DefaultRangeDays: 30, MaxRangeDays: 92}, func() time.Time { return from })
 	router := httpx.NewRouter(nil)
-	mountUsageCollections(router.Group("", authmiddleware.RequireSession(auth, false)), usagecontroller.NewUsageController(svc, testListLimits))
+	mountUsageCollections(router.Group("", authmiddleware.RequireSession(auth, false)), usagecontroller.NewUsageController(usageservice.NewBreakdownService(svc), testListLimits))
 	_, issued, err := auth.Login(orgContext(tenant.PlatformID), ownerEmail, ownerPassword)
 	require.NoError(t, err)
 	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("%s?from=%s&to=%s&orgId=org-bounds", usageAPIPath, from.Format(time.RFC3339), to.Format(time.RFC3339)), nil)

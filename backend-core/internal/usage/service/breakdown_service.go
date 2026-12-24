@@ -9,45 +9,46 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/model"
 )
 
+// BreakdownService pages the usage aggregates of a UTC range, optionally for one org.
 type BreakdownService interface {
-	SummaryPage(context.Context, string, string, string, pagination.Params) (model.Summary, string, error)
-	Days(context.Context, string, string, string, pagination.Params) (pagination.Page[model.DayRow], error)
-	Models(context.Context, string, string, string, pagination.Params) (pagination.Page[model.ModelRow], error)
-	Roles(context.Context, string, string, string, pagination.Params) (pagination.Page[model.RoleRow], error)
-	Tools(context.Context, string, string, string, pagination.Params) (pagination.Page[model.ToolRow], error)
+	SummaryPage(ctx context.Context, from, to, orgID string, params pagination.Params) (model.Summary, string, error)
+	Days(ctx context.Context, from, to, orgID string, params pagination.Params) (pagination.Page[model.DayRow], error)
+	Models(ctx context.Context, from, to, orgID string, params pagination.Params) (pagination.Page[model.ModelRow], error)
+	Roles(ctx context.Context, from, to, orgID string, params pagination.Params) (pagination.Page[model.RoleRow], error)
+	Tools(ctx context.Context, from, to, orgID string, params pagination.Params) (pagination.Page[model.ToolRow], error)
 }
 type BreakdownServiceImpl struct{ usage UsageService }
 
 func NewBreakdownService(usage UsageService) BreakdownService {
 	return &BreakdownServiceImpl{usage: usage}
 }
-func (s *BreakdownServiceImpl) Days(ctx context.Context, from, to, org string, params pagination.Params) (pagination.Page[model.DayRow], error) {
-	summary, err := s.usage.Summary(ctx, from, to, org)
+func (s *BreakdownServiceImpl) Days(ctx context.Context, from, to, orgID string, params pagination.Params) (pagination.Page[model.DayRow], error) {
+	summary, err := s.usage.Summary(ctx, from, to, orgID)
 	if err != nil {
 		return pagination.Page[model.DayRow]{}, err
 	}
-	return pageBreakdown(summary.ByDay, params, breakdownDays, func(row model.DayRow) string { return row.Day.UTC().Format(time.RFC3339Nano) })
+	return pageBreakdown(summary.ByDay, params, breakdownDays, dayKey)
 }
-func (s *BreakdownServiceImpl) Models(ctx context.Context, from, to, org string, params pagination.Params) (pagination.Page[model.ModelRow], error) {
-	summary, err := s.usage.Summary(ctx, from, to, org)
+func (s *BreakdownServiceImpl) Models(ctx context.Context, from, to, orgID string, params pagination.Params) (pagination.Page[model.ModelRow], error) {
+	summary, err := s.usage.Summary(ctx, from, to, orgID)
 	if err != nil {
 		return pagination.Page[model.ModelRow]{}, err
 	}
-	return pageBreakdown(summary.ByModel, params, breakdownModels, func(row model.ModelRow) string { return row.Provider + "|" + row.ModelRef })
+	return pageBreakdown(summary.ByModel, params, breakdownModels, modelKey)
 }
-func (s *BreakdownServiceImpl) Roles(ctx context.Context, from, to, org string, params pagination.Params) (pagination.Page[model.RoleRow], error) {
-	summary, err := s.usage.Summary(ctx, from, to, org)
+func (s *BreakdownServiceImpl) Roles(ctx context.Context, from, to, orgID string, params pagination.Params) (pagination.Page[model.RoleRow], error) {
+	summary, err := s.usage.Summary(ctx, from, to, orgID)
 	if err != nil {
 		return pagination.Page[model.RoleRow]{}, err
 	}
-	return pageBreakdown(summary.ByRole, params, breakdownRoles, func(row model.RoleRow) string { return row.Role })
+	return pageBreakdown(summary.ByRole, params, breakdownRoles, roleKey)
 }
-func (s *BreakdownServiceImpl) Tools(ctx context.Context, from, to, org string, params pagination.Params) (pagination.Page[model.ToolRow], error) {
-	summary, err := s.usage.Summary(ctx, from, to, org)
+func (s *BreakdownServiceImpl) Tools(ctx context.Context, from, to, orgID string, params pagination.Params) (pagination.Page[model.ToolRow], error) {
+	summary, err := s.usage.Summary(ctx, from, to, orgID)
 	if err != nil {
 		return pagination.Page[model.ToolRow]{}, err
 	}
-	return pageBreakdown(summary.Tools, params, breakdownTools, func(row model.ToolRow) string { return row.Tool })
+	return pageBreakdown(summary.Tools, params, breakdownTools, toolKey)
 }
 
 const (
@@ -56,6 +57,12 @@ const (
 	breakdownRoles  = "roles"
 	breakdownTools  = "tools"
 )
+
+// The sort key of each breakdown row; a cursor from the summary and one from a collection route must agree.
+func dayKey(row model.DayRow) string     { return row.Day.UTC().Format(time.RFC3339Nano) }
+func modelKey(row model.ModelRow) string { return row.Provider + "|" + row.ModelRef }
+func roleKey(row model.RoleRow) string   { return row.Role }
+func toolKey(row model.ToolRow) string   { return row.Tool }
 
 func pageBreakdown[T any](rows []T, params pagination.Params, group string, keyOf func(T) string) (pagination.Page[T], error) {
 	if params.Cursor != "" {

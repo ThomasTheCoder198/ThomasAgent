@@ -6,7 +6,7 @@ LLM usage recording, pricing and reporting; HTTP decoding, service calls and DTO
 
 ## Entry points
 
-- `usage_controller.go`: `NewUsageController`, `UsageController`.
+- `usage_controller.go`: `NewUsageController(breakdown, limits)`, `UsageController`.
 
 ## Dependencies
 

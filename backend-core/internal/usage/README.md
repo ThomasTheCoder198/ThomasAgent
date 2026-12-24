@@ -38,8 +38,7 @@ The integration tests start Postgres with testcontainers; on the Windows host se
   is neither priced nor stored: `Record` returns `recorded=false`. Today every provider is a platform provider.
   An empty `KeyOwnerTenantID` is a caller bug: `Record` returns `errors.ErrLedgerKeyOwnerMissing` (checked before the D6
   skip) and the caller logs it once, so a forgotten owner can never bypass the budget silently. Callers set it from
-  `ResolvedModel.ProviderTenantID`. `LedgerCall.Outcome` is ignored: the outcome is `error` when `ErrorCode` is set,
-  else `success`.
+  `ResolvedModel.ProviderTenantID`. The outcome is `error` when `ErrorCode` is set, else `success`.
 - **Tenancy (R1).** `Entry.TenantID` is the tenant in ctx (the org that ran the call). The budget is platform-wide, so
   the daily sum goes through `SumCostAcrossTenants`, which only `BudgetService` may call, and an org's own daily sum through
   `SumCostForTenant` (`WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3`; NULL-cost rows counted as unpriced), also only for `BudgetService`, with the tenant taken from ctx. `SummaryAcrossTenants` is only

@@ -41,9 +41,9 @@ type LedgerCall struct {
 	Attempts                          int
 	// KeyOwnerTenantID is the tenant of the provider whose key made the call; only tenant.PlatformID is ledgered (D6).
 	// It is required: Record refuses an empty one.
-	KeyOwnerTenantID   string
-	Outcome, ErrorCode string
-	Duration, TTFT     time.Duration
+	KeyOwnerTenantID string
+	ErrorCode        string
+	Duration, TTFT   time.Duration
 	// WidgetID and VisitorID are set on the calls of a widget run (R14); MCPKeyID on those of an MCP run.
 	WidgetID  *uuid.UUID
 	VisitorID string

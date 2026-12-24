@@ -57,7 +57,7 @@ func testControllers() ControllerContainer {
 		RoleController:       llmcontroller.NewRoleController(nil, 1),
 		OrgRoleController:    llmcontroller.NewOrgRoleController(nil, 1),
 		BudgetController:     budgetcontroller.NewBudgetController(nil, 1),
-		UsageController:      usagecontroller.NewUsageController(nil),
+		UsageController:      usagecontroller.NewUsageController(nil, pagination.Limits{}),
 		InspectorController:  inspectorcontroller.NewInspectorController(nil),
 		CandidateController:  evalcontroller.NewCandidateController(nil, config.ConversationConfig{}, 1),
 		JobsController:       jobscontroller.NewJobsController(nil, 1, pagination.Limits{}),

@@ -15,9 +15,16 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/usage/model"
 )
 
-const usageDay = 24 * time.Hour
-const usageDateLayout = time.RFC3339
-const maxOrgIDLength = 200
+const (
+	usageDay        = 24 * time.Hour
+	usageDateLayout = time.RFC3339
+	maxOrgIDLength  = 200
+
+	// Query parameters named in validation errors.
+	fieldFrom  = "from"
+	fieldTo    = "to"
+	fieldOrgID = "orgId"
+)
 
 // UsageReader is declared at the service boundary; its cross-tenant aggregate is only used by UsageService (R1).
 type UsageReader interface {
@@ -41,7 +48,7 @@ func NewUsageService(db postgres.DBTX, repo UsageReader, cfg config.UsageConfig,
 
 func (s *UsageServiceImpl) Summary(ctx context.Context, fromRaw, toRaw, orgID string) (model.Summary, error) {
 	if orgID != "" && !validOrgID(orgID) {
-		return model.Summary{}, errors.FieldError("orgId", errors.FieldCodeInvalid)
+		return model.Summary{}, errors.FieldError(fieldOrgID, errors.FieldCodeInvalid)
 	}
 	from, to, err := usageRange(s.now(), s.cfg, fromRaw, toRaw)
 	if err != nil {
@@ -87,24 +94,24 @@ func usageRange(now time.Time, cfg config.UsageConfig, fromRaw, toRaw string) (t
 		return to.AddDate(0, 0, -cfg.DefaultRangeDays), to, nil
 	}
 	if fromRaw == "" {
-		return time.Time{}, time.Time{}, errors.FieldError("from", errors.FieldCodeRequired)
+		return time.Time{}, time.Time{}, errors.FieldError(fieldFrom, errors.FieldCodeRequired)
 	}
 	if toRaw == "" {
-		return time.Time{}, time.Time{}, errors.FieldError("to", errors.FieldCodeRequired)
+		return time.Time{}, time.Time{}, errors.FieldError(fieldTo, errors.FieldCodeRequired)
 	}
-	from, err := parseUsageTime("from", fromRaw)
+	from, err := parseUsageTime(fieldFrom, fromRaw)
 	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
-	to, err := parseUsageTime("to", toRaw)
+	to, err := parseUsageTime(fieldTo, toRaw)
 	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
 	if !from.Before(to) {
-		return time.Time{}, time.Time{}, errors.FieldError("from", errors.FieldCodeInvalid)
+		return time.Time{}, time.Time{}, errors.FieldError(fieldFrom, errors.FieldCodeInvalid)
 	}
 	if to.Sub(from) > time.Duration(cfg.MaxRangeDays)*usageDay {
-		return time.Time{}, time.Time{}, errors.FieldError("to", errors.FieldCodeInvalid)
+		return time.Time{}, time.Time{}, errors.FieldError(fieldTo, errors.FieldCodeInvalid)
 	}
 	return from, to, nil
 }

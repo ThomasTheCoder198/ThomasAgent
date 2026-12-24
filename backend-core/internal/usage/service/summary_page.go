@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"encoding/json"
-	"time"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
@@ -11,32 +10,31 @@ import (
 )
 
 const summaryCursorID = "usage"
-const summaryBreakdownCount = 4
 
 // Each breakdown advances independently; exhausted groups stay empty while longer groups continue.
-func (s *BreakdownServiceImpl) SummaryPage(ctx context.Context, from, to, org string, params pagination.Params) (model.Summary, string, error) {
+func (s *BreakdownServiceImpl) SummaryPage(ctx context.Context, from, to, orgID string, params pagination.Params) (model.Summary, string, error) {
 	state, err := summaryPosition(params.Cursor)
 	if err != nil {
 		return model.Summary{}, "", err
 	}
-	summary, err := s.usage.Summary(ctx, from, to, org)
+	summary, err := s.usage.Summary(ctx, from, to, orgID)
 	if err != nil {
 		return model.Summary{}, "", err
 	}
 	next := map[string]string{}
-	summary.ByDay, next[breakdownDays], err = summaryRows(summary.ByDay, params, state, breakdownDays, func(row model.DayRow) string { return row.Day.UTC().Format(time.RFC3339Nano) })
+	summary.ByDay, next[breakdownDays], err = summaryRows(summary.ByDay, params, state, breakdownDays, dayKey)
 	if err != nil {
 		return model.Summary{}, "", err
 	}
-	summary.ByModel, next[breakdownModels], err = summaryRows(summary.ByModel, params, state, breakdownModels, func(row model.ModelRow) string { return row.Provider + "|" + row.ModelRef })
+	summary.ByModel, next[breakdownModels], err = summaryRows(summary.ByModel, params, state, breakdownModels, modelKey)
 	if err != nil {
 		return model.Summary{}, "", err
 	}
-	summary.ByRole, next[breakdownRoles], err = summaryRows(summary.ByRole, params, state, breakdownRoles, func(row model.RoleRow) string { return row.Role })
+	summary.ByRole, next[breakdownRoles], err = summaryRows(summary.ByRole, params, state, breakdownRoles, roleKey)
 	if err != nil {
 		return model.Summary{}, "", err
 	}
-	summary.Tools, next[breakdownTools], err = summaryRows(summary.Tools, params, state, breakdownTools, func(row model.ToolRow) string { return row.Tool })
+	summary.Tools, next[breakdownTools], err = summaryRows(summary.Tools, params, state, breakdownTools, toolKey)
 	if err != nil {
 		return model.Summary{}, "", err
 	}
@@ -60,11 +58,12 @@ func summaryPosition(cursor string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	groups := []string{breakdownDays, breakdownModels, breakdownRoles, breakdownTools}
 	var state map[string]string
-	if position.ID != summaryCursorID || json.Unmarshal([]byte(position.Key), &state) != nil || len(state) != summaryBreakdownCount {
+	if position.ID != summaryCursorID || json.Unmarshal([]byte(position.Key), &state) != nil || len(state) != len(groups) {
 		return nil, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
 	}
-	for _, group := range []string{breakdownDays, breakdownModels, breakdownRoles, breakdownTools} {
+	for _, group := range groups {
 		if _, ok := state[group]; !ok {
 			return nil, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
 		}

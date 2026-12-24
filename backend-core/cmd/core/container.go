@@ -680,7 +680,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 		RoleController:         llmcontroller.NewRoleController(services.RoleService, maxBodyBytes),
 		OrgRoleController:      llmcontroller.NewOrgRoleController(services.OrgRoleService, maxBodyBytes),
 		BudgetController:       budgetcontroller.NewBudgetController(services.BudgetService, maxBodyBytes),
-		UsageController:        usagecontroller.NewUsageController(services.UsageService, listLimits),
+		UsageController:        usagecontroller.NewUsageController(usageservice.NewBreakdownService(services.UsageService), listLimits),
 		InspectorController:    inspectorcontroller.NewInspectorController(services.InspectorService),
 		CandidateController:    evalcontroller.NewCandidateController(services.CandidateService, rt.cfg.Conversation, maxBodyBytes),
 		JobsController:         jobscontroller.NewJobsController(services.DeadLetterService, maxBodyBytes, pagination.Limits{Default: rt.cfg.Jobs.DeadLetterPageLimit, Max: rt.cfg.Jobs.DeadLetterPageLimit}),

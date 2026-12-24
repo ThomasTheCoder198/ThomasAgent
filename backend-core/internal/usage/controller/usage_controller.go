@@ -18,17 +18,12 @@ const (
 
 // UsageController serves the session-only platform usage endpoint (R11).
 type UsageController struct {
-	usageService service.UsageService
-	breakdown    service.BreakdownService
-	limits       pagination.Limits
+	breakdown service.BreakdownService
+	limits    pagination.Limits
 }
 
-func NewUsageController(usage service.UsageService, limits ...pagination.Limits) *UsageController {
-	controller := &UsageController{usageService: usage, breakdown: service.NewBreakdownService(usage)}
-	if len(limits) > 0 {
-		controller.limits = limits[0]
-	}
-	return controller
+func NewUsageController(breakdown service.BreakdownService, limits pagination.Limits) *UsageController {
+	return &UsageController{breakdown: breakdown, limits: limits}
 }
 
 // HandleGetUsage returns a session-authenticated aggregate for the requested UTC range.

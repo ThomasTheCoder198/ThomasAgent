@@ -7,6 +7,7 @@ import { useIsPlatformAdmin } from "@/lib/permissions/useCan";
 
 import { OrgFilter } from "./OrgFilter";
 import {
+  formatDay,
   lastDayOf,
   presetOf,
   presetRange,
@@ -39,10 +40,7 @@ export function UsageFilters({ range, today, org, selected, orgId, onNavigate }:
   // A member sees their own org only; the switcher in the sidebar is the way to change it.
   const isAdmin = useIsPlatformAdmin();
   const locale = useLocale();
-  const day = (date: string) =>
-    new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(
-      new Date(`${date}T00:00:00Z`),
-    );
+  const day = (date: string) => formatDay(date, locale, { dateStyle: "medium" });
   return (
     <div className="flex flex-col gap-3 pb-6">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-4">

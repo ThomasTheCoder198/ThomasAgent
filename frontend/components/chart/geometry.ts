@@ -1,4 +1,4 @@
-/** Pure geometry for the cost-by-day bars: scale, ticks, label spacing and the bar outline. */
+/** Pure geometry for the hand-drawn bar charts: scale, ticks, label spacing and the bar outline. */
 
 /** Marks stay thin (dataviz): a bar never fills its slot, and never grows past this. */
 const MAX_BAR_PX = 24;
@@ -9,14 +9,13 @@ const BAR_RADIUS_PX = 4;
 /** Room an x label needs, so labels are thinned instead of colliding. */
 const X_LABEL_PX = 56;
 
-const TWO = 2;
-const FIVE = 5;
 const DECADE = 10;
-const NICE_STEPS = [1, TWO, FIVE, DECADE] as const;
+// eslint-disable-next-line @typescript-eslint/no-magic-numbers -- the 1-2-5 "round number" series itself
+const NICE_STEPS = [1, 2, 5, 10] as const;
 /** Gridlines above the baseline: with 0 that makes the middle and the top. */
-const TICK_COUNT = TWO;
-/** Half of a width, for centring. */
-export const HALF = TWO;
+const TICK_COUNT = 2;
+/** Divides a width to centre something on it. */
+export const HALF = 2;
 
 /** The smallest "round" number (1, 2 or 5 times a power of ten) at or above the largest value. */
 export function niceMax(max: number): number {

@@ -1,9 +1,10 @@
 import { useLocale, useTranslations } from "next-intl";
 
+import { barPath, barWidth, HALF, labelEvery, niceMax, ticksOf } from "@/components/chart/geometry";
+import { ChartGrid, ChartTooltip } from "@/components/chart/primitives";
+import { useActiveBar } from "@/components/chart/useActiveBar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table";
-import { useActiveBar, useElementWidth } from "@/features/usage/CostByDayChart";
-import { barPath, barWidth, HALF, labelEvery, niceMax, ticksOf } from "@/features/usage/chart-geometry";
-import { ChartGrid, ChartTooltip } from "@/features/usage/chart-primitives";
+import { useElementWidth } from "@/hooks/useElementWidth";
 import type { WidgetOf } from "./schema";
 
 const HEIGHT = 208;

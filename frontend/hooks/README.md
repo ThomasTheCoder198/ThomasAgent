@@ -12,6 +12,7 @@ Shared React hooks. Owns list loading (cursor and paged) and media queries; feat
 - `useDebouncedValue.ts` — `useDebouncedValue(value)`: the value after `LIST_SEARCH_DEBOUNCE_MS` of no change; list search boxes use it.
 - `useRemote.ts` — `useRemote(load, key)`: loading / failed / ready for one read, reloaded when the key, the locale or a retry changes; a stale answer is dropped.
 - `useMediaQuery.ts` — `useIsBelowMd`.
+- `useElementWidth.ts` — `[ref, width]`: the element's rendered width, followed with a `ResizeObserver`; the charts size their SVG from it.
 - `useWindowDrop.ts` — `useWindowDrop(onFiles, {enabled})`: true while a file is dragged over the window (Escape clears it); the drop is always swallowed so the browser never opens the file, and `enabled: false` (a chat run streaming) queues nothing. Window-level: only one owner may be mounted at a time — the KB page (`UploadDropZone`) and the chat composer are separate routes and never mount together.
 - `intersection-stub.ts` — test helper that stubs IntersectionObserver.
 

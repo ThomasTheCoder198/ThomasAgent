@@ -17,7 +17,9 @@ const MONTH_PREFIX_LENGTH = 7;
 /** The UTC date an instant (core's `day`, an RFC 3339 string) falls on. */
 export const dateOf = (iso: string) => iso.slice(0, ISO_DATE_LENGTH);
 
-const toMs = (date: string) => Date.parse(`${date}T00:00:00Z`);
+/** The RFC 3339 instant a UTC date starts at. */
+const startOfDay = (date: string) => `${date}T00:00:00Z`;
+const toMs = (date: string) => Date.parse(startOfDay(date));
 const toDate = (ms: number) => new Date(ms).toISOString().slice(0, ISO_DATE_LENGTH);
 const addDays = (date: string, days: number) => toDate(toMs(date) + days * MS_PER_DAY);
 
@@ -66,10 +68,14 @@ export const usageHref = (range: UsageRange, orgId: string | null) =>
 /** Core's query: RFC 3339 UTC midnights, and `orgId` only when filtering. */
 export const usageQuery = (range: UsageRange, orgId: string | null) =>
   query([
-    ["from", `${range.from}T00:00:00Z`],
-    ["to", `${range.to}T00:00:00Z`],
+    ["from", startOfDay(range.from)],
+    ["to", startOfDay(range.to)],
     ["orgId", orgId],
   ]);
+
+/** A UTC date written for people. */
+export const formatDay = (date: string, locale: string, style: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(locale, { ...style, timeZone: "UTC" }).format(new Date(startOfDay(date)));
 
 /** UTC today as a date, from the clock the server hands in. */
 export const utcToday = (now: Date) => toDate(now.getTime());

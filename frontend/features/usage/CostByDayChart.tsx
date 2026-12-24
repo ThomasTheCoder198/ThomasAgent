@@ -1,22 +1,16 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type PointerEvent as ReactPointerEvent,
-  type RefObject,
-} from "react";
-
+import { barPath, barWidth, HALF, labelEvery, niceMax, ticksOf } from "@/components/chart/geometry";
+import { ChartGrid, ChartTooltip } from "@/components/chart/primitives";
+import { useActiveBar } from "@/components/chart/useActiveBar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/Table";
+import { useElementWidth } from "@/hooks/useElementWidth";
 import { cn } from "@/lib/cn";
 import { formatCost, formatTokens } from "@/lib/format";
 
-import { barPath, barWidth, HALF, labelEvery, niceMax, ticksOf } from "./chart-geometry";
 import { costLabel, NO_FIGURE } from "./cost-label";
-import { ChartGrid, ChartTooltip } from "./chart-primitives";
+import { formatDay } from "./usage-range";
 
 export type DayPoint = {
   /** `YYYY-MM-DD`, UTC. */
@@ -36,8 +30,6 @@ const HEIGHT = 208;
 const MARGIN = { top: 20, right: 8, bottom: 28 } as const;
 /** The y labels are mono at 11px: about this many pixels per character, which sizes the left margin to the longest. */
 const Y_CHAR_PX = 6.6;
-/** Before the first measurement (and in tests, which have no layout) the chart assumes a desktop column. */
-const FALLBACK_WIDTH = 720;
 const TIP_WIDTH = 176;
 const TIP_GAP = 8;
 const AXIS_FONT = "11px";
@@ -48,30 +40,14 @@ const X_LABEL_DROP = 16;
 const PEAK_LABEL_GAP = 6;
 const PEAK_EDGE_PX = 48;
 
-export function useElementWidth<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [width, setWidth] = useState(FALLBACK_WIDTH);
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const measure = () => setWidth(element.getBoundingClientRect().width || FALLBACK_WIDTH);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width] as const;
-}
-
 function useDayLabel() {
   const locale = useLocale();
   return (date: string, style: "short" | "long") =>
-    new Intl.DateTimeFormat(
+    formatDay(
+      date,
       locale,
-      style === "short"
-        ? { day: "numeric", month: "numeric", timeZone: "UTC" }
-        : { dateStyle: "medium", timeZone: "UTC" },
-    ).format(new Date(`${date}T00:00:00Z`));
+      style === "short" ? { day: "numeric", month: "numeric" } : { dateStyle: "medium" },
+    );
 }
 
 /** What a day cost, for the tooltip and the table: the value leads, the rest follows. */
@@ -132,43 +108,6 @@ function DayTable({ points, unpricedCalls }: Props) {
       </Table>
     </div>
   );
-}
-
-/**
- * Which bar's tooltip is open. A mouse or pen hovers it open and out. A finger has no hover and `pointerleave` fires
- * as it lifts, so for touch a tap toggles the bar and it stays until a second tap, a tap outside the chart, or Escape.
- */
-export function useActiveBar(wrapper: RefObject<HTMLElement | null>) {
-  const [active, setActive] = useState<number>();
-  useEffect(() => {
-    const clearOnOutsideTap = (event: PointerEvent) => {
-      if (event.pointerType === "touch" && !wrapper.current?.contains(event.target as Node)) {
-        setActive(undefined);
-      }
-    };
-    const clearOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setActive(undefined);
-    };
-    document.addEventListener("pointerdown", clearOnOutsideTap);
-    document.addEventListener("keydown", clearOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", clearOnOutsideTap);
-      document.removeEventListener("keydown", clearOnEscape);
-    };
-  }, [wrapper]);
-  return {
-    active,
-    // A finger's pointerenter comes right before its pointerdown (the toggle), so hover ignores touch.
-    hover: (index: number, event: ReactPointerEvent<Element>) => {
-      if (event.pointerType !== "touch") setActive(index);
-    },
-    press: (index: number, event: ReactPointerEvent<Element>) => {
-      if (event.pointerType === "touch") setActive((current) => (current === index ? undefined : index));
-    },
-    leave: (event: ReactPointerEvent<Element>) => {
-      if (event.pointerType !== "touch") setActive(undefined);
-    },
-  };
 }
 
 /**

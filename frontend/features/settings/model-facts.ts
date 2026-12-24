@@ -1,6 +1,6 @@
 import type { Model } from "@/features/registry/types";
 
-const THOUSAND = 1000;
+const TOKENS_PER_K = 1000;
 
 /**
  * "200k ctx · $3 / $15 per 1M" from what the provider API gave (O8); unknown facts are simply left out.
@@ -8,7 +8,7 @@ const THOUSAND = 1000;
  */
 export function modelFacts(m: Model, perMillion?: string): string {
   const parts: string[] = [];
-  if (m.contextWindow) parts.push(`${Math.round(m.contextWindow / THOUSAND)}k ctx`);
+  if (m.contextWindow) parts.push(`${Math.round(m.contextWindow / TOKENS_PER_K)}k ctx`);
   if (m.inputPricePerMTok !== undefined && m.outputPricePerMTok !== undefined) {
     const price = `$${m.inputPricePerMTok} / $${m.outputPricePerMTok}`;
     parts.push(perMillion ? `${price} ${perMillion}` : price);

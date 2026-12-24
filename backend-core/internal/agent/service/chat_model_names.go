@@ -19,39 +19,38 @@ const logChatModelUnresolved = "agent chat model did not resolve"
 // label and the run cannot disagree. A model that does not resolve (role unassigned, provider off) has no name, and a read
 // never fails because of it. One list reads each distinct model once.
 type chatModelNames struct {
-	ctx    context.Context
 	models ModelResolver
 	log    *slog.Logger
 
-	byModel     map[uuid.UUID]string
-	role        string
-	roleChecked bool
+	nameByModel  map[uuid.UUID]string
+	roleName     string
+	roleResolved bool
 }
 
-func newChatModelNames(ctx context.Context, models ModelResolver, log *slog.Logger) *chatModelNames {
-	return &chatModelNames{ctx: ctx, models: models, log: log, byModel: map[uuid.UUID]string{}}
+func newChatModelNames(models ModelResolver, log *slog.Logger) *chatModelNames {
+	return &chatModelNames{models: models, log: log, nameByModel: map[uuid.UUID]string{}}
 }
 
-func (n *chatModelNames) of(agent model.Agent) string {
+func (n *chatModelNames) of(ctx context.Context, agent model.Agent) string {
 	if override, ok := agent.ModelOverrides[llmmodel.RoleChatDefault]; ok {
-		if name, seen := n.byModel[override]; seen {
+		if name, seen := n.nameByModel[override]; seen {
 			return name
 		}
-		resolved, err := n.models.ResolveModel(n.ctx, override)
-		name := n.nameOf(resolved, err)
-		n.byModel[override] = name
+		resolved, err := n.models.ResolveModel(ctx, override)
+		name := n.nameOf(ctx, resolved, err)
+		n.nameByModel[override] = name
 		return name
 	}
-	if !n.roleChecked {
-		resolved, err := n.models.Resolve(n.ctx, llmmodel.RoleChatDefault)
-		n.role, n.roleChecked = n.nameOf(resolved, err), true
+	if !n.roleResolved {
+		resolved, err := n.models.Resolve(ctx, llmmodel.RoleChatDefault)
+		n.roleName, n.roleResolved = n.nameOf(ctx, resolved, err), true
 	}
-	return n.role
+	return n.roleName
 }
 
-func (n *chatModelNames) nameOf(resolved llmmodel.ResolvedModel, err error) string {
+func (n *chatModelNames) nameOf(ctx context.Context, resolved llmmodel.ResolvedModel, err error) string {
 	if err != nil {
-		n.log.DebugContext(n.ctx, logChatModelUnresolved, slog.String(logging.FieldErrorCode, string(errors.CodeOf(err))))
+		n.log.DebugContext(ctx, logChatModelUnresolved, slog.String(logging.FieldErrorCode, string(errors.CodeOf(err))))
 		return ""
 	}
 	return resolved.DisplayName

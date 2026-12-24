@@ -50,8 +50,8 @@ func (p AttachmentPolicy) IsValid() bool {
 	return false
 }
 
-// OverridableRoles are the roles an Agent may pin to its own model (ruling A2-10).
-var OverridableRoles = []llmmodel.Role{llmmodel.RoleChatDefault, llmmodel.RoleChatFast, llmmodel.RoleVision}
+// overridableRoles are the roles an Agent may pin to its own model (ruling A2-10).
+var overridableRoles = []llmmodel.Role{llmmodel.RoleChatDefault, llmmodel.RoleChatFast, llmmodel.RoleVision}
 
 // Agent is one assistant of an org: instructions plus exactly one ragx Knowledge Base.
 type Agent struct {
@@ -82,6 +82,12 @@ type AgentInput struct {
 	AttachmentPolicy AttachmentPolicy
 }
 
+// NewAgent is the Agent with these settings, before it is stored.
+func (in AgentInput) NewAgent(id uuid.UUID) Agent {
+	return Agent{ID: id, Name: in.Name, Description: in.Description, Instructions: in.Instructions, KBID: in.KBID,
+		ModelOverrides: in.ModelOverrides, AttachmentPolicy: in.AttachmentPolicy}
+}
+
 // AgentPatch: a nil field is unchanged; in ModelOverrides a nil value removes that role's override.
 type AgentPatch struct {
 	Name             *string
@@ -92,7 +98,7 @@ type AgentPatch struct {
 	AttachmentPolicy *AttachmentPolicy
 }
 
-func IsOverridable(role llmmodel.Role) bool { return slices.Contains(OverridableRoles, role) }
+func IsOverridable(role llmmodel.Role) bool { return slices.Contains(overridableRoles, role) }
 
 // NormalizeInput trims the name and checks the stored limits without echoing values.
 func NormalizeInput(in *AgentInput) error {

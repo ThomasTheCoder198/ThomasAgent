@@ -44,8 +44,16 @@ type AgentService interface {
 	Delete(ctx context.Context, id uuid.UUID) error
 }
 
-// listAllBatch is the page size ListAll reads with.
-const listAllBatch = 100
+const (
+	// listAllBatch is the page size ListAll reads with.
+	listAllBatch = 100
+
+	logKBLookupFailed = "agent kb lookup failed"
+	fieldKBID         = "kb_id"
+
+	// overrideFieldSeparator joins modelOverrides and the role in a field error ("modelOverrides.chat.default").
+	overrideFieldSeparator = "."
+)
 
 type AgentServiceImpl struct {
 	pool   *pgxpool.Pool
@@ -78,16 +86,16 @@ func (s *AgentServiceImpl) List(ctx context.Context, params pagination.Params, q
 	}
 	page := pagination.Trim(rows, params, func(a model.Agent) string { return pagination.EncodeTime(a.CreatedAt, a.ID.String()) })
 	agents := page.Items
-	names := map[uuid.UUID]kbView{}
-	chat := newChatModelNames(ctx, s.models, s.log)
+	kbViews := map[uuid.UUID]kbView{}
+	chatModels := newChatModelNames(s.models, s.log)
 	for i := range agents {
-		view, seen := names[agents[i].KBID]
+		view, seen := kbViews[agents[i].KBID]
 		if !seen {
 			view = s.lookupKB(ctx, agents[i].KBID)
-			names[agents[i].KBID] = view
+			kbViews[agents[i].KBID] = view
 		}
 		agents[i].KBName, agents[i].KBMissing = view.name, view.missing
-		agents[i].EffectiveChatModel = chat.of(agents[i])
+		agents[i].EffectiveChatModel = chatModels.of(ctx, agents[i])
 	}
 	return page, nil
 }
@@ -116,30 +124,29 @@ func (s *AgentServiceImpl) Get(ctx context.Context, id uuid.UUID) (model.Agent, 
 	return s.withKB(ctx, agent), nil
 }
 
-func (s *AgentServiceImpl) Create(ctx context.Context, in model.AgentInput) (model.Agent, error) {
-	if err := model.NormalizeInput(&in); err != nil {
+func (s *AgentServiceImpl) Create(ctx context.Context, input model.AgentInput) (model.Agent, error) {
+	if err := model.NormalizeInput(&input); err != nil {
 		return model.Agent{}, err
 	}
-	kbName, err := s.requireKB(ctx, in.KBID)
+	kbName, err := s.requireKB(ctx, input.KBID)
 	if err != nil {
 		return model.Agent{}, err
 	}
-	if err := s.checkOverrides(ctx, in.ModelOverrides); err != nil {
+	if err := s.checkOverrides(ctx, input.ModelOverrides); err != nil {
 		return model.Agent{}, err
 	}
 	var created model.Agent
 	err = postgres.WithTransaction(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
-		created, err = s.agents.InsertAgent(ctx, tx, model.Agent{ID: uuid.New(), Name: in.Name, Description: in.Description,
-			Instructions: in.Instructions, KBID: in.KBID, ModelOverrides: in.ModelOverrides, AttachmentPolicy: in.AttachmentPolicy})
+		created, err = s.agents.InsertAgent(ctx, tx, input.NewAgent(uuid.New()))
 		if err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionCreate, TargetType: auditTargetAgent, TargetID: created.ID.String()})
+		return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionCreate, TargetType: auditTargetAgent, TargetID: created.ID.String()})
 	})
 	created.KBName = kbName
 	if err == nil {
-		created.EffectiveChatModel = newChatModelNames(ctx, s.models, s.log).of(created)
+		created.EffectiveChatModel = newChatModelNames(s.models, s.log).of(ctx, created)
 	}
 	return created, err
 }
@@ -166,23 +173,22 @@ func (s *AgentServiceImpl) Update(ctx context.Context, id uuid.UUID, patch model
 		if err != nil {
 			return err
 		}
-		in := current.Apply(patch)
-		if err := model.NormalizeInput(&in); err != nil {
+		input := current.Apply(patch)
+		if err := model.NormalizeInput(&input); err != nil {
 			return err
 		}
-		updated, err = s.agents.UpdateAgent(ctx, tx, model.Agent{ID: id, Name: in.Name, Description: in.Description,
-			Instructions: in.Instructions, KBID: in.KBID, ModelOverrides: in.ModelOverrides, AttachmentPolicy: in.AttachmentPolicy})
+		updated, err = s.agents.UpdateAgent(ctx, tx, input.NewAgent(id))
 		if err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionUpdate, TargetType: auditTargetAgent, TargetID: id.String()})
+		return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionUpdate, TargetType: auditTargetAgent, TargetID: id.String()})
 	})
 	if err != nil {
 		return model.Agent{}, err
 	}
 	if patch.KBID != nil {
 		updated.KBName = kbName
-		updated.EffectiveChatModel = newChatModelNames(ctx, s.models, s.log).of(updated)
+		updated.EffectiveChatModel = newChatModelNames(s.models, s.log).of(ctx, updated)
 		return updated, nil
 	}
 	return s.withKB(ctx, updated), nil
@@ -209,7 +215,7 @@ func (s *AgentServiceImpl) Delete(ctx context.Context, id uuid.UUID) error {
 		if err := s.agents.DeleteAgent(ctx, tx, id); err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionDelete, TargetType: auditTargetAgent, TargetID: id.String()})
+		return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionDelete, TargetType: auditTargetAgent, TargetID: id.String()})
 	})
 }
 
@@ -235,7 +241,7 @@ func (s *AgentServiceImpl) lookupKB(ctx context.Context, kbID uuid.UUID) kbView 
 func (s *AgentServiceImpl) withKB(ctx context.Context, agent model.Agent) model.Agent {
 	view := s.lookupKB(ctx, agent.KBID)
 	agent.KBName, agent.KBMissing = view.name, view.missing
-	agent.EffectiveChatModel = newChatModelNames(ctx, s.models, s.log).of(agent)
+	agent.EffectiveChatModel = newChatModelNames(s.models, s.log).of(ctx, agent)
 	return agent
 }
 

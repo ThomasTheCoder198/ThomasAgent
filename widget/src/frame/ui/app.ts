@@ -6,6 +6,7 @@ import type { VisitorIdentityInput, WidgetConfigPublic } from "../../types";
 import { renderAnswer, sectionName, sourcesOf } from "./citations";
 import type { Source } from "./citations";
 import { errorMessage } from "../client/api";
+import { STORAGE_PREFIX } from "../client/session";
 
 export const MESSAGE_MAX_CHARS = 8000;
 const COUNTER_SHOW_RATIO = 0.9;
@@ -13,7 +14,10 @@ const PREVIEW_CONTEXT_BLOCKS = 20;
 const SCROLL_STICK_PX = 80;
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const SKIP_KEY = "thomas-widget:identity-skipped";
+const SKIP_KEY = `${STORAGE_PREFIX}identity-skipped`;
+// Core's limits on a visitor identity (contracts VisitorIdentityInput).
+const NAME_MAX_CHARS = "100";
+const EMAIL_MAX_CHARS = "254";
 const LUMA_DARK_TEXT = 150;
 const HEX_RADIX = 16;
 // ITU-R BT.601 luma weights, in thousandths.
@@ -181,8 +185,7 @@ class FrameApp implements App {
         this.deps.client.reset();
         break;
       case "send":
-        if (this.busy()) void this.deps.client.stop();
-        else this.sendBox();
+        this.sendBox();
         break;
       case "stop":
         void this.deps.client.stop();
@@ -327,8 +330,7 @@ class FrameApp implements App {
       );
       view.querySelector("mark")?.scrollIntoView?.({ block: "center" });
     } catch (error) {
-      const code = (error as { code?: string }).code ?? "";
-      view.textContent = errorMessage(code, this.deps.locale);
+      view.textContent = this.explain(error);
     }
   }
 
@@ -360,7 +362,7 @@ class FrameApp implements App {
       this.overlay.replaceChildren();
     } catch (error) {
       this.closeOverlay();
-      this.showBanner(errorMessage((error as { code?: string }).code ?? "", this.deps.locale));
+      this.showBanner(this.explain(error));
     }
   }
 
@@ -394,7 +396,7 @@ class FrameApp implements App {
           name,
           type,
           autocomplete: name,
-          maxlength: name === "name" ? "100" : "254",
+          maxlength: name === "name" ? NAME_MAX_CHARS : EMAIL_MAX_CHARS,
         }),
         h("div", { class: "err", "data-slot": name }),
       );
@@ -446,11 +448,16 @@ class FrameApp implements App {
       if (fromError) this.box.value = this.pendingText;
       this.render();
     } catch (error) {
-      this.showBanner(errorMessage((error as { code?: string }).code ?? "", this.deps.locale));
+      this.showBanner(this.explain(error));
     }
   }
 
   // ---- rendering
+  /** The catalog wording for whatever a service threw. */
+  private explain(error: unknown): string {
+    return errorMessage((error as { code?: string }).code ?? "", this.deps.locale);
+  }
+
   private showBanner(message: string): void {
     this.banner.textContent = message;
     this.banner.hidden = !message;

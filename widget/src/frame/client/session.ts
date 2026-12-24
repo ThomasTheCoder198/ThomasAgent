@@ -6,8 +6,10 @@ import { ErrorCode } from "./error-codes";
 const MILLISECONDS_PER_SECOND = 1000;
 const TOKEN_REFRESH_SECONDS = 60;
 export const TOKEN_REFRESH_MARGIN_MS = TOKEN_REFRESH_SECONDS * MILLISECONDS_PER_SECOND;
-const STORAGE_PREFIX = "thomas-widget:";
-const FRAME_META_SELECTOR = 'meta[name="thomas-widget"]';
+export const STORAGE_PREFIX = "thomas-widget:";
+export const FRAME_META_SELECTOR = 'meta[name="thomas-widget"]';
+/** Where this widget's visitor credential is kept; erasing the visitor removes it. */
+export const credentialStorageKey = (widgetKey: string) => STORAGE_PREFIX + widgetKey;
 type Credential = Required<Pick<VisitorSessionInput, "visitorId" | "credential">>;
 
 export interface Session {
@@ -47,7 +49,7 @@ export function readFrameMeta(
 export function createSession(options: SessionOptions): Session {
   const fetcher = options.fetch ?? fetch;
   const now = options.now ?? Date.now;
-  const storageKey = STORAGE_PREFIX + options.key;
+  const storageKey = credentialStorageKey(options.key);
   // One id per page load, never stored: core binds this page's conversations to it, so a reload (a new
   // createSession) starts blank while a token refresh in the same page keeps its chat.
   const pageSessionId = (options.newPageSessionId ?? (() => crypto.randomUUID()))();

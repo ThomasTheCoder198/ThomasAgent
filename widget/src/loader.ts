@@ -1,5 +1,5 @@
-const CLOSE_MESSAGE = "thomas-widget:close";
-const UNREAD_MESSAGE = "thomas-widget:unread";
+import { CLOSE_MESSAGE, UNREAD_MESSAGE } from "./messages";
+
 export const CHAT_LABEL = "Chat";
 const UNREAD_LABEL = "Chat •";
 const FRAME_TITLE = "ThomasAgent chat";
@@ -36,9 +36,6 @@ export const FRAME_STYLE = {
 function createBubble(): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
-  button.textContent = CHAT_LABEL;
-  button.setAttribute("aria-label", "Open chat");
-  button.setAttribute("aria-expanded", "false");
   Object.assign(button.style, BUBBLE_STYLE);
   return button;
 }

@@ -8,7 +8,7 @@ const MARKER = /\[(?<n>\d+)(?:\.(?<k>\d+))?\]/g;
 // A run of adjacent markers becomes one set of pills after the sentence.
 const MARKER_RUN = /\[\d+(?:\.\d+)?\](?:[ ,]*\[\d+(?:\.\d+)?\])*/g;
 // Word joiner: keeps the pill on the line of the word before it.
-const GLUE = "⁠";
+const GLUE = "\u2060";
 const SKIP_INSIDE = "a,code,pre,button";
 const FILE_GLYPH =
   '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 1.5h6l3 3v10h-9zM9.5 1.5v3h3" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';

@@ -34,7 +34,6 @@ export interface Strings {
   repeats: string;
   source: string;
   interrupted: string;
-  flagged: string;
 }
 
 const STRINGS: Record<Locale, Strings> = {
@@ -64,7 +63,6 @@ const STRINGS: Record<Locale, Strings> = {
     repeats: "trích dẫn",
     source: "Nguồn",
     interrupted: "Câu trả lời bị gián đoạn.",
-    flagged: "Có thể không khớp nguồn",
   },
   en: {
     placeholder: "Type a question…",
@@ -92,7 +90,6 @@ const STRINGS: Record<Locale, Strings> = {
     repeats: "citations",
     source: "Source",
     interrupted: "The reply was interrupted.",
-    flagged: "May not match the source",
   },
 };
 

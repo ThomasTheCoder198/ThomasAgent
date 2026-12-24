@@ -7,6 +7,7 @@ Public widget loader and generated API type aliases; frame code owns the chat UI
 ## Entry points
 
 - `loader.ts`: `CHAT_LABEL`, `BUBBLE_STYLE`, `FRAME_STYLE`, `installLoader`.
+- `messages.ts`: the postMessage types the frame sends the loader.
 - `preview/entry.ts`: separate operator preview entry; generated into `frontend/public/widget-preview/`, outside core embedded assets.
 - `types.ts`: `WidgetConfigPublic`, `VisitorSessionInput`, `VisitorSession`, `VisitorIdentityInput`, `WidgetConversation`, `WidgetCitationLocator`.
 

@@ -124,8 +124,6 @@
   "field_error.capabilities.required": "The model has no capabilities yet. Edit the model to mark them before testing.",
   "field_error.capabilities.invalid": "A capability is not valid.",
   "field_error.provider_id.invalid": "Choose a valid provider.",
-  "field_error.model_id.invalid": "Choose a valid model.",
-  "field_error.role.invalid": "The role is not valid.",
   "providers.base_url_changes_key": "Changing the address removes this provider saved key; enter a new key in the same edit to keep calling models.",
   "roles.no_match": "No model matches",
   "roles.free": "Free",

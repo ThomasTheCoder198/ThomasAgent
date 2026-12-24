@@ -275,7 +275,7 @@ def _capabilities(form: FormData) -> frozenset[Capability]:
         raise _field_error("capabilities") from None
 
 
-def _role_options(models: list[ModelRecord]) -> dict[Role, list[ModelRecord]]:
+def _capable_models_by_role(models: list[ModelRecord]) -> dict[Role, list[ModelRecord]]:
     return {
         role: [model for model in models if model.capabilities & ROLE_CAPABILITIES[role]] for role in Role
     }
@@ -336,7 +336,7 @@ async def set_language(request: Request) -> RedirectResponse:
     form = await request.form()
     back = _text(form, "next")
     # Only same-UI paths: "next" must never become an open redirect.
-    target = back if back.startswith("/ui/") and not back.startswith("//") else HOME_PATH
+    target = back if back.startswith("/ui/") else HOME_PATH
     response = _redirect(target)
     choice = _text(form, "lang")
     if choice in LANG_VALUES:
@@ -556,7 +556,7 @@ async def test_model(request: Request, model_id: UUID, _: CsrfAdminDep) -> HTMLR
 async def _roles_context(request: Request, chosen: dict[Role, str] | None = None) -> dict[str, Any]:
     registry = _registry(request)
     assigned = await registry.roles()
-    options = _role_options(await registry.list_models())
+    options = _capable_models_by_role(await registry.list_models())
     t = translator(ui_language(request))
     chosen = chosen or {}
     return {
@@ -564,7 +564,6 @@ async def _roles_context(request: Request, chosen: dict[Role, str] | None = None
         "assigned": assigned,
         "options": options,
         "picker": {role: role_options(options[role], assigned[role], t, chosen.get(role)) for role in Role},
-        "chosen": chosen,
         "role_capabilities": ROLE_CAPABILITIES,
     }
 

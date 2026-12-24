@@ -1,5 +1,5 @@
-// Progressive enhancement of the Roles page: the server renders a working <select name="model_id">;
-// this turns it into a WAI-ARIA 1.2 combobox that filters by substring. The select stays in the form
+// Progressive enhancement of the Roles page: the server renders one working <select name="model_<role>"> per role;
+// this turns each into a WAI-ARIA 1.2 combobox that filters by substring. The select stays in the form
 // (hidden) and carries the value, so submit, CSRF and the server-side capability check are unchanged.
 // External file: the CSP allows script-src 'self' only.
 (function () {

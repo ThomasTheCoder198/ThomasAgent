@@ -1,5 +1,4 @@
-/* ragx admin UI. The two token blocks below are copied byte for byte from frontend/app/globals.css;
-   tests/unit/test_ui_tokens.py fails on drift, so change tokens in the frontend first. */
+/* ragx admin UI. Ragx owns these Metro tokens; core's frontend has its own design system. */
 
 :root {
   --ground: #f4f4f1;
@@ -12,44 +11,27 @@
   --rule-2: #e9e9e4;
   --rule-strong: #cfcfc8;
   --hover: #e7e7e1;
-  --todo: #c9c9c2;
   --sign: #141414;
   --sign-ink: #f4f4f1;
   --sign-ink-2: #a9a9a2;
   --sign-rule: #2a2a28;
   --sign-hover: #1f1f1d;
   --sign-active: #262624;
-  /* Full-width sign bands (Agent header). Same enamel black by day; lifted at night so the band still reads. */
-  --sign-band: var(--sign);
   --kb: #00843d;
   --kb-tint: #e3f2e9;
-  --on-kb: #ffffff;
   --mcp: #0072ce;
   --mcp-tint: #e2eefa;
   --mcp-rule: #b9d4ee;
   --mcp-ink: #163c62;
   --mcp-ink-2: #3d5f80;
-  --on-mcp: #ffffff;
-  --cmp: #ee7f00;
-  --cmp-tint: #fdeedd;
-  --on-cmp: #1f1300;
   --app: #da291c;
   --app-tint: #fbe5e3;
   --on-app: #ffffff;
   --model: var(--ink);
-  --on-model: var(--ground);
   --focus: var(--mcp);
-  --pageview: #ebebe6;
-  --page: #ffffff;
-  --page-ink: #2b2b28;
-  --page-hit: var(--kb-tint);
   --scrim: rgb(10 10 10 / 0.45);
   --lift: 0 12px 32px -12px rgb(0 0 0 / 0.45);
-  --sheet-lift: 0 -20px 40px -10px rgb(0 0 0 / 0.35);
-  --page-lift: 0 1px 2px rgb(0 0 0 / 0.08), 0 10px 24px -14px rgb(0 0 0 / 0.3);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  /* Delay step between items that enter together (list rows, stations). */
-  --stagger: 45ms;
   color-scheme: light;
 }
 
@@ -64,36 +46,24 @@
   --rule-2: #1f2328;
   --rule-strong: #2c3137;
   --hover: #1f2328;
-  --todo: #3a3f45;
   --sign: #08090b;
   --sign-ink: #eceee9;
   --sign-ink-2: #9a9e97;
   --sign-rule: #1e2125;
   --sign-hover: #16191d;
   --sign-active: #1b1f24;
-  --sign-band: #1d2127;
   --kb: #2bb673;
   --kb-tint: #12301f;
-  --on-kb: #06210f;
   --mcp: #3d95e0;
   --mcp-tint: #0f2235;
   --mcp-rule: #1d3f61;
   --mcp-ink: #cfe0f1;
   --mcp-ink-2: #8fb6dc;
-  --on-mcp: #04192c;
-  --cmp: #ff9a2e;
-  --cmp-tint: #33210c;
-  --on-cmp: #221200;
   --app: #ff5a4d;
   --app-tint: #3a1512;
   --on-app: #2a0603;
-  --pageview: #0b0d10;
-  --page: #e9e9e4;
-  --page-ink: #22221f;
-  --page-hit: #dff1e6;
   --scrim: rgb(0 0 0 / 0.6);
   --lift: 0 12px 32px -12px rgb(0 0 0 / 0.75);
-  --sheet-lift: 0 -20px 40px -10px rgb(0 0 0 / 0.6);
   color-scheme: dark;
 }
 
@@ -263,7 +233,7 @@ svg {
   padding: 0 0.5rem 0 0;
   border-radius: 0.5rem;
 }
-/* The brand roundel: an Apps-red ring crossed by an MCP-blue bar, as on core. */
+/* The brand roundel: an Apps-red ring crossed by an MCP-blue bar. */
 .roundel {
   position: relative;
   flex: none;
@@ -534,9 +504,6 @@ h2 {
   width: auto;
   min-width: 16rem;
   max-width: 100%;
-}
-.unassigned {
-  color: var(--ink-3);
 }
 
 /* Model picker (Roles): the select is the no-JS form; role-picker.js adds the field, chevron and list. */
@@ -986,7 +953,7 @@ input[type="checkbox"] {
   margin: 0.5rem 0 0;
 }
 
-/* ---- Login: the sign on the left, the owner's first station on the right, as on core ---- */
+/* ---- Login: the sign on the left, the owner's first station on the right ---- */
 .login {
   display: grid;
   grid-template-columns: minmax(340px, 2fr) 3fr;
@@ -1083,7 +1050,7 @@ dialog p {
   gap: 0.5rem;
 }
 
-/* ---- Motion: one curve, copied from core ---- */
+/* ---- Motion: one curve ---- */
 @keyframes rise {
   from {
     opacity: 0.6;

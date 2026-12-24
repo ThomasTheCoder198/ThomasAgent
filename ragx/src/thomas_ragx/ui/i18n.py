@@ -23,8 +23,6 @@ FIELD_ERRORS: Final = frozenset(
         ("capabilities", "REQUIRED"),
         ("capabilities", "INVALID"),
         ("provider_id", "INVALID"),
-        ("model_id", "INVALID"),
-        ("role", "INVALID"),
     }
 )
 FIELD_ERROR_KEY_PREFIX: Final = "field_error"

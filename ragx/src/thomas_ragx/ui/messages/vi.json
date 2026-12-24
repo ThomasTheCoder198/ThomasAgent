@@ -124,8 +124,6 @@
   "field_error.capabilities.required": "Model chưa có khả năng nào. Sửa model để đánh dấu khả năng trước khi kiểm tra.",
   "field_error.capabilities.invalid": "Khả năng không hợp lệ.",
   "field_error.provider_id.invalid": "Chọn một provider hợp lệ.",
-  "field_error.model_id.invalid": "Chọn một model hợp lệ.",
-  "field_error.role.invalid": "Vai trò không hợp lệ.",
   "providers.base_url_changes_key": "Đổi địa chỉ sẽ xoá key đã lưu của provider này; nhập key mới trong cùng lần sửa nếu muốn giữ khả năng gọi model.",
   "roles.no_match": "Không có model khớp",
   "roles.free": "Miễn phí",

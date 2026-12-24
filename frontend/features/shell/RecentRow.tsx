@@ -9,6 +9,7 @@ import { LineDots } from "@/components/LineDots";
 import { Button } from "@/components/ui/Button";
 import type { ViewOnly } from "@/features/chat/view-only";
 import { deleteConversation } from "@/features/chat/api";
+import { conversationRoute } from "@/features/chat/contract";
 import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { NEW_CHAT_ROUTE } from "@/features/orgs/contract";
 import type { Locale } from "@/i18n/config";
@@ -54,7 +55,7 @@ function DeleteRecent({ item, title, orgId, onDeleted }: DeleteProps) {
     if (!orgId) return;
     await deleteConversation(orgId, item.id, locale);
     onDeleted(item.id);
-    if (pathname === `/chat/${item.id}`) {
+    if (pathname === conversationRoute(item.id)) {
       router.push(NEW_CHAT_ROUTE);
       router.refresh();
     }
@@ -106,7 +107,7 @@ export function RecentRow({ item, title, activeHref, viewerId, orgId, onDeleted 
   return (
     <li className="group/recent relative">
       <NavLink
-        href={`/chat/${item.id}`}
+        href={conversationRoute(item.id)}
         match="exact"
         serverPath={activeHref}
         className={cn(

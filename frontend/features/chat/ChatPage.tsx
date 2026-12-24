@@ -12,7 +12,7 @@ import type { Agent } from "@/lib/core/types";
 import { getAccess } from "@/lib/permissions/server";
 
 import { ChatSurface } from "./ChatSurface";
-import type { ConversationDetail } from "./contract";
+import { conversationRoute, type ConversationDetail } from "./contract";
 import { MEMBER_MODEL_CHOICE } from "./model-choice";
 import { scopeOfAgent } from "./scope";
 import { viewOnlyOf } from "./view-only";
@@ -102,7 +102,7 @@ export async function ChatPage({
       viewOnly={viewOnlyOf(conversation, me.user.id)}
       agentModelLabels={access.isPlatformAdmin ? undefined : modelLabelsOf(agents.data)}
       agentModels={agentModels}
-      conversationPath={`/chat/${encodeURIComponent(chatId)}`}
+      conversationPath={conversationRoute(chatId)}
     />
   );
 }

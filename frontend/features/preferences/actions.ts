@@ -3,8 +3,7 @@
 import { cookies } from "next/headers";
 
 import { isLocale, LOCALE_COOKIE, type Locale } from "@/i18n/config";
-
-const ONE_YEAR_SECONDS = 31_536_000;
+import { ONE_YEAR_SECONDS } from "@/lib/cookie";
 
 export async function setLocale(locale: Locale): Promise<void> {
   if (!isLocale(locale)) return;

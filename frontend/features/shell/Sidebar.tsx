@@ -8,6 +8,8 @@ import { LineDots } from "@/components/LineDots";
 import type { Line } from "@/components/lines";
 import { Button } from "@/components/ui/Button";
 import type { SessionUser } from "@/features/auth/types";
+import { NEW_CHAT_ROUTE } from "@/features/orgs/contract";
+import { APP_NAME } from "@/features/pwa/brand";
 import { cn } from "@/lib/cn";
 import { initialOf } from "@/lib/format";
 
@@ -58,7 +60,6 @@ type Props = {
   className?: string;
 };
 
-const NEW_CHAT_HREF = "/chat";
 /** Folded to the icon rail (desktop only): text stays for screen readers, decoration goes. */
 const RAIL_TEXT = "md:group-data-[collapsed=true]/shell:sr-only";
 const RAIL_GONE = "md:group-data-[collapsed=true]/shell:hidden";
@@ -68,7 +69,7 @@ const RAIL_CENTER =
 function PrimaryActions({ labels }: Pick<Props, "labels">) {
   return (
     <Button asChild className={cn("w-full", "md:group-data-[collapsed=true]/shell:px-0")}>
-      <Link href={NEW_CHAT_HREF} title={labels.newChat}>
+      <Link href={NEW_CHAT_ROUTE} title={labels.newChat}>
         <SquarePen aria-hidden />
         <span className={RAIL_TEXT}>{labels.newChat}</span>
       </Link>
@@ -130,7 +131,7 @@ export function Sidebar({
           "md:group-data-[collapsed=true]/shell:h-auto md:group-data-[collapsed=true]/shell:flex-col md:group-data-[collapsed=true]/shell:px-0 md:group-data-[collapsed=true]/shell:py-3",
         )}
       >
-        <BrandMark label="ThomasAgent" labelClassName={RAIL_TEXT} />
+        <BrandMark label={APP_NAME} labelClassName={RAIL_TEXT} />
         {toggle}
         <DrawerClose />
       </div>

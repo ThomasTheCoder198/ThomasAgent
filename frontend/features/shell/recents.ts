@@ -1,5 +1,5 @@
 import { isToolLine, type ToolLine } from "@/components/lines";
-import type { ConversationSummary } from "@/features/chat/contract";
+import { CHAT_PATHS, type ConversationSummary } from "@/features/chat/contract";
 import { viewOnlyOf, type ViewOnly } from "@/features/chat/view-only";
 import type { Locale } from "@/i18n/config";
 import { apiFetchPage } from "@/lib/api/client";
@@ -60,7 +60,7 @@ export function withAnnounced(announced: RecentItem[], item: RecentItem): Recent
 export const fetchRecentsPage =
   (orgId: string, locale: Locale): FetchPage<RecentItem> =>
   async (cursor, limit, _q, signal) => {
-    const path = `/api/v1/orgs/${encodeURIComponent(orgId)}/conversations?${pageQuery(limit, cursor)}`;
+    const path = `${CHAT_PATHS.conversations(orgId)}?${pageQuery(limit, cursor)}`;
     const { data, page } = await apiFetchPage<ConversationSummary[]>(path, { locale, signal });
     return { data: data.map(toRecentItem), page };
   };

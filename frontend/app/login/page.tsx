@@ -7,6 +7,7 @@ import { LoginOptions } from "@/features/auth/LoginOptions";
 import { safeNext } from "@/features/auth/paths";
 import { getAuthProviders } from "@/features/auth/providers";
 import { PreferencesMenu } from "@/features/preferences/PreferencesMenu";
+import { APP_NAME } from "@/features/pwa/brand";
 import { singleParam } from "@/lib/search-params";
 
 /** The login hero introduces the product above its focused sign-in window. */
@@ -21,7 +22,7 @@ export default async function LoginPage({
   return (
     <main className="os-login-page flex min-h-dvh flex-col">
       <header className="flex h-14 shrink-0 items-center justify-between px-4 md:px-6 lg:px-8">
-        <BrandMark label="ThomasAgent" />
+        <BrandMark label={APP_NAME} />
         <PreferencesMenu />
       </header>
       {/* The bottom padding offsets the header, so the form sits on the optical centre of the viewport. */}

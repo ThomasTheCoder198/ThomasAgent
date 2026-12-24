@@ -8,6 +8,7 @@ import { useTransition } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { HOME_ROUTE } from "@/features/auth/paths";
 
 import { EmptyState } from "./EmptyState";
 import { MenuButton } from "./MenuButton";
@@ -71,7 +72,7 @@ function NotFound() {
   return (
     <EmptyState line="model" icon={SearchX} title={t("notFoundTitle")} body={t("notFoundBody")}>
       <Button asChild variant="outline" className="mt-3">
-        <Link href="/chat">{t("backToWorkspace")}</Link>
+        <Link href={HOME_ROUTE}>{t("backToWorkspace")}</Link>
       </Button>
     </EmptyState>
   );

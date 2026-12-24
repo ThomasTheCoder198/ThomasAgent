@@ -7,6 +7,7 @@ Shared browser/server helpers for environment settings, formatting, notification
 ## Entry points
 
 - `cn.ts`: `cn`.
+- `cookie.ts`: `ONE_YEAR_SECONDS`, the lifetime of the UI-memory cookies.
 - `env.ts`: `env`.
 - `format.ts`: `PERCENT`, `formatSeconds`, `formatTokens`, `formatCost`, `formatCostExact`, `formatScore`.
 - `notify.ts`: `AUTO_DISMISS_MS`, `ERROR_DISMISS_MS`, `ErrorNotice`, `describeError`, `requestIdDetail`, `notifySuccess`.

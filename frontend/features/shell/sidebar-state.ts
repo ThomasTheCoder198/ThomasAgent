@@ -1,3 +1,5 @@
+import { ONE_YEAR_SECONDS } from "@/lib/cookie";
+
 /**
  * The desktop sidebar's collapsed preference lives in a cookie so the server renders the right width on the
  * first paint (no flash). It is a per-viewer convenience, not data.
@@ -5,7 +7,6 @@
 export const SIDEBAR_COOKIE = "thomas_sidebar";
 const SIDEBAR_COLLAPSED = "collapsed";
 const SIDEBAR_OPEN = "open";
-const ONE_YEAR_SECONDS = 31_536_000;
 
 /** ⌘B on Apple platforms, Ctrl+B elsewhere — the common "toggle sidebar" binding. */
 const SHORTCUT_KEY = "b";

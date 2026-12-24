@@ -1,5 +1,6 @@
 import type { components } from "@/lib/core/api.gen";
 
+import { ONE_YEAR_SECONDS } from "@/lib/cookie";
 import { validateDisplayName, type NameProblem } from "@/lib/validation";
 
 /** Core's organizations API (contracts/openapi/core.v1.yaml, tag Organizations). */
@@ -23,13 +24,12 @@ export const ORG_DELETION_POLL_MS = 3000;
 /** UI memory of the last org viewed; core re-checks the org on every request, so this never grants access. */
 export const CURRENT_ORG_COOKIE = "thomas_org";
 export const SECONDS_PER_DAY = 86_400;
-const DAYS_PER_YEAR = 365;
 /** One place for the cookie's attributes: `proxy.ts` (an org page was opened) and `switchOrg` (the switcher) both write it. */
 export const CURRENT_ORG_COOKIE_OPTIONS = {
   path: "/",
   sameSite: "lax",
   httpOnly: true,
-  maxAge: SECONDS_PER_DAY * DAYS_PER_YEAR,
+  maxAge: ONE_YEAR_SECONDS,
 } as const;
 /** Core's limit (organization/service maxNameLength, ragx OrgProvision.name). */
 export const ORG_NAME_MAX_LENGTH = 200;

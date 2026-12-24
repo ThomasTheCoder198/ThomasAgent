@@ -5,6 +5,7 @@ import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 
 import { BrandMark } from "@/components/BrandMark";
 import { Sheet, SheetContent, SHEET_CHROME_NONE, SheetTitle } from "@/components/ui/Sheet";
+import { APP_NAME } from "@/features/pwa/brand";
 import { useIsBelowMd } from "@/hooks/useMediaQuery";
 
 import { DrawerCloseContext } from "./DrawerClose";
@@ -80,7 +81,7 @@ export function ShellFrame({ sidebar, initialCollapsed, labels, children }: Prop
             {!pageOwnsHeader(pathname) && (
               <header className="bg-sidebar border-divider flex h-14 shrink-0 items-center gap-2 border-b px-2 md:hidden">
                 <MenuButton />
-                <BrandMark label="ThomasAgent" />
+                <BrandMark label={APP_NAME} />
               </header>
             )}
             <main className="min-h-0 min-w-0 flex-1">{children}</main>

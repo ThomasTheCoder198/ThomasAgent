@@ -36,8 +36,14 @@ from thomas_ragx.providers.usage_scope import (
 )
 from thomas_ragx.registry.factory import create_registry_service
 from thomas_ragx.resources import Resources
-from thomas_ragx.worker.consumer import Handler, StreamConsumer, StreamMessage
-from thomas_ragx.worker.handlers import DeletedOrgGuard, IngestDeadLetter, IngestHandler, PurgeHandler
+from thomas_ragx.worker.consumer import DeadLetterHook, Handler, StreamConsumer, StreamMessage
+from thomas_ragx.worker.handlers import (
+    AttachmentDeadLetter,
+    DeletedOrgGuard,
+    IngestDeadLetter,
+    IngestHandler,
+    PurgeHandler,
+)
 from thomas_ragx.worker.metrics import WorkerMetrics, configure_worker_metrics
 from thomas_ragx.worker.plan import consumer_plan
 from thomas_ragx.worker.recovery import IngestRecovery
@@ -168,7 +174,10 @@ async def _run_worker(
     usage_ledger = UsageLedger(
         PostgresUsageStore(resources.pool), metrics, flush_timeout_seconds=config.usage_flush_timeout_seconds
     )
-    dead_letter_hooks = {STREAM_INGEST_REQUESTED: IngestDeadLetter(resources.pool)}
+    dead_letter_hooks: dict[str, DeadLetterHook] = {
+        STREAM_ATTACHMENT_REQUESTED: AttachmentDeadLetter(resources.pool),
+        STREAM_INGEST_REQUESTED: IngestDeadLetter(resources.pool),
+    }
     consumers = [
         (
             StreamConsumer(

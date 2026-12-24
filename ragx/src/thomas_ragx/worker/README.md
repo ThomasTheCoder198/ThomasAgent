@@ -9,7 +9,7 @@ Publishes ragx's outbox to ragx Redis and consumes `thomas.ingest.requested` and
 - `StreamConsumer` reads, retries, acknowledges, and dead letters jobs; `on_dead_letter` is its failure hook and `retry_delay` its backoff.
 - `plan.consumer_plan` lists the consumers: `RAG_INGEST_CONCURRENCY` ingest consumers plus one purge consumer.
 - `run.heartbeat` touches the heartbeat file on its own timer.
-- `IngestDeadLetter` is the ingest dead-letter hook: it marks the file `failed` with a catalog code.
+- `IngestDeadLetter` is the ingest dead-letter hook: it marks the file `failed` with a catalog code. `AttachmentDeadLetter` does the same for a chat attachment still `processing`; a replay runs either one again.
 - `dlq.DeadLetterReplayer` backs `ragx dlq replay`.
 - `dead_letters.DeadLetterAdmin` org-filters DLQ inspection and replay/discard for the Jobs API; explicit replay batches validate all IDs before one atomic move, and discard validates the ID before Redis.
 - `sweeper.Sweeper` removes expired upload slots and row-less objects, deletes `provider_usage` rows older than `usage_retention_days`, and runs `recovery.IngestRecovery` each pass.

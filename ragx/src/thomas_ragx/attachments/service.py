@@ -7,6 +7,7 @@ from thomas_ragx.attachments import repository
 from thomas_ragx.attachments.extract import ExtractResult, extract_document
 from thomas_ragx.attachments.indexing import AttachmentIndexer
 from thomas_ragx.attachments.model import (
+    EXTRACTABLE_STATUSES,
     FIELD_ATTACHMENT_ID,
     MARKDOWN_CONTENT_TYPE,
     AttachmentMode,
@@ -157,7 +158,7 @@ class AttachmentService:
         # Hold the row lock through extraction: redelivery and deletion cannot race the final write.
         async with self._pool.connection() as conn, conn.transaction():
             row = await repository.lock_for_extraction(conn, org_id, attachment_id)
-            if row is None or row["status"] != AttachmentStatus.PROCESSING:
+            if row is None or row["status"] not in EXTRACTABLE_STATUSES:
                 return None
             try:
                 with tempfile.TemporaryDirectory(dir=self._config.work_dir) as directory:

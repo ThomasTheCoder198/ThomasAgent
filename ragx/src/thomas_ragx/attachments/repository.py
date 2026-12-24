@@ -86,6 +86,18 @@ async def mark_failed(conn: Connection, attachment_id: UUID, error_code: str) ->
     )
 
 
+async def fail_extraction(conn: Connection, org_id: str, attachment_id: UUID, error_code: str) -> bool:
+    """False when the row is gone, expired or already past extraction."""
+    cursor = await conn.execute(
+        (
+            b"UPDATE chat_attachments SET status='failed',error_code=%s,updated_at=now() WHERE org_id=%s "
+            b"AND id=%s AND status='processing' AND deleted_at IS NULL AND expires_at>now()"
+        ),
+        (error_code, org_id, attachment_id),
+    )
+    return cursor.rowcount == 1
+
+
 async def lock_row(conn: Connection, org_id: str, attachment_id: UUID) -> DictRow | None:
     """Unlike `get`, finds a deleted or expired row too: removal has to reach those."""
     return await (

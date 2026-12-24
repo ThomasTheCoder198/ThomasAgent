@@ -6,6 +6,7 @@ import structlog
 from redis.asyncio import Redis
 
 from thomas_ragx.attachments import repository as attachments
+from thomas_ragx.attachments.model import FIELD_ATTACHMENT_ID
 from thomas_ragx.db.outbox import (
     KNOWN_STREAMS,
     PAYLOAD_FILE_ID,
@@ -70,6 +71,21 @@ class IngestDeadLetter:
             log.info("ingest marked failed", file_id=str(file_id), error_code=code)
         else:
             log.info("ingest dead letter ignored, file finished", file_id=str(file_id), error_code=code)
+
+
+class AttachmentDeadLetter:
+    """After the last delivery the attachment is failed with a reason, unless extraction already finished."""
+
+    def __init__(self, pool: Pool) -> None:
+        self._pool = pool
+
+    async def __call__(self, message: StreamMessage, error_code: str) -> None:
+        attachment_id = _uuid_field(message, FIELD_ATTACHMENT_ID)
+        code = _catalog_code(error_code)
+        async with self._pool.connection() as conn:
+            marked = await attachments.fail_extraction(conn, message.org_id, attachment_id, code)
+        event = "attachment marked failed" if marked else "attachment dead letter ignored, not processing"
+        log.info(event, attachment_id=str(attachment_id), error_code=code)
 
 
 class IngestHandler:

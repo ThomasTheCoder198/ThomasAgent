@@ -12,6 +12,10 @@ class AttachmentStatus(StrEnum):
     FAILED = "failed"
 
 
+# A message for a `failed` row can only be a dead-letter replay, which runs the extraction again.
+EXTRACTABLE_STATUSES: Final = (AttachmentStatus.PROCESSING, AttachmentStatus.FAILED)
+
+
 class AttachmentMode(StrEnum):
     INLINE = "inline"
     INDEXED = "indexed"

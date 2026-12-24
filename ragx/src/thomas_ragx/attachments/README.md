@@ -24,7 +24,7 @@ Keys are `{org}/{conversation}/{attachment}`; markdown uses the same key with `.
 
 ## Common failures
 - `ATTACHMENT_NOT_READY`: extraction is still pending; poll status.
-- `ATTACHMENT_FAILED`: inspect the catalog `errorCode`; no document content is logged.
+- `ATTACHMENT_FAILED`: inspect the catalog `errorCode`; no document content is logged. A failure that is not a catalog error is retried; after the last delivery the row is failed with `INTERNAL_ERROR` and the job sits in `thomas.attachment.requested.dlq`, where a replay extracts it again.
 - `FORBIDDEN`: attachment routes require `cv` and reject `kb` except copy-to-KB.
 - Missing embedding/rerank roles follow the existing registry and search error/fallback behavior.
 

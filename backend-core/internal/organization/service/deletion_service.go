@@ -19,7 +19,6 @@ import (
 
 const StreamOrganizationDeletes = "thomas.organization.delete.requested"
 const FieldConfirmName = "confirmName"
-const auditActionDelete = "organization.delete"
 
 type deletionPayload struct {
 	OrgID string `json:"orgId"`
@@ -94,10 +93,10 @@ func prepareDeletion(ctx context.Context, tx pgx.Tx, org model.Organization) err
 	if err := repo.CancelWork(scoped, tx); err != nil {
 		return err
 	}
-	return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionDelete, TargetType: auditTargetOrganization, TargetID: org.ID, Metadata: map[string]any{"name": org.Name}})
+	return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionDelete, TargetType: auditTargetOrganization, TargetID: org.ID, Metadata: map[string]any{"name": org.Name}})
 }
 
-type RagxDeleter interface{ DeleteOrg(context.Context) error }
+type OrgDeleter interface{ DeleteOrg(context.Context) error }
 type TenantCache interface {
 	PurgeOrganization(context.Context, string) error
 	StopOrganization(context.Context, string) error
@@ -113,13 +112,13 @@ type DeletionService interface {
 type DeletionServiceImpl struct {
 	pool          *pgxpool.Pool
 	organizations OrganizationReader
-	ragx          RagxDeleter
+	ragx          OrgDeleter
 	cache         TenantCache
 	batchSize     int
 	finishGrace   time.Duration
 }
 
-func NewDeletionService(pool *pgxpool.Pool, organizations OrganizationReader, ragx RagxDeleter, cache TenantCache, batchSize int, finishGrace time.Duration) DeletionService {
+func NewDeletionService(pool *pgxpool.Pool, organizations OrganizationReader, ragx OrgDeleter, cache TenantCache, batchSize int, finishGrace time.Duration) DeletionService {
 	return &DeletionServiceImpl{pool: pool, organizations: organizations, ragx: ragx, cache: cache, batchSize: batchSize, finishGrace: finishGrace}
 }
 

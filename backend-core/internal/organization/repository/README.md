@@ -8,7 +8,7 @@ SQL for the `organizations` table. Every method takes the pool or the service tr
 - `MarkSynced` compares the version ragx holds with the current row; `MarkSyncFailed` applies only to the version sent. `UpdateSettings` increments `settings_version` once per real change.
 
 ## Dependencies
-- Uses: `organization/model`, `platform/postgres`, `platform/tenant`
+- Uses: `organization/model`, `platform/orgsql` (the live-org predicate), `platform/postgres`, `platform/tenant`
 - Used by: `organization/service`
 
 ## Run & test

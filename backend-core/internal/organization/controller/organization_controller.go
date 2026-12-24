@@ -29,12 +29,9 @@ type OrganizationController struct {
 	limits              pagination.Limits
 }
 
-func NewOrganizationController(organizationService service.OrganizationService, maxBodyBytes int64, limits pagination.Limits, retention ...time.Duration) *OrganizationController {
-	c := &OrganizationController{organizationService: organizationService, maxBodyBytes: maxBodyBytes, limits: limits}
-	if len(retention) > 0 {
-		c.retention = retention[0]
-	}
-	return c
+// NewOrganizationController takes the soft-delete retention that responses advertise to the delete dialog.
+func NewOrganizationController(organizationService service.OrganizationService, maxBodyBytes int64, limits pagination.Limits, retention time.Duration) *OrganizationController {
+	return &OrganizationController{organizationService: organizationService, maxBodyBytes: maxBodyBytes, retention: retention, limits: limits}
 }
 
 func (c *OrganizationController) HandleListOrganizations(ctx *gin.Context) {
@@ -52,11 +49,7 @@ func (c *OrganizationController) HandleListOrganizations(ctx *gin.Context) {
 		}
 	}
 	page, err := c.listPage(ctx, params, deleted)
-	responses := dto.NewOrganizationResponses(page.Items)
-	for i := range responses {
-		responses[i].DeleteRetentionSeconds = c.retention.Seconds()
-	}
-	httpx.RespondPage(ctx, http.StatusOK, responses, page.Info(params), err)
+	httpx.RespondPage(ctx, http.StatusOK, dto.NewOrganizationResponses(page.Items, c.retention), page.Info(params), err)
 }
 
 // listPage gives the platform admin every org as before; a member sees only the live orgs they belong to, and the
@@ -113,9 +106,7 @@ func (c *OrganizationController) HandleProvisionOrganization(ctx *gin.Context) {
 }
 
 func (c *OrganizationController) response(org model.Organization) dto.OrganizationResponse {
-	response := dto.NewOrganizationResponse(org)
-	response.DeleteRetentionSeconds = c.retention.Seconds()
-	return response
+	return dto.NewOrganizationResponse(org, c.retention)
 }
 
 func (c *OrganizationController) HandleRestoreOrganization(ctx *gin.Context) {

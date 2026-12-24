@@ -64,7 +64,7 @@ func testControllers() ControllerContainer {
 		AttachmentController: attachmentcontroller.NewAttachmentController(nil, pagination.Limits{}, 1, nil),
 		MCPKeyController:     mcpservercontroller.NewMCPKeyController(nil, mcpservercontroller.KeyControllerParams{MaxBodyBytes: 1}),
 
-		OrganizationController: orgcontroller.NewOrganizationController(nil, 1, pagination.Limits{}),
+		OrganizationController: orgcontroller.NewOrganizationController(nil, 1, pagination.Limits{}, 0),
 		AppProxyController:     appcontroller.NewAppProxyController(nil, 1),
 		PublicWidgetController: widgetcontroller.NewPublicWidgetController(nil, httpx.NewClientIPResolver("", nil), 1),
 		PublicChatController:   widgetcontroller.NewPublicChatController(nil, httpx.NewClientIPResolver("", nil), config.HTTPConfig{}, 1),

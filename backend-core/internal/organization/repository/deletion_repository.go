@@ -88,15 +88,6 @@ func (DeletionRepo) LockDeletion(ctx context.Context, db postgres.DBTX, id strin
 	return err
 }
 
-func (DeletionRepo) MarkDeleting(ctx context.Context, db postgres.DBTX, id string) (model.Organization, error) {
-	platformID, err := tenant.ID(ctx)
-	if err != nil {
-		return model.Organization{}, err
-	}
-	return scanOrganization(db.QueryRow(ctx, `UPDATE organizations SET ragx_status = $3, ragx_error_code = '', updated_at = now()
- WHERE id = $1 AND tenant_id = $2 RETURNING `+organizationColumns, id, platformID, model.RagxStatusDeleting))
-}
-
 func (DeletionRepo) CancelWork(ctx context.Context, db postgres.DBTX) error {
 	id, err := tenant.ID(ctx)
 	if err != nil {

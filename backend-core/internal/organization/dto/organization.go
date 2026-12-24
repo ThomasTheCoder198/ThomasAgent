@@ -43,7 +43,7 @@ type OrganizationResponse struct {
 }
 
 // NewOrganizationResponse reports an empty error code as null: "" is the column's way of saying none.
-func NewOrganizationResponse(o model.Organization) OrganizationResponse {
+func NewOrganizationResponse(o model.Organization, deleteRetention time.Duration) OrganizationResponse {
 	var code *string
 	if o.RagxErrorCode != "" {
 		code = &o.RagxErrorCode
@@ -51,14 +51,15 @@ func NewOrganizationResponse(o model.Organization) OrganizationResponse {
 	return OrganizationResponse{
 		DeletedAt: o.DeletedAt, PurgeAfter: o.PurgeAfter, PurgeStartedAt: o.PurgeStartedAt, ID: o.ID, Name: o.Name, ExternalParsing: o.ExternalParsing, RagxStatus: o.RagxStatus, RagxErrorCode: code,
 		SettingsSynced: o.SettingsSynced, DefaultKnowledgeBaseID: o.DefaultKnowledgeBaseID, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt,
+		DeleteRetentionSeconds: deleteRetention.Seconds(),
 	}
 }
 
 // NewOrganizationResponses never returns nil: an empty list is [].
-func NewOrganizationResponses(orgs []model.Organization) []OrganizationResponse {
+func NewOrganizationResponses(orgs []model.Organization, deleteRetention time.Duration) []OrganizationResponse {
 	responses := make([]OrganizationResponse, 0, len(orgs))
 	for _, org := range orgs {
-		responses = append(responses, NewOrganizationResponse(org))
+		responses = append(responses, NewOrganizationResponse(org, deleteRetention))
 	}
 	return responses
 }

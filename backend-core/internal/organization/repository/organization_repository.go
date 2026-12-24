@@ -10,6 +10,7 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/orgsql"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
@@ -25,8 +26,9 @@ type OrganizationRepo interface {
 	GetOrganization(ctx context.Context, db postgres.DBTX, id string) (model.Organization, error)
 	GetOrganizationForUpdate(ctx context.Context, db postgres.DBTX, id string) (model.Organization, error)
 	ListOrganizations(ctx context.Context, db postgres.DBTX) ([]model.Organization, error)
-	// ListOrganizationsPage reads up to limit orgs by (lower(name), id) after the position, filtered by an ILIKE pattern on the name.
-	ListOrganizationsPage(ctx context.Context, db postgres.DBTX, after *pagination.Position, pattern *string, limit int, deleted ...bool) ([]model.Organization, error)
+	// ListOrganizationsPage reads up to limit orgs by (lower(name), id) after the position, filtered by an ILIKE pattern on the
+	// name; deleted selects the soft-deleted and purging orgs instead of the others.
+	ListOrganizationsPage(ctx context.Context, db postgres.DBTX, after *pagination.Position, pattern *string, limit int, deleted bool) ([]model.Organization, error)
 	// ListOrganizationsPageForIDs is ListOrganizationsPage limited to live (not deleted) orgs whose id is in ids: the
 	// orgs one member belongs to. An empty ids list is an empty page.
 	ListOrganizationsPageForIDs(ctx context.Context, db postgres.DBTX, ids []string, after *pagination.Position, pattern *string, limit int) ([]model.Organization, error)
@@ -54,6 +56,22 @@ func scanOrganization(row pgx.Row) (model.Organization, error) {
 	return org, nil
 }
 
+func collectOrganizations(rows pgx.Rows, op string) ([]model.Organization, error) {
+	defer rows.Close()
+	orgs := []model.Organization{}
+	for rows.Next() {
+		org, err := scanOrganization(rows)
+		if err != nil {
+			return nil, err
+		}
+		orgs = append(orgs, org)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("%s: %w", op, err)
+	}
+	return orgs, nil
+}
+
 func (organizationRepo) InsertOrganization(ctx context.Context, db postgres.DBTX, id string, settings model.Settings) (model.Organization, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
@@ -79,35 +97,22 @@ func (organizationRepo) GetOrganizationForUpdate(ctx context.Context, db postgre
 	return scanOrganization(db.QueryRow(ctx, `SELECT `+organizationColumns+` FROM organizations WHERE id = $1 AND tenant_id = $2 FOR UPDATE`, id, tenantID))
 }
 
-func (organizationRepo) ListOrganizationsPage(ctx context.Context, db postgres.DBTX, after *pagination.Position, pattern *string, limit int, deleted ...bool) ([]model.Organization, error) {
+func (organizationRepo) ListOrganizationsPage(ctx context.Context, db postgres.DBTX, after *pagination.Position, pattern *string, limit int, deleted bool) ([]model.Organization, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
 		return nil, err
 	}
-	showDeleted := len(deleted) > 0 && deleted[0]
 	var afterKey, afterID *string
 	if after != nil {
 		afterKey, afterID = &after.Key, &after.ID
 	}
 	rows, err := db.Query(ctx, `SELECT `+organizationColumns+` FROM organizations
 		WHERE tenant_id = $1 AND (deleted_at IS NOT NULL) = $6 AND ($2::text IS NULL OR (lower(name), id) > (lower($2), $3::text)) AND ($4::text IS NULL OR name ILIKE $4)
-		ORDER BY lower(name), id LIMIT $5`, tenantID, afterKey, afterID, pattern, limit, showDeleted)
+		ORDER BY lower(name), id LIMIT $5`, tenantID, afterKey, afterID, pattern, limit, deleted)
 	if err != nil {
 		return nil, fmt.Errorf("list organizations page: %w", err)
 	}
-	defer rows.Close()
-	orgs := []model.Organization{}
-	for rows.Next() {
-		org, err := scanOrganization(rows)
-		if err != nil {
-			return nil, err
-		}
-		orgs = append(orgs, org)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list organizations page: %w", err)
-	}
-	return orgs, nil
+	return collectOrganizations(rows, "list organizations page")
 }
 
 func (organizationRepo) ListOrganizationsPageForIDs(ctx context.Context, db postgres.DBTX, ids []string, after *pagination.Position, pattern *string, limit int) ([]model.Organization, error) {
@@ -119,26 +124,14 @@ func (organizationRepo) ListOrganizationsPageForIDs(ctx context.Context, db post
 	if after != nil {
 		afterKey, afterID = &after.Key, &after.ID
 	}
-	rows, err := db.Query(ctx, `SELECT `+organizationColumns+` FROM organizations
-		WHERE tenant_id = $1 AND id = ANY($6::text[]) AND deleted_at IS NULL AND ragx_status <> 'deleting'
+	rows, err := db.Query(ctx, `SELECT `+organizationColumns+` FROM organizations o
+		WHERE tenant_id = $1 AND id = ANY($6::text[]) AND `+orgsql.Live+`
 		AND ($2::text IS NULL OR (lower(name), id) > (lower($2), $3::text)) AND ($4::text IS NULL OR name ILIKE $4)
 		ORDER BY lower(name), id LIMIT $5`, tenantID, afterKey, afterID, pattern, limit, ids)
 	if err != nil {
 		return nil, fmt.Errorf("list organizations page for ids: %w", err)
 	}
-	defer rows.Close()
-	orgs := []model.Organization{}
-	for rows.Next() {
-		org, err := scanOrganization(rows)
-		if err != nil {
-			return nil, err
-		}
-		orgs = append(orgs, org)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list organizations page for ids: %w", err)
-	}
-	return orgs, nil
+	return collectOrganizations(rows, "list organizations page for ids")
 }
 
 func (organizationRepo) ListOrganizations(ctx context.Context, db postgres.DBTX) ([]model.Organization, error) {
@@ -146,23 +139,11 @@ func (organizationRepo) ListOrganizations(ctx context.Context, db postgres.DBTX)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := db.Query(ctx, `SELECT `+organizationColumns+` FROM organizations WHERE tenant_id = $1 AND deleted_at IS NULL AND deleted_at IS NULL AND ragx_status <> 'deleting' ORDER BY lower(name), id`, tenantID)
+	rows, err := db.Query(ctx, `SELECT `+organizationColumns+` FROM organizations o WHERE tenant_id = $1 AND `+orgsql.Live+` ORDER BY lower(name), id`, tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("list organizations: %w", err)
 	}
-	defer rows.Close()
-	orgs := []model.Organization{}
-	for rows.Next() {
-		org, err := scanOrganization(rows)
-		if err != nil {
-			return nil, err
-		}
-		orgs = append(orgs, org)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list organizations: %w", err)
-	}
-	return orgs, nil
+	return collectOrganizations(rows, "list organizations")
 }
 
 func (organizationRepo) UpdateSettings(ctx context.Context, db postgres.DBTX, id string, settings model.Settings) (model.Organization, error) {
@@ -182,11 +163,11 @@ func (organizationRepo) MarkSynced(ctx context.Context, db postgres.DBTX, id str
 	if err != nil {
 		return model.Organization{}, err
 	}
-	return scanOrganization(db.QueryRow(ctx, `UPDATE organizations SET ragx_status = $4, ragx_default_kb_id = $3,
+	return scanOrganization(db.QueryRow(ctx, `UPDATE organizations o SET ragx_status = $4, ragx_default_kb_id = $3,
 		settings_synced = CASE WHEN settings_version = $5 THEN true ELSE settings_synced END,
 		ragx_error_code = CASE WHEN settings_version = $5 OR ragx_status <> $4 THEN '' ELSE ragx_error_code END,
 		updated_at = now()
-		WHERE id = $1 AND tenant_id = $2 AND deleted_at IS NULL AND ragx_status <> 'deleting' RETURNING `+organizationColumns, id, tenantID, defaultKB, model.RagxStatusReady, returnedVersion))
+		WHERE id = $1 AND tenant_id = $2 AND `+orgsql.Live+` RETURNING `+organizationColumns, id, tenantID, defaultKB, model.RagxStatusReady, returnedVersion))
 }
 
 // MarkSyncFailed applies only to the version the failed call sent, including after settings cycle back to old values.
@@ -195,10 +176,10 @@ func (r organizationRepo) MarkSyncFailed(ctx context.Context, db postgres.DBTX, 
 	if err != nil {
 		return model.Organization{}, err
 	}
-	org, err := scanOrganization(db.QueryRow(ctx, `UPDATE organizations SET
+	org, err := scanOrganization(db.QueryRow(ctx, `UPDATE organizations o SET
 		ragx_status = CASE WHEN ragx_status = $5 THEN $5 ELSE $6 END,
 		settings_synced = false, ragx_error_code = $4, updated_at = now()
-		WHERE id = $1 AND tenant_id = $2 AND settings_version = $3 AND deleted_at IS NULL AND ragx_status <> 'deleting'
+		WHERE id = $1 AND tenant_id = $2 AND settings_version = $3 AND `+orgsql.Live+`
 		RETURNING `+organizationColumns, id, tenantID, sentVersion, string(code), model.RagxStatusReady, model.RagxStatusFailed))
 	if stderrors.Is(err, errors.ErrNotFound) {
 		return r.GetOrganization(ctx, db, id)

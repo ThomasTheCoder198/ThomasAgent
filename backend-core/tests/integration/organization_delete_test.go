@@ -123,7 +123,7 @@ func TestOrganizationDeleteHTTP_DurablePurgeAndIsolation(t *testing.T) {
 				c.Request = c.Request.WithContext(tenant.WithID(c.Request.Context(), otherID))
 				c.Next()
 			})
-			nonOperator.DELETE("/api/v1/orgs/:orgId", orgcontroller.NewOrganizationController(organizations, testMaxBodyBytes, testListLimits).HandleDeleteOrganization)
+			nonOperator.DELETE("/api/v1/orgs/:orgId", orgcontroller.NewOrganizationController(organizations, testMaxBodyBytes, testListLimits, 0).HandleDeleteOrganization)
 			forbidden := send(nonOperator, http.MethodDelete, path, "", nil)
 			require.Equal(t, http.StatusForbidden, forbidden.Code)
 			worker := orgservice.NewDeletionService(pool, organizations, caller, orgclient.NewDeletionCache(pool, orgrepository.NewDeletionRepo(), cache, 2, nil), 1, 0)

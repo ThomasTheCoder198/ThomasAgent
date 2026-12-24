@@ -76,7 +76,7 @@ func newAuthzFixture(t *testing.T) *authzFixture {
 		Principals: membermiddleware.ContextPrincipalReader{}, Audit: audit.NewWriter(), Enqueue: platformjobs.EnqueueOutbox,
 		Members: config.MembersConfig{InviteTTL: membersInviteTT}, Now: time.Now,
 	}), testMaxBodyBytes, testListLimits, time.Now)
-	orgs := orgcontroller.NewOrganizationController(organizations, testMaxBodyBytes, testListLimits)
+	orgs := orgcontroller.NewOrganizationController(organizations, testMaxBodyBytes, testListLimits, 0)
 	me := authcontroller.NewAuthController(authcontroller.AuthControllerParams{AuthService: auth, Memberships: directory})
 
 	reg := membermiddleware.NewLabelRegistry(log)

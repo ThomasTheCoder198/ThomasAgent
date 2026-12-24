@@ -11,8 +11,6 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 )
 
-const auditActionRestore = "organization.restore"
-
 func (s *OrganizationServiceImpl) RestoreOrganization(ctx context.Context, id string) (model.Organization, error) {
 	if err := validateDeletion(ctx, id); err != nil {
 		return model.Organization{}, err
@@ -34,7 +32,7 @@ func (s *OrganizationServiceImpl) RestoreOrganization(ctx context.Context, id st
 		if err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionRestore, TargetType: auditTargetOrganization, TargetID: id})
+		return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionRestore, TargetType: auditTargetOrganization, TargetID: id})
 	})
 	return saved, err
 }

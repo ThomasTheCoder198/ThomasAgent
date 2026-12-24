@@ -28,7 +28,7 @@ type RagxProvisioner interface {
 type OrganizationService interface {
 	// ListOrganizations returns every org (internal callers: eval setup); the API pages with ListOrganizationsPage.
 	ListOrganizations(ctx context.Context) ([]model.Organization, error)
-	ListOrganizationsPage(ctx context.Context, params pagination.Params, q string, deleted ...bool) (pagination.Page[model.Organization], error)
+	ListOrganizationsPage(ctx context.Context, params pagination.Params, q string, deleted bool) (pagination.Page[model.Organization], error)
 	// ListOrganizationsPageForMember pages only the live orgs where the user holds an active membership (spec §6.1).
 	ListOrganizationsPageForMember(ctx context.Context, userID uuid.UUID, params pagination.Params, q string) (pagination.Page[model.Organization], error)
 	GetOrganization(ctx context.Context, id string) (model.Organization, error)
@@ -98,48 +98,42 @@ func (s *OrganizationServiceImpl) ListOrganizations(ctx context.Context) ([]mode
 	return s.repo.ListOrganizations(ctx, s.pool)
 }
 
-func (s *OrganizationServiceImpl) ListOrganizationsPage(ctx context.Context, params pagination.Params, q string, deleted ...bool) (pagination.Page[model.Organization], error) {
-	var after *pagination.Position
-	if params.Cursor != "" {
-		pos, err := pagination.Decode(params.Cursor)
-		if err != nil {
-			return pagination.Page[model.Organization]{}, err
-		}
-		after = &pos
+func (s *OrganizationServiceImpl) ListOrganizationsPage(ctx context.Context, params pagination.Params, q string, deleted bool) (pagination.Page[model.Organization], error) {
+	after, err := params.After()
+	if err != nil {
+		return pagination.Page[model.Organization]{}, err
 	}
-	rows, err := s.repo.ListOrganizationsPage(ctx, s.pool, after, pagination.SearchPattern(q), params.Fetch(), deleted...)
+	rows, err := s.repo.ListOrganizationsPage(ctx, s.pool, after, pagination.SearchPattern(q), params.Fetch(), deleted)
 	if err != nil {
 		return pagination.Page[model.Organization]{}, errors.Normalize(err)
 	}
-	return pagination.Trim(rows, params, func(o model.Organization) string { return pagination.Encode(o.Name, o.ID) }), nil
+	return pagination.Trim(rows, params, organizationCursor), nil
 }
 
 func (s *OrganizationServiceImpl) ListOrganizationsPageForMember(ctx context.Context, userID uuid.UUID, params pagination.Params, q string) (pagination.Page[model.Organization], error) {
 	if s.memberOrgs == nil {
 		return pagination.Page[model.Organization]{}, errors.ErrForbidden
 	}
-	var after *pagination.Position
-	if params.Cursor != "" {
-		pos, err := pagination.Decode(params.Cursor)
-		if err != nil {
-			return pagination.Page[model.Organization]{}, err
-		}
-		after = &pos
+	after, err := params.After()
+	if err != nil {
+		return pagination.Page[model.Organization]{}, err
 	}
 	memberships, err := s.memberOrgs.ListForUser(ctx, userID)
 	if err != nil {
 		return pagination.Page[model.Organization]{}, errors.Normalize(err)
 	}
 	ids := make([]string, 0, len(memberships))
-	for _, m := range memberships {
-		ids = append(ids, m.OrgID)
+	for _, membership := range memberships {
+		ids = append(ids, membership.OrgID)
 	}
 	rows, err := s.repo.ListOrganizationsPageForIDs(ctx, s.pool, ids, after, pagination.SearchPattern(q), params.Fetch())
 	if err != nil {
 		return pagination.Page[model.Organization]{}, errors.Normalize(err)
 	}
-	return pagination.Trim(rows, params, func(o model.Organization) string { return pagination.Encode(o.Name, o.ID) }), nil
+	return pagination.Trim(rows, params, organizationCursor), nil
 }
+
+func organizationCursor(org model.Organization) string { return pagination.Encode(org.Name, org.ID) }
 
 func (s *OrganizationServiceImpl) GetOrganization(ctx context.Context, id string) (model.Organization, error) {
 	if !isOrgID(id) {
@@ -281,5 +275,5 @@ func (s *OrganizationServiceImpl) provision(ctx context.Context, org model.Organ
 }
 
 func (s *OrganizationServiceImpl) audit(ctx context.Context, tx pgx.Tx, action, id string) error {
-	return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: action, TargetType: auditTargetOrganization, TargetID: id})
+	return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: action, TargetType: auditTargetOrganization, TargetID: id})
 }

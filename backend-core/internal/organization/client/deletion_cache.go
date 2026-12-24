@@ -8,15 +8,21 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/control"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/model"
+	platformjobs "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
-// DeletionCache resolves keys before SQL rows disappear; keys without an org segment use run/widget ids.
+// redisTypeStream is what TYPE answers for a stream key.
+const redisTypeStream = "stream"
+
+// IdentifierReader lists the ids that name an org's Redis keys; repository.DeletionRepo implements it.
 type IdentifierReader interface {
 	CleanupIdentifiers(context.Context, postgres.DBTX) (model.DeletionIdentifiers, error)
 }
+
+// DeletionCache resolves keys before SQL rows disappear; keys without an org segment use run/widget ids.
 type DeletionCache struct {
 	db          postgres.DBTX
 	identifiers IdentifierReader
@@ -46,25 +52,25 @@ func (s *DeletionCache) StopOrganization(ctx context.Context, orgID string) erro
 }
 
 func (s *DeletionCache) PurgeOrganization(ctx context.Context, orgID string) error {
-	identifiers := map[string]bool{orgID: true}
+	keySegments := map[string]bool{orgID: true}
 	ids, err := s.identifiers.CleanupIdentifiers(tenant.WithID(ctx, orgID), s.db)
 	if err != nil {
 		return err
 	}
 	for _, id := range ids.Keys {
-		identifiers[id] = true
+		keySegments[id] = true
 	}
 	for _, id := range ids.Visitors {
-		identifiers[id] = true
-		identifiers[ratelimit.Identity(s.hmacKey, id)] = true
+		keySegments[id] = true
+		keySegments[ratelimit.Identity(s.hmacKey, id)] = true
 		for _, tool := range ids.ToolNames {
-			identifiers[ratelimit.Identity(s.hmacKey, id+"|"+tool)] = true
+			keySegments[ratelimit.Identity(s.hmacKey, id+"|"+tool)] = true
 		}
 	}
-	return s.purgeKeys(ctx, orgID, identifiers)
+	return s.purgeKeys(ctx, orgID, keySegments)
 }
 
-func (s *DeletionCache) purgeKeys(ctx context.Context, orgID string, identifiers map[string]bool) error {
+func (s *DeletionCache) purgeKeys(ctx context.Context, orgID string, keySegments map[string]bool) error {
 	var cursor uint64
 	for {
 		keys, next, err := s.redis.Scan(ctx, cursor, "*", s.scanSize).Result()
@@ -72,7 +78,7 @@ func (s *DeletionCache) purgeKeys(ctx context.Context, orgID string, identifiers
 			return err
 		}
 		for _, key := range keys {
-			if err := s.purgeKey(ctx, key, orgID, identifiers); err != nil {
+			if err := s.purgeKey(ctx, key, orgID, keySegments); err != nil {
 				return err
 			}
 		}
@@ -83,18 +89,18 @@ func (s *DeletionCache) purgeKeys(ctx context.Context, orgID string, identifiers
 	}
 }
 
-func (s *DeletionCache) purgeKey(ctx context.Context, key, orgID string, identifiers map[string]bool) error {
+func (s *DeletionCache) purgeKey(ctx context.Context, key, orgID string, keySegments map[string]bool) error {
 	kind, err := s.redis.Type(ctx, key).Result()
 	if err != nil {
 		return err
 	}
-	if kind == "stream" {
+	if kind == redisTypeStream {
 		if err := s.purgeStream(ctx, key, orgID); err != nil {
 			return err
 		}
 	}
 	for _, segment := range strings.FieldsFunc(key, keySeparator) {
-		if identifiers[segment] {
+		if keySegments[segment] {
 			return s.redis.Unlink(ctx, key).Err()
 		}
 	}
@@ -114,7 +120,7 @@ func (s *DeletionCache) purgeStream(ctx context.Context, key, orgID string) erro
 			return nil
 		}
 		for _, entry := range entries {
-			if entry.Values["tenant_id"] == orgID {
+			if entry.Values[platformjobs.StreamFieldTenantID] == orgID {
 				if err := s.redis.XDel(ctx, key, entry.ID).Err(); err != nil {
 					return err
 				}

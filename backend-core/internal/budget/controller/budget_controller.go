@@ -4,12 +4,10 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/service"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 )
 
@@ -30,7 +28,7 @@ func (c *BudgetController) HandleGetBudget(ctx *gin.Context) {
 }
 
 func (c *BudgetController) HandleUpdateLimits(ctx *gin.Context) {
-	actor, err := sessionUser(ctx)
+	actor, err := authmiddleware.UserIDFromContext(ctx.Request.Context())
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -50,7 +48,7 @@ func (c *BudgetController) HandleUpdateLimits(ctx *gin.Context) {
 }
 
 func (c *BudgetController) HandleRaiseToday(ctx *gin.Context) {
-	actor, err := sessionUser(ctx)
+	actor, err := authmiddleware.UserIDFromContext(ctx.Request.Context())
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -78,7 +76,7 @@ func (c *BudgetController) HandleGetOrgBudget(ctx *gin.Context) {
 }
 
 func (c *BudgetController) HandleUpdateOrgLimits(ctx *gin.Context) {
-	actor, err := sessionUser(ctx)
+	actor, err := authmiddleware.UserIDFromContext(ctx.Request.Context())
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -98,7 +96,7 @@ func (c *BudgetController) HandleUpdateOrgLimits(ctx *gin.Context) {
 }
 
 func (c *BudgetController) HandleRaiseOrgToday(ctx *gin.Context) {
-	actor, err := sessionUser(ctx)
+	actor, err := authmiddleware.UserIDFromContext(ctx.Request.Context())
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -115,13 +113,4 @@ func (c *BudgetController) HandleRaiseOrgToday(ctx *gin.Context) {
 	}
 	status, err := c.budgetService.RaiseOrgToday(ctx.Request.Context(), actor, dailyUSD)
 	httpx.Respond(ctx, http.StatusOK, dto.NewOrgStatusResponse(status), err)
-}
-
-// sessionUser is the id RequireSession authenticated; a request that reaches a budget write without one is a wiring bug.
-func sessionUser(ctx *gin.Context) (uuid.UUID, error) {
-	user, ok := authmiddleware.UserFromContext(ctx.Request.Context())
-	if !ok {
-		return uuid.Nil, errors.ErrUnauthenticated
-	}
-	return user.ID, nil
 }

@@ -1,7 +1,5 @@
 package service
 
-import "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/model"
-
 // Audit vocabulary of this domain; the values are stored in audit_events and must not change.
 const (
 	auditTargetBudget        = "budget"
@@ -17,11 +15,8 @@ const (
 	auditMetaOverride           = "todayOverrideUsd"
 )
 
-// Request field names (the API's JSON names) reported in VALIDATION_FAILED, and the keys of BUDGET_DAILY_EXCEEDED details.
+// Keys of the BUDGET_DAILY_EXCEEDED details beside model.DetailScope.
 const (
-	fieldDailyUSD  = "dailyUsd"
-	fieldRunUSD    = "runUsd"
-	detailScope    = model.DetailScope
 	detailSpentUSD = "spentUsd"
 	detailLimitUSD = "limitUsd"
 	detailResetsAt = "resetsAt"

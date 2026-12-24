@@ -66,11 +66,11 @@ func (s *BudgetServiceImpl) Status(ctx context.Context) (model.Status, error) {
 }
 
 func (s *BudgetServiceImpl) UpdateLimits(ctx context.Context, actor uuid.UUID, in model.Limits) (model.Status, error) {
-	daily, err := s.validCap(in.DailyUSD, fieldDailyUSD)
+	daily, err := s.validCap(in.DailyUSD, model.FieldDailyUSD)
 	if err != nil {
 		return model.Status{}, err
 	}
-	run, err := s.validCap(in.RunUSD, fieldRunUSD)
+	run, err := s.validCap(in.RunUSD, model.FieldRunUSD)
 	if err != nil {
 		return model.Status{}, err
 	}
@@ -88,7 +88,7 @@ func (s *BudgetServiceImpl) UpdateLimits(ctx context.Context, actor uuid.UUID, i
 		}
 		return audit.Record(platformContext(ctx), tx, audit.Event{Actor: actor.String(), Action: auditActionLimitsUpdated,
 			TargetType: auditTargetBudget, TargetID: tenant.PlatformID,
-			Metadata: map[string]any{auditMetaOld: limitsMetadata(old), auditMetaNew: limitsMetadata(next)}})
+			Metadata: map[string]any{auditMetaOld: capsMetadata(old.DailyUSD, old.RunUSD), auditMetaNew: capsMetadata(next.DailyUSD, next.RunUSD)}})
 	})
 	if err != nil {
 		return model.Status{}, err
@@ -97,7 +97,7 @@ func (s *BudgetServiceImpl) UpdateLimits(ctx context.Context, actor uuid.UUID, i
 }
 
 func (s *BudgetServiceImpl) RaiseToday(ctx context.Context, actor uuid.UUID, dailyUSD float64) (model.Status, error) {
-	raised, err := s.validCap(dailyUSD, fieldDailyUSD)
+	raised, err := s.validCap(dailyUSD, model.FieldDailyUSD)
 	if err != nil {
 		return model.Status{}, err
 	}
@@ -115,19 +115,15 @@ func (s *BudgetServiceImpl) RaiseToday(ctx context.Context, actor uuid.UUID, dai
 		if err != nil {
 			return err
 		}
-		effective := effectiveDaily(limits, override)
+		effective := raisedCap(limits.DailyUSD, override)
 		if raised <= effective {
-			return errors.FieldError(fieldDailyUSD, errors.FieldCodeInvalid)
+			return errors.FieldError(model.FieldDailyUSD, errors.FieldCodeInvalid)
 		}
 		if err := s.repo.UpsertOverride(ctx, tx, tenant.PlatformID, day, raised, actor); err != nil {
 			return err
 		}
 		return audit.Record(platformContext(ctx), tx, audit.Event{Actor: actor.String(), Action: auditActionRaisedToday,
-			TargetType: auditTargetBudget, TargetID: tenant.PlatformID, Metadata: map[string]any{
-				auditMetaDay: day.Format(time.DateOnly),
-				auditMetaOld: map[string]any{auditMetaEffective: effective, auditMetaOverride: override},
-				auditMetaNew: map[string]any{auditMetaOverride: raised},
-			}})
+			TargetType: auditTargetBudget, TargetID: tenant.PlatformID, Metadata: raiseMetadata(day, effective, override, raised)})
 	})
 	if err != nil {
 		return model.Status{}, err
@@ -195,7 +191,7 @@ func (s *BudgetServiceImpl) RunCapUSD(ctx context.Context) (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	return smallestSet(limits.RunUSD, org.RunUSD), nil
+	return smallerRunCap(limits.RunUSD, org.RunUSD), nil
 }
 
 func (s *BudgetServiceImpl) OrgStatus(ctx context.Context) (model.OrgStatus, error) {
@@ -211,11 +207,11 @@ func (s *BudgetServiceImpl) UpdateOrgLimits(ctx context.Context, actor uuid.UUID
 	if err != nil {
 		return model.OrgStatus{}, err
 	}
-	daily, err := s.validOptionalCap(in.DailyUSD, fieldDailyUSD)
+	daily, err := s.validOptionalCap(in.DailyUSD, model.FieldDailyUSD)
 	if err != nil {
 		return model.OrgStatus{}, err
 	}
-	run, err := s.validOptionalCap(in.RunUSD, fieldRunUSD)
+	run, err := s.validOptionalCap(in.RunUSD, model.FieldRunUSD)
 	if err != nil {
 		return model.OrgStatus{}, err
 	}
@@ -233,7 +229,7 @@ func (s *BudgetServiceImpl) UpdateOrgLimits(ctx context.Context, actor uuid.UUID
 		}
 		return audit.Record(ctx, tx, audit.Event{Actor: actor.String(), Action: auditActionOrgLimitsUpdated,
 			TargetType: auditTargetBudget, TargetID: orgID,
-			Metadata: map[string]any{auditMetaOld: orgLimitsMetadata(old), auditMetaNew: orgLimitsMetadata(next)}})
+			Metadata: map[string]any{auditMetaOld: capsMetadata(old.DailyUSD, old.RunUSD), auditMetaNew: capsMetadata(next.DailyUSD, next.RunUSD)}})
 	})
 	if err != nil {
 		return model.OrgStatus{}, err
@@ -246,7 +242,7 @@ func (s *BudgetServiceImpl) RaiseOrgToday(ctx context.Context, actor uuid.UUID, 
 	if err != nil {
 		return model.OrgStatus{}, err
 	}
-	raised, err := s.validCap(dailyUSD, fieldDailyUSD)
+	raised, err := s.validCap(dailyUSD, model.FieldDailyUSD)
 	if err != nil {
 		return model.OrgStatus{}, err
 	}
@@ -260,7 +256,7 @@ func (s *BudgetServiceImpl) RaiseOrgToday(ctx context.Context, actor uuid.UUID, 
 			return err
 		}
 		if limits.DailyUSD == nil {
-			return errors.FieldError(fieldDailyUSD, errors.FieldCodeInvalid) // no org daily cap, so nothing to raise
+			return errors.FieldError(model.FieldDailyUSD, errors.FieldCodeInvalid) // no org daily cap, so nothing to raise
 		}
 		override, err := s.repo.GetOverride(ctx, tx, orgID, day)
 		if err != nil {
@@ -268,17 +264,13 @@ func (s *BudgetServiceImpl) RaiseOrgToday(ctx context.Context, actor uuid.UUID, 
 		}
 		effective := raisedCap(*limits.DailyUSD, override)
 		if raised <= effective {
-			return errors.FieldError(fieldDailyUSD, errors.FieldCodeInvalid)
+			return errors.FieldError(model.FieldDailyUSD, errors.FieldCodeInvalid)
 		}
 		if err := s.repo.UpsertOverride(ctx, tx, orgID, day, raised, actor); err != nil {
 			return err
 		}
 		return audit.Record(ctx, tx, audit.Event{Actor: actor.String(), Action: auditActionOrgRaisedToday,
-			TargetType: auditTargetBudget, TargetID: orgID, Metadata: map[string]any{
-				auditMetaDay: day.Format(time.DateOnly),
-				auditMetaOld: map[string]any{auditMetaEffective: effective, auditMetaOverride: override},
-				auditMetaNew: map[string]any{auditMetaOverride: raised},
-			}})
+			TargetType: auditTargetBudget, TargetID: orgID, Metadata: raiseMetadata(day, effective, override, raised)})
 	})
 	if err != nil {
 		return model.OrgStatus{}, err
@@ -300,7 +292,7 @@ func (s *BudgetServiceImpl) status(ctx context.Context, db postgres.DBTX) (model
 	if err != nil {
 		return model.Status{}, err
 	}
-	return model.Status{Limits: limits, TodayOverrideUSD: override, EffectiveDailyUSD: effectiveDaily(limits, override),
+	return model.Status{Limits: limits, TodayOverrideUSD: override, EffectiveDailyUSD: raisedCap(limits.DailyUSD, override),
 		SpentTodayUSD: spent, UnpricedCallsToday: unpriced, ResetsAt: next}, nil
 }
 
@@ -379,11 +371,7 @@ func (s *BudgetServiceImpl) validOptionalCap(value *float64, field string) (*flo
 	return &valid, nil
 }
 
-// effectiveDaily is the cap CheckDaily enforces: an override only ever raises the saved cap.
-func effectiveDaily(limits model.Limits, override *float64) float64 {
-	return raisedCap(limits.DailyUSD, override)
-}
-
+// raisedCap is the cap CheckDaily enforces: an override only ever raises the saved cap.
 func raisedCap(capUSD float64, override *float64) float64 {
 	if override != nil && *override > capUSD {
 		return *override
@@ -399,8 +387,8 @@ func seedCap(seed float64) *float64 {
 	return &seed
 }
 
-// smallestSet is the smaller of two run caps over the ones that are set (> 0); none set returns 0, the loop's "no cap".
-func smallestSet(platform float64, org *float64) float64 {
+// smallerRunCap is the smaller of two run caps over the ones that are set (> 0); none set returns 0, the loop's "no cap".
+func smallerRunCap(platform float64, org *float64) float64 {
 	if org == nil || *org <= 0 {
 		return platform
 	}
@@ -425,19 +413,24 @@ func orgTenant(ctx context.Context) (string, error) {
 
 func budgetExceeded(scope string, spent, limit float64, resetsAt time.Time) error {
 	return errors.ErrBudgetDailyExceeded.WithDetails(map[string]any{
-		detailScope:    scope,
-		detailSpentUSD: spent,
-		detailLimitUSD: limit,
-		detailResetsAt: resetsAt.Format(time.RFC3339),
+		model.DetailScope: scope,
+		detailSpentUSD:    spent,
+		detailLimitUSD:    limit,
+		detailResetsAt:    resetsAt.Format(time.RFC3339),
 	})
 }
 
-func orgLimitsMetadata(limits model.OrgLimits) map[string]any {
-	return map[string]any{fieldDailyUSD: limits.DailyUSD, fieldRunUSD: limits.RunUSD}
+// capsMetadata records a pair of caps; a nil cap stays null.
+func capsMetadata(daily, run any) map[string]any {
+	return map[string]any{model.FieldDailyUSD: daily, model.FieldRunUSD: run}
 }
 
-func limitsMetadata(limits model.Limits) map[string]any {
-	return map[string]any{fieldDailyUSD: limits.DailyUSD, fieldRunUSD: limits.RunUSD}
+func raiseMetadata(day time.Time, effective float64, override *float64, raised float64) map[string]any {
+	return map[string]any{
+		auditMetaDay: day.Format(time.DateOnly),
+		auditMetaOld: map[string]any{auditMetaEffective: effective, auditMetaOverride: override},
+		auditMetaNew: map[string]any{auditMetaOverride: raised},
+	}
 }
 
 // platformContext puts the platform tenant on ctx: audit.Record takes its tenant from there, and a budget change

@@ -6,7 +6,7 @@ HTTP handlers only: read the request, call `BudgetService`, write a DTO. It neve
 ## Entry points
 - `BudgetController` (`budget_controller.go`): `HandleGetBudget`, `HandleUpdateLimits`, `HandleRaiseToday`, and (6.2-5, behind
   `RequireOrg`) `HandleGetOrgBudget`, `HandleUpdateOrgLimits`, `HandleRaiseOrgToday`. The writes take the actor from the
-  session user (`authmiddleware.UserFromContext`) and answer `UNAUTHENTICATED` without one. The org handlers pass no org
+  session user (`authmiddleware.UserIDFromContext`) and answer `UNAUTHENTICATED` without one. The org handlers pass no org
   id on: the service reads the tenant `RequireOrg` put on ctx.
 
 ## Dependencies

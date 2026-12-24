@@ -8,11 +8,6 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
 
-const (
-	fieldDailyUSD = "dailyUsd"
-	fieldRunUSD   = "runUsd"
-)
-
 // LimitsRequest is the body of PUT /api/v1/budget. Both caps are required: the pointers tell a missing field from 0.
 type LimitsRequest struct {
 	DailyUSD *float64 `json:"dailyUsd"`
@@ -21,10 +16,10 @@ type LimitsRequest struct {
 
 func (request LimitsRequest) ToLimits() (model.Limits, error) {
 	if request.DailyUSD == nil {
-		return model.Limits{}, errors.FieldError(fieldDailyUSD, errors.FieldCodeRequired)
+		return model.Limits{}, errors.FieldError(model.FieldDailyUSD, errors.FieldCodeRequired)
 	}
 	if request.RunUSD == nil {
-		return model.Limits{}, errors.FieldError(fieldRunUSD, errors.FieldCodeRequired)
+		return model.Limits{}, errors.FieldError(model.FieldRunUSD, errors.FieldCodeRequired)
 	}
 	return model.Limits{DailyUSD: *request.DailyUSD, RunUSD: *request.RunUSD}, nil
 }
@@ -36,7 +31,7 @@ type RaiseRequest struct {
 
 func (request RaiseRequest) ToDailyUSD() (float64, error) {
 	if request.DailyUSD == nil {
-		return 0, errors.FieldError(fieldDailyUSD, errors.FieldCodeRequired)
+		return 0, errors.FieldError(model.FieldDailyUSD, errors.FieldCodeRequired)
 	}
 	return *request.DailyUSD, nil
 }
@@ -78,10 +73,10 @@ type OrgLimitsRequest struct {
 
 func (request OrgLimitsRequest) ToOrgLimits() (model.OrgLimits, error) {
 	if !request.DailyUSD.Set {
-		return model.OrgLimits{}, errors.FieldError(fieldDailyUSD, errors.FieldCodeRequired)
+		return model.OrgLimits{}, errors.FieldError(model.FieldDailyUSD, errors.FieldCodeRequired)
 	}
 	if !request.RunUSD.Set {
-		return model.OrgLimits{}, errors.FieldError(fieldRunUSD, errors.FieldCodeRequired)
+		return model.OrgLimits{}, errors.FieldError(model.FieldRunUSD, errors.FieldCodeRequired)
 	}
 	return model.OrgLimits{DailyUSD: request.DailyUSD.Value, RunUSD: request.RunUSD.Value}, nil
 }

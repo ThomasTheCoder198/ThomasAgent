@@ -8,7 +8,7 @@ check and the audited writes.
 - `BudgetService` / `NewBudgetService` (`budget_service.go`): `Status`, `UpdateLimits`, `RaiseToday`, `CheckDaily`, `RunCapUSD`, and (6.2-5)
   `OrgStatus`, `UpdateOrgLimits`, `RaiseOrgToday`; `CheckDaily` and `RunCapUSD` apply the platform caps and then the org's.
 - `SpendReader`: what the service needs from the ledger (`usage` `UsageRepo.SumCostAcrossTenants`, and `SumCostForTenant` for an org).
-- `audit_events.go`: audit actions `budget.limits_updated`, `budget.raised_today`, `budget.org_limits_updated`, `budget.org_raised_today` and the request field and error detail names.
+- `audit_events.go`: audit actions `budget.limits_updated`, `budget.raised_today`, `budget.org_limits_updated`, `budget.org_raised_today` and the error detail names.
 
 ## Dependencies
 - Uses: `budget/repository`, `budget/model`, `platform/audit`, `platform/postgres`, `platform/config`, `platform/tenant`

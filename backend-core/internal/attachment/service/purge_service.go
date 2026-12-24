@@ -32,15 +32,15 @@ type AttachmentPurgeService interface {
 	Purge(ctx context.Context) (int64, error)
 }
 
-// RagxDeleter is the part of ragx.Caller the purge uses; DeleteAttachment treats an unknown attachment as deleted.
-type RagxDeleter interface {
+// AttachmentDeleter is the part of ragx.Caller the purge uses; DeleteAttachment treats an unknown attachment as deleted.
+type AttachmentDeleter interface {
 	DeleteAttachment(ctx context.Context, conversationID, attachmentID uuid.UUID) error
 }
 
 type PurgeDeps struct {
 	DB     postgres.TxStarter
 	Repo   repository.AttachmentRepo
-	Ragx   RagxDeleter
+	Ragx   AttachmentDeleter
 	Config config.AttachmentConfig
 	Log    *slog.Logger
 	Now    func() time.Time

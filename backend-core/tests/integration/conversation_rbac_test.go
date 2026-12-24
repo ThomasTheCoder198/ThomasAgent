@@ -77,7 +77,7 @@ func newRBACFixture(t *testing.T) *rbacFixture {
 		DB: pool, Tx: postgres.NewTransactor(pool), Repo: attachmentrepository.NewAttachmentRepo(), Ragx: f.ragx.caller(t, f.logs),
 		Audit: audit.NewWriter(), Config: attachmentTestConfig(), Log: logger(t, f.logs), Principals: principals,
 	})
-	c := attachmentcontroller.NewAttachmentController(attachments, pagination.Limits{Default: 50, Max: 100}, testMaxBodyBytes, nil)
+	c := attachmentcontroller.NewAttachmentController(attachments, pagination.Limits{Default: 50, Max: 100}, testMaxBodyBytes, nil, 0)
 	f.router.POST(attachmentcontroller.CollectionPath, c.HandlePresign)
 	f.router.GET(attachmentcontroller.CollectionPath, c.HandleList)
 	f.router.GET(attachmentcontroller.ImagePath, c.HandleImage)

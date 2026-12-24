@@ -31,7 +31,6 @@ import (
 )
 
 const (
-	auditActorOwner        = "owner"
 	auditActionSavedToKB   = "attachment.saved_to_kb"
 	auditTargetAttachment  = "chat_attachment"
 	auditFieldConversation = "conversationId"
@@ -123,14 +122,6 @@ func isGone(err error) bool {
 	return err != nil && errors.CodeOf(err) == errors.CodeAttachmentNotFound
 }
 
-func callerID(ctx context.Context) (uuid.UUID, error) {
-	user, ok := authmiddleware.UserFromContext(ctx)
-	if !ok || user.ID == uuid.Nil {
-		return uuid.Nil, errors.ErrUnauthenticated
-	}
-	return user.ID, nil
-}
-
 // access is what a call may do with a conversation: only the owner's, or also another reader's.
 type access int
 
@@ -153,7 +144,7 @@ func (s *AttachmentServiceImpl) readAccess(ctx context.Context) access {
 // exists must be an app conversation; one that does not exist yet is only the caller's if the attachments already under
 // that id are theirs. Every refusal is CONVERSATION_NOT_FOUND, so a guessed id tells nothing.
 func (s *AttachmentServiceImpl) authorize(ctx context.Context, db postgres.DBTX, conversationID uuid.UUID, mode access) (uuid.UUID, model.ConversationRef, bool, error) {
-	user, err := callerID(ctx)
+	user, err := authmiddleware.UserIDFromContext(ctx)
 	if err != nil {
 		return uuid.Nil, model.ConversationRef{}, false, err
 	}
@@ -241,7 +232,7 @@ func (s *AttachmentServiceImpl) Presign(ctx context.Context, conversationID uuid
 		return model.Upload{}, err
 	}
 	row.CreatedAt = s.deps.Now()
-	return model.Upload{View: s.view(row, ticket.Attachment), URL: ticket.Upload.Url, Fields: ticket.Upload.Fields, ExpiresAt: ticket.ExpiresAt}, nil
+	return model.Upload{View: s.newView(row, ticket.Attachment), URL: ticket.Upload.Url, Fields: ticket.Upload.Fields, ExpiresAt: ticket.ExpiresAt}, nil
 }
 
 // cleanup removes a row after a failed presign; the purge job would do it later anyway, so a failure here is a warning.
@@ -266,7 +257,7 @@ func (s *AttachmentServiceImpl) Confirm(ctx context.Context, conversationID, att
 	if err != nil {
 		return model.View{}, err
 	}
-	return s.view(row, info), nil
+	return s.newView(row, info), nil
 }
 
 // load proves the conversation is the caller's (or readable by them, per mode), then reads the attachment, which must
@@ -314,7 +305,7 @@ func (s *AttachmentServiceImpl) read(ctx context.Context, row model.Attachment) 
 	if err != nil {
 		return model.View{}, err
 	}
-	return s.view(row, info), nil
+	return s.newView(row, info), nil
 }
 
 func (s *AttachmentServiceImpl) expiredView(row model.Attachment) model.View {
@@ -322,7 +313,7 @@ func (s *AttachmentServiceImpl) expiredView(row model.Attachment) model.View {
 }
 
 // view combines core's row with ragx's answer; ragx owns status, mode, page count and error code.
-func (s *AttachmentServiceImpl) view(row model.Attachment, info ragx.ChatAttachment) model.View {
+func (s *AttachmentServiceImpl) newView(row model.Attachment, info ragx.ChatAttachment) model.View {
 	out := model.Info{Status: model.Status(info.Status), PageCount: info.PageCount, ErrorCode: info.ErrorCode}
 	if info.Mode != nil {
 		mode := model.Mode(*info.Mode)
@@ -420,7 +411,7 @@ func (s *AttachmentServiceImpl) SaveToKB(ctx context.Context, conversationID, at
 		return model.SavedToKB{}, err
 	}
 	err = s.deps.Tx.WithTransaction(ctx, func(tx pgx.Tx) error {
-		return s.deps.Audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionSavedToKB, TargetType: auditTargetAttachment,
+		return s.deps.Audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionSavedToKB, TargetType: auditTargetAttachment,
 			TargetID: attachmentID.String(), Metadata: map[string]any{auditFieldConversation: conversationID.String(), auditFieldKB: agent.KBID.String(), auditFieldFile: file.Id.String()}})
 	})
 	if err != nil {

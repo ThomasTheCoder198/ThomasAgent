@@ -18,20 +18,17 @@ import (
 )
 
 const (
-	headerCacheControl       = "Cache-Control"
 	privateCachePrefix       = "private, max-age="
-	headerContentTypeOptions = "X-Content-Type-Options"
-	contentTypeNoSniff       = "nosniff"
 	headerContentDisposition = "Content-Disposition"
 	dispositionInline        = "inline"
 	PathParamConversationID  = "conversationId"
 	PathParamAttachmentID    = "attachmentId"
 
 	// CollectionPath and the paths below are the route patterns the router registers.
+	CollectionPath = "/api/v1/orgs/:orgId/conversations/:" + PathParamConversationID + "/attachments"
+	ItemPath       = CollectionPath + "/:" + PathParamAttachmentID
 	ContentPath    = ItemPath + "/content"
-	CollectionPath = "/api/v1/orgs/:orgId/conversations/:conversationId/attachments"
 	ImagePath      = ItemPath + "/image"
-	ItemPath       = CollectionPath + "/:attachmentId"
 	ConfirmPath    = ItemPath + "/confirm"
 	SaveToKBPath   = ItemPath + "/save-to-kb"
 )
@@ -49,17 +46,14 @@ type AttachmentController struct {
 	recorder         RequestRecorder
 }
 
-func NewAttachmentController(attachments service.AttachmentService, limits pagination.Limits, maxBodyBytes int64, recorder RequestRecorder, imageCacheMaxAge ...int) *AttachmentController {
-	cacheAge := 0
-	if len(imageCacheMaxAge) > 0 {
-		cacheAge = imageCacheMaxAge[0]
-	}
-	return &AttachmentController{attachments: attachments, limits: limits, maxBodyBytes: maxBodyBytes, recorder: recorder, imageCacheMaxAge: cacheAge}
+// NewAttachmentController takes the max-age, in seconds, the image and content answers may be cached privately.
+func NewAttachmentController(attachments service.AttachmentService, limits pagination.Limits, maxBodyBytes int64, recorder RequestRecorder, imageCacheMaxAge int) *AttachmentController {
+	return &AttachmentController{attachments: attachments, limits: limits, maxBodyBytes: maxBodyBytes, recorder: recorder, imageCacheMaxAge: imageCacheMaxAge}
 }
 
-// count records the request once its handler has answered, so the outcome is the status the client got. It is deferred
+// recordRequest counts the request once its handler has answered, so the outcome is the status the client got. It is deferred
 // first thing in every handler, which also counts requests refused before the service runs (a malformed id).
-func (c *AttachmentController) count(ctx *gin.Context, route string) {
+func (c *AttachmentController) recordRequest(ctx *gin.Context, route string) {
 	if c.recorder == nil {
 		return
 	}
@@ -70,7 +64,7 @@ func (c *AttachmentController) count(ctx *gin.Context, route string) {
 	c.recorder.ObserveAttachmentRequest(route, outcome)
 }
 
-// conversationID and ids answer the not-found code of what the path names: a malformed id never reaches the database.
+// conversationID and attachmentPathIDs answer the not-found code of what the path names: a malformed id never reaches the database.
 func conversationID(ctx *gin.Context) (uuid.UUID, error) {
 	id, err := uuid.Parse(ctx.Param(PathParamConversationID))
 	if err != nil {
@@ -79,7 +73,7 @@ func conversationID(ctx *gin.Context) (uuid.UUID, error) {
 	return id, nil
 }
 
-func ids(ctx *gin.Context) (uuid.UUID, uuid.UUID, error) {
+func attachmentPathIDs(ctx *gin.Context) (uuid.UUID, uuid.UUID, error) {
 	conversation, err := conversationID(ctx)
 	if err != nil {
 		return uuid.Nil, uuid.Nil, err
@@ -92,7 +86,7 @@ func ids(ctx *gin.Context) (uuid.UUID, uuid.UUID, error) {
 }
 
 func (c *AttachmentController) HandlePresign(ctx *gin.Context) {
-	defer c.count(ctx, metrics.AttachmentRoutePresign)
+	defer c.recordRequest(ctx, metrics.AttachmentRoutePresign)
 	conversation, err := conversationID(ctx)
 	if err != nil {
 		httpx.Fail(ctx, err)
@@ -112,8 +106,8 @@ func (c *AttachmentController) HandlePresign(ctx *gin.Context) {
 }
 
 func (c *AttachmentController) HandleConfirm(ctx *gin.Context) {
-	defer c.count(ctx, metrics.AttachmentRouteConfirm)
-	conversation, attachment, err := ids(ctx)
+	defer c.recordRequest(ctx, metrics.AttachmentRouteConfirm)
+	conversation, attachment, err := attachmentPathIDs(ctx)
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -127,8 +121,8 @@ func (c *AttachmentController) HandleConfirm(ctx *gin.Context) {
 }
 
 func (c *AttachmentController) HandleGet(ctx *gin.Context) {
-	defer c.count(ctx, metrics.AttachmentRouteGet)
-	conversation, attachment, err := ids(ctx)
+	defer c.recordRequest(ctx, metrics.AttachmentRouteGet)
+	conversation, attachment, err := attachmentPathIDs(ctx)
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -142,7 +136,7 @@ func (c *AttachmentController) HandleGet(ctx *gin.Context) {
 }
 
 func (c *AttachmentController) HandleList(ctx *gin.Context) {
-	defer c.count(ctx, metrics.AttachmentRouteList)
+	defer c.recordRequest(ctx, metrics.AttachmentRouteList)
 	conversation, err := conversationID(ctx)
 	if err != nil {
 		httpx.Fail(ctx, err)
@@ -162,8 +156,8 @@ func (c *AttachmentController) HandleList(ctx *gin.Context) {
 }
 
 func (c *AttachmentController) HandleDelete(ctx *gin.Context) {
-	defer c.count(ctx, metrics.AttachmentRouteDelete)
-	conversation, attachment, err := ids(ctx)
+	defer c.recordRequest(ctx, metrics.AttachmentRouteDelete)
+	conversation, attachment, err := attachmentPathIDs(ctx)
 	if err == nil {
 		err = c.attachments.Delete(ctx.Request.Context(), conversation, attachment)
 	}
@@ -175,8 +169,8 @@ func (c *AttachmentController) HandleDelete(ctx *gin.Context) {
 }
 
 func (c *AttachmentController) HandleSaveToKB(ctx *gin.Context) {
-	defer c.count(ctx, metrics.AttachmentRouteSaveToKB)
-	conversation, attachment, err := ids(ctx)
+	defer c.recordRequest(ctx, metrics.AttachmentRouteSaveToKB)
+	conversation, attachment, err := attachmentPathIDs(ctx)
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -190,8 +184,8 @@ func (c *AttachmentController) HandleSaveToKB(ctx *gin.Context) {
 }
 
 func (c *AttachmentController) HandleImage(ctx *gin.Context) {
-	defer c.count(ctx, metrics.AttachmentRouteImage)
-	conversation, attachment, err := ids(ctx)
+	defer c.recordRequest(ctx, metrics.AttachmentRouteImage)
+	conversation, attachment, err := attachmentPathIDs(ctx)
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -201,15 +195,15 @@ func (c *AttachmentController) HandleImage(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	ctx.Header(headerCacheControl, privateCachePrefix+strconv.Itoa(c.imageCacheMaxAge))
-	ctx.Header(headerContentTypeOptions, contentTypeNoSniff)
+	ctx.Header(httpx.HeaderCacheControl, privateCachePrefix+strconv.Itoa(c.imageCacheMaxAge))
+	ctx.Header(httpx.HeaderContentTypeOptions, httpx.ContentTypeOptionsNoSniff)
 	ctx.Header(headerContentDisposition, dispositionInline)
 	ctx.Data(http.StatusOK, image.MediaType, image.Bytes)
 }
 
 func (c *AttachmentController) HandleContent(ctx *gin.Context) {
-	defer c.count(ctx, metrics.AttachmentRouteContent)
-	conversation, attachment, err := ids(ctx)
+	defer c.recordRequest(ctx, metrics.AttachmentRouteContent)
+	conversation, attachment, err := attachmentPathIDs(ctx)
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -219,6 +213,6 @@ func (c *AttachmentController) HandleContent(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	ctx.Header(headerCacheControl, privateCachePrefix+strconv.Itoa(c.imageCacheMaxAge))
+	ctx.Header(httpx.HeaderCacheControl, privateCachePrefix+strconv.Itoa(c.imageCacheMaxAge))
 	httpx.Respond(ctx, http.StatusOK, dto.NewPreviewResponse(preview), nil)
 }

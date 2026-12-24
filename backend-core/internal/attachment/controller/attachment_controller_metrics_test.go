@@ -48,7 +48,7 @@ func serve(c *AttachmentController, method, target string) int {
 func TestAttachmentRoutesCountEveryRequestByRouteAndOutcome(t *testing.T) {
 	path := "/api/v1/orgs/org-a/conversations/" + uuid.NewString() + "/attachments/" + uuid.NewString()
 	recorder := &countingRecorder{}
-	c := NewAttachmentController(getService{getErr: errors.ErrAttachmentNotFound}, pagination.Limits{}, 1, recorder)
+	c := NewAttachmentController(getService{getErr: errors.ErrAttachmentNotFound}, pagination.Limits{}, 1, recorder, 0)
 
 	require.Equal(t, http.StatusNotFound, serve(c, http.MethodGet, path))
 	require.Equal(t, http.StatusNoContent, serve(c, http.MethodDelete, path))
@@ -62,7 +62,7 @@ func TestAttachmentRoutesCountEveryRequestByRouteAndOutcome(t *testing.T) {
 }
 
 func TestAttachmentRoutesWorkWithoutARecorder(t *testing.T) {
-	c := NewAttachmentController(getService{}, pagination.Limits{}, 1, nil)
+	c := NewAttachmentController(getService{}, pagination.Limits{}, 1, nil, 0)
 	path := "/api/v1/orgs/org-a/conversations/" + uuid.NewString() + "/attachments/" + uuid.NewString()
 	require.Equal(t, http.StatusOK, serve(c, http.MethodGet, path))
 }

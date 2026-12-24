@@ -31,7 +31,7 @@ This section is about writes; the reads of a holder of `conversations.read` are 
 Deleting a conversation (the user's delete, the retention purge, an Agent or org cascade) marks its attachments in the **same statement**: the trigger `mark_conversation_attachments_deleted` on `conversations` sets `delete_requested_at` (migration `20261122000001`). The purge job (`CORE_ATTACHMENT_PURGE_INTERVAL`, batch `CORE_ATTACHMENT_PURGE_BATCH`) claims due rows with `FOR UPDATE SKIP LOCKED` — marked, older than the retention, or older than `CORE_ATTACHMENT_ORPHAN_GRACE` with no conversation row — skips orgs being deleted (the org purge deletes their rows and ragx purges its bucket), asks ragx to delete under the row's own org and conversation, and drops a row only after ragx answered 2xx or 404. A ragx outage keeps the row for the next run.
 
 ## Dependencies
-- Uses: `platform/ragx` (consumer-declared `RagxAttachments`, `RagxDeleter`), `agent` (`AgentReader`, for the KB), `platform/audit`, `platform/config` (`AttachmentConfig`), `platform/postgres`, `platform/pagination`, `chat/model` (`FilePart`).
+- Uses: `platform/ragx` (consumer-declared `RagxAttachments`, `AttachmentDeleter`), `agent` (`AgentReader`, for the KB), `platform/audit`, `platform/config` (`AttachmentConfig`), `platform/postgres`, `platform/pagination`, `chat/model` (`FilePart`).
 - Used by: `cmd/core` (routes, worker job), `chat/service` (through its own consumer ports).
 
 ## Run & test

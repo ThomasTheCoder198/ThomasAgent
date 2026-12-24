@@ -19,7 +19,7 @@ import (
 )
 
 // platformAdminKind is the users.kind whose conversations other readers must not see (spec §6.2).
-var platformAdminKind = string(authmodel.KindPlatformAdmin)
+const platformAdminKind = string(authmodel.KindPlatformAdmin)
 
 const attachmentColumns = `id, tenant_id, conversation_id, user_id, name, media_type, size_bytes, vision_text, created_at, delete_requested_at`
 
@@ -65,7 +65,7 @@ type attachmentRepo struct{}
 
 func NewAttachmentRepo() AttachmentRepo { return attachmentRepo{} }
 
-func scan(row pgx.Row) (model.Attachment, error) {
+func scanAttachment(row pgx.Row) (model.Attachment, error) {
 	var a model.Attachment
 	err := row.Scan(&a.ID, &a.TenantID, &a.ConversationID, &a.UserID, &a.Name, &a.MediaType, &a.SizeBytes, &a.VisionText, &a.CreatedAt, &a.DeleteRequestedAt)
 	if stderrors.Is(err, pgx.ErrNoRows) {
@@ -159,7 +159,7 @@ func (attachmentRepo) Get(ctx context.Context, db postgres.DBTX, conversationID,
 	if err != nil {
 		return model.Attachment{}, err
 	}
-	return scan(db.QueryRow(ctx, `SELECT `+attachmentColumns+` FROM chat_attachments
+	return scanAttachment(db.QueryRow(ctx, `SELECT `+attachmentColumns+` FROM chat_attachments
 		WHERE id = $1 AND tenant_id = $2 AND conversation_id = $3 AND delete_requested_at IS NULL`, id, tenantID, conversationID))
 }
 
@@ -194,7 +194,7 @@ func collect(rows pgx.Rows) ([]model.Attachment, error) {
 	defer rows.Close()
 	out := []model.Attachment{}
 	for rows.Next() {
-		a, err := scan(rows)
+		a, err := scanAttachment(rows)
 		if err != nil {
 			return nil, err
 		}

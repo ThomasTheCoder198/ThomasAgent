@@ -8,6 +8,7 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/repository"
+	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	chatmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
@@ -45,7 +46,7 @@ func NewAttachmentResolver(db postgres.DBTX, repo repository.AttachmentRepo, rag
 	return &resolverImpl{db: db, repo: repo, ragx: ragxCaller, cfg: cfg, now: now}
 }
 
-func (r *resolverImpl) rows(ctx context.Context, conversationID uuid.UUID, parts []chatmodel.FilePart) (map[uuid.UUID]model.Attachment, error) {
+func (r *resolverImpl) rowsByID(ctx context.Context, conversationID uuid.UUID, parts []chatmodel.FilePart) (map[uuid.UUID]model.Attachment, error) {
 	ids := make([]uuid.UUID, len(parts))
 	for i, part := range parts {
 		ids[i] = part.AttachmentID
@@ -69,11 +70,11 @@ func (r *resolverImpl) CheckForSend(ctx context.Context, conversationID uuid.UUI
 	if len(parts) == 0 {
 		return nil, nil
 	}
-	user, err := callerID(ctx)
+	user, err := authmiddleware.UserIDFromContext(ctx)
 	if err != nil {
 		return nil, err
 	}
-	byID, err := r.rows(ctx, conversationID, parts)
+	byID, err := r.rowsByID(ctx, conversationID, parts)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +117,7 @@ func (r *resolverImpl) ResolveForRun(ctx context.Context, conversationID uuid.UU
 	if len(parts) == 0 {
 		return nil, nil
 	}
-	byID, err := r.rows(ctx, conversationID, parts)
+	byID, err := r.rowsByID(ctx, conversationID, parts)
 	if err != nil {
 		return nil, err
 	}

@@ -63,7 +63,8 @@ if curl -fsS http://localhost:8090/healthz >/dev/null 2>&1; then
   echo "ok   ragx-health"
   phoenix_host_port="$(host_port PHOENIX_HOST_PORT deploy/ragx/.env "$DEFAULT_PHOENIX_HOST_PORT")"
   check phoenix-health "http://localhost:${phoenix_host_port}/healthz"
-  ragx_trace="$(curl -fsS -D - -o /dev/null -H "X-Request-Id: ${smoke_id}" http://localhost:8090/healthz | tr -d '\r' | awk -F': ' 'tolower($1)=="x-ragx-trace-id"{print $2}')"
+  # Only /v1/ requests are traced. Without a token the answer is a 401, which still carries the trace id (no -f).
+  ragx_trace="$(curl -sS -D - -o /dev/null -H "X-Request-Id: ${smoke_id}" http://localhost:8090/v1/manifest | tr -d '\r' | awk -F': ' 'tolower($1)=="x-ragx-trace-id"{print $2}')"
   if [[ "$ragx_trace" =~ ^[0-9a-f]{32}$ ]] && [[ "$ragx_trace" != 00000000000000000000000000000000 ]]; then
     echo "ok   ragx-trace-id ($ragx_trace; open http://localhost:${phoenix_host_port}/redirects/traces/$ragx_trace)"
   else

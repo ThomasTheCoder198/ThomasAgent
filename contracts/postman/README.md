@@ -11,6 +11,8 @@ Produces the generated Postman collection and validates its deterministic script
 
 - `postprocess.mjs` — processes converter output into the committed collection.
 - `postprocess.test.mjs` — Node test runner regression suite.
+- `seed-random.mjs` — preloaded into the converter so generated values repeat.
+- `committed-collection.test.mjs` — regenerates into a temporary folder and compares with the committed collection.
 - `run.mjs` — environment-based programmatic Newman runner; emits a summary without request/response content.
 - `run.test.mjs` — runner configuration and execution regressions with a fake Newman adapter.
 - `generated-check.test.mjs` — executes the CI generation check against an isolated temporary repository with a newly generated untracked file; uses Git and Bash (Git Bash on Windows), with no staging or commits.
@@ -42,6 +44,8 @@ task api-test
 Never hand-edit the collection; edit the OpenAPI or postprocessor and regenerate.
 The public model catalog folders are `LLM providers`, `LLM models`, and `LLM model roles`; their paths remain under `/api/v1`.
 The converter's random IDs/responses are removed, and optional generated filters are disabled.
+Values the spec gives no example for come from the converter's random source, which `seed-random.mjs` seeds, so generation is repeatable (`committed-collection.test.mjs` fails when the committed file is stale).
+`GET /api/v1/auth/google/start` and `.../callback` are browser redirects and skip themselves; `backend-core/tests/integration/google_login_test.go` covers them.
 The cookie jar authenticates public requests. Login stores the CSRF token; mutations send it.
 Role assignment runs before the in-use deletion checks; `DELETE /api/v1/model-roles/{role}` (204) closes the Lifecycle folder after them, so the guards still see the role assigned; logout runs last.
 The org-scoped model-role requests (`/api/v1/orgs/{orgId}/model-roles…`) move to the end of the `Organizations` folder because they read `{{orgId}}`; they carry no expected status (the org is `failed` when ragx is unreachable, `ready` against a dev stack or the collection test's fake ragx).

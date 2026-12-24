@@ -7,6 +7,7 @@ const FOLDER_ORDER = [
   "LLM models",
   "LLM model roles",
   "Organizations",
+  "Members",
   "Agents",
   "Conversations",
   "Chat",
@@ -74,6 +75,11 @@ const EXPECTED_STATUS_BY_ROUTE = {
   "DELETE /api/v1/orgs/{orgId}/jobs/dead-letters/{source}/{entryId}": 404,
   "GET /api/v1/orgs/{orgId}/jobs/ingest-summary": 200,
 };
+// Browser navigations that redirect to Google or the web app, which a run cannot follow; Go tests pin them.
+const BROWSER_ONLY_ROUTES = [
+  "GET /api/v1/auth/google/start",
+  "GET /api/v1/auth/google/callback",
+];
 const CHAT_ROUTE = "POST /api/v1/orgs/{orgId}/chat";
 const UNSUPPORTED_TRIGGER = "unsupported";
 const ORGANIZATIONS_FOLDER = "Organizations";
@@ -268,6 +274,9 @@ export function postprocess(collection) {
         req.request.body.raw = JSON.stringify({ ...body, name: SHARED_ORGANIZATION_NAME }, null, JSON_INDENT);
       }
       events.push(script("prerequest", ["if (pm.collectionVariables.get('orgId')) pm.execution.skipRequest();"]));
+    }
+    if (BROWSER_ONLY_ROUTES.includes(route)) {
+      events.push(script("prerequest", ["pm.execution.skipRequest();"]));
     }
     if (route === CHAT_ROUTE && req.request.body?.raw) {
       const body = JSON.parse(req.request.body.raw);

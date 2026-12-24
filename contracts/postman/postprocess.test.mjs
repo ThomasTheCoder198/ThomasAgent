@@ -401,3 +401,16 @@ test("deletes the model and the provider it created once the role no longer pins
   assert.match(lifecycle.item[3].event[0].script.exec.join("\n"), /expected status.*200/);
   assert.match(lifecycle.item[4].event[0].script.exec.join("\n"), /expected status.*200/);
 });
+
+test("skips the browser-only Google sign-in routes", () => {
+  const request = (name, segment) => ({
+    name,
+    request: { method: "GET", url: { path: ["api", "v1", "auth", "google", segment] } },
+  });
+  const out = postprocess({
+    item: [{ name: "Auth", item: [request("start", "start"), request("callback", "callback")] }],
+  });
+  for (const item of out.item[0].item) {
+    assert.deepEqual(item.event[0].script.exec, ["pm.execution.skipRequest();"]);
+  }
+});

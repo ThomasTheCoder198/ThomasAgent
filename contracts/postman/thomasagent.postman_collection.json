@@ -29,7 +29,7 @@
               "variable": [
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "orgId",
                   "disabled": false,
                   "description": {
@@ -39,7 +39,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "conversationId",
                   "disabled": false,
                   "description": {
@@ -62,7 +62,7 @@
             "method": "POST",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"string\",\n  \"sizeBytes\": 47814894\n}",
+              "raw": "{\n  \"name\": \"string\",\n  \"sizeBytes\": 99304502\n}",
               "options": {
                 "raw": {
                   "headerFamily": "json",
@@ -121,7 +121,7 @@
               "variable": [
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "orgId",
                   "disabled": false,
                   "description": {
@@ -131,7 +131,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "conversationId",
                   "disabled": false,
                   "description": {
@@ -182,7 +182,7 @@
               "variable": [
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "orgId",
                   "disabled": false,
                   "description": {
@@ -192,7 +192,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "conversationId",
                   "disabled": false,
                   "description": {
@@ -202,7 +202,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "attachmentId",
                   "disabled": false,
                   "description": {
@@ -253,7 +253,7 @@
               "variable": [
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "orgId",
                   "disabled": false,
                   "description": {
@@ -263,7 +263,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "conversationId",
                   "disabled": false,
                   "description": {
@@ -273,7 +273,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "attachmentId",
                   "disabled": false,
                   "description": {
@@ -290,150 +290,6 @@
               }
             ],
             "method": "DELETE",
-            "body": {},
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "response": [],
-          "event": [],
-          "protocolProfileBehavior": {
-            "disableBodyPruning": true
-          }
-        },
-        {
-          "name": "confirmChatAttachment",
-          "request": {
-            "name": "confirmChatAttachment",
-            "description": {},
-            "url": {
-              "path": [
-                "api",
-                "v1",
-                "orgs",
-                ":orgId",
-                "conversations",
-                ":conversationId",
-                "attachments",
-                ":attachmentId",
-                "confirm"
-              ],
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "query": [],
-              "variable": [
-                {
-                  "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
-                  "key": "orgId",
-                  "disabled": false,
-                  "description": {
-                    "content": "(Required) ",
-                    "type": "text/plain"
-                  }
-                },
-                {
-                  "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
-                  "key": "conversationId",
-                  "disabled": false,
-                  "description": {
-                    "content": "(Required) ",
-                    "type": "text/plain"
-                  }
-                },
-                {
-                  "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
-                  "key": "attachmentId",
-                  "disabled": false,
-                  "description": {
-                    "content": "(Required) ",
-                    "type": "text/plain"
-                  }
-                }
-              ]
-            },
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "method": "POST",
-            "body": {},
-            "auth": {
-              "type": "noauth"
-            }
-          },
-          "response": [],
-          "event": [],
-          "protocolProfileBehavior": {
-            "disableBodyPruning": true
-          }
-        },
-        {
-          "name": "saveChatAttachmentToKB",
-          "request": {
-            "name": "saveChatAttachmentToKB",
-            "description": {},
-            "url": {
-              "path": [
-                "api",
-                "v1",
-                "orgs",
-                ":orgId",
-                "conversations",
-                ":conversationId",
-                "attachments",
-                ":attachmentId",
-                "save-to-kb"
-              ],
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "query": [],
-              "variable": [
-                {
-                  "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
-                  "key": "orgId",
-                  "disabled": false,
-                  "description": {
-                    "content": "(Required) ",
-                    "type": "text/plain"
-                  }
-                },
-                {
-                  "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
-                  "key": "conversationId",
-                  "disabled": false,
-                  "description": {
-                    "content": "(Required) ",
-                    "type": "text/plain"
-                  }
-                },
-                {
-                  "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
-                  "key": "attachmentId",
-                  "disabled": false,
-                  "description": {
-                    "content": "(Required) ",
-                    "type": "text/plain"
-                  }
-                }
-              ]
-            },
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "method": "POST",
             "body": {},
             "auth": {
               "type": "noauth"
@@ -469,7 +325,7 @@
               "variable": [
                 {
                   "type": "any",
-                  "value": "aa9062ff-f0f1-8c62-009e-dc5a43ed69eb",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "orgId",
                   "disabled": false,
                   "description": {
@@ -479,7 +335,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "aa9062ff-f0f1-8c62-009e-dc5a43ed69eb",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "conversationId",
                   "disabled": false,
                   "description": {
@@ -489,7 +345,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "aa9062ff-f0f1-8c62-009e-dc5a43ed69eb",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "attachmentId",
                   "disabled": false,
                   "description": {
@@ -541,7 +397,7 @@
               "variable": [
                 {
                   "type": "any",
-                  "value": "aa9062ff-f0f1-8c62-009e-dc5a43ed69eb",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "orgId",
                   "disabled": false,
                   "description": {
@@ -551,7 +407,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "aa9062ff-f0f1-8c62-009e-dc5a43ed69eb",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "conversationId",
                   "disabled": false,
                   "description": {
@@ -561,7 +417,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "aa9062ff-f0f1-8c62-009e-dc5a43ed69eb",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "attachmentId",
                   "disabled": false,
                   "description": {
@@ -578,6 +434,150 @@
               }
             ],
             "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "confirmChatAttachment",
+          "request": {
+            "name": "confirmChatAttachment",
+            "description": {},
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "conversations",
+                ":conversationId",
+                "attachments",
+                ":attachmentId",
+                "confirm"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
+                  "key": "conversationId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
+                  "key": "attachmentId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "saveChatAttachmentToKB",
+          "request": {
+            "name": "saveChatAttachmentToKB",
+            "description": {},
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "conversations",
+                ":conversationId",
+                "attachments",
+                ":attachmentId",
+                "save-to-kb"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
+                  "key": "conversationId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
+                  "key": "attachmentId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
             "body": {},
             "auth": {
               "type": "noauth"
@@ -616,7 +616,7 @@
               "variable": [
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "orgId",
                   "disabled": false,
                   "description": {
@@ -665,7 +665,7 @@
               "variable": [
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "orgId",
                   "disabled": false,
                   "description": {
@@ -715,7 +715,7 @@
               "variable": [
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "orgId",
                   "disabled": false,
                   "description": {
@@ -764,7 +764,7 @@
               "variable": [
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "orgId",
                   "disabled": false,
                   "description": {
@@ -833,7 +833,7 @@
               "variable": [
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "orgId",
                   "disabled": false,
                   "description": {
@@ -843,7 +843,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "kbId",
                   "disabled": false,
                   "description": {
@@ -893,7 +893,7 @@
               "variable": [
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "orgId",
                   "disabled": false,
                   "description": {
@@ -903,7 +903,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "kbId",
                   "disabled": false,
                   "description": {
@@ -968,7 +968,7 @@
               "variable": [
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "orgId",
                   "disabled": false,
                   "description": {
@@ -978,7 +978,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "kbId",
                   "disabled": false,
                   "description": {
@@ -988,7 +988,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "sourceId",
                   "disabled": false,
                   "description": {
@@ -1039,7 +1039,7 @@
               "variable": [
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "orgId",
                   "disabled": false,
                   "description": {
@@ -1049,7 +1049,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "kbId",
                   "disabled": false,
                   "description": {
@@ -1059,7 +1059,7 @@
                 },
                 {
                   "type": "any",
-                  "value": "efb65713-bde0-363a-c886-81a0fcbec7b6",
+                  "value": "ae140768-e513-d3af-dee8-5fadb72b05df",
                   "key": "sourceId",
                   "disabled": false,
                   "description": {
@@ -1215,7 +1215,7 @@
                 {
                   "disabled": true,
                   "description": {
-                    "content": "Omitted or empty means all tenants. An unknown orgId returns an all-zero summary.",
+                    "content": "Omitted or empty means all tenants and is for the platform admin only: an org member without it gets 403 FORBIDDEN. A member holding `usage.read` of that org reads their own org's usage with `orgId=<own org>`; an org they do not belong to is 404 NOT_FOUND, and a member without `usage.read` there is 403 FORBIDDEN. For the admin an unknown orgId returns an all-zero summary. The same rule holds for /usage/days, /usage/models, /usage/roles and /usage/tools.",
                     "type": "text/plain"
                   },
                   "key": "orgId",
@@ -5202,7 +5202,7 @@
           "request": {
             "name": "Start or resume a visitor session and get a short-lived visitor token",
             "description": {
-              "content": "Without a credential a new visitor is created. With visitorId and credential the same visitor gets a new token; a wrong pair is VISITOR_TOKEN_INVALID. parentOrigin must be one of the widget's allowed origins, else WIDGET_ORIGIN_NOT_ALLOWED; it is copied into the token. Rate limited per IP (RATE_LIMITED).",
+              "content": "Without a credential a new visitor is created. With visitorId and credential the same visitor gets a new token; a wrong pair is VISITOR_TOKEN_INVALID. parentOrigin must be one of the widget's allowed origins, else WIDGET_ORIGIN_NOT_ALLOWED; it is copied into the token. Rate limited per IP (RATE_LIMITED). Conversations a visitor opens belong to the page session (pageSessionId) of that token.",
               "type": "text/plain"
             },
             "url": {
@@ -5243,7 +5243,7 @@
             "method": "POST",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"parentOrigin\": \"string\",\n  \"visitorId\": \"string\",\n  \"credential\": \"string\"\n}",
+              "raw": "{\n  \"parentOrigin\": \"string\",\n  \"visitorId\": \"string\",\n  \"credential\": \"string\",\n  \"pageSessionId\": \"77e88c26-e881-5086-e58a-2ad5c9dd1ff3\"\n}",
               "options": {
                 "raw": {
                   "headerFamily": "json",
@@ -5498,7 +5498,10 @@
           "name": "The visitor's conversations, newest first",
           "request": {
             "name": "The visitor's conversations, newest first",
-            "description": {},
+            "description": {
+              "content": "Only the token's page session: conversations from earlier page loads, and rows from before page sessions, are CONVERSATION_NOT_FOUND.",
+              "type": "text/plain"
+            },
             "url": {
               "path": [
                 "public",
@@ -5565,7 +5568,10 @@
           "name": "One of the visitor's conversations with filtered messages",
           "request": {
             "name": "One of the visitor's conversations with filtered messages",
-            "description": {},
+            "description": {
+              "content": "Only the token's page session: conversations from earlier page loads, and rows from before page sessions, are CONVERSATION_NOT_FOUND.",
+              "type": "text/plain"
+            },
             "url": {
               "path": [
                 "public",
@@ -5699,7 +5705,10 @@
           "name": "Visitor-owned filtered messages newest first",
           "request": {
             "name": "Visitor-owned filtered messages newest first",
-            "description": {},
+            "description": {
+              "content": "Only the token's page session: conversations from earlier page loads, and rows from before page sessions, are CONVERSATION_NOT_FOUND.",
+              "type": "text/plain"
+            },
             "url": {
               "path": [
                 "public",
@@ -6007,7 +6016,7 @@
             "method": "PATCH",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"string\",\n  \"ratePerMinute\": 530,\n  \"dailyCapUsd\": 42253480.53966546,\n  \"expiresAt\": null\n}",
+              "raw": "{\n  \"name\": \"string\",\n  \"ratePerMinute\": null,\n  \"dailyCapUsd\": 50570851.569703914,\n  \"expiresAt\": null\n}",
               "options": {
                 "raw": {
                   "headerFamily": "json",
@@ -6338,6 +6347,173 @@
                 "exec": [
                   "pm.test('expected status', () => pm.expect(pm.response.code).to.equal(200));",
                   "if (pm.response.code === 200) pm.collectionVariables.set('csrfToken', pm.response.json().data.csrfToken);"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Sign-in methods the login page may offer",
+          "request": {
+            "name": "Sign-in methods the login page may offer",
+            "description": {
+              "content": "Public. `google` is true when the Google OAuth client and CORE_GOOGLE_LOGIN_REDIRECT_URL are configured. The admin password form is always available.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "providers"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Start Google sign-in for an invited member",
+          "request": {
+            "name": "Start Google sign-in for an invited member",
+            "description": {
+              "content": "Public browser navigation. Stores a single-use state in Redis (CORE_AUTH_GOOGLE_STATE_TTL, default 10m), sets the HttpOnly `thomas_login_nonce` cookie (Path /api/v1/auth/google, SameSite=Lax, max-age equal to the state TTL) that the callback must present, and redirects to Google with PKCE S256, `state` and the scopes `openid email profile`. When Google sign-in is not configured it redirects to `/login?error=GOOGLE_NOT_CONNECTED`.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "google",
+                "start"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Finish Google sign-in for an invited member",
+          "request": {
+            "name": "Finish Google sign-in for an invited member",
+            "description": {
+              "content": "Public browser navigation behind the login IP limiter (CORE_AUTH_LOGIN_IP_MAX_ATTEMPTS). CORE_GOOGLE_LOGIN_REDIRECT_URL points at the web origin, which forwards here, so the cookies are set on the web origin. The state is single use and must match the `thomas_login_nonce` cookie of the browser that started it; the cookie is cleared on every outcome. Google must report a verified email that matches a pending invitation or an active membership of a live org. Every sign-in activates all unexpired invitations of the email in one transaction with the session. Success redirects to CORE_PUBLIC_WEB_URL with thomas_session and thomas_csrf set; every refusal redirects to `/login?error=<CODE>` (AUTH_NOT_INVITED, GOOGLE_OAUTH_FAILED, RATE_LIMITED, INTERNAL_ERROR).",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "google",
+                "callback"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "",
+                    "type": "text/plain"
+                  },
+                  "key": "state",
+                  "value": ""
+                },
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "",
+                    "type": "text/plain"
+                  },
+                  "key": "code",
+                  "value": ""
+                },
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "",
+                    "type": "text/plain"
+                  },
+                  "key": "error",
+                  "value": ""
+                }
+              ],
+              "variable": []
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.execution.skipRequest();"
                 ]
               }
             }
@@ -7845,6 +8021,368 @@
       ]
     },
     {
+      "name": "Members",
+      "description": "",
+      "item": [
+        {
+          "name": "The org's members and pending invitations, by email",
+          "request": {
+            "name": "The org's members and pending invitations, by email",
+            "description": {
+              "content": "Needs members.read (the platform admin always passes). q matches the email or the display name. status is invited, active, or expired for an invitation past its expiry (CORE_MEMBERS_INVITE_TTL).",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "members"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "Opaque cursor: the previous page's meta.page.cursor. Omit for the first page.",
+                    "type": "text/plain"
+                  },
+                  "key": "cursor",
+                  "value": ""
+                },
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "Page size. Defaults/maxima are endpoint-specific typed config: shared lists use CORE_PAGINATION_DEFAULT_LIMIT/MAX_LIMIT; conversation/eval/message lists use CORE_CONVERSATION_PAGE_DEFAULT_LIMIT/MAX_LIMIT; jobs use CORE_JOBS_DEAD_LETTER_PAGE_LIMIT; tool calls use their own configured limits. Out of range: 400 VALIDATION_FAILED on `limit`.",
+                    "type": "text/plain"
+                  },
+                  "key": "limit",
+                  "value": ""
+                },
+                {
+                  "disabled": true,
+                  "description": {
+                    "content": "Case-insensitive 'name contains' filter.",
+                    "type": "text/plain"
+                  },
+                  "key": "q",
+                  "value": ""
+                }
+              ],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "GET",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Invite a person by email",
+          "request": {
+            "name": "Invite a person by email",
+            "description": {
+              "content": "Needs members.create. The email is normalized and must belong to a Google account at sign-in. Permissions are normalized (implied read codes added); a member can grant only permissions they hold. With SMTP configured the invitation email is queued in the same transaction (emailStatus pending); without it emailStatus is not_configured and the owner copies the login link. MEMBER_ALREADY_EXISTS when the email is already in the org, MEMBER_IS_PLATFORM_ADMIN for the admin's email, FORBIDDEN for permissions beyond the caller's. VALIDATION_FAILED field codes: email (required, invalid), permissions (required, invalid).",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "members"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"jane@example.com\",\n  \"permissions\": [\n    \"chat.use\",\n    \"agents.read\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Replace a member's permissions",
+          "request": {
+            "name": "Replace a member's permissions",
+            "description": {
+              "content": "Needs members.update. A member cannot change their own permissions, a holder of permissions they lack, or grant beyond what they hold: FORBIDDEN, nothing written. The platform admin is bound by none of these rules.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "members",
+                ":memberId"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "{{memberId}}",
+                  "key": "memberId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "PATCH",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"permissions\": [\n    \"string\",\n    \"string\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Remove a member or cancel an invitation",
+          "request": {
+            "name": "Remove a member or cancel an invitation",
+            "description": {
+              "content": "Needs members.delete. Access ends on the member's next request. When it was the user's last org, their sessions end and the Google binding is cleared in the same transaction; the user's conversations stay. A member cannot remove themself or a holder of permissions they lack (FORBIDDEN).",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "members",
+                ":memberId"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "{{memberId}}",
+                  "key": "memberId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "DELETE",
+            "body": {},
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        },
+        {
+          "name": "Renew a pending invitation and send it again",
+          "request": {
+            "name": "Renew a pending invitation and send it again",
+            "description": {
+              "content": "Needs members.create. Sets a new expiry and queues the email again (or not_configured without SMTP). MEMBER_ALREADY_EXISTS when the member has already signed in. The body is optional.",
+              "type": "text/plain"
+            },
+            "url": {
+              "path": [
+                "api",
+                "v1",
+                "orgs",
+                ":orgId",
+                "members",
+                ":memberId",
+                "resend"
+              ],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "type": "any",
+                  "value": "{{orgId}}",
+                  "key": "orgId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                },
+                {
+                  "type": "any",
+                  "value": "{{memberId}}",
+                  "key": "memberId",
+                  "disabled": false,
+                  "description": {
+                    "content": "(Required) ",
+                    "type": "text/plain"
+                  }
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "method": "POST",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"locale\": \"vi\"\n}",
+              "options": {
+                "raw": {
+                  "headerFamily": "json",
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [],
+          "protocolProfileBehavior": {
+            "disableBodyPruning": true
+          }
+        }
+      ]
+    },
+    {
       "name": "Agents",
       "description": "",
       "item": [
@@ -8240,7 +8778,7 @@
           "request": {
             "name": "list Conversations",
             "description": {
-              "content": "The org's conversations, most recently updated first, one cursor page at a time. Send the previous response's meta.page.cursor to get the next page; a null cursor marks the last page. Every row has lines [\"kb\"] because every Agent has one KB. A conversation only exists after a chat (M2b), so this request is not part of the API collection's run yet.",
+              "content": "The org's conversations, most recently updated first, one cursor page at a time. Send the previous response's meta.page.cursor to get the next page; a null cursor marks the last page. Every row has lines [\"kb\"] because every Agent has one KB. A conversation only exists after a chat (M2b), so this request is not part of the API collection's run yet. The list is scoped by the caller's permissions, not by a parameter (a stale `owner` query parameter is ignored): the platform admin sees every conversation of the org (platform chats of all users, widget, MCP); a member with conversations.read sees every conversation except those created by the platform admin; any other member sees only their own. Conversations of other people are read-only: only the creator can chat in one. 403 comes only from the route label, for a member who holds neither chat.use nor conversations.read.",
               "type": "text/plain"
             },
             "url": {
@@ -8310,7 +8848,7 @@
           "request": {
             "name": "get Conversation",
             "description": {
-              "content": "The conversation with its chat scope and every stored message in UIMessage shape. M2b: the collection has no conversation to read until the chat request creates one. Another org's id, and a malformed one, are CONVERSATION_NOT_FOUND.",
+              "content": "The conversation with its chat scope and every stored message in UIMessage shape. M2b: the collection has no conversation to read until the chat request creates one. Another org's id, and a malformed one, are CONVERSATION_NOT_FOUND. A member holding conversations.read also reads other people's conversations here (read-only); the platform admin's conversations are CONVERSATION_NOT_FOUND for every member, as for an unknown id. The same applies to the messages and attachment reads and the run inspector of such a conversation.",
               "type": "text/plain"
             },
             "url": {
@@ -8372,7 +8910,7 @@
           "request": {
             "name": "rename Conversation",
             "description": {
-              "content": "Renames the conversation (trimmed, 1 to 200 characters). M2b - runs once the chat request has created a conversation.",
+              "content": "Renames the conversation (trimmed, 1 to 200 characters). M2b - runs once the chat request has created a conversation. Only the creator can rename it, the platform admin included: anyone else gets CONVERSATION_NOT_FOUND.",
               "type": "text/plain"
             },
             "url": {
@@ -8447,7 +8985,7 @@
           "request": {
             "name": "delete Conversation",
             "description": {
-              "content": "Deletes the conversation with its messages and runs. M2b - runs once the chat request has created a conversation.",
+              "content": "Deletes the conversation with its messages and runs. M2b - runs once the chat request has created a conversation. The creator may always delete their own. Deleting another user's conversation (or a widget or MCP one) needs conversations.delete; without it the answer is CONVERSATION_NOT_FOUND. A member can never delete the platform admin's.",
               "type": "text/plain"
             },
             "url": {

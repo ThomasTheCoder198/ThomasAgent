@@ -30,7 +30,7 @@ function blocksToHighlight(picked: Citation | undefined, k: number | undefined) 
   return { selectedBlocks: new Set(one === undefined ? ids : [one]), exact: one !== undefined };
 }
 
-/** Render the source in block order; page images with bbox overlays wait for M5. */
+/** The source drawn in block order; it has no page images, so no bbox overlays. */
 export function PreviewView({ preview, citations, selected, selectedBlock, onSelect }: Props) {
   const t = useTranslations("evidence");
   const firstHit = useRef<HTMLDivElement>(null);

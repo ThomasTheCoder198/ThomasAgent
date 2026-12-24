@@ -13,7 +13,7 @@ import { KB_TOOLS } from "../contract";
 import type { ReasoningStation, ToolStation } from "../run-view";
 import { toolErrorText } from "../stream-error";
 import { ToolWidget } from "../widgets/ToolWidget";
-import { parseWidget, safeWidgetUrl } from "../widgets/schema";
+import { parseWidget, safeWidgetUrl, WIDGET_LINK_REL } from "../widgets/schema";
 
 const FILE_TAIL = 18;
 
@@ -113,7 +113,7 @@ function ToolOutcome({ station }: { station: ToolStation }) {
         <a
           href={link}
           target="_blank"
-          rel="noopener noreferrer nofollow"
+          rel={WIDGET_LINK_REL}
           className="text-link hover:text-foreground inline-flex items-center gap-1 transition-colors"
         >
           {t("openLink", { source: station.source })}

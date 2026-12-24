@@ -1,7 +1,5 @@
 import { useTranslations } from "next-intl";
-import type { WidgetOf } from "./schema";
-
-export const WIDGET_LINK_REL = "noopener noreferrer nofollow";
+import { WIDGET_LINK_REL, type WidgetOf } from "./schema";
 
 export function CardsWidget({ widget }: { widget: WidgetOf<"cards"> }) {
   const t = useTranslations("chat.widgets");

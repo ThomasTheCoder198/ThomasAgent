@@ -3,7 +3,7 @@
 import { useCallback, useId, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
-import type { WidgetOf } from "./schema";
+import { WIDGET_LINK_REL, type WidgetOf } from "./schema";
 import { useConnectedToolkit } from "./useConnectedToolkit";
 
 const SECOND_MS = 1000;
@@ -53,7 +53,7 @@ export function ConnectWidget({ widget }: { widget: WidgetOf<"connect"> }) {
           <a
             href={widget.url}
             target="_blank"
-            rel="noopener noreferrer nofollow"
+            rel={WIDGET_LINK_REL}
             aria-describedby={descriptionId}
           >
             {label}

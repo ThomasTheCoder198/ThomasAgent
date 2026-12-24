@@ -2,6 +2,8 @@ import { z } from "zod";
 
 const WIDGET_LIMITS = { rows: 200, items: 50, chartPoints: 500 } as const;
 const HTTPS_PROTOCOL = "https:";
+/** `rel` for every link a tool output supplies: no opener, no referrer, no ranking credit. */
+export const WIDGET_LINK_REL = "noopener noreferrer nofollow";
 
 export function safeWidgetUrl(value: string): string | undefined {
   try {

@@ -1,8 +1,7 @@
 import { FileText } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
-import { WIDGET_LINK_REL } from "./CardsWidget";
-import type { WidgetOf } from "./schema";
+import { WIDGET_LINK_REL, type WidgetOf } from "./schema";
 
 export function FileWidget({ widget }: { widget: WidgetOf<"file"> }) {
   const locale = useLocale();

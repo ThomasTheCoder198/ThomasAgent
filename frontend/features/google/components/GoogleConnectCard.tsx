@@ -80,7 +80,6 @@ function Connected({ connection, google }: { connection: GoogleConnection; googl
           body={t("disconnectDialog.body", { email: connection.email ?? "" })}
           successMessage={t("toast.disconnected")}
           confirmLabel={t("disconnectDialog.confirm")}
-          cancelLabel={t("disconnectDialog.cancel")}
           onConfirm={google.disconnect}
         />
       )}

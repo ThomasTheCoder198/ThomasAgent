@@ -1459,7 +1459,6 @@
     "disconnectDialog": {
       "title": "Ngắt kết nối Google?",
       "body": "Tài khoản {email} sẽ bị ngắt. Các nguồn Google sẽ ngừng đồng bộ. Tệp đã nạp vẫn còn trong KB.",
-      "cancel": "Hủy",
       "confirm": "Ngắt kết nối"
     },
     "connectedPage": {
@@ -1486,7 +1485,6 @@
       "remove": "Gỡ nguồn",
       "removeTitle": "Gỡ nguồn {name}?",
       "removeBody": "Tệp đã nạp vẫn còn trong KB; chỉ ngừng đồng bộ.",
-      "cancel": "Hủy",
       "loadFailed": "Không tải được nguồn Google",
       "retry": "Thử lại",
       "status": {

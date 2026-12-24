@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 
@@ -8,9 +8,9 @@ import { SearchField } from "@/components/ui/SearchField";
 import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/Select";
 import { PagedList } from "../components/PagedList";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { cursorSource } from "@/hooks/usePagedList";
 import type { Locale } from "@/i18n/config";
-import { LIST_SEARCH_DEBOUNCE_MS } from "@/lib/pagination";
 import { useNotify } from "@/lib/useNotify";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { composioToolkitsFetcher } from "../pages";
@@ -38,16 +38,6 @@ function applyOverride(toolkit: ComposioToolkit, overrides: Overrides): Composio
   return known ? { ...toolkit, state: known.state, accountLabel: known.accountLabel } : toolkit;
 }
 
-function useDebouncedSearch(value: string) {
-  const [search, setSearch] = useState(value);
-  useEffect(() => {
-    if (value === search) return;
-    const timeout = window.setTimeout(() => setSearch(value), LIST_SEARCH_DEBOUNCE_MS);
-    return () => window.clearTimeout(timeout);
-  }, [value, search]);
-  return search;
-}
-
 function CatalogList({
   orgId,
   scope,
@@ -65,8 +55,6 @@ function CatalogList({
   category: string;
   q: string;
   overrides: Overrides;
-  enabledToolkits: string[];
-  maxToolkits: number;
   onChanged: (slug: string, status: ComposioToolkitStatus) => void;
   /** The Connect in flight lives above the list, so changing search, scope or category does not cancel it. */
   pending: PendingConnect | null;
@@ -148,7 +136,7 @@ export function ToolkitCatalog({ orgId, enabledToolkits, maxToolkits }: Props) {
   const common = useTranslations("common");
   const router = useRouter();
   const [q, setQ] = useState("");
-  const search = useDebouncedSearch(q.trim());
+  const search = useDebouncedValue(q.trim());
   const [scope, setScope] = useState<ComposioScope>("all");
   const [category, setCategory] = useState<string>(COMPOSIO_ALL_CATEGORIES);
   const [overrides, setOverrides] = useState<Overrides>({});

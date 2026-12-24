@@ -125,7 +125,6 @@ function RowMenu({ orgId, kbId, source, onChange, onRemoved }: Omit<RowProps, "g
           body={t("sources.removeBody")}
           successMessage={t("toast.removed", { name: source.name })}
           confirmLabel={t("sources.remove")}
-          cancelLabel={t("sources.cancel")}
           returnFocusRef={trigger}
           onConfirm={async () => {
             await deleteKbSource(orgId, kbId, source.id, locale);

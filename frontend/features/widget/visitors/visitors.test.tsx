@@ -126,7 +126,7 @@ describe("VisitorsSection list", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Open Lan Nguyen" }));
     await userEvent.click(await screen.findByRole("button", { name: v.erase }));
     const dialog = await screen.findByRole("alertdialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: en.kb.delete }));
+    await userEvent.click(within(dialog).getByRole("button", { name: en.common.delete }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(screen.queryByText(v.empty)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: v.loadMore }));
@@ -228,7 +228,7 @@ describe("VisitorsSection detail and transcript", () => {
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText(v.eraseConfirmBody)).toBeInTheDocument();
     expect(eraseVisitor).not.toHaveBeenCalled();
-    await userEvent.click(within(dialog).getByRole("button", { name: en.kb.delete }));
+    await userEvent.click(within(dialog).getByRole("button", { name: en.common.delete }));
     await waitFor(() => expect(eraseVisitor).toHaveBeenCalledExactlyOnceWith("o1", "a1", named.id, "en"));
     expect(notify.success).toHaveBeenCalledWith(v.erased);
     expect(await screen.findByText("vis_bbbbbb")).toBeInTheDocument();
@@ -240,7 +240,7 @@ describe("VisitorsSection detail and transcript", () => {
     await openVisitor();
     await userEvent.click(await screen.findByRole("button", { name: v.erase }));
     const dialog = await screen.findByRole("alertdialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: en.kb.delete }));
+    await userEvent.click(within(dialog).getByRole("button", { name: en.common.delete }));
     await waitFor(() => expect(notify.error).toHaveBeenCalled());
     expect(notify.success).not.toHaveBeenCalled();
     // The dialog stays open for another try and nothing was removed.

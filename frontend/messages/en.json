@@ -1459,7 +1459,6 @@
     "disconnectDialog": {
       "title": "Disconnect Google?",
       "body": "The account {email} will be disconnected. Google sources will stop syncing. Files already loaded stay in the KB.",
-      "cancel": "Cancel",
       "confirm": "Disconnect"
     },
     "connectedPage": {
@@ -1486,7 +1485,6 @@
       "remove": "Remove source",
       "removeTitle": "Remove the source {name}?",
       "removeBody": "The loaded file stays in the KB; only syncing stops.",
-      "cancel": "Cancel",
       "loadFailed": "Could not load the Google sources",
       "retry": "Retry",
       "status": {

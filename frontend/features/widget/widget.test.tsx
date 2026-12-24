@@ -373,7 +373,7 @@ describe("WidgetTab delete", () => {
     await userEvent.click(screen.getByRole("button", { name: en.widget.delete }));
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText(en.widget.deleteConfirmBody)).toBeVisible();
-    await userEvent.click(within(dialog).getByRole("button", { name: en.kb.delete }));
+    await userEvent.click(within(dialog).getByRole("button", { name: en.common.delete }));
     expect(deleteWidget).toHaveBeenCalledExactlyOnceWith("o1", "a1", "en");
     expect(await screen.findByRole("button", { name: en.widget.emptyAction })).toBeVisible();
   });

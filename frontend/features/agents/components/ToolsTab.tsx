@@ -10,6 +10,7 @@ import { InlineAlert } from "@/components/ui/InlineAlert";
 import { SearchField } from "@/components/ui/SearchField";
 import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
 import { SettingsSection } from "@/components/ui/SettingsSection";
+import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { KB_TOOL_NAMES } from "@/features/chat/contract";
 import { SOURCE_IDS_FIELD, TOO_MANY_TOOLS_CODE } from "@/features/tools/contract";
 import { fieldMessage } from "@/features/tools/format";
@@ -20,7 +21,6 @@ import type { SavePart } from "../combine-save";
 import { AGENT_SOURCE_SCOPES, AGENT_SOURCES_FILTER_MIN, type AgentSourceScope } from "../contract";
 import type { AgentSource, SourceLine } from "../tool-source";
 import { EMPTY_SOURCE_COUNTS, SOURCE_LINES, type SourceCounts } from "../source-options";
-import { LIST_SEARCH_DEBOUNCE_MS } from "@/lib/pagination";
 import { matchesSearch } from "../source-filter";
 import { useAgentToolSources, type SaveToolSources } from "../useAgentToolSources";
 import { SourceGroup } from "./SourceGroup";
@@ -118,17 +118,13 @@ function SourcePicker({
   const editor = useAgentToolSources(orgId, agent.id, known, initial, save);
   useSavePart(editor, onStateChange, onSavePart);
   const [q, setQ] = useState("");
-  const [search, setSearch] = useState("");
+  const search = useDebouncedValue(q.trim());
   const [scope, setScope] = useState<AgentSourceScope>("all");
   const [counts, setCounts] = useState<Partial<Record<SourceLine, { key: string; counts: SourceCounts }>>>(
     {},
   );
   const [filterable, setFilterable] = useState(false);
   const queryKey = `${search}|${scope}|${editor.savedIds.join(",")}`;
-  useEffect(() => {
-    const timer = setTimeout(() => setSearch(q.trim()), LIST_SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [q]);
   const receivePage = useCallback(
     (line: SourceLine, rows: AgentSource[], value: SourceCounts) => {
       if (value.all > AGENT_SOURCES_FILTER_MIN) setFilterable(true);

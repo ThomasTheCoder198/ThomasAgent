@@ -1,3 +1,4 @@
+from http import HTTPStatus
 from typing import Any
 
 import structlog
@@ -11,10 +12,10 @@ from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError, lang_from_header
 
 _STATUS_TO_CODE = {
-    400: ErrorCode.VALIDATION_FAILED,
-    404: ErrorCode.NOT_FOUND,
-    405: ErrorCode.METHOD_NOT_ALLOWED,
-    413: ErrorCode.PAYLOAD_TOO_LARGE,
+    HTTPStatus.BAD_REQUEST: ErrorCode.VALIDATION_FAILED,
+    HTTPStatus.NOT_FOUND: ErrorCode.NOT_FOUND,
+    HTTPStatus.METHOD_NOT_ALLOWED: ErrorCode.METHOD_NOT_ALLOWED,
+    HTTPStatus.REQUEST_ENTITY_TOO_LARGE: ErrorCode.PAYLOAD_TOO_LARGE,
 }
 
 log = structlog.get_logger(__name__)
@@ -64,7 +65,7 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(StarletteHTTPException)
     async def _http(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         return error_response(
-            request, AppError(_STATUS_TO_CODE.get(exc.status_code, ErrorCode.INTERNAL_ERROR))
+            request, AppError(_STATUS_TO_CODE.get(HTTPStatus(exc.status_code), ErrorCode.INTERNAL_ERROR))
         )
 
     @app.exception_handler(Exception)

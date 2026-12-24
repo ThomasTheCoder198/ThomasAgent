@@ -166,6 +166,7 @@ class Chunker:
             offset += len(text) + len(BLOCK_SEPARATOR)
         text = BLOCK_SEPARATOR.join(text for _, text, _ in draft.parts)
         pages = [p.locator.page for p in pieces if p.locator.page is not None]
+        page_start, page_end = (min(pages), max(pages)) if pages else (None, None)
         section = outline.paths.get(draft.node_id, ())
         chunk_id = chunk_id_for(file_id, version, index)
         return Chunk(
@@ -174,12 +175,10 @@ class Chunker:
             node_id=draft.node_id,
             section=section,
             text=text,
-            embed_text=_embed_text(
-                file_name, section, min(pages) if pages else None, max(pages) if pages else None, text
-            ),
+            embed_text=_embed_text(file_name, section, page_start, page_end, text),
             blocks=tuple(pieces),
-            page_start=min(pages) if pages else None,
-            page_end=max(pages) if pages else None,
+            page_start=page_start,
+            page_end=page_end,
             lang=detect_lang(text),
         )
 

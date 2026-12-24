@@ -9,7 +9,7 @@ import structlog
 from fastapi import FastAPI, Request, Response
 from opentelemetry.metrics import Meter
 from opentelemetry.propagate import extract
-from opentelemetry.trace import INVALID_SPAN, Span, StatusCode, Tracer
+from opentelemetry.trace import INVALID_SPAN, Span, StatusCode, Tracer, format_trace_id
 
 from thomas_ragx.platform.constants import HTTP_STATUS_CLIENT_ERROR, HTTP_STATUS_SERVER_ERROR
 from thomas_ragx.platform.error_codes_gen import ErrorCode
@@ -29,7 +29,6 @@ from thomas_ragx.platform.tracing import (
     ATTR_TOOL,
     RAGX_TRACE_ID_HEADER,
     SPAN_KIND_CHAIN,
-    format_trace_id,
     is_traced_http_path,
 )
 from thomas_ragx.worker.metrics import HTTP_DURATION_NAME, HTTP_REQUESTS_NAME

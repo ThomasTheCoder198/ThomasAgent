@@ -246,7 +246,7 @@ class IngestPipeline:
                 # A failed later batch, preview or the job deadline must not strand earlier external writes.
                 await self._discard(target)
                 raise
-        self._finished(parsed, finished, len(parsed.blocks), len(chunks), len(retired))
+        self._finished(parsed, finished, len(chunks), len(retired))
 
     async def _discard(self, target: IngestTarget) -> None:
         await self._indexing.store.delete_file_points(
@@ -340,14 +340,9 @@ class IngestPipeline:
         )
 
     def _finished(
-        self,
-        parsed: ParsedDocument,
-        finished: bool,
-        block_count: int,
-        chunk_count: int,
-        retired_versions: int,
+        self, parsed: ParsedDocument, finished: bool, chunk_count: int, retired_versions: int
     ) -> None:
-        status = "degraded" if parsed.degraded else "ready"
+        status = (FileStatus.DEGRADED if parsed.degraded else FileStatus.READY).value
         if self._metrics is not None and finished:
             self._metrics.observe_ingest_file(status)
         log.info(
@@ -356,7 +351,7 @@ class IngestPipeline:
             provider=parsed.provider.value,
             degraded=parsed.degraded,
             page_count=parsed.page_count,
-            block_count=block_count,
+            block_count=len(parsed.blocks),
             chunk_count=chunk_count,
             retired_versions=retired_versions,
         )

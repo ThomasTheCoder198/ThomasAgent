@@ -52,8 +52,8 @@ def redact(_logger: Any, _method: str, event_dict: MutableMapping[str, Any]) -> 
 def _add_trace(_logger: Any, _method: str, event_dict: MutableMapping[str, Any]) -> MutableMapping[str, Any]:
     ctx = trace.get_current_span().get_span_context()
     if ctx.is_valid:
-        event_dict["trace_id"] = format(ctx.trace_id, "032x")
-        event_dict["span_id"] = format(ctx.span_id, "016x")
+        event_dict["trace_id"] = trace.format_trace_id(ctx.trace_id)
+        event_dict["span_id"] = trace.format_span_id(ctx.span_id)
     return event_dict
 
 

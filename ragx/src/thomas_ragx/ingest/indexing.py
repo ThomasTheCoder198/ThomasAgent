@@ -66,11 +66,11 @@ def create_indexing(
             ),
             lambda: registry.role_handle(Role.VISION),
             FigureConfig(
-                config.image_describe_enabled,
-                False,
-                config.image_min_side_px,
-                config.image_min_area_ratio,
-                config.image_render_zoom,
+                enabled=config.image_describe_enabled,
+                kb_describe_images=False,  # set per file from its KB
+                min_side_px=config.image_min_side_px,
+                min_area_ratio=config.image_min_area_ratio,
+                zoom=config.image_render_zoom,
             ),
         ),
     )

@@ -25,8 +25,6 @@ APP_ID: Final = "ragx"
 TOOL_ROUTE_PREFIX: Final = "/tools/"
 DEFS_PREFIX: Final = "#/$defs/"
 NULLABLE_ANYOF_SIZE: Final = 2  # pydantic writes Optional[X] as anyOf [X, {"type": "null"}]
-MIN_TIMEOUT_MS: Final = MIN_TOOL_TIMEOUT_MS  # one source of truth with Config's bounds
-MAX_TIMEOUT_MS: Final = MAX_TOOL_TIMEOUT_MS
 
 
 @dataclass(frozen=True)
@@ -116,8 +114,10 @@ def compact_input_schema(model: type[BaseModel]) -> dict[str, Any]:
 
 
 def manifest_document(timeout_ms: int, version: str) -> dict[str, Any]:
-    if not MIN_TIMEOUT_MS <= timeout_ms <= MAX_TIMEOUT_MS:
-        raise ValueError(f"manifest timeout must be between {MIN_TIMEOUT_MS} and {MAX_TIMEOUT_MS} ms")
+    if not MIN_TOOL_TIMEOUT_MS <= timeout_ms <= MAX_TOOL_TIMEOUT_MS:
+        raise ValueError(
+            f"manifest timeout must be between {MIN_TOOL_TIMEOUT_MS} and {MAX_TOOL_TIMEOUT_MS} ms"
+        )
     return {
         "schemaVersion": MANIFEST_SCHEMA_VERSION,
         "id": APP_ID,

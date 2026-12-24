@@ -33,7 +33,6 @@ AUTHORIZATION_HEADER: Final = "authorization"
 BEARER_PREFIX: Final = "Bearer "
 HIDE_INPUTS_ENV: Final = "OPENINFERENCE_HIDE_INPUTS"
 HIDE_OUTPUTS_ENV: Final = "OPENINFERENCE_HIDE_OUTPUTS"
-TRACE_ID_FORMAT: Final = "032x"
 ATTR_INPUT_VALUE: Final = "input.value"
 ATTR_OUTPUT_VALUE: Final = "output.value"
 EMBEDDING_TEXT_SUFFIX: Final = ".embedding.text"
@@ -84,10 +83,6 @@ def apply_trace_content_policy(config: Config, environ: MutableMapping[str, str]
     hidden = "false" if config.trace_content else "true"
     environ[HIDE_INPUTS_ENV] = hidden
     environ[HIDE_OUTPUTS_ENV] = hidden
-
-
-def format_trace_id(trace_id: int) -> str:
-    return format(trace_id, TRACE_ID_FORMAT)
 
 
 class _ContentTraceConfig(TraceConfig):

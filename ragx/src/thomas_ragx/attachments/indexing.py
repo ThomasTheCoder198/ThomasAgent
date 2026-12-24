@@ -30,6 +30,7 @@ class AttachmentIndexer:
         sparse = await asyncio.to_thread(stages.sparse.encode_passages, [chunk.text for chunk in chunks])
         points = []
         for chunk, dense, lexical in zip(chunks, vectors.vectors, sparse, strict=True):
+            # An attachment belongs to a conversation, not a KB: the placeholder kb_id is removed below.
             point = build_point(
                 PointOwner(row["org_id"], UUID(int=0), row["id"], 1),
                 chunk,

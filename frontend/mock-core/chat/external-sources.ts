@@ -1,3 +1,4 @@
+import { ErrorCode } from "../../lib/errors/codes.gen.ts";
 import { runTool, startTool, streamText, type RunClock, type Writer } from "./writer.ts";
 
 const TOOL_DURATION_MS = 1800;
@@ -35,7 +36,7 @@ export async function runExternalSources(
     writer.write({
       type: "tool-output-error",
       toolCallId: call.id,
-      errorText: "COMPOSIO_UNAVAILABLE",
+      errorText: ErrorCode.COMPOSIO_UNAVAILABLE,
       dynamic: true,
       toolMetadata: call.meta,
     });

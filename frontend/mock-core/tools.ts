@@ -217,14 +217,14 @@ export function deleteApp(req: IncomingMessage, res: ServerResponse, orgId: stri
   sendNoContent(res);
 }
 function findTool(orgId: string, id: string) {
-  const tool =
+  return (
     mcpTool(orgId, id) ??
     composioTool(orgId, id) ??
     [...apps.values()]
       .filter((row) => row.orgId === orgId)
       .flatMap((row) => row.detail.tools)
-      .find((tool) => tool.id === id);
-  return tool;
+      .find((tool) => tool.id === id)
+  );
 }
 export async function updateTool(req: IncomingMessage, res: ServerResponse, orgId: string, id: string) {
   const tool = findTool(orgId, id);
@@ -265,7 +265,7 @@ export function seedToolCalls(appId: string, count: number) {
       at: new Date(base - i * CALL_SPACING_MS).toISOString(),
       tool: `app_seeded_tool_${i + 1}`,
       status: i % FAILING_CALL_EVERY === FIRST_FAILING_OFFSET ? "error" : "success",
-      errorCode: i % FAILING_CALL_EVERY === FIRST_FAILING_OFFSET ? "APP_UNAVAILABLE" : "",
+      errorCode: i % FAILING_CALL_EVERY === FIRST_FAILING_OFFSET ? ErrorCode.APP_UNAVAILABLE : "",
       source: "app",
       appVersion: "1.0.0",
       approvalId: "",

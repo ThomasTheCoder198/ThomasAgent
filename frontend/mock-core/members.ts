@@ -5,7 +5,7 @@ import type { Member } from "../lib/core/types.ts";
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
 import { can, normalize, UnknownPermissionError } from "../lib/permissions/set.ts";
 import { actorOf, owner } from "./auth.ts";
-import { HTTP_NO_CONTENT, readJson, sendData, sendError, sendFieldError, sendPage } from "./http.ts";
+import { readJson, sendData, sendError, sendFieldError, sendNoContent, sendPage } from "./http.ts";
 import { DEMO_ORG_ID } from "./orgs.ts";
 
 const HTTP_CREATED = 201;
@@ -170,6 +170,5 @@ export function removeMember(req: IncomingMessage, res: ServerResponse, orgId: s
   if (!target) return sendError(req, res, ErrorCode.MEMBER_NOT_FOUND);
   if (refusesActor(req, orgId, target)) return sendError(req, res, ErrorCode.FORBIDDEN);
   rows.splice(index, 1);
-  res.writeHead(HTTP_NO_CONTENT);
-  res.end();
+  sendNoContent(res);
 }

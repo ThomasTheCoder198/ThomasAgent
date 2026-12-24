@@ -160,7 +160,6 @@ function advance(source: Stored): Stored {
           status: "ready",
           readsLeft: 0,
           lastSyncedAt: new Date().toISOString(),
-          fileId: source.fileId,
         };
   sources.set(source.id, next);
   return next;

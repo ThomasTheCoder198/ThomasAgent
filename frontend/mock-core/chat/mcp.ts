@@ -1,3 +1,4 @@
+import { ErrorCode } from "../../lib/errors/codes.gen.ts";
 import { runTool, startTool, streamText, type RunClock, type Writer } from "./writer.ts";
 
 const TOOL_DURATION_MS = 1800;
@@ -19,7 +20,7 @@ export async function runMcp(writer: Writer, clock: RunClock, runId: string, una
     writer.write({
       type: "tool-output-error",
       toolCallId: call.id,
-      errorText: "MCP_UNAVAILABLE",
+      errorText: ErrorCode.MCP_UNAVAILABLE,
       dynamic: true,
       toolMetadata: call.meta,
     });

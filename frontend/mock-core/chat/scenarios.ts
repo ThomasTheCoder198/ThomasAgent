@@ -1,4 +1,5 @@
 import type { ChatMessage } from "../../features/chat/contract.ts";
+import { ErrorCode } from "../../lib/errors/codes.gen.ts";
 
 /**
  * A question containing one of these markers makes the fake core play that scenario instead of the plain refund run,
@@ -27,8 +28,8 @@ export const SCENARIO = {
 
 /** Earlier turns the compaction scenario claims to have summarized. */
 export const COMPACTED_TURNS = 6;
-export const FAILURE_CODE = "RUN_DEADLINE_EXCEEDED";
-export const RUN_CAP_CODE = "RUN_BUDGET_EXCEEDED";
+export const FAILURE_CODE = ErrorCode.RUN_DEADLINE_EXCEEDED;
+export const RUN_CAP_CODE = ErrorCode.RUN_BUDGET_EXCEEDED;
 
 /** The streamed error code a failing scenario ends with; undefined for the scenarios that answer normally. */
 export function failureCodeOf(scenario: keyof typeof SCENARIO | undefined): string | undefined {

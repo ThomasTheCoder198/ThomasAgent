@@ -101,22 +101,32 @@ export function sendPage<T>(
   });
 }
 
-/** Error envelope with the catalog message in the caller's language. */
+type ErrorExtras = {
+  status?: number;
+  details?: Record<string, unknown>;
+  headers?: Record<string, string | string[]>;
+};
+
+/** Every error answer: the catalog status and message in the caller's language, the request id in body and header. */
+function writeError(req: IncomingMessage, res: ServerResponse, code: ErrorCode, extras: ErrorExtras = {}) {
+  const spec = errorDefinitions[code];
+  const requestId = requestIdOf(req);
+  const { status = spec.httpStatus, details, headers } = extras;
+  writeJson(
+    res,
+    status,
+    { error: { code, message: spec.message[requestLocale(req)], ...(details && { details }), requestId } },
+    { "X-Request-Id": requestId, ...headers },
+  );
+}
+
 export function sendError(
   req: IncomingMessage,
   res: ServerResponse,
   code: ErrorCode,
   headers?: Record<string, string | string[]>,
 ) {
-  const spec = errorDefinitions[code];
-  const sent = req.headers["x-request-id"];
-  const requestId = typeof sent === "string" && REQUEST_ID_PATTERN.test(sent) ? sent : `req_${randomUUID()}`;
-  writeJson(
-    res,
-    spec.httpStatus,
-    { error: { code, message: spec.message[requestLocale(req)], requestId } },
-    { "X-Request-Id": requestId, ...headers },
-  );
+  writeError(req, res, code, { headers });
 }
 
 /** An error envelope with free-form `details`, like core's `BUDGET_DAILY_EXCEEDED` (spent, limit, reset time). */
@@ -126,15 +136,7 @@ export function sendErrorDetails(
   code: ErrorCode,
   details: Record<string, unknown>,
 ) {
-  const spec = errorDefinitions[code];
-  const sent = req.headers["x-request-id"];
-  const requestId = typeof sent === "string" && REQUEST_ID_PATTERN.test(sent) ? sent : `req_${randomUUID()}`;
-  writeJson(
-    res,
-    spec.httpStatus,
-    { error: { code, message: spec.message[requestLocale(req)], details, requestId } },
-    { "X-Request-Id": requestId },
-  );
+  writeError(req, res, code, { details });
 }
 
 /** An error envelope that also carries `details.fields`, like core's validation and conflict answers. */
@@ -144,15 +146,7 @@ export function sendFieldError(
   code: ErrorCode,
   fields: { field: string; code: string }[],
 ) {
-  const spec = errorDefinitions[code];
-  const sent = req.headers["x-request-id"];
-  const requestId = typeof sent === "string" && REQUEST_ID_PATTERN.test(sent) ? sent : `req_${randomUUID()}`;
-  writeJson(
-    res,
-    spec.httpStatus,
-    { error: { code, message: spec.message[requestLocale(req)], details: { fields }, requestId } },
-    { "X-Request-Id": requestId },
-  );
+  writeError(req, res, code, { details: { fields } });
 }
 
 export const HTTP_NO_CONTENT = 204;
@@ -160,15 +154,7 @@ const HTTP_UNAVAILABLE = 503;
 
 /** Core's answer when ragx is down: HTTP 503, but the body shows only INTERNAL_ERROR + requestId (rule 4, F17). */
 export function sendUnavailable(req: IncomingMessage, res: ServerResponse) {
-  const spec = errorDefinitions[Codes.INTERNAL_ERROR];
-  const sent = req.headers["x-request-id"];
-  const requestId = typeof sent === "string" && REQUEST_ID_PATTERN.test(sent) ? sent : `req_${randomUUID()}`;
-  writeJson(
-    res,
-    HTTP_UNAVAILABLE,
-    { error: { code: Codes.INTERNAL_ERROR, message: spec.message[requestLocale(req)], requestId } },
-    { "X-Request-Id": requestId },
-  );
+  writeError(req, res, Codes.INTERNAL_ERROR, { status: HTTP_UNAVAILABLE });
 }
 
 /** Ragx deletes answer 204 and core's app proxy passes it through. */

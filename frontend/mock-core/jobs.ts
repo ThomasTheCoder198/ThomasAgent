@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type {
@@ -9,7 +8,6 @@ import type {
   IngestSummary,
 } from "../lib/core/types.ts";
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
-import { REQUEST_ID_PATTERN } from "../lib/api/request-id.ts";
 import {
   CORE_SOURCE,
   seededDeadLetters,
@@ -17,7 +15,15 @@ import {
   SEEDED_OLDEST_PENDING,
   SOURCES,
 } from "./fixtures/dead-letters.ts";
-import { readJson, sendData, sendError, sendFieldError, sendNoContent, sendUnavailable } from "./http.ts";
+import {
+  readJson,
+  requestIdOf,
+  sendData,
+  sendError,
+  sendFieldError,
+  sendNoContent,
+  sendUnavailable,
+} from "./http.ts";
 import { DEMO_ORG_ID, DOWN_SUFFIX, findOrg } from "./orgs.ts";
 
 /**
@@ -44,11 +50,6 @@ function storeOf(orgId: string): DeadLetter[] {
   const seeded = orgId === DEMO_ORG_ID || isDown(orgId) ? seededDeadLetters() : [];
   stores.set(orgId, seeded);
   return seeded;
-}
-
-function requestIdOf(req: IncomingMessage): string {
-  const sent = req.headers["x-request-id"];
-  return typeof sent === "string" && REQUEST_ID_PATTERN.test(sent) ? sent : `req_${randomUUID()}`;
 }
 
 /** The org the path names, or a 404 already sent. */

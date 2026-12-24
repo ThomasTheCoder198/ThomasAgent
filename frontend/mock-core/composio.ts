@@ -6,8 +6,7 @@ import { readJson, sendPage, sendData, sendError, sendFieldError, sendNoContent 
 import { MOCK_MAX_TOOLKITS, resetToolkitAccounts, toolkitRoute } from "./composio-toolkits.ts";
 type Settings = components["schemas"]["ComposioSettings"] & { tools?: components["schemas"]["Tool"][] };
 type Tool = components["schemas"]["Tool"];
-// Core's limits on an org's toolkit list (contracts/core.yaml).
-const COMPOSIO_MAX_TOOLKITS = 50;
+// Core's shape of a toolkit slug (contracts/core.yaml).
 const COMPOSIO_TOOLKIT_PATTERN = /^[a-z0-9_]{1,64}$/;
 let platformConfigured = true;
 const connections = new Map<string, Settings>();
@@ -39,7 +38,7 @@ export function resetComposio(orgId?: string, status?: string) {
       toolkits: ["github"],
       status: "ok",
       lastErrorCode: "",
-      maxToolkits: 50,
+      maxToolkits: MOCK_MAX_TOOLKITS,
     });
   }
   if (status === "unavailable" || status === "rejected")
@@ -50,7 +49,7 @@ export function resetComposio(orgId?: string, status?: string) {
       toolkits: ["github"],
       status,
       lastErrorCode: status === "unavailable" ? ErrorCode.COMPOSIO_UNAVAILABLE : ErrorCode.COMPOSIO_REJECTED,
-      maxToolkits: 50,
+      maxToolkits: MOCK_MAX_TOOLKITS,
     });
 }
 function settingsOf(orgId: string): Settings {
@@ -118,7 +117,7 @@ async function putToolkits(req: IncomingMessage, res: ServerResponse, settings: 
   const input = await readJson<components["schemas"]["ComposioSettingsUpdate"]>(req);
   if (
     !Array.isArray(input?.toolkits) ||
-    input.toolkits.length > COMPOSIO_MAX_TOOLKITS ||
+    input.toolkits.length > MOCK_MAX_TOOLKITS ||
     input.toolkits.some((value) => typeof value !== "string" || !COMPOSIO_TOOLKIT_PATTERN.test(value))
   )
     return sendFieldError(req, res, ErrorCode.VALIDATION_FAILED, [{ field: "toolkits", code: "INVALID" }]);
@@ -174,7 +173,6 @@ export function composioRoute(req: IncomingMessage, res: ServerResponse, orgId: 
     accountStatuses.delete(orgId);
     return sendNoContent(res);
   }
-  if (action === "key") return sendError(req, res, ErrorCode.NOT_FOUND);
   if (req.method === "PUT") return putToolkits(req, res, settings);
   if (action === "refresh" || action === "accounts") return sessionAction(req, res, settings, action, orgId);
   return sendData(res, { ...settings, tools: undefined });

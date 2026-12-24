@@ -4,10 +4,9 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Organization, OrganizationInput } from "../features/orgs/contract.ts";
 import { ErrorCode } from "../lib/errors/codes.gen.ts";
 import { actorOf } from "./auth.ts";
-import { readJson, requestLocale, sendData, sendError, sendPage } from "./http.ts";
+import { readJson, sendData, sendError, sendFieldError, sendPage } from "./http.ts";
 
 const HTTP_CREATED = 201;
-const HTTP_CONFLICT = 409;
 const MOCK_ORG_RETENTION_SECONDS = 604800;
 /** A name with this suffix makes create answer 201 `failed`, so the failure path can be exercised by hand. */
 const FAIL_SUFFIX = "!fail";
@@ -65,26 +64,8 @@ export function findOrg(id: string): Organization | undefined {
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-function nameTaken(req: IncomingMessage, res: ServerResponse) {
-  const spec = { field: "name", code: "TAKEN" };
-  res.writeHead(HTTP_CONFLICT, { "Content-Type": "application/json; charset=utf-8" });
-  res.end(
-    JSON.stringify({
-      error: {
-        code: ErrorCode.CONFLICT,
-        message: sendErrorMessage(req),
-        details: { fields: [spec] },
-        requestId: `req_${randomUUID()}`,
-      },
-    }),
-  );
-}
-
-function sendErrorMessage(req: IncomingMessage): string {
-  return requestLocale(req) === "en"
-    ? "An organization with this name already exists."
-    : "Đã có tổ chức trùng tên.";
-}
+const nameTaken = (req: IncomingMessage, res: ServerResponse) =>
+  sendFieldError(req, res, ErrorCode.CONFLICT, [{ field: "name", code: "TAKEN" }]);
 
 export function listOrgs(req: IncomingMessage, res: ServerResponse) {
   const actor = actorOf(req);

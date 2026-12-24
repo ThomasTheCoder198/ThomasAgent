@@ -371,7 +371,6 @@ export function useAttachmentQueue({ orgId, conversationId, storedCount, onProbl
     add,
     remove,
     retry,
-    readyParts: () => readyParts(store.itemsRef.current),
     take,
     restore,
     /** Why Send waits: files still on their way, or failed chips left in the tray. */

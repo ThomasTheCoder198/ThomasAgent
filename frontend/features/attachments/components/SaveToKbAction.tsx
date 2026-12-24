@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { createElement, useState } from "react";
 
 import { DropdownMenuItem } from "@/components/ui/DropdownMenu";
+import { kbPage } from "@/features/knowledge-bases/contract";
 import type { Locale } from "@/i18n/config";
 import { useNotify } from "@/lib/useNotify";
 
@@ -13,9 +14,6 @@ import type { ChatAttachment, SavedToKb } from "../contract";
 
 /** A fresh copy starts its ingest as `pending`; any other status is the KB's existing file (sha256 dedup, R10). */
 const NEW_COPY_STATUS = "pending";
-
-const kbPath = (orgId: string, kbId: string) =>
-  `/orgs/${encodeURIComponent(orgId)}/knowledge-bases/${encodeURIComponent(kbId)}`;
 
 /**
  * Save to KB for the sent chips of one message: which saves are in flight and which landed this session. No confirm
@@ -38,7 +36,7 @@ export function useSaveToKb(orgId: string) {
   function announce(result: SavedToKb) {
     const link = createElement(
       Link,
-      { href: kbPath(orgId, result.kbId), className: "underline" },
+      { href: kbPage(orgId, result.kbId), className: "underline" },
       t("openKb"),
     );
     const words = { file: result.fileName, kb: result.kbName };
@@ -66,7 +64,7 @@ export function useSaveToKb(orgId: string) {
 
 export type SaveToKb = ReturnType<typeof useSaveToKb>;
 
-/** The chip menu's one item in M5: save the file into the conversation Agent's KB (no download: core has no route). */
+/** The chip menu's item that saves the file into the conversation Agent's KB (no download: core has no route). */
 export function SaveToKbAction({ attachment, saver }: { attachment: ChatAttachment; saver: SaveToKb }) {
   const t = useTranslations("attachments");
   const saved = saver.isSaved(attachment.id);

@@ -1,3 +1,5 @@
+import { SETTINGS_ROUTE } from "@/features/settings/contract";
+
 /** The budget routes of core (contracts/openapi/core.v1.yaml, M4.1). Platform routes: no org in the path (R11). */
 export const BUDGET_PATHS = {
   budget: "/api/v1/budget",
@@ -25,4 +27,4 @@ export const ORG_BUDGET_SECTION_ID = "org-budget";
 
 /** The Settings row's anchor: the run-cap notice links to it. */
 export const BUDGET_SECTION_ID = "budget-guard";
-export const BUDGET_SETTINGS_HREF = `/settings#${BUDGET_SECTION_ID}`;
+export const BUDGET_SETTINGS_HREF = `${SETTINGS_ROUTE}#${BUDGET_SECTION_ID}`;

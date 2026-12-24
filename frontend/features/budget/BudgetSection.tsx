@@ -5,17 +5,18 @@ import { useEffect } from "react";
 
 import { Field } from "@/components/ui/Field";
 import { InlineAlert } from "@/components/ui/InlineAlert";
-import { Input } from "@/components/ui/Input";
 import { SettingsSection } from "@/components/ui/SettingsSection";
 import type { Loaded } from "@/lib/api/loaded";
 import type { BudgetStatus } from "@/lib/core/types";
 import { formatCost } from "@/lib/format";
 
+import { BudgetStatusNotes } from "./BudgetStatusNotes";
 import { BUDGET_SECTION_ID } from "./contract";
 import { formatResetsAt } from "./format";
 import { SpendMeter } from "./SpendMeter";
 import type { UsdProblem } from "./usd-input";
 import type { BudgetDraft } from "./useBudgetDraft";
+import { UsdInput } from "./UsdInput";
 
 type Props = {
   status: Loaded<BudgetStatus>;
@@ -39,16 +40,7 @@ function BudgetFacts({ status }: { status: BudgetStatus }) {
         {" · "}
         {t("statusReset", { resetsAt: formatResetsAt(status.resetsAt, locale) })}
       </p>
-      {status.todayOverrideUsd !== null && (
-        <p className="text-muted-foreground text-caption">
-          {t("statusRaised", { amount: formatCost(status.todayOverrideUsd, locale) })}
-        </p>
-      )}
-      {status.unpricedCallsToday > 0 && (
-        <p className="text-muted-foreground text-caption">
-          {t("statusUnpriced", { count: status.unpricedCallsToday })}
-        </p>
-      )}
+      <BudgetStatusNotes raisedToUsd={status.todayOverrideUsd} unpricedCalls={status.unpricedCallsToday} />
     </div>
   );
 }
@@ -84,12 +76,8 @@ export function BudgetSection({ status, draft, index }: Props) {
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t("dailyLabel")} hint={t("dailyHint")} error={problemText(draft.errors.daily)}>
               {(control) => (
-                <Input
+                <UsdInput
                   {...control}
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  className="tabular"
                   value={draft.values.daily}
                   onChange={(event) => draft.setDaily(event.target.value)}
                 />
@@ -97,12 +85,8 @@ export function BudgetSection({ status, draft, index }: Props) {
             </Field>
             <Field label={t("runLabel")} hint={t("runHint")} error={problemText(draft.errors.run)}>
               {(control) => (
-                <Input
+                <UsdInput
                   {...control}
-                  type="text"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  className="tabular"
                   value={draft.values.run}
                   onChange={(event) => draft.setRun(event.target.value)}
                 />

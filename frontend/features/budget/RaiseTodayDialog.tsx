@@ -6,17 +6,15 @@ import { useState, type FormEvent, type RefObject } from "react";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/Dialog";
 import { Field } from "@/components/ui/Field";
-import { Input } from "@/components/ui/Input";
 import type { Locale } from "@/i18n/config";
-import { formatCost } from "@/lib/format";
+import { formatCost, LEDGER_COST_DIGITS } from "@/lib/format";
 import { useNotify } from "@/lib/useNotify";
 
 import { raiseOrgToday, raiseToday } from "./api";
 import { RAISE_MIN_STEP_USD, RAISE_SUGGESTED_STEP_USD } from "./contract";
 import { validateUsd } from "./usd-input";
+import { UsdInput } from "./UsdInput";
 import { rejectedBudgetFields } from "./validation-fields";
-
-const DECIMALS = 6;
 
 type Props = {
   /** The cap that refused the send: today's new cap must beat it. */
@@ -44,7 +42,7 @@ export function RaiseTodayDialog({
   const notify = useNotify();
   const min = effectiveDailyUsd + RAISE_MIN_STEP_USD;
   const [raw, setRaw] = useState(() =>
-    String(Number((effectiveDailyUsd + RAISE_SUGGESTED_STEP_USD).toFixed(DECIMALS))),
+    String(Number((effectiveDailyUsd + RAISE_SUGGESTED_STEP_USD).toFixed(LEDGER_COST_DIGITS))),
   );
   const [pending, setPending] = useState(false);
   const [serverRejected, setServerRejected] = useState(false);
@@ -89,14 +87,10 @@ export function RaiseTodayDialog({
             }
           >
             {(control) => (
-              <Input
+              <UsdInput
                 {...control}
-                type="text"
-                inputMode="decimal"
-                autoComplete="off"
                 autoFocus
                 placeholder={t("raisePlaceholder")}
-                className="tabular"
                 value={raw}
                 onChange={(event) => {
                   setServerRejected(false);

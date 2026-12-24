@@ -3,7 +3,7 @@ const MS_PER_SECOND = 1000;
 const COST_MIN_DIGITS = 2;
 const COST_DIGITS = 4;
 /** The ledger stores `numeric(14,6)`: the finest cost a call can have. */
-const LEDGER_COST_DIGITS = 6;
+export const LEDGER_COST_DIGITS = 6;
 const SCORE_DIGITS = 2;
 const SMALL_PERCENT = 10;
 export const PERCENT = 100;

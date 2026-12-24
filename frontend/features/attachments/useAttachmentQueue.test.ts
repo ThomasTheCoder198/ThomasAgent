@@ -104,7 +104,11 @@ describe("useAttachmentQueue", () => {
     expect(result.current.items[0]).toMatchObject({ state: "ready", attachment: { pageCount: 3 } });
     expect(result.current.blocking).toBeUndefined();
     expect(result.current.event).toMatchObject({ kind: "ready", name: "a.pdf" });
-    expect(result.current.readyParts()).toEqual([
+    let sent: unknown;
+    act(() => {
+      sent = result.current.take().parts;
+    });
+    expect(sent).toEqual([
       { type: "file", mediaType: "application/pdf", filename: "a.pdf", url: "attachment:a" },
     ]);
   });

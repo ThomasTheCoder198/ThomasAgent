@@ -7,18 +7,19 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { InlineAlert } from "@/components/ui/InlineAlert";
-import { Input } from "@/components/ui/Input";
 import { SettingsSection } from "@/components/ui/SettingsSection";
 import type { Loaded } from "@/lib/api/loaded";
 import type { OrgBudgetStatus } from "@/lib/core/types";
 import { formatCost } from "@/lib/format";
 
+import { BudgetStatusNotes } from "./BudgetStatusNotes";
 import { ORG_BUDGET_SECTION_ID } from "./contract";
 import { formatResetsAt } from "./format";
 import { RaiseTodayDialog } from "./RaiseTodayDialog";
 import { SpendMeter } from "./SpendMeter";
 import type { UsdProblem } from "./usd-input";
 import type { OrgBudgetDraft } from "./useOrgBudgetDraft";
+import { UsdInput } from "./UsdInput";
 
 type Props = {
   orgId: string;
@@ -47,16 +48,7 @@ function OrgBudgetFacts({ status }: { status: OrgBudgetStatus }) {
         {" · "}
         {reset}
       </p>
-      {status.todayOverrideUsd !== null && (
-        <p className="text-muted-foreground text-caption">
-          {t("statusRaised", { amount: formatCost(status.todayOverrideUsd, locale) })}
-        </p>
-      )}
-      {status.unpricedCallsToday > 0 && (
-        <p className="text-muted-foreground text-caption">
-          {t("statusUnpriced", { count: status.unpricedCallsToday })}
-        </p>
-      )}
+      <BudgetStatusNotes raisedToUsd={status.todayOverrideUsd} unpricedCalls={status.unpricedCallsToday} />
     </div>
   );
 }
@@ -81,12 +73,8 @@ function OrgBudgetForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("dailyLabel")} hint={t("org.dailyHint")} error={problemText(draft.errors.daily)}>
           {(control) => (
-            <Input
+            <UsdInput
               {...control}
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              className="tabular"
               placeholder={t("org.noCap")}
               value={draft.values.daily}
               onChange={(event) => draft.setDaily(event.target.value)}
@@ -95,12 +83,8 @@ function OrgBudgetForm({
         </Field>
         <Field label={t("runLabel")} hint={t("org.runHint")} error={problemText(draft.errors.run)}>
           {(control) => (
-            <Input
+            <UsdInput
               {...control}
-              type="text"
-              inputMode="decimal"
-              autoComplete="off"
-              className="tabular"
               placeholder={t("org.noCap")}
               value={draft.values.run}
               onChange={(event) => draft.setRun(event.target.value)}

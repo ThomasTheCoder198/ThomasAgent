@@ -14,7 +14,7 @@ import { streamText, type RunClock, type Writer } from "./writer.ts";
  * resolves the parts against `chat_attachments`; the fake reads `mock-core/attachments.ts`. A message carrying
  * `[mock:no-vision]` plays an Agent with neither a vision chat model nor a `vision` role.
  */
-export const NO_VISION_MARKER = "[mock:no-vision]";
+const NO_VISION_MARKER = "[mock:no-vision]";
 
 const textOf = (message: ChatMessage) =>
   message.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join(" ");

@@ -56,7 +56,7 @@ function thomasMetadata(value: unknown): ProviderMetadata {
 }
 
 /** Texts the owner steered in since the last look, in order; the handler owns the queue (R17). */
-export type SteerDrain = () => string[];
+type SteerDrain = () => string[];
 const noSteer: SteerDrain = () => [];
 
 async function relaySteers(writer: Writer, runId: string, drain: SteerDrain, sent: { count: number }) {
@@ -145,7 +145,7 @@ async function answer(c: Step) {
 }
 
 /** Scenario knobs a test can ask the scripted run for; none is set for an ordinary question. */
-export type RunOptions = {
+type RunOptions = {
   /** O1: the run starts by saying how many earlier turns were summarized. */
   summarizedTurns?: number;
   /** M6 measure 4: after the flag, the run sends the answer written again. */

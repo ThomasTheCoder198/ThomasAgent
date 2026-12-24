@@ -16,7 +16,7 @@ const KEY_FIELD = "key";
 const POLICY_FIELD = "policy";
 const FILE_FIELD = "file";
 
-export type StoredObject = { bytes: Buffer; name: string; sha256: string };
+type StoredObject = { bytes: Buffer; name: string; sha256: string };
 
 const objects = new Map<string, StoredObject>();
 

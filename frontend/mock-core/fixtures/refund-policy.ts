@@ -7,8 +7,8 @@ import type { FilePreview, PreviewBlock } from "../../lib/ragx/types.ts";
 
 export const KB = { id: "kb-chinh-sach", name: "Chính sách nội bộ" } as const;
 
-export const DOC_2026 = "doc-hoan-tien-2026";
-export const DOC_2024 = "doc-hoan-tien-2024";
+const DOC_2026 = "doc-hoan-tien-2026";
+const DOC_2024 = "doc-hoan-tien-2024";
 
 type SourceBlock = { id: string; kind: "heading" | "paragraph"; text: string };
 const file2026 = "chinh-sach-hoan-tien-2026.pdf";

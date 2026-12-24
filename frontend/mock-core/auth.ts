@@ -7,8 +7,8 @@ import { mockConfig } from "./config.ts";
 import { cookie, HTTP_OK, readCookies, readJson, sendData, sendError } from "./http.ts";
 import { DEMO_ORG_ID } from "./orgs.ts";
 
-export const SESSION_COOKIE = "thomas_session";
-export const CSRF_COOKIE = "thomas_csrf";
+const SESSION_COOKIE = "thomas_session";
+const CSRF_COOKIE = "thomas_csrf";
 const CSRF_HEADER = "x-csrf-token";
 const TOKEN_BYTES = 32;
 const MS_PER_SECOND = 1000;

@@ -1,5 +1,5 @@
 /** SYNTHETIC Agents for the fake core. Each org gets the same three, bound to that org's KBs by index. */
-export type AgentSeed = {
+type AgentSeed = {
   name: string;
   description: string;
   instructions: string;

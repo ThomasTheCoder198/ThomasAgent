@@ -5,7 +5,7 @@ import { ErrorCode } from "../../lib/errors/codes.gen.ts";
  * A question containing one of these markers makes the fake core play that scenario instead of the plain refund run,
  * so e2e can reach states a real model only produces by accident. Real core has no such markers.
  */
-export const SCENARIO = {
+const SCENARIO = {
   mcp: "[mock:mcp]",
   mcpUnavailable: "[mock:mcp-unavailable]",
   externalSources: "[mock:external-sources]",
@@ -28,7 +28,7 @@ export const SCENARIO = {
 
 /** Earlier turns the compaction scenario claims to have summarized. */
 export const COMPACTED_TURNS = 6;
-export const FAILURE_CODE = ErrorCode.RUN_DEADLINE_EXCEEDED;
+const FAILURE_CODE = ErrorCode.RUN_DEADLINE_EXCEEDED;
 export const RUN_CAP_CODE = ErrorCode.RUN_BUDGET_EXCEEDED;
 
 /** The streamed error code a failing scenario ends with; undefined for the scenarios that answer normally. */

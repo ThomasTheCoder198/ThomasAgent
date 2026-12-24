@@ -4,11 +4,11 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { REQUEST_ID_PATTERN } from "../lib/api/request-id.ts";
 import { ErrorCode as Codes, errorDefinitions, type ErrorCode } from "../lib/errors/codes.gen.ts";
 
-export type Locale = "vi" | "en";
+type Locale = "vi" | "en";
 
 export const HTTP_OK = 200;
 
-export function requestLocale(req: IncomingMessage): Locale {
+function requestLocale(req: IncomingMessage): Locale {
   return req.headers["accept-language"]?.startsWith("en") ? "en" : "vi";
 }
 

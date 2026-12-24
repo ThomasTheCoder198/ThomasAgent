@@ -9,7 +9,7 @@ export const TOO_MANY_TOOLS_CODE = "TOO_MANY_TOOLS";
 const org = (id: string) => `/api/v1/orgs/${encodeURIComponent(id)}`;
 const app = (orgId: string, id: string) => `${org(orgId)}/apps/${encodeURIComponent(id)}`;
 const mcpServer = (orgId: string, id: string) => `${org(orgId)}/mcp-servers/${encodeURIComponent(id)}`;
-export type ToolCallQuery = { appId?: string; cursor?: string; limit?: number };
+type ToolCallQuery = { appId?: string; cursor?: string; limit?: number };
 export const TOOLS_PATHS = {
   composio: (orgId: string) => `${org(orgId)}/composio`,
   composioToolkits: (orgId: string) => `${org(orgId)}/composio/toolkits`,

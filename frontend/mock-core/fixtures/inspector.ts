@@ -7,9 +7,9 @@ import type { InspectedStep } from "../../lib/core/types.ts";
 export const RUN_START = "2026-10-25T09:00:16.778Z";
 export const RUN_DURATION_MS = 13_300;
 export const CHAT_MODEL = "anthropic/claude-haiku-5.5";
-export const KB_TOOLS_OFFERED = ["kb_search", "kb_read_section", "kb_outline", "kb_list_documents"];
-export const SEARCH_TRACE_ID = "91391fd1931d4e87d63f5aaa0e2c52f7";
-export const READ_TRACE_ID = "90a951c4b2e84f5c8d6a7e3f1c0b9a28";
+const KB_TOOLS_OFFERED = ["kb_search", "kb_read_section", "kb_outline", "kb_list_documents"];
+const SEARCH_TRACE_ID = "91391fd1931d4e87d63f5aaa0e2c52f7";
+const READ_TRACE_ID = "90a951c4b2e84f5c8d6a7e3f1c0b9a28";
 export const REWRITE_TRACE_ID = "d445277a1f3c4b6e9a8d7c2e5b4f3a19";
 
 type Template = Omit<InspectedStep, "step" | "startedAt" | "traceUrl"> & { at: number; toolSuffix?: string };

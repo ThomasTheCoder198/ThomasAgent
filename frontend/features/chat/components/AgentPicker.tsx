@@ -15,6 +15,7 @@ import {
 import { pressFocus } from "@/components/ui/focus";
 import { cn } from "@/lib/cn";
 import type { Agent } from "@/lib/core/types";
+import { AGENTS_ROUTE } from "@/features/agents/contract";
 
 /** With fewer Agents than this there is nothing to choose. */
 const MIN_AGENTS_TO_CHOOSE = 2;
@@ -95,7 +96,7 @@ export function AgentPicker({ agents, agentId, onChange }: Props) {
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
-          <Link href="/agents">{t("manageAgents")}</Link>
+          <Link href={AGENTS_ROUTE}>{t("manageAgents")}</Link>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -18,10 +18,12 @@ import { ApiError } from "@/lib/api/client";
 import { ErrorCode } from "@/lib/errors/codes.gen";
 import type { KnowledgeBase } from "@/lib/ragx/types";
 import { useNotify } from "@/lib/useNotify";
+import { runeLength } from "@/lib/validation";
 
 import { createAgent } from "../api";
 import { KbPicker } from "./KbPicker";
-import { AGENT_DESCRIPTION_MAX, AGENT_NAME_MAX, agentPage } from "../contract";
+import { AGENT_DESCRIPTION_MAX, agentPage } from "../contract";
+import { draftErrors } from "../draft";
 
 type Props = {
   orgId: string;
@@ -33,8 +35,6 @@ const nameTaken = (err: unknown) =>
   err instanceof ApiError &&
   err.code === ErrorCode.CONFLICT &&
   !!(err.details?.fields as { field: string }[] | undefined)?.some((f) => f.field === "name");
-
-const runes = (value: string) => [...value].length;
 
 /**
  * Name, optional description and the one KB (R12, index "Agents"). Instructions and model overrides are edited on
@@ -54,11 +54,10 @@ export function NewAgentDialog({ orgId, knowledgeBases, onOpenChange }: Props) {
   const hasKb = knowledgeBases.length > 0;
 
   function validate(): boolean {
-    const trimmed = name.trim();
-    const problem =
-      trimmed === "" ? t("nameRequired") : runes(trimmed) > AGENT_NAME_MAX ? t("nameTooLong") : undefined;
-    setNameError(problem);
-    return !problem && runes(description) <= AGENT_DESCRIPTION_MAX && kbId !== "";
+    // Instructions are written on the Agent's page afterwards.
+    const errors = draftErrors({ name, description, instructions: "", kbId });
+    setNameError(errors.name && t(errors.name === "required" ? "nameRequired" : "nameTooLong"));
+    return Object.keys(errors).length === 0;
   }
 
   async function submit(event: FormEvent) {
@@ -104,7 +103,7 @@ export function NewAgentDialog({ orgId, knowledgeBases, onOpenChange }: Props) {
           </Field>
           <Field
             label={t("description")}
-            error={runes(description) > AGENT_DESCRIPTION_MAX ? t("descriptionTooLong") : undefined}
+            error={runeLength(description) > AGENT_DESCRIPTION_MAX ? t("descriptionTooLong") : undefined}
           >
             {(control) => (
               <Textarea

@@ -4,6 +4,7 @@ import type { ToolLine } from "@/components/lines";
 import { Breadcrumb } from "@/features/shell/Breadcrumb";
 import { MenuButton } from "@/features/shell/MenuButton";
 
+import { AGENTS_ROUTE } from "../contract";
 import { AgentMeta } from "./AgentMeta";
 
 type Props = {
@@ -23,7 +24,7 @@ export function AgentHeader({ name, description, ...meta }: Props) {
     <header className="mx-auto w-full max-w-5xl px-4 pt-4 pb-6 md:px-6 md:pt-6 lg:px-8">
       <div className="flex items-center gap-2">
         <MenuButton />
-        <Breadcrumb items={[{ href: "/agents", label: t("title") }]} />
+        <Breadcrumb items={[{ href: AGENTS_ROUTE, label: t("title") }]} />
       </div>
       <h1 title={name} className="text-page-title mt-2 truncate font-serif font-medium">
         {name}

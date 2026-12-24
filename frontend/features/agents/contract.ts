@@ -29,7 +29,8 @@ export const DEFAULT_ATTACHMENT_POLICY: AttachmentPolicy = "auto";
 /** A list row: the Agent plus the display name of the model its `chat.default` resolves to. */
 type AgentRow = { agent: Agent; chatModel: string };
 
-export const agentPage = (id: string) => `/agents/${enc(id)}`;
+export const AGENTS_ROUTE = "/agents";
+export const agentPage = (id: string) => `${AGENTS_ROUTE}/${enc(id)}`;
 
 /** What a row needs to name the model an Agent chats with: the chat models by id and the role's default. */
 export type ChatModelNames = { names: Record<string, string>; defaultModelId: string | undefined };

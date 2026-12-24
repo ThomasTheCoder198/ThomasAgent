@@ -1,4 +1,5 @@
 import type { Agent, AgentPatch } from "@/lib/core/types";
+import { runeLength } from "@/lib/validation";
 
 import {
   DEFAULT_ATTACHMENT_POLICY,
@@ -80,16 +81,16 @@ export type DraftErrors = {
   kbId?: "required";
 };
 
-const runes = (value: string) => [...value].length;
-
 /** Client-side checks that mirror core's validation, so an invalid draft never reaches the network. */
-export function draftErrors(draft: AgentDraft): DraftErrors {
+export function draftErrors(
+  draft: Pick<AgentDraft, "name" | "description" | "instructions" | "kbId">,
+): DraftErrors {
   const errors: DraftErrors = {};
   const name = draft.name.trim();
   if (name === "") errors.name = "required";
-  else if (runes(name) > AGENT_NAME_MAX) errors.name = "tooLong";
-  if (runes(draft.description) > AGENT_DESCRIPTION_MAX) errors.description = "tooLong";
-  if (runes(draft.instructions) > AGENT_INSTRUCTIONS_MAX) errors.instructions = "tooLong";
+  else if (runeLength(name) > AGENT_NAME_MAX) errors.name = "tooLong";
+  if (runeLength(draft.description) > AGENT_DESCRIPTION_MAX) errors.description = "tooLong";
+  if (runeLength(draft.instructions) > AGENT_INSTRUCTIONS_MAX) errors.instructions = "tooLong";
   if (draft.kbId === "") errors.kbId = "required";
   return errors;
 }

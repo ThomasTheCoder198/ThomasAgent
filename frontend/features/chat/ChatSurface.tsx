@@ -20,6 +20,7 @@ import type { ModelChoice } from "@/features/registry/types";
 import { cn } from "@/lib/cn";
 import type { Agent, RunSummary } from "@/lib/core/types";
 import { useNotify } from "@/lib/useNotify";
+import { AGENTS_ROUTE } from "@/features/agents/contract";
 
 import { AssistantMessage, PendingReply, UserMessage } from "./components/AssistantMessage";
 import { ChatHeader } from "./components/ChatHeader";
@@ -121,7 +122,7 @@ function NoAgent() {
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto">
       <EmptyState level="h2" line="model" title={t("noAgentTitle")} body={t("noAgentBody")}>
         <Button asChild>
-          <Link href="/agents">{t("noAgentAction")}</Link>
+          <Link href={AGENTS_ROUTE}>{t("noAgentAction")}</Link>
         </Button>
       </EmptyState>
     </div>

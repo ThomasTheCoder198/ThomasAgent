@@ -5,12 +5,11 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import type { Locale } from "@/i18n/config";
-import { apiFetch } from "@/lib/api/client";
 import { useNotify } from "@/lib/useNotify";
 
 import type { Agent } from "@/lib/core/types";
 
-import { AGENT_PATHS } from "./contract";
+import { patchAgent } from "./api";
 import {
   canSave as canSaveDraft,
   diffDraft,
@@ -19,15 +18,6 @@ import {
   isDirty,
   type AgentDraft,
 } from "./draft";
-
-/** Sends only what changed; the server answers with the stored Agent. */
-function patchAgent(orgId: string, agent: Agent, draft: AgentDraft, locale: Locale) {
-  return apiFetch<Agent>(AGENT_PATHS.agent(orgId, agent.id), {
-    method: "PATCH",
-    locale,
-    body: JSON.stringify(diffDraft(agent, draft)),
-  });
-}
 
 /**
  * Local draft of one Agent plus the PATCH that persists exactly what changed. While a save is in flight the
@@ -60,7 +50,8 @@ export function useAgentEditor(orgId: string, initial: Agent) {
     savingRef.current = true;
     setSaving(true);
     try {
-      const saved = await patchAgent(orgId, agent, draft, locale);
+      // Only what changed goes up; core answers with the stored Agent.
+      const saved = await patchAgent(orgId, agent.id, diffDraft(agent, draft), locale);
       setAgent(saved);
       setDraft(fromAgent(saved));
       notify.success(t("saved"));

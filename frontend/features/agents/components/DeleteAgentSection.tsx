@@ -11,6 +11,7 @@ import { ConfirmDelete } from "@/components/ConfirmDelete";
 import type { Locale } from "@/i18n/config";
 
 import { deleteAgent } from "../api";
+import { AGENTS_ROUTE } from "../contract";
 
 type Props = { orgId: string; id: string; name: string; index: number };
 
@@ -37,7 +38,7 @@ export function DeleteAgentSection({ orgId, id, name, index }: Props) {
           successMessage={t("deleted", { name })}
           onConfirm={async () => {
             await deleteAgent(orgId, id, locale);
-            router.push("/agents");
+            router.push(AGENTS_ROUTE);
             router.refresh();
           }}
         />

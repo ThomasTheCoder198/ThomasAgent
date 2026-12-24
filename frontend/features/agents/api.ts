@@ -1,12 +1,20 @@
 import type { Locale } from "@/i18n/config";
 import { apiFetch, apiFetchPage } from "@/lib/api/client";
 import { pageQuery, type FetchPage } from "@/lib/pagination";
-import type { Agent, AgentCreate } from "@/lib/core/types";
+import type { Agent, AgentCreate, AgentPatch } from "@/lib/core/types";
 
 import { AGENT_PATHS } from "./contract";
 
 export function createAgent(orgId: string, input: AgentCreate, locale: Locale): Promise<Agent> {
   return apiFetch<Agent>(AGENT_PATHS.agents(orgId), { method: "POST", body: JSON.stringify(input), locale });
+}
+
+export function patchAgent(orgId: string, id: string, patch: AgentPatch, locale: Locale): Promise<Agent> {
+  return apiFetch<Agent>(AGENT_PATHS.agent(orgId, id), {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+    locale,
+  });
 }
 
 export async function deleteAgent(orgId: string, id: string, locale: Locale): Promise<void> {

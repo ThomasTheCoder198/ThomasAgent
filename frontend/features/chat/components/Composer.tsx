@@ -26,6 +26,7 @@ import type { Model } from "@/features/registry/types";
 import { cn } from "@/lib/cn";
 import { formatPercent, PERCENT } from "@/lib/format";
 import { useIsPlatformAdmin } from "@/lib/permissions/useCan";
+import { runeLength } from "@/lib/validation";
 
 import { MESSAGE_MAX_RUNES, STEER_MAX_RUNES, type ChatScope } from "../contract";
 import type { ToolCount } from "../useAgentToolCount";
@@ -185,7 +186,7 @@ function useDraftText(restore: Props["restore"]) {
 /** The text field's state and the send/steer rules: which action Enter takes, and the caps core enforces. */
 function useDraft({ busy, canSteer, needsModel, blocked, readyFiles, restore, onSend, onSteer }: Draft) {
   const [text, setText] = useDraftText(restore);
-  const length = [...text.trim()].length;
+  const length = runeLength(text.trim());
   const tooLong = length > (busy ? STEER_MAX_RUNES : MESSAGE_MAX_RUNES);
   const canSend = (length > 0 || readyFiles > 0) && !tooLong && !busy && !needsModel && !blocked;
   const canSteerNow = length > 0 && !tooLong && busy && canSteer;

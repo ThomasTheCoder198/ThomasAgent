@@ -18,6 +18,7 @@ import { accessFor } from "@/lib/permissions/access";
 import { canSeeNav, type NavKey } from "@/lib/permissions/nav";
 import { PermissionsProvider } from "@/lib/permissions/PermissionsProvider";
 import { pathFromHeaders } from "@/lib/request-path";
+import { AGENTS_ROUTE } from "@/features/agents/contract";
 
 export default async function WorkspaceLayout({ children }: { children: ReactNode }) {
   const path = pathFromHeaders(await headers());
@@ -31,7 +32,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
   const access = accessFor(me, current?.id);
   const orgIds = orgs.map((org) => org.id);
   const entries: [NavKey, NavItem][] = [
-    ["agents", { href: "/agents", label: t("shell.agents"), icon: Bot }],
+    ["agents", { href: AGENTS_ROUTE, label: t("shell.agents"), icon: Bot }],
     [
       "knowledgeBases",
       {

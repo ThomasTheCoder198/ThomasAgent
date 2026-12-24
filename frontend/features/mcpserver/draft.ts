@@ -1,5 +1,6 @@
 import { validateOptionalUsd } from "@/features/budget/usd-input";
 import type { McpKey, McpKeyInput, McpKeyPatch } from "@/lib/core/types";
+import { runeLength } from "@/lib/validation";
 
 import { MCP_KEY_NAME_MAX_RUNES, MCP_RATE_MAX, MCP_RATE_MIN, type MCP_EXPIRY_DAYS } from "./contract";
 
@@ -79,9 +80,9 @@ function parseCap(raw: string): Parsed {
 }
 
 function nameProblem(name: string): KeyProblem | undefined {
-  const runes = [...name.trim()].length;
-  if (runes === 0) return "required";
-  return runes > MCP_KEY_NAME_MAX_RUNES ? "tooLong" : undefined;
+  const length = runeLength(name.trim());
+  if (length === 0) return "required";
+  return length > MCP_KEY_NAME_MAX_RUNES ? "tooLong" : undefined;
 }
 
 function expiryProblem(draft: KeyDraft, now: Date, keep?: string | null): KeyProblem | undefined {

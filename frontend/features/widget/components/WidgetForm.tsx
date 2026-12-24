@@ -7,6 +7,7 @@ import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
 import { SettingsSection } from "@/components/ui/SettingsSection";
 import { Textarea } from "@/components/ui/Textarea";
 import { formatCost } from "@/lib/format";
+import { runeLength } from "@/lib/validation";
 
 import { WIDGET_MAX_GREETING_RUNES } from "../contract";
 import type { WidgetDraft } from "../useWidgetDraft";
@@ -68,7 +69,7 @@ function Appearance({ draft }: SectionProps) {
           label={t("greetingLabel")}
           hint={t("greetingHint")}
           error={problems.greeting || serverErrors.fields.has("greeting") ? t("greetingTooLong") : undefined}
-          footer={`${[...fields.greeting].length}/${WIDGET_MAX_GREETING_RUNES}`}
+          footer={`${runeLength(fields.greeting)}/${WIDGET_MAX_GREETING_RUNES}`}
         >
           {(control) => (
             <Textarea

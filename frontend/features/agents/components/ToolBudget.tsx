@@ -3,10 +3,9 @@
 import { useTranslations } from "next-intl";
 
 import { cn } from "@/lib/cn";
+import { PERCENT } from "@/lib/format";
 
 import { budgetLevel } from "../tool-source";
-
-const FULL_PERCENT = 100;
 
 const barClass = { ok: "bg-primary", near: "bg-cmp", over: "bg-destructive" } as const;
 
@@ -30,7 +29,7 @@ export function ToolBudget({ count, max }: { count: number; max: number }) {
       >
         <div
           className={cn("h-full rounded-full transition-[width] duration-200", barClass[level])}
-          style={{ width: `${Math.min(FULL_PERCENT, (count / max) * FULL_PERCENT)}%` }}
+          style={{ width: `${Math.min(PERCENT, (count / max) * PERCENT)}%` }}
         />
       </div>
       <p

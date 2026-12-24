@@ -1,3 +1,5 @@
+import { runeLength } from "@/lib/validation";
+
 import type { MCPServerCreate } from "./types";
 export const MCP_NAME_MAX = 80;
 export const MCP_SLUG_MAX = 20;
@@ -22,7 +24,7 @@ export const suggestSlug = (name: string) =>
     .slice(0, MCP_SLUG_MAX);
 export function validateMcp(input: MCPServerCreate) {
   const fields: { field: string; code: string }[] = [];
-  if (!input.name.trim() || [...input.name.trim()].length > MCP_NAME_MAX)
+  if (!input.name.trim() || runeLength(input.name.trim()) > MCP_NAME_MAX)
     fields.push({ field: "name", code: "INVALID" });
   if (!MCP_SLUG_PATTERN.test(input.slug)) fields.push({ field: "slug", code: "INVALID" });
   if (!validUrl(input.url)) fields.push({ field: "url", code: "INVALID" });

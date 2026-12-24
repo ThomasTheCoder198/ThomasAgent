@@ -2,6 +2,7 @@ import { validateOptionalUsd, type OptionalUsdResult, type UsdProblem } from "@/
 import { ApiError } from "@/lib/api/client";
 import type { Widget, WidgetInput } from "@/lib/core/types";
 import { ErrorCode } from "@/lib/errors/codes.gen";
+import { runeLength } from "@/lib/validation";
 
 import {
   WIDGET_ACCENT_PATTERN,
@@ -55,7 +56,6 @@ function validateCap(raw: string): OptionalUsdResult {
     ? { ok: false, problem: "invalid" }
     : result;
 }
-const runes = (text: string) => [...text].length;
 const INTEGER = /^\d+$/;
 
 function retentionOf(raw: string): { ok: true; value: number } | { ok: false } {
@@ -74,7 +74,7 @@ const capProblem = (result: OptionalUsdResult): UsdProblem | undefined =>
 export function problemsOf(fields: WidgetFields): WidgetProblems {
   const accent = fields.accent.trim();
   return {
-    greeting: runes(fields.greeting.trim()) > WIDGET_MAX_GREETING_RUNES ? "tooLong" : undefined,
+    greeting: runeLength(fields.greeting.trim()) > WIDGET_MAX_GREETING_RUNES ? "tooLong" : undefined,
     accent: accent !== "" && !WIDGET_ACCENT_PATTERN.test(accent) ? "invalid" : undefined,
     daily: capProblem(validateCap(fields.daily)),
     visitor: capProblem(validateCap(fields.visitor)),

@@ -37,7 +37,6 @@ const (
 	logSourceSync   = "google kb source synced"
 	logSourceFailed = "google kb source sync failed"
 	fieldSourceID   = "source_id"
-	fieldOutcome    = "outcome"
 )
 
 // TokenSource is the org's Google access token and the verdict on it; GoogleAuthService implements it.
@@ -266,7 +265,7 @@ func (e *engine) logSync(ctx context.Context, source googlemodel.KBSource, outco
 	if e.deps.Log == nil {
 		return
 	}
-	attrs := []any{fieldSourceID, source.ID, fieldOutcome, outcome, logging.FieldDurationMS, elapsed.Milliseconds()}
+	attrs := []any{fieldSourceID, source.ID, logging.FieldOutcome, outcome, logging.FieldDurationMS, elapsed.Milliseconds()}
 	if err != nil {
 		e.deps.Log.WarnContext(ctx, logSourceFailed, append(attrs, logging.FieldErrorCode, string(errors.CodeOf(err)))...)
 		return

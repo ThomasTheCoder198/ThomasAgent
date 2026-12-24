@@ -57,13 +57,6 @@ type OAuthState struct {
 	ExpiresAt        time.Time
 }
 
-// TokenSet is what Google returned for a code or a refresh token.
-type TokenSet struct {
-	AccessToken  string
-	RefreshToken string
-	ExpiresAt    time.Time
-}
-
 // PickerConfig is everything the browser needs to open the Google Picker: public ids and a short-lived access token,
 // never a refresh token.
 type PickerConfig struct {

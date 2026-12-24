@@ -11,6 +11,7 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/google/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 )
 
 const (
@@ -47,7 +48,7 @@ func (c *DriveClient) File(ctx context.Context, token, id string) (DriveFile, er
 	if err != nil {
 		return file, errors.ErrGoogleFileNotSupported
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set(httpx.HeaderAuthorization, httpx.AuthSchemeBearer+" "+token)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		// An unreachable Drive says nothing about the file; the error must stay retryable.
@@ -73,27 +74,32 @@ func (c *DriveClient) File(ctx context.Context, token, id string) (DriveFile, er
 	return file, nil
 }
 
-// KindOf is the KB source kind a Drive file becomes; any other type is refused.
-func KindOf(file DriveFile) (model.SourceKind, error) {
-	switch file.MIMEType {
-	case documentMIME:
-		return model.KindGoogleDoc, nil
-	case spreadsheetMIME:
-		return model.KindGoogleSheet, nil
-	default:
-		return "", errors.ErrGoogleFileNotSupported
-	}
+// driveExport is what a supported Drive type becomes: a KB source kind and the format ragx downloads.
+type driveExport struct {
+	kind      model.SourceKind
+	mimeType  string
+	extension string
 }
 
+var driveExports = map[string]driveExport{
+	documentMIME:    {model.KindGoogleDoc, markdownMIME, "md"},
+	spreadsheetMIME: {model.KindGoogleSheet, xlsxMIME, "xlsx"},
+}
+
+// KindOf is the KB source kind a Drive file becomes; any other type is refused.
+func KindOf(file DriveFile) (model.SourceKind, error) {
+	export, ok := driveExports[file.MIMEType]
+	if !ok {
+		return "", errors.ErrGoogleFileNotSupported
+	}
+	return export.kind, nil
+}
+
+// ExportURL is the URL ragx downloads a supported file from, and the extension of what it gets.
 func (c *DriveClient) ExportURL(file DriveFile) (string, string, error) {
-	var mime, ext string
-	switch file.MIMEType {
-	case documentMIME:
-		mime, ext = markdownMIME, "md"
-	case spreadsheetMIME:
-		mime, ext = xlsxMIME, "xlsx"
-	default:
+	export, ok := driveExports[file.MIMEType]
+	if !ok {
 		return "", "", errors.ErrGoogleFileNotSupported
 	}
-	return c.base + "/files/" + url.PathEscape(file.ID) + "/export?mimeType=" + url.QueryEscape(mime), ext, nil
+	return c.base + "/files/" + url.PathEscape(file.ID) + "/export?mimeType=" + url.QueryEscape(export.mimeType), export.extension, nil
 }

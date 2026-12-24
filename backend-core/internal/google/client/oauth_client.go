@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"golang.org/x/oauth2"
 )
@@ -30,12 +31,15 @@ const (
 	promptConsent         = "consent"
 	promptSelectAccount   = "select_account"
 	errorCodeInvalidGrant = "invalid_grant"
-	bearerScheme          = "Bearer"
 	operationExchange     = "exchange"
 	operationRefresh      = "refresh"
 	operationUserinfo     = "userinfo"
 	operationIdentity     = "identity"
 	operationRevoke       = "revoke"
+	logOAuthCall          = "google OAuth call"
+	logOperation          = "operation"
+	formToken             = "token"
+	mediaTypeForm         = "application/x-www-form-urlencoded"
 )
 
 // GoogleSignInScopes are the OpenID scopes of member sign-in: identity only, no Drive access.
@@ -107,7 +111,7 @@ func safeToken(token *oauth2.Token, err error, refresh bool) (*oauth2.Token, err
 		}
 		return nil, errors.ErrGoogleOAuthFailed
 	}
-	if token == nil || token.AccessToken == "" || !strings.EqualFold(token.Type(), bearerScheme) || token.Expiry.IsZero() {
+	if token == nil || token.AccessToken == "" || !strings.EqualFold(token.Type(), httpx.AuthSchemeBearer) || token.Expiry.IsZero() {
 		return nil, errors.ErrGoogleOAuthFailed
 	}
 	return token, nil
@@ -130,7 +134,7 @@ func (c *OAuthClient) fetchUserInfo(ctx context.Context, token string) (userInfo
 	if err != nil {
 		return userInfo{}, errors.ErrGoogleOAuthFailed
 	}
-	req.Header.Set("Authorization", bearerScheme+" "+token)
+	req.Header.Set(httpx.HeaderAuthorization, httpx.AuthSchemeBearer+" "+token)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return userInfo{}, errors.ErrGoogleOAuthFailed
@@ -190,11 +194,11 @@ func (c *OAuthClient) Revoke(ctx context.Context, token string) (err error) {
 	defer func() { c.record(ctx, operationRevoke, start, err) }()
 	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.RevokeURL, strings.NewReader(url.Values{"token": {token}}.Encode()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.RevokeURL, strings.NewReader(url.Values{formToken: {token}}.Encode()))
 	if err != nil {
 		return errors.ErrGoogleOAuthFailed
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set(httpx.HeaderContentType, mediaTypeForm)
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return errors.ErrGoogleOAuthFailed
@@ -210,10 +214,10 @@ func (c *OAuthClient) record(ctx context.Context, operation string, start time.T
 	if c.log == nil {
 		return
 	}
-	attrs := []any{"operation", operation, logging.FieldDurationMS, time.Since(start).Milliseconds()}
+	attrs := []any{logOperation, operation, logging.FieldDurationMS, time.Since(start).Milliseconds()}
 	if err != nil {
-		c.log.WarnContext(ctx, "google OAuth call", append(attrs, logging.FieldErrorCode, string(errors.CodeOf(err)))...)
+		c.log.WarnContext(ctx, logOAuthCall, append(attrs, logging.FieldErrorCode, string(errors.CodeOf(err)))...)
 		return
 	}
-	c.log.InfoContext(ctx, "google OAuth call", attrs...)
+	c.log.InfoContext(ctx, logOAuthCall, attrs...)
 }

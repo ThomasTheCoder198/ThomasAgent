@@ -19,7 +19,9 @@ const (
 	// run and picks it up again.
 	staleSyncingBudgets = 2
 
-	logSyncRun = "google kb sources synced"
+	logSyncRun  = "google kb sources synced"
+	logImported = "imported"
+	logFailed   = "failed"
 )
 
 // SyncService re-syncs the KB sources whose Drive file changed.
@@ -39,7 +41,7 @@ func (s *SyncServiceImpl) SyncDue(ctx context.Context) (imported int64, err erro
 	var checked, failed int64
 	defer func() {
 		if s.deps.Log != nil {
-			s.deps.Log.InfoContext(ctx, logSyncRun, logging.FieldCount, checked, "imported", imported, "failed", failed,
+			s.deps.Log.InfoContext(ctx, logSyncRun, logging.FieldCount, checked, logImported, imported, logFailed, failed,
 				logging.FieldDurationMS, s.deps.Now().Sub(start).Milliseconds())
 		}
 	}()
@@ -52,12 +54,12 @@ func (s *SyncServiceImpl) SyncDue(ctx context.Context) (imported int64, err erro
 	if err != nil {
 		return 0, err
 	}
-	lost := map[string]bool{}
+	revokedTenants := map[string]bool{}
 	for _, candidate := range candidates {
 		if err := ctx.Err(); err != nil {
 			return imported, err
 		}
-		if lost[candidate.TenantID] {
+		if revokedTenants[candidate.TenantID] {
 			s.observe(metrics.GoogleSyncAuthRequired)
 			continue
 		}
@@ -65,7 +67,7 @@ func (s *SyncServiceImpl) SyncDue(ctx context.Context) (imported int64, err erro
 		outcome, err := s.syncCandidate(ctx, candidate)
 		switch {
 		case outcome == metrics.GoogleSyncAuthRequired:
-			lost[candidate.TenantID] = true
+			revokedTenants[candidate.TenantID] = true
 		case err != nil:
 			failed++
 		case outcome == metrics.GoogleSyncImported:

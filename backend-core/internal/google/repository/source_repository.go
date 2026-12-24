@@ -11,6 +11,7 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	googlemodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/google/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/orgsql"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
@@ -177,7 +178,7 @@ func (sourceRepo) Candidates(ctx context.Context, db postgres.DBTX, staleBefore 
 	// first, so a batch limit rotates through every source instead of starving the newest ones.
 	rows, err := db.Query(ctx, `SELECT s.tenant_id, s.kb_id, s.id FROM kb_sources s
 		WHERE (s.status IN ($1, $2) OR (s.status = $3 AND COALESCE(s.last_synced_at, s.created_at) < $4))
-		AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = s.tenant_id AND o.deleted_at IS NULL AND o.ragx_status <> 'deleting')
+		AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = s.tenant_id AND `+orgsql.Live+`)
 		ORDER BY COALESCE(s.last_synced_at, s.created_at), s.id LIMIT $5`,
 		googlemodel.SourceReady, googlemodel.SourceFailed, googlemodel.SourceSyncing, staleBefore, limit)
 	if err != nil {

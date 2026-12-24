@@ -20,6 +20,7 @@ import (
 	googleclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/google/client"
 	googlemodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/google/model"
 	googlerepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/google/repository"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/actor"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
@@ -39,8 +40,6 @@ const (
 	// two short transactions fit in a few.
 	refreshLockBudgets = 2
 
-	auditActorUserPrefix    = "user:"
-	auditActorSystem        = "system"
 	auditTargetGoogle       = "google_connection"
 	auditActionConnected    = "google.connected"
 	auditActionDisconnected = "google.disconnected"
@@ -195,12 +194,6 @@ func (s *GoogleAuthServiceImpl) deleteSecrets(ctx context.Context, tx pgx.Tx, id
 	return nil
 }
 
-// pending is a consumed state with its verifier, under the tenant of the state.
-type pending struct {
-	ctx      context.Context
-	verifier string
-}
-
 func (s *GoogleAuthServiceImpl) Callback(ctx context.Context, cb googlemodel.OAuthCallback) error {
 	user, ok := authmiddleware.UserFromContext(ctx)
 	if !ok {
@@ -209,14 +202,14 @@ func (s *GoogleAuthServiceImpl) Callback(ctx context.Context, cb googlemodel.OAu
 	if !s.deps.Config.Configured() || cb.State == "" {
 		return errors.ErrGoogleOAuthFailed
 	}
-	p, err := s.takePending(ctx, cb.State, user.ID)
+	orgCtx, verifier, err := s.takePending(ctx, cb.State, user.ID)
 	if err != nil {
 		return err
 	}
 	if cb.ProviderError != "" || cb.Code == "" {
 		return errors.ErrGoogleOAuthFailed
 	}
-	token, err := s.deps.OAuth.Exchange(p.ctx, cb.Code, p.verifier)
+	token, err := s.deps.OAuth.Exchange(orgCtx, cb.Code, verifier)
 	if err != nil {
 		return err
 	}
@@ -225,17 +218,19 @@ func (s *GoogleAuthServiceImpl) Callback(ctx context.Context, cb googlemodel.OAu
 	if token.RefreshToken == "" {
 		return errors.ErrGoogleOAuthFailed
 	}
-	email, err := s.deps.OAuth.Email(p.ctx, token.AccessToken)
+	email, err := s.deps.OAuth.Email(orgCtx, token.AccessToken)
 	if err != nil {
 		return err
 	}
-	return s.storeConnection(p.ctx, email, token)
+	return s.storeConnection(orgCtx, email, token)
 }
 
-// takePending consumes the state (single use, same user only) and moves to the state's tenant: from here on every read
-// and write is scoped to the org that started the authorization, never to anything the request sent.
-func (s *GoogleAuthServiceImpl) takePending(ctx context.Context, state string, userID uuid.UUID) (pending, error) {
-	var p pending
+// takePending consumes the state (single use, same user only) and returns its verifier with a context in the state's
+// tenant: from here on every read and write is scoped to the org that started the authorization, never to anything the
+// request sent.
+func (s *GoogleAuthServiceImpl) takePending(ctx context.Context, state string, userID uuid.UUID) (context.Context, string, error) {
+	var orgCtx context.Context
+	var verifier string
 	expired := false
 	err := s.deps.Tx.WithTransaction(ctx, func(tx pgx.Tx) error {
 		consumed, found, err := s.deps.States.Consume(ctx, tx, state, userID)
@@ -252,26 +247,26 @@ func (s *GoogleAuthServiceImpl) takePending(ctx context.Context, state string, u
 			expired = true
 			return s.deleteSecrets(scoped, tx, consumed.VerifierSecretID)
 		}
-		verifier, err := s.deps.Secrets.Get(scoped, tx, consumed.VerifierSecretID)
+		secret, err := s.deps.Secrets.Get(scoped, tx, consumed.VerifierSecretID)
 		if err != nil {
 			return err
 		}
 		if err := s.deleteSecrets(scoped, tx, consumed.VerifierSecretID); err != nil {
 			return err
 		}
-		p = pending{ctx: scoped, verifier: verifier}
+		orgCtx, verifier = scoped, secret
 		return nil
 	})
 	if err != nil {
 		if stderrors.Is(err, errors.ErrVaultSecretNotFound) || stderrors.Is(err, errors.ErrVaultDecrypt) {
-			return pending{}, errors.ErrGoogleOAuthFailed
+			return nil, "", errors.ErrGoogleOAuthFailed
 		}
-		return pending{}, err
+		return nil, "", err
 	}
 	if expired {
-		return pending{}, errors.ErrGoogleOAuthFailed
+		return nil, "", errors.ErrGoogleOAuthFailed
 	}
-	return p, nil
+	return orgCtx, verifier, nil
 }
 
 // storeConnection vaults the tokens, points the org's connection at them, drops the ones it replaces and brings the
@@ -413,7 +408,7 @@ func (s *GoogleAuthServiceImpl) record(ctx context.Context, tx pgx.Tx, action st
 
 func actorOf(ctx context.Context) string {
 	if user, ok := authmiddleware.UserFromContext(ctx); ok {
-		return auditActorUserPrefix + user.ID.String()
+		return actor.UserPrefix + user.ID.String()
 	}
-	return auditActorSystem
+	return audit.ActorSystem
 }

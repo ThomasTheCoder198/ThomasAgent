@@ -11,8 +11,12 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
-// ActorOwner is the fallback actor of an operator or member action; Record replaces it with the signed-in user.
-const ActorOwner = "owner"
+// Fallback actors. ActorOwner is an operator or member action, ActorSystem work no one signed in for (jobs, syncs);
+// Record replaces either with the signed-in user.
+const (
+	ActorOwner  = "owner"
+	ActorSystem = "system"
+)
 
 // Event.Actor is the fallback for system work. When ctx carries a signed-in user (platform/actor), Record writes
 // that user instead, so no call site names the person (plan RBAC D6).

@@ -1,12 +1,11 @@
 /** SYNTHETIC dead letters for the fake core's Jobs API: ids and times are invented, no payload text exists. */
 import type { DeadLetter, DeadLetterSource } from "../../lib/core/types.ts";
+import { DEMO_KB_ID } from "../orgs.ts";
 
 export const CORE_SOURCE: DeadLetterSource = "core:chat.runs";
 export const INGEST_SOURCE: DeadLetterSource = "ragx:thomas.ingest.requested";
 export const PURGE_SOURCE: DeadLetterSource = "ragx:thomas.kb.purge.requested";
 export const SOURCES: DeadLetterSource[] = [CORE_SOURCE, INGEST_SOURCE, PURGE_SOURCE];
-
-const DEMO_KB_ID = "9a1c2d3e-4f50-4617-8899-aabbccddee01";
 
 /** A DLQ entry id starts with the millisecond the entry was added, which is the job's `failedAt`. */
 const entryAt = (iso: string, seq = 0) => `${Date.parse(iso)}-${seq}`;

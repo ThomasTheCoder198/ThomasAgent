@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/Badge";
 import { TabsList, TabsTrigger } from "@/components/ui/Tabs";
 
-import type { SettingsTab } from "../useSettingsPage";
+import type { ScopeTab } from "../useSettingsPage";
 
 /** The two scope tabs on a sticky rail; the org tab carries its override count so it shows where the default is not used. */
 export function ScopeTabs({ orgName, overrides }: { orgName: string | undefined; overrides: number }) {
@@ -28,7 +28,7 @@ export function ScopeTabs({ orgName, overrides }: { orgName: string | undefined;
 }
 
 /** One line on what the scope means; the org tab adds where to change the org. */
-export function ScopeHints({ tab }: { tab: SettingsTab }) {
+export function ScopeHints({ tab }: { tab: ScopeTab }) {
   const t = useTranslations("settings");
   return (
     <>

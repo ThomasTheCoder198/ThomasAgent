@@ -8,9 +8,9 @@ import {
   type RoleAssignment,
 } from "@/features/registry/types";
 import { getBudgetStatus, getOrgBudgetStatus } from "@/features/budget/server";
-import { ApiError, type Page } from "@/lib/api/client";
-import { serverFetchPage, serverFetchResult, type Loaded } from "@/lib/api/server";
-import { pageQuery } from "@/lib/pagination";
+import { loadModelsUntil } from "@/features/registry/server";
+import { ApiError } from "@/lib/api/client";
+import { serverFetchResult, type Loaded } from "@/lib/api/server";
 import type { Access } from "@/lib/permissions/access";
 import type { BudgetStatus, OrgBudgetStatus, OrgModelRole } from "@/lib/core/types";
 
@@ -28,38 +28,18 @@ export type SettingsData = {
   orgBudget: Loaded<OrgBudgetStatus> | null;
 };
 
-/** Models per request while looking for the ones the roles point at, and how many pages that may take (200 x 10). */
-const RESOLVE_PAGE_LIMIT = 200;
-const RESOLVE_MAX_PAGES = 10;
-
 /**
- * The model list the role rows read. Roles carry model ids only (no name or provider) and core has no
- * GET /models/{id}, so a role's model outside the first page would look missing. The first page is followed by
- * cursor, bounded, until every model a role uses is loaded.
+ * The model list the role rows read. Roles carry model ids only (no name or provider), so a role's model outside the
+ * first page would look missing: pages are followed until every model a role uses is loaded.
  */
 async function loadModelsFor(needed: ReadonlySet<string>): Promise<Loaded<Model[]>> {
   try {
-    const models: Model[] = [];
-    let cursor: string | null = null;
-    for (let page = 0; page < RESOLVE_MAX_PAGES; page++) {
-      const result: { data: Model[]; page: Page } = await serverFetchPage<Model[]>(
-        `${REGISTRY_PATHS.models}?${pageQuery(RESOLVE_PAGE_LIMIT, cursor)}`,
-      );
-      models.push(...result.data);
-      cursor = result.page.cursor;
-      if (cursor === null || hasAll(models, needed)) break;
-    }
-    return { ok: true, data: models };
+    return { ok: true, data: await loadModelsUntil(needed) };
   } catch (err) {
     if (err instanceof ApiError) return { ok: false, message: err.message, requestId: err.requestId };
     throw err;
   }
 }
-
-const hasAll = (models: readonly Model[], needed: ReadonlySet<string>) => {
-  const found = new Set(models.map((m) => m.id));
-  return [...needed].every((id) => found.has(id));
-};
 
 function addRoleIds(ids: Set<string>, roles: readonly OrgModelRole[]) {
   for (const r of roles) {

@@ -5,7 +5,7 @@ import { canAccess, type Access } from "@/lib/permissions/access";
 import { MembersSlot } from "./components/MembersSlot";
 import { SettingsModels } from "./components/SettingsModels";
 import type { SettingsData } from "./server";
-import type { SettingsTab as ScopeTab } from "./useSettingsPage";
+import type { ScopeTab } from "./useSettingsPage";
 
 export type SettingsTabId = "models" | "members";
 

@@ -41,7 +41,7 @@ export function ModelEditDialog({
       const restored = modelEditFields(next);
       setCurrent(next);
       // Only the reset field changes in the form; other unsaved edits stay.
-      setFields((existing) => ({ ...existing, [field]: restored[field] }));
+      setFields((previous) => ({ ...previous, [field]: restored[field] }));
       notify.success(t("modelFieldReset"));
       onSaved();
     } catch (err) {
@@ -90,7 +90,7 @@ export function ModelEditDialog({
                   ? { model: current, resetting, onReset: (f) => void reset(f) }
                   : undefined
               }
-              onChange={(next) => setFields((current) => ({ ...current, ...next }))}
+              onChange={(next) => setFields((previous) => ({ ...previous, ...next }))}
             />
           </fieldset>
           <DialogFooter>

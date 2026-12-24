@@ -11,7 +11,7 @@ import { saveRoles, syncProvider } from "./api";
 import type { SettingsScope } from "./contract";
 import { planSave, useRoleDraft } from "./useRoleDraft";
 
-export type SettingsTab = "platform" | "org";
+export type ScopeTab = "platform" | "org";
 type Draft = ReturnType<typeof useRoleDraft>;
 
 /** Edits kept outside the role draft (the Budget guard caps): they count as unsaved when leaving a tab. */
@@ -19,9 +19,9 @@ type OtherEdits = { dirty: boolean; discard: () => void };
 const NO_OTHER_EDITS: OtherEdits = { dirty: false, discard: () => undefined };
 
 /** The active scope tab; leaving it with unsaved edits waits for the discard prompt's answer. */
-function useScopeTabs(orgId: string | null, draft: Draft, other: OtherEdits, initialTab: SettingsTab) {
-  const [tab, setTab] = useState<SettingsTab>(initialTab);
-  const [pendingTab, setPendingTab] = useState<SettingsTab | null>(null);
+function useScopeTabs(orgId: string | null, draft: Draft, other: OtherEdits, initialTab: ScopeTab) {
+  const [tab, setTab] = useState<ScopeTab>(initialTab);
+  const [pendingTab, setPendingTab] = useState<ScopeTab | null>(null);
   const [resetKey, setResetKey] = useState(0);
 
   function discard() {
@@ -39,7 +39,7 @@ function useScopeTabs(orgId: string | null, draft: Draft, other: OtherEdits, ini
     /** The org tab has nothing to edit without an org. */
     editable: tab === "platform" || orgId !== null,
     discard,
-    changeTab(next: SettingsTab) {
+    changeTab(next: ScopeTab) {
       if (next === tab) return;
       if (draft.dirty || other.dirty) setPendingTab(next);
       else setTab(next);
@@ -120,7 +120,7 @@ export function useSettingsPage(
   fresh: { platformRoles: unknown; orgRoles: unknown },
   other: OtherEdits = NO_OTHER_EDITS,
   /** The tab a link asked for (`/settings?scope=org`); the platform tab otherwise. */
-  initialTab: SettingsTab = "platform",
+  initialTab: ScopeTab = "platform",
 ) {
   const draft = useRoleDraft();
   const tabs = useScopeTabs(orgId, draft, other, initialTab);

@@ -7,6 +7,7 @@ Shared provider/model view types and registry paths for chat, Agent overrides, S
 ## Entry points
 
 - `types.ts`: `Model`, `RoleAssignment`, `ModelChoice`, `REGISTRY_PATHS` and `DEFAULT_CHAT_ROLE`.
+- `server.ts`: `loadModelsUntil(wanted, filter)`, the bounded cursor walk for models by id (server components only).
 - `components/ModelRowText.tsx`: model labels shared by selectors.
 
 ## Dependencies

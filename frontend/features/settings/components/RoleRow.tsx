@@ -20,8 +20,6 @@ import {
 import type { RoleChange } from "../useRoleDraft";
 import { EditableRole, FastNote, InheritedLine, MissingModel } from "./RoleBody";
 
-export type { RoleCurrent } from "../role-view";
-
 type Props = {
   role: SettingsRole;
   scope: SettingsScope;

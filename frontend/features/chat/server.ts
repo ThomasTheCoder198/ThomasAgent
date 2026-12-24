@@ -8,6 +8,7 @@ import {
   type ModelChoice,
   type Provider,
 } from "@/features/registry/types";
+import { loadModelsUntil } from "@/features/registry/server";
 import { ORG_ROLE_PATHS } from "@/features/settings/contract";
 import { serverFetchOptional as optional, serverFetchPage } from "@/lib/api/server";
 import { collectCursorPages, cursorPath, PAGE_SIZE, pageQuery } from "@/lib/pagination";
@@ -28,31 +29,11 @@ export async function getConversation(orgId: string, id: string): Promise<Conver
   return { ...detail, messages: messages.reverse() };
 }
 
-/** Models per request while looking for one by id, and how many pages that may take (200 x 10). */
-const RESOLVE_PAGE_LIMIT = 200;
-const RESOLVE_MAX_PAGES = 10;
 const CHAT_CAPABILITY = "chat";
+const CHAT_FILTER = `&capability=${CHAT_CAPABILITY}`;
 
-/**
- * Chat models, followed by cursor until `stopAt` shows up (or every page is read when it is undefined). Core has no
- * GET /models/{id}, so a model outside the first page can only be found by paging, as Settings does.
- */
-export async function loadChatModels(stopAt?: string | readonly string[]): Promise<Model[]> {
-  const wanted = stopAt === undefined ? undefined : typeof stopAt === "string" ? [stopAt] : stopAt;
-  const models: Model[] = [];
-  let cursor: string | null = null;
-  for (let page = 0; page < RESOLVE_MAX_PAGES; page++) {
-    const query = `${pageQuery(RESOLVE_PAGE_LIMIT, cursor)}&capability=${CHAT_CAPABILITY}`;
-    const result: Awaited<ReturnType<typeof serverFetchPage<Model[]>>> = await serverFetchPage<Model[]>(
-      `${REGISTRY_PATHS.models}?${query}`,
-    );
-    models.push(...result.data);
-    cursor = result.page.cursor;
-    if (cursor === null || (wanted !== undefined && wanted.every((id) => models.some((m) => m.id === id))))
-      break;
-  }
-  return models;
-}
+/** Chat models, followed by cursor until every id in `wanted` shows up (every page when omitted). */
+export const loadChatModels = (wanted?: readonly string[]) => loadModelsUntil(wanted, CHAT_FILTER);
 
 /**
  * What the composer starts from: the org's effective `chat.default` (its override, else the platform's) resolved to
@@ -68,7 +49,7 @@ export async function getModelChoice(
   const [roles, providers, first] = await Promise.all([
     optional<OrgModelRole[]>(ORG_ROLE_PATHS.roles(orgId), []),
     optional<Provider[]>(PROVIDER_PATHS.providers, []),
-    optional<Model[]>(`${REGISTRY_PATHS.models}?${pageQuery(1, null)}&capability=${CHAT_CAPABILITY}`, []),
+    optional<Model[]>(`${REGISTRY_PATHS.models}?${pageQuery(1, null)}${CHAT_FILTER}`, []),
   ]);
   // No fallback to the first listed model: it may lack tools, and it is not the operator's choice. Unset means
   // the composer asks for an explicit pick (Codex review #8).

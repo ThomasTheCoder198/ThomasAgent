@@ -155,7 +155,7 @@ function ProviderRow({
 }
 
 /**
- * Ruled rows, like the Agent list, because components/ui has no Table. A header row names the columns from md.
+ * Ruled rows, like the Agent list. A header row names the columns from md.
  * There is no last-sync column: core stores none (O8).
  */
 export function ProviderTable({ providers, models }: { providers: Provider[]; models: Model[] }) {

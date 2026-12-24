@@ -8,10 +8,10 @@ import type { Loaded } from "@/lib/api/loaded";
 import type { BudgetStatus, OrgBudgetStatus } from "@/lib/core/types";
 
 import { SETTINGS_ROLE_ROW_COUNT } from "../row-index";
-import type { SettingsTab } from "../useSettingsPage";
+import type { ScopeTab } from "../useSettingsPage";
 
 type Props = {
-  tab: SettingsTab;
+  tab: ScopeTab;
   org: { id: string } | null;
   budget: Loaded<BudgetStatus>;
   caps: BudgetDraft;

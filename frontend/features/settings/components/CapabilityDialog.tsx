@@ -12,9 +12,7 @@ import type { Locale } from "@/i18n/config";
 import { useNotify } from "@/lib/useNotify";
 
 import { updateCapabilities } from "../api";
-
-/** The capabilities core's chat roles use; embedding and rerank belong to ragx (O6). */
-const EDITABLE_CAPABILITIES: readonly Capability[] = ["chat", "tools", "vision", "reasoning", "decision"];
+import { MANUAL_CAPABILITIES } from "../model-form";
 
 type Props = { model: Model; onOpenChange: (open: boolean) => void };
 
@@ -56,7 +54,7 @@ export function CapabilityDialog({ model, onOpenChange }: Props) {
           description={t("capabilitiesBody")}
         />
         <div className="flex flex-col gap-3">
-          {EDITABLE_CAPABILITIES.map((capability) => (
+          {MANUAL_CAPABILITIES.map((capability) => (
             <SwitchField
               key={capability}
               label={capability}

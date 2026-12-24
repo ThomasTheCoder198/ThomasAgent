@@ -1,8 +1,8 @@
-import type { Capability } from "@/features/registry/types";
-import type { Model } from "@/features/registry/types";
+import type { Capability, Model } from "@/features/registry/types";
 import type { components } from "@/lib/core/api.gen";
 
 export type ModelInput = components["schemas"]["ModelInput"];
+/** The capabilities core's chat roles use, offered by the model forms; embedding and rerank belong to ragx (O6). */
 export const MANUAL_CAPABILITIES: readonly Capability[] = [
   "chat",
   "tools",

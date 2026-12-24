@@ -15,7 +15,7 @@ import { loadedOr } from "@/lib/api/loaded";
 import { combineCaps, saveBarState } from "../save-bar";
 import { orgOverrideCount } from "../scope-roles";
 import type { SettingsData } from "../server";
-import { useSettingsPage, type SettingsTab } from "../useSettingsPage";
+import { useSettingsPage, type ScopeTab } from "../useSettingsPage";
 import { CapabilityDialog } from "./CapabilityDialog";
 import { ProviderDialog } from "./ProviderDialog";
 import { ProvidersSection } from "./ProvidersSection";
@@ -32,10 +32,8 @@ type Props = SettingsData & {
   /** The server-rendered Jobs row, isolated behind its own Suspense boundary. */
   jobsLink: ReactNode;
   /** The scope tab a link opened the page on (`?scope=org`). */
-  initialTab?: SettingsTab;
+  initialTab?: ScopeTab;
 };
-
-/** The role rows above the Budget guard row; its entrance follows theirs. */
 
 type Page = ReturnType<typeof useSettingsPage>;
 
@@ -82,13 +80,13 @@ export function SettingsModels({
   );
   const [addingProvider, setAddingProvider] = useState(false);
   const [editingModel, setEditingModel] = useState<Model | null>(null);
-  const overrides = orgOverrideCount(loadedOr(orgRoles ?? { ok: true, data: [] }, []));
+  const overrides = orgOverrideCount(orgRoles?.ok ? orgRoles.data : undefined);
 
   return (
     <>
       <Tabs
         value={page.tab}
-        onValueChange={(next) => page.changeTab(next as SettingsTab)}
+        onValueChange={(next) => page.changeTab(next as ScopeTab)}
         className="min-h-full gap-0"
       >
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 pb-6 sm:flex-row sm:items-start sm:justify-between md:px-6 lg:px-8">

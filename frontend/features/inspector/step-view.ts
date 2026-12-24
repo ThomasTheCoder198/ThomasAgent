@@ -12,8 +12,8 @@ import { errorDefinitions } from "@/lib/errors/codes.gen";
 import { isErrorCode } from "@/lib/errors/is-error-code";
 import { PERCENT } from "@/lib/format";
 
-type Record_ = Record<string, unknown>;
-const isRecord = (value: unknown): value is Record_ =>
+type JsonObject = Record<string, unknown>;
+const isObject = (value: unknown): value is JsonObject =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const num = (value: unknown): number | undefined => (typeof value === "number" ? value : undefined);
 const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
@@ -141,7 +141,7 @@ type ModelDetail = {
 export function modelDetailOf(detail: InspectedStep["detail"]): ModelDetail {
   const runes = detail.promptRunes;
   const prompt =
-    isRecord(runes) && num(runes.system) !== undefined
+    isObject(runes) && num(runes.system) !== undefined
       ? { system: num(runes.system) ?? 0, history: num(runes.history) ?? 0, summary: num(runes.summary) ?? 0 }
       : undefined;
   const offered = Array.isArray(detail.toolsOffered)
@@ -175,8 +175,8 @@ export function chunksOf(
   station: ToolStation | undefined,
 ): { chunks: Chunk[]; insufficient: boolean } | undefined {
   const output = station?.output;
-  if (!isRecord(output) || !Array.isArray(output.results)) return undefined;
-  const chunks = output.results.filter(isRecord).map((r, index): Chunk => ({
+  if (!isObject(output) || !Array.isArray(output.results)) return undefined;
+  const chunks = output.results.filter(isObject).map((r, index): Chunk => ({
     key: str(r.chunkId) ?? String(index),
     fileName: str(r.fileName) ?? "",
     section: Array.isArray(r.section) ? r.section.filter((s) => typeof s === "string") : [],

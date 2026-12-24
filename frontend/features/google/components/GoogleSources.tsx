@@ -73,10 +73,6 @@ function Body({
   );
 }
 
-/**
- * The KB page's "Google sources" section, under the file list. Hidden when the server has no Google configuration
- * and the KB has no sources; without a connection it points to Settings and holds Add with that reason.
- */
 /** What the section knows once its two reads are back: whether to show at all, and whether Add can work. */
 function sectionFacts(google: GoogleConnectionApi, sources: KbSources) {
   const connection = google.state.status === "ready" ? google.state.connection : undefined;
@@ -103,6 +99,10 @@ function NotConnected({ id, orgId }: { id: string; orgId: string }) {
   );
 }
 
+/**
+ * The KB page's "Google sources" section, under the file list. Hidden when the server has no Google configuration
+ * and the KB has no sources; without a connection it points to Settings and holds Add with that reason.
+ */
 export function GoogleSources({ orgId, kbId }: { orgId: string; kbId: string }) {
   const t = useTranslations("google.sources");
   const sources = useKbSources(orgId, kbId);

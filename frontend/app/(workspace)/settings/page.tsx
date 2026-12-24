@@ -19,11 +19,12 @@ const ORG_SCOPE = "org";
 
 type SearchParams = { tab?: string; scope?: string };
 
-function jobsRow(orgId: string | undefined, deadLetters: Promise<Loaded<DeadLetterSourceList[]>> | null) {
-  if (!orgId || !deadLetters) return null;
+/** `deadLetters` is null without an org: there is nothing to count for, so no row. */
+function jobsRow(deadLetters: Promise<Loaded<DeadLetterSourceList[]>> | null) {
+  if (!deadLetters) return null;
   return (
     <Suspense fallback={<JobsLinkSkeleton />}>
-      <SettingsJobsSection orgId={orgId} deadLetters={deadLetters} />
+      <SettingsJobsSection deadLetters={deadLetters} />
     </Suspense>
   );
 }
@@ -36,7 +37,7 @@ async function loadPlatform(access: Access, org: Org) {
   const deadLetters = org ? safeSectionRead(loadDeadLetters(org.id)) : null;
   const models = await getSettingsData(org?.id ?? null, access);
   if (!models) notFound();
-  return { models, jobsLink: jobsRow(org?.id, deadLetters) };
+  return { models, jobsLink: jobsRow(deadLetters) };
 }
 
 /**

@@ -22,7 +22,6 @@ export function safeSectionRead<T>(read: Promise<Loaded<T>>): Promise<Loaded<T>>
 export async function SettingsJobsSection({
   deadLetters: pending,
 }: {
-  orgId: string;
   deadLetters: Promise<Loaded<DeadLetterSourceList[]>>;
 }) {
   const deadLetters = await pending;

@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
 )
 
 const (
@@ -17,7 +18,6 @@ const (
 	reasonTooLarge = "too_large"
 	// reasonSessionGone marks the MCP_UNAVAILABLE of a 404 or 410: the server no longer knows the endpoint's session.
 	reasonSessionGone = "session_gone"
-	requestIDHeader   = "X-Request-Id"
 )
 
 type endpointTransport struct {
@@ -66,7 +66,7 @@ func (t *endpointTransport) roundTrip(req *http.Request) (*http.Response, error)
 			}
 		}
 	}
-	clone.Header.Del(requestIDHeader)
+	clone.Header.Del(requestid.Header)
 	response, err := t.base.RoundTrip(clone)
 	if err != nil {
 		return nil, err

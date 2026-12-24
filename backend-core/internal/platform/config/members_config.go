@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/url"
 	"time"
+
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 )
 
 // MembersConfig bounds org member invitations (spec 2026-12-05 §7.3).
@@ -22,7 +24,7 @@ func (c MembersConfig) validate() []error {
 
 // validatePublicWebURL checks the web origin that invitation emails link to.
 func validatePublicWebURL(raw string) []error {
-	if parsed, err := url.Parse(raw); err != nil || !parsed.IsAbs() || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+	if parsed, err := url.Parse(raw); err != nil || !parsed.IsAbs() || parsed.Host == "" || !outbound.IsSupportedScheme(parsed.Scheme) {
 		return []error{errors.New("CORE_PUBLIC_WEB_URL must be an absolute http(s) URL")}
 	}
 	return nil

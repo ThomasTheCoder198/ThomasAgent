@@ -86,7 +86,7 @@ func newMCPApprovalFixture(t *testing.T) (*chatHTTPFixture, *mcpNotesServer) {
 		transactor := postgres.NewTransactor(wf.pool)
 		servers, tools, sources := mcprepository.NewMCPServerRepo(), customapprepository.NewToolRepo(), customapprepository.NewAgentSourceRepo()
 		registry := mcpservice.NewMCPServerService(servers, tools, sources, vault.NewStore(cipher), transactor, audit.NewWriter(), mcpCfg.PrivateAllowlist)
-		dialer := mcpx.NewDialer(nil, mcpCfg, nil)
+		dialer := mcpx.NewDialer(nil, mcpCfg)
 		syncer := mcpservice.NewMCPSyncService(servers, tools, mcpclient.NewMCPToolClient(dialer, registry, chatMCPTimeout, nil), transactor, audit.NewWriter(), time.Now)
 		created, err := registry.Create(wf.ctx, mcpmodel.ServerInput{Slug: mcpApprovalSlug, Name: "Notes", URL: server.URL + "/mcp",
 			Transport: mcpx.TransportStreamableHTTP, AuthKind: mcpmodel.AuthNone})

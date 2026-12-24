@@ -1,7 +1,6 @@
 package ragx
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -13,8 +12,6 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/apptoken"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/calllog"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 )
 
 const (
@@ -154,33 +151,7 @@ func (c *Caller) CallAttachmentSearch(ctx context.Context, conversationID uuid.U
 		return ToolResult{}, err
 	}
 	defer cl.cancel()
-	req, err := http.NewRequestWithContext(cl.ctx, http.MethodPost, c.base.JoinPath(apiPrefix, toolsPath, string(ToolAttachmentSearch)).String(), bytes.NewReader(body))
-	if err != nil {
-		return ToolResult{}, errors.ErrInternalError.WithCause(fmt.Errorf("build ragx tool request: %w", err))
-	}
-	req.Header.Set(httpx.HeaderContentType, httpx.MediaTypeJSON)
-	markRepeatable(req.Header)
-	for _, edit := range cl.editors {
-		if err := edit(cl.ctx, req); err != nil {
-			return ToolResult{}, errors.ErrInternalError.WithCause(err)
-		}
-	}
-	res, err := c.http.Do(req) //nolint:bodyclose // check and readToolData close the body
-	traceID := responseTraceID(res)
-	failure := c.check(cl, res, err)
-	var data json.RawMessage
-	if failure == nil {
-		data, failure = c.readToolData(res)
-	}
-	errorCode := ""
-	if failure != nil {
-		errorCode = string(errors.CodeOf(failure))
-	}
-	c.toolLog.Tool(cl.ctx, calllog.ToolCall{App: appRagx, Tool: string(ToolAttachmentSearch), Duration: time.Since(start), ErrorCode: errorCode, RagxTraceID: traceID})
-	if failure != nil {
-		return ToolResult{TraceID: traceID}, failure
-	}
-	return ToolResult{Data: data, TraceID: traceID}, nil
+	return c.postTool(cl, ToolAttachmentSearch, body, start)
 }
 
 // attachmentSearchBody keeps the query and drops everything else the model wrote.

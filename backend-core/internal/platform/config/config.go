@@ -318,7 +318,7 @@ func (c EvalConfig) validateJudgeAndURL() []error {
 	if c.IngestUSDPerPage < 0 {
 		errs = append(errs, errors.New("CORE_EVAL_INGEST_USD_PER_PAGE must be >= 0"))
 	}
-	if parsed, err := url.Parse(c.BaseURL); err != nil || (parsed.Scheme != schemeHTTP && parsed.Scheme != schemeHTTPS) ||
+	if parsed, err := url.Parse(c.BaseURL); err != nil || !outbound.IsSupportedScheme(parsed.Scheme) ||
 		parsed.Host == "" || !isPlainBase(parsed) {
 		errs = append(errs, errors.New("CORE_EVAL_BASE_URL must be an http(s) URL without credentials, query or fragment"))
 	}
@@ -508,7 +508,7 @@ type RagxConfig struct {
 func (c RagxConfig) validate() []error {
 	var errs []error
 	parsed, err := url.Parse(c.URL)
-	if err != nil || (parsed.Scheme != schemeHTTP && parsed.Scheme != schemeHTTPS) || parsed.Host == "" {
+	if err != nil || !outbound.IsSupportedScheme(parsed.Scheme) || parsed.Host == "" {
 		errs = append(errs, errors.New("CORE_RAGX_URL must be an absolute http(s) URL"))
 	}
 	return append(errs, c.validateLimits()...)
@@ -740,16 +740,16 @@ func (c PasswordHashConfig) validate() []error {
 		errs = append(errs, errors.New("CORE_AUTH_PASSWORD_HASH_PARALLELISM must be >= 1"))
 	}
 	if c.SaltLength < MinimumArgonSaltLength {
-		errs = append(errs, errors.New("CORE_AUTH_PASSWORD_HASH_SALT_LENGTH must be >= 8"))
+		errs = append(errs, fmt.Errorf("CORE_AUTH_PASSWORD_HASH_SALT_LENGTH must be >= %d", MinimumArgonSaltLength))
 	}
 	if c.KeyLength < MinimumArgonKeyLength {
-		errs = append(errs, errors.New("CORE_AUTH_PASSWORD_HASH_KEY_LENGTH must be >= 16"))
+		errs = append(errs, fmt.Errorf("CORE_AUTH_PASSWORD_HASH_KEY_LENGTH must be >= %d", MinimumArgonKeyLength))
 	}
 	if c.Iterations < MinimumArgonIterations {
-		errs = append(errs, errors.New("CORE_AUTH_PASSWORD_HASH_ITERATIONS must be >= 2"))
+		errs = append(errs, fmt.Errorf("CORE_AUTH_PASSWORD_HASH_ITERATIONS must be >= %d", MinimumArgonIterations))
 	}
 	if c.MemoryKiB != ArgonMemoryKiB {
-		errs = append(errs, errors.New("CORE_AUTH_PASSWORD_HASH_MEMORY_KIB must equal 65536"))
+		errs = append(errs, fmt.Errorf("CORE_AUTH_PASSWORD_HASH_MEMORY_KIB must equal %d", ArgonMemoryKiB))
 	}
 	if c.MaxConcurrency < 1 {
 		errs = append(errs, errors.New("CORE_AUTH_PASSWORD_HASH_MAX_CONCURRENCY must be >= 1"))
@@ -832,7 +832,6 @@ const (
 	ArgonMemoryKiB                 uint32 = 65536
 	DefaultArgonConcurrency               = 4
 	MinimumSecretLength                   = 32
-	DefaultLoginEmailMaxAttempts          = 20
 	DefaultLoginIPMaxAttempts             = 100
 	DefaultArgonParallelism        uint8  = 1
 	DefaultArgonSaltLength         uint32 = 16
@@ -971,7 +970,7 @@ func (c Config) validateLoginLimiterKey() []error {
 	var errs []error
 	key := c.Auth.LoginLimiterKey
 	if len(key) < MinimumSecretLength {
-		errs = append(errs, errors.New("CORE_AUTH_LOGIN_LIMITER_KEY must be at least 32 characters"))
+		errs = append(errs, fmt.Errorf("CORE_AUTH_LOGIN_LIMITER_KEY must be at least %d characters", MinimumSecretLength))
 	}
 	if !strings.EqualFold(c.Environment, "dev") && strings.HasPrefix(strings.ToLower(key), "change-me") {
 		errs = append(errs, errors.New("CORE_AUTH_LOGIN_LIMITER_KEY must not use a change-me value outside dev"))
@@ -1025,7 +1024,7 @@ func validateOTLPURL(name, value string) []error {
 		return nil
 	}
 	parsed, err := url.Parse(value)
-	if err != nil || (parsed.Scheme != schemeHTTP && parsed.Scheme != schemeHTTPS) || parsed.Host == "" ||
+	if err != nil || !outbound.IsSupportedScheme(parsed.Scheme) || parsed.Host == "" ||
 		parsed.Path == "" || parsed.Path == rootPath {
 		return []error{errors.New(name + " must be a full http(s) URL including the signal path")}
 	}
@@ -1039,7 +1038,7 @@ func (c Config) validatePhoenixURL() []error {
 		return nil
 	}
 	parsed, err := url.Parse(c.PhoenixURL)
-	if err != nil || (parsed.Scheme != schemeHTTP && parsed.Scheme != schemeHTTPS) || parsed.Host == "" || !isPlainBase(parsed) {
+	if err != nil || !outbound.IsSupportedScheme(parsed.Scheme) || parsed.Host == "" || !isPlainBase(parsed) {
 		return []error{errors.New("CORE_PHOENIX_URL must be an http(s) URL without credentials, query or fragment")}
 	}
 	return nil

@@ -20,7 +20,7 @@ func TestGuardedClient_DialTimeoutUsesConfiguredCode(t *testing.T) {
 		Timeout:  time.Second,
 		Rejected: errors.ErrAppDestinationRejected, Unavailable: errors.ErrAppUnavailable, TimedOut: errors.ErrDependencyTimeout,
 	}
-	client, err := newGuardedClientWith(cfg,
+	client, err := NewGuardedClientWith(cfg,
 		&fakeResolver{addresses: []netip.Addr{netip.MustParseAddr("8.8.8.8")}},
 		&fakeDialer{err: &net.OpError{Op: "dial", Net: "tcp", Err: os.ErrDeadlineExceeded}},
 	)
@@ -79,7 +79,7 @@ func TestGuardedClient_UnreachableCodeForDNSAndConnectFailures(t *testing.T) {
 			dialer: &fakeDialer{err: &net.OpError{Op: "dial", Net: "tcp", Err: os.ErrPermission}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			client, err := newGuardedClientWith(cfg, tc.resolver, tc.dialer)
+			client, err := NewGuardedClientWith(cfg, tc.resolver, tc.dialer)
 			require.NoError(t, err)
 			defer client.CloseIdleConnections()
 			req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://x.invalid/", nil)

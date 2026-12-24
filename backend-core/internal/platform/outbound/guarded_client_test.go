@@ -77,7 +77,7 @@ func TestGuardedClient_SSRFTable(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.url, func(t *testing.T) {
 			dialer := &recordingDialer{}
-			client, err := outbound.NewGuardedClientForTest(appGuard(), resolver, dialer)
+			client, err := outbound.NewGuardedClientWith(appGuard(), resolver, dialer)
 			require.NoError(t, err)
 			req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, c.url, nil)
 			_, err = client.Do(req) //nolint:bodyclose // every case expects an error, so there is no response
@@ -126,7 +126,7 @@ func TestGuardedClient_LinkLocalStaysBlockedEvenWhenAllowlisted(t *testing.T) {
 	cfg.PrivateAllowlist = []string{"ll-app:8100"}
 	for _, address := range []string{"fe80::1", "169.254.10.10", "fd00::5"} {
 		dialer := &recordingDialer{}
-		client, err := outbound.NewGuardedClientForTest(cfg, fakeResolver{"ll-app": {netip.MustParseAddr(address)}}, dialer)
+		client, err := outbound.NewGuardedClientWith(cfg, fakeResolver{"ll-app": {netip.MustParseAddr(address)}}, dialer)
 		require.NoError(t, err)
 		req, _ := http.NewRequestWithContext(context.Background(), http.MethodPost, "http://ll-app:8100/t", nil)
 		_, err = client.Do(req)   //nolint:bodyclose // every case expects an error, so there is no response

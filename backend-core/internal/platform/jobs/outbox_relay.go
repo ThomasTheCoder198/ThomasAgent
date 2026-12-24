@@ -11,6 +11,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/metrics"
 )
 
@@ -45,7 +46,7 @@ func (r *OutboxRelay) Run(ctx context.Context) error {
 		// A batch that has started runs to its end: cancelling between XADD and COMMIT would publish the row twice.
 		batchCtx := context.WithoutCancel(ctx)
 		if _, err := r.PublishBatch(batchCtx); err != nil {
-			r.Log.ErrorContext(batchCtx, "outbox relay batch failed", "error_code", errors.CodeOf(err))
+			r.Log.ErrorContext(batchCtx, "outbox relay batch failed", logging.FieldErrorCode, errors.CodeOf(err))
 		}
 		r.recordBacklog(batchCtx)
 		select {
@@ -67,7 +68,7 @@ func (r *OutboxRelay) recordBacklog(ctx context.Context) {
 	err := r.Pool.QueryRow(ctx, `SELECT count(*), COALESCE(EXTRACT(EPOCH FROM now() - min(created_at)), 0)::float8
 		FROM outbox WHERE published_at IS NULL`).Scan(&pending, &oldestSeconds)
 	if err != nil {
-		r.Log.WarnContext(ctx, "outbox backlog query failed", "error_code", errors.CodeOf(errors.ToAppError(err)))
+		r.Log.WarnContext(ctx, "outbox backlog query failed", logging.FieldErrorCode, errors.CodeOf(err))
 		return
 	}
 	r.Metrics.SetOutboxBacklog(pending, time.Duration(oldestSeconds*float64(time.Second)))

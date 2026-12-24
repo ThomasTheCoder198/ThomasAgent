@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
 )
 
 func TestTransportOriginAndRedirect(t *testing.T) {
@@ -47,7 +48,7 @@ func TestTransportHeadersAndCap(t *testing.T) {
 	var calls atomic.Int32
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.Equal(t, "rotated", r.Header.Get("X-Api-Key"))
-		require.Empty(t, r.Header.Get(requestIDHeader))
+		require.Empty(t, r.Header.Get(requestid.Header))
 		w.Header().Set("Content-Type", "application/json")
 		w.(http.Flusher).Flush()
 		_, _ = io.WriteString(w, "12345")
@@ -56,7 +57,7 @@ func TestTransportHeadersAndCap(t *testing.T) {
 	origin, _ := url.Parse(ts.URL)
 	client := endpointClient(ts.Client(), origin, func(context.Context) (http.Header, error) {
 		calls.Add(1)
-		return http.Header{"X-Api-Key": []string{"rotated"}, requestIDHeader: []string{"private"}}, nil
+		return http.Header{"X-Api-Key": []string{"rotated"}, requestid.Header: []string{"private"}}, nil
 	}, 4)
 	for range 2 {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ts.URL, nil)
@@ -108,7 +109,7 @@ func TestListToolsPagination(t *testing.T) {
 			defer ts.Close()
 			cfg := testConfig()
 			cfg.ListMaxPages = limit
-			s, err := NewDialer(ts.Client(), cfg, nil).Connect(t.Context(), testEndpoint(ts.URL, TransportStreamableHTTP))
+			s, err := NewDialer(ts.Client(), cfg).Connect(t.Context(), testEndpoint(ts.URL, TransportStreamableHTTP))
 			require.NoError(t, err)
 			defer s.Close()
 			tools, err := s.ListTools(t.Context())
@@ -136,7 +137,7 @@ func TestSSECrossOriginEndpoint(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	defer ts.Close()
-	_, err := NewDialer(ts.Client(), testConfig(), nil).Connect(t.Context(), testEndpoint(ts.URL, TransportSSE))
+	_, err := NewDialer(ts.Client(), testConfig()).Connect(t.Context(), testEndpoint(ts.URL, TransportSSE))
 	require.ErrorIs(t, err, errors.ErrMCPDestinationRejected)
 	require.Zero(t, reached.Load())
 }

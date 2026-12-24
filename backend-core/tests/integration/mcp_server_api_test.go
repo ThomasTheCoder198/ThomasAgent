@@ -100,7 +100,7 @@ func newMCPFixture(t *testing.T, extraAllow ...string) *mcpFixture {
 		mcpservice.WithAuthorizationFlow(flow))
 	mcpService := mcpservice.NewMCPServerService(mcprepository.NewMCPServerRepo(), customapprepository.NewToolRepo(),
 		customapprepository.NewAgentSourceRepo(), store, postgres.NewTransactor(auth.pool), audit.NewWriter(), allowlist, mcpservice.WithOAuthTokens(oauthService))
-	toolClient := mcpclient.NewMCPToolClient(mcpx.NewDialer(nil, mcpCfg, nil), mcpService, mcpCfg.ToolTimeout, nil)
+	toolClient := mcpclient.NewMCPToolClient(mcpx.NewDialer(nil, mcpCfg), mcpService, mcpCfg.ToolTimeout, nil)
 	syncService := mcpservice.NewMCPSyncService(mcprepository.NewMCPServerRepo(), customapprepository.NewToolRepo(), toolClient,
 		postgres.NewTransactor(auth.pool), audit.NewWriter(), time.Now, mcpservice.WithOAuthDiscovery(oauthService))
 

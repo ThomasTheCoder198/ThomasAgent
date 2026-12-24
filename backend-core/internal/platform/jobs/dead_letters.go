@@ -10,10 +10,10 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
 const (
-	fieldCursor = "cursor"
 	// deadLetterScanPage is how many entries one XREVRANGE reads while List looks for the tenant's own.
 	deadLetterScanPage = 256
 	// exclusiveStartPrefix makes XREVRANGE skip the id that follows it (Redis 6.2+).
@@ -100,7 +100,7 @@ func deadLetterPageStart(after string) (string, error) {
 		return newestEntry, nil
 	}
 	if !isEntryID(after) {
-		return "", errors.FieldError(fieldCursor, errors.FieldCodeInvalid)
+		return "", errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
 	}
 	return exclusiveStartPrefix + after, nil
 }

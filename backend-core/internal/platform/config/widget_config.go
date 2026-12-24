@@ -2,8 +2,11 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"net/url"
 	"time"
+
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 )
 
 // WidgetConfig bounds the public widget (M7 R3, R6, R8, R18). It is off by default: the second listener, the
@@ -41,10 +44,10 @@ func (c WidgetConfig) validate() []error {
 		return errs
 	}
 	if len(c.TokenKey) < MinimumSecretLength {
-		errs = append(errs, errors.New("CORE_WIDGET_TOKEN_KEY must be at least 32 characters when the widget is enabled"))
+		errs = append(errs, fmt.Errorf("CORE_WIDGET_TOKEN_KEY must be at least %d characters when the widget is enabled", MinimumSecretLength))
 	}
 	if len(c.LimiterKey) < MinimumSecretLength {
-		errs = append(errs, errors.New("CORE_WIDGET_LIMITER_KEY must be at least 32 characters when the widget is enabled"))
+		errs = append(errs, fmt.Errorf("CORE_WIDGET_LIMITER_KEY must be at least %d characters when the widget is enabled", MinimumSecretLength))
 	}
 	if !isAbsoluteOrigin(c.PublicOrigin) {
 		errs = append(errs, errors.New("CORE_WIDGET_PUBLIC_ORIGIN must be an absolute http(s) origin without path or query"))
@@ -86,8 +89,8 @@ func (c WidgetConfig) validatePositive() []error {
 // isAbsoluteOrigin accepts scheme://host[:port] only; the widget origin is compared and sent as a CSP source.
 func isAbsoluteOrigin(raw string) bool {
 	parsed, err := url.Parse(raw)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
+	if err != nil || !outbound.IsSupportedScheme(parsed.Scheme) || parsed.Hostname() == "" {
 		return false
 	}
-	return parsed.User == nil && (parsed.Path == "" || parsed.Path == "/") && parsed.RawQuery == "" && parsed.Fragment == ""
+	return parsed.User == nil && (parsed.Path == "" || parsed.Path == rootPath) && parsed.RawQuery == "" && parsed.Fragment == ""
 }

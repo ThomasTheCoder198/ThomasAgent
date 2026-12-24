@@ -138,7 +138,7 @@ func validCallbackURL(raw string) bool {
 	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return false
 	}
-	return parsed.Scheme == "https" || parsed.Scheme == "http"
+	return outbound.IsSupportedScheme(parsed.Scheme)
 }
 
 // AuditRetentionConfig bounds the purge of tool.call audit rows (M3b OD-5); other audit actions are kept.

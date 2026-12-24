@@ -160,7 +160,7 @@ func newComposioRunWorld(t *testing.T, f *workerFixture) *composioRunWorld {
 	guarded, err := outbound.NewGuardedClient(composioclient.GuardConfig(composioCfg, mcpCfg.PrivateAllowlist))
 	require.NoError(t, err)
 	rest := composioclient.NewComposioRESTClient(guarded, composioCfg, logger(t, f.logs))
-	dialer := mcpx.NewDialer(nil, mcpCfg, nil)
+	dialer := mcpx.NewDialer(nil, mcpCfg)
 	tools, sources := customapprepository.NewToolRepo(), customapprepository.NewAgentSourceRepo()
 	transactor := postgres.NewTransactor(f.pool)
 	svc := composioservice.NewComposioService(composiorepository.NewComposioRepo(), tools, composioRunKey, rest, transactor, audit.NewWriter(),

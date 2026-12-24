@@ -80,11 +80,19 @@ func Identity(hmacKey []byte, value string) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-func (l *RedisLimiter) Allow(ctx context.Context, limit Limit, identity string) (Decision, error) {
+// key is the Redis counter of identity under limit; a limiter or limit that could not bound anything is refused.
+func (l *RedisLimiter) key(limit Limit, identity string) (string, error) {
 	if len(l.hmacKey) < config.MinimumSecretLength || limit.Name == "" || limit.Max < 1 || limit.Window <= 0 {
-		return Decision{}, errors.ErrInternalError
+		return "", errors.ErrInternalError
 	}
-	key := l.keyPrefix + keySeparator + limit.Name + keySeparator + Identity(l.hmacKey, identity)
+	return l.keyPrefix + keySeparator + limit.Name + keySeparator + Identity(l.hmacKey, identity), nil
+}
+
+func (l *RedisLimiter) Allow(ctx context.Context, limit Limit, identity string) (Decision, error) {
+	key, err := l.key(limit, identity)
+	if err != nil {
+		return Decision{}, err
+	}
 	reply, err := l.script.Run(ctx, l.redisClient, []string{key}, max(limit.Window.Milliseconds(), 1)).Int64Slice()
 	if err != nil {
 		return Decision{}, errors.ErrInternalError.WithCause(fmt.Errorf("rate limiter %q increment: %w", limit.Name, err))
@@ -101,10 +109,10 @@ func (l *RedisLimiter) Allow(ctx context.Context, limit Limit, identity string) 
 // Peek reports whether identity is already over limit without counting a hit: a counter above Max is refused, one at
 // or below Max is allowed. A caller that counts only failures peeks first so a blocked client stays blocked.
 func (l *RedisLimiter) Peek(ctx context.Context, limit Limit, identity string) (Decision, error) {
-	if len(l.hmacKey) < config.MinimumSecretLength || limit.Name == "" || limit.Max < 1 || limit.Window <= 0 {
-		return Decision{}, errors.ErrInternalError
+	key, err := l.key(limit, identity)
+	if err != nil {
+		return Decision{}, err
 	}
-	key := l.keyPrefix + keySeparator + limit.Name + keySeparator + Identity(l.hmacKey, identity)
 	count, err := l.redisClient.Get(ctx, key).Int64()
 	switch {
 	case stderrors.Is(err, redis.Nil):

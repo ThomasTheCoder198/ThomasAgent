@@ -41,7 +41,7 @@ func newComposioApprovalFixture(t *testing.T) (*chatHTTPFixture, *fakeComposio) 
 		composioCfg := config.ComposioConfig{BaseURL: fake.URL, Timeout: 5 * time.Second, MaxToolkits: composioMaxToolkit}
 		guarded, err := outbound.NewGuardedClient(composioclient.GuardConfig(composioCfg, mcpCfg.PrivateAllowlist))
 		require.NoError(t, err)
-		dialer := mcpx.NewDialer(nil, mcpCfg, nil)
+		dialer := mcpx.NewDialer(nil, mcpCfg)
 		tools, sources := customapprepository.NewToolRepo(), customapprepository.NewAgentSourceRepo()
 		transactor := postgres.NewTransactor(wf.pool)
 		svc := composioservice.NewComposioService(composiorepository.NewComposioRepo(), tools, composioRunKey,

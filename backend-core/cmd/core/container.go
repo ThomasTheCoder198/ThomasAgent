@@ -148,12 +148,12 @@ func newAppHTTPClient(cfg config.CustomAppConfig, recorder outbound.Recorder) (*
 
 // newMCPDialer is the transport chain of MCP calls: the SSRF guard inside the outbound metrics (`target="mcp"`). Unlike
 // Apps, MCP servers are third parties: X-Request-Id is not forwarded (R17). Timeouts belong to the dialer and each call.
-func newMCPDialer(cfg config.MCPConfig, recorder outbound.Recorder, log *slog.Logger) (mcpx.Dialer, error) {
+func newMCPDialer(cfg config.MCPConfig, recorder outbound.Recorder) (mcpx.Dialer, error) {
 	client, err := newMCPHTTPClient(cfg, recorder)
 	if err != nil {
 		return nil, err
 	}
-	return mcpx.NewDialer(client, cfg, log), nil
+	return mcpx.NewDialer(client, cfg), nil
 }
 
 // newMCPHTTPClient is the guarded, instrumented client shared by the dialer and OAuth discovery.
@@ -219,7 +219,7 @@ func (rt *coreRuntime) initClientContainer(signingKey ed25519.PrivateKey) (Clien
 	if err != nil {
 		return ClientContainer{}, err
 	}
-	mcpDialer := mcpx.NewDialer(mcpHTTP, rt.cfg.MCP, rt.log)
+	mcpDialer := mcpx.NewDialer(mcpHTTP, rt.cfg.MCP)
 	composio, err := newComposioClient(rt.cfg.Composio, rt.cfg.MCP.PrivateAllowlist, recorder, rt.log)
 	if err != nil {
 		return ClientContainer{}, err

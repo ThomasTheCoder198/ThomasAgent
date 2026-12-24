@@ -383,7 +383,7 @@ func TestRunCaller_NoRequestIDHeaderReachesTheServer(t *testing.T) {
 	t.Cleanup(ts.Close)
 	cfg := config.MCPConfig{ConnectTimeout: time.Second, ToolTimeout: time.Second, MaxResponseBytes: 1 << 20, ListMaxPages: 3}
 	client := &http.Client{Transport: outbound.Instrument(http.DefaultTransport, outbound.TargetMCP, nil, false)}
-	dialer := mcpx.NewDialer(client, cfg, nil)
+	dialer := mcpx.NewDialer(client, cfg)
 	row := mcpmodel.Server{ID: uuid.New(), Slug: "sample", Name: "Sample", URL: ts.URL, Transport: mcpx.TransportStreamableHTTP}
 	factory := mcpclient.NewRunCallerFactory(dialer, &fakeServers{servers: map[uuid.UUID]mcpmodel.Server{row.ID: row}}, &fakeHeaders{}, &recordedMarker{}, outputCap, &recordedToolLog{}, nil)
 	ctx := requestid.NewContext(t.Context(), requestid.NewRequest())

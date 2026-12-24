@@ -14,7 +14,7 @@ import (
 func TestConnectSessionGone(t *testing.T) {
 	for status, gone := range map[int]bool{http.StatusNotFound: true, http.StatusGone: true, http.StatusInternalServerError: false, http.StatusBadRequest: false} {
 		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
-		_, err := NewDialer(ts.Client(), testConfig(), nil).Connect(t.Context(), testEndpoint(ts.URL, TransportStreamableHTTP))
+		_, err := NewDialer(ts.Client(), testConfig()).Connect(t.Context(), testEndpoint(ts.URL, TransportStreamableHTTP))
 		ts.Close()
 		require.Error(t, err, status)
 		require.Equal(t, gone, IsSessionGone(err), "status %d: %v", status, err)

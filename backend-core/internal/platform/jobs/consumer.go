@@ -23,6 +23,11 @@ const (
 	streamStartID   = "0"
 	newMessagesID   = ">"
 	autoClaimStart  = "0-0"
+
+	logStream     = "stream"
+	logEntryID    = "id"
+	logOutboxID   = "outbox_id"
+	logDeliveries = "deliveries"
 )
 
 type Message struct {
@@ -122,10 +127,7 @@ func (c *Consumer) EnsureGroup(ctx context.Context) error {
 }
 
 func (c *Consumer) Run(ctx context.Context, handler Handler) error {
-	capacity := c.Concurrency
-	if capacity < 1 {
-		capacity = 1
-	}
+	capacity := max(c.Concurrency, 1)
 	var inFlight sync.WaitGroup
 	for range capacity {
 		inFlight.Add(1)
@@ -133,7 +135,7 @@ func (c *Consumer) Run(ctx context.Context, handler Handler) error {
 			defer inFlight.Done()
 			for ctx.Err() == nil {
 				if err := c.PollOnce(ctx, handler); err != nil && !stderrors.Is(err, context.Canceled) {
-					c.Log.ErrorContext(ctx, "stream poll failed", "stream", c.Stream, "error_code", errors.CodeOf(err))
+					c.Log.ErrorContext(ctx, "stream poll failed", logStream, c.Stream, logging.FieldErrorCode, errors.CodeOf(err))
 				}
 			}
 		}()
@@ -151,7 +153,7 @@ func (c *Consumer) Run(ctx context.Context, handler Handler) error {
 	case <-finished:
 	case <-timer.C:
 		// The handlers keep running detached; the caller must not close its pool as if they had stopped.
-		c.Log.WarnContext(ctx, "consumer drain timed out with handlers still running", "stream", c.Stream, "in_flight", c.inFlight.count(), "drain_timeout_ms", c.DrainTimeout.Milliseconds())
+		c.Log.WarnContext(ctx, "consumer drain timed out with handlers still running", logStream, c.Stream, "in_flight", c.inFlight.count(), "drain_timeout_ms", c.DrainTimeout.Milliseconds())
 	}
 	return nil
 }
@@ -223,26 +225,26 @@ func (c *Consumer) handle(ctx context.Context, raw redis.XMessage, handler Handl
 	ctx = requestid.NewContext(tenant.WithID(ctx, tenantID), requestID)
 	deliveries, err := c.deliveries(ctx, raw.ID)
 	if err != nil {
-		c.Log.ErrorContext(ctx, "read delivery count failed", "id", raw.ID, "error_code", errors.CodeOf(err))
+		c.Log.ErrorContext(ctx, "read delivery count failed", logEntryID, raw.ID, logging.FieldErrorCode, errors.CodeOf(err))
 		return
 	}
 	msg := toMessage(c.Stream, raw, requestID, deliveries)
 	start := time.Now()
-	herr := handler(ctx, msg)
+	handlerErr := handler(ctx, msg)
 	took := time.Since(start)
 	elapsed := took.Milliseconds()
-	if herr == nil {
+	if handlerErr == nil {
 		c.ack(ctx, raw.ID)
 		c.observe(metrics.OutcomeSuccess, took)
-		c.Log.InfoContext(ctx, "job handled", "stream", c.Stream, "id", raw.ID, "outbox_id", msg.OutboxID, "deliveries", deliveries, logging.FieldDurationMS, elapsed)
+		c.Log.InfoContext(ctx, "job handled", logStream, c.Stream, logEntryID, raw.ID, logOutboxID, msg.OutboxID, logDeliveries, deliveries, logging.FieldDurationMS, elapsed)
 		return
 	}
-	if deliveries >= int64(c.MaxDeliveries) || (c.Retryable != nil && !c.Retryable(herr)) {
-		c.deadLetter(ctx, msg, herr, took)
+	if deliveries >= int64(c.MaxDeliveries) || (c.Retryable != nil && !c.Retryable(handlerErr)) {
+		c.deadLetter(ctx, msg, handlerErr, took)
 		return
 	}
 	c.observe(metrics.OutcomeRetry, took)
-	c.Log.WarnContext(ctx, "job failed, will retry", "stream", c.Stream, "id", raw.ID, "outbox_id", msg.OutboxID, "deliveries", deliveries, "error_code", errors.CodeOf(herr), logging.FieldDurationMS, elapsed)
+	c.Log.WarnContext(ctx, "job failed, will retry", logStream, c.Stream, logEntryID, raw.ID, logOutboxID, msg.OutboxID, logDeliveries, deliveries, logging.FieldErrorCode, errors.CodeOf(handlerErr), logging.FieldDurationMS, elapsed)
 }
 
 // messageRequestID trusts only well-formed ids; entries from an older relay or forged entries get a fresh job id.
@@ -266,7 +268,7 @@ func (c *Consumer) deliveries(ctx context.Context, id string) (int64, error) {
 
 func (c *Consumer) ack(ctx context.Context, id string) {
 	if err := c.Redis.XAck(ctx, c.Stream, c.GroupName, id).Err(); err != nil {
-		c.Log.ErrorContext(ctx, "xack failed", "id", id, "error_code", errors.CodeOf(err))
+		c.Log.ErrorContext(ctx, "xack failed", logEntryID, id, logging.FieldErrorCode, errors.CodeOf(err))
 	}
 }
 
@@ -277,11 +279,11 @@ func (c *Consumer) deadLetter(ctx context.Context, m Message, cause error, took 
 		StreamFieldTenantID: m.TenantID, StreamFieldTraceParent: m.TraceParent,
 	}
 	if err := c.Redis.XAdd(ctx, &redis.XAddArgs{Stream: c.Stream + DeadLetterSuffix, Values: values}).Err(); err != nil {
-		c.Log.ErrorContext(ctx, "dead-letter failed; leaving message pending", "id", m.StreamEntryID, "error_code", errors.CodeOf(err))
+		c.Log.ErrorContext(ctx, "dead-letter failed; leaving message pending", logEntryID, m.StreamEntryID, logging.FieldErrorCode, errors.CodeOf(err))
 		return
 	}
 	c.ack(ctx, m.StreamEntryID)
-	c.Log.ErrorContext(ctx, "job moved to DLQ", "stream", c.Stream, "id", m.StreamEntryID, "outbox_id", m.OutboxID, "deliveries", m.Deliveries, "error_code", errors.CodeOf(cause), logging.FieldDurationMS, took.Milliseconds())
+	c.Log.ErrorContext(ctx, "job moved to DLQ", logStream, c.Stream, logEntryID, m.StreamEntryID, logOutboxID, m.OutboxID, logDeliveries, m.Deliveries, logging.FieldErrorCode, errors.CodeOf(cause), logging.FieldDurationMS, took.Milliseconds())
 	c.observe(metrics.OutcomeDeadLetter, took)
 }
 

@@ -58,6 +58,11 @@ func (c *Caller) CallTool(ctx context.Context, kbID uuid.UUID, tool ToolName, in
 		return ToolResult{}, err
 	}
 	defer cl.cancel()
+	return c.postTool(cl, tool, body, start)
+}
+
+// postTool sends a tool body on an already signed call, then records the outcome in the tool log.
+func (c *Caller) postTool(cl call, tool ToolName, body []byte, start time.Time) (ToolResult, error) {
 	req, err := http.NewRequestWithContext(cl.ctx, http.MethodPost, c.base.JoinPath(apiPrefix, toolsPath, string(tool)).String(), bytes.NewReader(body))
 	if err != nil {
 		return ToolResult{}, errors.ErrInternalError.WithCause(fmt.Errorf("build ragx tool request: %w", err))

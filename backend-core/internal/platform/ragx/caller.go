@@ -29,8 +29,6 @@ const (
 	fieldTarget      = "target"
 	fieldOperation   = "operation"
 	fieldStatus      = "status"
-	fieldOutcome     = "outcome"
-	fieldErrorCode   = "error_code"
 	fieldRagxTraceID = "ragx_trace_id"
 	fieldMethod      = "method"
 	fieldRoute       = "route"
@@ -168,9 +166,9 @@ func (c *Caller) logCall(cl call, status int, traceID string, failure error) {
 	if failure != nil {
 		// Warn, not error: the HTTP or job boundary logs the failure once at its own level.
 		level, outcome = slog.LevelWarn, metrics.OutcomeError
-		attrs = append(attrs, slog.String(fieldErrorCode, string(errors.CodeOf(failure))))
+		attrs = append(attrs, slog.String(logging.FieldErrorCode, string(errors.CodeOf(failure))))
 	}
-	attrs = append(attrs, slog.String(fieldOutcome, outcome))
+	attrs = append(attrs, slog.String(logging.FieldOutcome, outcome))
 	c.log.LogAttrs(cl.ctx, level, logEvent, attrs...)
 }
 

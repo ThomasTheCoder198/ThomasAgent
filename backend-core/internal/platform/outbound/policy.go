@@ -127,7 +127,7 @@ func (p *policy) validateURL(destination *url.URL) error {
 	if !validURLAuthority(destination) {
 		return p.rejected.WithMessage("outbound URL is invalid")
 	}
-	if destination.Scheme != schemeHTTPS && destination.Scheme != schemeHTTP {
+	if !IsSupportedScheme(destination.Scheme) {
 		return p.rejected.WithMessage("outbound scheme is not permitted")
 	}
 	port := effectivePort(destination)

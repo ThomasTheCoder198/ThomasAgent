@@ -2,6 +2,7 @@ package config
 
 import (
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -35,7 +36,7 @@ func (c MCPServerConfig) validate() []error {
 		return errs
 	}
 	if len(c.LimiterKey) < MinimumSecretLength {
-		errs = append(errs, errors.New("CORE_MCP_SERVER_LIMITER_KEY must be at least 32 characters when the MCP server is enabled"))
+		errs = append(errs, fmt.Errorf("CORE_MCP_SERVER_LIMITER_KEY must be at least %d characters when the MCP server is enabled", MinimumSecretLength))
 	}
 	if !isAbsoluteOrigin(c.PublicOrigin) {
 		errs = append(errs, errors.New("CORE_MCP_SERVER_PUBLIC_ORIGIN must be an absolute http(s) origin without path or query"))

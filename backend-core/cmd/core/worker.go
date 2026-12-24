@@ -131,7 +131,7 @@ func (rt *coreRuntime) newMCPRefreshJob(pool *pgxpool.Pool, redisClient *redis.C
 	if rt.metrics != nil {
 		recorder = rt.metrics
 	}
-	dialer, err := newMCPDialer(rt.cfg.MCP, recorder, rt.log)
+	dialer, err := newMCPDialer(rt.cfg.MCP, recorder)
 	if err != nil {
 		return nil, err
 	}

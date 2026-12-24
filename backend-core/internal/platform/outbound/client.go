@@ -24,11 +24,6 @@ type Dialer interface {
 	DialContext(context.Context, string, string) (net.Conn, error)
 }
 
-type (
-	resolver = Resolver
-	dialer   = Dialer
-)
-
 // GuardConfig carries the transport limits and the per-target catalog mapping: one SSRF policy serves the LLM
 // provider and Custom App calls, and each reports its own error codes.
 type GuardConfig struct {
@@ -55,18 +50,13 @@ func llmGuard(timeout time.Duration, privateAllowlist []string) GuardConfig {
 }
 
 func NewGuardedClient(cfg GuardConfig) (*http.Client, error) {
-	return newGuardedClientWith(cfg, &net.Resolver{}, &net.Dialer{Timeout: cfg.Timeout})
+	return NewGuardedClientWith(cfg, &net.Resolver{}, &net.Dialer{Timeout: cfg.Timeout})
 }
 
 // NewGuardedClientWith is NewGuardedClient with a caller-chosen resolver and dialer. cfg.Timeout still bounds the TLS
 // handshake, the response headers and idle connections, so a caller whose requests run longer than its connect timeout
 // sets Timeout to the longest request and bounds the dial itself through its dialer.
 func NewGuardedClientWith(cfg GuardConfig, lookup Resolver, connection Dialer) (*http.Client, error) {
-	return newGuardedClientWith(cfg, lookup, connection)
-}
-
-// newGuardedClientWith is the test seam: tests inject a resolver and a dialer so the policy runs without sockets.
-func newGuardedClientWith(cfg GuardConfig, lookup resolver, connection dialer) (*http.Client, error) {
 	if cfg.Timeout <= 0 {
 		return nil, errors.ErrValidationFailed.WithMessage("outbound timeout must be positive")
 	}
@@ -91,7 +81,7 @@ func (p *policy) rejectRedirect(*http.Request, []*http.Request) error {
 	return p.rejected.WithMessage("outbound redirects are not permitted")
 }
 
-func (p *policy) dialContext(ctx context.Context, network, destination string, lookup resolver, connection dialer) (net.Conn, error) {
+func (p *policy) dialContext(ctx context.Context, network, destination string, lookup Resolver, connection Dialer) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(destination)
 	if err != nil || !validHost(host) || !validPort(port) {
 		return nil, p.rejected
@@ -121,7 +111,7 @@ func (p *policy) dialContext(ctx context.Context, network, destination string, l
 	return nil, p.safeNetworkError(ctx, lastDialError)
 }
 
-func resolveAddresses(ctx context.Context, host string, lookup resolver) ([]netip.Addr, error) {
+func resolveAddresses(ctx context.Context, host string, lookup Resolver) ([]netip.Addr, error) {
 	if address, err := netip.ParseAddr(host); err == nil {
 		return []netip.Addr{address}, nil
 	}

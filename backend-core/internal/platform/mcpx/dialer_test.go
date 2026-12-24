@@ -67,7 +67,7 @@ func TestSession(t *testing.T) {
 	for _, kind := range []Transport{TransportStreamableHTTP, TransportSSE} {
 		t.Run(string(kind), func(t *testing.T) {
 			ts := testServer(t, kind)
-			s, err := NewDialer(ts.Client(), testConfig(), nil).Connect(t.Context(), testEndpoint(ts.URL, kind))
+			s, err := NewDialer(ts.Client(), testConfig()).Connect(t.Context(), testEndpoint(ts.URL, kind))
 			require.NoError(t, err)
 			defer s.Close()
 			tools, err := s.ListTools(t.Context())
@@ -100,7 +100,7 @@ func TestConnectFailures(t *testing.T) {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }))
 			defer ts.Close()
-			_, err := NewDialer(ts.Client(), testConfig(), nil).Connect(t.Context(), testEndpoint(ts.URL, TransportStreamableHTTP))
+			_, err := NewDialer(ts.Client(), testConfig()).Connect(t.Context(), testEndpoint(ts.URL, TransportStreamableHTTP))
 			if status == 500 {
 				require.ErrorIs(t, err, errors.ErrMCPUnavailable)
 			} else {
@@ -113,7 +113,7 @@ func TestConnectFailures(t *testing.T) {
 	cfg := testConfig()
 	cfg.ConnectTimeout = 20 * time.Millisecond
 	start := time.Now()
-	_, err := NewDialer(ts.Client(), cfg, nil).Connect(t.Context(), testEndpoint(ts.URL, TransportStreamableHTTP))
+	_, err := NewDialer(ts.Client(), cfg).Connect(t.Context(), testEndpoint(ts.URL, TransportStreamableHTTP))
 	require.ErrorIs(t, err, errors.ErrMCPUnavailable)
 	require.Less(t, time.Since(start), time.Second)
 }
@@ -122,7 +122,7 @@ func TestOversizeResponse(t *testing.T) {
 	ts := testServer(t, TransportStreamableHTTP)
 	cfg := testConfig()
 	cfg.MaxResponseBytes = 2048
-	s, err := NewDialer(ts.Client(), cfg, nil).Connect(t.Context(), testEndpoint(ts.URL, TransportStreamableHTTP))
+	s, err := NewDialer(ts.Client(), cfg).Connect(t.Context(), testEndpoint(ts.URL, TransportStreamableHTTP))
 	require.NoError(t, err)
 	defer s.Close()
 	_, err = s.CallTool(t.Context(), "read", json.RawMessage(`{"mode":"large"}`), WithMaxOutputChars(testOutputCap))
@@ -136,7 +136,7 @@ func TestCallTimeoutAndInputObject(t *testing.T) {
 	ts := testServer(t, TransportStreamableHTTP)
 	cfg := testConfig()
 	cfg.ToolTimeout = 30 * time.Millisecond
-	s, err := NewDialer(ts.Client(), cfg, nil).Connect(t.Context(), testEndpoint(ts.URL, TransportStreamableHTTP))
+	s, err := NewDialer(ts.Client(), cfg).Connect(t.Context(), testEndpoint(ts.URL, TransportStreamableHTTP))
 	require.NoError(t, err)
 	defer s.Close()
 	for _, input := range []string{`null`, `[]`, `"text"`, `{}`, `{} {}`, `{`} {
@@ -155,10 +155,10 @@ func TestCallTimeoutAndInputObject(t *testing.T) {
 
 func TestDefaultGuard(t *testing.T) {
 	ts := testServer(t, TransportStreamableHTTP)
-	_, err := NewDialer(nil, testConfig(), nil).Connect(t.Context(), testEndpoint(ts.URL, TransportStreamableHTTP))
+	_, err := NewDialer(nil, testConfig()).Connect(t.Context(), testEndpoint(ts.URL, TransportStreamableHTTP))
 	require.ErrorIs(t, err, errors.ErrMCPDestinationRejected)
 	for _, endpoint := range []string{"file:///private", "https://user:secret@example.com/mcp", "http://169.254.169.254/mcp"} {
-		_, err = NewDialer(nil, testConfig(), nil).Connect(t.Context(), testEndpoint(endpoint, TransportStreamableHTTP))
+		_, err = NewDialer(nil, testConfig()).Connect(t.Context(), testEndpoint(endpoint, TransportStreamableHTTP))
 		require.ErrorIs(t, err, errors.ErrMCPDestinationRejected)
 	}
 }
@@ -169,7 +169,7 @@ func TestCallToolRequiresAnExplicitOutputCapAndAppliesIt(t *testing.T) {
 	for _, tr := range []Transport{TransportStreamableHTTP, TransportSSE} {
 		t.Run(string(tr), func(t *testing.T) {
 			ts := testServer(t, tr)
-			s, err := NewDialer(ts.Client(), testConfig(), nil).Connect(t.Context(), testEndpoint(ts.URL, tr))
+			s, err := NewDialer(ts.Client(), testConfig()).Connect(t.Context(), testEndpoint(ts.URL, tr))
 			require.NoError(t, err)
 			defer s.Close()
 			_, err = s.CallTool(t.Context(), "read", json.RawMessage(`{}`))

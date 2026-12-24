@@ -13,11 +13,10 @@ import (
 	"go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 )
 
 const (
-	headerAuthorization = "Authorization"
-	bearerPrefix        = "Bearer "
 	// attrProjectName groups spans in Phoenix, as ragx's tracing does.
 	attrProjectName = "openinference.project.name"
 )
@@ -37,7 +36,7 @@ func SetupTracing(ctx context.Context, serviceName, env string, cfg config.Trace
 	}
 	options := []otlptracehttp.Option{otlptracehttp.WithEndpointURL(cfg.OTLPEndpoint)}
 	if cfg.APIKey != "" {
-		options = append(options, otlptracehttp.WithHeaders(map[string]string{headerAuthorization: bearerPrefix + cfg.APIKey}))
+		options = append(options, otlptracehttp.WithHeaders(map[string]string{httpx.HeaderAuthorization: httpx.AuthSchemeBearer + " " + cfg.APIKey}))
 	}
 	exporter, err := otlptracehttp.New(ctx, options...)
 	if err != nil {

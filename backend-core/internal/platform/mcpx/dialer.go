@@ -78,7 +78,7 @@ type dialer struct {
 
 // NewDialer accepts a guarded, instrumented client from the composition root. A nil client builds the guard directly.
 // Logging belongs to the caller; SDK logging is discarded to keep third-party content out of boundary logs.
-func NewDialer(httpClient *http.Client, cfg config.MCPConfig, _ *slog.Logger) Dialer {
+func NewDialer(httpClient *http.Client, cfg config.MCPConfig) Dialer {
 	return &dialer{httpClient: httpClient, cfg: cfg}
 }
 
@@ -114,7 +114,7 @@ func (d *dialer) client(ep Endpoint) (*http.Client, error) {
 }
 
 func (d *dialer) connect(ctx context.Context, transport mcp.Transport) (Session, error) {
-	clientSDK := mcp.NewClient(&mcp.Implementation{Name: clientName, Version: coreVersion()}, &mcp.ClientOptions{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), MultiRoundTrip: &mcp.MultiRoundTripOptions{Disabled: true}})
+	clientSDK := mcp.NewClient(&mcp.Implementation{Name: clientName, Version: CoreVersion()}, &mcp.ClientOptions{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), MultiRoundTrip: &mcp.MultiRoundTripOptions{Disabled: true}})
 	// SSE owns its initial GET for the session's lifetime. Cancel only failed handshakes or a closed session.
 	ctx, state := operationContext(ctx)
 	connectCtx, cancel := context.WithCancel(ctx)
@@ -142,12 +142,10 @@ func (d *dialer) transport(ep Endpoint, client *http.Client) (mcp.Transport, err
 	}
 }
 
-func coreVersion() string {
+// CoreVersion is the version core reports as an MCP implementation, client or server.
+func CoreVersion() string {
 	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
 		return info.Main.Version
 	}
 	return developmentVersion
 }
-
-// CoreVersion is the version core reports as an MCP implementation, client or server.
-func CoreVersion() string { return coreVersion() }

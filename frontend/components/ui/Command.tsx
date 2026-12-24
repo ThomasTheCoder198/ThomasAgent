@@ -79,7 +79,7 @@ export function CommandSeparator({ className, ...props }: ComponentProps<typeof 
   );
 }
 
-/** Rows are 10px-radius (DESIGN.md Shapes), 40px tall (44px below md); the highlighted row takes the accent fill. */
+/** Rows are 10px-radius (`rounded-md`), 40px tall (44px below md); the highlighted row takes the accent fill. */
 export function CommandItem({ className, ...props }: ComponentProps<typeof CommandPrimitive.Item>) {
   return (
     <CommandPrimitive.Item

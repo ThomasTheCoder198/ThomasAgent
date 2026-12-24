@@ -6,6 +6,7 @@ import type { ComponentProps, RefObject } from "react";
 import { cn } from "@/lib/cn";
 
 import { buttonVariants, type ButtonProps } from "./Button";
+import { MODAL_CONTENT_CLASS, MODAL_OVERLAY_CLASS } from "./modal-classes";
 import { OsTitlebar, OsWindow, OsWindowBody } from "./OsWindow";
 import { useModalLayer } from "./useModalLayer";
 
@@ -24,10 +25,7 @@ export function AlertDialogOverlay({
   return (
     <AlertDialogPrimitive.Overlay
       data-slot="alert-dialog-overlay"
-      className={cn(
-        "os-backdrop data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-40 duration-200",
-        className,
-      )}
+      className={cn(MODAL_OVERLAY_CLASS, className)}
       {...props}
     />
   );
@@ -50,10 +48,7 @@ export function AlertDialogContent({
         data-slot="alert-dialog-content"
         {...props}
         {...layer}
-        className={cn(
-          "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 fixed top-1/2 left-1/2 z-50 max-h-(--layer-max-height) w-(--layer-fit-width) max-w-md -translate-x-1/2 -translate-y-1/2 duration-200",
-          className,
-        )}
+        className={cn(MODAL_CONTENT_CLASS, className)}
       >
         <OsWindow>
           <OsTitlebar />

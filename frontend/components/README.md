@@ -12,6 +12,7 @@ confirmation) that feature code composes.
 `lines.ts` also maps the core wire name `composio` to the established `cmp` token and supplies orb colour variables/fallbacks.
 
 - `lines.ts` — the single map from a line (`kb | mcp | cmp | app | model`) to its classes; use it instead of writing colours.
+- `LoadingStatus.tsx` — the announced wrapper around a route's loading skeletons (server component).
 - `ConfirmDelete.tsx` — the shared confirmation for a destructive action: an AlertDialog that names the item, runs the injected `onConfirm`, toasts the outcome and stays open on failure. `confirmLabel` / `cancelLabel` replace `common.delete` / `common.cancel`.
 - `lineIcons.ts` — one glyph per tool line (KB library, MCP plug, Composio workflow, Apps window), shared by the run line, approval signs and Agent settings.
 - `BrandMark.tsx` — the wordmark: a 16px violet square and "ThomasAgent" in Newsreader (`labelClassName` lets the rail hide the text). `LineBadge.tsx` — a tool source's name pill in its line colour (`lineBg` + `onLine`, a contrast-checked pair). `LineDots.tsx` — small dots for the sources a conversation or nav item touches.

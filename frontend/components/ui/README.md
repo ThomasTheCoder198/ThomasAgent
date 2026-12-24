@@ -6,6 +6,8 @@ Shared shadcn/Radix controls in the Editorial Trust skin. Standard behavior stay
 
 ## Entry points
 
+`modal-classes.ts` holds the backdrop and window classes Dialog, AlertDialog and Sheet share.
+
 Controls are imported by named file. `Checkbox` wraps Radix Checkbox with the existing input, focus and primary tokens; pair it with a labelled 44px target on phones.
 
 ## Dependencies

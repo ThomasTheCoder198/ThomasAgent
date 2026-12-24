@@ -10,7 +10,7 @@ Next.js route composition for `login`; feature modules own page behavior and API
 
 ## Dependencies
 
-- Uses: `@/components/BrandMark`, `@/components/ui/OsWindow`, `@/features/auth/LoginForm`, `@/features/auth/paths`, `@/features/preferences/PreferencesMenu`
+- Uses: `@/components/BrandMark`, `@/components/ui/OsWindow`, `@/features/auth/LoginForm`, `@/features/auth/paths`, `@/features/preferences/PreferencesMenu`, `@/lib/search-params`
 - Composition and callers: [parent module](../README.md).
 
 ## Run & test

@@ -1,6 +1,4 @@
-import { getTranslations } from "next-intl/server";
-import type { ReactNode } from "react";
-
+import { LoadingStatus } from "@/components/LoadingStatus";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { MenuButton } from "@/features/shell/MenuButton";
 
@@ -16,17 +14,6 @@ function RowSkeleton() {
       <Skeleton className="h-4 w-48 max-w-1/2" />
       <Skeleton className="h-4 w-24" />
     </li>
-  );
-}
-
-/** Announced once, as a status: the shapes inside are decoration. */
-async function LoadingStatus({ children }: { children: ReactNode }) {
-  const t = await getTranslations("common");
-  return (
-    <div role="status" aria-busy="true" className="h-full overflow-y-auto">
-      <span className="sr-only">{t("loading")}</span>
-      {children}
-    </div>
   );
 }
 

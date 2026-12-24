@@ -7,7 +7,7 @@ const FALLBACK_FOCUS_SELECTOR = "main";
 const TOAST_REGION_SELECTOR = "[data-sonner-toaster]";
 
 /** True when an event target is inside the toast stack; modal layers must not close for those interactions. */
-export function isInToastRegion(target: EventTarget | null): boolean {
+function isInToastRegion(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(TOAST_REGION_SELECTOR) !== null;
 }
 

@@ -15,7 +15,7 @@ export function PopoverTrigger(props: ComponentProps<typeof PopoverPrimitive.Tri
   return <PopoverPrimitive.Trigger data-slot="popover-trigger" {...props} />;
 }
 
-/** A floating layer: card fill, hairline, lift shadow, 14px radius (DESIGN.md Elevation). */
+/** A floating layer: popover fill, hairline, lift shadow, 14px radius. */
 export function PopoverContent({
   className,
   align = "start",

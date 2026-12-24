@@ -7,6 +7,7 @@ import { JobsFailed } from "@/features/jobs/JobsFailed";
 import { JobsView } from "@/features/jobs/JobsView";
 import { loadDeadLetters } from "@/features/jobs/server";
 import { getCurrentOrg } from "@/features/orgs/server";
+import { SETTINGS_ROUTE } from "@/features/settings/contract";
 import { EmptyState } from "@/features/shell/EmptyState";
 import { PageHeader } from "@/features/shell/PageHeader";
 import { requireCan } from "@/lib/permissions/server";
@@ -26,7 +27,7 @@ export default async function JobsPage() {
       body={t("subtitle")}
       actions={
         <Button asChild variant="outline">
-          <Link href="/settings">
+          <Link href={SETTINGS_ROUTE}>
             <ArrowLeft aria-hidden />
             {t("backToSettings")}
           </Link>

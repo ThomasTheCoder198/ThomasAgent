@@ -7,9 +7,7 @@ import { LoginOptions } from "@/features/auth/LoginOptions";
 import { safeNext } from "@/features/auth/paths";
 import { getAuthProviders } from "@/features/auth/providers";
 import { PreferencesMenu } from "@/features/preferences/PreferencesMenu";
-
-/** A repeated query parameter arrives as an array; neither value is what a link from this app would carry. */
-const single = (value: string | string[] | undefined) => (typeof value === "string" ? value : undefined);
+import { singleParam } from "@/lib/search-params";
 
 /** The login hero introduces the product above its focused sign-in window. */
 export default async function LoginPage({
@@ -33,8 +31,8 @@ export default async function LoginPage({
         <OsWindow>
           <OsTitlebar title={t("windowTitle")} />
           <OsWindowBody>
-            <LoginOptions google={providers.google} error={single(error)}>
-              <LoginForm next={safeNext(single(next))} />
+            <LoginOptions google={providers.google} error={singleParam(error)}>
+              <LoginForm next={safeNext(singleParam(next))} />
             </LoginOptions>
           </OsWindowBody>
         </OsWindow>

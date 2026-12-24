@@ -2,8 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { getTranslations } from "next-intl/server";
 
-import { ServiceUnavailable } from "@/features/knowledge-bases/components/LoadFailure";
-import { LoadFailure } from "@/features/knowledge-bases/components/LoadFailure";
+import { LoadFailure, ServiceUnavailable } from "@/features/knowledge-bases/components/LoadFailure";
 import { NoOrgState } from "@/features/orgs/NoOrgState";
 import { getCurrentOrg } from "@/features/orgs/server";
 import { PageHeader } from "@/features/shell/PageHeader";

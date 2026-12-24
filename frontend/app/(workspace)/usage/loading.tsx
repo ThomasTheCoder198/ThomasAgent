@@ -1,13 +1,10 @@
-import { getTranslations } from "next-intl/server";
-
+import { LoadingStatus } from "@/components/LoadingStatus";
 import { UsageSkeleton } from "@/features/usage/UsageSkeleton";
 
-export default async function UsageLoading() {
-  const t = await getTranslations("common");
+export default function UsageLoading() {
   return (
-    <div role="status" aria-busy className="h-full overflow-y-auto">
-      <span className="sr-only">{t("loading")}</span>
+    <LoadingStatus>
       <UsageSkeleton />
-    </div>
+    </LoadingStatus>
   );
 }

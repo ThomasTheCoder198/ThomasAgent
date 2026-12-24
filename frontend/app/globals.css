@@ -3,7 +3,7 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Editorial Trust tokens (DESIGN.md). Light on :root, dark on [data-theme="dark"]; components never branch on theme. */
+/* Editorial Trust tokens (ifixai.ai-design.md). Light on :root, dark on [data-theme="dark"]; components never branch on theme. */
 :root {
   /* Light surfaces retain the warm sidebar and light main area; ink borders frame containers while
      the lighter --divider separates their rows. */

@@ -2,6 +2,7 @@ import { getCurrentOrg, getOrganization } from "@/features/orgs/server";
 import { notFound } from "next/navigation";
 
 import { getAccess, requireCan } from "@/lib/permissions/server";
+import { singleParam } from "@/lib/search-params";
 import { usageScopeFor } from "@/features/usage/scope";
 import { loadUsage } from "@/features/usage/server";
 import { rangeFromParams, utcToday } from "@/features/usage/usage-range";
@@ -21,8 +22,6 @@ async function selectedOrg(scoped: Scope, current: Org | null): Promise<Org | nu
 
 type Params = Record<string, string | string[] | undefined>;
 
-const single = (value: string | string[] | undefined) => (typeof value === "string" ? value : undefined);
-
 /**
  * Cost by UTC day, model and role. The range and the org filter are URL search params (`from`, `to`, `orgId`), so the
  * server reads the numbers for exactly what the address says. Usage is platform data: a failed org list only drops
@@ -31,13 +30,13 @@ const single = (value: string | string[] | undefined) => (typeof value === "stri
 export default async function UsagePage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
   const today = utcToday(new Date());
-  const range = rangeFromParams({ from: single(params.from), to: single(params.to) }, today);
+  const range = rangeFromParams({ from: singleParam(params.from), to: singleParam(params.to) }, today);
   const { org } = await getCurrentOrg();
   // Usage is `usage.read`; a member that lacks it gets the 404 state like any page they cannot read.
   const access = org ? await requireCan(org.id, "usage.read") : await getAccess(null);
   if (!org && !access.isPlatformAdmin) notFound();
   // Any org can be filtered to; an id core does not know means "every org".
-  const selected = await selectedOrg(usageScopeFor(access, org, single(params.orgId)), org);
+  const selected = await selectedOrg(usageScopeFor(access, org, singleParam(params.orgId)), org);
   const orgId = selected?.id ?? null;
   const summary = await loadUsage(range, orgId);
   const scope = {

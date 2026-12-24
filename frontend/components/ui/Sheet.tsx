@@ -6,6 +6,7 @@ import type { ComponentProps, RefObject } from "react";
 
 import { cn } from "@/lib/cn";
 
+import { MODAL_OVERLAY_CLASS } from "./modal-classes";
 import { OsTitlebar, OsWindow, OsWindowBody, OsWindowClose } from "./OsWindow";
 import { useModalLayer } from "./useModalLayer";
 
@@ -25,10 +26,7 @@ export function SheetOverlay({ className, ...props }: ComponentProps<typeof Shee
   return (
     <SheetPrimitive.Overlay
       data-slot="sheet-overlay"
-      className={cn(
-        "os-backdrop data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 fixed inset-0 z-40 duration-200",
-        className,
-      )}
+      className={cn(MODAL_OVERLAY_CLASS, className)}
       {...props}
     />
   );

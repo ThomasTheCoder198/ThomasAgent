@@ -12,6 +12,7 @@ Shared browser/server helpers for environment settings, formatting, notification
 - `notify.ts`: `AUTO_DISMISS_MS`, `ERROR_DISMISS_MS`, `ErrorNotice`, `describeError`, `notifySuccess`.
 - `pagination.ts`: `PAGE_SIZE`, `LIST_SEARCH_DEBOUNCE_MS`, `LIST_LOAD_MARGIN_PX`, `LIST_SKELETON_ROWS`, `PageMeta`, `PageResult`.
 - `request-path.ts`: `PATHNAME_HEADER`, `pathFromHeaders`.
+- `search-params.ts`: `singleParam`, the one value of a query parameter (a repeated one is treated as absent).
 - `stagger.ts`: `staggerStyle`.
 - `useNotify.ts`: `useNotify`.
 - `storage/`: the presigned-POST storage leg shared by KB uploads and chat attachments (see its README).

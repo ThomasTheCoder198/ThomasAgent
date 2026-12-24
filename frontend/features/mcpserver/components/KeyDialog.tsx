@@ -9,9 +9,9 @@ import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/Select";
 import { UnitInput } from "@/components/ui/UnitInput";
-import { fieldErrors } from "@/features/tools/format";
 import type { Locale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/client";
+import { fieldErrorsOf } from "@/lib/api/field-errors";
 import type { McpKey, McpKeyCreated } from "@/lib/core/types";
 import { ErrorCode } from "@/lib/errors/codes.gen";
 import { useNotify } from "@/lib/useNotify";
@@ -131,7 +131,7 @@ export function KeyDialog({ orgId, agentId, editing, onClose, returnFocusRef, on
       onClose();
     } catch (error) {
       const taken = error instanceof ApiError && error.code === ErrorCode.MCP_KEY_NAME_CONFLICT;
-      setErrors(taken ? { name: "taken" } : serverFieldErrors(fieldErrors(error)));
+      setErrors(taken ? { name: "taken" } : serverFieldErrors(fieldErrorsOf(error)));
       notify.error(error);
     } finally {
       setPending(false);

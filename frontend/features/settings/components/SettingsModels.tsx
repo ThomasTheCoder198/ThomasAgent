@@ -44,7 +44,7 @@ function usePageCaps(
   orgBudget: SettingsData["orgBudget"],
 ) {
   const platformCaps = useBudgetDraft(loadedOr(budget, null));
-  const orgCaps = useOrgBudgetDraft(orgId, orgBudget && loadedOr(orgBudget, null));
+  const orgCaps = useOrgBudgetDraft(orgId, orgBudget ? loadedOr(orgBudget, null) : null);
   return { platformCaps, orgCaps, caps: combineCaps([platformCaps, orgCaps]) };
 }
 
@@ -70,8 +70,7 @@ export function SettingsModels({
 }: Props) {
   const t = useTranslations("settings");
   const orgId = org?.id ?? null;
-  const orgCapsStatus = orgBudget ?? null;
-  const { platformCaps, orgCaps, caps } = usePageCaps(budget, orgId, orgCapsStatus);
+  const { platformCaps, orgCaps, caps } = usePageCaps(budget, orgId, orgBudget);
   // Unsaved caps (platform or org) count when leaving a tab, and discarding the page discards them too.
   const page = useSettingsPage(orgId, { platformRoles, orgRoles }, caps, initialTab);
   const saveBar = saveBarState(
@@ -123,7 +122,7 @@ export function SettingsModels({
             org={org}
             budget={budget}
             caps={platformCaps}
-            orgBudget={orgCapsStatus}
+            orgBudget={orgBudget}
             orgCaps={orgCaps}
           />
           {jobsLink}

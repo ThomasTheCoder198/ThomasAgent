@@ -15,11 +15,11 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { useHydrated } from "@/hooks/useHydrated";
 import type { Locale } from "@/i18n/config";
+import { fieldErrorsOf, type FieldError } from "@/lib/api/field-errors";
 import { useNotify } from "@/lib/useNotify";
-import { fieldErrors } from "../format";
 import { putMcpSecret } from "./api";
 import type { MCPServer } from "./types";
-import { MCP_SECRET_MAX_BYTES } from "./validation";
+import { isValidSecret } from "./validation";
 import { McpFieldErrors } from "./McpFieldErrors";
 export function McpSecretDialog({ orgId, server }: { orgId: string; server: MCPServer }) {
   const hydrated = useHydrated();
@@ -31,7 +31,7 @@ export function McpSecretDialog({ orgId, server }: { orgId: string; server: MCPS
   const [open, setOpen] = useState(false),
     [value, setValue] = useState(""),
     [pending, setPending] = useState(false),
-    [fields, setFields] = useState<{ field: string; code: string }[]>([]);
+    [fields, setFields] = useState<FieldError[]>([]);
   function close(next: boolean) {
     if (!pending) {
       setOpen(next);
@@ -42,11 +42,7 @@ export function McpSecretDialog({ orgId, server }: { orgId: string; server: MCPS
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (pending) return;
-    if (
-      !value.trim() ||
-      new TextEncoder().encode(value).length > MCP_SECRET_MAX_BYTES ||
-      [...value].some((character) => character !== "\t" && (character < " " || character === "\u007f"))
-    ) {
+    if (!isValidSecret(value)) {
       setFields([{ field: "value", code: "INVALID" }]);
       return;
     }
@@ -58,7 +54,7 @@ export function McpSecretDialog({ orgId, server }: { orgId: string; server: MCPS
       notify.success(t("secretSaved"));
       router.refresh();
     } catch (error) {
-      setFields(fieldErrors(error));
+      setFields(fieldErrorsOf(error));
       notify.error(error);
     } finally {
       setPending(false);

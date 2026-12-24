@@ -1,8 +1,9 @@
 "use client";
+import type { FieldError } from "@/lib/api/field-errors";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 import { fieldMessage } from "../format";
-export function McpFieldErrors({ fields, id }: { fields: { field: string; code: string }[]; id?: string }) {
+export function McpFieldErrors({ fields, id }: { fields: FieldError[]; id?: string }) {
   const t = useTranslations("tools");
   const summary = useRef<HTMLDivElement>(null);
   useEffect(() => {

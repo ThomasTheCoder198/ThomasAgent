@@ -1,4 +1,5 @@
 import { validateOptionalUsd } from "@/features/budget/usd-input";
+import type { FieldError } from "@/lib/api/field-errors";
 import type { McpKey, McpKeyInput, McpKeyPatch } from "@/lib/core/types";
 import { runeLength } from "@/lib/validation";
 
@@ -152,7 +153,7 @@ const SERVER_FIELDS: Record<string, KeyField> = {
 };
 
 /** Field errors core attached to a refusal, shown under the field it names. */
-export function serverFieldErrors(fields: { field: string; code: string }[]): FieldErrors {
+export function serverFieldErrors(fields: FieldError[]): FieldErrors {
   const errors: FieldErrors = {};
   for (const { field } of fields) {
     const known = SERVER_FIELDS[field];

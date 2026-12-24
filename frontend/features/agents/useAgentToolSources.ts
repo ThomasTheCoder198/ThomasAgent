@@ -4,8 +4,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { setAgentSources } from "@/features/tools/api";
-import { fieldErrors } from "@/features/tools/format";
 import type { Locale } from "@/i18n/config";
+import { fieldErrorsOf, type FieldError } from "@/lib/api/field-errors";
 import type { AgentToolSources } from "@/lib/core/types";
 import type { AgentSource } from "./tool-source";
 import { useNotify } from "@/lib/useNotify";
@@ -22,7 +22,7 @@ function useSourceDraft(apps: SourceCount[], initial: AgentToolSources) {
   const [baseline, setBaseline] = useState(initial);
   const [sourceIds, setSourceIds] = useState(initial.sourceIds);
   const [saving, setSaving] = useState(false);
-  const [fields, setFields] = useState<ReturnType<typeof fieldErrors>>([]);
+  const [fields, setFields] = useState<FieldError[]>([]);
   const savingRef = useRef(false);
   const dirty =
     sourceIds.length !== baseline.sourceIds.length ||
@@ -127,7 +127,7 @@ export function useAgentToolSources(
       router.refresh();
       return true;
     } catch (error) {
-      setFields(fieldErrors(error));
+      setFields(fieldErrorsOf(error));
       notify.error(error);
       return false;
     } finally {

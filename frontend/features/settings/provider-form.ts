@@ -1,5 +1,6 @@
 import type { Provider, ProviderInput, ProviderKind } from "@/features/registry/types";
 import { ApiError } from "@/lib/api/client";
+import { fieldErrorsOf } from "@/lib/api/field-errors";
 import { ErrorCode } from "@/lib/errors/codes.gen";
 
 import {
@@ -102,13 +103,10 @@ export function editInput(provider: Provider, fields: ProviderFields): ProviderI
   return input;
 }
 
-type WireField = { field: string; code: string };
-
 /** Core's `VALIDATION_FAILED` / conflict answers name the offending fields in `details.fields`. */
-function problemsFromCore(details: Record<string, unknown> | undefined): FieldProblems {
-  const fields = (details?.fields as WireField[] | undefined) ?? [];
+function problemsFromCore(error: ApiError): FieldProblems {
   const problems: FieldProblems = {};
-  for (const { field, code } of fields) {
+  for (const { field, code } of fieldErrorsOf(error)) {
     if (field === "name" || field === "baseUrl" || field === "apiKey") {
       problems[field] = code === "REQUIRED" ? "required" : "invalid";
     }
@@ -141,5 +139,5 @@ export function problemKey(problem: FieldProblem): ProblemKey {
 export function problemsFromError(err: unknown): FieldProblems {
   if (!(err instanceof ApiError)) return {};
   if (err.code === ErrorCode.LLM_NAME_TAKEN) return { name: "taken" };
-  return problemsFromCore(err.details);
+  return problemsFromCore(err);
 }

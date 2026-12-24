@@ -8,6 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeading } from 
 import type { Provider } from "@/features/registry/types";
 import type { Locale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/client";
+import { fieldErrorsOf } from "@/lib/api/field-errors";
 import { ErrorCode } from "@/lib/errors/codes.gen";
 import { useNotify } from "@/lib/useNotify";
 import { createModel } from "../api";
@@ -23,13 +24,11 @@ import { ModelFormFields } from "./ModelFormFields";
 function coreProblems(err: unknown): ModelProblems {
   if (!(err instanceof ApiError)) return {};
   if (err.code === ErrorCode.LLM_NAME_TAKEN) return { modelRef: "invalid" };
-  const fields = err.details?.fields;
-  if (!Array.isArray(fields)) return {};
   const knownFields = emptyModelFields();
   const problems: ModelProblems = {};
-  for (const item of fields) {
-    if (item && typeof item.field === "string" && Object.hasOwn(knownFields, item.field)) {
-      problems[item.field as ModelField] = item.code === "REQUIRED" ? "required" : "invalid";
+  for (const { field, code } of fieldErrorsOf(err)) {
+    if (Object.hasOwn(knownFields, field)) {
+      problems[field as ModelField] = code === "REQUIRED" ? "required" : "invalid";
     }
   }
   return problems;

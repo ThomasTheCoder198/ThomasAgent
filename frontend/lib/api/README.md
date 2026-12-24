@@ -10,6 +10,7 @@ Every call sends a fresh `X-Request-Id` (`request-id.ts`, values copied from `co
 
 ## Entry points
 
+- `field-errors.ts` — `fieldErrorsOf` and `FieldError`: the `details.fields` a refusal names, for forms that show them on their fields.
 - `name-taken.ts` — `isNameTaken`: a CONFLICT on the `name` field, shown on the field by the create and rename dialogs.
 - `client.ts` — `apiFetch` (browser), `apiFetchJson` (raw success JSON such as ragx's preview; the shared error response on failure), `apiFetchStatus` (the HTTP status and the answer's `X-Request-Id` beside the data, for a call whose meaning depends on them, such as a Stop answered 202 with the run's stored status), `apiFetchPage` (list endpoints: resolves `{ data, page: { cursor, limit } }` from `meta.page`), `parseResponse`, `parseBody`, `mutationHeaders` (also used by the chat transport), `csrfHeaders`, `networkError`, `ApiError`. A **204 No Content** answer (ragx deletes, passed through by core's app proxy) resolves `undefined` instead of being reported as a network error, so type such calls `apiFetch<void>`.
 - `server.ts` — `serverFetch` and `serverFetchPage` (same shape as `apiFetchPage`) for server components, sharing one request builder; calls `WEB_CORE_URL` directly and forwards the browser's cookies. `serverFetchOptional` (404 → fallback) is only for endpoints core may not serve yet where "empty" is a true answer (e.g. the Agent list); `serverFetchResult` returns a `Loaded<T>` so any other failure is rendered as an error state instead of an empty list.

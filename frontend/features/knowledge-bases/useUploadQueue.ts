@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Locale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/client";
+import { fieldErrorsOf } from "@/lib/api/field-errors";
 import { ErrorCode } from "@/lib/errors/codes.gen";
 import type { KbFile, UploadTicket } from "@/lib/ragx/types";
 
@@ -43,8 +44,7 @@ const isAbort = (error: unknown) => error instanceof Error && error.name === "Ab
 
 function confirmWantsResend(error: unknown): boolean {
   if (!(error instanceof ApiError) || error.code !== ErrorCode.VALIDATION_FAILED) return false;
-  const fields = error.details?.fields as { field: string; code: string }[] | undefined;
-  return !!fields?.some((f) => f.field === FILE_FIELD && RESEND_CODES.has(f.code));
+  return fieldErrorsOf(error).some((f) => f.field === FILE_FIELD && RESEND_CODES.has(f.code));
 }
 
 function failedOutcome(error: unknown, step: UploadStep, patch: RunContext["patch"]): Outcome {

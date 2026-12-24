@@ -1,5 +1,6 @@
 import { validateOptionalUsd, type OptionalUsdResult, type UsdProblem } from "@/features/budget/usd-input";
 import { ApiError } from "@/lib/api/client";
+import { fieldErrorsOf } from "@/lib/api/field-errors";
 import type { Widget, WidgetInput } from "@/lib/core/types";
 import { ErrorCode } from "@/lib/errors/codes.gen";
 import { runeLength } from "@/lib/validation";
@@ -149,9 +150,6 @@ const FIELD_FOR_CORE: Record<string, FieldKey | undefined> = {
   allowedOrigins: "origins",
 };
 
-const coreFieldOf = (item: unknown): FieldKey | undefined =>
-  item && typeof item === "object" && "field" in item ? FIELD_FOR_CORE[String(item.field)] : undefined;
-
 /** Core names the field in `VALIDATION_FAILED` and the origin's index in `WIDGET_ORIGIN_INVALID`. */
 export function serverErrorsOf(error: unknown): ServerErrors {
   const none: ServerErrors = { fields: new Set() };
@@ -160,8 +158,9 @@ export function serverErrorsOf(error: unknown): ServerErrors {
     const index = error.details?.origin;
     return typeof index === "number" ? { fields: new Set(), originIndex: index } : none;
   }
-  const items: unknown = error.code === ErrorCode.VALIDATION_FAILED ? error.details?.fields : undefined;
-  if (!Array.isArray(items)) return none;
-  const named = items.map(coreFieldOf).filter((field) => field !== undefined);
+  if (error.code !== ErrorCode.VALIDATION_FAILED) return none;
+  const named = fieldErrorsOf(error)
+    .map(({ field }) => FIELD_FOR_CORE[field])
+    .filter((key) => key !== undefined);
   return { fields: new Set(named) };
 }

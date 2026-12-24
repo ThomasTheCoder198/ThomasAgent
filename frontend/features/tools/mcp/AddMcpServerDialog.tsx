@@ -12,8 +12,8 @@ import {
 } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
 import type { Locale } from "@/i18n/config";
+import { fieldErrorsOf, type FieldError } from "@/lib/api/field-errors";
 import { useNotify } from "@/lib/useNotify";
-import { fieldErrors } from "../format";
 import { mcpPage } from "../contract";
 import { createMcpServer } from "./api";
 import type { MCPServerCreate } from "./types";
@@ -37,7 +37,7 @@ export function AddMcpServerDialog({ orgId }: { orgId: string }) {
     [input, setInput] = useState(EMPTY),
     [slugEdited, setSlugEdited] = useState(false),
     [pending, setPending] = useState(false),
-    [fields, setFields] = useState<{ field: string; code: string }[]>([]);
+    [fields, setFields] = useState<FieldError[]>([]);
   function change(patch: Partial<MCPServerCreate>) {
     if (patch.slug !== undefined) setSlugEdited(true);
     setInput({
@@ -75,7 +75,7 @@ export function AddMcpServerDialog({ orgId }: { orgId: string }) {
       router.push(mcpPage(server.id));
       router.refresh();
     } catch (error) {
-      setFields(fieldErrors(error));
+      setFields(fieldErrorsOf(error));
       notify.error(error);
     } finally {
       setPending(false);

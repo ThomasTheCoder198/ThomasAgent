@@ -9,13 +9,14 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/ToggleGroup";
 import type { Locale } from "@/i18n/config";
+import { fieldErrorsOf, type FieldError } from "@/lib/api/field-errors";
 import { cn } from "@/lib/cn";
 import type { AppTool, UpdateToolRequest } from "@/lib/core/types";
 import { useNotify } from "@/lib/useNotify";
 import { updateTool } from "../api";
 import { TOOL_POLICIES } from "../contract";
 import { useCan } from "@/lib/permissions/useCan";
-import { fieldErrors, fieldMessage } from "../format";
+import { fieldMessage } from "../format";
 import { isToolMissing } from "../tool-state";
 import { ToolDetailPanel } from "./ToolDetailPanel";
 
@@ -35,7 +36,7 @@ function useToolSave({ orgId, tool, update }: Props) {
     notify = useNotify();
   const [value, setValue] = useState(tool),
     [pending, setPending] = useState(false),
-    [fields, setFields] = useState<ReturnType<typeof fieldErrors>>([]);
+    [fields, setFields] = useState<FieldError[]>([]);
   // Immediate save per control: show the new value now, restore the old one if core refuses it.
   async function save(patch: UpdateToolRequest) {
     if (pending) return;
@@ -48,7 +49,7 @@ function useToolSave({ orgId, tool, update }: Props) {
       notify.success(t("saved"));
     } catch (error) {
       setValue(previous);
-      setFields(fieldErrors(error));
+      setFields(fieldErrorsOf(error));
       notify.error(error);
     } finally {
       setPending(false);

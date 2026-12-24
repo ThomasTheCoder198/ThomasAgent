@@ -1,4 +1,5 @@
 import { ApiError } from "@/lib/api/client";
+import { fieldErrorsOf } from "@/lib/api/field-errors";
 import { ErrorCode } from "@/lib/errors/codes.gen";
 
 import { EMAIL_PATTERN, normalizeEmail } from "./contract";
@@ -20,8 +21,6 @@ export function validateInvite(email: string, permissionCount: number): InvitePr
   return problems;
 }
 
-type WireField = { field: string; code: string };
-
 /**
  * What a failed invite says about the form's fields: a duplicate or the admin's email belongs to the email field
  * (not a toast), and `VALIDATION_FAILED` names its fields. Anything else is empty, so the caller toasts it.
@@ -35,7 +34,7 @@ export function problemsFromError(error: unknown): InviteProblems {
 
 function problemsFromFields(error: ApiError): InviteProblems {
   const problems: InviteProblems = {};
-  for (const { field, code } of (error.details?.fields as WireField[] | undefined) ?? []) {
+  for (const { field, code } of fieldErrorsOf(error)) {
     if (field === "email") problems.email = code === "REQUIRED" ? "required" : "invalid";
     if (field === "permissions") problems.permissions = "required";
   }

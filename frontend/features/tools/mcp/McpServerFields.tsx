@@ -4,12 +4,13 @@ import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/Select";
+import type { FieldError } from "@/lib/api/field-errors";
 import type { MCPServerCreate } from "./types";
 import { MCP_SLUG_MAX } from "./validation";
 type Props = {
   errorId: string;
   input: MCPServerCreate;
-  fields: { field: string; code: string }[];
+  fields: FieldError[];
   change: (patch: Partial<MCPServerCreate>) => void;
 };
 export function McpServerFields({ input, fields, change, errorId }: Props) {

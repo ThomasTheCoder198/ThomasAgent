@@ -10,10 +10,11 @@ import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import type { Locale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/client";
+import { fieldErrorsOf, type FieldError } from "@/lib/api/field-errors";
 import { useNotify } from "@/lib/useNotify";
 import { uploadApp } from "../api";
 import { APP_CONTRACT_URL, MANIFEST_MAX_BYTES } from "../contract";
-import { fieldErrors, fieldMessage } from "../format";
+import { fieldMessage } from "../format";
 type Props = { orgId: string; onOpenChange: (open: boolean) => void; upload?: typeof uploadApp };
 function useUploadDraft({ orgId, onOpenChange, upload = uploadApp }: Props) {
   const t = useTranslations("tools"),
@@ -24,7 +25,7 @@ function useUploadDraft({ orgId, onOpenChange, upload = uploadApp }: Props) {
     [activate, setActivate] = useState(false),
     [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<string>(),
-    [fields, setFields] = useState<ReturnType<typeof fieldErrors>>([]);
+    [fields, setFields] = useState<FieldError[]>([]);
   const textarea = useRef<HTMLTextAreaElement>(null),
     summary = useRef<HTMLDivElement>(null);
   async function read(file?: File) {
@@ -72,7 +73,7 @@ function useUploadDraft({ orgId, onOpenChange, upload = uploadApp }: Props) {
       onOpenChange(false);
       router.refresh();
     } catch (error) {
-      setFields(fieldErrors(error));
+      setFields(fieldErrorsOf(error));
       if (error instanceof ApiError && error.code === "APP_VERSION_EXISTS") setProblem(t("versionConflict"));
       notify.error(error);
       requestAnimationFrame(() => summary.current?.focus());

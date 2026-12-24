@@ -34,8 +34,8 @@ export const RAGX_PATHS = {
 export const kbPage = (orgId: string, kbId: string) => `/orgs/${enc(orgId)}/knowledge-bases/${enc(kbId)}`;
 export const KB_NAME_MAX_LENGTH = 200;
 export const FILE_PAGE_LIMIT = 20;
-/** Ingest steps take seconds; this keeps a busy list current without hammering core. */
-export const FILE_POLL_INTERVAL_MS = 4000;
+/** Ingest and provisioning steps take seconds; this keeps a busy view current without hammering core. */
+export const KB_POLL_INTERVAL_MS = 4000;
 /**
  * Provisioning is synchronous, so a `pending` org means a core process died mid-call. The station refreshes
  * itself for about a minute (15 x 4 s) in case a late answer lands, then stops and leaves Retry (frontend rule 8).

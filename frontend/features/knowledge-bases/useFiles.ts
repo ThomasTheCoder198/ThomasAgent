@@ -7,7 +7,7 @@ import type { Locale } from "@/i18n/config";
 import type { KbFile } from "@/lib/ragx/types";
 
 import { listFiles } from "./api";
-import { FILE_POLL_INTERVAL_MS, FINAL_FILE_STATUSES } from "./contract";
+import { KB_POLL_INTERVAL_MS, FINAL_FILE_STATUSES } from "./contract";
 
 /** Rows of a fresh first page replace the rows with the same id; rows it adds go on top; the rest stay. */
 function mergeFirstPage(current: readonly KbFile[], fresh: readonly KbFile[]): KbFile[] {
@@ -39,7 +39,7 @@ function usePolling(orgId: string, kbId: string, active: boolean, apply: (fresh:
         },
         (error: unknown) => setPollError(error),
       );
-    }, FILE_POLL_INTERVAL_MS);
+    }, KB_POLL_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [active, apply, kbId, locale, orgId]);
   return pollError;

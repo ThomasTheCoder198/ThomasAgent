@@ -18,9 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { McpKey } from "@/lib/core/types";
 import { formatCost, formatDateTime } from "@/lib/format";
 
-import { MCP_EXPIRING_SOON_DAYS, MCP_KEYS_PAGE_SIZE } from "../contract";
-
-const DAY_MS = 86_400_000;
+import { DAY_MS, MCP_EXPIRING_SOON_DAYS, MCP_KEYS_PAGE_SIZE } from "../contract";
 
 type Props = {
   keys: McpKey[];

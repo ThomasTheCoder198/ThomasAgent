@@ -14,8 +14,7 @@ import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { orgHome } from "@/features/orgs/contract";
 import type { Locale } from "@/i18n/config";
-import { ApiError } from "@/lib/api/client";
-import { ErrorCode } from "@/lib/errors/codes.gen";
+import { isNameTaken } from "@/lib/api/name-taken";
 import type { KnowledgeBase } from "@/lib/ragx/types";
 import { useNotify } from "@/lib/useNotify";
 import { runeLength } from "@/lib/validation";
@@ -30,11 +29,6 @@ type Props = {
   knowledgeBases: KnowledgeBase[];
   onOpenChange: (open: boolean) => void;
 };
-
-const nameTaken = (err: unknown) =>
-  err instanceof ApiError &&
-  err.code === ErrorCode.CONFLICT &&
-  !!(err.details?.fields as { field: string }[] | undefined)?.some((f) => f.field === "name");
 
 /**
  * Name, optional description and the one KB (R12, index "Agents"). Instructions and model overrides are edited on
@@ -74,7 +68,7 @@ export function NewAgentDialog({ orgId, knowledgeBases, onOpenChange }: Props) {
       onOpenChange(false);
       router.push(agentPage(created.id));
     } catch (err) {
-      if (nameTaken(err)) setNameError(t("nameTaken"));
+      if (isNameTaken(err)) setNameError(t("nameTaken"));
       else notify.error(err);
     } finally {
       setSaving(false);

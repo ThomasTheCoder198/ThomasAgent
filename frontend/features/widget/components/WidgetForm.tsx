@@ -6,6 +6,7 @@ import { Field, SwitchField } from "@/components/ui/Field";
 import { SegmentedChoice } from "@/components/ui/SegmentedChoice";
 import { SettingsSection } from "@/components/ui/SettingsSection";
 import { Textarea } from "@/components/ui/Textarea";
+import { UnitInput } from "@/components/ui/UnitInput";
 import { formatCost } from "@/lib/format";
 import { runeLength } from "@/lib/validation";
 
@@ -13,7 +14,6 @@ import { WIDGET_MAX_GREETING_RUNES } from "../contract";
 import type { WidgetDraft } from "../useWidgetDraft";
 import { AccentColorControl } from "./AccentColorControl";
 import { OriginsField } from "./OriginsField";
-import { UnitInput } from "./UnitInput";
 
 type SectionProps = { draft: WidgetDraft };
 

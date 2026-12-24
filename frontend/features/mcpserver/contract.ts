@@ -21,6 +21,7 @@ const WEEK_DAYS = 7;
 const MONTH_DAYS = 30;
 const QUARTER_DAYS = 90;
 export const MCP_EXPIRY_DAYS = [WEEK_DAYS, MONTH_DAYS, QUARTER_DAYS] as const;
+export const DAY_MS = 86_400_000;
 /** A key that expires within this many days is flagged as expiring. */
 export const MCP_EXPIRING_SOON_DAYS = 7;
 /** Used when an Agent's name has no letters or digits to build a Claude Code server name from. */

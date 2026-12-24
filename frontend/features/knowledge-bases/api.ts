@@ -34,9 +34,9 @@ export function listFiles(
   cursor: string | null,
   locale: Locale,
 ): Promise<{ data: KbFile[]; page: Page }> {
-  const query = new URLSearchParams({ limit: String(FILE_PAGE_LIMIT) });
-  if (cursor) query.set("cursor", cursor);
-  return apiFetchPage<KbFile[]>(`${RAGX_PATHS.files(orgId, kbId)}?${query}`, { locale });
+  return apiFetchPage<KbFile[]>(`${RAGX_PATHS.files(orgId, kbId)}?${pageQuery(FILE_PAGE_LIMIT, cursor)}`, {
+    locale,
+  });
 }
 
 export function retryFile(orgId: string, kbId: string, fileId: string, locale: Locale) {

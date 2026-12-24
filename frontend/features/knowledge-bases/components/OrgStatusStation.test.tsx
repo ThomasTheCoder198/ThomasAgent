@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Organization } from "@/features/orgs/contract";
 import messages from "@/messages/en.json";
 
-import { FILE_POLL_INTERVAL_MS, ORG_PENDING_MAX_REFRESHES } from "../contract";
+import { KB_POLL_INTERVAL_MS, ORG_PENDING_MAX_REFRESHES } from "../contract";
 import { OrgStatusStation } from "./OrgStatusStation";
 
 const refresh = vi.fn();
@@ -56,7 +56,7 @@ describe("OrgStatusStation", () => {
     renderStation({});
     expect(screen.getByTestId("orb")).toBeInTheDocument();
     expect(screen.getByText(messages.kb.orgPending)).toBeInTheDocument();
-    act(() => void vi.advanceTimersByTime(FILE_POLL_INTERVAL_MS * (ORG_PENDING_MAX_REFRESHES + 5)));
+    act(() => void vi.advanceTimersByTime(KB_POLL_INTERVAL_MS * (ORG_PENDING_MAX_REFRESHES + 5)));
     expect(refresh).toHaveBeenCalledTimes(ORG_PENDING_MAX_REFRESHES);
     expect(screen.queryByTestId("orb")).not.toBeInTheDocument();
     expect(screen.getByText(messages.kb.orgPendingStalled)).toBeInTheDocument();
@@ -66,7 +66,7 @@ describe("OrgStatusStation", () => {
     retryOrganization.mockResolvedValue(org({ ragxStatus: "ready" }));
     renderStation({});
     expect(screen.queryByRole("button", { name: messages.kb.retryOrg })).not.toBeInTheDocument();
-    act(() => void vi.advanceTimersByTime(FILE_POLL_INTERVAL_MS * ORG_PENDING_MAX_REFRESHES));
+    act(() => void vi.advanceTimersByTime(KB_POLL_INTERVAL_MS * ORG_PENDING_MAX_REFRESHES));
     refresh.mockClear();
     await act(async () => void fireEvent.click(retryButton()));
     expect(retryOrganization).toHaveBeenCalledTimes(1);
@@ -81,7 +81,7 @@ describe("OrgStatusStation", () => {
     expect(screen.getByText(messages.kb.orgFailed)).toBeInTheDocument();
     expect(retryButton()).toBeInTheDocument();
     expect(screen.queryByTestId("orb")).not.toBeInTheDocument();
-    act(() => void vi.advanceTimersByTime(FILE_POLL_INTERVAL_MS * 3));
+    act(() => void vi.advanceTimersByTime(KB_POLL_INTERVAL_MS * 3));
     expect(refresh).not.toHaveBeenCalled();
   });
 

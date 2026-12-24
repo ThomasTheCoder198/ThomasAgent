@@ -9,7 +9,6 @@ Presentation components of the parent feature; API and draft logic stay in the f
 - `AccentColorControl.tsx`: `ACCENT_PRESETS`, `AccentColorControl`.
 - `EmbedSection.tsx`: `EmbedSection`.
 - `OriginsField.tsx`: `OriginsField`.
-- `UnitInput.tsx`: `UnitInput`.
 - `WidgetForm.tsx`: `WidgetForm`.
 - `WidgetTab.tsx`: `WidgetTab`.
 

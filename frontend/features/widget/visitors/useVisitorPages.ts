@@ -3,12 +3,12 @@
 import { useLocale } from "next-intl";
 import { useState } from "react";
 
+import { useRemote, type Remote } from "@/hooks/useRemote";
 import type { Locale } from "@/i18n/config";
 import type { WidgetVisitor } from "@/lib/core/types";
 import { useNotify } from "@/lib/useNotify";
 
 import { listVisitors, type VisitorPage } from "../api";
-import { useRemote, type Remote } from "./useConversations";
 
 export type VisitorPages =
   | { status: "loading" }

@@ -10,8 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeading } from 
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import type { Locale } from "@/i18n/config";
-import { ApiError } from "@/lib/api/client";
-import { ErrorCode } from "@/lib/errors/codes.gen";
+import { isNameTaken } from "@/lib/api/name-taken";
 import type { KnowledgeBase } from "@/lib/ragx/types";
 import { useNotify } from "@/lib/useNotify";
 import { validateDisplayName, type NameProblem } from "@/lib/validation";
@@ -24,11 +23,6 @@ const PROBLEM_KEY: Record<NameProblem, "nameRequired" | "nameTooLong" | "nameInv
   tooLong: "nameTooLong",
   invalid: "nameInvalid",
 };
-
-const isTaken = (err: unknown) =>
-  err instanceof ApiError &&
-  err.code === ErrorCode.CONFLICT &&
-  !!(err.details?.fields as { field: string }[] | undefined)?.some((f) => f.field === "name");
 
 type NameDialogProps = {
   onOpenChange: (open: boolean) => void;
@@ -68,7 +62,7 @@ function NameDialog({
       await onSubmit(name.trim());
       onOpenChange(false);
     } catch (err) {
-      if (isTaken(err)) setNameError(t("errors.nameTaken"));
+      if (isNameTaken(err)) setNameError(t("errors.nameTaken"));
       else notify.error(err);
     } finally {
       setSaving(false);

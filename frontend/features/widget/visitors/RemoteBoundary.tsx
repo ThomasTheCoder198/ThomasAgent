@@ -6,8 +6,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import { Skeleton } from "@/components/ui/Skeleton";
-
-import type { Remote } from "./useConversations";
+import type { Remote } from "@/hooks/useRemote";
 
 type Props<T> = {
   state: Remote<T>;

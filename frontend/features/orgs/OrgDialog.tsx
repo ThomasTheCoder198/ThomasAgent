@@ -9,9 +9,8 @@ import { Dialog, DialogClose, DialogContent, DialogHeading } from "@/components/
 import { Field, SwitchField } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import type { Locale } from "@/i18n/config";
-import { ApiError } from "@/lib/api/client";
-import { ErrorCode } from "@/lib/errors/codes.gen";
 import { useNotify } from "@/lib/useNotify";
+import { isNameTaken } from "@/lib/api/name-taken";
 
 import { createOrganization, retryOrganization, updateOrganization } from "./api";
 import { orgHome, validateOrgName, type Organization, type OrgNameProblem } from "./contract";
@@ -30,16 +29,6 @@ const NAME_PROBLEM_KEY: Record<OrgNameProblem, "nameRequired" | "nameTooLong" | 
   tooLong: "nameTooLong",
   invalid: "nameInvalid",
 };
-
-function takenName(err: unknown): boolean {
-  const fields =
-    err instanceof ApiError
-      ? (err.details?.fields as { field: string; code: string }[] | undefined)
-      : undefined;
-  return (
-    err instanceof ApiError && err.code === ErrorCode.CONFLICT && !!fields?.some((f) => f.field === "name")
-  );
-}
 
 /**
  * Core answers 200 even when ragx did not come up, so an org that is not ready and synced gets a problem toast.
@@ -119,7 +108,7 @@ function useOrgSave(editing: Organization | null, onSaved: () => void) {
       // The shell layout stays mounted across the navigation, so its org list and plate need a server refresh either way.
       router.refresh();
     } catch (err) {
-      if (takenName(err)) setNameError(t("errors.nameTaken"));
+      if (isNameTaken(err)) setNameError(t("errors.nameTaken"));
       else notify.error(err);
     } finally {
       setSaving(false);

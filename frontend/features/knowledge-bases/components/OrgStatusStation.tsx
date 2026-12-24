@@ -13,7 +13,7 @@ import { MenuButton } from "@/features/shell/MenuButton";
 import type { Locale } from "@/i18n/config";
 import { useNotify } from "@/lib/useNotify";
 
-import { FILE_POLL_INTERVAL_MS, ORG_PENDING_MAX_REFRESHES } from "../contract";
+import { KB_POLL_INTERVAL_MS, ORG_PENDING_MAX_REFRESHES } from "../contract";
 import { STATUS_ORB_SIZE } from "../layout";
 
 /** Refreshes a few times, then reports `stalled`: an endless loading state after a dead call helps nobody. */
@@ -30,7 +30,7 @@ function useBoundedRefresh(active: boolean): boolean {
         clearInterval(timer);
         setStalled(true);
       }
-    }, FILE_POLL_INTERVAL_MS);
+    }, KB_POLL_INTERVAL_MS);
     return () => clearInterval(timer);
   }, [active, refresh, stalled]);
   return stalled;

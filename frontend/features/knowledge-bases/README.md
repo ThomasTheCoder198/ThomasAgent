@@ -64,7 +64,7 @@ is right on phones too; the delete dialog returns focus to the menu button becau
 ## Polling and states
 
 While any file is outside `FINAL_FILE_STATUSES` (`ready`, `failed`, `degraded`) and the tab is visible, the first page is
-re-read every `FILE_POLL_INTERVAL_MS`. A failed poll keeps the last rows and shows an inline notice with the request id
+re-read every `KB_POLL_INTERVAL_MS`. A failed poll keeps the last rows and shows an inline notice with the request id
 (a read, not a mutation, so no toast).
 
 File status is a Badge (`FileStatusBadge`): ready and `degraded` are the success tint (a degraded file adds the

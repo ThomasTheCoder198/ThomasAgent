@@ -59,7 +59,7 @@ export function getKnowledgeBasePage(orgId: string, kbId: string) {
   return load(async () => {
     const [knowledgeBase, files] = await Promise.all([
       serverFetch<KnowledgeBase>(RAGX_PATHS.knowledgeBase(orgId, kbId)),
-      serverFetchPage<KbFile[]>(`${RAGX_PATHS.files(orgId, kbId)}?limit=${FILE_PAGE_LIMIT}`),
+      serverFetchPage<KbFile[]>(`${RAGX_PATHS.files(orgId, kbId)}?${pageQuery(FILE_PAGE_LIMIT, null)}`),
     ]);
     return { knowledgeBase, files: files.data, cursor: files.page.cursor };
   });

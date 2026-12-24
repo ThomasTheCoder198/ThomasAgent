@@ -2,7 +2,7 @@ import { validateOptionalUsd } from "@/features/budget/usd-input";
 import type { McpKey, McpKeyInput, McpKeyPatch } from "@/lib/core/types";
 import { runeLength } from "@/lib/validation";
 
-import { MCP_KEY_NAME_MAX_RUNES, MCP_RATE_MAX, MCP_RATE_MIN, type MCP_EXPIRY_DAYS } from "./contract";
+import { DAY_MS, MCP_KEY_NAME_MAX_RUNES, MCP_RATE_MAX, MCP_RATE_MIN, type MCP_EXPIRY_DAYS } from "./contract";
 
 export type ExpiryChoice = "never" | `${(typeof MCP_EXPIRY_DAYS)[number]}` | "date";
 
@@ -21,7 +21,6 @@ export type KeyProblem =
   "required" | "tooLong" | "range" | "invalid" | "tooSmall" | "past" | "taken" | "serverRejected";
 export type FieldErrors = Partial<Record<KeyField, KeyProblem>>;
 
-const DAY_MS = 86_400_000;
 const INTEGER = /^\d+$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_PAD = 2;

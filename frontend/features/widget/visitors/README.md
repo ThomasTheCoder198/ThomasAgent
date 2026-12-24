@@ -9,7 +9,6 @@ Operator visitor paging, transcripts and erase controls for the Agent Widget tab
 - `label.ts`: `visitorLabel`.
 - `RemoteBoundary.tsx`: `RemoteBoundary`.
 - `Transcript.tsx`: `Transcript`.
-- `useConversations.ts`: `Remote`, `useRemote`.
 - `useVisitorPages.ts`: `VisitorPages`, `useVisitorPages`.
 - `VisitorDetail.tsx`: `VisitorDetail`.
 - `VisitorList.tsx`: `VisitorList`.
@@ -17,7 +16,7 @@ Operator visitor paging, transcripts and erase controls for the Agent Widget tab
 
 ## Dependencies
 
-- Uses: `@/components/ui/Button`, `@/components/ui/InlineAlert`, `@/components/ui/SettingsSection`, `@/components/ui/Skeleton`, `@/components/ui/Table`, `@/features/chat/components/AssistantMessage`, `@/features/chat/contract`
+- Uses: `@/components/ui/Button`, `@/components/ui/InlineAlert`, `@/components/ui/SettingsSection`, `@/components/ui/Skeleton`, `@/components/ui/Table`, `@/hooks/useRemote`, `@/features/chat/components/AssistantMessage`, `@/features/chat/contract`
 - Composition and callers: [parent module](../README.md).
 
 ## Run & test

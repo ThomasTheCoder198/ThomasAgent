@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { ConfirmDelete } from "@/components/ConfirmDelete";
+import { useRemote } from "@/hooks/useRemote";
 import type { Locale } from "@/i18n/config";
 import type { WidgetConversation, WidgetVisitor } from "@/lib/core/types";
 import { formatCost, formatDateTime } from "@/lib/format";
@@ -16,7 +17,6 @@ import { eraseVisitor, getVisitorConversation, listVisitorConversations } from "
 import { visitorLabel } from "./label";
 import { RemoteBoundary } from "./RemoteBoundary";
 import { Transcript } from "./Transcript";
-import { useRemote } from "./useConversations";
 
 type Props = {
   orgId: string;

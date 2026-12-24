@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { useRemote, type Remote } from "@/features/widget/visitors/useConversations";
+import { useRemote, type Remote } from "@/hooks/useRemote";
 import type { McpKey } from "@/lib/core/types";
 
 import { listMcpKeys } from "./api";

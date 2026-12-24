@@ -8,8 +8,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeading } from "@/components
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/Select";
+import { UnitInput } from "@/components/ui/UnitInput";
 import { fieldErrors } from "@/features/tools/format";
-import { UnitInput } from "@/features/widget/components/UnitInput";
 import type { Locale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/client";
 import type { McpKey, McpKeyCreated } from "@/lib/core/types";

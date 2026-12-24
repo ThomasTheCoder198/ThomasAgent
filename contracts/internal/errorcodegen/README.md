@@ -10,7 +10,7 @@ Owns catalog validation and deterministic source rendering for the three consume
 - `errorcodegen_test.go`: golden output and invalid-catalog cases.
 
 ## Dependencies
-- Uses: yaml.v3 and Go formatting; testify in tests.
+- Uses: yaml.v3 and `internal/genfile` (gofmt); testify in tests.
 - Used by: contracts/cmd/errorcodegen.
 
 ## Run & test

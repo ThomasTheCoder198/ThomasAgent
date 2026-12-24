@@ -4,14 +4,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/thomasthecoder198/thomastheragx/contracts/internal/errorcodegen"
-)
-
-const (
-	dirPerm  = 0o755
-	filePerm = 0o644
+	"github.com/thomasthecoder198/thomastheragx/contracts/internal/genfile"
 )
 
 func main() {
@@ -41,16 +36,5 @@ func run(inputPath, goOut, pyOut, tsOut string) error {
 		return err
 	}
 	outputs := map[string]string{goOut: goSrc, pyOut: errorcodegen.RenderPython(catalog), tsOut: errorcodegen.RenderTS(catalog)}
-	for path, content := range outputs {
-		if path == "" {
-			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(path), dirPerm); err != nil {
-			return fmt.Errorf("mkdir for %s: %w", path, err)
-		}
-		if err := os.WriteFile(path, []byte(content), filePerm); err != nil {
-			return fmt.Errorf("write %s: %w", path, err)
-		}
-	}
-	return nil
+	return genfile.WriteAll(outputs)
 }

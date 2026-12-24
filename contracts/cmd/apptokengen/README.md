@@ -10,7 +10,7 @@ Command that renders the shared deterministic App-token vector.
 
 ## Dependencies
 
-- Uses: `internal/apptoken`.
+- Uses: `internal/apptoken`, `internal/genfile`.
 - Used by: Root `task gen`.
 
 ## Run & test

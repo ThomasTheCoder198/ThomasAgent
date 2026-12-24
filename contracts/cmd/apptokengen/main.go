@@ -6,16 +6,15 @@ import (
 	"os"
 
 	"github.com/thomasthecoder198/thomastheragx/contracts/internal/apptoken"
+	"github.com/thomasthecoder198/thomastheragx/contracts/internal/genfile"
 )
-
-const filePerm = 0o644
 
 func main() {
 	out := flag.String("out", "app-token.json", "output file")
 	flag.Parse()
 	rendered, err := apptoken.Render()
 	if err == nil {
-		err = os.WriteFile(*out, rendered, filePerm)
+		err = os.WriteFile(*out, rendered, genfile.FilePerm)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "apptokengen:", err)

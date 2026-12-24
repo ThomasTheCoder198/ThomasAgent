@@ -44,7 +44,6 @@ const (
 	ScopeCustomTool             = "tool:echo_time"
 	VisitorID                   = "vis_7Kq2"
 	MCPKeyID                    = "5c0e7a1d-2b4f-4d6a-9e3c-1f8a7b6d5c4e"
-	extraInvalidCaseCount       = 2
 	jsonIndent                  = "  "
 )
 
@@ -211,27 +210,6 @@ func customAppCases(trusted signingKey) ([]ValidCase, error) {
 	})
 }
 
-// customAppInvalidCases carries tokens a Custom App must reject: the channel needs its identity claim (vid).
-func customAppInvalidCases(trusted signingKey) ([]InvalidCase, error) {
-	call := func(c *Claims) { c.Aud = CustomAppAudience; c.Aid = AgentID }
-	inputs := []struct {
-		name   string
-		claims Claims
-	}{
-		{"mcp call without key id", edited(ScopeCustomTool, func(c *Claims) { call(c); c.Ch = ChannelMCP })},
-		{"widget call without visitor id", edited(ScopeCustomTool, func(c *Claims) { call(c); c.Ch = ChannelWidget })},
-	}
-	cases := make([]InvalidCase, 0, len(inputs))
-	for _, in := range inputs {
-		token, err := sign(trusted, header(trusted.kid), in.claims)
-		if err != nil {
-			return nil, err
-		}
-		cases = append(cases, InvalidCase{Name: in.name, Token: token, Reason: ReasonMissingClaim})
-	}
-	return cases, nil
-}
-
 type invalidInput struct {
 	name   string
 	key    signingKey
@@ -259,15 +237,46 @@ func invalidInputs(trusted, untrusted signingKey) []invalidInput {
 	}
 }
 
-func invalidCases(trusted, untrusted signingKey) ([]InvalidCase, error) {
-	inputs := invalidInputs(trusted, untrusted)
-	cases := make([]InvalidCase, 0, len(inputs)+extraInvalidCaseCount)
+func signInvalid(inputs []invalidInput) ([]InvalidCase, error) {
+	cases := make([]InvalidCase, 0, len(inputs))
 	for _, in := range inputs {
 		token, err := sign(in.key, in.header, in.claims)
 		if err != nil {
 			return nil, err
 		}
 		cases = append(cases, InvalidCase{Name: in.name, Token: token, Reason: in.reason})
+	}
+	return cases, nil
+}
+
+// customAppInvalidCases carries tokens a Custom App must reject: the channel needs its identity claim (vid).
+func customAppInvalidCases(trusted signingKey) ([]InvalidCase, error) {
+	call := func(c *Claims) { c.Aud = CustomAppAudience; c.Aid = AgentID }
+	good := header(trusted.kid)
+	return signInvalid([]invalidInput{
+		{"mcp call without key id", trusted, good, edited(ScopeCustomTool, func(c *Claims) { call(c); c.Ch = ChannelMCP }), ReasonMissingClaim},
+		{"widget call without visitor id", trusted, good, edited(ScopeCustomTool, func(c *Claims) { call(c); c.Ch = ChannelWidget }), ReasonMissingClaim},
+	})
+}
+
+func attachmentCases(trusted signingKey) ([]ValidCase, error) {
+	return signValid(trusted, []validInput{
+		{"attachment read carries conversation", edited(ScopeAttachmentRead, func(c *Claims) { c.Cv = ConversationID })},
+	})
+}
+
+func attachmentInvalidCases(trusted signingKey) ([]InvalidCase, error) {
+	good := header(trusted.kid)
+	return signInvalid([]invalidInput{
+		{"attachment read with invalid conversation", trusted, good, edited(ScopeAttachmentRead, func(c *Claims) { c.Cv = "not-a-uuid" }), ReasonInvalidClaim},
+		{"attachment read without conversation", trusted, good, baseClaims(ScopeAttachmentRead), ReasonMissingClaim},
+	})
+}
+
+func invalidCases(trusted, untrusted signingKey) ([]InvalidCase, error) {
+	cases, err := signInvalid(invalidInputs(trusted, untrusted))
+	if err != nil {
+		return nil, err
 	}
 	unsigned, err := unsignedToken(trusted.kid)
 	if err != nil {
@@ -310,24 +319,13 @@ func Build() (Vector, error) {
 	if err != nil {
 		return Vector{}, err
 	}
-	attachment, err := signValid(trusted, []validInput{{"attachment read carries conversation", edited(ScopeAttachmentRead, func(c *Claims) { c.Cv = ConversationID })}})
+	attachment, err := attachmentCases(trusted)
 	if err != nil {
 		return Vector{}, err
 	}
-	attachmentInvalid := make([]InvalidCase, 0, 2)
-	for _, in := range []struct {
-		name   string
-		claims Claims
-		reason string
-	}{
-		{"attachment read with invalid conversation", edited(ScopeAttachmentRead, func(c *Claims) { c.Cv = "not-a-uuid" }), ReasonInvalidClaim},
-		{"attachment read without conversation", baseClaims(ScopeAttachmentRead), ReasonMissingClaim},
-	} {
-		token, err := sign(trusted, header(trusted.kid), in.claims)
-		if err != nil {
-			return Vector{}, err
-		}
-		attachmentInvalid = append(attachmentInvalid, InvalidCase{Name: in.name, Token: token, Reason: in.reason})
+	attachmentInvalid, err := attachmentInvalidCases(trusted)
+	if err != nil {
+		return Vector{}, err
 	}
 	public, ok := trusted.private.Public().(ed25519.PublicKey)
 	if !ok {

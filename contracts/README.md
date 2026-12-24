@@ -28,6 +28,7 @@ Single source for error codes and shared schemas used by the Go core, Python RAG
 - `cmd/errorcodegen` — command invoked by `task gen`.
 - `internal/errorcodegen` — catalog parser and Go, Python, and TypeScript renderers.
 - `cmd/permissiongen`, `internal/permissiongen` — permission catalog parser and Go and TypeScript renderers (golden tests in `testdata/`, refresh with `UPDATE_GOLDEN=1`).
+- `internal/genfile` — writes and gofmts the generators' output files.
 - `openapi/core.v1.yaml` — source of truth for the core HTTP API.
 - `postman/postprocess.mjs` — adds collection scripts and orders the generated request flow.
 

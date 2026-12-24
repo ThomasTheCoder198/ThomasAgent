@@ -96,6 +96,16 @@ const CLEANUP_ROUTES = ["DELETE /api/v1/models/{modelId}", "DELETE /api/v1/provi
 const CLEANUP_STATUS = 200;
 const CLEAR_ROLE_ROUTE = "DELETE /api/v1/model-roles/{role}";
 const JSON_INDENT = 2;
+const COLLECTION_VARIABLES = [
+  { key: "baseUrl", value: "http://localhost:8080" },
+  { key: "csrfToken", value: "" },
+  { key: "providerId", value: "" },
+  { key: "modelId", value: "" },
+  { key: "orgId", value: "" },
+  { key: "agentId", value: "" },
+  { key: "conversationId", value: "" },
+  { key: "kbId", value: "" },
+];
 
 const csrfPreRequest = [
   "const method = pm.request.method.toUpperCase();",
@@ -285,22 +295,10 @@ export function postprocess(collection) {
     if (tests.length) events.push(script("test", tests));
     if (events.length) req.event = events;
   });
-  const keep = (collection.variable ?? []).filter(
-    (v) =>
-      !["baseUrl", "csrfToken", "providerId", "modelId", "orgId", "agentId", "conversationId", "kbId"].includes(
-        v.key,
-      ),
-  );
+  const ownKeys = new Set(COLLECTION_VARIABLES.map((v) => v.key));
   collection.variable = [
-    ...keep,
-    { key: "baseUrl", value: "http://localhost:8080" },
-    { key: "csrfToken", value: "" },
-    { key: "providerId", value: "" },
-    { key: "modelId", value: "" },
-    { key: "orgId", value: "" },
-    { key: "agentId", value: "" },
-    { key: "conversationId", value: "" },
-    { key: "kbId", value: "" },
+    ...(collection.variable ?? []).filter((v) => !ownKeys.has(v.key)),
+    ...COLLECTION_VARIABLES.map((v) => ({ ...v })),
   ];
   return collection;
 }

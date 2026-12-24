@@ -7,7 +7,7 @@ Reads the shared catalog and writes Go, Python and TypeScript error definitions.
 - `main.go`: parses input and output flags, validates the catalog, and writes outputs.
 
 ## Dependencies
-- Uses: contracts/internal/errorcodegen and the Go standard library.
+- Uses: contracts/internal/errorcodegen, contracts/internal/genfile and the Go standard library.
 - Used by: root task gen.
 
 ## Run & test

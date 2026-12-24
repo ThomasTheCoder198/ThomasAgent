@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/thomasthecoder198/thomastheragx/contracts/internal/genfile"
 )
 
 func TestRun_WritesGoPythonAndTypeScriptOutputs(t *testing.T) {
@@ -28,7 +30,7 @@ func TestRun_RejectsInvalidCatalogWithoutWritingOutputs(t *testing.T) {
 	directory := t.TempDir()
 	source := filepath.Join(directory, "invalid.yaml")
 	output := filepath.Join(directory, "errors.go")
-	require.NoError(t, os.WriteFile(source, []byte("version: 2\nerrors: []\n"), filePerm))
+	require.NoError(t, os.WriteFile(source, []byte("version: 2\nerrors: []\n"), genfile.FilePerm))
 	require.Error(t, run(source, output, "", ""))
 	require.NoFileExists(t, output)
 }

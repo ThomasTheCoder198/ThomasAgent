@@ -17,15 +17,6 @@ export function cursorSource<T>(fetchPage: FetchPage<T>, limit: number, q = ""):
   };
 }
 
-/** Adapter for an array that arrived whole: the cursor is the stringified offset, internal to this adapter. */
-export function arraySource<T>(items: readonly T[], limit: number): PageSource<T> {
-  return async (cursor) => {
-    const start = cursor ? Number(cursor) : 0;
-    const end = start + limit;
-    return { items: items.slice(start, end), next: end < items.length ? String(end) : null };
-  };
-}
-
 export type PagedList<T> = {
   items: T[];
   /** 1-based number of the page on screen. */

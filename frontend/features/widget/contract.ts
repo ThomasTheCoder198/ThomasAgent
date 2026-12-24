@@ -26,10 +26,6 @@ export const WIDGET_CAP_MAX_USD = 99_999_999.9999;
 /** Hosts for which core accepts a plain-http origin (CORE_WIDGET_DEV_HTTP_HOSTS default). */
 export const WIDGET_DEV_HTTP_HOSTS: readonly string[] = ["localhost", "127.0.0.1"];
 export const WIDGET_ACCENT_PATTERN = /^#[0-9a-f]{6}$/i;
-/** Ports are 1…65535; the URL parser enforces it. */
-export const WIDGET_CITATION_VALUES = ["snippet", "viewer"] as const;
-export const WIDGET_IDENTITY_VALUES = ["off", "optional", "required"] as const;
-export const WIDGET_LOCALE_VALUES = ["vi", "en"] as const;
 
 /** A visitor with no name or email is shown by the start of their id (`vis_` plus a few characters). */
 export const VISITOR_SHORT_ID_LENGTH = 10;

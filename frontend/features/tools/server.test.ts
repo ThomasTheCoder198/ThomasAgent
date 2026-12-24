@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/client";
-const { fetch, all, result, page, notFound } = vi.hoisted(() => ({
+const { fetch, result, page, notFound } = vi.hoisted(() => ({
   fetch: vi.fn(),
-  all: vi.fn(),
   result: vi.fn(),
   page: vi.fn(),
   notFound: vi.fn(() => {
@@ -13,7 +12,6 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ notFound }));
 vi.mock("@/lib/api/server", () => ({
   serverFetch: fetch,
-  serverFetchAll: all,
   serverFetchResult: result,
   serverFetchPage: page,
 }));
@@ -21,7 +19,6 @@ import { ADMIN_ACCESS } from "@/lib/permissions/access";
 import { getAppPage } from "./server";
 beforeEach(() => {
   vi.resetAllMocks();
-  all.mockResolvedValue([]);
 });
 describe("App detail loading", () => {
   it("renders notFound only for APP_NOT_FOUND with 404", async () => {
@@ -49,7 +46,7 @@ describe("App detail loading", () => {
       },
     });
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(all).not.toHaveBeenCalled();
+    expect(page).not.toHaveBeenCalled();
   });
   it("does not ask for the platform signing keys when the caller is a member", async () => {
     fetch.mockResolvedValue({ app: { id: "a1" } });

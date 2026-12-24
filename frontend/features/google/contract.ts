@@ -16,8 +16,7 @@ export const GOOGLE_PATHS = {
   sync: (orgId: string, kbId: string, id: string) => `${sources(orgId, kbId)}/${encodeURIComponent(id)}/sync`,
 } as const;
 
-/** Where core sends the popup after Google (`CORE_GOOGLE_CONNECTED_URL`), and what that page posts to its opener. */
-export const GOOGLE_CONNECTED_PATH = "/google/connected";
+/** What the `/google/connected` page (core's `CORE_GOOGLE_CONNECTED_URL`) posts to its opener. */
 export const GOOGLE_CONNECTED_MESSAGE = "google-connected";
 export type GoogleConnectedMessage = { type: typeof GOOGLE_CONNECTED_MESSAGE; status: string; code?: string };
 /** The `status` query value core sends on success; anything else is a failure with `code`. */

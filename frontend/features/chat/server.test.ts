@@ -27,11 +27,8 @@ afterEach(() => {
 });
 
 describe("chat server loaders", () => {
-  it("read recents and a conversation under the org", async () => {
+  it("reads a conversation under the org", async () => {
     core({
-      "/api/v1/orgs/o1/conversations": ok([
-        { id: "c1", title: "T", agentId: "a1", lines: ["kb"], updatedAt: "x" },
-      ]),
       "/api/v1/orgs/o1/conversations/c1/messages?limit=20": ok([]),
       "/api/v1/orgs/o1/conversations/c1": ok({
         id: "c1",
@@ -41,11 +38,9 @@ describe("chat server loaders", () => {
         messages: [],
       }),
     });
-    const { getConversation, listRecents } = await import("./server");
-    expect(await listRecents("o1")).toHaveLength(1);
+    const { getConversation } = await import("./server");
     expect((await getConversation("o1", "c1"))?.id).toBe("c1");
     expect(seen).toEqual([
-      "/api/v1/orgs/o1/conversations",
       "/api/v1/orgs/o1/conversations/c1",
       "/api/v1/orgs/o1/conversations/c1/messages?limit=20",
     ]);

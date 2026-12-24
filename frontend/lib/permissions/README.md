@@ -9,7 +9,7 @@ The org permission catalog for the web app and the helpers that normalize and te
 - `catalog.gen.ts` — generated from `contracts/permissions.json` by `task gen`, never edited: `PERMISSION_CODES`, `PermissionCode`, `PERMISSION_ACTIONS`, `PERMISSION_GROUPS` (key, actions, VI/EN label and description), `PRESETS`, `REQUIRES` (explicit dependencies only) and `APP_PROXY_GROUPS`.
 - `access.ts` — `accessFor(me, orgId)` (the platform admin holds everything; a member holds the membership of that org, else nothing) and `canAccess(access, code)`.
 - `PermissionsProvider.tsx` / `useCan.ts` — client context set by `app/(workspace)/layout.tsx` for the current org: `useCan(code)` and `useIsPlatformAdmin()`. Without a provider nobody can do anything.
-- `server.ts` — `canServer(me, orgId, code)` for server components and loaders, the same answer as `useCan`.
+- `server.ts` — `getAccess(orgId)` and `requireCan(orgId, code)` for server components and loaders.
 - `set.ts` — `normalize(codes)` (same closure as core's `permission.Normalize`: group `read` plus `REQUIRES`, sorted, throws `UnknownPermissionError` for an unknown code) and `can(set, code)`.
 
 ## Dependencies

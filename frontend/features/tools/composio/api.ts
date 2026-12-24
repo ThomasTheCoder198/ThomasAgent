@@ -6,14 +6,7 @@ import type {
   ComposioConnect,
   ComposioSettings,
   ComposioToolkitStatus,
-  ComposioUpdate,
 } from "./types";
-export const updateComposio = (orgId: string, input: ComposioUpdate, locale: Locale) =>
-  apiFetch<ComposioSettings>(TOOLS_PATHS.composio(orgId), {
-    method: "PUT",
-    body: JSON.stringify(input),
-    locale,
-  });
 export const refreshComposio = (orgId: string, locale: Locale) =>
   apiFetch<ComposioSettings>(TOOLS_PATHS.composio(orgId) + "/refresh", {
     method: "POST",

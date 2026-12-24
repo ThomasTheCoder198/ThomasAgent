@@ -14,7 +14,7 @@ HTML and hashed asset routes. These do not use the operator session or JSON enve
 - `types.ts` names the schemas the Agents, chat and Settings screens use (rule 3: no hand-written copies).
 - `types.test.ts` pins the aliases with `expectTypeOf`; `npm run typecheck` enforces it.
 
-`ChatRequest`, `SteerRequest`, `SteerAccepted`, `RunStopAccepted`, `RunUsage` and `CitationLocator` are generated
+`ChatRequest`, `SteerRequest`, `RunStopAccepted`, `RunUsage` and `CitationLocator` are generated
 aliases like the rest (the provisional hand-written block of ruling F2c1-1 is gone). `CitationLocator.fileVersion` is
 numeric, matching ragx's file version and the preview comparison.
 

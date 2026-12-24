@@ -17,7 +17,6 @@ export const COMPOSIO_CATEGORIES = [
   "ecommerce",
   "artificial-intelligence",
 ] as const;
-export type ComposioCategory = (typeof COMPOSIO_CATEGORIES)[number];
 /** The category select's value for "no category filter". */
 export const COMPOSIO_ALL_CATEGORIES = "all";
 
@@ -33,9 +32,7 @@ export const COMPOSIO_CONNECT_WINDOW_MS = 120_000;
 export const COMPOSIO_POPUP_NAME = "thomas-composio-connect";
 export const COMPOSIO_POPUP_FEATURES = "popup,width=520,height=720";
 
-/** The page Composio returns the user to after authorizing; core builds the absolute URL from its own config. */
-export const COMPOSIO_CALLBACK_PATH = "/tools/composio/connected";
-/** What that page posts to its opener (same origin only). */
+/** What the `/tools/composio/connected` page posts to its opener (same origin only). */
 export const COMPOSIO_CONNECTED_MESSAGE = "thomas:composio-connected";
 /**
  * The Tool Router's meta tools, which have a readable title and summary in the message catalog (`composio.meta.*`).

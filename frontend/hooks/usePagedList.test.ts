@@ -2,9 +2,18 @@ import { StrictMode } from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { arraySource, cursorSource, usePagedList } from "./usePagedList";
+import { cursorSource, usePagedList, type PageSource } from "./usePagedList";
 
 const items = ["a", "b", "c", "d", "e", "f", "g"];
+
+/** A source over a whole array: the cursor is the stringified offset. */
+function arraySource<T>(all: readonly T[], limit: number): PageSource<T> {
+  return async (cursor) => {
+    const start = cursor ? Number(cursor) : 0;
+    const end = start + limit;
+    return { items: all.slice(start, end), next: end < all.length ? String(end) : null };
+  };
+}
 
 describe("usePagedList over an array", () => {
   it("pages forward and back with a cursor stack", async () => {

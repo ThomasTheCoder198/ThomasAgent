@@ -4,12 +4,10 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { ApiError } from "@/lib/api/client";
 import { serverFetch, serverFetchPage, serverFetchResult, type Loaded } from "@/lib/api/server";
-import type { AppSummary, AppDetailMetadata, SigningKeys } from "@/lib/core/types";
+import type { AppDetailMetadata, SigningKeys } from "@/lib/core/types";
 import type { Access } from "@/lib/permissions/access";
 import { TOOLS_PATHS } from "./contract";
 const HTTP_NOT_FOUND = 404;
-export const listApps = (orgId: string): Promise<Loaded<AppSummary[]>> =>
-  serverFetchResult(TOOLS_PATHS.apps(orgId));
 /** The signing keys are platform data (`GET /apps/signing-keys` is admin-only): a member's page does not ask for them. */
 export async function getAppPage(orgId: string, appId: string, access: Access) {
   let detail: AppDetailMetadata;

@@ -1,14 +1,13 @@
 import type { Locale } from "@/i18n/config";
-import { apiFetch, apiFetchPage } from "@/lib/api/client";
+import { apiFetch } from "@/lib/api/client";
 import type {
   AppDetailMetadata,
   AppTool,
   UpdateToolRequest,
   UploadAppRequest,
   AgentToolSources,
-  ToolCall,
 } from "@/lib/core/types";
-import { TOOLS_PATHS, type ToolCallQuery } from "./contract";
+import { TOOLS_PATHS } from "./contract";
 export async function uploadApp(
   orgId: string,
   input: UploadAppRequest,
@@ -53,7 +52,4 @@ export function setAgentSources(
     body: JSON.stringify({ sourceIds }),
     locale,
   });
-}
-export function listToolCalls(orgId: string, query: ToolCallQuery, locale: Locale) {
-  return apiFetchPage<ToolCall[]>(TOOLS_PATHS.toolCalls(orgId, query), { locale });
 }

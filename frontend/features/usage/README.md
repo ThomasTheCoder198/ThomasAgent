@@ -17,7 +17,7 @@ failed. Core aggregates the ledger; this module reads one summary and draws it. 
 - `CostByDayChart.tsx` + `chart-geometry.ts` — hand-written SVG bars (no dependency): one ink series, bars at most 24px with a 4px rounded top and a 2px gap, hairline grid, the peak labelled, a tooltip per bar (hover for a mouse; for touch a tap toggles the bar and the tooltip stays until a second tap, a tap outside the chart or Escape, since `pointerleave` follows every finger lift), days without spend keep their slot. The SVG is `aria-hidden`; the same data is a visually hidden `<table>` (the chart's accessible form).
 - `UsageTables.tsx` — by model (cost, calls, errors, p95 time), by role, tool error rate; `components/ui/Table.tsx` is the shadcn Table.
 - `cost-label.ts` — **R3**: the usage rows coalesce an unknown cost to 0 and only `unpricedCalls` marks it, so with unpriced calls a zero-cost row with calls reads "chưa rõ chi phí", never a confident `$0.00`; a row with no calls reads "–".
-- `usage-range.ts` — the range as UTC dates (`from` inclusive, `to` exclusive, like core), presets, URL and API queries. `contract.ts` — `GET /api/v1/usage` path. `api.ts` — `getUsage(range, orgId, locale)` (browser); `server.ts` — the server-component read.
+- `usage-range.ts` — the range as UTC dates (`from` inclusive, `to` exclusive, like core), presets, URL and API queries. `contract.ts` — `GET /api/v1/usage` path. `server.ts` — the server-component read.
 
 ## Dependencies
 

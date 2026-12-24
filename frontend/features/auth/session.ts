@@ -8,7 +8,7 @@ import { serverFetch } from "@/lib/api/server";
 import { ErrorCode } from "@/lib/errors/codes.gen";
 
 import { AUTH_PATHS, HOME_ROUTE, loginUrl } from "./paths";
-import type { Me, SessionUser } from "./types";
+import type { Me } from "./types";
 
 export type { Me, SessionUser } from "./types";
 
@@ -27,8 +27,4 @@ export async function getMe(nextPath: string = HOME_ROUTE): Promise<Me> {
     }
     throw err;
   }
-}
-
-export async function requireUser(nextPath: string): Promise<SessionUser> {
-  return (await getMe(nextPath)).user;
 }

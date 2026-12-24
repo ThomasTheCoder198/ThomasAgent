@@ -34,7 +34,6 @@ export type ModelTestResult = Schemas["ModelTestResult"];
 
 export type ChatRequest = Schemas["ChatRequest"];
 export type SteerRequest = Schemas["SteerRequest"];
-export type SteerAccepted = Schemas["SteerAccepted"];
 export type RunStopAccepted = Schemas["RunStopAccepted"];
 export type RunUsage = Schemas["RunUsage"];
 export type CitationLocator = Schemas["CitationLocator"];

@@ -32,6 +32,3 @@ export type AttachmentContent = {
 
 export type AttachmentStatus = ChatAttachment["status"];
 export type AttachmentMode = NonNullable<ChatAttachment["mode"]>;
-
-/** Ragx is still working on these; the chip polls until it leaves them. */
-export const WORKING_STATUSES: ReadonlySet<AttachmentStatus> = new Set(["uploading", "processing"]);

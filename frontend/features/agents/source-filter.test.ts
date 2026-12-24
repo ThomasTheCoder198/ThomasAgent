@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { matchesSearch } from "./source-filter";
-import { needsAttention, type AgentSource } from "./tool-source";
+import type { AgentSource } from "./tool-source";
 
 const source = (over: Partial<AgentSource>): AgentSource => ({
   sourceId: "s",
@@ -26,16 +26,5 @@ describe("source filter", () => {
     expect(matchesSearch(source({}), "ORD")).toBe(true);
     expect(matchesSearch(source({}), "billing")).toBe(false);
     expect(matchesSearch(source({}), "  ")).toBe(true);
-  });
-  it("puts locked, unchecked, review-pending and inactive sources under attention", () => {
-    const on = source({ sourceId: "on" });
-    const rows = [
-      on,
-      source({ sourceId: "a", status: "auth_required", disabled: true }),
-      source({ sourceId: "b", status: "unknown" }),
-      source({ sourceId: "c", reviewCount: 1 }),
-      source({ sourceId: "d", line: "app", status: undefined, inactive: true }),
-    ];
-    expect(rows.map(needsAttention)).toEqual([false, true, true, true, true]);
   });
 });

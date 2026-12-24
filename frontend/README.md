@@ -9,7 +9,7 @@ no business data; everything comes from Go core through the same-origin `/api/v1
 ## Entry points
 
 - `app/login/page.tsx` — owner sign-in.
-- `app/(workspace)/layout.tsx` — session check (`requireUser`), sidebar, recents.
+- `app/(workspace)/layout.tsx` — session check (`getMe`), sidebar, recents.
 - `app/(workspace)/chat/page.tsx`, `chat/[id]/page.tsx` — chat surface (`features/chat`).
 - `app/(workspace)/agents`, `agents/[id]` — Agents list and tabbed Agent settings (`features/agents`).
 - `app/(workspace)/orgs/[orgId]/knowledge-bases`, `.../[kbId]` — Knowledge Base list and documents with presigned upload (`features/knowledge-bases`); `app/(workspace)/knowledge-bases` redirects to the current org's list.

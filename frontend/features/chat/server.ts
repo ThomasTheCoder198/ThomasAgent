@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  DEFAULT_CHAT_ROLE,
   PROVIDER_PATHS,
   REGISTRY_PATHS,
   type Model,
@@ -14,13 +15,7 @@ import type { OrgModelRole } from "@/lib/core/types";
 import { isMemberAccess, type Access } from "@/lib/permissions/access";
 
 import { MEMBER_MODEL_CHOICE } from "./model-choice";
-import { CHAT_PATHS, type ConversationDetail, type ConversationSummary } from "./contract";
-
-const DEFAULT_CHAT_ROLE = "chat.default";
-
-export function listRecents(orgId: string): Promise<ConversationSummary[]> {
-  return optional(CHAT_PATHS.conversations(orgId), []);
-}
+import { CHAT_PATHS, type ConversationDetail } from "./contract";
 
 /** null when the org has no such conversation; another org's id answers not-found too (R1). */
 export async function getConversation(orgId: string, id: string): Promise<ConversationDetail | null> {

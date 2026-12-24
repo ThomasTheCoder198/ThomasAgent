@@ -50,7 +50,6 @@ const server: MCPServer = {
   toolCount: 0,
   createdAt: "2026-11-02T00:00:00Z",
   updatedAt: "2026-11-02T00:00:00Z",
-  tools: [],
 };
 function show(child: React.ReactNode) {
   return render(

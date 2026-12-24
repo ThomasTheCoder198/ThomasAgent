@@ -5,9 +5,9 @@ import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 
 import { getSourceOptions, previewSourceOptions, type SourceOption } from "../source-options";
-import { appSources, mcpSources, composioSources, needsAttention } from "../tool-source";
+import { toolsTabHref, type AgentSource } from "../tool-source";
 import { ApiError } from "@/lib/api/client";
-import type { Agent, AppSummary, AgentToolSources } from "@/lib/core/types";
+import type { Agent, AppSummary, AppTool, AgentToolSources } from "@/lib/core/types";
 import messages from "@/messages/en.json";
 
 import { SaveBar } from "@/components/ui/SaveBar";
@@ -15,9 +15,10 @@ import { SaveBar } from "@/components/ui/SaveBar";
 import { combineSaveParts, type SavePart } from "../combine-save";
 import { fromAgent } from "../draft";
 import { ToolsTab } from "./ToolsTab";
-import type { MCPServer } from "@/features/tools/mcp/types";
+import { appPage, mcpPage } from "@/features/tools/contract";
+import type { MCPServer as MCPServerRecord } from "@/features/tools/mcp/types";
 import { AGENT_SOURCES_PAGE_SIZE } from "../contract";
-import type { ComposioSettings } from "@/features/tools/composio/types";
+import type { ComposioSettings as ComposioRecord } from "@/features/tools/composio/types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/useNotify", () => ({ useNotify: () => ({ success: vi.fn(), error: vi.fn() }) }));
@@ -26,6 +27,59 @@ vi.mock("../source-options", async (importOriginal) => ({
   getSourceOptions: vi.fn(),
   previewSourceOptions: vi.fn(),
 }));
+type ToolState = Pick<AppTool, "id" | "policy"> & Partial<Pick<AppTool, "needsReview" | "missing">>;
+type MCPServer = MCPServerRecord & { tools?: ToolState[] };
+type ComposioSettings = ComposioRecord & { tools?: ToolState[] };
+
+/* The mocked source-options route answers like core: the eligible and review counts come from the tool states. */
+const eligibleCount = (tools: ToolState[]) =>
+  tools.filter((tool) => tool.policy !== "off" && !tool.needsReview && !tool.missing).length;
+const reviewCount = (tools: ToolState[]) =>
+  tools.filter((tool) => tool.needsReview && !tool.missing).length;
+const appSources = (apps: AppSummary[]): AgentSource[] =>
+  apps.map((app) => ({
+    sourceId: app.sourceId,
+    name: app.name,
+    slug: app.slug,
+    toolCount: app.toolCount,
+    line: "app",
+    href: appPage(app.id),
+    inactive: !app.activeVersion,
+  }));
+const mcpSources = (servers: MCPServer[]): AgentSource[] =>
+  servers.map((server) => ({
+    sourceId: server.sourceId,
+    name: server.name,
+    slug: server.slug,
+    toolCount: server.toolCount,
+    line: "mcp",
+    href: mcpPage(server.id),
+    status: server.status,
+    disabled: server.status === "unreachable" || server.status === "auth_required",
+    reviewCount: reviewCount(server.tools ?? []),
+  }));
+const composioSources = (composio: ComposioSettings): AgentSource[] =>
+  composio.sourceId
+    ? [
+        {
+          sourceId: composio.sourceId,
+          name: "Composio",
+          line: "cmp",
+          href: toolsTabHref("composio"),
+          disabled: composio.status !== "ok",
+          status: composio.status,
+          toolCount: eligibleCount(composio.tools ?? []),
+          reviewCount: reviewCount(composio.tools ?? []),
+        },
+      ]
+    : [];
+const needsAttention = (source: AgentSource) =>
+  Boolean(
+    source.disabled ||
+    (source.status && source.status !== "ok") ||
+    (source.reviewCount ?? 0) > 0 ||
+    source.inactive,
+  );
 const app = (sourceId: string, name: string, toolCount: number): AppSummary => ({
   id: sourceId,
   sourceId,
@@ -211,7 +265,7 @@ describe("ToolsTab", () => {
           { id: "c3", policy: "off" },
           { id: "c4", policy: "auto", needsReview: true },
           { id: "c5", policy: "auto", missing: true },
-        ] as ComposioSettings["tools"],
+        ] as ToolState[],
       },
     });
     expect(screen.getByRole("heading", { name: "Composio" })).toBeVisible();
@@ -414,7 +468,7 @@ describe("ToolsTab", () => {
       tools: [
         { id: "t1", policy: "auto", needsReview: true },
         { id: "t2", policy: "auto", needsReview: true },
-      ] as MCPServer["tools"],
+      ] as ToolState[],
     });
     await renderTab(agent, {
       mcpServers: [...many(12).slice(2), mcp(1, "auth_required"), review, mcp(99, "unknown")],

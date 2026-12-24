@@ -14,7 +14,7 @@ Manage the selected organization's Custom Apps through core's generated contract
 - `contract.ts`: encoded org paths, the manifest byte ceiling, policy values, documentation URL, `TOOLS_PAGE_SIZE` (5), `TOOLS_TABS`/`toolsTabOf` (an unknown `?tab=` falls back to Apps) and the detail tab ids.
 - `pages.ts`: one `PageSource` per paged list (apps, MCP servers, Composio accounts/tools, App tools/versions, MCP tools, tool calls), all `cursorSource` over `?limit=5&cursor=`.
 - `api.ts`: upload/activate/delete, tool PATCH, source replacement, cursor call history.
-- `server.ts`: App metadata and signing keys; only an explicit APP_NOT_FOUND/404 becomes not-found. Tools, versions and calls are loaded by the client lists, one page at a time. `listApps`, `getAgentSources` and the MCP/Composio full loaders stay for the Agent tab.
+- `server.ts`: App metadata and signing keys; only an explicit APP_NOT_FOUND/404 becomes not-found. Tools, versions and calls are loaded by the client lists, one page at a time. `getAgentSources` stays for the Agent tab.
 - `components/`: index, loading shapes, mutation dialogs, versions, tools, connection and calls.
   Tool rows show Timeout and Failure mode only for Apps; MCP/Composio do not supply those execution settings.
 - `/tools`, `/tools/[appId]`: selected-org server routes. `/app-contract.md` serves the shipped developer contract.

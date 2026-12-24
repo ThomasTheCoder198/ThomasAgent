@@ -33,7 +33,6 @@ export const METADATA_NS = "thomas";
 
 /** The KB tools core gives every Agent (ragx manifest); the run line draws them with richer stations. */
 export const KB_TOOL_NAMES = ["kb_search", "kb_outline", "kb_read_section", "kb_list_documents"] as const;
-export type KbToolName = (typeof KB_TOOL_NAMES)[number];
 export const KB_TOOLS = {
   search: "kb_search",
   readSection: "kb_read_section",

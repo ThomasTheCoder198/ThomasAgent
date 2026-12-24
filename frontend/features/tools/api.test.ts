@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { uploadApp, updateTool, activateVersion, deleteApp, setAgentSources } from "./api";
-import { refreshComposio, updateComposio } from "./composio/api";
+import { refreshComposio } from "./composio/api";
 const calls: Array<{ url: string; method: string; body?: string }> = [];
 function core(status: number, body: unknown) {
   vi.stubGlobal(
@@ -22,12 +22,10 @@ afterEach(() => {
   calls.length = 0;
 });
 describe("tools api", () => {
-  it("does not fetch tool collections after Composio mutations", async () => {
+  it("does not fetch tool collections after a Composio refresh", async () => {
     core(200, { data: { configured: true, toolkits: ["github"], status: "ok" } });
-    await updateComposio("o1", { toolkits: ["github"] }, "en");
     await refreshComposio("o1", "en");
     expect(calls.map(({ url, method }) => ({ url, method }))).toEqual([
-      { url: "/api/v1/orgs/o1/composio", method: "PUT" },
       { url: "/api/v1/orgs/o1/composio/refresh", method: "POST" },
     ]);
   });

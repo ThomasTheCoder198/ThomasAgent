@@ -18,17 +18,15 @@ describe("getMe", () => {
   it("parses the kind and memberships of /auth/me", async () => {
     const me = { user: USER, kind: "member", memberships: [{ orgId: "o1", permissions: ["agents.read"] }] };
     serverFetch.mockResolvedValueOnce(me);
-    const { getMe, requireUser } = await import("./session");
+    const { getMe } = await import("./session");
     await expect(getMe("/chat")).resolves.toEqual(me);
-    serverFetch.mockResolvedValueOnce(me);
-    await expect(requireUser("/chat")).resolves.toEqual(USER);
     expect(serverFetch).toHaveBeenCalledWith("/api/v1/auth/me");
   });
 
   it("redirects to login when core says unauthenticated", async () => {
     serverFetch.mockRejectedValueOnce(new ApiError("AUTH_SESSION_EXPIRED", "expired", 401));
-    const { requireUser } = await import("./session");
-    await expect(requireUser("/chat")).rejects.toThrow("NEXT_REDIRECT");
+    const { getMe } = await import("./session");
+    await expect(getMe("/chat")).rejects.toThrow("NEXT_REDIRECT");
     expect(redirect).toHaveBeenCalledWith("/login?next=%2Fchat");
   });
 

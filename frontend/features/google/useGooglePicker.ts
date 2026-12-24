@@ -1,7 +1,5 @@
 "use client";
 
-import { useCallback } from "react";
-
 import { GOOGLE_API_SCRIPT, PICKER_MIME_TYPES, type GooglePickerConfig } from "./contract";
 
 /**
@@ -95,13 +93,4 @@ export function openPicker(
       .build()
       .setVisible(true);
   });
-}
-
-/** `pick(config)`: load the Picker (once) and let the user choose one Doc or Sheet. */
-export function useGooglePicker(locale: string) {
-  const pick = useCallback(
-    async (config: GooglePickerConfig) => openPicker(await loadPicker(), config, locale),
-    [locale],
-  );
-  return { pick };
 }

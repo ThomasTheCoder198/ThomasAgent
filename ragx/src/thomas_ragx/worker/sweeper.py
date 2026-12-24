@@ -9,6 +9,8 @@ from uuid import UUID
 
 import structlog
 
+from thomas_ragx.attachments import repository as attachments
+from thomas_ragx.attachments.model import AttachmentMode
 from thomas_ragx.db.pool import Pool
 from thomas_ragx.kb import file_repository as files
 from thomas_ragx.kb.storage import (
@@ -137,23 +139,16 @@ class Sweeper:
 
     async def _sweep_attachments(self) -> int:
         async with self._pool.connection() as conn, conn.transaction():
-            rows = await (
-                await conn.execute(
-                    b"SELECT * FROM chat_attachments WHERE expires_at<=now() ORDER BY expires_at FOR "
-                    b"UPDATE SKIP LOCKED"
-                )
-            ).fetchall()
+            rows = await attachments.lock_expired(conn)
             for row in rows:
-                if row["mode"] == "indexed" and self._attachment_store is not None:
+                if row["mode"] == AttachmentMode.INDEXED and self._attachment_store is not None:
                     await self._attachment_store.delete_attachment_all_collections(
                         row["org_id"], str(row["conversation_id"]), row["id"]
                     )
                 key = attachment_key(row["org_id"], row["conversation_id"], row["id"])
                 await self._storage.remove(ATTACHMENT_BUCKET, key)
                 await self._storage.remove(ATTACHMENT_BUCKET, key + MARKDOWN_SUFFIX)
-                await conn.execute(
-                    b"DELETE FROM chat_attachments WHERE id=%s AND org_id=%s", (row["id"], row["org_id"])
-                )
+                await attachments.delete_row(conn, row["org_id"], row["id"])
             return len(rows)
 
     async def _sweep_usage(self) -> int:

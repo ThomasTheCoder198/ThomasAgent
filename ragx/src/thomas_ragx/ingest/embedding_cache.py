@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final, Protocol
 
-from thomas_ragx.db.pool import Pool
+from thomas_ragx.db.pool import Connection, Pool
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.providers.embedding import Embedder
@@ -96,3 +96,7 @@ class CachedEmbedder:
             self._metrics.observe_embedding_cache(RESULT_HIT, hits)
             self._metrics.observe_embedding_cache(RESULT_MISS, len(keys) - hits)
         return EmbedResult([known[key] for key in keys], hits, len(keys) - hits)
+
+
+async def clear_cache(conn: Connection) -> None:
+    await conn.execute(b"DELETE FROM embedding_cache")

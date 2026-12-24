@@ -15,7 +15,14 @@ from thomas_ragx.attachments.model import (
 from thomas_ragx.auth.caller import Caller
 from thomas_ragx.db.outbox import STREAM_ATTACHMENT_REQUESTED, enqueue_outbox
 from thomas_ragx.db.pool import Pool
-from thomas_ragx.kb.file_service import FileService
+from thomas_ragx.kb.file_service import (
+    CODE_MISSING,
+    CODE_SIZE_MISMATCH,
+    FILE_FIELD,
+    NAME_FIELD,
+    SIZE_FIELD,
+    FileService,
+)
 from thomas_ragx.kb.model import KbFile
 from thomas_ragx.kb.presign import UrlSigner
 from thomas_ragx.kb.service import require_org
@@ -61,11 +68,12 @@ class AttachmentService:
     ) -> dict[str, Any]:
         if caller.conversation_id is None:
             raise AppError(ErrorCode.FORBIDDEN)
-        name = normalize_file_name(raw_name, "name")
+        name = normalize_file_name(raw_name, NAME_FIELD)
         content_type_for(name)
         if size < 1 or size > self._config.attachment_max_bytes:
+            # Lowercase codes are this route's response contract (the KB upload answers EMPTY).
             raise field_error(
-                "sizeBytes", "too_large" if size > self._config.attachment_max_bytes else "empty"
+                SIZE_FIELD, "too_large" if size > self._config.attachment_max_bytes else "empty"
             )
         async with self._pool.connection() as conn, conn.transaction():
             await require_org(conn, caller.org_id)
@@ -122,10 +130,10 @@ class AttachmentService:
             return row
         key = self.key(row)
         if await self._storage.size_of(ATTACHMENT_BUCKET, key) != row["size_bytes"]:
-            raise field_error("file", "SIZE_MISMATCH")
+            raise field_error(FILE_FIELD, CODE_SIZE_MISMATCH)
         sha = await self._storage.sha256_of(ATTACHMENT_BUCKET, key)
         if sha is None:
-            raise field_error("file", "MISSING")
+            raise field_error(FILE_FIELD, CODE_MISSING)
         async with self._pool.connection() as conn, conn.transaction():
             current = await repository.get(
                 conn, caller.org_id, str(caller.conversation_id), attachment_id, lock=True
@@ -133,10 +141,7 @@ class AttachmentService:
             if current is None:
                 raise AppError(ErrorCode.ATTACHMENT_NOT_FOUND)
             if current["status"] == AttachmentStatus.UPLOADING:
-                await conn.execute(
-                    b"UPDATE chat_attachments SET status='processing',sha256=%s,updated_at=now() WHERE id=%s",
-                    (sha, attachment_id),
-                )
+                await repository.mark_processing(conn, attachment_id, sha)
                 await enqueue_outbox(
                     conn,
                     caller.org_id,
@@ -151,16 +156,7 @@ class AttachmentService:
     ) -> ExtractResult | None:
         # Hold the row lock through extraction: redelivery and deletion cannot race the final write.
         async with self._pool.connection() as conn, conn.transaction():
-            row = await (
-                await conn.execute(
-                    (
-                        b"SELECT a.*,o.external_parsing FROM chat_attachments a JOIN orgs o ON "
-                        b"o.id=a.org_id WHERE a.org_id=%s AND a.id=%s AND a.deleted_at IS NULL AND "
-                        b"a.expires_at>now() FOR UPDATE OF a"
-                    ),
-                    (org_id, attachment_id),
-                )
-            ).fetchone()
+            row = await repository.lock_for_extraction(conn, org_id, attachment_id)
             if row is None or row["status"] != AttachmentStatus.PROCESSING:
                 return None
             try:
@@ -186,10 +182,7 @@ class AttachmentService:
                     )
                 if result.mode == AttachmentMode.INDEXED and result.document is not None:
                     model_id, dims = await self._indexer.index(row, result.document)
-                    await conn.execute(
-                        b"UPDATE chat_attachments SET embedding_model_id=%s,embedding_dims=%s WHERE id=%s",
-                        (model_id, dims, attachment_id),
-                    )
+                    await repository.pin_embedding(conn, attachment_id, model_id, dims)
                 if result.markdown is not None:
                     await self._storage.put_bytes(
                         ATTACHMENT_BUCKET,
@@ -197,20 +190,12 @@ class AttachmentService:
                         result.markdown.encode(),
                         MARKDOWN_CONTENT_TYPE,
                     )
-                await conn.execute(
-                    (
-                        b"UPDATE chat_attachments SET "
-                        b"status='ready',mode=%s,page_count=%s,token_estimate=%s,"
-                        b"error_code=NULL,updated_at=now() WHERE id=%s"
-                    ),
-                    (result.mode, result.page_count, result.token_estimate, attachment_id),
+                await repository.mark_ready(
+                    conn, attachment_id, result.mode, result.page_count, result.token_estimate
                 )
                 return result  # noqa: TRY300
             except AppError as exc:
-                await conn.execute(
-                    b"UPDATE chat_attachments SET status='failed',error_code=%s,updated_at=now() WHERE id=%s",
-                    (exc.code.value, attachment_id),
-                )
+                await repository.mark_failed(conn, attachment_id, exc.code.value)
                 return None
 
     async def content(self, caller: Caller, attachment_id: UUID) -> dict[str, Any]:
@@ -266,18 +251,11 @@ class AttachmentService:
 
     async def remove_row(self, row: dict[str, Any]) -> None:
         async with self._pool.connection() as conn, conn.transaction():
-            locked = await (
-                await conn.execute(
-                    b"SELECT * FROM chat_attachments WHERE org_id=%s AND id=%s FOR UPDATE",
-                    (row["org_id"], row["id"]),
-                )
-            ).fetchone()
+            locked = await repository.lock_row(conn, row["org_id"], row["id"])
             if locked is None:
                 return
             row = locked
             await self._indexer.delete(row)
             await self._storage.remove(ATTACHMENT_BUCKET, self.key(row))
             await self._storage.remove(ATTACHMENT_BUCKET, self.key(row) + MARKDOWN_SUFFIX)
-            await conn.execute(
-                b"DELETE FROM chat_attachments WHERE org_id=%s AND id=%s", (row["org_id"], row["id"])
-            )
+            await repository.delete_row(conn, row["org_id"], row["id"])

@@ -5,7 +5,7 @@ from uuid import UUID
 from psycopg.rows import DictRow
 
 from thomas_ragx.db.pool import Connection
-from thomas_ragx.kb.model import FileStatus, KbFile, UploadSlot
+from thomas_ragx.kb.model import SEARCHABLE_STATUSES, FileStatus, KbFile, UploadSlot
 
 OPERATION_CONFIRM: Final = "confirm"
 # An 'uploading' slot is invisible to every read: only confirm sees it, through the slot functions below.
@@ -117,6 +117,18 @@ async def expired_upload_slots(conn: Connection, older_than_seconds: float) -> l
 async def existing_file_ids(conn: Connection, ids: list[UUID]) -> set[UUID]:
     rows = await (await conn.execute(b"SELECT id FROM kb_files WHERE id = ANY(%s)", (ids,))).fetchall()
     return {row["id"] for row in rows}
+
+
+async def searchable_ids(conn: Connection, org_id: str, ids: list[str]) -> list[UUID]:
+    """Of these file ids, the ones retrieval may still cite."""
+    rows = await (
+        await conn.execute(
+            b"SELECT id FROM kb_files WHERE org_id = %s AND id = ANY(%s) AND deleted_at IS NULL "
+            b"AND status = ANY(%s)",
+            (org_id, ids, SEARCHABLE_STATUSES),
+        )
+    ).fetchall()
+    return [row["id"] for row in rows]
 
 
 async def mark_ingest_failed(conn: Connection, org_id: str, file_id: UUID, error_code: str) -> bool:

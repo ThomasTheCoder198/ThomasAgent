@@ -53,6 +53,39 @@ async def upsert_org(
     )
 
 
+async def serialize_org_changes(conn: Connection, org_id: str) -> None:
+    """Held until the transaction ends, so provisioning and deletion of one org never interleave."""
+    await conn.execute(b"SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (org_id,))
+
+
+async def tombstone_org(conn: Connection, org_id: str) -> None:
+    """Records the deletion, marks the org and hides its KBs; the worker purges the data afterwards."""
+    await conn.execute(b"INSERT INTO deleted_orgs (id) VALUES (%s) ON CONFLICT DO NOTHING", (org_id,))
+    await conn.execute(b"UPDATE orgs SET deleting = true WHERE id = %s", (org_id,))
+    # Wait for any publication holding a KB lock before suppressing subsequent ingest claims.
+    await conn.execute(
+        b"UPDATE knowledge_bases SET deleted_at = COALESCE(deleted_at, now()) WHERE org_id = %s",
+        (org_id,),
+    )
+
+
+async def any_kb_id(conn: Connection, org_id: str) -> UUID | None:
+    """The next KB of the org, tombstoned ones included; None once the purge has removed them all."""
+    row = await (
+        await conn.execute(b"SELECT id FROM knowledge_bases WHERE org_id = %s ORDER BY id LIMIT 1", (org_id,))
+    ).fetchone()
+    return row["id"] if row else None
+
+
+async def delete_org_jobs(conn: Connection, org_id: str) -> None:
+    await conn.execute(b"DELETE FROM idempotency_keys WHERE org_id = %s", (org_id,))
+    await conn.execute(b"DELETE FROM outbox WHERE org_id = %s", (org_id,))
+
+
+async def delete_org_row(conn: Connection, org_id: str) -> None:
+    await conn.execute(b"DELETE FROM orgs WHERE id = %s", (org_id,))
+
+
 async def lock_org(conn: Connection, org_id: str) -> DictRow | None:
     return await (await conn.execute(b"SELECT * FROM orgs WHERE id = %s FOR UPDATE", (org_id,))).fetchone()
 

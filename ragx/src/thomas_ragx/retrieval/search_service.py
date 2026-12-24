@@ -10,8 +10,10 @@ from opentelemetry.trace import Span, StatusCode, Tracer
 from opentelemetry.util.types import Attributes
 from qdrant_client.models import ScoredPoint
 
+from thomas_ragx.attachments import repository as attachments
 from thomas_ragx.db.pool import Pool
-from thomas_ragx.kb.model import SEARCHABLE_STATUSES, KnowledgeBase, collection_name_for
+from thomas_ragx.kb import file_repository as files
+from thomas_ragx.kb.model import KnowledgeBase, collection_name_for
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
 from thomas_ragx.platform.tracing import (
@@ -186,14 +188,7 @@ class SearchService:
         if not ids:
             return []
         async with self._pool.connection() as conn:
-            rows = await (
-                await conn.execute(
-                    b"SELECT id FROM kb_files WHERE org_id = %s AND id = ANY(%s) AND deleted_at IS NULL "
-                    b"AND status = ANY(%s)",
-                    (org_id, ids, SEARCHABLE_STATUSES),
-                )
-            ).fetchall()
-        live = {str(row["id"]) for row in rows}
+            live = {str(file_id) for file_id in await files.searchable_ids(conn, org_id, ids)}
         return [p for p in points if str((p.payload or {})["file_id"]) in live]  # ruling C3
 
     async def search(
@@ -241,14 +236,7 @@ class SearchService:
             if self._trace_content:
                 span.set_attribute(ATTR_INPUT_VALUE, query)
             async with self._pool.connection() as conn:
-                rows = await (
-                    await conn.execute(
-                        b"SELECT id,embedding_model_id,embedding_dims FROM chat_attachments "
-                        b"WHERE org_id=%s AND conversation_id=%s AND status='ready' AND mode='indexed' "
-                        b"AND deleted_at IS NULL AND expires_at>now()",
-                        (org_id, conversation_id),
-                    )
-                ).fetchall()
+                rows = await attachments.indexed_for_conversation(conn, org_id, conversation_id)
             sparse = await asyncio.to_thread(self._sparse.encode_query, query)
             points = []
             pins = {(r["embedding_model_id"], r["embedding_dims"]) for r in rows}

@@ -5,6 +5,7 @@ from uuid import UUID
 import structlog
 from redis.asyncio import Redis
 
+from thomas_ragx.attachments import repository as attachments
 from thomas_ragx.db.outbox import (
     KNOWN_STREAMS,
     PAYLOAD_FILE_ID,
@@ -15,6 +16,7 @@ from thomas_ragx.db.outbox import (
     PURGE_KIND_ORG,
 )
 from thomas_ragx.db.pool import Pool
+from thomas_ragx.ingest.embedding_cache import clear_cache
 from thomas_ragx.ingest.job import IngestJob
 from thomas_ragx.ingest.pipeline import IngestPipeline
 from thomas_ragx.kb import file_repository as files
@@ -138,14 +140,10 @@ class PurgeHandler:
     async def _purge_org(self, org_id: str) -> None:
         while True:
             async with self._pool.connection() as conn:
-                row = await (
-                    await conn.execute(
-                        b"SELECT id FROM knowledge_bases WHERE org_id = %s ORDER BY id LIMIT 1", (org_id,)
-                    )
-                ).fetchone()
-            if row is None:
+                kb_id = await kbs.any_kb_id(conn, org_id)
+            if kb_id is None:
                 break
-            await self._purge_kb(org_id, row["id"])
+            await self._purge_kb(org_id, kb_id)
         await self._store.delete_org_points(org_id)
         # Presigned uploads and failed ingests may leave objects outside the surviving KB rows.
         await self._storage.remove_prefix(RAW_BUCKET, f"{org_id}/")
@@ -153,15 +151,14 @@ class PurgeHandler:
         await self._storage.remove_prefix(ATTACHMENT_BUCKET, f"{org_id}/")
         await self._purge_org_redis(org_id)
         async with self._pool.connection() as conn, conn.transaction():
-            await conn.execute(b"DELETE FROM idempotency_keys WHERE org_id = %s", (org_id,))
-            await conn.execute(b"DELETE FROM outbox WHERE org_id = %s", (org_id,))
+            await kbs.delete_org_jobs(conn, org_id)
             # Cache entries have no tenant attribution. Invalidating the shared derived cache leaves
             # other orgs' durable documents/vectors intact and avoids retaining this org's embeddings.
-            await conn.execute(b"DELETE FROM embedding_cache")
-            await conn.execute(b"DELETE FROM chat_attachments WHERE org_id = %s", (org_id,))
+            await clear_cache(conn)
+            await attachments.delete_org(conn, org_id)
             # The ledger has no FK to orgs, so it goes with the org explicitly; a KB or file purge keeps it.
             await usage_repository.delete_org(conn, org_id)
-            await conn.execute(b"DELETE FROM orgs WHERE id = %s", (org_id,))
+            await kbs.delete_org_row(conn, org_id)
         log.info("organization purged", org_id=org_id)
 
     async def _purge_org_redis(self, org_id: str) -> None:

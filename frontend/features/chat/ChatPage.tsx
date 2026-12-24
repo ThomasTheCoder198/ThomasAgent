@@ -12,7 +12,8 @@ import type { Agent } from "@/lib/core/types";
 import { getAccess } from "@/lib/permissions/server";
 
 import { ChatSurface } from "./ChatSurface";
-import { conversationRoute, type ConversationDetail } from "./contract";
+import { conversationRoute } from "@/features/orgs/contract";
+import type { ConversationDetail } from "./contract";
 import { MEMBER_MODEL_CHOICE } from "./model-choice";
 import { scopeOfAgent } from "./scope";
 import { viewOnlyOf } from "./view-only";

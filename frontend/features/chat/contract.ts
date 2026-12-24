@@ -7,7 +7,6 @@
 import type { UIMessage } from "ai";
 
 import type { ToolLine } from "@/components/lines";
-import { NEW_CHAT_ROUTE } from "@/features/orgs/contract";
 import type {
   ChatRequest,
   ChatScope as ChatScopeWire,
@@ -28,9 +27,6 @@ export const CHAT_PATHS = {
   conversations: (orgId: string) => `${org(orgId)}/conversations`,
   conversation: (orgId: string, id: string) => `${org(orgId)}/conversations/${enc(id)}`,
 } as const;
-
-/** The web route of one conversation (not core's API path). */
-export const conversationRoute = (id: string) => `${NEW_CHAT_ROUTE}/${enc(id)}`;
 
 /** Namespace our runtime uses inside AI SDK `providerMetadata`; `toolMetadata` is unnamespaced (M2b Q5, the mock). */
 export const METADATA_NS = "thomas";

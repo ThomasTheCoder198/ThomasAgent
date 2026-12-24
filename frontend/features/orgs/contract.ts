@@ -39,6 +39,8 @@ export const orgHome = (id: string) => `/orgs/${encodeURIComponent(id)}/knowledg
 /** Where the switcher lands the operator in the picked org: a new chat, or the Knowledge Base list when they were there. */
 export type SwitchTarget = "chat" | "knowledge-bases";
 export const NEW_CHAT_ROUTE = "/chat";
+/** The web route of one conversation (not core's API path). */
+export const conversationRoute = (id: string) => `${NEW_CHAT_ROUTE}/${encodeURIComponent(id)}`;
 
 /** The Knowledge Bases section is `/orgs/{id}/...` and `/knowledge-bases`; the switcher keeps the operator in it. */
 export const switchTargetFor = (pathname: string): SwitchTarget =>

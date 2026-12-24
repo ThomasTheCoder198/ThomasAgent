@@ -1,7 +1,7 @@
 import asyncio
 import math
 from collections.abc import AsyncIterator, Sequence
-from contextlib import AbstractAsyncContextManager, AbstractContextManager, asynccontextmanager
+from contextlib import AbstractContextManager, asynccontextmanager
 from contextvars import ContextVar, Token
 from decimal import Decimal
 from time import perf_counter
@@ -190,16 +190,11 @@ class UsageLedger:
             conversation_id=conversation_id,
         )
 
-    def scope_if_none(
-        self, *, org_id: str, flow: str, request_id: str, kb_id: str | None = None
-    ) -> AbstractAsyncContextManager[None]:
-        """A probe inside an already attributed request keeps that attribution; a bare probe gets its own."""
-        return self._joined(org_id, flow, request_id, kb_id)
-
     @asynccontextmanager
-    async def _joined(
-        self, org_id: str, flow: str, request_id: str, kb_id: str | None
+    async def scope_if_none(
+        self, *, org_id: str, flow: str, request_id: str, kb_id: str | None = None
     ) -> AsyncIterator[None]:
+        """A probe inside an already attributed request keeps that attribution; a bare probe gets its own."""
         if _scope_open.get():
             yield
             return

@@ -99,11 +99,6 @@ async def get_provider_row_for_update(conn: Connection, provider_id: UUID) -> Di
     return await _one(conn, b"SELECT * FROM providers WHERE id = %s FOR UPDATE", (provider_id,))
 
 
-async def get_provider_by_name(conn: Connection, name: str) -> Provider | None:
-    row = await _one(conn, b"SELECT * FROM providers WHERE name = %s", (name,))
-    return to_provider(row) if row else None
-
-
 async def list_providers(conn: Connection) -> list[Provider]:
     rows = await (await conn.execute(b"SELECT * FROM providers ORDER BY name")).fetchall()
     return [to_provider(row) for row in rows]
@@ -198,15 +193,6 @@ async def get_model(conn: Connection, model_id: UUID) -> ModelRecord | None:
 
 async def lock_model(conn: Connection, model_id: UUID) -> ModelRecord | None:
     row = await _one(conn, b"SELECT " + MODEL_COLUMNS + b" FROM models WHERE id = %s FOR UPDATE", (model_id,))
-    return to_model(row) if row else None
-
-
-async def get_model_by_name(conn: Connection, provider_id: UUID, name: str) -> ModelRecord | None:
-    row = await _one(
-        conn,
-        b"SELECT " + MODEL_COLUMNS + b" FROM models WHERE provider_id = %s AND name = %s",
-        (provider_id, name),
-    )
     return to_model(row) if row else None
 
 

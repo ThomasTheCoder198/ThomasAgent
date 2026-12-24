@@ -7,7 +7,6 @@ from psycopg.rows import DictRow
 from thomas_ragx.db.pool import Connection
 from thomas_ragx.kb.model import FileStatus, KbFile, UploadSlot
 
-OPERATION_UPLOAD: Final = "upload"
 OPERATION_CONFIRM: Final = "confirm"
 # An 'uploading' slot is invisible to every read: only confirm sees it, through the slot functions below.
 FILE_SELECT: Final = b"SELECT * FROM kb_files WHERE deleted_at IS NULL AND status <> 'uploading'"
@@ -207,7 +206,7 @@ async def requeue_failed(conn: Connection, org_id: str, kb_id: UUID, file_id: UU
 
 
 async def remembered_file_id(
-    conn: Connection, org_id: str, key: str, ttl_seconds: int, *, operation: str = OPERATION_UPLOAD
+    conn: Connection, org_id: str, key: str, ttl_seconds: int, *, operation: str
 ) -> UUID | None:
     await conn.execute(
         b"DELETE FROM idempotency_keys WHERE org_id = %s AND operation = %s AND key = %s "
@@ -223,9 +222,7 @@ async def remembered_file_id(
     return row["file_id"] if row else None
 
 
-async def remember_file_id(
-    conn: Connection, org_id: str, key: str, file_id: UUID, *, operation: str = OPERATION_UPLOAD
-) -> bool:
+async def remember_file_id(conn: Connection, org_id: str, key: str, file_id: UUID, *, operation: str) -> bool:
     row = await (
         await conn.execute(
             b"INSERT INTO idempotency_keys (org_id, operation, key, file_id) VALUES (%s, %s, %s, %s) "

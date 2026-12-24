@@ -115,6 +115,5 @@ async def import_file(
         body.extension,
         body.source_url,
         body.access_token.get_secret_value(),
-        body.source_ref,
     )
     return success_body(to_json(FileResponse.from_model(stored)), request_id_of(request))

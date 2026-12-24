@@ -35,7 +35,7 @@ async def run_import(server, limit=100, hosts=("127.0.0.1",)):
     files = SimpleNamespace(max_upload_bytes=limit, import_download=AsyncMock(return_value="file"))
     service = ImportService(files, allowed_hosts=list(hosts), timeout_seconds=5)
     result = await service.import_file(
-        SimpleNamespace(request_id="r", org_id="org"), uuid4(), "Doc", "md", server, "secret-token", "ref"
+        SimpleNamespace(request_id="r", org_id="org"), uuid4(), "Doc", "md", server, "secret-token"
     )
     return result, files
 

@@ -40,7 +40,6 @@ class ImportService:
         extension: str,
         source_url: str,
         access_token: str,
-        source_ref: str,
     ) -> KbFile:
         started = perf_counter()
         outcome = "error"

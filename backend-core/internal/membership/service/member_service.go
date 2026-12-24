@@ -91,11 +91,11 @@ func (s *memberService) begin(ctx context.Context, code permission.Code) (model.
 	if id == tenant.PlatformID {
 		return model.Principal{}, errors.ErrMemberNotFound
 	}
-	p, err := s.Principals.Principal(ctx)
+	principal, err := s.Principals.Principal(ctx)
 	if err != nil {
 		return model.Principal{}, err
 	}
-	return p, requirePermission(p, code)
+	return principal, requirePermission(principal, code)
 }
 
 func (s *memberService) List(ctx context.Context, q string, params pagination.Params) (pagination.Page[model.Member], error) {
@@ -110,7 +110,7 @@ func (s *memberService) List(ctx context.Context, q string, params pagination.Pa
 }
 
 func (s *memberService) Invite(ctx context.Context, rawEmail string, rawPerms []string, locale string) (model.Member, error) {
-	p, err := s.begin(ctx, permission.MembersCreate)
+	principal, err := s.begin(ctx, permission.MembersCreate)
 	if err != nil {
 		return model.Member{}, err
 	}
@@ -122,7 +122,7 @@ func (s *memberService) Invite(ctx context.Context, rawEmail string, rawPerms []
 	if err != nil {
 		return model.Member{}, err
 	}
-	if err := mayGrant(p, perms); err != nil {
+	if err := mayGrant(principal, perms); err != nil {
 		return model.Member{}, err
 	}
 	if err := s.refuseAdminEmail(ctx, email); err != nil {
@@ -133,7 +133,7 @@ func (s *memberService) Invite(ctx context.Context, rawEmail string, rawPerms []
 	var created model.Member
 	err = s.Tx.WithTransaction(ctx, func(tx pgx.Tx) error {
 		member, err := s.NewRepo(tx).Insert(ctx, model.Member{
-			Email: email, Permissions: perms, InvitedBy: p.UserID, InvitedAt: now,
+			Email: email, Permissions: perms, InvitedBy: principal.UserID, InvitedAt: now,
 			InviteExpiresAt: now.Add(s.Members.InviteTTL), EmailStatus: s.initialEmailStatus(),
 		})
 		if err != nil {
@@ -143,7 +143,7 @@ func (s *memberService) Invite(ctx context.Context, rawEmail string, rawPerms []
 		if err := s.queueEmail(ctx, tx, member, locale); err != nil {
 			return err
 		}
-		return s.record(ctx, tx, p, auditActionInvite, member.ID, map[string]any{
+		return s.record(ctx, tx, principal, auditActionInvite, member.ID, map[string]any{
 			auditMetaEmail: email, auditMetaPermissions: perms.Strings(), auditMetaEmailStatus: member.EmailStatus,
 		})
 	})
@@ -151,7 +151,7 @@ func (s *memberService) Invite(ctx context.Context, rawEmail string, rawPerms []
 }
 
 func (s *memberService) UpdatePermissions(ctx context.Context, id uuid.UUID, rawPerms []string) (model.Member, error) {
-	p, err := s.begin(ctx, permission.MembersUpdate)
+	principal, err := s.begin(ctx, permission.MembersUpdate)
 	if err != nil {
 		return model.Member{}, err
 	}
@@ -166,24 +166,24 @@ func (s *memberService) UpdatePermissions(ctx context.Context, id uuid.UUID, raw
 		if err != nil {
 			return err
 		}
-		if err := mayManage(p, target); err != nil {
+		if err := mayManage(principal, target); err != nil {
 			return err
 		}
-		if err := mayGrant(p, perms); err != nil {
+		if err := mayGrant(principal, perms); err != nil {
 			return err
 		}
 		if updated, err = repo.UpdatePermissions(ctx, id, perms.Strings()); err != nil {
 			return err
 		}
-		return s.record(ctx, tx, p, auditActionUpdate, id, map[string]any{
-			auditMetaPermissions: perms.Strings(), auditMetaPreviousPerms: target.Permissions.Strings(),
+		return s.record(ctx, tx, principal, auditActionUpdate, id, map[string]any{
+			auditMetaPermissions: perms.Strings(), auditMetaPreviousPermissions: target.Permissions.Strings(),
 		})
 	})
 	return updated, err
 }
 
 func (s *memberService) Remove(ctx context.Context, id uuid.UUID) error {
-	p, err := s.begin(ctx, permission.MembersDelete)
+	principal, err := s.begin(ctx, permission.MembersDelete)
 	if err != nil {
 		return err
 	}
@@ -202,7 +202,7 @@ func (s *memberService) Remove(ctx context.Context, id uuid.UUID) error {
 		if target, err = repo.GetForUpdate(ctx, id); err != nil {
 			return err
 		}
-		if err := mayManage(p, target); err != nil {
+		if err := mayManage(principal, target); err != nil {
 			return err
 		}
 		if err := repo.Delete(ctx, id); err != nil {
@@ -212,7 +212,7 @@ func (s *memberService) Remove(ctx context.Context, id uuid.UUID) error {
 		if err != nil {
 			return err
 		}
-		return s.record(ctx, tx, p, auditActionRemove, id, map[string]any{
+		return s.record(ctx, tx, principal, auditActionRemove, id, map[string]any{
 			auditMetaEmail: target.Email, auditMetaPermissions: target.Permissions.Strings(), auditMetaSessionsRevoked: revoked,
 		})
 	})
@@ -236,7 +236,7 @@ func (s *memberService) revokeIfLast(ctx context.Context, repo repository.Member
 }
 
 func (s *memberService) Resend(ctx context.Context, id uuid.UUID, locale string) (model.Member, error) {
-	p, err := s.begin(ctx, permission.MembersCreate)
+	principal, err := s.begin(ctx, permission.MembersCreate)
 	if err != nil {
 		return model.Member{}, err
 	}
@@ -252,7 +252,7 @@ func (s *memberService) Resend(ctx context.Context, id uuid.UUID, locale string)
 			// A member who already signed in has nothing to be invited to.
 			return errors.ErrMemberAlreadyExists
 		}
-		if err := mayManage(p, target); err != nil {
+		if err := mayManage(principal, target); err != nil {
 			return err
 		}
 		if renewed, err = repo.RenewInvite(ctx, id, s.Now().Add(s.Members.InviteTTL), s.initialEmailStatus()); err != nil {
@@ -261,7 +261,7 @@ func (s *memberService) Resend(ctx context.Context, id uuid.UUID, locale string)
 		if err := s.queueEmail(ctx, tx, renewed, locale); err != nil {
 			return err
 		}
-		return s.record(ctx, tx, p, auditActionResend, id, map[string]any{auditMetaEmail: renewed.Email, auditMetaEmailStatus: renewed.EmailStatus})
+		return s.record(ctx, tx, principal, auditActionResend, id, map[string]any{auditMetaEmail: renewed.Email, auditMetaEmailStatus: renewed.EmailStatus})
 	})
 	return renewed, err
 }
@@ -284,9 +284,9 @@ func (s *memberService) queueEmail(ctx context.Context, tx pgx.Tx, member model.
 	return err
 }
 
-func (s *memberService) record(ctx context.Context, tx pgx.Tx, p model.Principal, action string, memberID uuid.UUID, metadata map[string]any) error {
+func (s *memberService) record(ctx context.Context, tx pgx.Tx, principal model.Principal, action string, memberID uuid.UUID, metadata map[string]any) error {
 	return s.Audit.Record(ctx, tx, audit.Event{
-		Actor: auditActorOwner, Action: action, TargetType: model.AuditTargetMember, TargetID: memberID.String(), Metadata: metadata,
+		Actor: audit.ActorOwner, Action: action, TargetType: model.AuditTargetMember, TargetID: memberID.String(), Metadata: metadata,
 	})
 }
 

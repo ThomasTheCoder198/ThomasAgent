@@ -55,7 +55,7 @@ func (s *inviteEmailSource) Load(ctx context.Context, raw []byte) (mailer.Delive
 	if member.Status == model.StatusActive {
 		return mailer.Delivery{TargetID: member.ID.String(), SkipReason: skipAlreadyActive}, nil
 	}
-	mc, err := repo.InviteMailContext(ctx, member.ID)
+	mailContext, err := repo.InviteMailContext(ctx, member.ID)
 	if stderrors.Is(err, errors.ErrMemberNotFound) {
 		return mailer.Delivery{TargetID: member.ID.String(), SkipReason: skipMemberGone}, nil
 	}
@@ -63,8 +63,8 @@ func (s *inviteEmailSource) Load(ctx context.Context, raw []byte) (mailer.Delive
 		return mailer.Delivery{}, errors.Normalize(err)
 	}
 	rendered, err := model.InviteEmailTemplate.Render(payload.Locale, model.InviteEmailData{
-		OrgName:     mc.OrgName,
-		InviterName: mc.InviterName,
+		OrgName:     mailContext.OrgName,
+		InviterName: mailContext.InviterName,
 		Email:       member.Email,
 		LoginURL:    s.loginURL,
 		ExpiresAt:   member.InviteExpiresAt,

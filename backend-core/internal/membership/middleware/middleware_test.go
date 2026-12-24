@@ -78,7 +78,7 @@ func TestRequireMember_BuildsAdminAndMemberPrincipalsAndRefusesTheRest(t *testin
 			var got model.Principal
 			r.GET("/orgs/:orgId/x", RequireMember(tc.lookup), func(c *gin.Context) {
 				hits++
-				got, _ = PrincipalFrom(c.Request.Context())
+				got, _ = PrincipalFromContext(c.Request.Context())
 				c.Status(http.StatusOK)
 			})
 			rec := do(r, http.MethodGet, "/orgs/org-1/x")
@@ -165,7 +165,7 @@ func TestEnforce_RouteWithoutOrgUsesTheSessionUser(t *testing.T) {
 		require.Equal(t, tc.want, do(r, http.MethodGet, "/x").Code, "%s %s", tc.kind, tc.label)
 	}
 	r := httpx.NewRouter(nil)
-	r.GET("/x", Enforce(Authenticated()), func(c *gin.Context) { c.Status(http.StatusOK) })
+	r.GET("/x", enforce(Authenticated(), nil), func(c *gin.Context) { c.Status(http.StatusOK) })
 	require.Equal(t, http.StatusUnauthorized, do(r, http.MethodGet, "/x").Code, "no user and no principal")
 }
 

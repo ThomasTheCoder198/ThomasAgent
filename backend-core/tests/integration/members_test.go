@@ -76,7 +76,7 @@ func newMembersFixture(t *testing.T, mailEnabled bool) *membersFixture {
 		ctx.Request = ctx.Request.WithContext(tenant.WithID(ctx.Request.Context(), ctx.Param("orgId")))
 		ctx.Next()
 	})
-	c := membercontroller.NewMemberController(f.svc, testMaxBodyBytes, pagination.Limits{Default: 2, Max: 100})
+	c := membercontroller.NewMemberController(f.svc, testMaxBodyBytes, pagination.Limits{Default: 2, Max: 100}, func() time.Time { return f.now })
 	router.GET(membercontroller.CollectionPath, c.HandleListMembers)
 	router.POST(membercontroller.CollectionPath, c.HandleInviteMember)
 	router.PATCH(membercontroller.ItemPath, c.HandleUpdateMember)

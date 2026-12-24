@@ -67,7 +67,7 @@ func (c *ChatController) HandleChat(ctx *gin.Context) {
 // principal (a test, a route outside the member chain) filters nothing; the admin and a member holding usage.read pass
 // through.
 func costFilter(ctx context.Context) []FrameFilter {
-	principal, ok := membermiddleware.PrincipalFrom(ctx)
+	principal, ok := membermiddleware.PrincipalFromContext(ctx)
 	if !ok || principal.Can(permission.UsageRead) {
 		return nil
 	}

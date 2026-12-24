@@ -12,12 +12,10 @@ import (
 	authmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
+	orgmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/organization/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/permission"
 )
-
-// PathParamOrgID is the org route parameter RequireMember reads; it equals the organization middleware's.
-const PathParamOrgID = "orgId"
 
 // MembershipLookup is satisfied by service.MembershipDirectory; the middleware declares only what it reads.
 type MembershipLookup interface {
@@ -27,8 +25,8 @@ type MembershipLookup interface {
 
 type principalKey struct{}
 
-// PrincipalFrom returns the principal RequireMember loaded for this request.
-func PrincipalFrom(ctx context.Context) (model.Principal, bool) {
+// PrincipalFromContext returns the principal RequireMember loaded for this request.
+func PrincipalFromContext(ctx context.Context) (model.Principal, bool) {
 	p, ok := ctx.Value(principalKey{}).(model.Principal)
 	return p, ok
 }
@@ -50,7 +48,7 @@ func RequireMember(members MembershipLookup) gin.HandlerFunc {
 			httpx.Fail(ctx, errors.ErrUnauthenticated)
 			return
 		}
-		orgID := ctx.Param(PathParamOrgID)
+		orgID := ctx.Param(orgmiddleware.PathParamOrgID)
 		principal, err := loadPrincipal(ctx.Request.Context(), members, user, orgID)
 		if err != nil {
 			httpx.Fail(ctx, err)
@@ -83,7 +81,7 @@ func loadPrincipal(ctx context.Context, members MembershipLookup, user authmodel
 // principalOrUser is the principal of a route with no org in its path: the admin keeps their kind, a member holds no
 // org permission there, so only platform-wide labels (admin) and Authenticated can pass.
 func principalOrUser(ctx context.Context) (model.Principal, bool) {
-	if p, ok := PrincipalFrom(ctx); ok {
+	if p, ok := PrincipalFromContext(ctx); ok {
 		return p, true
 	}
 	user, ok := authmiddleware.UserFromContext(ctx)
@@ -96,7 +94,7 @@ func principalOrUser(ctx context.Context) (model.Principal, bool) {
 // SeesMoney is the D12 rule for a controller: false only for a request whose principal lacks usage.read. The admin, a
 // member holding it and a request with no principal (a worker, a test) see amounts.
 func SeesMoney(ctx context.Context) bool {
-	p, ok := PrincipalFrom(ctx)
+	p, ok := PrincipalFromContext(ctx)
 	return !ok || p.Can(permission.UsageRead)
 }
 
@@ -106,7 +104,7 @@ type ContextPrincipalReader struct{}
 
 // Principal returns the request's principal, or UNAUTHENTICATED when none was loaded.
 func (ContextPrincipalReader) Principal(ctx context.Context) (model.Principal, error) {
-	if p, ok := PrincipalFrom(ctx); ok {
+	if p, ok := PrincipalFromContext(ctx); ok {
 		return p, nil
 	}
 	return model.Principal{}, errors.ErrUnauthenticated

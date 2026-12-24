@@ -90,19 +90,19 @@ var InviteEmailTemplate = mailer.MustHTMLTemplate("invite", inviteHTMLTemplate, 
 
 func buildInviteContent(locale string, d InviteEmailData) (mailer.Content, error) {
 	lang := NormalizeLocale(locale)
-	c := inviteCopies[lang]
+	wording := inviteCopies[lang]
 	org, inviter := mailer.OneLine(d.OrgName), mailer.OneLine(d.InviterName)
-	subject := fmt.Sprintf(c.subjectNoInviter, org)
+	subject := fmt.Sprintf(wording.subjectNoInviter, org)
 	if inviter != "" {
-		subject = fmt.Sprintf(c.subjectWithInviter, inviter, org)
+		subject = fmt.Sprintf(wording.subjectWithInviter, inviter, org)
 	}
-	intro, login, signIn, expiry, ignore := c.lines(d)
+	intro, login, signIn, expiry, ignore := wording.lines(d)
 	text := strings.Join([]string{intro, login, signIn, expiry, ignore}, "\n\n") + "\n"
 	return mailer.Content{
 		Subject: subject,
 		Text:    text,
 		HTMLData: map[string]string{
-			"Lang": lang, "Subject": subject, "Intro": intro, "LoginLabel": c.loginLabel, "LoginURL": d.LoginURL,
+			"Lang": lang, "Subject": subject, "Intro": intro, "LoginLabel": wording.loginLabel, "LoginURL": d.LoginURL,
 			"SignIn": signIn, "Expiry": expiry, "Ignore": ignore,
 		},
 	}, nil

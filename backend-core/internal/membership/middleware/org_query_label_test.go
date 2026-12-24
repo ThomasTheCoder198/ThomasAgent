@@ -23,7 +23,7 @@ func orgQueryEngine(user authmodel.User, lookup MembershipLookup, reached *int, 
 	NewLabelRegistry(nil).Register(&engine.RouterGroup, http.MethodGet, "/usage", OrgQuery(orgQueryParam, permission.UsageRead, lookup),
 		func(c *gin.Context) {
 			*reached++
-			if p, ok := PrincipalFrom(c.Request.Context()); ok {
+			if p, ok := PrincipalFromContext(c.Request.Context()); ok {
 				*seen = p
 			}
 			c.Status(http.StatusOK)

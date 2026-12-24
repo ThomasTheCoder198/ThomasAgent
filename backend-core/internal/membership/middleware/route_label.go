@@ -3,6 +3,7 @@ package middleware
 import (
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 
@@ -137,14 +138,7 @@ func allKnown(codes []permission.Code) bool {
 	return true
 }
 
-func isKnownCode(code permission.Code) bool {
-	for _, known := range permission.All {
-		if known == code {
-			return true
-		}
-	}
-	return false
-}
+func isKnownCode(code permission.Code) bool { return slices.Contains(permission.All, code) }
 
 // allows is the whole decision; the admin is bound by no permission label.
 func (l Label) allows(p model.Principal) bool {
@@ -179,7 +173,7 @@ func NewLabelRegistry(log *slog.Logger) *LabelRegistry {
 
 func routeKey(method, fullPath string) string { return method + " " + fullPath }
 
-// Register mounts a handler behind Enforce(label) and records the label. An invalid label or a duplicate route is a
+// Register mounts a handler behind enforce(label) and records the label. An invalid label or a duplicate route is a
 // wiring bug, so it panics at startup instead of leaving a route unguarded.
 func (r *LabelRegistry) Register(g *gin.RouterGroup, method, path string, label Label, handlers ...gin.HandlerFunc) {
 	if !label.valid() {
@@ -214,10 +208,8 @@ func (r *LabelRegistry) Entries() []string {
 	return out
 }
 
-// Enforce refuses a principal the label does not allow with FORBIDDEN. It runs after RequireOrg. Register attaches it
+// enforce refuses a principal the label does not allow with FORBIDDEN. It runs after RequireOrg. Register attaches it
 // itself, so a handler is never wired by hand.
-func Enforce(label Label) gin.HandlerFunc { return enforce(label, nil) }
-
 func enforce(label Label, log *slog.Logger) gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 		p, ok := principalOrUser(ctx.Request.Context())

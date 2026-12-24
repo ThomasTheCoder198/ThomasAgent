@@ -71,7 +71,7 @@ func (c *WidgetController) HandlePutWidget(ctx *gin.Context) {
 // creates and edits, and only the service knows which, so the controller asks first. The admin and a holder of
 // widget.create pass without the lookup.
 func (c *WidgetController) requireCreateWhenNew(ctx *gin.Context, id uuid.UUID) error {
-	principal, ok := membermiddleware.PrincipalFrom(ctx.Request.Context())
+	principal, ok := membermiddleware.PrincipalFromContext(ctx.Request.Context())
 	if !ok {
 		return errors.ErrForbidden
 	}

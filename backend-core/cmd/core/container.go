@@ -693,7 +693,7 @@ func (rt *coreRuntime) initControllerContainer(services ServiceContainer, client
 		AppProxyController:     proxycontroller.NewAppProxyController(services.AppProxyService, maxBodyBytes),
 	}
 	rt.initCustomAppControllers(&controllers, services, listLimits)
-	controllers.MemberController = membercontroller.NewMemberController(services.MemberService, maxBodyBytes, listLimits)
+	controllers.MemberController = membercontroller.NewMemberController(services.MemberService, maxBodyBytes, listLimits, time.Now)
 	return controllers, nil
 }
 

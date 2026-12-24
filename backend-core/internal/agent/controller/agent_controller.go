@@ -51,7 +51,7 @@ func (c *AgentController) HandleListAgents(ctx *gin.Context) {
 // isMember is true for an org member; the platform admin, and a request with no principal, are not members. The admin
 // alone sets and sees model overrides (RBAC D11, spec §5.5).
 func isMember(ctx *gin.Context) bool {
-	principal, ok := membermiddleware.PrincipalFrom(ctx.Request.Context())
+	principal, ok := membermiddleware.PrincipalFromContext(ctx.Request.Context())
 	return ok && !principal.IsPlatformAdmin()
 }
 

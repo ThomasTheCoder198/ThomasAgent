@@ -36,8 +36,10 @@ type MemberController struct {
 	now          func() time.Time
 }
 
-func NewMemberController(members service.MemberService, maxBodyBytes int64, limits pagination.Limits) *MemberController {
-	return &MemberController{members: members, maxBodyBytes: maxBodyBytes, limits: limits, now: time.Now}
+// NewMemberController takes the same clock as the service, so a member's status is judged by the time that set its
+// expiry.
+func NewMemberController(members service.MemberService, maxBodyBytes int64, limits pagination.Limits, now func() time.Time) *MemberController {
+	return &MemberController{members: members, maxBodyBytes: maxBodyBytes, limits: limits, now: now}
 }
 
 func memberID(ctx *gin.Context) (uuid.UUID, error) {

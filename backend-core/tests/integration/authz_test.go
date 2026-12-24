@@ -75,7 +75,7 @@ func newAuthzFixture(t *testing.T) *authzFixture {
 		DB: pool, Tx: postgres.NewTransactor(pool), NewRepo: memberrepository.NewMemberRepo, Users: authrepository.NewUserRepo(pool),
 		Principals: membermiddleware.ContextPrincipalReader{}, Audit: audit.NewWriter(), Enqueue: platformjobs.EnqueueOutbox,
 		Members: config.MembersConfig{InviteTTL: membersInviteTT}, Now: time.Now,
-	}), testMaxBodyBytes, testListLimits)
+	}), testMaxBodyBytes, testListLimits, time.Now)
 	orgs := orgcontroller.NewOrganizationController(organizations, testMaxBodyBytes, testListLimits)
 	me := authcontroller.NewAuthController(authcontroller.AuthControllerParams{AuthService: auth, Memberships: directory})
 

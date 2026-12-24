@@ -11,6 +11,7 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/orgsql"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/permission"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
@@ -28,7 +29,7 @@ const memberSelect = `SELECT ` + memberColumns + ` FROM org_members m LEFT JOIN 
 const returningMember = ` SELECT ` + memberColumns + ` FROM m LEFT JOIN users u ON u.id = m.user_id`
 
 // liveOrgs limits a cross-tenant read to orgs that are not soft-deleted or being purged; a restore brings the rest back.
-const liveOrgs = `JOIN organizations o ON o.id = m.tenant_id AND o.deleted_at IS NULL AND o.ragx_status <> 'deleting'`
+const liveOrgs = `JOIN organizations o ON o.id = m.tenant_id AND ` + orgsql.Live
 
 // MemberRepo stores org members. The org-scoped methods filter by the tenant in ctx (the org); the AcrossTenants
 // methods are the named system entry points that sign-in and the membership check use, filtered only by the
@@ -215,18 +216,18 @@ func (r *memberRepo) InviteMailContext(ctx context.Context, id uuid.UUID) (model
 	if err != nil {
 		return model.InviteMailContext{}, err
 	}
-	var mc model.InviteMailContext
+	var mailContext model.InviteMailContext
 	err = r.db.QueryRow(ctx, `SELECT o.name, COALESCE(u.display_name, '') FROM org_members m
 		JOIN organizations o ON o.id = m.tenant_id AND o.deleted_at IS NULL
 		LEFT JOIN users u ON u.id = m.invited_by
-		WHERE m.id = $1 AND m.tenant_id = $2`, id, tenantID).Scan(&mc.OrgName, &mc.InviterName)
+		WHERE m.id = $1 AND m.tenant_id = $2`, id, tenantID).Scan(&mailContext.OrgName, &mailContext.InviterName)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return model.InviteMailContext{}, errors.ErrMemberNotFound
 	}
 	if err != nil {
 		return model.InviteMailContext{}, fmt.Errorf("read invite mail context: %w", err)
 	}
-	return mc, nil
+	return mailContext, nil
 }
 
 func (r *memberRepo) RenewInvite(ctx context.Context, id uuid.UUID, expiresAt time.Time, emailStatus string) (model.Member, error) {
@@ -268,7 +269,7 @@ func (r *memberRepo) FindInvitesAcrossTenants(ctx context.Context, email string)
 func (r *memberRepo) ActivateInvitesAcrossTenants(ctx context.Context, email string, userID uuid.UUID, now time.Time) (int, error) {
 	tag, err := r.db.Exec(ctx, `UPDATE org_members SET user_id = $2, status = $4, joined_at = $3
 		WHERE email = $1 AND status = $5 AND invite_expires_at > $3
-		AND tenant_id IN (SELECT id FROM organizations WHERE deleted_at IS NULL AND ragx_status <> 'deleting')`,
+		AND tenant_id IN (SELECT o.id FROM organizations o WHERE `+orgsql.Live+`)`,
 		email, userID, now, model.StatusActive, model.StatusInvited)
 	if err != nil {
 		return 0, fmt.Errorf("activate invites: %w", err)

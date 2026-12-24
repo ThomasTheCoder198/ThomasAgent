@@ -1,5 +1,7 @@
 ALGORITHM = "EdDSA"
 TOKEN_TYPE = "thomas-app+jwt"  # noqa: S105 -- public JWT header discriminator
+TOOL_SCOPE_PREFIX = "tool:"
+REQUEST_ID_HEADER = "X-Request-Id"
 MAX_LIFETIME_SECONDS = 60
 UNKNOWN_KID_REFETCH_SECONDS = 60
 MAX_TRACKED_UNKNOWN_KIDS = 16

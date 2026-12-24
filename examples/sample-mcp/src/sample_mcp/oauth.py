@@ -11,6 +11,7 @@ import hashlib
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from http import HTTPStatus
 from typing import Any
 from urllib.parse import urlencode
 
@@ -26,15 +27,11 @@ REGISTER_PATH = "/register"
 AUTHORIZE_PATH = "/authorize"
 EXCHANGE_PATH = "/token"
 SCOPE = "notes"
-TEST_USER = "sample-test-user"
 TOKEN_BYTES = 32
 CODE_TTL_SECONDS = 60
 PKCE_METHOD = "S256"
 GRANT_CODE = "authorization_code"
 GRANT_REFRESH = "refresh_token"
-BAD_REQUEST = 400
-CREATED = 201
-UNAUTHORIZED = 401
 
 # Everything a client must reach without a token: metadata, registration, authorization and the token call.
 PUBLIC_PREFIXES = (PRM_PATH, AS_METADATA_PATH, REGISTER_PATH, AUTHORIZE_PATH, EXCHANGE_PATH)
@@ -44,7 +41,7 @@ def _token() -> str:
     return secrets.token_urlsafe(TOKEN_BYTES)
 
 
-def _error(error: str, description: str = "", status: int = BAD_REQUEST) -> JSONResponse:
+def _error(error: str, description: str = "", status: int = HTTPStatus.BAD_REQUEST) -> JSONResponse:
     body = {"error": error}
     if description:
         body["error_description"] = description
@@ -151,7 +148,7 @@ class OAuthServer:
                 "grant_types": [GRANT_CODE, GRANT_REFRESH],
                 "response_types": ["code"],
             },
-            status_code=CREATED,
+            status_code=HTTPStatus.CREATED,
         )
 
     async def authorize(self, request: Request) -> Response:
@@ -166,7 +163,9 @@ class OAuthServer:
 
         def back(**params: str) -> RedirectResponse:
             extra = {"state": state} if state else {}
-            return RedirectResponse(f"{redirect_uri}?{urlencode({**params, **extra})}", status_code=302)
+            return RedirectResponse(
+                f"{redirect_uri}?{urlencode({**params, **extra})}", status_code=HTTPStatus.FOUND
+            )
 
         if query.get("response_type") != "code":
             return back(error="unsupported_response_type")
@@ -182,11 +181,11 @@ class OAuthServer:
         grant = str(form.get("grant_type", ""))
         client_id = str(form.get("client_id", ""))
         if client_id not in self.clients:
-            return _error("invalid_client", status=UNAUTHORIZED)
+            return _error("invalid_client", status=HTTPStatus.UNAUTHORIZED)
         if grant == GRANT_CODE:
             return self._exchange_code(form, client_id)
         if grant == GRANT_REFRESH:
-            return self._refresh(form, client_id)
+            return self._exchange_refresh_token(form, client_id)
         return _error("unsupported_grant_type")
 
     def _exchange_code(self, form: Any, client_id: str) -> JSONResponse:
@@ -205,7 +204,7 @@ class OAuthServer:
             return _error("invalid_grant")
         return self._issue(client_id)
 
-    def _refresh(self, form: Any, client_id: str) -> JSONResponse:
+    def _exchange_refresh_token(self, form: Any, client_id: str) -> JSONResponse:
         owner = self.refresh.pop(str(form.get("refresh_token", "")), None)  # rotated on every use
         if owner != client_id:
             return _error("invalid_grant")
@@ -242,7 +241,7 @@ class OAuthBearer:
             if scheme.lower() != "bearer" or not self.server.valid_access(bearer.strip()):
                 response = JSONResponse(
                     {"error": "unauthorized"},
-                    status_code=UNAUTHORIZED,
+                    status_code=HTTPStatus.UNAUTHORIZED,
                     headers={"WWW-Authenticate": self.server.challenge},
                 )
                 await response(scope, receive, send)

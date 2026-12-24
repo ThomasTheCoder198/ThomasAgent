@@ -11,6 +11,7 @@ from sample_app.constants import (
     MAX_LIFETIME_SECONDS,
     MAX_TRACKED_UNKNOWN_KIDS,
     TOKEN_TYPE,
+    TOOL_SCOPE_PREFIX,
     UNKNOWN_KID_REFETCH_SECONDS,
 )
 from sample_app.settings import Settings
@@ -91,7 +92,10 @@ class TokenVerifier:
                 raise Unauthorized
             if not 0 < expires - issued <= MAX_LIFETIME_SECONDS:
                 raise Unauthorized
-            if issued > time.time() + self._settings.leeway_seconds or claims["scp"] != f"tool:{tool}":
+            if (
+                issued > time.time() + self._settings.leeway_seconds
+                or claims["scp"] != f"{TOOL_SCOPE_PREFIX}{tool}"
+            ):
                 raise Unauthorized
             if not isinstance(claims["oid"], str) or not claims["oid"]:
                 raise Unauthorized

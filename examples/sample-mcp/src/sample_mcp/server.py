@@ -3,6 +3,7 @@ import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from http import HTTPStatus
 from secrets import compare_digest
 from typing import Any, Literal, Self
 
@@ -45,7 +46,7 @@ class Settings(BaseSettings):
     sse: bool = False
 
     @model_validator(mode="after")
-    def require_api_key(self) -> Self:
+    def check_auth_settings(self) -> Self:
         if self.auth == "header" and not self.api_key:
             raise ValueError("SAMPLE_MCP_API_KEY is required for header authentication")
         if self.auth == "oauth" and (
@@ -64,12 +65,13 @@ class HeaderAuth:
         if scope["type"] == "http" and scope["path"] != HEALTH_PATH:
             supplied = Request(scope).headers.get(API_KEY_HEADER, "").encode()
             if not compare_digest(supplied, self.api_key):
-                await JSONResponse({"error": "unauthorized"}, status_code=401)(scope, receive, send)
+                denied = JSONResponse({"error": "unauthorized"}, status_code=HTTPStatus.UNAUTHORIZED)
+                await denied(scope, receive, send)
                 return
         await self.app(scope, receive, send)
 
 
-def result(payload: dict[str, Any]) -> CallToolResult:
+def structured_result(payload: dict[str, Any]) -> CallToolResult:
     return CallToolResult(
         content=[TextContent(type="text", text=json.dumps(payload))],
         structured_content=payload,
@@ -88,26 +90,26 @@ def create_app(settings: Settings | None = None, clock: Callable[[], float] = ti
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
     def get_time() -> CallToolResult:
         """Return the current UTC time."""
-        return result({"utc": datetime.now(UTC).isoformat()})
+        return structured_result({"utc": datetime.now(UTC).isoformat()})
 
     @mcp.tool(
         description=SEARCH_V2 if config.toolset == "v2" else SEARCH_V1,
         annotations=ToolAnnotations(read_only_hint=True),
     )
     def search_notes(query: str) -> CallToolResult:
-        return result({"notes": notes.search(query)})
+        return structured_result({"notes": notes.search(query)})
 
     @mcp.tool()
     def add_note(title: str) -> CallToolResult:
         """Add a synthetic note to this process's memory."""
-        return result(dict(notes.add(title)))
+        return structured_result(dict(notes.add(title)))
 
     @mcp.tool(annotations=ToolAnnotations(destructive_hint=True))
     def delete_note(id: str) -> CallToolResult:
         """Delete one synthetic note by its id."""
         if not notes.delete(id):
             return tool_error(MISSING_NOTE_MESSAGE)
-        return result({"deleted": True, "id": id})
+        return structured_result({"deleted": True, "id": id})
 
     @mcp.tool()
     def fail() -> CallToolResult:
@@ -117,7 +119,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], float] = ti
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
     def table_demo() -> CallToolResult:
         """Return a synthetic table for declarative widget testing."""
-        return result(
+        return structured_result(
             {
                 "ui": {
                     "type": "table",
@@ -132,7 +134,7 @@ def create_app(settings: Settings | None = None, clock: Callable[[], float] = ti
         @mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
         def export_notes() -> CallToolResult:
             """Export all synthetic notes from memory."""
-            return result({"notes": notes.all()})
+            return structured_result({"notes": notes.all()})
 
     async def healthz(request: Request) -> JSONResponse:
         return JSONResponse({"status": "ok", "notes": len(notes)})

@@ -19,6 +19,7 @@ from sample_app.constants import (
     IDEMPOTENCY_KEY_LENGTH,
     JWKS_TIMEOUT_SECONDS,
     MILLISECONDS_PER_SECOND,
+    REQUEST_ID_HEADER,
     UNAUTHORIZED,
     VALIDATION_FAILED,
 )
@@ -45,7 +46,7 @@ def create_app(settings: Settings, jwks_fetcher: JWKSFetcher | None = None) -> F
         outcome = "error"
         try:
             request = urllib.request.Request(  # noqa: S310 -- operator-configured core JWKS endpoint
-                settings.jwks_url, headers={"X-Request-Id": request_id.get()}
+                settings.jwks_url, headers={REQUEST_ID_HEADER: request_id.get()}
             )
             with urllib.request.urlopen(request, timeout=JWKS_TIMEOUT_SECONDS) as response:  # noqa: S310
                 data: dict[str, Any] = json.load(response)
@@ -74,7 +75,7 @@ def create_app(settings: Settings, jwks_fetcher: JWKSFetcher | None = None) -> F
     @app.middleware("http")
     async def observe(request: Request, call_next: Callable[[Request], Awaitable[Any]]) -> Any:
         started = time.monotonic()
-        context_token = request_id.set(request.headers.get("X-Request-Id", ""))
+        context_token = request_id.set(request.headers.get(REQUEST_ID_HEADER, ""))
         try:
             response = await call_next(request)
         finally:
@@ -87,7 +88,7 @@ def create_app(settings: Settings, jwks_fetcher: JWKSFetcher | None = None) -> F
             json.dumps(
                 {
                     "event": "http.request",
-                    "request_id": request.headers.get("X-Request-Id", ""),
+                    "request_id": request.headers.get(REQUEST_ID_HEADER, ""),
                     "route": path,
                     "status": response.status_code,
                     "duration_ms": duration * MILLISECONDS_PER_SECOND,

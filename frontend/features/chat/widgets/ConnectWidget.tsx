@@ -50,12 +50,7 @@ export function ConnectWidget({ widget }: { widget: WidgetOf<"connect"> }) {
     <div ref={element} className="flex min-w-0 flex-col items-start gap-2">
       {seconds !== null && !expired && widget.url ? (
         <Button asChild variant="outline" className="h-auto min-h-11 max-w-full py-2 whitespace-normal">
-          <a
-            href={widget.url}
-            target="_blank"
-            rel={WIDGET_LINK_REL}
-            aria-describedby={descriptionId}
-          >
+          <a href={widget.url} target="_blank" rel={WIDGET_LINK_REL} aria-describedby={descriptionId}>
             {label}
           </a>
         </Button>

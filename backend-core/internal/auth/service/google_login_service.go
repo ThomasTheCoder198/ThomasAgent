@@ -163,31 +163,23 @@ func (s *AuthServiceImpl) completeGoogleLogin(ctx context.Context, state, code, 
 
 // signInMember binds or creates the user, activates every pending invitation of the email and issues the session in one
 // transaction, so a refusal leaves no user, no binding and no session behind.
-func (s *AuthServiceImpl) signInMember(ctx context.Context, identity model.GoogleIdentity) (_ model.User, _ model.IssuedSession, resultErr error) {
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return model.User{}, model.IssuedSession{}, errors.ErrInternalError.WithCause(err)
-	}
-	defer func() {
-		if err := tx.Rollback(ctx); err != nil && !stderrors.Is(err, pgx.ErrTxClosed) && resultErr != nil {
-			resultErr = errors.ErrInternalError.WithCause(stderrors.Join(resultErr, err))
-		}
-	}()
+func (s *AuthServiceImpl) signInMember(ctx context.Context, identity model.GoogleIdentity) (model.User, model.IssuedSession, error) {
+	var user model.User
+	var issued model.IssuedSession
 	email := model.NormalizeEmail(identity.Email)
-	user, err := s.resolveMemberUser(ctx, tx, identity, email)
+	err := s.inTransaction(ctx, func(tx pgx.Tx) (err error) {
+		if user, err = s.resolveMemberUser(ctx, tx, identity, email); err != nil {
+			return err
+		}
+		userCtx := actor.WithActor(ctx, actor.UserPrefix+user.ID.String())
+		if err := s.activateInvites(userCtx, tx, user, email); err != nil {
+			return err
+		}
+		issued, err = s.issueSessionInTx(userCtx, tx, user)
+		return err
+	})
 	if err != nil {
 		return model.User{}, model.IssuedSession{}, err
-	}
-	ctx = actor.WithActor(ctx, actor.UserPrefix+user.ID.String())
-	if err := s.activateInvites(ctx, tx, user, email); err != nil {
-		return model.User{}, model.IssuedSession{}, err
-	}
-	issued, err := s.issueSessionInTx(ctx, tx, user)
-	if err != nil {
-		return model.User{}, model.IssuedSession{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return model.User{}, model.IssuedSession{}, errors.ErrInternalError.WithCause(err)
 	}
 	return user, issued, nil
 }

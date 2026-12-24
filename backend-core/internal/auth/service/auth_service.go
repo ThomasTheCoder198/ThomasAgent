@@ -19,7 +19,6 @@ import (
 
 // Audit vocabulary of this domain; the values are stored in audit_events and must not change.
 const (
-	auditActorOwner      = "owner"
 	auditActionLogin     = "auth.login"
 	AuditActionLoginFail = "auth.login.failed"
 	auditTargetUser      = "user"
@@ -165,29 +164,41 @@ func (s *AuthServiceImpl) rejectWithDecoy(ctx context.Context, password string) 
 }
 
 func (s *AuthServiceImpl) RecordFailedLogin(ctx context.Context) error {
-	return audit.Record(ctx, s.db, audit.Event{Actor: auditActorOwner, Action: AuditActionLoginFail, TargetType: auditTargetAuth})
+	return audit.Record(ctx, s.db, audit.Event{Actor: audit.ActorOwner, Action: AuditActionLoginFail, TargetType: auditTargetAuth})
 }
 
-// issueSession stores the session and its login audit row in one transaction; a failed rollback
-// keeps both causes.
-func (s *AuthServiceImpl) issueSession(ctx context.Context, user model.User) (session model.IssuedSession, resultErr error) {
+// issueSession stores the session and its login audit row in one transaction.
+func (s *AuthServiceImpl) issueSession(ctx context.Context, user model.User) (model.IssuedSession, error) {
+	var issued model.IssuedSession
+	err := s.inTransaction(ctx, func(tx pgx.Tx) (err error) {
+		issued, err = s.issueSessionInTx(ctx, tx, user)
+		return err
+	})
+	if err != nil {
+		return model.IssuedSession{}, err
+	}
+	return issued, nil
+}
+
+// inTransaction is postgres.WithTransaction for sign-in: fn's error is returned as is, so a refusal keeps its metric
+// outcome, and a failed rollback keeps both causes.
+func (s *AuthServiceImpl) inTransaction(ctx context.Context, fn func(tx pgx.Tx) error) (resultErr error) {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
-		return model.IssuedSession{}, errors.ErrInternalError.WithCause(err)
+		return errors.ErrInternalError.WithCause(err)
 	}
 	defer func() {
 		if err := tx.Rollback(ctx); err != nil && !stderrors.Is(err, pgx.ErrTxClosed) && resultErr != nil {
 			resultErr = errors.ErrInternalError.WithCause(stderrors.Join(resultErr, err))
 		}
 	}()
-	issued, err := s.issueSessionInTx(ctx, tx, user)
-	if err != nil {
-		return model.IssuedSession{}, err
+	if err := fn(tx); err != nil {
+		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return model.IssuedSession{}, errors.ErrInternalError.WithCause(err)
+		return errors.ErrInternalError.WithCause(err)
 	}
-	return issued, nil
+	return nil
 }
 
 // issueSessionInTx writes the session and the login audit row into the caller's transaction, so a Google sign-in can
@@ -205,7 +216,7 @@ func (s *AuthServiceImpl) issueSessionInTx(ctx context.Context, tx pgx.Tx, user 
 	if err := s.sessions.CreateSessionInTx(ctx, tx, user.ID, model.HashSessionToken(sessionToken), csrfToken, expiresAt); err != nil {
 		return model.IssuedSession{}, err
 	}
-	loginEvent := audit.Event{Actor: auditActorOwner, Action: auditActionLogin, TargetType: auditTargetUser, TargetID: user.ID.String()}
+	loginEvent := audit.Event{Actor: audit.ActorOwner, Action: auditActionLogin, TargetType: auditTargetUser, TargetID: user.ID.String()}
 	if err := audit.Record(ctx, tx, loginEvent); err != nil {
 		return model.IssuedSession{}, errors.ErrInternalError.WithCause(err)
 	}

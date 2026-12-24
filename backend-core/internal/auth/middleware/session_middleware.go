@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/service"
@@ -23,6 +24,16 @@ type userContextKey struct{}
 func UserFromContext(ctx context.Context) (model.User, bool) {
 	user, ok := ctx.Value(userContextKey{}).(model.User)
 	return user, ok
+}
+
+// UserIDFromContext is the id of the authenticated user, the actor of an audited write. A request that reaches such
+// a write without one is a wiring bug and answers UNAUTHENTICATED.
+func UserIDFromContext(ctx context.Context) (uuid.UUID, error) {
+	user, ok := UserFromContext(ctx)
+	if !ok || user.ID == uuid.Nil {
+		return uuid.Nil, errors.ErrUnauthenticated
+	}
+	return user.ID, nil
 }
 
 // WithUser carries an already authenticated user into downstream work and tests.

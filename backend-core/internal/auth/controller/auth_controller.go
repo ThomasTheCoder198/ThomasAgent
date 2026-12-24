@@ -21,12 +21,14 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
 const (
 	maxLoginBodyBytes = 4 << 10
-	headerRetryAfter  = "Retry-After"
+	// logIdentity is the keyed hash of the email a failed login named.
+	logIdentity = "identity"
 )
 
 type AuthControllerParams struct {
@@ -92,7 +94,7 @@ func (c *AuthController) HandleLogin(ctx *gin.Context) {
 	user, issued, err := c.authService.Login(req.Context(), request.Email, request.Password)
 	if err != nil {
 		if errors.ToAppError(err).Code == errors.CodeAuthInvalidCredentials && c.log != nil {
-			c.log.WarnContext(req.Context(), "auth login failed", slog.String("event", service.AuditActionLoginFail), slog.String("identity", c.limiter.Identity(request.Email)))
+			c.log.WarnContext(req.Context(), "auth login failed", slog.String(logging.FieldEvent, service.AuditActionLoginFail), slog.String(logIdentity, c.limiter.Identity(request.Email)))
 		}
 		httpx.Fail(ctx, err)
 		return
@@ -114,7 +116,7 @@ func (c *AuthController) writeLimiterError(ctx *gin.Context, decision limiter.Lo
 	appErr := errors.ToAppError(err)
 	if appErr.Code == errors.CodeRateLimited {
 		if seconds, ok := appErr.Details[limiter.RetryAfterSecondsDetail].(int64); ok {
-			ctx.Writer.Header().Set(headerRetryAfter, strconv.FormatInt(seconds, 10))
+			ctx.Writer.Header().Set(httpx.HeaderRetryAfter, strconv.FormatInt(seconds, 10))
 		}
 	}
 	httpx.Fail(ctx, err)

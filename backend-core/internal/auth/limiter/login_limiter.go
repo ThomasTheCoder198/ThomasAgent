@@ -115,20 +115,7 @@ func (l *LoginLimiter) Check(ctx context.Context, email, ip string) (LoginLimitD
 		return LoginLimitDecision{}, errors.ErrInternalError
 	}
 	keys := l.keysFor(email, ip)
-	reply, err := l.script.Run(ctx, l.redisClient, []string{keys.emailAndIP, keys.email, keys.ip},
-		max(l.window.Milliseconds(), 1), scriptEmailKeyNumber, l.emailAndIPMax, l.emailMax, l.ipMax).Int64Slice()
-	if err != nil {
-		return LoginLimitDecision{}, errors.ErrInternalError.WithCause(fmt.Errorf("login limiter increment: %w", err))
-	}
-	if len(reply) != scriptResultLength {
-		return LoginLimitDecision{}, errors.ErrInternalError
-	}
-	decision := LoginLimitDecision{EmailTripped: reply[scriptTrippedIndex] == 1}
-	if reply[scriptBlockedIndex] == 1 {
-		retryAfterSeconds := max(int64(math.Ceil(float64(reply[scriptTTLIndex])/float64(time.Second/time.Millisecond))), 1)
-		return decision, errors.ErrRateLimited.WithDetails(map[string]any{RetryAfterSecondsDetail: retryAfterSeconds})
-	}
-	return decision, nil
+	return l.count(ctx, []string{keys.emailAndIP, keys.email, keys.ip}, scriptEmailKeyNumber, l.emailAndIPMax, l.emailMax, l.ipMax)
 }
 
 // CheckIP counts one attempt against the IP budget alone and returns RATE_LIMITED, with retryAfterSeconds, when it is
@@ -137,18 +124,30 @@ func (l *LoginLimiter) CheckIP(ctx context.Context, ip string) error {
 	if l.configurationInvalid {
 		return errors.ErrInternalError
 	}
-	reply, err := l.script.Run(ctx, l.redisClient, []string{limiterIPKeyPrefix + ip}, max(l.window.Milliseconds(), 1), noEmailKey, l.ipMax).Int64Slice()
+	_, err := l.count(ctx, []string{limiterIPKeyPrefix + ip}, noEmailKey, l.ipMax)
+	return err
+}
+
+// count runs the script once: limits[i] bounds keys[i], and emailKey is the 1-based position of the email budget.
+func (l *LoginLimiter) count(ctx context.Context, keys []string, emailKey int, limits ...int) (LoginLimitDecision, error) {
+	args := []any{max(l.window.Milliseconds(), 1), emailKey}
+	for _, limit := range limits {
+		args = append(args, limit)
+	}
+	reply, err := l.script.Run(ctx, l.redisClient, keys, args...).Int64Slice()
 	if err != nil {
-		return errors.ErrInternalError.WithCause(fmt.Errorf("login limiter increment: %w", err))
+		return LoginLimitDecision{}, errors.ErrInternalError.WithCause(fmt.Errorf("login limiter increment: %w", err))
 	}
 	if len(reply) != scriptResultLength {
-		return errors.ErrInternalError
+		return LoginLimitDecision{}, errors.ErrInternalError
 	}
+	decision := LoginLimitDecision{EmailTripped: reply[scriptTrippedIndex] == 1}
 	if reply[scriptBlockedIndex] == 1 {
-		retryAfterSeconds := max(int64(math.Ceil(float64(reply[scriptTTLIndex])/float64(time.Second/time.Millisecond))), 1)
-		return errors.ErrRateLimited.WithDetails(map[string]any{RetryAfterSecondsDetail: retryAfterSeconds})
+		retryAfter := time.Duration(reply[scriptTTLIndex]) * time.Millisecond
+		retryAfterSeconds := max(int64(math.Ceil(retryAfter.Seconds())), 1)
+		return decision, errors.ErrRateLimited.WithDetails(map[string]any{RetryAfterSecondsDetail: retryAfterSeconds})
 	}
-	return nil
+	return decision, nil
 }
 
 // ResetLogin clears the email budgets after a successful login; the IP budget stays until it expires.

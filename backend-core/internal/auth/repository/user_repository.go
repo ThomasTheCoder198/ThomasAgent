@@ -7,16 +7,12 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
-
-// pgUniqueViolation is the SQLSTATE of a unique constraint failure.
-const pgUniqueViolation = "23505"
 
 // UserRepo stores users of the tenant in ctx.
 type UserRepo interface {
@@ -138,8 +134,7 @@ func (r *userRepo) BindGoogleSub(ctx context.Context, userID uuid.UUID, sub stri
 	}
 	tag, err := r.db.Exec(ctx, `UPDATE users SET google_sub = $3 WHERE id = $1 AND tenant_id = $2 AND kind = $4 AND google_sub IS NULL`,
 		userID, tenantID, sub, model.KindMember)
-	var pgErr *pgconn.PgError
-	if stderrors.As(err, &pgErr) && pgErr.Code == pgUniqueViolation {
+	if postgres.IsUniqueViolation(err) {
 		return errors.ErrConflict
 	}
 	if err != nil {

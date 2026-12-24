@@ -11,9 +11,7 @@ const (
 	RoleUser      = "user"
 	RoleAssistant = "assistant"
 
-	FieldTitle  = "title"
-	FieldCursor = "cursor"
-	FieldLimit  = "limit"
+	FieldTitle = "title"
 	// TitleMaxRunes bounds a title set by rename; the runtime's own titles use CORE_CHAT_TITLE_MAX_RUNES (M2b).
 	TitleMaxRunes = 200
 	// LineKB is the tool-source line of the ragx KB tools (frontend components/lines.ts).

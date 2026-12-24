@@ -8,7 +8,7 @@ One definition of "this organization is live" for the SQL of every domain that f
 
 ## Dependencies
 - Uses: nothing.
-- Used by: the `organization`, `membership` and `google` repositories.
+- Used by: the `organization`, `membership`, `google`, `mcp`, `mcpserver` and `widget` repositories.
 
 ## Run & test
 ```bash

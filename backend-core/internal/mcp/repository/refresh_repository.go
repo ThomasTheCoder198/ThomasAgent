@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/orgsql"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 )
 
@@ -22,7 +23,7 @@ func (refreshRepo) RefreshCandidates(ctx context.Context, db postgres.DBTX) ([]m
 	// operator's reconnect resets its status, which puts it back in the list.
 	rows, err := db.Query(ctx, `SELECT tenant_id, id FROM mcp_servers
 			WHERE deleted_at IS NULL AND NOT (auth_kind = $1 AND status = $2)
-			AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = mcp_servers.tenant_id AND o.deleted_at IS NULL AND o.ragx_status <> 'deleting')
+			AND EXISTS (SELECT 1 FROM organizations o WHERE o.id = mcp_servers.tenant_id AND `+orgsql.Live+`)
 			ORDER BY tenant_id, id`, mcpmodel.AuthOAuth, mcpmodel.StatusAuthRequired)
 	if err != nil {
 		return nil, fmt.Errorf("list mcp refresh candidates: %w", err)

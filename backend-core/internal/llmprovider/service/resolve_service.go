@@ -45,7 +45,7 @@ type assignment struct {
 
 func (s *ResolveServiceImpl) Resolve(ctx context.Context, role model.Role) (model.ResolvedModel, error) {
 	if model.RequirementsForRole(role) == nil {
-		return model.ResolvedModel{}, errors.FieldError("role", errors.FieldCodeInvalid)
+		return model.ResolvedModel{}, errors.FieldError(model.FieldRole, errors.FieldCodeInvalid)
 	}
 	found, err := findAssignment(ctx, s.pool, s.roles, role)
 	if err != nil {
@@ -109,7 +109,7 @@ func findAssignment(ctx context.Context, db postgres.DBTX, roles repository.Role
 			return fallback, nil
 		}
 	}
-	return assignment{}, errors.ErrLLMRoleNotAssigned.WithDetails(map[string]any{"role": string(role)})
+	return assignment{}, errors.ErrLLMRoleNotAssigned.WithDetails(map[string]any{model.FieldRole: string(role)})
 }
 
 func lookupAssignment(ctx context.Context, db postgres.DBTX, roles repository.RoleRepo, role model.Role) (assignment, bool, error) {

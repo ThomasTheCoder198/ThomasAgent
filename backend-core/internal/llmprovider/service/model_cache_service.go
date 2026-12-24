@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	modelCacheOperation      = "model cache"
+	modelCacheLogMessage     = "model cache"
 	modelCacheResultField    = "result"
 	modelCacheOperationField = "operation"
 )
@@ -48,20 +48,20 @@ type ModelCacheService interface {
 }
 
 type ModelCacheServiceImpl struct {
-	pool    *pgxpool.Pool
-	models  ModelListReader
-	cache   ModelCache
-	ttl     time.Duration
-	batch   int
-	log     *slog.Logger
-	metrics ModelCacheRecorder
+	pool      *pgxpool.Pool
+	models    ModelListReader
+	cache     ModelCache
+	ttl       time.Duration
+	batchSize int
+	log       *slog.Logger
+	recorder  ModelCacheRecorder
 }
 
-func NewModelCacheService(pool *pgxpool.Pool, models ModelListReader, cache ModelCache, ttl time.Duration, batch int, log *slog.Logger, recorder ModelCacheRecorder) ModelCacheService {
+func NewModelCacheService(pool *pgxpool.Pool, models ModelListReader, cache ModelCache, ttl time.Duration, batchSize int, log *slog.Logger, recorder ModelCacheRecorder) ModelCacheService {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &ModelCacheServiceImpl{pool: pool, models: models, cache: cache, ttl: ttl, batch: batch, log: log, metrics: recorder}
+	return &ModelCacheServiceImpl{pool: pool, models: models, cache: cache, ttl: ttl, batchSize: batchSize, log: log, recorder: recorder}
 }
 
 // List declines cache use outside the platform tenant, retaining repository tenancy checks.
@@ -93,18 +93,18 @@ func (s *ModelCacheServiceImpl) List(ctx context.Context, id uuid.UUID) ([]model
 }
 
 func (s *ModelCacheServiceImpl) loadModels(ctx context.Context, id uuid.UUID) ([]model.LLMModel, error) {
-	if s.batch <= 0 {
+	if s.batchSize <= 0 {
 		return nil, errors.ErrInternalError
 	}
 	models := []model.LLMModel{}
 	var after *pagination.Position
 	for {
-		page, err := s.models.ListModels(ctx, s.pool, repository.ModelFilter{ProviderID: &id}, after, s.batch)
+		page, err := s.models.ListModels(ctx, s.pool, repository.ModelFilter{ProviderID: &id}, after, s.batchSize)
 		if err != nil {
 			return nil, err
 		}
 		models = append(models, page...)
-		if len(page) < s.batch {
+		if len(page) < s.batchSize {
 			return models, nil
 		}
 		last := page[len(page)-1]
@@ -152,14 +152,14 @@ func platformModels(ctx context.Context) bool {
 
 func (s *ModelCacheServiceImpl) observe(ctx context.Context, operation, result string, start time.Time) {
 	elapsed := time.Since(start)
-	if s.metrics != nil {
-		s.metrics.ObserveModelCache(operation, result, elapsed)
+	if s.recorder != nil {
+		s.recorder.ObserveModelCache(operation, result, elapsed)
 	}
 	if result == metrics.ModelCacheError {
-		s.log.WarnContext(ctx, modelCacheOperation, slog.String(modelCacheOperationField, operation), slog.String(modelCacheResultField, result), slog.Int64(logging.FieldDurationMS, elapsed.Milliseconds()))
+		s.log.WarnContext(ctx, modelCacheLogMessage, slog.String(modelCacheOperationField, operation), slog.String(modelCacheResultField, result), slog.Int64(logging.FieldDurationMS, elapsed.Milliseconds()))
 		return
 	}
-	s.log.DebugContext(ctx, modelCacheOperation, slog.String(modelCacheOperationField, operation), slog.String(modelCacheResultField, result), slog.Int64(logging.FieldDurationMS, elapsed.Milliseconds()))
+	s.log.DebugContext(ctx, modelCacheLogMessage, slog.String(modelCacheOperationField, operation), slog.String(modelCacheResultField, result), slog.Int64(logging.FieldDurationMS, elapsed.Milliseconds()))
 }
 
 func cachedModelsPage(models []model.LLMModel, capability *model.Capability, q string, after *pagination.Position, params pagination.Params) pagination.Page[model.LLMModel] {

@@ -18,6 +18,11 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 )
 
+const (
+	fieldBody        = "body"
+	fieldResetFields = "fields"
+)
+
 // LLMModelService manages models the owner adds by hand; catalog sync lives in ModelSyncService.
 type LLMModelService interface {
 	CreateModel(ctx context.Context, input model.LLMModelInput) (model.LLMModel, error)
@@ -51,7 +56,7 @@ func (s *LLMModelServiceImpl) CreateModel(ctx context.Context, input model.LLMMo
 			return err
 		}
 		created = llmModel
-		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionModelCreate, TargetType: auditTargetModel, TargetID: llmModel.ID.String()})
+		return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionModelCreate, TargetType: auditTargetModel, TargetID: llmModel.ID.String()})
 	})
 	invalidateModelCache(ctx, s.cache, created.ProviderID, err)
 	return created, err
@@ -77,7 +82,7 @@ func (s *LLMModelServiceImpl) DeleteModel(ctx context.Context, id uuid.UUID) err
 		if err := s.models.DeleteModel(ctx, tx, id); err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionModelDelete, TargetType: auditTargetModel, TargetID: id.String()})
+		return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionModelDelete, TargetType: auditTargetModel, TargetID: id.String()})
 	})
 	invalidateModelCache(ctx, s.cache, providerID, err)
 	return err
@@ -89,7 +94,7 @@ func (s *LLMModelServiceImpl) UpdateCapabilities(ctx context.Context, id uuid.UU
 
 func (s *LLMModelServiceImpl) UpdateModel(ctx context.Context, id uuid.UUID, edit model.LLMModelEdit) (model.LLMModel, error) {
 	if edit.IsEmpty() {
-		return model.LLMModel{}, errors.FieldError("body", errors.FieldCodeRequired)
+		return model.LLMModel{}, errors.FieldError(fieldBody, errors.FieldCodeRequired)
 	}
 	if err := validateLLMModelEdit(&edit); err != nil {
 		return model.LLMModel{}, err
@@ -105,7 +110,7 @@ func (s *LLMModelServiceImpl) UpdateModel(ctx context.Context, id uuid.UUID, edi
 		if err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionModelUpdate, TargetType: auditTargetModel,
+		return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionModelUpdate, TargetType: auditTargetModel,
 			TargetID: id.String(), Metadata: editMetadata(edit)})
 	})
 	invalidateModelCache(ctx, s.cache, updated.ProviderID, err)
@@ -116,7 +121,7 @@ func (s *LLMModelServiceImpl) UpdateModel(ctx context.Context, id uuid.UUID, edi
 func (s *LLMModelServiceImpl) ResetModelFields(ctx context.Context, id uuid.UUID, fields []string) (model.LLMModel, error) {
 	fields = slices.Compact(slices.Sorted(slices.Values(fields)))
 	if len(fields) == 0 || slices.ContainsFunc(fields, func(field string) bool { return !model.IsEditableField(field) }) {
-		return model.LLMModel{}, errors.FieldError("fields", errors.FieldCodeInvalid)
+		return model.LLMModel{}, errors.FieldError(fieldResetFields, errors.FieldCodeInvalid)
 	}
 	var reset model.LLMModel
 	err := postgres.WithTransaction(ctx, s.pool, func(tx pgx.Tx) error {
@@ -125,7 +130,7 @@ func (s *LLMModelServiceImpl) ResetModelFields(ctx context.Context, id uuid.UUID
 			return err
 		}
 		if !canReset(current, fields) {
-			return errors.FieldError("fields", errors.FieldCodeInvalid)
+			return errors.FieldError(fieldResetFields, errors.FieldCodeInvalid)
 		}
 		if slices.Contains(fields, model.FieldCapabilities) {
 			if _, err := s.checkModelEdit(ctx, tx, id, current.ProviderValues.Capabilities); err != nil {
@@ -136,8 +141,8 @@ func (s *LLMModelServiceImpl) ResetModelFields(ctx context.Context, id uuid.UUID
 		if err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionModelReset, TargetType: auditTargetModel,
-			TargetID: id.String(), Metadata: map[string]any{"fields": fields}})
+		return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionModelReset, TargetType: auditTargetModel,
+			TargetID: id.String(), Metadata: map[string]any{fieldResetFields: fields}})
 	})
 	invalidateModelCache(ctx, s.cache, reset.ProviderID, err)
 	return reset, err
@@ -146,19 +151,19 @@ func (s *LLMModelServiceImpl) ResetModelFields(ctx context.Context, id uuid.UUID
 func editMetadata(edit model.LLMModelEdit) map[string]any {
 	metadata := map[string]any{}
 	if edit.Capabilities != nil {
-		metadata["capabilities"] = edit.Capabilities
+		metadata[model.FieldCapabilities] = edit.Capabilities
 	}
 	if edit.DisplayName != nil {
-		metadata["displayName"] = *edit.DisplayName
+		metadata[model.FieldDisplayName] = *edit.DisplayName
 	}
 	if edit.ContextWindow.Set {
-		metadata["contextWindow"] = edit.ContextWindow.Value
+		metadata[model.FieldContextWindow] = edit.ContextWindow.Value
 	}
 	if edit.InputPricePerMTok.Set {
-		metadata["inputPricePerMTok"] = edit.InputPricePerMTok.Value
+		metadata[model.FieldInputPricePerMTok] = edit.InputPricePerMTok.Value
 	}
 	if edit.OutputPricePerMTok.Set {
-		metadata["outputPricePerMTok"] = edit.OutputPricePerMTok.Value
+		metadata[model.FieldOutputPricePerMTok] = edit.OutputPricePerMTok.Value
 	}
 	return metadata
 }
@@ -175,7 +180,7 @@ func validateLLMModelEdit(edit *model.LLMModelEdit) error {
 	if edit.DisplayName != nil {
 		name := strings.TrimSpace(*edit.DisplayName)
 		if name == "" {
-			return errors.FieldError("displayName", errors.FieldCodeRequired)
+			return errors.FieldError(model.FieldDisplayName, errors.FieldCodeRequired)
 		}
 		edit.DisplayName = &name
 	}
@@ -192,7 +197,7 @@ func (s *LLMModelServiceImpl) checkModelEdit(ctx context.Context, tx pgx.Tx, id 
 		return current, err
 	}
 	if slices.Contains(capabilities, model.CapabilityEmbedding) && (current.EmbeddingDims == nil || *current.EmbeddingDims <= 0) {
-		return current, errors.FieldError("embeddingDims", errors.FieldCodeRequired)
+		return current, errors.FieldError(model.FieldEmbeddingDims, errors.FieldCodeRequired)
 	}
 	roles, err := s.roles.RolesUsingModel(ctx, tx, id)
 	if err != nil {
@@ -211,29 +216,27 @@ func (s *LLMModelServiceImpl) checkModelEdit(ctx context.Context, tx pgx.Tx, id 
 func normalizeCapabilities(capabilities []model.Capability) ([]model.Capability, error) {
 	capabilities = slices.Compact(slices.Sorted(slices.Values(capabilities)))
 	if len(capabilities) == 0 {
-		return nil, errors.FieldError("capabilities", errors.FieldCodeRequired)
+		return nil, errors.FieldError(model.FieldCapabilities, errors.FieldCodeRequired)
 	}
 	for _, capability := range capabilities {
 		if !model.IsValidCapability(capability) {
-			return nil, errors.FieldError("capabilities", errors.FieldCodeInvalid)
+			return nil, errors.FieldError(model.FieldCapabilities, errors.FieldCodeInvalid)
 		}
 	}
 	return capabilities, nil
 }
 
 func (s *LLMModelServiceImpl) ListModels(ctx context.Context, providerID *uuid.UUID, capability *model.Capability, q string, params pagination.Params) (pagination.Page[model.LLMModel], error) {
-	var after *pagination.Position
-	if params.Cursor != "" {
-		pos, err := pagination.Decode(params.Cursor)
-		if err != nil {
-			return pagination.Page[model.LLMModel]{}, err
-		}
-		cursorID, err := uuid.Parse(pos.ID)
+	after, err := params.After()
+	if err != nil {
+		return pagination.Page[model.LLMModel]{}, err
+	}
+	if after != nil {
+		cursorID, err := uuid.Parse(after.ID)
 		if err != nil {
 			return pagination.Page[model.LLMModel]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
 		}
-		pos.ID = cursorID.String()
-		after = &pos
+		after.ID = cursorID.String()
 	}
 	if providerID != nil && s.cache != nil {
 		models, ok, err := s.cache.List(ctx, *providerID)
@@ -260,29 +263,29 @@ func validateLLMModel(input *model.LLMModelInput) error {
 	input.ModelRef = strings.TrimSpace(input.ModelRef)
 	input.DisplayName = strings.TrimSpace(input.DisplayName)
 	if input.ModelRef == "" {
-		return errors.FieldError("modelRef", errors.FieldCodeRequired)
+		return errors.FieldError(model.FieldModelRef, errors.FieldCodeRequired)
 	}
 	if input.DisplayName == "" {
 		input.DisplayName = input.ModelRef
 	}
 	for _, capability := range input.Capabilities {
 		if !model.IsValidCapability(capability) {
-			return errors.FieldError("capabilities", errors.FieldCodeInvalid)
+			return errors.FieldError(model.FieldCapabilities, errors.FieldCodeInvalid)
 		}
 		if capability == model.CapabilityEmbedding && (input.EmbeddingDims == nil || *input.EmbeddingDims <= 0) {
-			return errors.FieldError("embeddingDims", errors.FieldCodeRequired)
+			return errors.FieldError(model.FieldEmbeddingDims, errors.FieldCodeRequired)
 		}
 	}
 	return nil
 }
 
 func validateLLMModelNumbers(input *model.LLMModelInput) error {
-	for field, value := range map[string]*int{"contextWindow": input.ContextWindow, "embeddingDims": input.EmbeddingDims} {
+	for field, value := range map[string]*int{model.FieldContextWindow: input.ContextWindow, model.FieldEmbeddingDims: input.EmbeddingDims} {
 		if value != nil && *value <= 0 {
 			return errors.FieldError(field, errors.FieldCodeInvalid)
 		}
 	}
-	for field, value := range map[string]*float64{"inputPricePerMTok": input.InputPricePerMTok, "outputPricePerMTok": input.OutputPricePerMTok} {
+	for field, value := range map[string]*float64{model.FieldInputPricePerMTok: input.InputPricePerMTok, model.FieldOutputPricePerMTok: input.OutputPricePerMTok} {
 		if value != nil && (*value < 0 || math.IsNaN(*value) || math.IsInf(*value, 0)) {
 			return errors.FieldError(field, errors.FieldCodeInvalid)
 		}

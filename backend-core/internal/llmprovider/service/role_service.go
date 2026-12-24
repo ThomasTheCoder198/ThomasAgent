@@ -34,7 +34,7 @@ func NewRoleService(pool *pgxpool.Pool, models repository.LLMModelRepo, roles re
 
 func (s *RoleServiceImpl) AssignRole(ctx context.Context, role model.Role, modelID uuid.UUID) error {
 	if model.RequirementsForRole(role) == nil {
-		return errors.FieldError("role", errors.FieldCodeInvalid)
+		return errors.FieldError(model.FieldRole, errors.FieldCodeInvalid)
 	}
 	return postgres.WithTransaction(ctx, s.pool, func(tx pgx.Tx) error {
 		llmModel, err := s.models.GetModelForShare(ctx, tx, modelID)
@@ -47,8 +47,8 @@ func (s *RoleServiceImpl) AssignRole(ctx context.Context, role model.Role, model
 		if err := s.roles.UpsertRole(ctx, tx, role, modelID); err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionRoleAssign, TargetType: auditTargetRole,
-			TargetID: string(role), Metadata: map[string]any{"modelId": modelID.String()}})
+		return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionRoleAssign, TargetType: auditTargetRole,
+			TargetID: string(role), Metadata: map[string]any{model.FieldModelID: modelID.String()}})
 	})
 }
 
@@ -60,7 +60,7 @@ func (s *RoleServiceImpl) ListRoles(ctx context.Context) ([]model.RoleAssignment
 // ClearRole removes the role's model for the tenant in ctx (the platform on /api/v1/model-roles); idempotent.
 func (s *RoleServiceImpl) ClearRole(ctx context.Context, role model.Role) error {
 	if model.RequirementsForRole(role) == nil {
-		return errors.FieldError("role", errors.FieldCodeInvalid)
+		return errors.FieldError(model.FieldRole, errors.FieldCodeInvalid)
 	}
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
@@ -70,10 +70,10 @@ func (s *RoleServiceImpl) ClearRole(ctx context.Context, role model.Role) error 
 		if err := s.roles.DeleteRoleIn(ctx, tx, tenantID, role); err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionRoleClear, TargetType: auditTargetRole, TargetID: string(role)})
+		return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionRoleClear, TargetType: auditTargetRole, TargetID: string(role)})
 	})
 }
 
 func capabilityMismatch(role model.Role) error {
-	return errors.ErrLLMModelCapabilityMismatch.WithDetails(map[string]any{"role": string(role), "requires": model.RequirementsForRole(role)})
+	return errors.ErrLLMModelCapabilityMismatch.WithDetails(map[string]any{model.FieldRole: string(role), "requires": model.RequirementsForRole(role)})
 }

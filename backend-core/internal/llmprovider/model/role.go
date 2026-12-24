@@ -15,6 +15,12 @@ const (
 	RoleEvalJudge Role = "eval_judge"
 )
 
+// Role assignment fields named in validation errors and error details.
+const (
+	FieldRole    = "role"
+	FieldModelID = "modelId"
+)
+
 // RequirementsForRole lists alternative capability sets; unknown roles return nil.
 func RequirementsForRole(role Role) [][]Capability {
 	switch role {

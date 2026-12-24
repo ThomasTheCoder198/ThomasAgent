@@ -1,6 +1,7 @@
 package client
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 
@@ -36,16 +37,8 @@ func toGoogleModels(body googleModels) []model.RemoteModel {
 		if slices.Contains(m.SupportedGenerationMethods, googleMethodEmbed) {
 			capabilities = append(capabilities, model.CapabilityEmbedding)
 		}
-		var contextWindow *int
-		if m.InputTokenLimit > 0 {
-			limit := m.InputTokenLimit
-			contextWindow = &limit
-		}
-		name := m.DisplayName
-		if name == "" {
-			name = ref
-		}
-		out = append(out, model.RemoteModel{ModelRef: ref, DisplayName: name, Capabilities: capabilities, ContextWindow: contextWindow})
+		out = append(out, model.RemoteModel{ModelRef: ref, DisplayName: cmp.Or(m.DisplayName, ref), Capabilities: capabilities,
+			ContextWindow: positiveOrNil(m.InputTokenLimit)})
 	}
 	return out
 }

@@ -74,13 +74,8 @@ func toOpenRouterModels(body openRouterModels) []model.RemoteModel {
 		if slices.Contains(m.Architecture.InputModalities, modalityImage) {
 			capabilities = append(capabilities, model.CapabilityVision)
 		}
-		var contextWindow *int
-		if m.ContextLength > 0 {
-			length := m.ContextLength
-			contextWindow = &length
-		}
 		out = append(out, model.RemoteModel{
-			ModelRef: m.ID, DisplayName: m.Name, Capabilities: capabilities, ContextWindow: contextWindow,
+			ModelRef: m.ID, DisplayName: m.Name, Capabilities: capabilities, ContextWindow: positiveOrNil(m.ContextLength),
 			InputPricePerMTok: perMillion(m.Pricing.Prompt), OutputPricePerMTok: perMillion(m.Pricing.Completion),
 		})
 	}
@@ -95,17 +90,8 @@ func toDecisionModels(body openRouterModels) []model.RemoteModel {
 		if m.ID == "" {
 			continue
 		}
-		var contextWindow *int
-		if m.ContextLength > 0 {
-			length := m.ContextLength
-			contextWindow = &length
-		}
-		name := m.Name
-		if name == "" {
-			name = m.ID
-		}
-		out = append(out, model.RemoteModel{ModelRef: m.ID, DisplayName: name, Capabilities: []model.Capability{model.CapabilityDecision},
-			ContextWindow: contextWindow, InputPricePerMTok: perMillion(m.Pricing.Prompt), OutputPricePerMTok: perMillion(m.Pricing.Completion)})
+		out = append(out, model.RemoteModel{ModelRef: m.ID, DisplayName: cmp.Or(m.Name, m.ID), Capabilities: []model.Capability{model.CapabilityDecision},
+			ContextWindow: positiveOrNil(m.ContextLength), InputPricePerMTok: perMillion(m.Pricing.Prompt), OutputPricePerMTok: perMillion(m.Pricing.Completion)})
 	}
 	return out
 }
@@ -124,6 +110,14 @@ func mergeDecisionModels(models, decisions []model.RemoteModel) []model.RemoteMo
 		models = append(models, decision)
 	}
 	return models
+}
+
+// positiveOrNil is a published token limit; zero or less means the list does not state one.
+func positiveOrNil(limit int) *int {
+	if limit <= 0 {
+		return nil
+	}
+	return &limit
 }
 
 // perMillion converts OpenRouter's per-token price; unknown or negative prices stay nil.

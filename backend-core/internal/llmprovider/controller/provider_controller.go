@@ -12,6 +12,8 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
+const pathProviderID = "providerId"
+
 // ProviderController serves /api/v1/providers.
 type ProviderController struct {
 	providerService  service.ProviderService
@@ -45,7 +47,7 @@ func (c *ProviderController) HandleCreateProvider(ctx *gin.Context) {
 }
 
 func (c *ProviderController) HandleUpdateProvider(ctx *gin.Context) {
-	id, err := httpx.PathUUID(ctx, "providerId")
+	id, err := httpx.PathUUID(ctx, pathProviderID)
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -60,7 +62,7 @@ func (c *ProviderController) HandleUpdateProvider(ctx *gin.Context) {
 }
 
 func (c *ProviderController) HandleDeleteProvider(ctx *gin.Context) {
-	id, err := httpx.PathUUID(ctx, "providerId")
+	id, err := httpx.PathUUID(ctx, pathProviderID)
 	if err == nil {
 		err = c.providerService.DeleteProvider(ctx.Request.Context(), id)
 	}
@@ -72,7 +74,7 @@ func (c *ProviderController) HandleDeleteProvider(ctx *gin.Context) {
 var upstreamCodes = []errors.Code{errors.CodeProviderUnavailable, errors.CodeDependencyTimeout, errors.CodeLLMProviderUnreachable}
 
 func (c *ProviderController) HandleTestProvider(ctx *gin.Context) {
-	id, err := httpx.PathUUID(ctx, "providerId")
+	id, err := httpx.PathUUID(ctx, pathProviderID)
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -82,7 +84,7 @@ func (c *ProviderController) HandleTestProvider(ctx *gin.Context) {
 }
 
 func (c *ProviderController) HandleSyncProvider(ctx *gin.Context) {
-	id, err := httpx.PathUUID(ctx, "providerId")
+	id, err := httpx.PathUUID(ctx, pathProviderID)
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return

@@ -67,6 +67,13 @@ func IsValidProviderKind(kind ProviderKind) bool {
 	return false
 }
 
+// Provider fields named in validation errors.
+const (
+	FieldKind    = "kind"
+	FieldName    = "name"
+	FieldBaseURL = "baseUrl"
+)
+
 // Provider never carries the API key; HasAPIKey only says one is stored in the vault.
 type Provider struct {
 	ID        uuid.UUID

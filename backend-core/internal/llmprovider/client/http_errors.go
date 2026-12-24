@@ -1,6 +1,7 @@
 package client
 
 import (
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -13,7 +14,7 @@ const (
 	decimalBase = 10
 	intBits     = 64
 	// maxRetryAfter caps a provider's Retry-After so a huge value cannot overflow time.Duration.
-	maxRetryAfter = time.Duration(1<<63 - 1)
+	maxRetryAfter = time.Duration(math.MaxInt64)
 )
 
 // statusError keeps the provider's 5xx status as the cause without exposing its body.

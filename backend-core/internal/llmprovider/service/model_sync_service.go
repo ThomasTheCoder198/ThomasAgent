@@ -16,7 +16,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 )
 
-// ModelSyncService copies an OpenRouter or Google provider's published catalog into its models.
+// ModelSyncService copies an OpenRouter, Google or Anthropic provider's published catalog into its models.
 type ModelSyncService interface {
 	SyncModels(ctx context.Context, providerID uuid.UUID) (model.SyncResult, error)
 }
@@ -68,7 +68,7 @@ func (s *ModelSyncServiceImpl) SyncModels(ctx context.Context, providerID uuid.U
 				return err
 			}
 		}
-		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionModelSync, TargetType: auditTargetProvider,
+		return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionModelSync, TargetType: auditTargetProvider,
 			TargetID: providerID.String(), Metadata: map[string]any{"added": result.Added, "updated": result.Updated, "skipped": result.Skipped}})
 	})
 	refreshModelCache(ctx, s.cache, providerID, err)

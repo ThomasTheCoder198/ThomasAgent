@@ -14,6 +14,12 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 )
 
+const (
+	pathModelID     = "modelId"
+	queryProviderID = "providerId"
+	queryCapability = "capability"
+)
+
 // LLMModelController serves /api/v1/models.
 type LLMModelController struct {
 	llmModelService service.LLMModelService
@@ -57,7 +63,7 @@ func (c *LLMModelController) HandleCreateModel(ctx *gin.Context) {
 }
 
 func (c *LLMModelController) HandleDeleteModel(ctx *gin.Context) {
-	id, err := httpx.PathUUID(ctx, "modelId")
+	id, err := httpx.PathUUID(ctx, pathModelID)
 	if err == nil {
 		err = c.llmModelService.DeleteModel(ctx.Request.Context(), id)
 	}
@@ -65,7 +71,7 @@ func (c *LLMModelController) HandleDeleteModel(ctx *gin.Context) {
 }
 
 func (c *LLMModelController) HandleUpdateModel(ctx *gin.Context) {
-	id, err := httpx.PathUUID(ctx, "modelId")
+	id, err := httpx.PathUUID(ctx, pathModelID)
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -81,7 +87,7 @@ func (c *LLMModelController) HandleUpdateModel(ctx *gin.Context) {
 
 // HandleResetModel restores the named edited fields to the provider's last published values.
 func (c *LLMModelController) HandleResetModel(ctx *gin.Context) {
-	id, err := httpx.PathUUID(ctx, "modelId")
+	id, err := httpx.PathUUID(ctx, pathModelID)
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -96,25 +102,25 @@ func (c *LLMModelController) HandleResetModel(ctx *gin.Context) {
 }
 
 func optionalProviderID(ctx *gin.Context) (*uuid.UUID, error) {
-	raw := ctx.Query("providerId")
+	raw := ctx.Query(queryProviderID)
 	if raw == "" {
 		return nil, nil
 	}
 	id, err := uuid.Parse(raw)
 	if err != nil {
-		return nil, errors.FieldError("providerId", errors.FieldCodeInvalid)
+		return nil, errors.FieldError(queryProviderID, errors.FieldCodeInvalid)
 	}
 	return &id, nil
 }
 
 func optionalCapability(ctx *gin.Context) (*model.Capability, error) {
-	raw := ctx.Query("capability")
+	raw := ctx.Query(queryCapability)
 	if raw == "" {
 		return nil, nil
 	}
 	capability := model.Capability(raw)
 	if !model.IsValidCapability(capability) {
-		return nil, errors.FieldError("capability", errors.FieldCodeInvalid)
+		return nil, errors.FieldError(queryCapability, errors.FieldCodeInvalid)
 	}
 	return &capability, nil
 }

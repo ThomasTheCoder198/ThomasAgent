@@ -6,6 +6,7 @@ import (
 	stderrors "errors"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"strings"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/metrics"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
@@ -23,9 +25,6 @@ import (
 )
 
 const (
-	headerAuthorization = "Authorization"
-	bearerPrefix        = "Bearer "
-	headerRetryAfter    = "Retry-After"
 	headerGoogleAPIKey  = "x-goog-api-key"
 	modelsPath          = "/models"
 	decisionsQuery      = "output_modalities=decisions"
@@ -152,7 +151,7 @@ func bearerRequest(baseURL, rawQuery, apiKey string) listRequest {
 	}
 	header := http.Header{}
 	if apiKey != "" {
-		header.Set(headerAuthorization, bearerPrefix+apiKey)
+		header.Set(httpx.HeaderAuthorization, httpx.AuthSchemeBearer+" "+apiKey)
 	}
 	return listRequest{url: target, header: header}
 }
@@ -175,7 +174,7 @@ func googleRequest(baseURL, apiKey string) listRequest {
 }
 
 func (c *HTTPModelCatalog) isConfigured() bool {
-	return c.Client != nil && c.Breaker != nil && c.MaxResponseBytes > 0 && c.MaxResponseBytes < int64(maxRetryAfter) && c.Policy.MaxAttempts > 0 && c.MaxBreakers > 0
+	return c.Client != nil && c.Breaker != nil && c.MaxResponseBytes > 0 && c.MaxResponseBytes < math.MaxInt64 && c.Policy.MaxAttempts > 0 && c.MaxBreakers > 0
 }
 
 func (c *HTTPModelCatalog) fetch(ctx context.Context, kind model.ProviderKind, list listRequest, decode func(io.Reader) error) (err error) {
@@ -194,7 +193,7 @@ func (c *HTTPModelCatalog) fetch(ctx context.Context, kind model.ProviderKind, l
 	}
 	defer func() { _ = res.Body.Close() }()
 	if err = errorForStatus(res.StatusCode); err != nil {
-		return withRetryAfter(err, res.Header.Get(headerRetryAfter))
+		return withRetryAfter(err, res.Header.Get(httpx.HeaderRetryAfter))
 	}
 	return decode(res.Body)
 }

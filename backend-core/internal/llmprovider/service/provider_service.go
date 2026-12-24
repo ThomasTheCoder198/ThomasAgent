@@ -65,7 +65,7 @@ func (s *ProviderServiceImpl) CreateProvider(ctx context.Context, input model.Pr
 			return err
 		}
 		created = provider
-		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionProviderCreate, TargetType: auditTargetProvider,
+		return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionProviderCreate, TargetType: auditTargetProvider,
 			TargetID: provider.ID.String(), Metadata: map[string]any{"kind": string(provider.Kind), "name": provider.Name}})
 	})
 	return created, err
@@ -80,7 +80,7 @@ func (s *ProviderServiceImpl) UpdateProvider(ctx context.Context, id uuid.UUID, 
 			return err
 		}
 		if input.Kind != "" && input.Kind != current.Kind {
-			return errors.FieldError("kind", errors.FieldCodeInvalid)
+			return errors.FieldError(model.FieldKind, errors.FieldCodeInvalid)
 		}
 		merged := model.ProviderInput{Kind: current.Kind, Name: firstNonEmpty(input.Name, current.Name), BaseURL: firstNonEmpty(input.BaseURL, current.BaseURL)}
 		if err := normalizeProvider(&merged); err != nil {
@@ -99,7 +99,7 @@ func (s *ProviderServiceImpl) UpdateProvider(ctx context.Context, id uuid.UUID, 
 			return err
 		}
 		updated = provider
-		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionProviderUpdate, TargetType: auditTargetProvider,
+		return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionProviderUpdate, TargetType: auditTargetProvider,
 			TargetID: id.String(), Metadata: map[string]any{"keyChanged": input.APIKey != nil}})
 	})
 	invalidateModelCache(ctx, s.cache, id, err)
@@ -148,23 +148,21 @@ func (s *ProviderServiceImpl) DeleteProvider(ctx context.Context, id uuid.UUID) 
 				return err
 			}
 		}
-		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionProviderDelete, TargetType: auditTargetProvider, TargetID: id.String()})
+		return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionProviderDelete, TargetType: auditTargetProvider, TargetID: id.String()})
 	})
 	invalidateModelCache(ctx, s.cache, id, err)
 	return err
 }
 
 func (s *ProviderServiceImpl) ListProviders(ctx context.Context, params pagination.Params) (pagination.Page[model.Provider], error) {
-	var after *pagination.Position
-	if params.Cursor != "" {
-		pos, err := pagination.Decode(params.Cursor)
-		if err != nil {
-			return pagination.Page[model.Provider]{}, err
-		}
-		if _, err := uuid.Parse(pos.ID); err != nil {
+	after, err := params.After()
+	if err != nil {
+		return pagination.Page[model.Provider]{}, err
+	}
+	if after != nil {
+		if _, err := uuid.Parse(after.ID); err != nil {
 			return pagination.Page[model.Provider]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
 		}
-		after = &pos
 	}
 	providers, err := s.providers.ListProviders(ctx, s.pool, after, params.Fetch())
 	if err != nil {
@@ -218,16 +216,16 @@ func normalizeProvider(input *model.ProviderInput) error {
 	input.Name = strings.TrimSpace(input.Name)
 	input.BaseURL = strings.TrimRight(strings.TrimSpace(input.BaseURL), "/")
 	if !model.IsValidProviderKind(input.Kind) {
-		return errors.FieldError("kind", errors.FieldCodeInvalid)
+		return errors.FieldError(model.FieldKind, errors.FieldCodeInvalid)
 	}
 	if input.Name == "" {
-		return errors.FieldError("name", errors.FieldCodeRequired)
+		return errors.FieldError(model.FieldName, errors.FieldCodeRequired)
 	}
 	if input.BaseURL == "" {
 		input.BaseURL = model.DefaultBaseURL(input.Kind)
 	}
 	if input.BaseURL == "" {
-		return errors.FieldError("baseUrl", errors.FieldCodeRequired)
+		return errors.FieldError(model.FieldBaseURL, errors.FieldCodeRequired)
 	}
 	return validateBaseURL(input.BaseURL)
 }
@@ -235,7 +233,7 @@ func normalizeProvider(input *model.ProviderInput) error {
 func validateBaseURL(value string) error {
 	parsed, err := url.Parse(value)
 	if err != nil || parsed.Host == "" || parsed.User != nil || parsed.Fragment != "" || parsed.RawQuery != "" || !outbound.IsSupportedScheme(parsed.Scheme) {
-		return errors.FieldError("baseUrl", errors.FieldCodeInvalid)
+		return errors.FieldError(model.FieldBaseURL, errors.FieldCodeInvalid)
 	}
 	return nil
 }

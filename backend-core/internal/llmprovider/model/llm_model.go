@@ -38,6 +38,12 @@ const (
 	FieldOutputPricePerMTok = "outputPricePerMTok"
 )
 
+// Model fields an operator cannot edit, named in validation errors.
+const (
+	FieldModelRef      = "modelRef"
+	FieldEmbeddingDims = "embeddingDims"
+)
+
 // ProviderValues is the last catalog entry a sync stored for a model. A nil Capabilities means unknown (a row edited
 // before this record existed) and cannot be reset until the next sync.
 type ProviderValues struct {

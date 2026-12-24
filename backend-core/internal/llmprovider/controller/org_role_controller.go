@@ -4,9 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/service"
@@ -29,22 +27,18 @@ func (c *OrgRoleController) HandleListOrgRoles(ctx *gin.Context) {
 }
 
 func (c *OrgRoleController) HandleAssignOrgRole(ctx *gin.Context) {
-	var request dto.AssignRoleRequest
-	if err := httpx.DecodeJSON(ctx.Writer, ctx.Request, &request, c.maxBodyBytes); err != nil {
+	request, err := decodeAssignRole(ctx, c.maxBodyBytes)
+	if err != nil {
 		httpx.Fail(ctx, err)
 		return
 	}
-	if request.ModelID == uuid.Nil {
-		httpx.Fail(ctx, errors.FieldError("modelId", errors.FieldCodeRequired))
-		return
-	}
-	role := model.Role(ctx.Param("role"))
-	err := c.orgRoleService.AssignOrgRole(ctx.Request.Context(), role, request.ModelID)
+	role := model.Role(ctx.Param(pathRole))
+	err = c.orgRoleService.AssignOrgRole(ctx.Request.Context(), role, request.ModelID)
 	httpx.Respond(ctx, http.StatusOK, dto.RoleAssignmentResponse{Role: role, ModelID: request.ModelID}, err)
 }
 
 func (c *OrgRoleController) HandleClearOrgRole(ctx *gin.Context) {
-	if err := c.orgRoleService.ClearOrgRole(ctx.Request.Context(), model.Role(ctx.Param("role"))); err != nil {
+	if err := c.orgRoleService.ClearOrgRole(ctx.Request.Context(), model.Role(ctx.Param(pathRole))); err != nil {
 		httpx.Fail(ctx, err)
 		return
 	}

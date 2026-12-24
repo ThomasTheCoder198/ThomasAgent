@@ -13,6 +13,20 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 )
 
+const pathRole = "role"
+
+// decodeAssignRole reads the body of both role assignment routes; a missing model id is refused before the service.
+func decodeAssignRole(ctx *gin.Context, maxBodyBytes int64) (dto.AssignRoleRequest, error) {
+	var request dto.AssignRoleRequest
+	if err := httpx.DecodeJSON(ctx.Writer, ctx.Request, &request, maxBodyBytes); err != nil {
+		return dto.AssignRoleRequest{}, err
+	}
+	if request.ModelID == uuid.Nil {
+		return dto.AssignRoleRequest{}, errors.FieldError(model.FieldModelID, errors.FieldCodeRequired)
+	}
+	return request, nil
+}
+
 // RoleController serves /api/v1/model-roles.
 type RoleController struct {
 	roleService  service.RoleService
@@ -29,22 +43,18 @@ func (c *RoleController) HandleListRoles(ctx *gin.Context) {
 }
 
 func (c *RoleController) HandleAssignRole(ctx *gin.Context) {
-	var request dto.AssignRoleRequest
-	if err := httpx.DecodeJSON(ctx.Writer, ctx.Request, &request, c.maxBodyBytes); err != nil {
+	request, err := decodeAssignRole(ctx, c.maxBodyBytes)
+	if err != nil {
 		httpx.Fail(ctx, err)
 		return
 	}
-	role := model.Role(ctx.Param("role"))
-	if request.ModelID == uuid.Nil {
-		httpx.Fail(ctx, errors.FieldError("modelId", errors.FieldCodeRequired))
-		return
-	}
-	err := c.roleService.AssignRole(ctx.Request.Context(), role, request.ModelID)
+	role := model.Role(ctx.Param(pathRole))
+	err = c.roleService.AssignRole(ctx.Request.Context(), role, request.ModelID)
 	httpx.Respond(ctx, http.StatusOK, dto.RoleAssignmentResponse{Role: role, ModelID: request.ModelID}, err)
 }
 
 func (c *RoleController) HandleClearRole(ctx *gin.Context) {
-	if err := c.roleService.ClearRole(ctx.Request.Context(), model.Role(ctx.Param("role"))); err != nil {
+	if err := c.roleService.ClearRole(ctx.Request.Context(), model.Role(ctx.Param(pathRole))); err != nil {
 		httpx.Fail(ctx, err)
 		return
 	}

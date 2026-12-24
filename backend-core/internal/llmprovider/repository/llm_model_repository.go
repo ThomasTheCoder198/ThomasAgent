@@ -58,22 +58,26 @@ func NewLLMModelRepo(providers ProviderRepo) LLMModelRepo {
 }
 
 func scanLLMModel(row pgx.Row) (model.LLMModel, error) {
-	var llmModel model.LLMModel
-	var capabilities []string
-	var providerValues []byte
-	err := row.Scan(&llmModel.ID, &llmModel.ProviderID, &llmModel.ModelRef, &llmModel.DisplayName, &capabilities, &llmModel.ContextWindow, &llmModel.EmbeddingDims,
-		&llmModel.InputPricePerMTok, &llmModel.OutputPricePerMTok, &llmModel.Source, &llmModel.CapabilitiesEdited, &llmModel.EditedFields, &providerValues)
+	llmModel, err := readLLMModel(row)
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return model.LLMModel{}, errors.ErrLLMModelNotFound
 	}
 	if err != nil {
 		return model.LLMModel{}, fmt.Errorf("scan model: %w", err)
 	}
-	return finishModel(llmModel, capabilities, providerValues)
+	return llmModel, nil
 }
 
-// finishModel converts the array and jsonb columns every model scan reads.
-func finishModel(llmModel model.LLMModel, capabilities []string, providerValues []byte) (model.LLMModel, error) {
+// readLLMModel scans llmModelColumns, then any extra columns, and converts the array and jsonb values.
+func readLLMModel(row pgx.Row, extra ...any) (model.LLMModel, error) {
+	var llmModel model.LLMModel
+	var capabilities []string
+	var providerValues []byte
+	columns := []any{&llmModel.ID, &llmModel.ProviderID, &llmModel.ModelRef, &llmModel.DisplayName, &capabilities, &llmModel.ContextWindow, &llmModel.EmbeddingDims,
+		&llmModel.InputPricePerMTok, &llmModel.OutputPricePerMTok, &llmModel.Source, &llmModel.CapabilitiesEdited, &llmModel.EditedFields, &providerValues}
+	if err := row.Scan(append(columns, extra...)...); err != nil {
+		return model.LLMModel{}, err
+	}
 	llmModel.Capabilities = toCapabilities(capabilities)
 	if llmModel.EditedFields == nil {
 		llmModel.EditedFields = []string{}
@@ -134,11 +138,7 @@ func (repo llmModelRepo) UpsertModel(ctx context.Context, db postgres.DBTX, inpu
 		RETURNING `+llmModelColumns+`, (xmax = 0)`,
 		input.ProviderID, input.ModelRef, input.DisplayName, capabilityStrings(input.Capabilities), input.ContextWindow, input.EmbeddingDims,
 		input.InputPricePerMTok, input.OutputPricePerMTok, source, tenantID, providerValues)
-	var llmModel model.LLMModel
-	var capabilities []string
-	var storedValues []byte
-	err = row.Scan(&llmModel.ID, &llmModel.ProviderID, &llmModel.ModelRef, &llmModel.DisplayName, &capabilities, &llmModel.ContextWindow, &llmModel.EmbeddingDims,
-		&llmModel.InputPricePerMTok, &llmModel.OutputPricePerMTok, &llmModel.Source, &llmModel.CapabilitiesEdited, &llmModel.EditedFields, &storedValues, &inserted)
+	llmModel, err := readLLMModel(row, &inserted)
 	if postgres.IsForeignKeyViolation(err) {
 		return model.LLMModel{}, false, errors.ErrLLMProviderNotFound
 	}
@@ -148,8 +148,7 @@ func (repo llmModelRepo) UpsertModel(ctx context.Context, db postgres.DBTX, inpu
 	if err != nil {
 		return model.LLMModel{}, false, fmt.Errorf("upsert model: %w", err)
 	}
-	llmModel, err = finishModel(llmModel, capabilities, storedValues)
-	return llmModel, inserted, err
+	return llmModel, inserted, nil
 }
 
 // editedTest and keepEdited build SQL from the fixed field-name constants only, never from request data.

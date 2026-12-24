@@ -34,19 +34,25 @@ func (c *HTTPModelCatalog) acquireBreaker(providerID uuid.UUID, config [sha256.S
 		if len(c.breakers) >= c.MaxBreakers && !c.discardIdleBreaker() {
 			return nil, errors.ErrProviderUnavailable
 		}
-		entry = &providerBreaker{breaker: c.Breaker.ForProvider("provider-" + providerID.String()), config: config}
+		entry = c.newProviderBreaker(providerID, config)
 		c.breakers[providerID] = entry
 	}
 	if entry.config != config {
 		// The operator edited the URL or key: failures of the old target say nothing about the new one. A call still
 		// running on the old circuit keeps its own pointer and releases it.
-		entry = &providerBreaker{breaker: c.Breaker.ForProvider("provider-" + providerID.String()), config: config, lastUsed: entry.lastUsed}
+		lastUsed := entry.lastUsed
+		entry = c.newProviderBreaker(providerID, config)
+		entry.lastUsed = lastUsed
 		c.breakers[providerID] = entry
 	}
 	c.breakerClock++
 	entry.lastUsed = c.breakerClock
 	entry.active++
 	return entry, nil
+}
+
+func (c *HTTPModelCatalog) newProviderBreaker(providerID uuid.UUID, config [sha256.Size]byte) *providerBreaker {
+	return &providerBreaker{breaker: c.Breaker.ForProvider("provider-" + providerID.String()), config: config}
 }
 
 func (c *HTTPModelCatalog) releaseBreaker(entry *providerBreaker) {

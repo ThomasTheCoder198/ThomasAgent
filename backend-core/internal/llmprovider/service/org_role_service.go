@@ -38,7 +38,7 @@ func orgRoleTarget(orgID string, role model.Role) string { return orgID + ":" + 
 
 func checkOrgRole(role model.Role) error {
 	if !slices.Contains(model.CoreChatRoles, role) {
-		return errors.FieldError("role", errors.FieldCodeInvalid)
+		return errors.FieldError(model.FieldRole, errors.FieldCodeInvalid)
 	}
 	return nil
 }
@@ -99,8 +99,8 @@ func (s *OrgRoleServiceImpl) AssignOrgRole(ctx context.Context, role model.Role,
 		if err := s.roles.UpsertRoleIn(ctx, tx, orgID, role, modelID); err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionOrgRoleAssign, TargetType: auditTargetRole,
-			TargetID: orgRoleTarget(orgID, role), Metadata: map[string]any{"modelId": modelID.String()}})
+		return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionOrgRoleAssign, TargetType: auditTargetRole,
+			TargetID: orgRoleTarget(orgID, role), Metadata: map[string]any{model.FieldModelID: modelID.String()}})
 	})
 }
 
@@ -116,7 +116,7 @@ func (s *OrgRoleServiceImpl) ClearOrgRole(ctx context.Context, role model.Role) 
 		if err := s.roles.DeleteRoleIn(ctx, tx, orgID, role); err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionOrgRoleClear, TargetType: auditTargetRole,
+		return audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionOrgRoleClear, TargetType: auditTargetRole,
 			TargetID: orgRoleTarget(orgID, role)})
 	})
 }

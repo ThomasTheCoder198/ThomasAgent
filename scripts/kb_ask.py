@@ -1,4 +1,4 @@
-"""Dev-only: ask a ragx KB tool the way core will in M2 (App token with scope tool:<name> and claim kb).
+"""Dev-only: ask a ragx KB tool the way core does (App token with scope tool:<name> and claim kb).
 
   uv run --directory ragx python ../scripts/kb_ask.py --org <orgId> --kb <kbId> "Câu hỏi?"
   uv run --directory ragx python ../scripts/kb_ask.py --org <orgId> --kb <kbId> --tool kb_list_documents
@@ -16,17 +16,10 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-import jwt
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from app_token_dev import load_signing_key, sign_app_token
 
 DEFAULT_KEY = Path(__file__).resolve().parents[1] / "deploy" / "ragx" / "dev-app-signing-key.pem"
 DEFAULT_URL = "http://localhost:8090"
-TOKEN_TYPE = "thomas-app+jwt"  # noqa: S105  # JWT header type, not a credential.
-DEFAULT_ISSUER = "thomas-core"
-DEFAULT_AUDIENCE = "ragx"
-DEFAULT_KID = "dev-1"
-TOKEN_TTL_SECONDS = 60
 HTTP_TIMEOUT_SECONDS = 60
 SEARCH_TOOL = "kb_search"
 TRACE_ID_HEADER = "X-Ragx-Trace-Id"
@@ -41,25 +34,6 @@ JSON_CONTENT_TYPE = "application/json"
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_UNUSABLE = 2
-
-
-def _token(key_path: Path, org: str, kb: str, tool: str, rid: str) -> str:
-    key = serialization.load_pem_private_key(key_path.read_bytes(), password=None)
-    if not isinstance(key, Ed25519PrivateKey):
-        raise SystemExit("the key file is not an Ed25519 private key")
-    now = int(time.time())
-    claims = {
-        "iss": DEFAULT_ISSUER,
-        "aud": DEFAULT_AUDIENCE,
-        "oid": org,
-        "kb": kb,
-        "scp": f"{TOOL_SCOPE_PREFIX}{tool}",
-        "rid": rid,
-        "jti": str(uuid.uuid4()),
-        "iat": now,
-        "exp": now + TOKEN_TTL_SECONDS,
-    }
-    return jwt.encode(claims, key, algorithm="EdDSA", headers={"kid": DEFAULT_KID, "typ": TOKEN_TYPE})
 
 
 def _print_search(data: dict[str, Any]) -> None:
@@ -167,7 +141,13 @@ def main() -> int:
         return _fail(f"{SEARCH_TOOL} needs a question or a --body with a query", code=EXIT_UNUSABLE)
     rid = f"{REQUEST_ID_PREFIX}{uuid.uuid4()}"
     try:
-        token = _token(args.key, args.org, args.kb, args.tool, rid)
+        token = sign_app_token(
+            load_signing_key(args.key),
+            org=args.org,
+            scope=f"{TOOL_SCOPE_PREFIX}{args.tool}",
+            rid=rid,
+            kb=args.kb,
+        )
     except OSError as exc:
         return _fail(
             f"cannot read the signing key {args.key} ({exc.strerror}); run `task ragx:dev-key`",

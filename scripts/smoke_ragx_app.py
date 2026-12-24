@@ -64,7 +64,7 @@ def login(core):
 
 
 def ready_org(core, csrf):
-    """Reuse one org: orgs cannot be deleted yet, so a new one per run would pile up in core and ragx."""
+    """Reuse one org: org deletion is an asynchronous purge, so a new one per run would leave work behind."""
     status, _, raw = call(core, "GET", f"{CORE_URL}/api/v1/orgs")
     expect("ragx-app-org-list", status, OK)
     org = next((o for o in data_of(raw) if o["name"] == SMOKE_ORG_NAME), None)

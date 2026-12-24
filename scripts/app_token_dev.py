@@ -1,4 +1,4 @@
-"""Dev-only App-token tool. Core signs App tokens from M1.2; until then this lets smoke and humans call ragx.
+"""Dev-only App-token tool: lets smoke checks and humans call ragx without core.
 
 Run with ragx's environment (PyJWT, cryptography):
   uv run --directory ragx python ../scripts/app_token_dev.py keygen --out ../deploy/ragx/dev-app-signing-key.pem
@@ -20,7 +20,8 @@ import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-TOKEN_TYPE = "thomas-app+jwt"
+ALGORITHM = "EdDSA"
+TOKEN_TYPE = "thomas-app+jwt"  # noqa: S105  # JWT header type, not a credential.
 DEFAULT_ISSUER = "thomas-core"
 DEFAULT_AUDIENCE = "ragx"
 DEFAULT_KID = "dev-1"
@@ -46,25 +47,55 @@ def keygen(args: argparse.Namespace) -> int:
     return 0
 
 
-def mint(args: argparse.Namespace) -> int:
-    key = serialization.load_pem_private_key(Path(args.key).read_bytes(), password=None)
+def load_signing_key(path: Path) -> Ed25519PrivateKey:
+    key = serialization.load_pem_private_key(path.read_bytes(), password=None)
     if not isinstance(key, Ed25519PrivateKey):
-        print("the key file is not an Ed25519 private key", file=sys.stderr)
-        return 1
+        raise SystemExit("the key file is not an Ed25519 private key")
+    return key
+
+
+def sign_app_token(
+    key: Ed25519PrivateKey,
+    *,
+    org: str,
+    scope: str,
+    rid: str,
+    kb: str | None = None,
+    kid: str = DEFAULT_KID,
+    issuer: str = DEFAULT_ISSUER,
+    audience: str = DEFAULT_AUDIENCE,
+    ttl_seconds: int = DEFAULT_TTL_SECONDS,
+) -> str:
+    """The claims core signs for one call to ragx."""
     now = int(time.time())
     claims: dict[str, object] = {
-        "iss": args.issuer,
-        "aud": args.audience,
-        "oid": args.org,
-        "scp": args.scope,
-        "rid": args.rid or f"req_{uuid.uuid4()}",
+        "iss": issuer,
+        "aud": audience,
+        "oid": org,
+        "scp": scope,
+        "rid": rid,
         "jti": str(uuid.uuid4()),
         "iat": now,
-        "exp": now + args.ttl,
+        "exp": now + ttl_seconds,
     }
-    if args.kb:
-        claims["kb"] = args.kb
-    print(jwt.encode(claims, key, algorithm="EdDSA", headers={"kid": args.kid, "typ": TOKEN_TYPE}))
+    if kb:
+        claims["kb"] = kb
+    return jwt.encode(claims, key, algorithm=ALGORITHM, headers={"kid": kid, "typ": TOKEN_TYPE})
+
+
+def mint(args: argparse.Namespace) -> int:
+    token = sign_app_token(
+        load_signing_key(Path(args.key)),
+        org=args.org,
+        scope=args.scope,
+        rid=args.rid or f"req_{uuid.uuid4()}",
+        kb=args.kb,
+        kid=args.kid,
+        issuer=args.issuer,
+        audience=args.audience,
+        ttl_seconds=args.ttl,
+    )
+    print(token)
     return 0
 
 

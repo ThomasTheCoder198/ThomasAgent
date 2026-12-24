@@ -2,7 +2,7 @@
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
 import type { SigningKeys } from "@/lib/core/types";
-import { useNotify } from "@/lib/useNotify";
+import { useCopyWithToast } from "@/hooks/useCopyWithToast";
 export function ConnectionFacts({
   audience,
   jwksUrl,
@@ -12,17 +12,9 @@ export function ConnectionFacts({
   jwksUrl: string;
   keys: SigningKeys["keys"];
 }) {
-  const t = useTranslations("tools"),
-    notify = useNotify();
+  const t = useTranslations("tools");
+  const copy = useCopyWithToast(t("copyFailed"));
   const current = keys.find((key) => key.current);
-  async function copy(value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      notify.success(t("copied"));
-    } catch {
-      notify.problem(t("copyFailed"));
-    }
-  }
   const rows = [
     { label: t("audience"), value: audience },
     { label: t("jwks"), value: jwksUrl },
@@ -44,7 +36,7 @@ export function ConnectionFacts({
                   variant="outline"
                   aria-label={t("copy", { label: row.label })}
                   onClick={() => {
-                    if (row.value) void copy(row.value);
+                    if (row.value) void copy(row.value, t("copied"));
                   }}
                 >
                   {t("copy", { label: row.label })}

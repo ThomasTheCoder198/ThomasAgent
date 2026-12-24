@@ -6,9 +6,9 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
 import { SettingsSection } from "@/components/ui/SettingsSection";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { useCopyWithToast } from "@/hooks/useCopyWithToast";
 
 import { claudeCommand, KEY_PLACEHOLDER } from "../draft";
-import { useCopy } from "../useCopy";
 
 type Props = {
   slug: string;
@@ -20,7 +20,7 @@ type Props = {
 /** The ready `claude mcp add` command with a `<key>` placeholder for the operator to fill. */
 export function ConnectSection({ slug, endpointUrl, index }: Props) {
   const t = useTranslations("mcpServer");
-  const copy = useCopy();
+  const copy = useCopyWithToast(t("copyFailed"));
   const command = endpointUrl === undefined ? undefined : claudeCommand(slug, endpointUrl);
   return (
     <SettingsSection

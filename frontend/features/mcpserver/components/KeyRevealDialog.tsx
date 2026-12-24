@@ -8,9 +8,9 @@ import { Button } from "@/components/ui/Button";
 import { Dialog, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/Dialog";
 import { InlineAlert } from "@/components/ui/InlineAlert";
 import type { McpKeyCreated } from "@/lib/core/types";
+import { useCopyWithToast } from "@/hooks/useCopyWithToast";
 
 import { claudeCommand } from "../draft";
-import { useCopy } from "../useCopy";
 
 type Props = {
   created: McpKeyCreated;
@@ -28,7 +28,8 @@ const block =
  */
 export function KeyRevealDialog({ created, slug, onDone, returnFocusRef }: Props) {
   const t = useTranslations("mcpServer.reveal");
-  const copy = useCopy();
+  const tServer = useTranslations("mcpServer");
+  const copy = useCopyWithToast(tServer("copyFailed"));
   const command = claudeCommand(slug, created.endpointUrl, created.secret);
   return (
     // A controlled `open` with a no-op handler: Radix asks to close on Escape or an outside press, and nothing happens.

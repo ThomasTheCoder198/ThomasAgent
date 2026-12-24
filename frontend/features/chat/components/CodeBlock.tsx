@@ -2,12 +2,11 @@
 
 import { Check, Copy } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/Button";
-import { useNotify } from "@/lib/useNotify";
+import { useCopyWithCheck } from "@/hooks/useCopyWithCheck";
 
-const COPIED_RESET_MS = 1600;
 const LANGUAGE_CLASS = "language-";
 
 /** The minimal slice of a hast node that holds code: react-markdown hands `pre` its element tree, not a string. */
@@ -43,22 +42,7 @@ export function codeOfPre(pre: CodeNode | undefined): { code: string; language?:
  */
 export function CodeBlock({ code, language }: { code: string; language?: string }): ReactNode {
   const t = useTranslations("chat");
-  const notify = useNotify();
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(code);
-    } catch (err) {
-      notify.error(err);
-      return;
-    }
-    setCopied(true);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setCopied(false), COPIED_RESET_MS);
-  }
+  const { copied, copy } = useCopyWithCheck();
 
   return (
     <figure
@@ -72,7 +56,7 @@ export function CodeBlock({ code, language }: { code: string; language?: string 
           size="icon-sm"
           aria-label={copied ? t("copied") : t("copyCode")}
           title={copied ? t("copied") : t("copyCode")}
-          onClick={copy}
+          onClick={() => void copy(code)}
         >
           {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
         </Button>

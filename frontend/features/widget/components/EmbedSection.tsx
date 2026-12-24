@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/AlertDialog";
 import { Button } from "@/components/ui/Button";
 import { SettingsSection } from "@/components/ui/SettingsSection";
+import { useCopyWithToast } from "@/hooks/useCopyWithToast";
 import type { Locale } from "@/i18n/config";
 import type { Widget } from "@/lib/core/types";
 import { useNotify } from "@/lib/useNotify";
@@ -35,21 +36,13 @@ type Props = {
 /** The one-line script tag and the key rotation, which strands every embed that still carries the old key. */
 export function EmbedSection({ orgId, agentId, snippet, live, onRotated, index }: Props) {
   const t = useTranslations("widget");
-  const tk = useTranslations("kb");
+  const common = useTranslations("common");
   const locale = useLocale() as Locale;
   const notify = useNotify();
+  const copy = useCopyWithToast(t("embedCopyFailed"));
   const [confirming, setConfirming] = useState(false);
   const canRotate = useCan("widget.update");
   const [rotating, setRotating] = useState(false);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(snippet);
-      notify.success(t("embedCopied"));
-    } catch {
-      notify.problem(t("embedCopyFailed"));
-    }
-  }
 
   async function rotate() {
     setRotating(true);
@@ -72,7 +65,7 @@ export function EmbedSection({ orgId, agentId, snippet, live, onRotated, index }
         </pre>
         {!live && <p className="text-muted-foreground text-caption">{t("embedOff")}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => void copy()}>
+          <Button variant="outline" onClick={() => void copy(snippet, t("embedCopied"))}>
             <Copy aria-hidden />
             {t("embedCopy")}
           </Button>
@@ -91,7 +84,7 @@ export function EmbedSection({ orgId, agentId, snippet, live, onRotated, index }
             <AlertDialogDescription>{t("rotateConfirmBody")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel variant="ghost">{tk("cancel")}</AlertDialogCancel>
+            <AlertDialogCancel variant="ghost">{common("cancel")}</AlertDialogCancel>
             {/* A plain Button, not AlertDialogAction: the dialog stays open while the request runs or fails. */}
             <Button variant="destructive" pending={rotating} onClick={() => void rotate()}>
               {t("rotateConfirmAction")}

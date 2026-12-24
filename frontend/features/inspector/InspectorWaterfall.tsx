@@ -13,7 +13,7 @@ import type { Locale } from "@/i18n/config";
 import { cn } from "@/lib/cn";
 import type { InspectedRun, InspectedStep, RunInspection } from "@/lib/core/types";
 import { formatSeconds, formatTokens } from "@/lib/format";
-import { useNotify } from "@/lib/useNotify";
+import { useCopyWithCheck } from "@/hooks/useCopyWithCheck";
 
 import { CostText } from "./CostText";
 import { EvalCandidateButton } from "./EvalCandidateButton";
@@ -47,7 +47,6 @@ type Props = {
   onOpenRun?: (runId: string) => void;
 };
 
-const COPIED_RESET_MS = 1600;
 /** A run id is a uuid; the first block is enough to tell the runs of one chain apart, and the title keeps the whole. */
 const SHORT_RUN_ID_LENGTH = 8;
 const MIDDLE = 0.5;
@@ -69,18 +68,7 @@ function useSeconds() {
 function RequestId({ id }: { id: string }) {
   const t = useTranslations("inspector");
   const common = useTranslations("common");
-  const notify = useNotify();
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(id);
-    } catch (err) {
-      notify.error(err);
-      return;
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), COPIED_RESET_MS);
-  }
+  const { copied, copy } = useCopyWithCheck();
   const label = copied ? t("requestIdCopied") : t("copyRequestId");
   return (
     <div className="flex items-center gap-1">
@@ -88,7 +76,7 @@ function RequestId({ id }: { id: string }) {
       <span className="tabular min-w-0 flex-1 truncate text-xs" title={id}>
         {id}
       </span>
-      <Button variant="ghost" size="icon-sm" aria-label={label} title={label} onClick={copy}>
+      <Button variant="ghost" size="icon-sm" aria-label={label} title={label} onClick={() => void copy(id)}>
         {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
       </Button>
     </div>

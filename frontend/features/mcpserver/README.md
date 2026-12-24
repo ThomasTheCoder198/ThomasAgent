@@ -20,7 +20,7 @@ Core's API (operator only, `RequireOrg`): `GET|POST /api/v1/orgs/{orgId}/agents/
 - `components/RevokeKeyDialog.tsx` — `AlertDialog` naming the consequence; stays open while the request runs or fails.
 - `api.ts`, `contract.ts` — `listMcpKeys`, `createMcpKey`, `updateMcpKey`, `revokeMcpKey`, the paths and the mirrored bounds.
 - `draft.ts` — `validateKeyDraft`, `toInput`, `toPatch`, `claudeCommand(slug, endpointUrl, secret?)`, `slugOf` (Agent name → lower-case, accents stripped, non-alphanumerics → `-`).
-- `useMcpKeys.ts` — loads every page of the (capped) key list once, overlays what create/edit/revoke return; `useCopy.ts` — clipboard + toast.
+- `useMcpKeys.ts` — loads every page of the (capped) key list once, overlays what create/edit/revoke return.
 - `mock-core/mcp-keys.ts` — the fake core for these routes; `POST /__mock/mcp-keys?mode=ok|disabled|error|empty|many` switches the state a browser check needs.
 
 ## Dependencies

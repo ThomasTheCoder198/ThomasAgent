@@ -2,15 +2,12 @@
 
 import { Check, Copy, RotateCcw, ScanSearch } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { useState } from "react";
 
 import { Button } from "@/components/ui/Button";
 import { formatCost, formatSeconds, formatTokens } from "@/lib/format";
-import { useNotify } from "@/lib/useNotify";
+import { useCopyWithCheck } from "@/hooks/useCopyWithCheck";
 
 import type { RunUsage } from "../contract";
-
-const COPIED_RESET_MS = 1600;
 
 type Props = {
   text: string;
@@ -26,18 +23,7 @@ export function MessageFoot({ text, usage, onInspect, onRegenerate }: Props) {
   const t = useTranslations("chat");
   const common = useTranslations("common");
   const locale = useLocale();
-  const notify = useNotify();
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch (err) {
-      notify.error(err);
-      return;
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), COPIED_RESET_MS);
-  }
+  const { copied, copy } = useCopyWithCheck();
   return (
     <div className="text-muted-foreground animate-fade mt-2 flex flex-wrap items-center gap-x-1 gap-y-2">
       <Button
@@ -45,7 +31,7 @@ export function MessageFoot({ text, usage, onInspect, onRegenerate }: Props) {
         size="icon-sm"
         aria-label={copied ? t("copied") : t("copy")}
         title={copied ? t("copied") : t("copy")}
-        onClick={copy}
+        onClick={() => void copy(text)}
       >
         {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
       </Button>

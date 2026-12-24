@@ -6,8 +6,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/Button";
 import { SettingsSection } from "@/components/ui/SettingsSection";
 import { Skeleton } from "@/components/ui/Skeleton";
-
-import { useCopy } from "../useCopy";
+import { useCopyWithToast } from "@/hooks/useCopyWithToast";
 
 type Props = {
   /** Undefined while the keys load. */
@@ -19,7 +18,7 @@ type Props = {
 /** Where an outside app connects: the Agent's MCP endpoint, and one line when the platform listener is off. */
 export function AddressSection({ endpointUrl, serverEnabled, index }: Props) {
   const t = useTranslations("mcpServer");
-  const copy = useCopy();
+  const copy = useCopyWithToast(t("copyFailed"));
   return (
     <SettingsSection index={index} title={t("addressTitle")} hint={t("addressHint")}>
       <div className="flex max-w-2xl flex-col gap-3">

@@ -15,6 +15,7 @@ import {
 import { ConfirmDelete } from "@/components/ConfirmDelete";
 import type { Locale } from "@/i18n/config";
 import { useNotify } from "@/lib/useNotify";
+import { useCopyWithToast } from "@/hooks/useCopyWithToast";
 
 import { removeMember, resendInvite } from "./api";
 import { loginLink, type Member } from "./contract";
@@ -56,15 +57,8 @@ function useResend(orgId: string, member: Member, onChanged: () => void) {
 
 function useCopyLink() {
   const t = useTranslations("members");
-  const notify = useNotify();
-  return async () => {
-    try {
-      await navigator.clipboard.writeText(loginLink(window.location.origin));
-      notify.success(t("linkCopied"));
-    } catch {
-      notify.problem(t("linkCopyFailed"));
-    }
-  };
+  const copy = useCopyWithToast(t("linkCopyFailed"));
+  return () => copy(loginLink(window.location.origin), t("linkCopied"));
 }
 
 type MenuProps = {

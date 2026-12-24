@@ -8,6 +8,7 @@ Shared React hooks. Owns list loading (cursor and paged) and media queries; feat
 
 - `useCursorList.ts` — infinite list over a cursor API (`meta.page`): one request in flight, dedupe by id, debounced `q` (250 ms) that restarts from page one and aborts the stale request, inline error with retry that keeps loaded rows, `sentinelRef` (IntersectionObserver on the nearest scroll container, `loadMarginPx`). Render states with `components/ListStates`.
 - `usePagedList.ts` — page mode over a cursor stack for `components/Pager`; source `cursorSource` (API). A failed page keeps the one on screen.
+- `useCopyWithToast.ts`, `useCopyWithCheck.ts` — clipboard copy that answers with a toast, or with a check on the button for a moment.
 - `useDebouncedValue.ts` — `useDebouncedValue(value)`: the value after `LIST_SEARCH_DEBOUNCE_MS` of no change; list search boxes use it.
 - `useMediaQuery.ts` — `useIsBelowMd`.
 - `useWindowDrop.ts` — `useWindowDrop(onFiles, {enabled})`: true while a file is dragged over the window (Escape clears it); the drop is always swallowed so the browser never opens the file, and `enabled: false` (a chat run streaming) queues nothing. Window-level: only one owner may be mounted at a time — the KB page (`UploadDropZone`) and the chat composer are separate routes and never mount together.

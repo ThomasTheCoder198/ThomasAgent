@@ -5,22 +5,22 @@ Request-time authorization for RBAC (spec `docs/superpowers/specs/2026-12-05-rba
 
 ## Entry points
 - `RequireMember(MembershipLookup)`: after `RequireSession`, **before** `RequireOrg`, on every route with `:orgId`. The platform admin passes without a lookup. A member needs an active membership of the path org. A non-member, a pending invitee, an unknown or soft-deleted org: `NOT_FOUND`, so nothing about another org's state (`ORG_DELETING`, `ORG_NOT_PROVISIONED`) leaks. A user of unknown kind: `FORBIDDEN`.
-- `PrincipalFrom(ctx)`, `WithPrincipal`; `model.Principal{UserID, Kind, OrgID, Permissions}` lives in `internal/membership/model` (plan D5), `Can(code)` is true for every code for the admin.
-- Labels: `Perm(code)`, `AnyOf(codes…)`, `OwnerOr(code)` (passes `chat.use` or the code; the service decides "own"), `PlatformAdmin()`, `Authenticated()`, `AppProxy(pathParam, resolver)` (`Enforce` asks the resolver for the label of the proxied path at request time; the proxy's resolver is `appproxy/model.AppProxyLabel`, rules in the app proxy README), `OrgQuery(queryParam, code, lookup)` (B6, the `/usage*` routes: the admin passes; a member must name an org in `?orgId=`: none → `FORBIDDEN`, an org they are not an active member of → `NOT_FOUND` as `RequireMember` answers, a member without `code` there → `FORBIDDEN`. `Enforce` loads the membership with the same lookup and puts that org's principal in ctx before the handler runs; no lookup wired fails closed).
-- `(*LabelRegistry).Register(group, method, path, label, handlers…)` records the label and mounts `Enforce(label)` before the handler. It panics on an unknown permission code, an empty or zero label and a duplicate route. (The plan wrote `Register` as a package function; it is a method because the registry is injected, not global.)
+- `PrincipalFromContext(ctx)`, `WithPrincipal`; `model.Principal{UserID, Kind, OrgID, Permissions}` lives in `internal/membership/model` (plan D5), `Can(code)` is true for every code for the admin.
+- Labels: `Perm(code)`, `AnyOf(codes…)`, `OwnerOr(code)` (passes `chat.use` or the code; the service decides "own"), `PlatformAdmin()`, `Authenticated()`, `AppProxy(pathParam, resolver)` (the label check asks the resolver for the label of the proxied path at request time; the proxy's resolver is `appproxy/model.AppProxyLabel`, rules in the app proxy README), `OrgQuery(queryParam, code, lookup)` (B6, the `/usage*` routes: the admin passes; a member must name an org in `?orgId=`: none → `FORBIDDEN`, an org they are not an active member of → `NOT_FOUND` as `RequireMember` answers, a member without `code` there → `FORBIDDEN`. The label check loads the membership with the same lookup and puts that org's principal in ctx before the handler runs; no lookup wired fails closed).
+- `(*LabelRegistry).Register(group, method, path, label, handlers…)` records the label and mounts the label check before the handler. It panics on an unknown permission code, an empty or zero label and a duplicate route. (The plan wrote `Register` as a package function; it is a method because the registry is injected, not global.)
 - `DenyUnlabeled(registry)`: group-level middleware right after `RequireSession` on the `session` and `stream` groups. A matched route the registry does not know answers `FORBIDDEN`, so runtime deny-by-default does not depend on the route test.
-- `Enforce(label)`: runs after `RequireOrg`; `FORBIDDEN` when the label does not allow the principal. On a route with no org the principal is built from the session user only, so a member passes only `Authenticated`.
+- The label check that `Register` mounts runs after `RequireOrg`: `FORBIDDEN` when the label does not allow the principal. On a route with no org the principal is built from the session user only, so a member passes only `Authenticated`.
 - `ContextPrincipalReader`: gives `service.MemberService` the loaded principal (`UNAUTHENTICATED` when none).
 
 ## Order of middleware
-`RequireSession` (sets user, tenant, audit actor) → `DenyUnlabeled` → `RequireMember` (routes with an org) → `RequireOrg` → `Enforce(label)` → handler. The chat stream group has the same chain.
+`RequireSession` (sets user, tenant, audit actor) → `DenyUnlabeled` → `RequireMember` (routes with an org) → `RequireOrg` → label check → handler. The chat stream group has the same chain.
 
 ## Logging
 A refusal for a missing permission is logged once, at WARN, `permission denied`, with method, route pattern, the label (it names the missing permission; for the app proxy the resolved one, plus `path_prefix`, never the full path) and the user id. No email address. An unlabeled route logs `route has no permission label`.
 
 ## Dependencies
 - Uses: `internal/auth/middleware` (session user), `internal/platform/{permission,httpx}`, `internal/errors`.
-- Used by: `cmd/core` (routes, container), `widget/controller` (`PrincipalFrom` for widget create).
+- Used by: `cmd/core` (routes, container), `widget/controller` (`PrincipalFromContext` for widget create).
 
 ## Run & test
 ```bash

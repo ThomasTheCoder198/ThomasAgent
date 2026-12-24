@@ -30,7 +30,7 @@ TESTCONTAINERS_RYUK_DISABLED=true go test ./tests/integration -run AppProxy -cou
 ## Conventions
 
 - **Deliberate change (RBAC B4, spec §6.3):** the old rule "core never learns app routes" no longer holds. Core still does not know individual app routes, but it knows path **prefixes and their permissions** from `contracts/permissions.json` (`appProxy`, generated as `permission.AppProxyGroups`). A new ragx route under a known prefix is judged by method and shape; one under an unknown prefix is admin-only until the contract lists it.
-- The route carries the label `AppProxy`; `Enforce` resolves it at request time with `model.RequiredFor(method, path)` and applies the same principal check as any label. A non-member never gets here (`RequireMember` answers `NOT_FOUND` first); a member without the permission gets `FORBIDDEN`; the platform admin passes every label.
+- The route carries the label `AppProxy`; the label check resolves it at request time with `model.RequiredFor(method, path)` and applies the same principal check as any label. A non-member never gets here (`RequireMember` answers `NOT_FOUND` first); a member without the permission gets `FORBIDDEN`; the platform admin passes every label.
 
 | Method and path (after the org prefix) | Needs |
 |---|---|

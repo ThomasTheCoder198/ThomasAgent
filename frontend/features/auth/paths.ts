@@ -28,9 +28,24 @@ export const SESSION_COOKIE = "thomas_session";
 export const LOGIN_ROUTE = "/login";
 export const HOME_ROUTE = "/chat";
 
-/** Only same-origin paths may follow a login, so `next` cannot bounce the owner to another site. */
+/** Any origin works: it only shows whether the URL parser keeps `next` on the origin it resolved it against. */
+const NEXT_BASE_ORIGIN = "http://next.invalid";
+
+/**
+ * Only same-origin paths may follow a login, so `next` cannot bounce the owner to another site. The URL parser decides,
+ * because browsers read a backslash as a slash and drop tabs and newlines.
+ */
 export function safeNext(next: string | undefined): string {
-  return next?.startsWith("/") && !next.startsWith("//") ? next : HOME_ROUTE;
+  if (!next?.startsWith("/")) return HOME_ROUTE;
+  let url: URL;
+  try {
+    url = new URL(next, NEXT_BASE_ORIGIN);
+  } catch {
+    return HOME_ROUTE;
+  }
+  const path = url.pathname + url.search + url.hash;
+  // Dot segments can normalise to a "//host" path, which the browser would read as another site.
+  return url.origin === NEXT_BASE_ORIGIN && !path.startsWith("//") ? path : HOME_ROUTE;
 }
 
 export function loginUrl(nextPath: string): string {

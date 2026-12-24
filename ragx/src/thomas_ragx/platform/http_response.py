@@ -1,5 +1,6 @@
+from collections.abc import Mapping
 from http import HTTPStatus
-from typing import Any
+from typing import Any, Final
 
 import structlog
 from fastapi import FastAPI, Request
@@ -11,7 +12,7 @@ from thomas_ragx.platform.constants import HTTP_STATUS_SERVER_ERROR
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError, lang_from_header
 
-_STATUS_TO_CODE = {
+_STATUS_TO_CODE: Final[Mapping[int, ErrorCode]] = {
     HTTPStatus.BAD_REQUEST: ErrorCode.VALIDATION_FAILED,
     HTTPStatus.NOT_FOUND: ErrorCode.NOT_FOUND,
     HTTPStatus.METHOD_NOT_ALLOWED: ErrorCode.METHOD_NOT_ALLOWED,
@@ -65,7 +66,7 @@ def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(StarletteHTTPException)
     async def _http(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         return error_response(
-            request, AppError(_STATUS_TO_CODE.get(HTTPStatus(exc.status_code), ErrorCode.INTERNAL_ERROR))
+            request, AppError(_STATUS_TO_CODE.get(exc.status_code, ErrorCode.INTERNAL_ERROR))
         )
 
     @app.exception_handler(Exception)

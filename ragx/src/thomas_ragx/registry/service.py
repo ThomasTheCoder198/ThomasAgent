@@ -351,10 +351,6 @@ class LLMProviderService:
             raise AppError(ErrorCode.LLM_MODEL_CAPABILITY_MISMATCH)
         await repository.assign_role(conn, role, model_id)
 
-    async def clear_role(self, role: Role) -> None:
-        async with transaction(self._pool) as conn:
-            await repository.clear_role(conn, role)
-
     async def roles(self) -> dict[Role, ModelRecord | None]:
         async with self._pool.connection() as conn:
             assigned = await repository.role_assignments(conn)

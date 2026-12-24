@@ -140,15 +140,6 @@ class ObjectStorage:
             download.add_done_callback(cleanup)
             raise
 
-    async def exists(self, bucket: str, key: str) -> bool:
-        try:
-            await asyncio.to_thread(self._client.stat_object, bucket, key)
-        except S3Error as exc:
-            if exc.code in MISSING_OBJECT_CODES:
-                return False
-            raise
-        return True
-
     def _list_objects(self, bucket: str) -> list[StoredObject]:
         return [
             StoredObject(str(item.object_name), item.last_modified)

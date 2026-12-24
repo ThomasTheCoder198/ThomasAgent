@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from starlette.exceptions import HTTPException
 
 from tests.support import FakeResources
 from thomas_ragx.api.app import create_app
@@ -16,6 +17,10 @@ def build_app() -> FastAPI:
     @app.get("/conflict")
     def conflict() -> None:
         raise AppError(ErrorCode.CONFLICT, details={"field": "name"})
+
+    @app.get("/nonstandard")
+    def nonstandard() -> None:
+        raise HTTPException(status_code=599)
 
     @app.get("/boom")
     def boom() -> None:
@@ -38,6 +43,12 @@ def test_error_response_uses_catalog_status_and_language() -> None:
     assert body["code"] == "CONFLICT"
     assert body["message"] == "The request conflicts with the current state."
     assert body["details"] == {"field": "name"}
+
+
+def test_an_unknown_http_status_becomes_internal_error() -> None:
+    res = client.get("/nonstandard")
+    assert res.status_code == 500
+    assert res.json()["error"]["code"] == "INTERNAL_ERROR"
 
 
 def test_error_response_hides_unexpected_error_details() -> None:

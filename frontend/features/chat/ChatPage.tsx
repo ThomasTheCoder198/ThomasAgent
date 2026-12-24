@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 
+import { chatModelOverride } from "@/features/agents/contract";
 import { listAgents } from "@/features/agents/server";
 import { getMe } from "@/features/auth/session";
 import { ServiceUnavailable } from "@/features/knowledge-bases/components/LoadFailure";
@@ -44,7 +45,7 @@ function startOf(conversation: ConversationDetail | null, agents: Agent[], newTi
 function agentChatModels(agents: Agent[]): Record<string, string> {
   const pinned: Record<string, string> = {};
   for (const agent of agents) {
-    const id = (agent.modelOverrides as Record<string, string | undefined> | undefined)?.["chat.default"];
+    const id = chatModelOverride(agent);
     if (id) pinned[agent.id] = id;
   }
   return pinned;

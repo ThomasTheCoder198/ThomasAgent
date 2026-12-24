@@ -6,6 +6,8 @@
  * the word and punctuation before it in a no-wrap span: a pill never starts a line on its own (browsers may break
  * before an inline-block even after U+00A0). Adjacent markers join the same span.
  */
+import { CITATION_MARKER } from "./contract";
+
 type Node = {
   type: string;
   value?: string;
@@ -24,7 +26,6 @@ export const CITE_TAG = "cite-ref";
  * wider than the column, so there the line may break between pills (the no-break space still glues the word to the first).
  */
 export const CITE_GROUP_CLASS = "whitespace-nowrap max-md:whitespace-normal";
-const MARKER = /\[(\d+)(?:\.(\d+))?\]/g;
 const LAST_WORD = /(\S+)(\s*)$/;
 const NO_BREAK_SPACE = " ";
 const LINK_NODE_TYPES = new Set(["link", "linkReference"]);
@@ -83,7 +84,7 @@ function addChip(out: Node[], before: string, chip: Node, n: number, block: numb
 function split(value: string, known: ReadonlySet<number>, sectionOf?: SectionOf): Node[] {
   const out: Node[] = [];
   let last = 0;
-  for (const match of value.matchAll(MARKER)) {
+  for (const match of value.matchAll(CITATION_MARKER)) {
     const n = Number(match[1]);
     if (!known.has(n)) continue;
     const block = match[2] === undefined ? undefined : Number(match[2]);

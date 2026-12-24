@@ -8,7 +8,10 @@ import { useChatSession } from "./useChatSession";
 
 const onError = vi.hoisted(() => vi.fn());
 const staleStopNotice = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/notify", () => ({ notifyProblem: staleStopNotice }));
+vi.mock("@/lib/notify", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/notify")>()),
+  notifyProblem: staleStopNotice,
+}));
 
 vi.mock("next-intl", () => ({
   useLocale: () => "vi",

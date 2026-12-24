@@ -4,11 +4,12 @@
  * sentence it supports, never as a label in front of it. Markers whose source is unknown, code spans and
  * non-numeric brackets such as `[S9-datalab.md]` are left alone.
  */
+import { CITATION_MARKER } from "./contract";
+
 const SENTENCE_END = "[.!?…]";
 // Non-capturing: the `replace` callbacks below rely on fixed group positions.
 const MARKER = "\\[\\d+(?:\\.\\d+)?\\]";
 const CLUSTER = new RegExp(`(?:${MARKER})+`, "g");
-const MARKER_ONE = /\[(\d+)(?:\.\d+)?\]/g;
 /** `[1]` or `[1] [S9-x.md] [Setup]` (optionally bold) opening a line or list item, then an optional dash. */
 const LABEL =
   /^(\s*(?:[-*+]\s+|\d+[.)]\s+)?)(?:\*\*|__)?((?:\[[^\]\n]+\]\s*)+)(?:\*\*|__)?\s*[–—:-]*\s*(\S.*)$/;
@@ -26,11 +27,11 @@ const SPLIT_PERIOD = 2;
 
 type Known = ReadonlySet<number>;
 
-const numbersIn = (cluster: string) => [...cluster.matchAll(MARKER_ONE)].map((m) => Number(m[1]));
+const numbersIn = (cluster: string) => [...cluster.matchAll(CITATION_MARKER)].map((m) => Number(m[1]));
 const allKnown = (cluster: string, known: Known) => numbersIn(cluster).every((n) => known.has(n));
 
 function dedupe(cluster: string): string {
-  return [...new Set(cluster.match(MARKER_ONE) ?? [])].join("");
+  return [...new Set(cluster.match(CITATION_MARKER) ?? [])].join("");
 }
 
 /** A leading label's numeric markers move to the end of the line's sentence. */
@@ -38,7 +39,7 @@ function moveLabel(line: string, known: Known): string {
   const match = LABEL.exec(line);
   if (!match) return line;
   const [, prefix = "", label = "", rest = ""] = match;
-  const markers = (label.match(MARKER_ONE) ?? []).filter((m) =>
+  const markers = (label.match(CITATION_MARKER) ?? []).filter((m) =>
     known.has(Number(m.slice(1, -1).split(".")[0])),
   );
   if (markers.length === 0) return line;
@@ -58,11 +59,6 @@ function settleCluster(line: string, known: Known): string {
     .replace(GLUED, (cluster) => (allKnown(cluster, known) ? `${cluster} ` : cluster));
 }
 
-/**
- * A marker-only line repeats what the answer already cited (models like to close with a "[2][1]" summary line):
- * it is dropped when every number was cited earlier, otherwise only the unseen ones join the end of the sentence
- * before it, so no cluster stands alone on its own line (FB-6 D2).
- */
 const isBlank = (line: string | undefined) => (line ?? "").trim() === "";
 
 function popBlanks(out: string[]): string[] {
@@ -84,7 +80,7 @@ function attachToPrevious(out: string[], fresh: string[], line: string) {
 
 /** The cluster's markers whose source number no earlier line has cited. */
 function unseenMarkers(cluster: string, seen: ReadonlySet<number>): string[] {
-  const markers = [...new Set(cluster.match(MARKER_ONE) ?? [])];
+  const markers = [...new Set(cluster.match(CITATION_MARKER) ?? [])];
   return markers.filter((m) => !seen.has(numbersIn(m)[0] ?? 0));
 }
 

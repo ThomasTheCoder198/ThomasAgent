@@ -9,7 +9,7 @@ Shared browser/server helpers for environment settings, formatting, notification
 - `cn.ts`: `cn`.
 - `env.ts`: `env`.
 - `format.ts`: `PERCENT`, `formatSeconds`, `formatTokens`, `formatCost`, `formatCostExact`, `formatScore`.
-- `notify.ts`: `AUTO_DISMISS_MS`, `ERROR_DISMISS_MS`, `ErrorNotice`, `describeError`, `notifySuccess`.
+- `notify.ts`: `AUTO_DISMISS_MS`, `ERROR_DISMISS_MS`, `ErrorNotice`, `describeError`, `requestIdDetail`, `notifySuccess`.
 - `pagination.ts`: `PAGE_SIZE`, `LIST_SEARCH_DEBOUNCE_MS`, `LIST_LOAD_MARGIN_PX`, `LIST_SKELETON_ROWS`, `PageMeta`, `PageResult`.
 - `request-path.ts`: `PATHNAME_HEADER`, `pathFromHeaders`.
 - `search-params.ts`: `singleParam`, the one value of a query parameter (a repeated one is treated as absent).

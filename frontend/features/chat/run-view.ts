@@ -1,6 +1,6 @@
 /**
  * The only place that knows the AI SDK message protocol. It turns a streamed `ChatMessage` into the
- * Metro view model the presentational components draw: stations on a line, answer text, citations, usage.
+ * view model the presentational components draw: stations on a line, answer text, citations, usage.
  */
 import { toolLineOf, type ToolLine } from "@/components/lines";
 import type { RunSummary } from "@/lib/core/types";
@@ -16,6 +16,7 @@ import {
   type ChatPart,
   type CitationFlag,
   type CitationLocator,
+  CITATION_MARKER,
   type CitationRegenerated,
   type ClosedReason,
   type RunUsage,
@@ -419,8 +420,6 @@ export function runLines(stations: readonly Station[]): Array<ToolLine | "model"
   return stations.flatMap((s) => (s.kind === "steer" ? [] : [s.kind === "tool" ? s.line : "model"]));
 }
 
-const CITE_MARKER = /\[(\d+)(?:\.\d+)?\]/g;
-
 /**
  * The source numbers the answer actually points at, in order of first appearance. Only numbers of known sources
  * count, so a stray `[9]` or a file name in brackets cites nothing.
@@ -428,7 +427,7 @@ const CITE_MARKER = /\[(\d+)(?:\.\d+)?\]/g;
 export function citedNumbers(texts: readonly string[], known: ReadonlySet<number>): number[] {
   const seen = new Set<number>();
   for (const text of texts) {
-    for (const match of text.matchAll(CITE_MARKER)) {
+    for (const match of text.matchAll(CITATION_MARKER)) {
       const n = Number(match[1]);
       if (known.has(n)) seen.add(n);
     }

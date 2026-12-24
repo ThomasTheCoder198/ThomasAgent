@@ -151,12 +151,6 @@ type BodyProps = {
 };
 
 /**
- * The hero (empty thread) or the thread, with the composer between them. The composer keeps one place in the
- * tree and only changes its layout, so its focus survives the first send.
- * Empty: from md the hero, composer and source chips gather in the vertical middle; below md the hero
- * takes the top and the composer stays docked at the bottom so the keyboard never covers it.
- */
-/**
  * The composer's attachment tray. Attachments belong to the conversation, not the Agent, so changing the Agent of a
  * new chat keeps it. A send takes the tray; a send core refuses before storing it (budget, attachments) gets the
  * chips back with the text.
@@ -198,6 +192,12 @@ function useComposerAttachments(
   return { composer: { ...queue, readyCount }, send };
 }
 
+/**
+ * The hero (empty thread) or the thread, with the composer between them. The composer keeps one place in the
+ * tree and only changes its layout, so its focus survives the first send.
+ * Empty: from md the hero, composer and source chips gather in the vertical middle; below md the hero
+ * takes the top and the composer stays docked at the bottom so the keyboard never covers it.
+ */
 function ChatBody({
   orgId,
   chatId,

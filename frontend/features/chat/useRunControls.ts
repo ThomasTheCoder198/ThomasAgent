@@ -1,12 +1,12 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
-import { createElement, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { Locale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/client";
 import { ErrorCode, errorDefinitions } from "@/lib/errors/codes.gen";
-import { notifyProblem } from "@/lib/notify";
+import { notifyProblem, requestIdDetail } from "@/lib/notify";
 
 import { steerRun, stopRun, type StopAnswer } from "./api";
 import { closePendingApprovals, STALE_APPROVAL_CODES, stoppedElsewhere } from "./approvals";
@@ -133,17 +133,7 @@ function useStopControl(options: Options, runId: string | undefined) {
     };
   }, [busy, messages]);
   const staleNotice = (failure: ApiError) =>
-    notifyProblem(
-      t("approvalStale"),
-      failure.requestId
-        ? createElement(
-            "span",
-            null,
-            `${common("requestIdLabel")}: `,
-            createElement("span", { className: "tabular" }, failure.requestId),
-          )
-        : undefined,
-    );
+    notifyProblem(t("approvalStale"), requestIdDetail(common("requestIdLabel"), failure.requestId));
   // Tell core first so it saves the partial answer; a parked run has no stream to abort.
   return async function stop() {
     const startedAt = revision.current;

@@ -3,7 +3,7 @@
 ## Purpose
 
 Agents list, create and delete, and per-Agent settings: name and description, instructions, the one attached Knowledge Base,
-the read-only KB tools (all automatic until M3a brings per-tool policies), model overrides per role. Everything is
+the read-only KB tools (always automatic; App and MCP tool policies live on the Tools page), model overrides per role. Everything is
 scoped to the current org (`/api/v1/orgs/{orgId}/agents`). Edits stay in a local draft until one PATCH saves exactly
 what changed.
 

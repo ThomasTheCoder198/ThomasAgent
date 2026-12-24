@@ -67,15 +67,18 @@ export function notifyProblem(title: string, detail?: ReactNode): string | numbe
   return toast.error(notice, { duration: ERROR_DISMISS_MS, dismissible: true });
 }
 
+/** A toast's detail line quoting the request id in mono, or nothing when there is no id. */
+export function requestIdDetail(label: string, requestId: string | undefined): ReactNode {
+  if (!requestId) return undefined;
+  return createElement(
+    "span",
+    null,
+    `${label}: `,
+    createElement("span", { className: "tabular" }, requestId),
+  );
+}
+
 export function notifyError(error: unknown, { locale, requestIdLabel }: ErrorContext): string | number {
   const { title, requestId } = describeError(error, locale);
-  const detail = requestId
-    ? createElement(
-        "span",
-        null,
-        `${requestIdLabel}: `,
-        createElement("span", { className: "tabular" }, requestId),
-      )
-    : undefined;
-  return notifyProblem(title, detail);
+  return notifyProblem(title, requestIdDetail(requestIdLabel, requestId));
 }

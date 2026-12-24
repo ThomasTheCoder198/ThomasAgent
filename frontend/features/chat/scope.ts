@@ -2,7 +2,7 @@ import type { Agent } from "@/lib/core/types";
 
 import type { ChatScope } from "./contract";
 
-/** What a new chat with this Agent can reach (R12): its one KB on the KB line. M3a adds other sources. */
+/** What a new chat shows as this Agent's reach (R12): its one KB, on the KB line. */
 export function scopeOfAgent(agent: Agent): ChatScope {
   return {
     agent: { id: agent.id, name: agent.name },

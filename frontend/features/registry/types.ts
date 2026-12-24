@@ -51,7 +51,7 @@ export const REGISTRY_PATHS = {
   roles: "/api/v1/model-roles",
 } as const;
 
-export const DEFAULT_CHAT_ROLE: Role = "chat.default";
+export const DEFAULT_CHAT_ROLE = "chat.default" satisfies Role;
 
 export type ProviderKind =
   | "openrouter"

@@ -1,8 +1,8 @@
 /**
  * Core's Agents API (contracts/openapi/core.v1.yaml, tag Agents), org-scoped (R1). An Agent has exactly one
- * Knowledge Base. Tool policies arrive with M3a (R3); until then every KB tool runs automatically.
+ * Knowledge Base. The KB tools always run automatically; App and MCP tool policies are set on the Tools page.
  */
-import type { Role } from "@/features/registry/types";
+import { DEFAULT_CHAT_ROLE, type Role } from "@/features/registry/types";
 import type { Agent } from "@/lib/core/types";
 
 const enc = encodeURIComponent;
@@ -34,9 +34,12 @@ export const agentPage = (id: string) => `/agents/${enc(id)}`;
 /** What a row needs to name the model an Agent chats with: the chat models by id and the role's default. */
 export type ChatModelNames = { names: Record<string, string>; defaultModelId: string | undefined };
 
+/** The model the Agent's own `chat.default` override pins, if it has one. */
+export const chatModelOverride = (agent: Agent): string | undefined =>
+  (agent.modelOverrides as Record<string, string | undefined> | undefined)?.[DEFAULT_CHAT_ROLE];
+
 export function toAgentRow(agent: Agent, models: ChatModelNames): AgentRow {
-  const id =
-    (agent.modelOverrides as Record<string, string> | undefined)?.["chat.default"] ?? models.defaultModelId;
+  const id = chatModelOverride(agent) ?? models.defaultModelId;
   return { agent, chatModel: (id && models.names[id]) || "" };
 }
 

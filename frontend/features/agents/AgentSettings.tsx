@@ -8,6 +8,7 @@ import { combineSaveParts, type SavePart } from "./combine-save";
 import { SaveBar } from "@/components/ui/SaveBar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import { KB_TOOL_NAMES } from "@/features/chat/contract";
+import { DEFAULT_CHAT_ROLE } from "@/features/registry/types";
 import { loadedOr } from "@/lib/api/loaded";
 import { useAccess, useCan } from "@/lib/permissions/useCan";
 
@@ -48,8 +49,8 @@ function kbNameOf({ agent, draft, knowledgeBases }: HeaderInput): string {
 
 /** The model the Agent's `chat.default` resolves to: its own override, else what the org's role resolves to. */
 function chatModelIdOf({ draft, roles }: HeaderInput): string | undefined {
-  const inherited = loadedOr(roles, []).find((r) => r.role === "chat.default")?.effectiveModelId;
-  return draft.overrides["chat.default"] ?? inherited ?? undefined;
+  const inherited = loadedOr(roles, []).find((r) => r.role === DEFAULT_CHAT_ROLE)?.effectiveModelId;
+  return draft.overrides[DEFAULT_CHAT_ROLE] ?? inherited ?? undefined;
 }
 
 /** What the header shows, computed from the draft so it updates live while the owner edits. */

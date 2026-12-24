@@ -43,6 +43,9 @@ export const KB_TOOLS = {
 /** M5: searches the conversation's large attachments; its results have the `kb_search` shape (R6). */
 export const ATTACHMENT_SEARCH_TOOL = "attachment_search";
 
+/** A citation marker in answer text: `[n]` or `[n.k]` (block k of source n, R10); group 1 is n, group 2 k. */
+export const CITATION_MARKER = /\[(\d+)(?:\.(\d+))?\]/g;
+
 /** `source-document` ids are `S{n}`: core numbers sources run-wide (index R10, ruling C2-4). */
 export const SOURCE_ID_PATTERN = /^S(\d+)$/;
 

@@ -11,7 +11,10 @@ import type { useRunState } from "./useRunRecord";
 
 vi.mock("next-intl", () => ({ useLocale: () => "vi", useTranslations: () => (key: string) => key }));
 vi.mock("./api", () => ({ steerRun: vi.fn(), stopRun: vi.fn() }));
-vi.mock("@/lib/notify", () => ({ notifyProblem: vi.fn() }));
+vi.mock("@/lib/notify", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/notify")>()),
+  notifyProblem: vi.fn(),
+}));
 
 const user = (id: string): ChatMessage => ({ id, role: "user", parts: [{ type: "text", text: "hỏi" }] });
 const assistant = (id: string, runId: string): ChatMessage => ({

@@ -61,6 +61,18 @@ type Position struct {
 	ID  string
 }
 
+// After decodes the cursor into the position the page starts after; nil is the first page.
+func (p Params) After() (*Position, error) {
+	if p.Cursor == "" {
+		return nil, nil
+	}
+	position, err := Decode(p.Cursor)
+	if err != nil {
+		return nil, err
+	}
+	return &position, nil
+}
+
 // Encode is opaque to clients: base64url("<key>|<id>"). Time keys use RFC3339Nano UTC (see EncodeTime).
 func Encode(key, id string) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(key + cursorSeparator + id))

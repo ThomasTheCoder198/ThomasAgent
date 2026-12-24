@@ -14,13 +14,9 @@ func comparePosition(a, b Position) int {
 
 // FromSlice pages collections already materialized by manifest/aggregate readers without changing their internal APIs.
 func FromSlice[T any](items []T, params Params, positionOf func(T) Position) (Page[T], error) {
-	var after *Position
-	if params.Cursor != "" {
-		position, err := Decode(params.Cursor)
-		if err != nil {
-			return Page[T]{}, err
-		}
-		after = &position
+	after, err := params.After()
+	if err != nil {
+		return Page[T]{}, err
 	}
 	ordered := slices.Clone(items)
 	slices.SortFunc(ordered, func(a, b T) int { return comparePosition(positionOf(a), positionOf(b)) })

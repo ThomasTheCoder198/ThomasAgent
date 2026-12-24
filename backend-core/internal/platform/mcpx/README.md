@@ -8,7 +8,7 @@ logging belong to consumers. No inputs, outputs, credentials, URLs or SDK diagno
 
 ## Entry points
 
-- `NewDialer(httpClient, config.MCPConfig, log) Dialer`; `Dialer.Connect(ctx, Endpoint) (Session, error)`.
+- `NewDialer(httpClient, config.MCPConfig) Dialer`; `Dialer.Connect(ctx, Endpoint) (Session, error)`.
 - `Session.ListTools(ctx)` follows every cursor through `ListMaxPages`; a partial list is never returned on failure.
 - `Session.CallTool(ctx, name, json.RawMessage)` accepts only JSON objects and a required `WithMaxOutputChars` option; `Close()` releases the SDK session.
 - `Endpoint.Headers(ctx)` resolves current credentials on every GET, POST and DELETE, including SSE POST endpoints.

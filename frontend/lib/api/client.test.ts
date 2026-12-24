@@ -202,3 +202,13 @@ describe("apiFetchStatus", () => {
     expect(answer.requestId).toBeUndefined();
   });
 });
+
+describe("an error code that is not in the catalog", () => {
+  it.each(["constructor", "toString", "NOPE"])(
+    "is a network error, not an ApiError with code %s",
+    async (code) => {
+      mockFetch(json(500, { error: { code, message: "x" } }));
+      await expect(apiFetch("/api/v1/thing")).rejects.toMatchObject({ code: "CLIENT_NETWORK_ERROR" });
+    },
+  );
+});

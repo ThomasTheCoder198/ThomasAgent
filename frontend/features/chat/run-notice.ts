@@ -1,6 +1,7 @@
 import type { ApiError } from "@/lib/api/client";
 import type { RunSummary } from "@/lib/core/types";
-import { ErrorCode, errorDefinitions } from "@/lib/errors/codes.gen";
+import { ErrorCode } from "@/lib/errors/codes.gen";
+import { isErrorCode } from "@/lib/errors/is-error-code";
 
 import { isAttachmentRefusal } from "./send-refusal";
 
@@ -17,7 +18,6 @@ export type RunNotice =
 
 type Input = { lastRun: RunSummary | null; streamError: ApiError | undefined; busy: boolean };
 
-const isCode = (value: string): value is ErrorCode => Object.hasOwn(errorDefinitions, value);
 const present = (value: string) => (value === "" ? undefined : value);
 
 /**
@@ -38,7 +38,7 @@ function recordNoticeOf(lastRun: RunSummary): RunNotice | undefined {
   if (lastRun.status === "cancelled") return { kind: "stopped", requestId };
   if (lastRun.status !== "failed") return undefined;
   if (lastRun.errorCode === ErrorCode.RUN_BUDGET_EXCEEDED) return { kind: "runCap", requestId };
-  return { kind: "failed", code: isCode(lastRun.errorCode) ? lastRun.errorCode : undefined, requestId };
+  return { kind: "failed", code: isErrorCode(lastRun.errorCode) ? lastRun.errorCode : undefined, requestId };
 }
 
 /** Core's `lastRun` plus this tab's own stream failure, as the single notice below the thread. */

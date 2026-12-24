@@ -1,8 +1,7 @@
 import type { Locale } from "@/i18n/config";
 import { ApiError, networkError } from "@/lib/api/client";
-import { errorDefinitions, type ErrorCode } from "@/lib/errors/codes.gen";
-
-const isCode = (value: string): value is ErrorCode => Object.hasOwn(errorDefinitions, value);
+import { errorDefinitions } from "@/lib/errors/codes.gen";
+import { isErrorCode } from "@/lib/errors/is-error-code";
 
 type Envelope = {
   error?: { code?: string; message?: string; details?: Record<string, unknown>; requestId?: string };
@@ -12,7 +11,7 @@ type Envelope = {
 function errorOfEnvelope(text: string, locale: Locale, requestId: string | undefined): ApiError | undefined {
   try {
     const { error } = JSON.parse(text) as Envelope;
-    if (!error?.code || !isCode(error.code)) return undefined;
+    if (!error?.code || !isErrorCode(error.code)) return undefined;
     const spec = errorDefinitions[error.code];
     return new ApiError(
       error.code,
@@ -39,7 +38,7 @@ export function toStreamError(err: unknown, locale: Locale, requestId?: string):
   const text = err instanceof Error ? err.message.trim() : "";
   const fromEnvelope = errorOfEnvelope(text, locale, requestId);
   if (fromEnvelope) return fromEnvelope;
-  if (isCode(text)) {
+  if (isErrorCode(text)) {
     const spec = errorDefinitions[text];
     return new ApiError(text, spec.message[locale], spec.httpStatus, undefined, requestId);
   }
@@ -48,5 +47,5 @@ export function toStreamError(err: unknown, locale: Locale, requestId?: string):
 
 /** A tool error's text is the catalog code (Q9): show its message in the user's language, else the plain fallback. */
 export function toolErrorText(text: string | undefined, locale: Locale, fallback: string): string {
-  return text && isCode(text) ? errorDefinitions[text].message[locale] : fallback;
+  return text && isErrorCode(text) ? errorDefinitions[text].message[locale] : fallback;
 }

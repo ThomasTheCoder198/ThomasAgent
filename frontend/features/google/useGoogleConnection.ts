@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Locale } from "@/i18n/config";
 import { ApiError } from "@/lib/api/client";
 import { ErrorCode, errorDefinitions } from "@/lib/errors/codes.gen";
+import { isErrorCode } from "@/lib/errors/is-error-code";
 import { useNotify } from "@/lib/useNotify";
 
 import { disconnectGoogle, fetchGoogleConnection, startGoogleAuth } from "./api";
@@ -29,8 +30,7 @@ const isConnectedMessage = (data: unknown): data is GoogleConnectedMessage =>
 
 /** The callback's failure, as the catalog error its code names (`GOOGLE_OAUTH_FAILED` when unknown). */
 function callbackError(code: string | undefined, locale: Locale): ApiError {
-  const known =
-    code && Object.hasOwn(errorDefinitions, code) ? (code as ErrorCode) : ErrorCode.GOOGLE_OAUTH_FAILED;
+  const known = code && isErrorCode(code) ? code : ErrorCode.GOOGLE_OAUTH_FAILED;
   const spec = errorDefinitions[known];
   return new ApiError(known, spec.message[locale], spec.httpStatus);
 }

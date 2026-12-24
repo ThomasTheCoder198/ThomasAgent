@@ -8,7 +8,8 @@ import { KB_TOOL_NAMES } from "@/features/chat/contract";
 import type { ToolStation } from "@/features/chat/run-view";
 import type { Locale } from "@/i18n/config";
 import type { InspectedStep, RunInspection } from "@/lib/core/types";
-import { errorDefinitions, type ErrorCode } from "@/lib/errors/codes.gen";
+import { errorDefinitions } from "@/lib/errors/codes.gen";
+import { isErrorCode } from "@/lib/errors/is-error-code";
 import { PERCENT } from "@/lib/format";
 
 type Record_ = Record<string, unknown>;
@@ -189,5 +190,3 @@ export function chunksOf(
 export function errorMessageOf(code: string, locale: Locale): string {
   return isErrorCode(code) ? errorDefinitions[code].message[locale] : code;
 }
-
-const isErrorCode = (code: string): code is ErrorCode => code in errorDefinitions;

@@ -1,6 +1,7 @@
 import { collectCursorPages, cursorPath } from "@/lib/pagination";
 import { defaultLocale, type Locale } from "@/i18n/config";
 import { ErrorCode, errorDefinitions } from "@/lib/errors/codes.gen";
+import { isErrorCode } from "@/lib/errors/is-error-code";
 
 import type { FilePage } from "@/lib/ragx/types";
 
@@ -42,10 +43,6 @@ function readCookie(name: string): string | undefined {
 export function networkError(locale: Locale): ApiError {
   const spec = errorDefinitions[ErrorCode.CLIENT_NETWORK_ERROR];
   return new ApiError(ErrorCode.CLIENT_NETWORK_ERROR, spec.message[locale], spec.httpStatus);
-}
-
-function isErrorCode(code: string): code is ErrorCode {
-  return code in errorDefinitions;
 }
 
 /** The CSRF header for a state-changing call, from the double-submit cookie; empty when there is no cookie. */

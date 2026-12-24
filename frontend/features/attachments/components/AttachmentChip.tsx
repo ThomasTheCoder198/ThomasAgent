@@ -7,6 +7,7 @@ import type { ComponentProps, ReactNode } from "react";
 import { Orb } from "@/components/Orb";
 import { cn } from "@/lib/cn";
 import { ErrorCode, errorDefinitions } from "@/lib/errors/codes.gen";
+import { isErrorCode } from "@/lib/errors/is-error-code";
 import { PERCENT, formatBytes } from "@/lib/format";
 import { useStorageFailureText } from "@/lib/storage/useStorageFailureText";
 import type { Locale } from "@/i18n/config";
@@ -76,8 +77,7 @@ const FAILURE_KEYS: Readonly<Record<string, "timeout" | "vision" | "noText" | "t
 };
 
 const catalogText = (code: string, locale: Locale) =>
-  errorDefinitions[code as ErrorCode]?.message[locale] ??
-  errorDefinitions[ErrorCode.ATTACHMENT_FAILED].message[locale];
+  errorDefinitions[isErrorCode(code) ? code : ErrorCode.ATTACHMENT_FAILED].message[locale];
 
 /** The localized reason of a failed chip: storage texts, the client's own reasons, else the catalog message. */
 export function useAttachmentFailureText(): (failure: AttachmentFailure) => ReactNode {

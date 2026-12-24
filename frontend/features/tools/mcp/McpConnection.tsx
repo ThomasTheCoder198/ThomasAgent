@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { useNotify } from "@/lib/useNotify";
 import { ApiError } from "@/lib/api/client";
 import { ErrorCode } from "@/lib/errors/codes.gen";
+import { isErrorCode } from "@/lib/errors/is-error-code";
 import type { Locale } from "@/i18n/config";
 import { testMcpServer, refreshMcpServer, startMcpOAuth } from "./api";
 import { McpSecretDialog } from "./McpSecretDialog";
@@ -25,9 +26,7 @@ function useMcpActions(orgId: string, server: MCPServer) {
     else
       notify.error(
         new ApiError(
-          result.errorCode && result.errorCode in ErrorCode
-            ? (result.errorCode as ErrorCode)
-            : ErrorCode.MCP_UNAVAILABLE,
+          result.errorCode && isErrorCode(result.errorCode) ? result.errorCode : ErrorCode.MCP_UNAVAILABLE,
           t("testFailed"),
           CONNECTION_ERROR_STATUS,
         ),

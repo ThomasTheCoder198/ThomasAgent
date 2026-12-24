@@ -18,7 +18,8 @@ import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { kbFileAnchor } from "@/features/knowledge-bases/components/FileRow";
 import { INLINE_ORB_SIZE } from "@/features/knowledge-bases/layout";
 import type { Locale } from "@/i18n/config";
-import { errorDefinitions, type ErrorCode } from "@/lib/errors/codes.gen";
+import { errorDefinitions } from "@/lib/errors/codes.gen";
+import { isErrorCode } from "@/lib/errors/is-error-code";
 import { useNotify } from "@/lib/useNotify";
 
 import { deleteKbSource, syncKbSource } from "../api";
@@ -138,7 +139,7 @@ function RowMenu({ orgId, kbId, source, onChange, onRemoved }: Omit<RowProps, "g
 
 /** The catalog sentence for a failed row's code, beside the code itself in mono. */
 const failureText = (code: string | null, locale: Locale) =>
-  code ? (errorDefinitions[code as ErrorCode]?.message[locale] ?? "") : "";
+  code && isErrorCode(code) ? errorDefinitions[code].message[locale] : "";
 
 /**
  * A ruled row on the file list's grid: Drive glyph by kind, the name (linking to its ingested file above), a mono

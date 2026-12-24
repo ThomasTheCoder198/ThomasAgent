@@ -8,6 +8,7 @@ from pydantic.alias_generators import to_camel
 from thomas_ragx.kb.model import DownloadLink, KbFile, KnowledgeBase, Org, UploadTicket
 
 NAME_MAX_LENGTH: Final = 200
+ImportExtension = Literal["md", "xlsx"]
 DisplayName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=NAME_MAX_LENGTH)
 ]
@@ -152,7 +153,7 @@ class DownloadUrlResponse(CamelModel):
 
 class ImportRequest(CamelModel):
     name: DisplayName
-    extension: Literal["md", "xlsx"]
+    extension: ImportExtension
     source_url: str = Field(repr=False)
     access_token: SecretStr
     source_ref: str

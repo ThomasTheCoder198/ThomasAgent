@@ -7,6 +7,7 @@ from datetime import timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import structlog
 from opentelemetry.trace import Tracer
@@ -170,8 +171,6 @@ async def _run_worker(
     attachments = create_attachment_service(config, resources, tracer, metrics)
 
     async def extract_attachment(message: StreamMessage) -> None:
-        from uuid import UUID
-
         await attachments.extract(
             UUID(str(message.payload[FIELD_ATTACHMENT_ID])),
             org_id=message.org_id,

@@ -5,7 +5,7 @@ from fastapi import Request, Response, status
 from fastapi.responses import StreamingResponse
 
 from thomas_ragx.api.routing import METHOD_HEAD, api_router
-from thomas_ragx.api.services import FileServiceDep
+from thomas_ragx.api.services import FileServiceDep, ImportServiceDep
 from thomas_ragx.auth.dependencies import KbReadCaller, KbWriteCaller
 from thomas_ragx.kb.dto import (
     DownloadUrlResponse,
@@ -15,7 +15,6 @@ from thomas_ragx.kb.dto import (
     UploadTicketResponse,
     to_json,
 )
-from thomas_ragx.kb.import_service import ImportService
 from thomas_ragx.platform.http_response import page_body, request_id_of, success_body
 
 IDEMPOTENCY_KEY_HEADER: Final = "Idempotency-Key"
@@ -23,6 +22,7 @@ PREVIEW_MEDIA_TYPE: Final = "application/json"
 CONTENT_LENGTH_HEADER: Final = "Content-Length"
 router = api_router("/v1/knowledge-bases/{kb_id}/files")
 uploads_router = api_router("/v1/knowledge-bases/{kb_id}/uploads")
+imports_router = api_router("/v1/knowledge-bases/{kb_id}/imports")
 
 
 @router.get("")
@@ -94,21 +94,11 @@ async def get_preview(
     )
 
 
-imports_router = api_router("/v1/knowledge-bases/{kb_id}/imports")
-
-
 @imports_router.post("", status_code=status.HTTP_202_ACCEPTED)
 async def import_file(
-    kb_id: UUID, body: ImportRequest, caller: KbWriteCaller, service: FileServiceDep, request: Request
+    kb_id: UUID, body: ImportRequest, caller: KbWriteCaller, service: ImportServiceDep, request: Request
 ) -> dict[str, Any]:
-    config = request.app.state.config
-    importer = ImportService(
-        service,
-        allowed_hosts=config.import_allowed_hosts,
-        timeout_seconds=config.import_timeout_seconds,
-        meter=request.app.state.metrics_provider.get_meter(__name__),
-    )
-    stored = await importer.import_file(
+    stored = await service.import_file(
         caller,
         kb_id,
         body.name,

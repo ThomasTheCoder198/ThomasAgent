@@ -4,7 +4,8 @@
 Owns FastAPI construction, request tracing, error responses, and health endpoints.
 
 ## Entry points
-- `app.py:create_app`: application factory.
+- `app.py:create_app`: application factory; it builds every service once and wires the routers.
+- `observe.py:install_request_observer`: the request middleware (request id, root span, RED metrics, access log).
 - `health.py`: GET /healthz and GET /readyz.
 - `orgs.py`: versioned org provisioning (`settingsVersion` is required in the body and returned).
 - `knowledge_bases.py`: Knowledge Base CRUD.

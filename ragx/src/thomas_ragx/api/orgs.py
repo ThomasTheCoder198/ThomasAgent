@@ -1,6 +1,6 @@
 from typing import Annotated, Any
 
-from fastapi import Path, Request
+from fastapi import Path, Request, status
 
 from thomas_ragx.api.routing import api_router
 from thomas_ragx.api.services import KbServiceDep
@@ -12,7 +12,7 @@ from thomas_ragx.platform.http_response import request_id_of, success_body
 router = api_router("/v1")
 
 
-@router.delete("/orgs/{org_id}", status_code=202)
+@router.delete("/orgs/{org_id}", status_code=status.HTTP_202_ACCEPTED)
 async def delete_org(
     org_id: Annotated[str, Path(pattern=ORG_ID_PATTERN.pattern)],
     caller: ProvisionCaller,

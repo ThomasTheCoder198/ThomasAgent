@@ -3,6 +3,7 @@ from typing import Annotated, cast
 from fastapi import Depends, Request
 
 from thomas_ragx.kb.file_service import FileService
+from thomas_ragx.kb.import_service import ImportService
 from thomas_ragx.kb.service import KnowledgeBaseService
 from thomas_ragx.retrieval.tool_service import KbToolService
 
@@ -19,6 +20,13 @@ def get_file_service(request: Request) -> FileService:
 
 
 FileServiceDep = Annotated[FileService, Depends(get_file_service)]
+
+
+def get_import_service(request: Request) -> ImportService:
+    return cast(ImportService, request.app.state.import_service)
+
+
+ImportServiceDep = Annotated[ImportService, Depends(get_import_service)]
 
 
 def get_tool_service(request: Request) -> KbToolService:

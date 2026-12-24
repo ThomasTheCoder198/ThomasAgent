@@ -47,7 +47,6 @@ export type ModelChoice = {
 
 export const REGISTRY_PATHS = {
   models: "/api/v1/models",
-  chatModels: "/api/v1/models?capability=chat",
   roles: "/api/v1/model-roles",
 } as const;
 

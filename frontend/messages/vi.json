@@ -759,7 +759,8 @@
     "purgeAfter": "Xoá vĩnh viễn vào",
     "purging": "Đang xoá vĩnh viễn",
     "restore": "Khôi phục",
-    "restored": "Đã khôi phục tổ chức."
+    "restored": "Đã khôi phục tổ chức.",
+    "clearSearch": "Xóa tìm kiếm"
   },
   "settings": {
     "title": "Cài đặt",

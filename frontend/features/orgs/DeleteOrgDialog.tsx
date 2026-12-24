@@ -23,10 +23,8 @@ import { ErrorCode } from "@/lib/errors/codes.gen";
 import { useNotify } from "@/lib/useNotify";
 
 import { deleteOrganization, listOrganizationsPage } from "./api";
-import { orgHome, type Organization } from "./contract";
+import { orgHome, PLATFORM_ORG_ID, SECONDS_PER_DAY, type Organization } from "./contract";
 import { PAGE_SIZE } from "@/lib/pagination";
-
-const SECONDS_PER_DAY = 86400;
 
 export function DeleteOrgDialog({ org, onAccepted }: { org: Organization; onAccepted: () => void }) {
   const t = useTranslations("orgs");
@@ -92,7 +90,7 @@ export function DeleteOrgDialog({ org, onAccepted }: { org: Organization; onAcce
       }}
     >
       <AlertDialogTrigger asChild>
-        <Button variant="destructive" disabled={org.id === "default"}>
+        <Button variant="destructive" disabled={org.id === PLATFORM_ORG_ID}>
           {t("delete")}
         </Button>
       </AlertDialogTrigger>

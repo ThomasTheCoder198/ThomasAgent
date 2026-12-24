@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { PagedList } from "@/features/tools/components/PagedList";
 import { cursorSource } from "@/hooks/usePagedList";
 import type { Locale } from "@/i18n/config";
+import { formatDateTime } from "@/lib/format";
 import { PAGE_SIZE } from "@/lib/pagination";
 import { useNotify } from "@/lib/useNotify";
 import { listOrganizationsPage, restoreOrganization } from "./api";
@@ -19,10 +20,7 @@ function DeletedOrgRow({ org, onRestored }: { org: Organization; onRestored: () 
   const locale = useLocale() as Locale;
   const notify = useNotify();
   const [pending, setPending] = useState(false);
-  const date = (value: string | null) =>
-    value
-      ? new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value))
-      : "";
+  const date = (value: string | null) => (value ? formatDateTime(value, locale) : "");
   async function restore() {
     setPending(true);
     try {

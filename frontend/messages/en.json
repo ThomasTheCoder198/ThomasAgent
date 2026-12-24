@@ -759,7 +759,8 @@
     "purgeAfter": "Permanently deleted on",
     "purging": "Permanently deleting",
     "restore": "Restore",
-    "restored": "Organization restored."
+    "restored": "Organization restored.",
+    "clearSearch": "Clear search"
   },
   "settings": {
     "title": "Settings",

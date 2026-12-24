@@ -7,7 +7,7 @@ create / settings dialogs. Core owns the data; ragx is provisioned by core, neve
 
 ## Entry points
 
-- `contract.ts` — `Organization`, `RagxStatus`, `ORG_PATHS`, `CURRENT_ORG_COOKIE` (`thomas_org`), `ORG_NAME_MAX_LENGTH`, `orgHome(id)` and `validateOrgName(raw)` (mirrors core: trimmed, 1-200 characters, no control characters).
+- `contract.ts` — `Organization`, `RagxStatus`, `ORG_PATHS`, `CURRENT_ORG_COOKIE` (`thomas_org`), `ORG_NAME_MAX_LENGTH`, `PLATFORM_ORG_ID`, `ORG_DELETION_POLL_MS`, `orgHome(id)` and `validateOrgName(raw)` (mirrors core: trimmed, 1-200 characters, no control characters).
 - `current.ts` — `resolveCurrentOrg(orgs, pathOrgId, cookieOrgId)` and `orgIdFromPath(path)`.
 - `server.ts` — `listOrganizations()`, `getOrganization(id)` and `getCurrentOrg()` for server components (`server-only`). `getCurrentOrg()` resolves the org the business pages (`/chat`, `/agents`, later `/settings`) talk to and returns `{ org, orgs, failed, requestId? }`: `failed` is a 5xx or an unreachable core, never "no org".
 - `NoOrgState.tsx` — what a business page shows when the operator has no org yet, with a link to `/orgs`.

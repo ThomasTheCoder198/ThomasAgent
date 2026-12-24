@@ -15,9 +15,14 @@ export const ORG_PATHS = {
   provision: (id: string) => `/api/v1/orgs/${encodeURIComponent(id)}/provision`,
 } as const;
 
+/** The platform tenant: the operator's own org, which cannot be deleted. */
+export const PLATFORM_ORG_ID = "default";
+/** How often the switcher re-reads while an org is being deleted. */
+export const ORG_DELETION_POLL_MS = 3000;
+
 /** UI memory of the last org viewed; core re-checks the org on every request, so this never grants access. */
 export const CURRENT_ORG_COOKIE = "thomas_org";
-const SECONDS_PER_DAY = 86_400;
+export const SECONDS_PER_DAY = 86_400;
 const DAYS_PER_YEAR = 365;
 /** One place for the cookie's attributes: `proxy.ts` (an org page was opened) and `switchOrg` (the switcher) both write it. */
 export const CURRENT_ORG_COOKIE_OPTIONS = {

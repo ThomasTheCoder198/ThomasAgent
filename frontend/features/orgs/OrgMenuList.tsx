@@ -24,7 +24,7 @@ import { useNotify } from "@/lib/useNotify";
 
 import { switchOrg } from "./actions";
 import { listOrganizationsPage } from "./api";
-import { switchTargetFor, type Organization } from "./contract";
+import { ORG_DELETION_POLL_MS, switchTargetFor, type Organization } from "./contract";
 import { rememberOrgs } from "./known-orgs";
 import { OrgAvatar } from "./OrgAvatar";
 import { OrgStatusLine } from "./OrgStatusDot";
@@ -40,8 +40,6 @@ type Props = {
 };
 
 const MENU_LIST_CLASS = "scroll-quiet max-h-56 overflow-y-auto";
-const DELETION_POLL_MS = 3000;
-const CLEAR_SEARCH_LABEL = { en: "Clear search", vi: "X\u00f3a t\u00ecm ki\u1ebfm" } as const;
 const getId = (org: Organization) => org.id;
 const REDIRECT_DIGEST_PREFIX = "NEXT_REDIRECT";
 const isRedirect = (err: unknown) =>
@@ -92,7 +90,7 @@ export function OrgMenuList({ initial, currentId, q, onQueryChange: setQ, onDone
   const deleting = list.items.some((org) => org.ragxStatus === "deleting");
   useEffect(() => {
     if (!deleting) return;
-    const timer = setInterval(list.reset, DELETION_POLL_MS);
+    const timer = setInterval(list.reset, ORG_DELETION_POLL_MS);
     return () => clearInterval(timer);
   }, [deleting, list.reset]);
   const searchable = initial.page.cursor !== null || q !== "";
@@ -103,7 +101,7 @@ export function OrgMenuList({ initial, currentId, q, onQueryChange: setQ, onDone
         <SearchField
           value={q}
           onValueChange={setQ}
-          clearLabel={CLEAR_SEARCH_LABEL[locale]}
+          clearLabel={t("clearSearch")}
           busy={busy}
           onKeyDown={(event) => navigateSearch(event, rowsRef)}
           aria-label={t("searchLabel")}

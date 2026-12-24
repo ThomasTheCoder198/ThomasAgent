@@ -16,7 +16,7 @@ import {
 import { cn } from "@/lib/cn";
 import { useIsPlatformAdmin } from "@/lib/permissions/useCan";
 
-import type { Organization } from "./contract";
+import { ORG_DELETION_POLL_MS, type Organization } from "./contract";
 import { knownOrg, rememberOrgs } from "./known-orgs";
 import { OrgMenuList } from "./OrgMenuList";
 import { OrgAvatar } from "./OrgAvatar";
@@ -27,7 +27,6 @@ import { PAGE_SIZE } from "@/lib/pagination";
 import { useLiveOrgId } from "./useLiveOrgId";
 
 const RAIL_TEXT = "md:group-data-[collapsed=true]/shell:sr-only";
-const DELETION_POLL_MS = 3000;
 
 type Props = {
   /** The first page of orgs; the menu loads the rest as it scrolls. */
@@ -61,7 +60,7 @@ export function OrgPlate({ orgs, nextCursor = null, current: serverCurrent, fail
   const deleting = orgs.some((org) => org.ragxStatus === "deleting");
   useEffect(() => {
     if (!deleting) return;
-    const timer = setInterval(() => router.refresh(), DELETION_POLL_MS);
+    const timer = setInterval(() => router.refresh(), ORG_DELETION_POLL_MS);
     return () => clearInterval(timer);
   }, [deleting, router]);
   useEffect(() => rememberOrgs(serverCurrent ? [...orgs, serverCurrent] : orgs), [orgs, serverCurrent]);

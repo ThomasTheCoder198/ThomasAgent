@@ -7,7 +7,9 @@ import { env } from "@/lib/env";
 
 import { ErrorCode } from "@/lib/errors/codes.gen";
 
-import { ApiError, networkError, parseEnvelope, parseResponse, type Page } from "./client";
+import { NO_NEXT_PAGE } from "@/lib/pagination";
+
+import { ApiError, networkError, parseBody, parseResponse, type Page } from "./client";
 import type { Loaded } from "./loaded";
 import { REQUEST_ID_HEADER, newRequestId } from "./request-id";
 
@@ -46,8 +48,8 @@ export async function serverFetch<T>(path: string, init?: RequestInit): Promise<
 /** Like serverFetch, for list endpoints whose `meta.page` carries the next cursor. */
 export async function serverFetchPage<T>(path: string): Promise<{ data: T; page: Page }> {
   const { res, lang } = await serverRequest(path);
-  const { data, page } = await parseEnvelope<T>(res, lang);
-  return { data, page: page ?? { cursor: null, limit: 0 } };
+  const { data, page } = await parseBody<T>(res, lang);
+  return { data, page: page ?? NO_NEXT_PAGE };
 }
 
 export type { Loaded } from "./loaded";

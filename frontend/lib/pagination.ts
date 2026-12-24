@@ -21,6 +21,8 @@ export const LIST_SKELETON_ROWS = { first: 5, more: 2 } as const;
 /** `meta.page`: `cursor` is the cursor of the NEXT page, null on the last. */
 export type PageMeta = { cursor: string | null; limit: number };
 export type PageResult<T> = { data: T[]; page: PageMeta };
+/** What a list answer without `meta.page` means: there is no further page. */
+export const NO_NEXT_PAGE: PageMeta = { cursor: null, limit: 0 };
 
 /** One page fetch. `q` is the debounced search text; `signal` aborts a request a newer query made stale. */
 export type FetchPage<T> = (

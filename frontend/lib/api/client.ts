@@ -1,9 +1,7 @@
-import { collectCursorPages, cursorPath } from "@/lib/pagination";
+import { collectCursorPages, cursorPath, NO_NEXT_PAGE, type PageMeta } from "@/lib/pagination";
 import { defaultLocale, type Locale } from "@/i18n/config";
 import { ErrorCode, errorDefinitions } from "@/lib/errors/codes.gen";
 import { isErrorCode } from "@/lib/errors/is-error-code";
-
-import type { FilePage } from "@/lib/ragx/types";
 
 import { REQUEST_ID_HEADER, newRequestId } from "./request-id";
 
@@ -14,10 +12,10 @@ const NO_CONTENT = 204;
 const ACCEPTED = 202;
 
 /** A list endpoint's `meta.page`: the cursor of the next page (null on the last) and the page size. */
-export type Page = FilePage;
+export type Page = PageMeta;
 
 type ErrorBody = { code: string; message: string; details?: Record<string, unknown>; requestId?: string };
-type Envelope<T> = { data?: T; error?: ErrorBody; meta?: { page?: Page; counts?: unknown } };
+type ResponseBody<T> = { data?: T; error?: ErrorBody; meta?: { page?: Page; counts?: unknown } };
 
 export class ApiError extends Error {
   constructor(
@@ -73,18 +71,18 @@ function buildHeaders(init: RequestInit | undefined, locale: Locale): Headers {
   return headers;
 }
 
-/** The JSON envelope, or undefined for queued work (a KB source sync) that answers 202 with no body at all. */
-async function readBody<T>(res: Response, locale: Locale): Promise<Envelope<T> | undefined> {
+/** The JSON body, or undefined for queued work (a KB source sync) that answers 202 with no body at all. */
+async function readBody<T>(res: Response, locale: Locale): Promise<ResponseBody<T> | undefined> {
   try {
     const text = res.status === ACCEPTED ? await res.text() : undefined;
     if (text === "") return undefined;
-    return (text === undefined ? await res.json() : JSON.parse(text)) as Envelope<T>;
+    return (text === undefined ? await res.json() : JSON.parse(text)) as ResponseBody<T>;
   } catch {
     throw networkError(locale);
   }
 }
 
-export async function parseEnvelope<T>(
+export async function parseBody<T>(
   res: Response,
   locale: Locale,
 ): Promise<{ data: T; page?: Page; counts?: unknown }> {
@@ -108,7 +106,7 @@ export async function parseEnvelope<T>(
 }
 
 export async function parseResponse<T>(res: Response, locale: Locale): Promise<T> {
-  return (await parseEnvelope<T>(res, locale)).data;
+  return (await parseBody<T>(res, locale)).data;
 }
 
 type FetchInit = RequestInit & { locale?: Locale };
@@ -133,12 +131,12 @@ export async function apiFetchStatus<T>(
 ): Promise<{ data: T; status: number; requestId?: string }> {
   const locale = init?.locale ?? defaultLocale;
   const res = await send(path, init, locale);
-  const { data } = await parseEnvelope<T>(res, locale);
+  const { data } = await parseBody<T>(res, locale);
   // Core echoes the request id on every answer; a success carries it only in the header.
   return { data, status: res.status, requestId: res.headers.get(REQUEST_ID_HEADER) ?? undefined };
 }
 
-/** Ragx's preview is raw JSON on success; failures still use the shared catalog envelope. */
+/** Ragx's preview is raw JSON on success; failures still use the shared error response. */
 export async function apiFetchJson<T>(path: string, init?: FetchInit): Promise<T> {
   const locale = init?.locale ?? defaultLocale;
   const res = await send(path, init, locale);
@@ -153,8 +151,8 @@ export async function apiFetchJson<T>(path: string, init?: FetchInit): Promise<T
 /** Like apiFetch, for list endpoints whose `meta.page` carries the next cursor (main spec §18.2). */
 export async function apiFetchPage<T>(path: string, init?: FetchInit): Promise<{ data: T; page: Page }> {
   const locale = init?.locale ?? defaultLocale;
-  const { data, page } = await parseEnvelope<T>(await send(path, init, locale), locale);
-  return { data, page: page ?? { cursor: null, limit: 0 } };
+  const { data, page } = await parseBody<T>(await send(path, init, locale), locale);
+  return { data, page: page ?? NO_NEXT_PAGE };
 }
 
 export async function apiFetchPageCounts<T, Counts>(
@@ -162,10 +160,10 @@ export async function apiFetchPageCounts<T, Counts>(
   init?: FetchInit,
 ): Promise<{ data: T; page: Page; counts: Counts }> {
   const locale = init?.locale ?? defaultLocale;
-  const result = await parseEnvelope<T>(await send(path, init, locale), locale);
+  const result = await parseBody<T>(await send(path, init, locale), locale);
   return {
     data: result.data,
-    page: result.page ?? { cursor: null, limit: 0 },
+    page: result.page ?? NO_NEXT_PAGE,
     counts: result.counts as Counts,
   };
 }

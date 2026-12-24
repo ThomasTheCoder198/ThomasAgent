@@ -6,7 +6,7 @@ Org-scoped dead-letter listing, replay, discard and ingest-summary access; JSON 
 
 ## Entry points
 
-- `dead_letter.go`: `NewDeadLetterSourceLists`, `NewIngestSummaryResponse`, `DeadLetterIds`, `DeadLetter`, `DeadLetterSourceList`, `ReplayRequest`.
+- `dead_letter.go`: `NewDeadLetterSourceLists`, `NewIngestSummaryResponse`, `DeadLetterIDs`, `DeadLetter`, `DeadLetterSourceList`, `ReplayRequest`.
 
 ## Dependencies
 

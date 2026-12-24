@@ -4,10 +4,8 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/service"
@@ -60,7 +58,7 @@ func (c *JobsController) HandleListDeadLetters(ctx *gin.Context) {
 }
 
 func (c *JobsController) HandleReplayDeadLetters(ctx *gin.Context) {
-	actor, err := sessionUser(ctx)
+	actor, err := authmiddleware.UserIDFromContext(ctx.Request.Context())
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -81,7 +79,7 @@ func (c *JobsController) HandleReplayDeadLetters(ctx *gin.Context) {
 
 // HandleDiscardDeadLetter answers 204; an entry that is missing or another org's is DEAD_LETTER_NOT_FOUND.
 func (c *JobsController) HandleDiscardDeadLetter(ctx *gin.Context) {
-	actor, err := sessionUser(ctx)
+	actor, err := authmiddleware.UserIDFromContext(ctx.Request.Context())
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return
@@ -96,13 +94,4 @@ func (c *JobsController) HandleDiscardDeadLetter(ctx *gin.Context) {
 func (c *JobsController) HandleGetIngestSummary(ctx *gin.Context) {
 	summary, err := c.deadLetters.IngestSummary(ctx.Request.Context())
 	httpx.Respond(ctx, http.StatusOK, dto.NewIngestSummaryResponse(summary), err)
-}
-
-// sessionUser is the id RequireSession authenticated, the actor of an audited write; none is a wiring bug.
-func sessionUser(ctx *gin.Context) (uuid.UUID, error) {
-	user, ok := authmiddleware.UserFromContext(ctx.Request.Context())
-	if !ok || user.ID == uuid.Nil {
-		return uuid.Nil, errors.ErrUnauthenticated
-	}
-	return user.ID, nil
 }

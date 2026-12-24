@@ -40,7 +40,7 @@ type DeadLetterService interface {
 	// List answers the org's dead letters. Without a source it answers every source's first page, each with its own
 	// NextCursor; with one it answers only that source, from params.Cursor. A cursor without a source is refused. A ragx
 	// outage marks only the ragx sources unavailable.
-	List(ctx context.Context, params pagination.Params, source string) ([]model.SourceList, error)
+	List(ctx context.Context, params pagination.Params, sourceName string) ([]model.SourceList, error)
 	// Replay forwards to ragx and returns how many entries moved; a core source is DEAD_LETTER_NOT_REPLAYABLE.
 	Replay(ctx context.Context, actor uuid.UUID, source string, selection model.ReplaySelection) (int, error)
 	// Discard removes one entry; another org's or a missing one is DEAD_LETTER_NOT_FOUND.
@@ -62,27 +62,27 @@ func NewDeadLetterService(db postgres.DBTX, core CoreDeadLetters, ragx RagxJobs)
 
 // List answers one or every source. A core failure fails the call; a ragx outage only marks the ragx sources
 // unavailable, so the operator still sees core's entries.
-func (s *DeadLetterServiceImpl) List(ctx context.Context, params pagination.Params, source string) ([]model.SourceList, error) {
+func (s *DeadLetterServiceImpl) List(ctx context.Context, params pagination.Params, sourceName string) ([]model.SourceList, error) {
 	orgID, err := tenant.ID(ctx)
 	if err != nil {
 		return nil, err
 	}
-	sources, err := listSources(source, params.Cursor)
+	sources, err := listSources(sourceName, params.Cursor)
 	if err != nil {
 		return nil, err
 	}
 	lists := make([]model.SourceList, 0, len(sources))
 	ragxDown := false
-	for _, src := range sources {
-		list := model.SourceList{Source: src.Name, Status: model.SourceStatusOK, Entries: []model.DeadLetter{}}
-		switch src.Origin {
+	for _, source := range sources {
+		list := model.SourceList{Source: source.Name, Status: model.SourceStatusOK, Entries: []model.DeadLetter{}}
+		switch source.Origin {
 		case model.OriginCore:
-			if err := s.listCore(ctx, &list, src, orgID, params); err != nil {
+			if err := s.listCore(ctx, &list, source, orgID, params); err != nil {
 				return nil, err
 			}
 		case model.OriginRagx:
 			if !ragxDown {
-				if ragxDown, err = s.listRagx(ctx, &list, src, params); err != nil {
+				if ragxDown, err = s.listRagx(ctx, &list, source, params); err != nil {
 					return nil, err
 				}
 			}
@@ -95,16 +95,16 @@ func (s *DeadLetterServiceImpl) List(ctx context.Context, params pagination.Para
 	return lists, nil
 }
 
-func listSources(source, cursor string) ([]model.Source, error) {
-	if source != "" {
-		known, ok := model.ParseSource(source)
+func listSources(sourceName, cursor string) ([]model.Source, error) {
+	if sourceName != "" {
+		known, ok := model.ParseSource(sourceName)
 		if !ok {
-			return nil, errors.FieldError(fieldSource, errors.FieldCodeInvalid)
+			return nil, errors.FieldError(model.FieldSource, errors.FieldCodeInvalid)
 		}
 		return []model.Source{known}, nil
 	}
 	if cursor != "" {
-		return nil, errors.FieldError(fieldSource, errors.FieldCodeRequired)
+		return nil, errors.FieldError(model.FieldSource, errors.FieldCodeRequired)
 	}
 	return model.Sources(), nil
 }
@@ -152,7 +152,7 @@ func (s *DeadLetterServiceImpl) listRagx(ctx context.Context, list *model.Source
 		list.Entries = append(list.Entries, model.DeadLetter{
 			Source: source.Name, Stream: source.Stream, EntryID: letter.EntryId, FailedAt: letter.FailedAt, ErrorCode: letter.ErrorCode,
 			Deliveries: int64(letter.Deliveries), RequestID: letter.RequestId, Replayable: source.Replayable,
-			IDs: model.Ids{FileID: deref(letter.Ids.FileId), KBID: deref(letter.Ids.KbId), RunID: deref(letter.Ids.RunId), ConversationID: deref(letter.Ids.ConversationId)},
+			IDs: model.IDs{FileID: deref(letter.Ids.FileId), KBID: deref(letter.Ids.KbId), RunID: deref(letter.Ids.RunId), ConversationID: deref(letter.Ids.ConversationId)},
 		})
 	}
 	list.NextCursor = page.NextCursor
@@ -163,7 +163,7 @@ func (s *DeadLetterServiceImpl) listRagx(ctx context.Context, list *model.Source
 func (s *DeadLetterServiceImpl) Replay(ctx context.Context, actor uuid.UUID, source string, selection model.ReplaySelection) (int, error) {
 	known, ok := model.ParseSource(source)
 	if !ok {
-		return 0, errors.FieldError(fieldSource, errors.FieldCodeInvalid)
+		return 0, errors.FieldError(model.FieldSource, errors.FieldCodeInvalid)
 	}
 	if !known.Replayable {
 		return 0, errors.ErrDeadLetterNotReplayable
@@ -241,12 +241,12 @@ func failedAt(entryID string) time.Time {
 
 // coreIDs reads the ids out of a chat.runs payload. The user id and everything else in it stays behind; a payload that
 // does not parse costs the entry its ids, not the listing.
-func coreIDs(payload string) model.Ids {
+func coreIDs(payload string) model.IDs {
 	var job convmodel.ChatRunJob
 	if json.Unmarshal([]byte(payload), &job) != nil {
-		return model.Ids{}
+		return model.IDs{}
 	}
-	return model.Ids{RunID: uuidOrEmpty(job.RunID), ConversationID: uuidOrEmpty(job.ConversationID)}
+	return model.IDs{RunID: uuidOrEmpty(job.RunID), ConversationID: uuidOrEmpty(job.ConversationID)}
 }
 
 func uuidOrEmpty(id uuid.UUID) string {

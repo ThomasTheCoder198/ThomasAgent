@@ -50,8 +50,8 @@ func ParseSource(name string) (Source, bool) {
 	return Source{}, false
 }
 
-// RagxSourceName is the name of the ragx source of stream.
-func RagxSourceName(stream string) string { return string(OriginRagx) + sourceSeparator + stream }
+// FieldSource is the API's JSON name of a source in validation errors.
+const FieldSource = "source"
 
 // SourceStatus tells whether a source could be read.
 type SourceStatus string
@@ -61,8 +61,8 @@ const (
 	SourceStatusUnavailable SourceStatus = "unavailable"
 )
 
-// Ids are the identifiers a dead letter's payload carries. The payload itself never leaves the service.
-type Ids struct {
+// IDs are the identifiers a dead letter's payload carries. The payload itself never leaves the service.
+type IDs struct {
 	FileID         string
 	KBID           string
 	RunID          string
@@ -78,7 +78,7 @@ type DeadLetter struct {
 	ErrorCode  string
 	Deliveries int64
 	RequestID  string
-	IDs        Ids
+	IDs        IDs
 	Replayable bool
 }
 

@@ -6,7 +6,7 @@ Org-scoped dead-letter listing, replay, discard and ingest-summary access; domai
 
 ## Entry points
 
-- `dead_letter.go`: `Origin`, `Source`, `SourceStatus`, `Ids`, `DeadLetter`, `SourceList`.
+- `dead_letter.go`: `Origin`, `Source`, `SourceStatus`, `IDs`, `DeadLetter`, `SourceList`.
 
 ## Dependencies
 

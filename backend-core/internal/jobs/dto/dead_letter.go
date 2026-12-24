@@ -9,16 +9,13 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/jobs/model"
 )
 
-const (
-	fieldSource   = "source"
-	fieldEntryIDs = "entryIds"
-)
+const fieldEntryIDs = "entryIds"
 
 // jsonNull is how a client says "every entry": entryIds is required, and null is its one non-list value.
 var jsonNull = []byte("null")
 
-// DeadLetterIds are the identifiers a failed job names; the payload itself is never returned.
-type DeadLetterIds struct {
+// DeadLetterIDs are the identifiers a failed job names; the payload itself is never returned.
+type DeadLetterIDs struct {
 	FileID         string `json:"fileId,omitempty"`
 	KBID           string `json:"kbId,omitempty"`
 	RunID          string `json:"runId,omitempty"`
@@ -34,7 +31,7 @@ type DeadLetter struct {
 	ErrorCode  string        `json:"errorCode"`
 	Deliveries int64         `json:"deliveries"`
 	RequestID  string        `json:"requestId"`
-	IDs        DeadLetterIds `json:"ids"`
+	IDs        DeadLetterIDs `json:"ids"`
 	Replayable bool          `json:"replayable"`
 }
 
@@ -56,7 +53,7 @@ func NewDeadLetterSourceLists(lists []model.SourceList) []DeadLetterSourceList {
 			entries = append(entries, DeadLetter{
 				Source: entry.Source, Stream: entry.Stream, EntryID: entry.EntryID, FailedAt: entry.FailedAt, ErrorCode: entry.ErrorCode,
 				Deliveries: entry.Deliveries, RequestID: entry.RequestID, Replayable: entry.Replayable,
-				IDs: DeadLetterIds{FileID: entry.IDs.FileID, KBID: entry.IDs.KBID, RunID: entry.IDs.RunID, ConversationID: entry.IDs.ConversationID},
+				IDs: DeadLetterIDs{FileID: entry.IDs.FileID, KBID: entry.IDs.KBID, RunID: entry.IDs.RunID, ConversationID: entry.IDs.ConversationID},
 			})
 		}
 		var next *string
@@ -78,7 +75,7 @@ type ReplayRequest struct {
 // ToSelection reads the request into the source and what to replay.
 func (request ReplayRequest) ToSelection() (string, model.ReplaySelection, error) {
 	if request.Source == "" {
-		return "", model.ReplaySelection{}, errors.FieldError(fieldSource, errors.FieldCodeRequired)
+		return "", model.ReplaySelection{}, errors.FieldError(model.FieldSource, errors.FieldCodeRequired)
 	}
 	raw := bytes.TrimSpace(request.EntryIDs)
 	if len(raw) == 0 {

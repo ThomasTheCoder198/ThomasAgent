@@ -10,9 +10,6 @@ const (
 	auditMetaCount        = "count"
 )
 
-// fieldSource is the request field (the API's JSON name) reported in VALIDATION_FAILED for an unknown source.
-const fieldSource = "source"
-
 // Redis stream entry ids are "<unix millis>-<sequence>".
 const (
 	entryIDSeparator = "-"

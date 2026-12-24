@@ -224,7 +224,7 @@ func TestJobs_ListReadsTheThreeSourcesInOrder(t *testing.T) {
 	require.Len(t, lists[2].Entries, 1)
 	first := lists[1].Entries[0]
 	require.Equal(t, model.DeadLetter{Source: sourceIngest, Stream: "thomas.ingest.requested", EntryID: "2-0", FailedAt: time.UnixMilli(1792599932949).UTC(),
-		ErrorCode: "KB_FILE_NOT_FOUND", Deliveries: 4, RequestID: "req_ragx", IDs: model.Ids{FileID: "f1", KBID: "k1"}, Replayable: true}, first)
+		ErrorCode: "KB_FILE_NOT_FOUND", Deliveries: 4, RequestID: "req_ragx", IDs: model.IDs{FileID: "f1", KBID: "k1"}, Replayable: true}, first)
 	require.Equal(t, []ragxListCall{{"thomas.ingest.requested", "", testPageLimit}, {"thomas.kb.purge.requested", "", testPageLimit}}, f.ragx.lists,
 		"one ragx call per ragx source, so each source has its own cursor")
 	require.Equal(t, []listCall{{"chat.runs", orgA, "", testPageLimit + 1}}, f.core.lists, "core is read for the context's tenant only, one row past the page")
@@ -245,12 +245,12 @@ func TestJobs_ListMapsACoreEntryWithoutLeakingIt(t *testing.T) {
 	entries := bySource(lists)[sourceCore].Entries
 	require.Len(t, entries, 4)
 	require.Equal(t, model.DeadLetter{Source: sourceCore, Stream: "chat.runs", EntryID: "1792599932949-3", FailedAt: time.UnixMilli(1792599932949).UTC(),
-		ErrorCode: "RUN_INTERRUPTED", Deliveries: 4, RequestID: "req_core", IDs: model.Ids{RunID: runID, ConversationID: conversation}, Replayable: false}, entries[0],
+		ErrorCode: "RUN_INTERRUPTED", Deliveries: 4, RequestID: "req_core", IDs: model.IDs{RunID: runID, ConversationID: conversation}, Replayable: false}, entries[0],
 		"failedAt is the millisecond part of the entry id; ids carry the run and conversation only")
 	require.Equal(t, "INTERNAL_ERROR", entries[1].ErrorCode, "text that is no catalog code is INTERNAL_ERROR")
-	require.Equal(t, model.Ids{}, entries[1].IDs, "an unparsable payload loses its ids, not the list")
+	require.Equal(t, model.IDs{}, entries[1].IDs, "an unparsable payload loses its ids, not the list")
 	require.Equal(t, "RAGX_UNAVAILABLE", entries[2].ErrorCode)
-	require.Equal(t, model.Ids{RunID: runID}, entries[2].IDs)
+	require.Equal(t, model.IDs{RunID: runID}, entries[2].IDs)
 	require.True(t, entries[3].FailedAt.IsZero(), "an id without a time has no failedAt")
 	encoded, err := json.Marshal(lists)
 	require.NoError(t, err)

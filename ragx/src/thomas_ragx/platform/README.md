@@ -12,7 +12,7 @@ Owns typed config, catalog errors, safe structured logging, tracing, and retry h
 - `request_id.py`: shared request id header, pattern and prefixes (mirrored from `contracts/request-id.json`, checked by `test_request_id.py`), `is_valid_request_id`, `accept_request_id`, and `new_job_id` (the `job_` id for work with no inbound request: worker jobs, sweeps, CLI replays).
 - `request_state.py`: request.state names shared by auth and the access log.
 - `logging.py`, `retry.py`: shared logging and retry infrastructure; `retry.backoff_seconds` is the full-jitter delay for callers that sleep between requeues themselves (the stream consumer).
-- `timing.py`: `MILLISECONDS_PER_SECOND` and `elapsed_ms(started)`, the one way to compute a `duration_ms` log field from a `perf_counter()` reading; `UTC_OFFSET_SUFFIX` and `UTC_SUFFIX` provide shared UTC ISO timestamp suffixes, including the `Z` form used by jobs API and dead-letter timestamps.
+- `timing.py`: `MILLISECONDS_PER_SECOND` and `elapsed_ms(started)`, the one way to compute a `duration_ms` log field from a `perf_counter()` reading; `utc_iso(value)`, the ISO 8601 UTC form with the `Z` suffix used by the jobs API and dead-letter timestamps.
 - `tracing.py`: tracer provider exporting to Phoenix (`RAG_OTLP_ENDPOINT` + `/v1/traces`, bearer `RAG_PHOENIX_API_KEY`, project `RAG_PHOENIX_PROJECT`), `install_global_tracer_provider` (CLI only), and `apply_trace_content_policy` (`RAG_TRACE_CONTENT`, default off).
 
 ## Dependencies

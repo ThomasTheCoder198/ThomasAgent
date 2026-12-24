@@ -9,13 +9,10 @@ from tenacity import AsyncRetrying
 from thomas_ragx.platform.constants import OUTCOME_ERROR, OUTCOME_SUCCESS
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
 from thomas_ragx.providers.litellm_errors import to_app_error
-from thomas_ragx.providers.usage import OPERATION_CHAT, CallDetail, record_reported_usage
+from thomas_ragx.providers.usage import OPERATION_CHAT, CallDetail, record_completion_usage
 from thomas_ragx.registry.model import ModelHandle
 
 ROLE_USER: Final = "user"
-USAGE_INPUT_TOKENS: Final = "prompt_tokens"
-USAGE_OUTPUT_TOKENS: Final = "completion_tokens"
-USAGE_COST: Final = "cost"
 log = structlog.get_logger(__name__)
 
 
@@ -25,13 +22,6 @@ class ChatModel(Protocol):
 
 class ChatRecorder(Protocol):
     def observe_chat_call(self, kind: str, outcome: str, duration_seconds: float) -> None: ...
-
-
-def _usage_mapping(usage: Any) -> dict[str, Any] | None:
-    """LiteLLM's usage is an object; the shared recorder reads mappings, and None means "not reported"."""
-    if usage is None:
-        return None
-    return {key: getattr(usage, key, None) for key in (USAGE_INPUT_TOKENS, USAGE_OUTPUT_TOKENS, USAGE_COST)}
 
 
 class LiteLLMChat:
@@ -66,13 +56,10 @@ class LiteLLMChat:
         finally:
             duration = perf_counter() - started
             if billed:
-                record_reported_usage(
+                record_completion_usage(
                     model,
-                    _usage_mapping(usage),
-                    input_key=USAGE_INPUT_TOKENS,
-                    output_key=USAGE_OUTPUT_TOKENS,
-                    cost_key=USAGE_COST,
-                    detail=CallDetail(
+                    usage,
+                    CallDetail(
                         OPERATION_CHAT, outcome, error_code, round(duration * MILLISECONDS_PER_SECOND)
                     ),
                 )

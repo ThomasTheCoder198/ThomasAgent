@@ -131,6 +131,11 @@ def block_id(position: int) -> str:
     return f"{BLOCK_ID_PREFIX}{position + 1:0{BLOCK_ID_DIGITS}d}"
 
 
+def whole_image_block(width: int, height: int, text: str) -> Block:
+    """An image file is one figure that covers its single page."""
+    return Block("image", BlockType.FIGURE, text, pdf_bbox(1, (0, 0, width, height)))
+
+
 class BlockCollector:
     """Numbers blocks in document order; ids are stable for one parse of one file version."""
 

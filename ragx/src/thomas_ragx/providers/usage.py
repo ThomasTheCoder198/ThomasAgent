@@ -12,6 +12,10 @@ OPERATION_RERANK: Final = "rerank"
 OPERATION_VISION: Final = "vision"
 OPERATION_CHAT: Final = "chat"
 OPERATION_PARSE: Final = "parse"
+# The field names of a LiteLLM usage object.
+USAGE_PROMPT_TOKENS: Final = "prompt_tokens"
+USAGE_COMPLETION_TOKENS: Final = "completion_tokens"
+USAGE_COST: Final = "cost"
 
 
 @dataclass(frozen=True)
@@ -114,16 +118,29 @@ def record_reported_usage(
     )
 
 
+def record_completion_usage(model: ModelHandle, usage: Any, detail: CallDetail) -> None:
+    """The usage object of a LiteLLM chat completion; None means the provider did not report it."""
+    keys = (USAGE_PROMPT_TOKENS, USAGE_COMPLETION_TOKENS, USAGE_COST)
+    record_reported_usage(
+        model,
+        None if usage is None else {key: getattr(usage, key, None) for key in keys},
+        input_key=USAGE_PROMPT_TOKENS,
+        output_key=USAGE_COMPLETION_TOKENS,
+        cost_key=USAGE_COST,
+        detail=detail,
+    )
+
+
 def record_input_only_usage(model: ModelHandle, usage: Any, detail: CallDetail = NO_DETAIL) -> None:
     """Embedding and rerank calls have no output side: a reported input count means zero output tokens."""
 
     def read(key: str) -> Any:
         return usage.get(key) if isinstance(usage, Mapping) else getattr(usage, key, None)
 
-    input_tokens = _count(read("prompt_tokens"))
+    input_tokens = _count(read(USAGE_PROMPT_TOKENS))
     record_usage(
         model,
-        cost=_number(read("cost")),
+        cost=_number(read(USAGE_COST)),
         input_tokens=input_tokens,
         output_tokens=None if input_tokens is None else 0,
         detail=detail,
@@ -134,7 +151,6 @@ META_TOKENS: Final = "tokens"
 META_BILLED_UNITS: Final = "billed_units"
 META_INPUT_TOKENS: Final = "input_tokens"
 META_TOTAL_TOKENS: Final = "total_tokens"
-USAGE_PROMPT_TOKENS: Final = "prompt_tokens"
 
 
 def rerank_meta_usage(meta: Any) -> dict[str, int] | None:

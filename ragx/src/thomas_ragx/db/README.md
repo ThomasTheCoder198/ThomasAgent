@@ -5,6 +5,7 @@ Owns ragx's Postgres: the async pool, the migration runner, SQL migrations and t
 
 ## Entry points
 - `create_pool`: creates a closed async pool for the app lifecycle.
+- `Connection`, `transaction(pool)`: the dict-row connection type every repository takes, and one pooled transaction.
 - `migrate_up`, `migrate_down`: apply or revert paired SQL migrations.
 - `ragx migrate up|down --steps N`: operator commands.
 - `ragx bootstrap`: runs `migrate_up` before checking storage.

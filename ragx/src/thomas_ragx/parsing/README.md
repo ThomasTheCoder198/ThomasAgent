@@ -5,7 +5,8 @@ Turns one file on disk into normalized blocks with locators: the block model, th
 
 ## Entry points
 - `model.py`: `Block`, `BlockType`, `Locator`, `LocatorKind`, `TableData`, `ParsedDocument`, `ParseProvider`, and `BlockCollector` (numbers blocks `b-0001`, `b-0002`, ... in document order and drops blank text).
-- `registry.py`: `Parser` protocol (`parse(path) -> ParsedDocument`, synchronous; callers run it in a thread), `ParserRegistry.for_extension`, `local_registry()`, `IMAGE_EXTENSIONS`.
+- `registry.py`: `Parser` protocol (`parse(path) -> ParsedDocument`, synchronous; callers run it in a thread), `ParserRegistry.for_extension`, `local_registry()`, `IMAGE_EXTENSIONS`, `PDF_EXTENSION`.
+- `factory.py`: `create_parse_service(config, tracer, converter, route_local_pdfs=...)`, the one way ingest and attachments build a `ParseService`.
 - `service.py`: `ParseService.parse(path, extension, *, external_parsing) -> ParsedDocument`, the policy below. `datalab.py`: `DatalabConverter` (the SDK call, `ConvertOutcome`) and `create_converter(config)` (`None` without a usable key). `datalab_blocks.py`: Datalab JSON tree to blocks (`to_parsed_document`, `table_from_html`, `text_from_html`). `page_sizes.py`: source page sizes that turn Datalab pixel boxes into points. `locators.py`: `DATALAB_LOCATOR_KINDS`.
 - `text_files.py` (`.txt`, `.md`), `sheets.py` (`.csv`, `.xlsx`), `html_files.py` (`.html`, `.htm`), `office.py` (`.docx`, `.pptx`), `pdf_local.py` (`.pdf`).
 

@@ -16,8 +16,8 @@ from thomas_ragx.providers.usage import (
     OPERATION_EMBEDDING,
     OPERATION_RERANK,
     CallDetail,
+    record_completion_usage,
     record_input_only_usage,
-    record_reported_usage,
     rerank_meta_usage,
 )
 from thomas_ragx.providers.usage_scope import FLOW_PROBE, PLATFORM_ORG_ID, UsageLedger
@@ -26,9 +26,6 @@ from thomas_ragx.registry.model_info import litellm_model_name
 
 PROBE_TEXT: Final = "ping"
 PROBE_MAX_TOKENS: Final = 1
-PROMPT_TOKENS: Final = "prompt_tokens"
-COMPLETION_TOKENS: Final = "completion_tokens"
-COST: Final = "cost"
 # A 4xx on `dimensions` means the model cannot do it; these five say something else (key, credits, quota,
 # timeout), and blaming the model for them would hide the real cause (ruling R-8u).
 NOT_ABOUT_DIMENSIONS: Final = frozenset(
@@ -105,7 +102,7 @@ class LiteLLMModelChecker:
             raise _rejected()
         return dims
 
-    async def _probe(self, access: ProviderAccess, model: ModelRecord) -> int | None:
+    async def _check_capability(self, access: ProviderAccess, model: ModelRecord) -> int | None:
         import litellm
 
         target = litellm_model_name(access.kind, model.name)
@@ -134,16 +131,10 @@ class LiteLLMModelChecker:
             response = await litellm.acompletion(
                 model=target, messages=messages, max_tokens=PROBE_MAX_TOKENS, **self._options(access)
             )
-            usage = getattr(response, "usage", None)
-            record_reported_usage(
+            record_completion_usage(
                 ModelHandle(model, access),
-                None
-                if usage is None
-                else {key: getattr(usage, key, None) for key in (PROMPT_TOKENS, COMPLETION_TOKENS, COST)},
-                input_key=PROMPT_TOKENS,
-                output_key=COMPLETION_TOKENS,
-                cost_key=COST,
-                detail=CallDetail(OPERATION_CHAT, units=1),
+                getattr(response, "usage", None),
+                CallDetail(OPERATION_CHAT, units=1),
             )
         else:
             raise field_error("capabilities", FIELD_REQUIRED)
@@ -157,7 +148,9 @@ class LiteLLMModelChecker:
         async with self._usage.scope_if_none(org_id=PLATFORM_ORG_ID, flow=FLOW_PROBE, request_id=request_id):
             return await call()
 
-    async def _run[T](self, event: str, access: ProviderAccess, call: Callable[[], Awaitable[T]]) -> T:
+    async def _logged_call[T](
+        self, event: str, access: ProviderAccess, call: Callable[[], Awaitable[T]]
+    ) -> T:
         """One log event per call; a failure becomes a 4xx code, which the UI does not log again."""
         started = perf_counter()
         outcome = OUTCOME_ERROR
@@ -184,10 +177,14 @@ class LiteLLMModelChecker:
             )
 
     async def check(self, access: ProviderAccess, model: ModelRecord) -> None:
-        await self._run("model check completed", access, lambda: self._probe(access, model))
+        await self._logged_call(
+            "model check completed", access, lambda: self._check_capability(access, model)
+        )
 
     async def measure_embedding_dims(self, access: ProviderAccess, model: ModelRecord) -> int:
-        return await self._run("embedding probe completed", access, lambda: self._embed_once(access, model))
+        return await self._logged_call(
+            "embedding probe completed", access, lambda: self._embed_once(access, model)
+        )
 
     async def _probe_dimensions(self, access: ProviderAccess, model: ModelRecord, dimensions: int) -> int:
         try:
@@ -204,7 +201,7 @@ class LiteLLMModelChecker:
     async def probe_embedding_dimensions(
         self, access: ProviderAccess, model: ModelRecord, dimensions: int
     ) -> int:
-        return await self._run(
+        return await self._logged_call(
             "embedding dimensions probe completed",
             access,
             lambda: self._probe_dimensions(access, model, dimensions),

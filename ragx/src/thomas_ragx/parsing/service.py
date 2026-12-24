@@ -12,7 +12,7 @@ from PIL import Image
 from thomas_ragx.parsing.datalab import ConvertOutcome
 from thomas_ragx.parsing.datalab_blocks import to_parsed_document
 from thomas_ragx.parsing.locators import DATALAB_EXTENSIONS
-from thomas_ragx.parsing.model import Block, BlockType, ParsedDocument, ParseProvider, pdf_bbox
+from thomas_ragx.parsing.model import ParsedDocument, ParseProvider, whole_image_block
 from thomas_ragx.parsing.page_sizes import read_page_sizes
 from thomas_ragx.parsing.pdf_router import PdfRoute
 from thomas_ragx.parsing.registry import IMAGE_EXTENSIONS, PDF_EXTENSION, ParserRegistry
@@ -124,7 +124,7 @@ class ParseService:
             parsed = await self._local_first_parse(path, extension, converter, attributes)
         else:
             try:
-                parsed = await self._choose(path, extension, converter, attributes)
+                parsed = await self._datalab_first_parse(path, extension, converter, attributes)
             except AppError as exc:
                 if (
                     not vision_available
@@ -135,9 +135,7 @@ class ParseService:
                 with Image.open(path) as image:
                     width, height = image.size
                 parsed = ParsedDocument(
-                    (Block("image", BlockType.FIGURE, "", pdf_bbox(1, (0, 0, width, height))),),
-                    ParseProvider.LOCAL,
-                    page_count=1,
+                    (whole_image_block(width, height, ""),), ParseProvider.LOCAL, page_count=1
                 )
         if not parsed.blocks:
             raise AppError(ErrorCode.INGEST_NO_TEXT)
@@ -145,7 +143,7 @@ class ParseService:
             log.info("pdf routed local", page_count=parsed.page_count, duration_ms=elapsed_ms(started))
         return parsed
 
-    async def _choose(
+    async def _datalab_first_parse(
         self, path: Path, extension: str, converter: Converter | None, attributes: SpanAttributes
     ) -> ParsedDocument:
         datalab_type = extension in DATALAB_EXTENSIONS
@@ -153,7 +151,7 @@ class ParseService:
         if datalab_type and converter is not None:
             outcome = await self._try_datalab(converter, path, attributes, "datalab failed, parsing locally")
             if outcome is not None:
-                return await self._document(outcome, path, extension)
+                return await self._to_document(outcome, path, extension)
             outage = True
         try:
             parsed = await self._local(path, extension, attributes, degraded=datalab_type)
@@ -181,7 +179,7 @@ class ParseService:
             if outcome is None:
                 outage = True
             else:
-                rescued = await self._document(outcome, path, extension)
+                rescued = await self._to_document(outcome, path, extension)
                 if rescued.blocks:
                     return rescued  # not degraded: a rescue improves on the local result (O6-1)
         if isinstance(local, AppError):
@@ -197,12 +195,14 @@ class ParseService:
     ) -> ConvertOutcome | None:
         """Only the convert calls are guarded: a bug elsewhere must not pass for a Datalab outage."""
         try:
-            return await self._fetch(converter, path, attributes)
+            return await self._convert_with_retry(converter, path, attributes)
         except Exception as exc:  # outage, rate limit, timeout: the local parser keeps ingest going
             log.warning(failure_event, error_type=type(exc).__name__, status_code=_status_code(exc))
             return None
 
-    async def _fetch(self, converter: Converter, path: Path, attributes: SpanAttributes) -> ConvertOutcome:
+    async def _convert_with_retry(
+        self, converter: Converter, path: Path, attributes: SpanAttributes
+    ) -> ConvertOutcome:
         outcome = await self._convert(converter, path, self._mode, attributes)
         if _needs_retry(outcome, self._min_quality):
             try:
@@ -256,7 +256,7 @@ class ParseService:
         log.info("datalab convert completed", mode=mode, duration_ms=elapsed_ms(started))
         return outcome
 
-    async def _document(self, outcome: ConvertOutcome, path: Path, extension: str) -> ParsedDocument:
+    async def _to_document(self, outcome: ConvertOutcome, path: Path, extension: str) -> ParsedDocument:
         try:
             sizes = await asyncio.to_thread(read_page_sizes, path, extension)  # pixels until scaled (S9-3)
             return await asyncio.to_thread(

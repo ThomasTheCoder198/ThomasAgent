@@ -16,13 +16,14 @@ from PIL import Image
 from tenacity import AsyncRetrying
 
 from thomas_ragx.ingest.figure_filter import FigureInfo, should_describe
-from thomas_ragx.parsing.model import Block, BlockType, LocatorKind, ParsedDocument, pdf_bbox
+from thomas_ragx.parsing.model import Block, BlockType, LocatorKind, ParsedDocument, whole_image_block
 from thomas_ragx.parsing.registry import IMAGE_EXTENSIONS, PDF_EXTENSION
+from thomas_ragx.platform.constants import OUTCOME_ERROR, OUTCOME_SUCCESS
 from thomas_ragx.platform.timing import MILLISECONDS_PER_SECOND
 from thomas_ragx.platform.tracing import ATTR_SPAN_KIND
 from thomas_ragx.providers.chat import ChatRecorder
 from thomas_ragx.providers.litellm_errors import to_app_error
-from thomas_ragx.providers.usage import OPERATION_VISION, CallDetail, record_usage
+from thomas_ragx.providers.usage import OPERATION_VISION, CallDetail, record_completion_usage
 from thomas_ragx.registry.model import ModelHandle
 
 FIGURE_PROMPT: Final = (
@@ -152,12 +153,7 @@ async def describe_image_file(
         description = (
             (await describer.describe(model, output.getvalue(), caption)).replace("\x00", "").strip()
         )
-    block = Block(
-        "image",
-        BlockType.FIGURE,
-        "\n".join(filter(None, (caption, description))),
-        pdf_bbox(1, (0, 0, width, height)),
-    )
+    block = whole_image_block(width, height, "\n".join(filter(None, (caption, description))))
     return replace(parsed, blocks=(block,)), FigureStats(figures=1, described=int(bool(description)))
 
 
@@ -181,7 +177,7 @@ class LiteLLMFigureDescriber:
 
     async def _call(self, model: ModelHandle, png: bytes, caption: str) -> str:
         started = perf_counter()
-        outcome = "error"
+        outcome = OUTCOME_ERROR
         cost: float | None = None
         billed = False
         usage: Any = None
@@ -220,17 +216,15 @@ class LiteLLMFigureDescriber:
             error_code = failure.code.value
             raise failure from None
         else:
-            outcome = "success"
+            outcome = OUTCOME_SUCCESS
             return text
         finally:
             duration = perf_counter() - started
             if billed:
-                record_usage(
+                record_completion_usage(
                     model,
-                    cost=cost,
-                    input_tokens=getattr(usage, "prompt_tokens", None),
-                    output_tokens=getattr(usage, "completion_tokens", None),
-                    detail=CallDetail(
+                    usage,
+                    CallDetail(
                         OPERATION_VISION, outcome, error_code, round(duration * MILLISECONDS_PER_SECOND)
                     ),
                 )

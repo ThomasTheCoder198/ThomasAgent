@@ -15,6 +15,7 @@ from thomas_ragx.parsing.model import (
     TableData,
     text_lines,
 )
+from thomas_ragx.parsing.office import BULLET_MARKER
 from thomas_ragx.parsing.text_files import read_text
 
 # html.parser records sourceline for every tag; lxml's HTML parser does not.
@@ -60,11 +61,10 @@ SEPARATOR_TAGS: Final = frozenset(
 )
 WORD_SEPARATOR: Final = " "
 PRE_LINE_BREAK: Final = "\n"
-LIST_ITEM_PREFIX: Final = "- "
 FIRST_LINE: Final = 1
 
 
-def _rows(table: Tag) -> TableData | None:
+def _table_data(table: Tag) -> TableData | None:
     rows = [
         tuple(cell.get_text(" ", strip=True) for cell in tr.find_all(["th", "td"]))
         for tr in table.find_all("tr")
@@ -167,11 +167,11 @@ class _HtmlReader:
             heading_text = element.get_text(" ", strip=True)
             self._collector.add(BlockType.HEADING, heading_text, locator, level=HEADING_TAGS[element.name])
         elif element.name == "table":
-            table = _rows(element)
+            table = _table_data(element)
             if table is not None:
                 self._collector.add(BlockType.TABLE, "", locator, table=table)
         elif element.name in LIST_TAGS:
-            items = [LIST_ITEM_PREFIX + li.get_text(" ", strip=True) for li in element.find_all("li")]
+            items = [BULLET_MARKER + li.get_text(" ", strip=True) for li in element.find_all("li")]
             self._collector.add(BlockType.LIST, "\n".join(items), locator)
         elif element.name == "pre":
             self._collector.add(BlockType.CODE, _text_of(element, PRE_LINE_BREAK), locator)

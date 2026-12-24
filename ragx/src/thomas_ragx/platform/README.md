@@ -5,8 +5,8 @@ Owns typed config, catalog errors, safe structured logging, tracing, and retry h
 
 ## Entry points
 - `config.py`, `config.yaml`: typed configuration and non-secret defaults.
-- `constants.py`: shared HTTP status thresholds used by responses and retries.
-- `errors.py`: AppError and language selection.
+- `constants.py`: shared HTTP status thresholds used by responses and retries, and the `OUTCOME_SUCCESS` / `OUTCOME_ERROR` values of provider-call logs, metrics and ledger rows.
+- `errors.py`: AppError, language selection and the `field_error` / `fields_error` builders for `details.fields`.
 - `error_codes_gen.py`: shared definitions covering authentication, internal service-token validation, and provider/model registry errors.
 - `http_response.py`: success_body, error_response, request_id_of, and exception handlers; error bodies carry `requestId`.
 - `request_id.py`: shared request id header, pattern and prefixes (mirrored from `contracts/request-id.json`, checked by `test_request_id.py`), `is_valid_request_id`, `accept_request_id`, and `new_job_id` (the `job_` id for work with no inbound request: worker jobs, sweeps, CLI replays).

@@ -4,7 +4,6 @@ import os
 import socket
 from collections.abc import Mapping
 from datetime import timedelta
-from functools import partial
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -24,9 +23,7 @@ from thomas_ragx.db.outbox import (
 from thomas_ragx.ingest.indexing import create_indexing
 from thomas_ragx.ingest.pipeline import IngestPipeline
 from thomas_ragx.parsing.datalab import create_converter
-from thomas_ragx.parsing.pdf_router import route_pdf
-from thomas_ragx.parsing.registry import local_registry
-from thomas_ragx.parsing.service import ParseService
+from thomas_ragx.parsing.factory import create_parse_service
 from thomas_ragx.platform.config import Config
 from thomas_ragx.platform.retry import backoff_seconds
 from thomas_ragx.platform.tracing import ATTR_ORG_ID, ATTR_REQUEST_ID
@@ -134,24 +131,8 @@ async def run_worker(config: Config, resources: Resources, tracer: Tracer, stop:
 async def _run_worker(
     config: Config, resources: Resources, tracer: Tracer, stop: asyncio.Event, metrics: WorkerMetrics
 ) -> None:
-    parser = ParseService(
-        local_registry(),
-        create_converter(config),
-        mode=config.datalab_mode,
-        retry_mode=config.datalab_retry_mode,
-        local_first_extensions=config.local_first_extensions,
-        min_quality=config.datalab_min_quality,
-        tracer=tracer,
-        pdf_route=(
-            partial(
-                route_pdf,
-                min_chars_per_page=config.pdf_local_min_chars_per_page,
-                min_text_page_ratio=config.pdf_local_min_text_page_ratio,
-                tables_to_datalab=config.pdf_local_tables_to_datalab,
-            )
-            if config.pdf_local_first_enabled
-            else None
-        ),
+    parser = create_parse_service(
+        config, tracer, create_converter(config), route_local_pdfs=config.pdf_local_first_enabled
     )
     registry = create_registry_service(config, resources.pool)
     indexing = create_indexing(config, resources, registry, metrics)

@@ -115,7 +115,6 @@
     },
     "emptyTitle": "Chưa có kết nối MCP client",
     "emptyBody": "Kết nối tới MCP server bên ngoài để Agent dùng công cụ của chúng.",
-    "empty": "Chưa có kết nối MCP client. Kết nối một MCP server để khám phá công cụ.",
     "lastChecked": "Kiểm tra lần cuối",
     "neverChecked": "Chưa kiểm tra",
     "toolCount": "{count} công cụ",
@@ -150,7 +149,6 @@
     "testFailed": "Thử kết nối thất bại",
     "refresh": "Làm mới công cụ",
     "refreshed": "Đã làm mới công cụ",
-    "tools": "Công cụ",
     "noTools": "Chưa có công cụ hiện tại. Hãy thử kết nối và làm mới công cụ.",
     "reviewHint": "Công cụ thay đổi chưa khả dụng cho đến khi được xem lại. Đổi chính sách cũng xác nhận việc xem lại.",
     "connect": "Kết nối",
@@ -221,9 +219,6 @@
     "jwksHint": "Dùng URL core có thể truy cập từ bên ngoài với đường dẫn này. Chuyển tiếp API của frontend không phục vụ JWKS.",
     "calls": "Lịch sử gọi gần đây",
     "noCalls": "Chưa có lần gọi nào.",
-    "time": "Thời gian",
-    "tool": "Công cụ",
-    "status": "Trạng thái",
     "duration": "Thời lượng",
     "approval": "Phê duyệt",
     "errorCode": "Mã lỗi",
@@ -284,7 +279,6 @@
     "modelDescription": "Mô tả gửi cho model"
   },
   "common": {
-    "appName": "ThomasAgent",
     "loading": "Đang tải…",
     "retry": "Thử lại",
     "cancel": "Huỷ",
@@ -347,8 +341,6 @@
     "deleteConversationDone": "Đã xoá hội thoại."
   },
   "empty": {
-    "toolsTitle": "Chưa kết nối công cụ nào",
-    "toolsBody": "App, MCP client và Composio sẽ xuất hiện ở đây từ M3.",
     "recentsEmpty": "Hội thoại gần đây sẽ hiện ở đây."
   },
   "chat": {
@@ -387,8 +379,6 @@
     "details": "Chi tiết",
     "hideDetails": "Ẩn chi tiết",
     "stepCount": "{count, plural, other {# bước}}",
-    "showSteps": "Hiện các bước",
-    "hideSteps": "Ẩn các bước",
     "chunks": "{chunks, plural, other {# đoạn}} từ {docs, plural, other {# tài liệu}}",
     "toolKbSearch": "Tìm trong KB <b>{source}</b>",
     "toolKbRead": "Đọc mục <b>{section}</b> · {file}",
@@ -463,14 +453,11 @@
     "sourcesHint": "Bật Apps, MCP client và Composio cho Agent này. Quản lý chính sách công cụ tại trang Công cụ.",
     "mcpTitle": "MCP client",
     "composioTitle": "Composio",
-    "composioSettings": "Cài đặt Composio",
     "composioLoadFailed": "Không tải được Composio.",
     "addComposio": "Thiết lập Composio",
     "mcpLoadFailed": "Không tải được MCP client.",
     "addMcp": "Kết nối MCP server",
-    "serverSettings": "Cài đặt máy chủ",
     "appsTitle": "Apps",
-    "appsHint": "Bật Custom App cho Agent này. Chính sách công cụ áp dụng cho cả tổ chức và được quản lý ở trang Tools.",
     "appsLoadFailed": "Không tải được danh sách App.",
     "sourcesLoadFailed": "Không tải được các nguồn công cụ đã bật cho Agent này.",
     "toolsUsage": "Agent đang dùng {count} / {max} công cụ",
@@ -480,10 +467,8 @@
     "sourceToolCount": "{count} công cụ",
     "manage": "Quản lý",
     "toolsTooMany": "Quá nhiều công cụ cho một Agent (giới hạn {max}).",
-    "saveTools": "Lưu công cụ",
     "toolsSaved": "Đã lưu công cụ",
     "addApp": "Thêm Custom App",
-    "appSettings": "Cài đặt App",
     "toolsLeaveTitle": "Bỏ thay đổi công cụ?",
     "toolsLeaveHint": "Thay đổi các nguồn công cụ đã bật chưa được lưu.",
     "toolsStay": "Tiếp tục chỉnh sửa",
@@ -492,7 +477,6 @@
     "subtitle": "Mỗi Agent có instructions riêng, đúng một Knowledge Base và các nguồn công cụ của nó.",
     "toolCount": "{count, plural, other {# công cụ}}",
     "empty": "Chưa có agent nào.",
-    "back": "Tất cả Agents",
     "tabsLabel": "Cài đặt Agent",
     "tabOverview": "Tổng quan",
     "tabInstructions": "Instructions",
@@ -616,8 +600,7 @@
   },
   "errors": {
     "requestId": "(Mã yêu cầu: {id})",
-    "generic": "Đã có lỗi xảy ra. Vui lòng thử lại.",
-    "network": "Không kết nối được tới máy chủ."
+    "generic": "Đã có lỗi xảy ra. Vui lòng thử lại."
   },
   "preferences": {
     "menu": "Tuỳ chọn",
@@ -763,7 +746,6 @@
     "searchLabel": "Tìm tổ chức",
     "searchPlaceholder": "Tìm tổ chức…",
     "noMatch": "Không có tổ chức khớp",
-    "listFailed": "Không tải được danh sách tổ chức",
     "namePlaceholder": "VD: Công ty Acme",
     "delete": "Xoá tổ chức",
     "deleteBody": "Xoá {name}? Bạn có thể khôi phục trong {days} ngày. Sau đó, toàn bộ dữ liệu sẽ bị xoá vĩnh viễn. Nhập chính xác tên hiện tại để xác nhận.",
@@ -1030,7 +1012,6 @@
       "alreadyAdded": "Đã có trong eval dataset"
     },
     "stepsLabel": "Các bước của lượt chạy",
-    "axisLabel": "Thời gian từ lúc lượt chạy bắt đầu",
     "loading": "Đang tải chi tiết lượt chạy…",
     "updating": "Đang cập nhật chi tiết lượt chạy…",
     "zeroDuration": "Bước không tốn thời gian",
@@ -1284,17 +1265,14 @@
     "loadFailed": "Không tải được",
     "requestId": "Mã yêu cầu {id}",
     "retry": "Thử lại",
-    "loading": "Đang tải danh sách",
-    "loadingMore": "Đang tải thêm",
-    "empty": "Chưa có mục nào"
+    "loading": "Đang tải danh sách"
   },
   "pager": {
     "label": "Phân trang",
     "prev": "Trang trước",
     "next": "Trang sau",
     "page": "Trang {page}",
-    "pageOf": "Trang {page} / {total}",
-    "range": "{from}–{to} trong {total}"
+    "pageOf": "Trang {page} / {total}"
   },
   "mcpServer": {
     "tabLabel": "MCP server",

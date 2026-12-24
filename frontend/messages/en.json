@@ -115,7 +115,6 @@
     },
     "emptyTitle": "No MCP client connections yet",
     "emptyBody": "Connect to outside MCP servers so Agents can use their tools.",
-    "empty": "No MCP client connections yet. Connect an MCP server to discover its tools.",
     "lastChecked": "Last checked",
     "neverChecked": "Never",
     "toolCount": "{count} tools",
@@ -150,7 +149,6 @@
     "testFailed": "Connection test failed",
     "refresh": "Refresh tools",
     "refreshed": "Tools refreshed",
-    "tools": "Tools",
     "noTools": "No current tools. Test the connection and refresh tools.",
     "reviewHint": "Changed tools are unavailable until reviewed. A policy change also confirms review.",
     "connect": "Connect",
@@ -221,9 +219,6 @@
     "jwksHint": "Use core's externally reachable URL with this path. The frontend's API rewrite does not serve JWKS.",
     "calls": "Recent calls",
     "noCalls": "No calls yet.",
-    "time": "Time",
-    "tool": "Tool",
-    "status": "Status",
     "duration": "Duration",
     "approval": "Approval",
     "errorCode": "Error code",
@@ -284,7 +279,6 @@
     "modelDescription": "Description sent to the model"
   },
   "common": {
-    "appName": "ThomasAgent",
     "loading": "Loading…",
     "retry": "Retry",
     "cancel": "Cancel",
@@ -347,8 +341,6 @@
     "deleteConversationDone": "Conversation deleted."
   },
   "empty": {
-    "toolsTitle": "No tools connected",
-    "toolsBody": "Apps, MCP client and Composio will appear here from M3.",
     "recentsEmpty": "Recent conversations will show up here."
   },
   "chat": {
@@ -387,8 +379,6 @@
     "details": "Details",
     "hideDetails": "Hide details",
     "stepCount": "{count, plural, one {# step} other {# steps}}",
-    "showSteps": "Show steps",
-    "hideSteps": "Hide steps",
     "chunks": "{chunks, plural, one {# passage} other {# passages}} from {docs, plural, one {# document} other {# documents}}",
     "toolKbSearch": "Searched KB <b>{source}</b>",
     "toolKbRead": "Read <b>{section}</b> · {file}",
@@ -463,14 +453,11 @@
     "sourcesHint": "Enable Apps, MCP client and Composio for this Agent. Manage tool policies on Tools.",
     "mcpTitle": "MCP client",
     "composioTitle": "Composio",
-    "composioSettings": "Composio settings",
     "composioLoadFailed": "Could not load Composio.",
     "addComposio": "Set up Composio",
     "mcpLoadFailed": "Could not load MCP client.",
     "addMcp": "Connect an MCP server",
-    "serverSettings": "Server settings",
     "appsTitle": "Apps",
-    "appsHint": "Enable Custom Apps for this Agent. Tool policies apply across the org and are managed on Tools.",
     "appsLoadFailed": "Could not load Apps.",
     "sourcesLoadFailed": "Could not load this Agent's enabled tool sources.",
     "toolsUsage": "This Agent uses {count} of {max} tools",
@@ -480,10 +467,8 @@
     "sourceToolCount": "{count, plural, one {# tool} other {# tools}}",
     "manage": "Manage",
     "toolsTooMany": "Too many tools for one Agent (limit {max}).",
-    "saveTools": "Save tools",
     "toolsSaved": "Tools saved",
     "addApp": "Add a Custom App",
-    "appSettings": "App settings",
     "toolsLeaveTitle": "Discard tool changes?",
     "toolsLeaveHint": "Your changes to enabled tool sources have not been saved.",
     "toolsStay": "Keep editing",
@@ -492,7 +477,6 @@
     "subtitle": "Each Agent has its own instructions, exactly one Knowledge Base and its tool sources.",
     "toolCount": "{count, plural, one {# tool} other {# tools}}",
     "empty": "No agents yet.",
-    "back": "All Agents",
     "tabsLabel": "Agent settings",
     "tabOverview": "Overview",
     "tabInstructions": "Instructions",
@@ -616,8 +600,7 @@
   },
   "errors": {
     "requestId": "(Request ID: {id})",
-    "generic": "Something went wrong. Please try again.",
-    "network": "Could not reach the server."
+    "generic": "Something went wrong. Please try again."
   },
   "preferences": {
     "menu": "Preferences",
@@ -763,7 +746,6 @@
     "searchLabel": "Search organizations",
     "searchPlaceholder": "Search organizations…",
     "noMatch": "No organization matches",
-    "listFailed": "Could not load organizations",
     "namePlaceholder": "e.g. Acme Corp",
     "delete": "Delete organization",
     "deleteBody": "Delete {name}? You can restore it for {days} days. After that, all its data is permanently deleted. Type its current name exactly to confirm.",
@@ -1030,7 +1012,6 @@
       "alreadyAdded": "Already in the eval dataset"
     },
     "stepsLabel": "Run steps",
-    "axisLabel": "Time since the run started",
     "loading": "Loading run details…",
     "updating": "Updating run details…",
     "zeroDuration": "Zero duration",
@@ -1284,17 +1265,14 @@
     "loadFailed": "Could not load",
     "requestId": "Request ID {id}",
     "retry": "Retry",
-    "loading": "Loading list",
-    "loadingMore": "Loading more",
-    "empty": "Nothing here yet"
+    "loading": "Loading list"
   },
   "pager": {
     "label": "Pagination",
     "prev": "Previous page",
     "next": "Next page",
     "page": "Page {page}",
-    "pageOf": "Page {page} of {total}",
-    "range": "{from}–{to} of {total}"
+    "pageOf": "Page {page} of {total}"
   },
   "mcpServer": {
     "tabLabel": "MCP server",

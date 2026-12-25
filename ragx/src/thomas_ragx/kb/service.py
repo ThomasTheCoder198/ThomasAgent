@@ -18,7 +18,7 @@ from thomas_ragx.db.pool import Connection, Pool, transaction
 from thomas_ragx.kb import repository
 from thomas_ragx.kb.model import DEFAULT_KB_NAME, KnowledgeBase, Org
 from thomas_ragx.platform.error_codes_gen import ErrorCode
-from thomas_ragx.platform.errors import FIELD_INVALID, AppError, field_error
+from thomas_ragx.platform.errors import FIELD_INVALID, AppError, field_conflict, field_error
 from thomas_ragx.platform.pagination import (
     FIELD_CURSOR,
     decode_cursor,
@@ -32,6 +32,7 @@ from thomas_ragx.registry.service import LLMProviderService
 
 KB_CURSOR_PARTS: Final = 3
 EMBEDDING_DIMENSIONS_FIELD: Final = "embeddingDimensions"
+NAME_FIELD: Final = "name"
 CODE_TOO_LARGE: Final = "TOO_LARGE"
 FLAG_SET: Final = "1"
 FLAG_CLEAR: Final = "0"
@@ -180,7 +181,7 @@ class KnowledgeBaseService:
                 )
                 created = await repository.get_kb(conn, caller.org_id, kb_id)
         except pg_errors.UniqueViolation:
-            raise AppError(ErrorCode.CONFLICT) from None
+            raise field_conflict(NAME_FIELD) from None
         if created is None:
             raise AppError(ErrorCode.INTERNAL_ERROR)
         return created
@@ -201,7 +202,7 @@ class KnowledgeBaseService:
                     raise AppError(ErrorCode.KB_NOT_FOUND)
                 renamed = await repository.get_kb(conn, caller.org_id, kb_id)
         except pg_errors.UniqueViolation:
-            raise AppError(ErrorCode.CONFLICT) from None
+            raise field_conflict(NAME_FIELD) from None
         if renamed is None:
             raise AppError(ErrorCode.KB_NOT_FOUND)
         return renamed

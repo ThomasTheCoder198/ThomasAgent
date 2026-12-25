@@ -6,6 +6,7 @@ from thomas_ragx.platform.error_codes_gen import ERROR_DEFINITIONS, ErrorCode
 # `details.fields[].code` values shared by more than one validator.
 FIELD_INVALID: Final = "INVALID"
 FIELD_REQUIRED: Final = "REQUIRED"
+FIELD_TAKEN: Final = "TAKEN"
 
 
 class Lang(StrEnum):
@@ -51,3 +52,8 @@ def fields_error(fields: list[dict[str, str]]) -> AppError:
 
 def field_error(field: str, code: str) -> AppError:
     return fields_error([{"field": field, "code": code}])
+
+
+def field_conflict(field: str) -> AppError:
+    """A unique value that already exists, in the same `details.fields` shape (core's `FieldConflict`)."""
+    return AppError(ErrorCode.CONFLICT, details={"fields": [{"field": field, "code": FIELD_TAKEN}]})

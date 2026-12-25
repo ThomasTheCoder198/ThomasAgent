@@ -110,6 +110,11 @@ async def test_kb_crud_and_default_kb_rules(pool: Pool) -> None:
         assert created.json()["data"]["name"] == "Chính sách"
         duplicate = await client.post("/v1/knowledge-bases", json={"name": "Chính sách"}, headers=write)
         assert duplicate.json()["error"]["code"] == "CONFLICT"
+        taken = {"fields": [{"field": "name", "code": "TAKEN"}]}
+        assert duplicate.json()["error"]["details"] == taken  # the dialog puts the message on the name field
+        await client.post("/v1/knowledge-bases", json={"name": "Đã có"}, headers=write)
+        clash = await client.patch(f"/v1/knowledge-bases/{kb_id}", json={"name": "Đã có"}, headers=write)
+        assert (clash.status_code, clash.json()["error"]["details"]) == (409, taken)
         renamed = await client.patch(
             f"/v1/knowledge-bases/{kb_id}", json={"name": "Quy trình"}, headers=write
         )

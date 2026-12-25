@@ -21,7 +21,7 @@ from thomas_ragx.kb import file_repository as files
 from thomas_ragx.kb import repository as kbs
 from thomas_ragx.kb.model import DownloadLink, KbFile, UploadSlot, UploadTicket
 from thomas_ragx.kb.presign import UrlSigner
-from thomas_ragx.kb.service import require_org
+from thomas_ragx.kb.service import NAME_FIELD, require_org
 from thomas_ragx.kb.storage import PREVIEW_BUCKET, RAW_BUCKET, ObjectStorage, preview_key, raw_key
 from thomas_ragx.kb.upload import content_type_for, normalize_file_name
 from thomas_ragx.platform.error_codes_gen import ErrorCode
@@ -29,7 +29,6 @@ from thomas_ragx.platform.errors import FIELD_INVALID, AppError, field_error
 from thomas_ragx.platform.pagination import decode_time_cursor, encode_time_cursor, page_params, split_page
 
 IDEMPOTENCY_KEY_PATTERN: Final = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
-NAME_FIELD: Final = "name"
 SIZE_FIELD: Final = "sizeBytes"
 FILE_FIELD: Final = "file"
 IDEMPOTENCY_KEY_FIELD: Final = "Idempotency-Key"

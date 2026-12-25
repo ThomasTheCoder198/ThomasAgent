@@ -20,13 +20,12 @@ from thomas_ragx.kb.file_service import (
     CODE_MISSING,
     CODE_SIZE_MISMATCH,
     FILE_FIELD,
-    NAME_FIELD,
     SIZE_FIELD,
     FileService,
 )
 from thomas_ragx.kb.model import KbFile
 from thomas_ragx.kb.presign import UrlSigner
-from thomas_ragx.kb.service import require_org
+from thomas_ragx.kb.service import NAME_FIELD, require_org
 from thomas_ragx.kb.storage import ATTACHMENT_BUCKET, MARKDOWN_SUFFIX, ObjectStorage, attachment_key
 from thomas_ragx.kb.upload import content_type_for, normalize_file_name
 from thomas_ragx.parsing.service import ParseService

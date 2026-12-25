@@ -41,7 +41,7 @@ func notOfKind(kindParam string) string {
 }
 
 // platformAdminKind is the users.kind of the admin whose conversations stay private.
-var platformAdminKind = string(authmodel.KindPlatformAdmin)
+const platformAdminKind = string(authmodel.KindPlatformAdmin)
 
 // ConversationRepo stores an org's conversations; every method scopes by tenant and the owner in ctx: the signed-in
 // user or, on a widget run, the visitor (visitorctx), on an MCP run, the key (mcpcaller).

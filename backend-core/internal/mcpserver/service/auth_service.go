@@ -183,7 +183,7 @@ func (s *MCPAuthServiceImpl) countFailure(ctx context.Context, ip string) {
 	// The caller already gets a 401; a limiter outage here only means this failure is not counted, and the next
 	// request's Peek fails closed.
 	if _, err := s.Failures.Allow(ctx, s.failureLimit(), ip); err != nil {
-		s.Log.WarnContext(ctx, "mcp auth failure counter unavailable", "error", err)
+		s.Log.WarnContext(ctx, "mcp auth failure counter unavailable", logging.FieldError, err)
 	}
 }
 

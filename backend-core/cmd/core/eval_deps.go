@@ -66,10 +66,12 @@ func (rt *coreRuntime) openEvalDeps(ctx context.Context) (*evalDeps, error) {
 	}
 	repos := rt.initRepositoryContainer(pool)
 	_, resolve := newModelServices(pool, cipher, clients, repos)
-	provisionPolicy := retry.NewPolicy(rt.cfg.Retry)
+	// `eval setup` provisions from the command line, with no HTTP request to finish inside, so it keeps the general retry
+	// budget rather than rt.provisionPolicy.
+	setupPolicy := retry.NewPolicy(rt.cfg.Retry)
 	return &evalDeps{
 		rt: rt, pool: pool, clients: clients, repos: repos, resolve: resolve,
-		orgs:   orgservice.NewOrganizationService(pool, repos.OrganizationRepo, clients.Ragx, provisionPolicy, uuid.NewString),
+		orgs:   orgservice.NewOrganizationService(pool, repos.OrganizationRepo, clients.Ragx, setupPolicy, uuid.NewString),
 		agents: agentservice.NewAgentService(pool, repos.AgentRepo, clients.Ragx, resolve, rt.log),
 		ledger: newLedgerService(pool, repos), budget: rt.newBudgetService(pool, repos),
 	}, nil

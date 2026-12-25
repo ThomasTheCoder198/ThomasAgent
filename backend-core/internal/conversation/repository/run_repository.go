@@ -26,7 +26,7 @@ const (
 )
 
 // emptyDetail is what a step without diagnostics stores and reads back.
-var emptyDetail = json.RawMessage(`{}`)
+const emptyDetail = `{}`
 
 // RunRepo stores runs and their steps; every method scopes by the tenant in ctx.
 type RunRepo interface {
@@ -308,7 +308,7 @@ func (runRepo) InsertFencedStep(ctx context.Context, db postgres.DBTX, lease mod
 // detailOf is the step's diagnostics, never empty.
 func detailOf(step model.RunStep) json.RawMessage {
 	if len(step.Detail) == 0 {
-		return emptyDetail
+		return json.RawMessage(emptyDetail)
 	}
 	return step.Detail
 }

@@ -11,7 +11,7 @@ Domain types and rules of the widget registry. No I/O.
 - `NewPublicKey`, `IsPublicKey` (`key.go`): the `wk_` + 24 base62 key (R4), drawn without modulo bias by `platform/base62`.
 
 ## Dependencies
-- Uses: named catalog errors, `github.com/google/uuid`, the existing `golang.org/x/net/idna` dependency
+- Uses: `chat/model` (source-id prefix, metadata key), `chat/uistream`, `conversation/model`, `platform/base62`, `platform/ragx`, named catalog errors, `github.com/google/uuid`, the existing `golang.org/x/net/idna` dependency
 - Used by: `widget/repository`, `widget/service`, `widget/dto`, `widget/controller`
 
 ## Run & test

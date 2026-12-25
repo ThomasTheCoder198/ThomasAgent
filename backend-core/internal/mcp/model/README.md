@@ -13,7 +13,7 @@ Domain types of an MCP server and the rules that need no I/O: field validation, 
 - `DefaultPolicy` (R5), `StatusForError` (probe failure → status and catalog code), `TestResult`, `ServerDetail`, `StatusUpdate` (`tool.go`).
 
 ## Dependencies
-- Uses: `internal/errors`, `customapp/model` (`Policy`, `ToolView`), `platform/mcpx` (`Transport`, `ToolAnnotations`)
+- Uses: `internal/errors`, `customapp/model` (`Policy`, `ToolView`), `platform/mcpx` (`Transport`, `ToolAnnotations`), `platform/outbound` (`IsSupportedScheme`)
 - Used by: `mcp/service`, `mcp/repository`, `mcp/dto`
 
 ## Run & test

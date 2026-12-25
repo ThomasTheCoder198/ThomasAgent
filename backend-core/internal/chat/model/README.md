@@ -15,7 +15,7 @@ Defines chat requests, run events, citation metadata (flags and the regenerated 
 - `ToolApprovalRequest` and `Finish.Parked` — a call that waits for the owner's approval, and the terminal event of a run that ended parked (the stream shows a plain `finish`). `ParkedRun` is the state stored in `runs.pending_approval` (version 1): the run's own messages ending with the model message that asked, one response slot per tool request (`nil` = the parked `ask` call), the source numbering (`Sources`, `NextSource` = the counter, the next new source is `NextSource+1`), `StepsUsed`, `ChainCostUSD` and `OriginRunID`.
 
 ## Dependencies
-- Uses: shared error catalog and UUIDs.
+- Uses: `conversation/model` (roles, channels, triggers, part states), `approval/model`, shared error catalog and UUIDs.
 - Used by: chat run service, `internal/chat/uistream`, `eval`, `mcpserver` and `widget`.
 
 ## Run & test

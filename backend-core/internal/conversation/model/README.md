@@ -12,7 +12,7 @@ Domain types of conversations, messages, runs and run steps, plus the paging typ
 - `ConversationDetail.LastRun` is the latest run as a `RunSummary` (nil when none); `RunSummary.CostUSD` is nil for an open run or when nothing was priced, never 0 for unknown.
 
 ## Dependencies
-- Uses: `github.com/google/uuid`
+- Uses: `approval/model`, `internal/errors`, `github.com/google/uuid`
 - Used by: `conversation/repository` and the later conversation layers
 
 ## Run & test

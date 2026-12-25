@@ -120,14 +120,11 @@ func (s *VisitorServiceImpl) conversations(ctx context.Context, agent uuid.UUID,
 	var at *time.Time
 	var after string
 	if params.Cursor != "" {
-		parsed, cid, err := pagination.DecodeTime(params.Cursor)
+		parsed, cid, err := pagination.DecodeTimeID(params.Cursor)
 		if err != nil {
 			return pagination.Page[model.VisitorConversation]{}, err
 		}
-		if _, err := uuid.Parse(cid); err != nil {
-			return pagination.Page[model.VisitorConversation]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
-		}
-		at, after = &parsed, cid
+		at, after = &parsed, cid.String()
 	}
 	items, err := s.Visitors.Conversations(ctx, s.DB, w.ID, id, session, at, after, params.Fetch())
 	if err != nil {

@@ -416,15 +416,11 @@ func (s *AppServiceImpl) OfferedExternalTools(ctx context.Context, agentID uuid.
 func (s *AppServiceImpl) ListToolCalls(ctx context.Context, q appmodel.ToolCallQuery) (pagination.Page[appmodel.ToolCallRow], error) {
 	var after *appmodel.ToolCallPosition
 	if q.Params.Cursor != "" {
-		at, id, err := pagination.DecodeTime(q.Params.Cursor)
+		at, id, err := pagination.DecodeTimeID(q.Params.Cursor)
 		if err != nil {
 			return pagination.Page[appmodel.ToolCallRow]{}, err
 		}
-		parsed, err := uuid.Parse(id)
-		if err != nil {
-			return pagination.Page[appmodel.ToolCallRow]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
-		}
-		after = &appmodel.ToolCallPosition{At: at, ID: parsed}
+		after = &appmodel.ToolCallPosition{At: at, ID: id}
 	}
 	var page pagination.Page[appmodel.ToolCallRow]
 	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {

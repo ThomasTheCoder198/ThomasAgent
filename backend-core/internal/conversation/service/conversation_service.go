@@ -90,15 +90,11 @@ func (s *ConversationServiceImpl) List(ctx context.Context, params pagination.Pa
 	var after *time.Time
 	var afterID uuid.UUID
 	if params.Cursor != "" {
-		at, id, err := pagination.DecodeTime(params.Cursor)
+		at, id, err := pagination.DecodeTimeID(params.Cursor)
 		if err != nil {
 			return pagination.Page[model.ConversationSummary]{}, err
 		}
-		parsed, err := uuid.Parse(id)
-		if err != nil {
-			return pagination.Page[model.ConversationSummary]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
-		}
-		after, afterID = &at, parsed
+		after, afterID = &at, id
 	}
 	rows, err := s.conversations.ListPage(ctx, s.pool, after, afterID, params.Fetch(), s.listScope(ctx))
 	if err != nil {

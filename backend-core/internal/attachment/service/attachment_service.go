@@ -330,14 +330,11 @@ func (s *AttachmentServiceImpl) List(ctx context.Context, conversationID uuid.UU
 	var after *time.Time
 	var afterID uuid.UUID
 	if params.Cursor != "" {
-		at, id, err := pagination.DecodeTime(params.Cursor)
+		at, id, err := pagination.DecodeTimeID(params.Cursor)
 		if err != nil {
 			return pagination.Page[model.View]{}, err
 		}
-		if afterID, err = uuid.Parse(id); err != nil {
-			return pagination.Page[model.View]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
-		}
-		after = &at
+		after, afterID = &at, id
 	}
 	rows, err := s.deps.Repo.ListPage(ctx, s.deps.DB, conversationID, after, afterID, params.Fetch())
 	if err != nil {

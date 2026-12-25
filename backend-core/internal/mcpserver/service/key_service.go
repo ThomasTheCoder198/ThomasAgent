@@ -111,14 +111,11 @@ func (s *MCPKeyServiceImpl) List(ctx context.Context, agentID uuid.UUID, params 
 
 // decodeKeyCursor reads a keys cursor; its id is a key id, which core generated, never client text.
 func decodeKeyCursor(cursor string) (time.Time, string, error) {
-	at, id, err := pagination.DecodeTime(cursor)
+	at, id, err := pagination.DecodeTimeID(cursor)
 	if err != nil {
 		return time.Time{}, "", err
 	}
-	if _, err := uuid.Parse(id); err != nil {
-		return time.Time{}, "", errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
-	}
-	return at, id, nil
+	return at, id.String(), nil
 }
 
 func (s *MCPKeyServiceImpl) Create(ctx context.Context, agentID uuid.UUID, in model.KeyInput) (model.KeyView, string, error) {

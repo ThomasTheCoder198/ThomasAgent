@@ -118,15 +118,11 @@ func (s *CandidateServiceImpl) Add(ctx context.Context, userID, runID uuid.UUID,
 func (s *CandidateServiceImpl) List(ctx context.Context, userID uuid.UUID, params pagination.Params) (pagination.Page[model.Candidate], error) {
 	var after *model.CandidateCursor
 	if params.Cursor != "" {
-		at, id, err := pagination.DecodeTime(params.Cursor)
+		at, id, err := pagination.DecodeTimeID(params.Cursor)
 		if err != nil {
 			return pagination.Page[model.Candidate]{}, err
 		}
-		parsed, err := uuid.Parse(id)
-		if err != nil {
-			return pagination.Page[model.Candidate]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
-		}
-		after = &model.CandidateCursor{CreatedAt: at, ID: parsed}
+		after = &model.CandidateCursor{CreatedAt: at, ID: id}
 	}
 	rows, err := s.repo.List(ctx, s.db, userID, params.Fetch(), after)
 	if err != nil {

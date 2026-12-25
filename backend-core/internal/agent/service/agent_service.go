@@ -71,14 +71,11 @@ func (s *AgentServiceImpl) List(ctx context.Context, params pagination.Params, q
 	var afterAt *time.Time
 	var afterID string
 	if params.Cursor != "" {
-		at, id, err := pagination.DecodeTime(params.Cursor)
+		at, id, err := pagination.DecodeTimeID(params.Cursor)
 		if err != nil {
 			return pagination.Page[model.Agent]{}, err
 		}
-		if _, err := uuid.Parse(id); err != nil {
-			return pagination.Page[model.Agent]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
-		}
-		afterAt, afterID = &at, id
+		afterAt, afterID = &at, id.String()
 	}
 	rows, err := s.agents.ListAgents(ctx, s.pool, afterAt, afterID, pagination.SearchPattern(q), params.Fetch())
 	if err != nil {

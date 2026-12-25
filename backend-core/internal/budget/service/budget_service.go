@@ -345,8 +345,7 @@ func (s *BudgetServiceImpl) limits(ctx context.Context, db postgres.DBTX) (model
 
 // today returns the UTC day the clock is in and the instant it ends (D3), whatever zone the injected clock reports.
 func (s *BudgetServiceImpl) today() (day, next time.Time) {
-	now := s.now().UTC()
-	day = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	day = model.UTCDay(s.now())
 	return day, day.AddDate(0, 0, 1)
 }
 
@@ -413,10 +412,10 @@ func orgTenant(ctx context.Context) (string, error) {
 
 func budgetExceeded(scope string, spent, limit float64, resetsAt time.Time) error {
 	return errors.ErrBudgetDailyExceeded.WithDetails(map[string]any{
-		model.DetailScope: scope,
-		detailSpentUSD:    spent,
-		detailLimitUSD:    limit,
-		detailResetsAt:    resetsAt.Format(time.RFC3339),
+		model.DetailScope:    scope,
+		detailSpentUSD:       spent,
+		detailLimitUSD:       limit,
+		model.DetailResetsAt: resetsAt.Format(time.RFC3339),
 	})
 }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
+	budgetmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
@@ -188,15 +189,9 @@ func (s *WidgetServiceImpl) Delete(ctx context.Context, agentID uuid.UUID) (int,
 	return removed, errors.Normalize(err)
 }
 
-// utcDay is the start of the UTC day t falls in.
-func utcDay(t time.Time) time.Time {
-	t = t.UTC()
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
-}
-
 // view adds the derived fields. "Today" is the UTC day, like every budget in core (D3).
 func (s *WidgetServiceImpl) view(ctx context.Context, widget model.Widget) (model.WidgetView, error) {
-	spend, err := s.Widgets.SpendSince(ctx, s.DB, widget.ID, utcDay(s.Now()))
+	spend, err := s.Widgets.SpendSince(ctx, s.DB, widget.ID, budgetmodel.UTCDay(s.Now()))
 	if err != nil {
 		return model.WidgetView{}, errors.Normalize(err)
 	}

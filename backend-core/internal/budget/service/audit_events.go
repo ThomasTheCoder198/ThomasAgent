@@ -19,5 +19,4 @@ const (
 const (
 	detailSpentUSD = "spentUsd"
 	detailLimitUSD = "limitUsd"
-	detailResetsAt = "resetsAt"
 )

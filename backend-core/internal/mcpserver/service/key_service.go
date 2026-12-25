@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
+	budgetmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/repository"
@@ -228,7 +229,7 @@ func (s *MCPKeyServiceImpl) views(ctx context.Context, keys []model.Key) ([]mode
 	for _, k := range keys {
 		ids = append(ids, k.ID)
 	}
-	usage, err := s.Keys.UsageToday(ctx, s.DB, ids, utcDay(now))
+	usage, err := s.Keys.UsageToday(ctx, s.DB, ids, budgetmodel.UTCDay(now))
 	if err != nil {
 		return nil, errors.Normalize(err)
 	}

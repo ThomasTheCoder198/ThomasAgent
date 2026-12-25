@@ -18,8 +18,6 @@ import (
 )
 
 const (
-	// detailBudgetResetsAt is when the cap that refused the run starts over: the next 00:00 UTC.
-	detailBudgetResetsAt = "resetsAt"
 	budgetAlertKeyPrefix = "budget-exceeded"
 )
 
@@ -113,7 +111,7 @@ func (s *WidgetBudgetImpl) blocked(ctx context.Context, w model.Widget, scope st
 		s.alertOnce(ctx, w, scope, day, next)
 	}
 	return errors.ErrWidgetBudgetExceeded.WithDetails(map[string]any{
-		budgetmodel.DetailScope: scope, detailBudgetResetsAt: next.Format(time.RFC3339),
+		budgetmodel.DetailScope: scope, budgetmodel.DetailResetsAt: next.Format(time.RFC3339),
 	})
 }
 
@@ -139,6 +137,6 @@ func (s *WidgetBudgetImpl) alertOnce(ctx context.Context, w model.Widget, scope 
 
 // today is the UTC day the clock is in and the instant it ends, the same day the budget service uses (D3).
 func (s *WidgetBudgetImpl) today() (day, next time.Time) {
-	day = utcDay(s.Now())
+	day = budgetmodel.UTCDay(s.Now())
 	return day, day.AddDate(0, 0, 1)
 }

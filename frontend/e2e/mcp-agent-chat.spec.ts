@@ -157,8 +157,10 @@ for (const theme of ["light", "dark"] as const) {
         }),
       ).toBeVisible();
       await page.reload();
-      await expect(page.getByText(statusData.label, { exact: true })).toHaveCount(1);
-      await expect(page.getByText(statusData.label, { exact: true })).toBeVisible();
+      // A page still streaming in can hold a hidden copy for a moment, so wait for the visible one before counting.
+      const notice = page.getByText(statusData.label, { exact: true });
+      await expect(notice.filter({ visible: true })).toBeVisible();
+      await expect(notice).toHaveCount(1);
       await page
         .getByRole("button", { name: /1 lần gọi công cụ/ })
         .last()

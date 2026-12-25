@@ -70,7 +70,6 @@ from thomas_ragx.parsing.registry import PDF_EXTENSION
 from thomas_ragx.platform.config import Config, load_config
 from thomas_ragx.platform.error_codes_gen import ErrorCode
 from thomas_ragx.platform.errors import AppError
-from thomas_ragx.platform.litellm_policy import apply_litellm_policy
 from thomas_ragx.platform.logging import configure_logging
 from thomas_ragx.platform.request_id import new_job_id
 from thomas_ragx.platform.retry import retrying
@@ -134,21 +133,18 @@ def _load_logged_config() -> Config:
 
 @migrate_app.command("up")
 def migrate_up_command() -> None:
-    apply_litellm_policy(os.environ)
     config = _load_logged_config()
     migrate_up(config.database_url.get_secret_value())
 
 
 @migrate_app.command("down")
 def migrate_down_command(steps: int = typer.Option(1, min=1)) -> None:
-    apply_litellm_policy(os.environ)
     config = _load_logged_config()
     migrate_down(config.database_url.get_secret_value(), steps)
 
 
 @app.command()
 def serve() -> None:
-    apply_litellm_policy(os.environ)
     config = load_config()
     apply_trace_content_policy(config, os.environ)
     api = create_app(config)
@@ -168,7 +164,6 @@ def serve() -> None:
 
 @app.command()
 def bootstrap() -> None:
-    apply_litellm_policy(os.environ)
     config = _load_logged_config()
     apply_trace_content_policy(config, os.environ)
     bootstrap_module.run(config)
@@ -195,7 +190,6 @@ async def _run_worker_process(config: Config) -> None:
 
 @app.command()
 def worker() -> None:
-    apply_litellm_policy(os.environ)
     config = _load_logged_config()
     apply_trace_content_policy(config, os.environ)
     asyncio.run(_run_worker_process(config))
@@ -216,7 +210,6 @@ async def _seed_dev(config: Config) -> None:
 @app.command("seed-dev")
 def seed_dev() -> None:
     """Offline embedding model + role so a dev stack can provision orgs; refused outside RAG_ENV=dev."""
-    apply_litellm_policy(os.environ)
     config = _load_logged_config()
     if config.environment != DEV_ENVIRONMENT:
         log.error("seed-dev refused outside dev", environment=config.environment)
@@ -286,7 +279,6 @@ def dlq_replay(
     replay_all: Annotated[bool, typer.Option("--all", help="Replay every entry of the stream's DLQ")] = False,
 ) -> None:
     """Move dead letters back to their stream; run it inside the worker container."""
-    apply_litellm_policy(os.environ)
     config = _load_logged_config()
     if stream not in KNOWN_STREAMS or (not entry_id and not replay_all):
         log.error("dlq replay needs a known stream and --entry-id or --all", stream=stream)
@@ -368,7 +360,6 @@ def eval_run(
     ] = False,
 ) -> None:
     """Score retrieval of a golden set against a live KB; run it inside the worker container."""
-    apply_litellm_policy(os.environ)
     config = _load_logged_config()
     apply_trace_content_policy(config, os.environ)
     started = perf_counter()
@@ -708,7 +699,6 @@ def golden_generate(
     ] = None,
 ) -> None:
     """Generate and verify candidate items from the fetched documents; refuses above eval_max_setup_usd."""
-    apply_litellm_policy(os.environ)
     config = _load_logged_config()
     with _golden_boundary("generate"):
         models = _golden_models(generator_model, verifier_model, figure_generator_model)

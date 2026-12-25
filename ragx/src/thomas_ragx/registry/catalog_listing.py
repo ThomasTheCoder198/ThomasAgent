@@ -10,7 +10,6 @@ MODE_FIELD: Final = "mode"
 
 
 def _catalog_entries(provider: str) -> list[ListedModel]:
-    # Imported here so the CLI sets LITELLM_LOCAL_MODEL_COST_MAP before LiteLLM's first import.
     import litellm
 
     prefix = f"{provider}/"

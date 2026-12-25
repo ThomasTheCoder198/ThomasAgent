@@ -21,7 +21,7 @@ uv run pytest -q tests/unit/test_vault.py tests/unit/test_listing.py tests/unit/
 ```
 
 ## Conventions
-Keys are write-only. `Provider` exposes only `has_api_key`; `ProviderAccess` holds a `SecretStr` for one call. LiteLLM is imported lazily after `apply_litellm_policy`, using its bundled model map without downloading one. Decision-capable models can serve the rerank role without a separate decision role.
+Keys are write-only. `Provider` exposes only `has_api_key`; `ProviderAccess` holds a `SecretStr` for one call. The package `__init__` applies `apply_litellm_policy` before any module can import LiteLLM, so it uses its bundled model map without downloading one. Decision-capable models can serve the rerank role without a separate decision role.
 
 Listing routes (`LISTING_ROUTES` is data; the lister behind each method returns `ListedModel` rows):
 

@@ -73,7 +73,6 @@ def _key(access: ProviderAccess) -> str | None:
 
 
 def _litellm_models(provider: str, access: ProviderAccess) -> list[str]:
-    # Imported here so the CLI sets LITELLM_LOCAL_MODEL_COST_MAP before LiteLLM's first import.
     from litellm.types.utils import LlmProviders
     from litellm.utils import ProviderConfigManager
 

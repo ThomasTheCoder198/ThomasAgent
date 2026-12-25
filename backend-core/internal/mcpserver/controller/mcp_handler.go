@@ -20,6 +20,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
@@ -149,7 +150,7 @@ func (h *mcpToolHandler) refuse(w http.ResponseWriter, r *http.Request, err erro
 		w.Header().Set(headerWWWAuthenticate, httpx.AuthSchemeBearer)
 		refusal, outcome = errors.ErrMCPKeyInvalid, outcomeUnauthorized
 	case appErr.Code == errors.CodeRateLimited:
-		if seconds, ok := appErr.Details[service.RetryAfterSecondsDetail].(int64); ok {
+		if seconds, ok := appErr.Details[ratelimit.DetailRetryAfterSeconds].(int64); ok {
 			w.Header().Set(httpx.HeaderRetryAfter, strconv.FormatInt(seconds, 10))
 		}
 		refusal, outcome = appErr, outcomeRateLimited

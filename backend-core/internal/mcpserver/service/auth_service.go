@@ -33,9 +33,6 @@ const (
 	extraTenant = "tenant"
 	extraAgent  = "agent"
 	extraKey    = "key"
-
-	// RetryAfterSecondsDetail is the RATE_LIMITED detail that tells a client when to try again.
-	RetryAfterSecondsDetail = "retryAfterSeconds"
 )
 
 // Caller is the verified principal of an MCP call: the key and the Agent and org it belongs to, all taken from the
@@ -203,5 +200,5 @@ func (s *MCPAuthServiceImpl) touch(ctx context.Context, key model.Key) {
 
 func rateLimited(retryAfter time.Duration) error {
 	seconds := max(int64((retryAfter+time.Second-1)/time.Second), 1)
-	return errors.ErrRateLimited.WithDetails(map[string]any{RetryAfterSecondsDetail: seconds})
+	return errors.ErrRateLimited.WithDetails(map[string]any{ratelimit.DetailRetryAfterSeconds: seconds})
 }

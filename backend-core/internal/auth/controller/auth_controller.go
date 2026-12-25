@@ -22,6 +22,7 @@ import (
 	membermodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/membership/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
 
@@ -115,7 +116,7 @@ func (c *AuthController) writeLimiterError(ctx *gin.Context, decision limiter.Lo
 	}
 	appErr := errors.ToAppError(err)
 	if appErr.Code == errors.CodeRateLimited {
-		if seconds, ok := appErr.Details[limiter.RetryAfterSecondsDetail].(int64); ok {
+		if seconds, ok := appErr.Details[ratelimit.DetailRetryAfterSeconds].(int64); ok {
 			ctx.Writer.Header().Set(httpx.HeaderRetryAfter, strconv.FormatInt(seconds, 10))
 		}
 	}

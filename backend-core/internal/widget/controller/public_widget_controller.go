@@ -9,6 +9,7 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/dto"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
@@ -106,7 +107,7 @@ func (c *PublicWidgetController) HandleEraseVisitor(ctx *gin.Context) {
 // failWithRetryAfter mirrors the login route: a refused call says when to come back, in the body and the header.
 func failWithRetryAfter(ctx *gin.Context, err error) {
 	if appErr := errors.ToAppError(err); appErr.Code == errors.CodeRateLimited {
-		if seconds, ok := appErr.Details[service.RetryAfterSecondsDetail].(int64); ok {
+		if seconds, ok := appErr.Details[ratelimit.DetailRetryAfterSeconds].(int64); ok {
 			ctx.Writer.Header().Set(httpx.HeaderRetryAfter, strconv.FormatInt(seconds, 10))
 		}
 	}

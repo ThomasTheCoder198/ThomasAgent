@@ -19,6 +19,9 @@ import (
 
 const (
 	keySeparator = ":"
+	// DetailRetryAfterSeconds is the RATE_LIMITED detail that says when to try again; clients and the Retry-After
+	// header read it.
+	DetailRetryAfterSeconds = "retryAfterSeconds"
 	// Positions in the script's reply.
 	replyLength     = 2
 	replyCountIndex = 0

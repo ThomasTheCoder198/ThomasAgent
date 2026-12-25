@@ -62,8 +62,7 @@ const (
 
 	// detailCause is the failure that ended a run under failureMode abort (R19); the tool's name is fieldTool.
 	detailCause = "cause"
-	// detailRetryAfterSeconds, toolQuotaIdentitySeparator and logToolQuotaFailed belong to the widget tool quota.
-	detailRetryAfterSeconds    = "retryAfterSeconds"
+	// toolQuotaIdentitySeparator and logToolQuotaFailed belong to the widget tool quota.
 	toolQuotaIdentitySeparator = "|"
 	logToolQuotaFailed         = "chat tool quota check failed"
 	// LimitToolVisitorHour is the limit name of the per-(visitor, tool) quota and the `limit` label of core_widget_rate_limited_total.
@@ -233,7 +232,7 @@ func (r *run) checkToolQuota(ctx context.Context, modelName string) error {
 	if deps.Metrics != nil {
 		deps.Metrics.ObserveWidgetRateLimited(limit.Name)
 	}
-	refusal := errors.ErrRateLimited.WithDetails(map[string]any{fieldTool: boundedToolName(modelName), detailRetryAfterSeconds: int(decision.RetryAfter.Seconds())})
+	refusal := errors.ErrRateLimited.WithDetails(map[string]any{fieldTool: boundedToolName(modelName), ratelimit.DetailRetryAfterSeconds: int(decision.RetryAfter.Seconds())})
 	if err != nil {
 		return refusal.WithCause(err)
 	}

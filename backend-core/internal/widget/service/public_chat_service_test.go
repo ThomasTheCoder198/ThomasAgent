@@ -159,7 +159,7 @@ func TestPublicChat_OverALimitIsRateLimitedWithRetryAfterAndNoRun(t *testing.T) 
 	f.limiter.verdict = ratelimit.Decision{RetryAfter: 41500 * time.Millisecond}
 	_, _, err := f.svc.Begin(context.Background(), f.claims, chatInput())
 	require.ErrorIs(t, err, errors.ErrRateLimited)
-	require.Equal(t, int64(42), errors.ToAppError(err).Details[RetryAfterSecondsDetail])
+	require.Equal(t, int64(42), errors.ToAppError(err).Details[ratelimit.DetailRetryAfterSeconds])
 	require.Empty(t, f.chat.begun, "no run starts over a limit")
 	require.Equal(t, []string{LimitMessageVisitorMinute}, f.metrics.limited)
 }

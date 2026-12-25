@@ -24,6 +24,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/requestid"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
@@ -48,7 +49,7 @@ func (f fakeVerifier) Verify(_ context.Context, secret string, r *http.Request) 
 		key := model.Key{ID: uuid.MustParse("00000000-0000-4000-8000-0000000000aa"), AgentID: f.agentID, TenantID: testOrg}
 		return service.TokenInfoFor(key, time.Now().Add(time.Hour)), nil
 	case "limited":
-		return nil, errors.ErrRateLimited.WithDetails(map[string]any{service.RetryAfterSecondsDetail: int64(7)})
+		return nil, errors.ErrRateLimited.WithDetails(map[string]any{ratelimit.DetailRetryAfterSeconds: int64(7)})
 	case "outage":
 		return nil, fmt.Errorf("redis: connection refused at 10.1.2.3")
 	default:

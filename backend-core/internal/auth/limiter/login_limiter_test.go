@@ -14,6 +14,7 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 )
 
 const limiterTestIP = "192.0.2.10"
@@ -111,10 +112,10 @@ func TestLoginLimiter_RetryAfterUsesRemainingTTL(t *testing.T) {
 	expireEmailBudgets(20 * time.Second)
 	_, err = limiter.Check(t.Context(), ownerEmail, limiterTestIP)
 	require.Equal(t, errors.CodeRateLimited, errors.ToAppError(err).Code)
-	require.EqualValues(t, 20, errors.ToAppError(err).Details[RetryAfterSecondsDetail])
+	require.EqualValues(t, 20, errors.ToAppError(err).Details[ratelimit.DetailRetryAfterSeconds])
 	expireEmailBudgets(7 * time.Second)
 	_, err = limiter.Check(t.Context(), ownerEmail, limiterTestIP)
-	require.EqualValues(t, 7, errors.ToAppError(err).Details[RetryAfterSecondsDetail])
+	require.EqualValues(t, 7, errors.ToAppError(err).Details[ratelimit.DetailRetryAfterSeconds])
 }
 
 func TestLoginLimiter_InvalidConfigurationRejectsEveryAttempt(t *testing.T) {

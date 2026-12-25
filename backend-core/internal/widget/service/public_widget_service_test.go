@@ -258,7 +258,7 @@ func TestCreateSession_RateLimitComesFirstAndCarriesRetryAfter(t *testing.T) {
 	_, err := f.svc.CreateSession(context.Background(), model.SessionInput{Key: "wk_unknown", ClientIP: "203.0.113.9", ParentOrigin: allowedHost})
 	require.ErrorIs(t, err, errors.ErrRateLimited, "even an unknown key spends the IP's budget")
 	app := errors.ToAppError(err)
-	require.EqualValues(t, 2, app.Details[RetryAfterSecondsDetail], "rounded up to whole seconds")
+	require.EqualValues(t, 2, app.Details[ratelimit.DetailRetryAfterSeconds], "rounded up to whole seconds")
 	require.Equal(t, []string{LimitSessionPerIP}, f.metrics.limited)
 	require.Empty(t, f.widgets.ctx, "no widget lookup after a refusal")
 	require.Equal(t, []string{"rejected"}, f.metrics.sessions)
@@ -266,7 +266,7 @@ func TestCreateSession_RateLimitComesFirstAndCarriesRetryAfter(t *testing.T) {
 	f.limiter.verdict, f.limiter.err = ratelimit.Decision{}, errors.ErrInternalError
 	_, err = f.session("", "", allowedHost)
 	require.ErrorIs(t, err, errors.ErrRateLimited, "a limiter outage fails closed with the public retry contract")
-	require.EqualValues(t, 60, errors.ToAppError(err).Details[RetryAfterSecondsDetail])
+	require.EqualValues(t, 60, errors.ToAppError(err).Details[ratelimit.DetailRetryAfterSeconds])
 	require.Empty(t, f.widgets.ctx, "an outage must not proceed to storage")
 }
 

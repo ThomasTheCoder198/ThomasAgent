@@ -19,6 +19,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/service"
@@ -142,7 +143,7 @@ func TestPublicChat_RefusalsBeforeTheRunArePlainJSONWithTheirStatus(t *testing.T
 }
 
 func TestPublicChat_ARateLimitAnswers429WithRetryAfter(t *testing.T) {
-	limited := errors.ErrRateLimited.WithDetails(map[string]any{service.RetryAfterSecondsDetail: int64(42)})
+	limited := errors.ErrRateLimited.WithDetails(map[string]any{ratelimit.DetailRetryAfterSeconds: int64(42)})
 	rec := call(chatRouter(&stubChat{err: limited}), http.MethodPost, "/public/v1/widgets/wk_x/chat", chatBody, nil)
 	require.Equal(t, http.StatusTooManyRequests, rec.Code)
 	require.Equal(t, "42", rec.Header().Get("Retry-After"))

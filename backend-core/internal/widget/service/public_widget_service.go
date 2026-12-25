@@ -26,8 +26,6 @@ const (
 	// LimitSessionPerIP names the per-IP session budget (R8); it is also the `limit` label of core_widget_rate_limited_total.
 	LimitSessionPerIP = "session_ip"
 	limitWindowMinute = time.Minute
-	// RetryAfterSecondsDetail is the 429 detail the controller turns into the Retry-After header.
-	RetryAfterSecondsDetail = "retryAfterSeconds"
 
 	// Outcomes of core_widget_sessions_total.
 	SessionCreated  = "created"
@@ -184,7 +182,7 @@ func spendLimit(ctx context.Context, limiter ratelimit.Limiter, metrics PublicMe
 	}
 	metrics.ObserveWidgetRateLimited(limit.Name)
 	seconds := max(int64(math.Ceil(decision.RetryAfter.Seconds())), 1)
-	return errors.ErrRateLimited.WithDetails(map[string]any{RetryAfterSecondsDetail: seconds})
+	return errors.ErrRateLimited.WithDetails(map[string]any{ratelimit.DetailRetryAfterSeconds: seconds})
 }
 
 // visitor resumes the visitor named by a matching id and credential, or creates one when neither was sent. One of the

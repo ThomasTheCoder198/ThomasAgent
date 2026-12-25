@@ -16,11 +16,10 @@ import (
 
 const (
 	// KeyPrefix starts every limiter key in Redis.
-	KeyPrefix               = "thomas:auth:login:"
-	limiterEmailSuffix      = ":email"
-	limiterIPSuffix         = ":ip:"
-	limiterIPKeyPrefix      = KeyPrefix + "ip:"
-	RetryAfterSecondsDetail = "retryAfterSeconds"
+	KeyPrefix          = "thomas:auth:login:"
+	limiterEmailSuffix = ":email"
+	limiterIPSuffix    = ":ip:"
+	limiterIPKeyPrefix = KeyPrefix + "ip:"
 )
 
 // Positions in the script's reply and in its KEYS (1-based in Lua).
@@ -145,7 +144,7 @@ func (l *LoginLimiter) count(ctx context.Context, keys []string, emailKey int, l
 	if reply[scriptBlockedIndex] == 1 {
 		retryAfter := time.Duration(reply[scriptTTLIndex]) * time.Millisecond
 		retryAfterSeconds := max(int64(math.Ceil(retryAfter.Seconds())), 1)
-		return decision, errors.ErrRateLimited.WithDetails(map[string]any{RetryAfterSecondsDetail: retryAfterSeconds})
+		return decision, errors.ErrRateLimited.WithDetails(map[string]any{ratelimit.DetailRetryAfterSeconds: retryAfterSeconds})
 	}
 	return decision, nil
 }

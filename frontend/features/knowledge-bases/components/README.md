@@ -17,7 +17,7 @@ Presentation components of the parent feature; API and draft logic stay in the f
 
 ## Dependencies
 
-- Uses: `@/components/ConfirmDelete`, `@/components/ListStates`, `@/components/Orb`, `@/components/lines`, `@/components/ui/AlertDialog`, `@/components/ui/Badge`, `@/components/ui/Button`, `@/components/ui/Dialog`
+- Uses: `@/components/ConfirmDelete`, `@/components/ListStates`, `@/components/Orb`, `@/components/lines`, `@/components/ui/Badge`, `@/components/ui/Button`, `@/components/ui/Dialog`
 - Composition and callers: [parent module](../README.md).
 
 ## Run & test

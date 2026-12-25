@@ -11,7 +11,7 @@ Next.js route composition for `(workspace)/orgs/[orgId]/knowledge-bases`; featur
 
 ## Dependencies
 
-- Uses: `@/features/knowledge-bases/components/KnowledgeBaseDialogs`, `@/features/knowledge-bases/components/KnowledgeBaseList`, `@/features/knowledge-bases/components/KnowledgeBaseSkeletons`, `@/features/knowledge-bases/components/LoadFailure`, `@/features/knowledge-bases/layout`, `@/features/knowledge-bases/server`, `@/features/shell/PageHeader`
+- Uses: `@/features/knowledge-bases/components/KbTabs`, `@/features/knowledge-bases/components/KnowledgeBaseDialogs`, `@/features/knowledge-bases/components/KnowledgeBaseList`, `@/features/knowledge-bases/components/KnowledgeBaseSkeletons`, `@/features/knowledge-bases/components/LoadFailure`, `@/features/knowledge-bases/server`, `@/features/knowledge-bases/tabs`, `@/features/shell/PageHeader`, `@/lib/permissions/access`, `@/lib/permissions/server`
 - Composition and callers: [parent module](../README.md).
 
 ## Run & test

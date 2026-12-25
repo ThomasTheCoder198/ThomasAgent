@@ -25,7 +25,7 @@ Core owns OAuth, tokens and Drive; the browser only gets a short-lived `drive.fi
 
 ## Dependencies
 
-- Uses: `lib/api/client`, `lib/notify`, `components/ui` (SettingsSection, Badge, DropdownMenu, AlertDialog via
+- Uses: `lib/api/client`, `lib/notify`, `components/ui` (Badge, DropdownMenu, AlertDialog via
   `components/ConfirmDelete`), `features/knowledge-bases` (`kbFileAnchor`, layout).
 - Used by: `features/knowledge-bases/connectors` (the Google Drive row), the KB detail page, `app/google/connected`.
 

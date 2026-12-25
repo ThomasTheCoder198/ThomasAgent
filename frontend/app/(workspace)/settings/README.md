@@ -11,7 +11,7 @@ Next.js route composition for `(workspace)/settings`; feature modules own page b
 
 ## Dependencies
 
-- Uses: `@/features/jobs/JobsLinkSkeleton`, `@/features/jobs/server`, `@/features/jobs/server-sections`, `@/features/orgs/server`, `@/features/settings/SettingsSkeleton`, `@/features/settings/components/SettingsModels`, `@/features/settings/server`
+- Uses: `@/components/LoadingStatus`, `@/features/auth/session`, `@/features/jobs/JobsLinkSkeleton`, `@/features/jobs/server`, `@/features/jobs/server-sections`, `@/features/orgs/server`, `@/features/settings/SettingsSkeleton`, `@/features/settings/components/SettingsTabs`, `@/features/settings/server`, `@/features/settings/tabs`, `@/lib/api/loaded`, `@/lib/core/types`, `@/lib/permissions/access`, `@/lib/permissions/server`
 - Composition and callers: [parent module](../README.md).
 
 ## Run & test

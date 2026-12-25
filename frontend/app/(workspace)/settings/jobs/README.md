@@ -11,7 +11,7 @@ Next.js route composition for `(workspace)/settings/jobs`; feature modules own p
 
 ## Dependencies
 
-- Uses: `@/components/ui/Button`, `@/features/jobs/JobsFailed`, `@/features/jobs/JobsSkeleton`, `@/features/jobs/JobsView`, `@/features/jobs/server`, `@/features/orgs/server`, `@/features/shell/EmptyState`
+- Uses: `@/components/LoadingStatus`, `@/components/ui/Button`, `@/features/jobs/JobsFailed`, `@/features/jobs/JobsSkeleton`, `@/features/jobs/JobsView`, `@/features/jobs/server`, `@/features/orgs/CreateOrgButton`, `@/features/orgs/server`, `@/features/settings/contract`, `@/features/shell/EmptyState`, `@/features/shell/PageHeader`, `@/lib/permissions/server`
 - Composition and callers: [parent module](../README.md).
 
 ## Run & test

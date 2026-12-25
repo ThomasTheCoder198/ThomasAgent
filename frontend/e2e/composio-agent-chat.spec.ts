@@ -53,7 +53,7 @@ for (const theme of ["light", "dark"] as const) {
       await expect(
         page.getByText(`Agent đang dùng ${baseline.toolCount + 4} / 40 công cụ`, { exact: true }),
       ).toBeVisible();
-      await page.getByRole("button", { name: "Lưu công cụ", exact: true }).click();
+      await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
       await expect(page.getByText("Đã lưu công cụ", { exact: true })).toBeVisible();
       await page.reload();
       await expect(toggle).toBeChecked();

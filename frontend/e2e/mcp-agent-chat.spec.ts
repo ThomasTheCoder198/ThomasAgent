@@ -94,7 +94,7 @@ for (const theme of ["light", "dark"] as const) {
         page.getByText(`Agent đang dùng ${baseline.toolCount + 1} / 40 công cụ`, { exact: true }),
       ).toBeVisible();
       const saved = page.waitForResponse((r) => r.url().endsWith(endpoint) && r.request().method() === "PUT");
-      await page.getByRole("button", { name: "Lưu công cụ", exact: true }).click();
+      await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
       expect((await saved).ok()).toBe(true);
       await expect(page.getByText("Đã lưu công cụ", { exact: true })).toBeVisible();
       await page.reload();

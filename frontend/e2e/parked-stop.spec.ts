@@ -66,7 +66,7 @@ test("parked Stop closes the approval without navigation and the chip includes A
     const otherTab = await page.context().newPage();
     try {
       const toggle = otherTab.getByRole("switch", { name: appName, exact: true });
-      const save = otherTab.getByRole("button", { name: "Lưu công cụ", exact: true });
+      const save = otherTab.getByRole("button", { name: "Lưu thay đổi", exact: true });
       await otherTab.goto(`/agents/${agent.id}?tab=tools`);
       await otherTab.bringToFront();
       await expect(toggle).toBeChecked();
@@ -79,8 +79,10 @@ test("parked Stop closes the approval without navigation and the chip includes A
       await expect(page.getByText(`${baseline.toolCount} tool`, { exact: true })).toBeVisible();
       await otherTab.bringToFront();
       await toggle.click();
-      await Promise.all([otherTab.waitForResponse(isToolSourcesSave), save.click()]);
-      await expect(save).toBeDisabled();
+      const [restored] = await Promise.all([otherTab.waitForResponse(isToolSourcesSave), save.click()]);
+      expect(restored.ok()).toBe(true);
+      // The shared bar leaves the accessibility tree once nothing is unsaved.
+      await expect(otherTab.locator("[data-save-bar-visible]")).toHaveCount(0);
       await page.bringToFront();
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
       await expect(page.getByText(`${total} tool`, { exact: true })).toBeVisible();

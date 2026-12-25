@@ -34,7 +34,7 @@ test("enables Apps, keeps stored selection, protects drafts and reports source e
   await toggle.click();
   // The reload below reads what core stored, so it waits for that save's own answer and not for a timer.
   const saved = page.waitForResponse(isToolSourcesSave);
-  await page.getByRole("button", { name: "Lưu công cụ", exact: true }).click();
+  await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
   expect((await saved).ok()).toBe(true);
   await expect(page.getByText("Đã lưu công cụ", { exact: true })).toBeVisible();
   const stored = (await (await page.request.get(endpoint)).json()).data;
@@ -78,7 +78,7 @@ test("enables Apps, keeps stored selection, protects drafts and reports source e
     });
   });
   await toggle.click();
-  await page.getByRole("button", { name: "Lưu công cụ", exact: true }).click();
+  await page.getByRole("button", { name: "Lưu thay đổi", exact: true }).click();
   await expect(
     page.getByText("Quá nhiều công cụ cho một Agent (giới hạn 40).", { exact: true }),
   ).toBeVisible();

@@ -1,13 +1,13 @@
 # Worker
 
 ## Purpose
-Publishes ragx's outbox to ragx Redis and consumes `thomas.ingest.requested` and `thomas.kb.purge.requested` with retries and a DLQ, and sweeps expired upload slots.
+Publishes ragx's outbox to ragx Redis and consumes `thomas.ingest.requested`, `thomas.kb.purge.requested` and `thomas.attachment.requested` with retries and a DLQ, and sweeps expired upload slots and attachments.
 
 ## Entry points
 - `ragx worker` starts the process through `run_worker`.
 - `OutboxRelay` publishes committed outbox rows.
 - `StreamConsumer` reads, retries, acknowledges, and dead letters jobs; `on_dead_letter` is its failure hook and `retry_delay` its backoff.
-- `plan.consumer_plan` lists the consumers: `RAG_INGEST_CONCURRENCY` ingest consumers plus one purge consumer.
+- `plan.consumer_plan` lists the consumers: `RAG_INGEST_CONCURRENCY` ingest consumers plus one purge and one attachment consumer.
 - `run.heartbeat` touches the heartbeat file on its own timer.
 - `IngestDeadLetter` is the ingest dead-letter hook: it marks the file `failed` with a catalog code. `AttachmentDeadLetter` does the same for a chat attachment still `processing`; a replay runs either one again.
 - `dlq.DeadLetterReplayer` backs `ragx dlq replay`.
@@ -28,7 +28,7 @@ cd ragx && uv run pytest -q tests/integration/test_worker.py
 ```
 
 ## Conventions
-Delivery is at least once: a crash between XADD and COMMIT republishes, so handlers are idempotent. Stream fields are `payload`, `request_id`, `org_id`, and `outbox_id`; the DLQ adds `error` (catalog code or exception type, never a message), `deliveries`, and `original_id`. A malformed request ID becomes a `job_` ID. The consumer group is `ragx-worker`; after `RAG_STREAM_MAX_DELIVERIES` deliveries, entries move to `<stream>.dlq`. Jobs run in `rag.ingest.receive` or `rag.kb.purge` spans with request ID and org ID. `RAG_WORKER_HEARTBEAT_FILE` is touched by the heartbeat task for the compose healthcheck. The M1.1 ingest handler checks the raw object only; M1.3 replaces it.
+Delivery is at least once: a crash between XADD and COMMIT republishes, so handlers are idempotent. Stream fields are `payload`, `request_id`, `org_id`, and `outbox_id`; the DLQ adds `error` (catalog code or exception type, never a message), `deliveries`, and `original_id`. A malformed request ID becomes a `job_` ID. The consumer group is `ragx-worker`; after `RAG_STREAM_MAX_DELIVERIES` deliveries, entries move to `<stream>.dlq`. Jobs run in `rag.ingest.receive` or `rag.kb.purge` spans with request ID and org ID. `RAG_WORKER_HEARTBEAT_FILE` is touched by the heartbeat task for the compose healthcheck.
 
 Concurrency is `RAG_INGEST_CONCURRENCY` sequential consumers (one consumer name each) on the ingest stream; the purge stream has one. Ingest consumers read one entry at a time (`plan.INGEST_BATCH_SIZE`, `ConsumerSpec.batch_size`), so two slots really run two jobs and the visibility timeout is counted per job; a batch would have one consumer work up to `RAG_STREAM_BATCH_SIZE` jobs alone while the other idles, and the batch's last entry could outwait the visibility timeout and be reclaimed while healthy. The purge consumer keeps `RAG_STREAM_BATCH_SIZE`. The ingest consumers use `RAG_INGEST_VISIBILITY_TIMEOUT_MILLISECONDS` (30 min), longer than two bounded Datalab converts (config validation, ruling A11), so a healthy slow job is never reclaimed; the purge consumer keeps `RAG_STREAM_VISIBILITY_TIMEOUT_MILLISECONDS`. Visibility now matters only for crash recovery.
 

@@ -4,7 +4,7 @@
 Coordinates API startup and idempotent storage bootstrap.
 
 ## Entry points
-- `cli.py`: serve, bootstrap, worker, migrate, dlq replay, eval run and usage report commands.
+- `cli.py`: serve, bootstrap, worker, migrate, seed-dev, dlq replay, eval (run, compare, publish, golden) and usage report commands.
 - `eval/`: eval harness behind `ragx eval run` ([README](eval/README.md)).
 - `bootstrap.py`: migrations, the one-time admin account (`admin/`), buckets and the Qdrant check.
 - `ui/`: the `/ui` admin pages for providers, models and roles.

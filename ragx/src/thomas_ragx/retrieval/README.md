@@ -1,7 +1,7 @@
 # Retrieval
 
 ## Purpose
-Vietnamese segmentation (S6/B11), offline BM25 encoding (B12), and tenant scoped Qdrant persistence (B1?B4).
+Vietnamese segmentation (S6/B11), offline BM25 encoding (B12), and tenant scoped Qdrant persistence (B1–B4).
 
 ## Entry points
 `manifest_document(timeout_ms, version)` publishes the first-party App contract (`schemaVersion: 1`,

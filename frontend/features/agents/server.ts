@@ -1,7 +1,8 @@
 import "server-only";
 
 import { RAGX_PATHS } from "@/features/knowledge-bases/contract";
-import { REGISTRY_PATHS, type Model } from "@/features/registry/types";
+import { loadNamedModels } from "@/features/registry/server";
+import type { Model } from "@/features/registry/types";
 import { ORG_ROLE_PATHS } from "@/features/settings/contract";
 import { getAgentSources } from "@/features/tools/server";
 import { getAgentWidget } from "@/features/widget/server";
@@ -46,6 +47,13 @@ export type AgentPageData = {
 
 const notLoaded = <T>(data: T): Loaded<T> => ({ ok: true, data });
 
+/** The model ids this page has to name: each role's default for the org and the Agent's own overrides. */
+function namedModelIds(agent: Agent, roles: Loaded<OrgModelRole[]>): string[] {
+  const overrides = Object.values((agent.modelOverrides ?? {}) as Record<string, string | undefined>);
+  const inherited = roles.ok ? roles.data.map((r) => r.effectiveModelId) : [];
+  return [...inherited, ...overrides].filter((id): id is string => Boolean(id));
+}
+
 /**
  * Supporting lists never silently become empty: a failure is carried to the tab that needs it. A list the caller
  * may not read is not requested at all (core would answer FORBIDDEN): the models and roles are platform data, and
@@ -54,17 +62,19 @@ const notLoaded = <T>(data: T): Loaded<T> => ({ ok: true, data });
  */
 export async function getAgentPage(orgId: string, id: string, access: Access): Promise<AgentPageData | null> {
   const admin = access.isPlatformAdmin;
-  const [agent, knowledgeBases, models, roles, toolSources, widget] = await Promise.all([
+  const [agent, knowledgeBases, roles, toolSources, widget] = await Promise.all([
     serverFetchOptional<Agent | null>(AGENT_PATHS.agent(orgId, id), null),
     canAccess(access, "knowledge_bases.read")
       ? serverFetchResult<KnowledgeBase[]>(RAGX_PATHS.knowledgeBases(orgId))
       : notLoaded<KnowledgeBase[]>([]),
-    admin ? serverFetchResult<Model[]>(REGISTRY_PATHS.models) : notLoaded<Model[]>([]),
     admin ? serverFetchResult<OrgModelRole[]>(ORG_ROLE_PATHS.roles(orgId)) : notLoaded<OrgModelRole[]>([]),
     canAccess(access, "tools.read")
       ? getAgentSources(orgId, id)
       : notLoaded<AgentToolSources>({ sourceIds: [], toolCount: 0, maxTools: 0 }),
     canAccess(access, "widget.read") ? getAgentWidget(orgId, id) : notLoaded<Widget | null>(null),
   ]);
-  return agent ? { orgId, agent, knowledgeBases, models, roles, toolSources, widget } : null;
+  if (!agent) return null;
+  // After the rest: which models to page for is only known once the Agent and the roles are read.
+  const models = admin ? await loadNamedModels(namedModelIds(agent, roles)) : notLoaded<Model[]>([]);
+  return { orgId, agent, knowledgeBases, models, roles, toolSources, widget };
 }

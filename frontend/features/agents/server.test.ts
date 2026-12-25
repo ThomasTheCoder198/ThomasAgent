@@ -84,6 +84,34 @@ describe("agents server loaders", () => {
     expect(page?.roles).toEqual({ ok: true, data: [] });
   });
 
+  it("follows the model pages until the role defaults and the Agent's own override are named", async () => {
+    const model = (id: string) => ({ id, displayName: id });
+    const pages: Record<string, unknown> = {
+      "": { data: [model("first")], meta: { page: { cursor: "c1", limit: 200 } } },
+      c1: {
+        data: [model("role-default"), model("own-override")],
+        meta: { page: { cursor: "c2", limit: 200 } },
+      },
+    };
+    core({
+      "/api/v1/orgs/o1/agents/a1": ok({ id: "a1", modelOverrides: { "chat.default": "own-override" } }),
+      "/api/v1/orgs/o1/model-roles": ok([{ role: "chat.default", effectiveModelId: "role-default" }]),
+    });
+    const others = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const target = new URL(String(url));
+      if (target.pathname !== "/api/v1/models") return others(url, init);
+      return new Response(JSON.stringify(pages[target.searchParams.get("cursor") ?? ""]), { status: 200 });
+    });
+    const { getAgentPage } = await import("./server");
+    const page = await getAgentPage("o1", "a1", ADMIN_ACCESS);
+    expect(page?.models.ok && page.models.data.map((m) => m.id)).toEqual([
+      "first",
+      "role-default",
+      "own-override",
+    ]);
+  });
+
   it("returns null when core says the agent does not exist", async () => {
     core({
       "/api/v1/orgs/o1/agents/a1": fail(404, "AGENT_NOT_FOUND", "x"),

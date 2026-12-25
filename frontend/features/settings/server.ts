@@ -8,8 +8,7 @@ import {
   type RoleAssignment,
 } from "@/features/registry/types";
 import { getBudgetStatus, getOrgBudgetStatus } from "@/features/budget/server";
-import { loadModelsUntil } from "@/features/registry/server";
-import { ApiError } from "@/lib/api/client";
+import { loadNamedModels } from "@/features/registry/server";
 import { serverFetchResult, type Loaded } from "@/lib/api/server";
 import type { Access } from "@/lib/permissions/access";
 import type { BudgetStatus, OrgBudgetStatus, OrgModelRole } from "@/lib/core/types";
@@ -27,19 +26,6 @@ export type SettingsData = {
   /** The org tab's Budget row (M6 6.2-5): the current org's own caps and spend; null without an org. */
   orgBudget: Loaded<OrgBudgetStatus> | null;
 };
-
-/**
- * The model list the role rows read. Roles carry model ids only (no name or provider), so a role's model outside the
- * first page would look missing: pages are followed until every model a role uses is loaded.
- */
-async function loadModelsFor(needed: ReadonlySet<string>): Promise<Loaded<Model[]>> {
-  try {
-    return { ok: true, data: await loadModelsUntil(needed) };
-  } catch (err) {
-    if (err instanceof ApiError) return { ok: false, message: err.message, requestId: err.requestId };
-    throw err;
-  }
-}
 
 function addRoleIds(ids: Set<string>, roles: readonly OrgModelRole[]) {
   for (const r of roles) {
@@ -69,6 +55,6 @@ export async function getSettingsData(orgId: string | null, access: Access): Pro
     getBudgetStatus(),
     orgId ? getOrgBudgetStatus(orgId) : Promise.resolve(null),
   ]);
-  const models = await loadModelsFor(neededModelIds(platformRoles, orgRoles));
+  const models = await loadNamedModels(neededModelIds(platformRoles, orgRoles));
   return { providers, models, platformRoles, orgRoles, budget, orgBudget };
 }

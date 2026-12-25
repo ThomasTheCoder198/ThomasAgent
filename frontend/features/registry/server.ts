@@ -1,7 +1,7 @@
 import "server-only";
 
-import type { Page } from "@/lib/api/client";
-import { serverFetchPage } from "@/lib/api/server";
+import { ApiError, type Page } from "@/lib/api/client";
+import { serverFetchPage, type Loaded } from "@/lib/api/server";
 import { pageQuery } from "@/lib/pagination";
 
 import { REGISTRY_PATHS, type Model } from "./types";
@@ -27,4 +27,17 @@ export async function loadModelsUntil(wanted?: Iterable<string>, filter = ""): P
     if (cursor === null || (ids !== undefined && ids.every((id) => models.some((m) => m.id === id)))) break;
   }
   return models;
+}
+
+/**
+ * `loadModelsUntil` for a page that names models by id (roles and overrides carry ids only): a failure comes back as a
+ * value the page renders.
+ */
+export async function loadNamedModels(wanted: Iterable<string>): Promise<Loaded<Model[]>> {
+  try {
+    return { ok: true, data: await loadModelsUntil(wanted) };
+  } catch (err) {
+    if (err instanceof ApiError) return { ok: false, message: err.message, requestId: err.requestId };
+    throw err;
+  }
 }

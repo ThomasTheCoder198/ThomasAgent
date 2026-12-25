@@ -37,7 +37,8 @@ for (const theme of ["light", "dark"] as const) {
     await page.context().addCookies([{ name: "thomas_org", value: orgId, url: page.url() }]);
     try {
       await page.goto("/chat");
-      await page.getByLabel("Tin nhắn", { exact: true }).fill("[mock:connect-refresh]");
+      // By role, not by label: a page still streaming in holds a hidden copy of the composer for a moment.
+      await page.getByRole("textbox", { name: "Tin nhắn", exact: true }).fill("[mock:connect-refresh]");
       await page.keyboard.press("Enter");
       await expect(page.getByText("Kết nối tài khoản để tiếp tục.", { exact: true })).toBeVisible();
       const summary = page.getByRole("button", { name: /3 lần gọi công cụ/ });

@@ -89,7 +89,8 @@ for (const theme of ["light", "dark"] as const) {
       await page.goto("/chat");
       if (width === 1280)
         await expect(page.getByText(`${baseline.toolCount + 4} tool`, { exact: true })).toBeVisible();
-      await page.getByLabel("Tin nhắn", { exact: true }).fill("[mock:external-sources]");
+      // By role, not by label: a page still streaming in holds a hidden copy of the composer for a moment.
+      await page.getByRole("textbox", { name: "Tin nhắn", exact: true }).fill("[mock:external-sources]");
       await page.keyboard.press("Enter");
       await expect(page.locator(".border-mcp canvas")).toBeVisible();
       await expect(page.locator(".border-cmp canvas")).toBeVisible();
@@ -102,7 +103,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.getByRole("button", { name: /2 lần gọi công cụ/ }).click();
       await expect(page.getByText("Notes MCP", { exact: true })).toBeVisible();
       await expect(page.getByText("Composio", { exact: true })).toBeVisible();
-      await page.getByLabel("Tin nhắn", { exact: true }).fill("[mock:composio-unavailable]");
+      await page.getByRole("textbox", { name: "Tin nhắn", exact: true }).fill("[mock:composio-unavailable]");
       const streamed = page.waitForResponse(
         (r) => r.url().endsWith("/chat") && r.request().method() === "POST",
       );

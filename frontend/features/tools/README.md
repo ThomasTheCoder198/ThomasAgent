@@ -31,7 +31,7 @@ Composio: `bun run test -- features/tools/composio` and `bun run e2e -- e2e/comp
 
 ## FB-1b collections
 
-Metadata and mutation responses carry no collection arrays. The Tools pages page the sub-resources for real (FB-5c); the Agent tab still assembles full lists through the `*All` fetchers.
+Metadata and mutation responses carry no collection arrays. The Tools pages page the sub-resources for real (FB-5c); the Agent tab pages its own source options (`features/agents`).
 
 ## FB-5c lists
 

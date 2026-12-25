@@ -9,8 +9,8 @@ Synthetic chat stream handlers and scenarios for the standalone fake core.
 - `external-sources.ts`: `runExternalSources`.
 - `handler.ts`: `resetRuns`, `chat`, `stopRun`, `steerMock`.
 - `mcp.ts`: `runMcp`.
-- `scenarios.ts`: `SCENARIO`, `COMPACTED_TURNS`, `FAILURE_CODE`, `RUN_CAP_CODE`, `failureCodeOf`, `scenarioOf`.
-- `script.ts`: `SteerDrain`, `RunOptions`, `runPhaseOne`, `runFailure`, `runCapStop`, `Resume`.
+- `scenarios.ts`: `COMPACTED_TURNS`, `RUN_CAP_CODE`, `failureCodeOf`, `scenarioOf`.
+- `script.ts`: `runPhaseOne`, `runFailure`, `runCapStop`, `Resume`.
 - `widgets.ts`: `runWidgets`, `runConnectRefresh`.
 - `writer.ts`: `Writer`, `RunClock`, `streamReasoning`, `streamText`, `startTool`, `finishTool`.
 

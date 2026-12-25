@@ -8,7 +8,7 @@ Runnable reference implementation of the MCP server (Streamable HTTP, notes tool
 
 - `notes.py`: `Note`, `Notes`.
 - `oauth.py`: `pkce_challenge`, `OAuthServer`, `OAuthBearer`.
-- `server.py`: `Settings`, `HeaderAuth`, `result`, `tool_error`, `create_app`.
+- `server.py`: `Settings`, `HeaderAuth`, `structured_result`, `tool_error`, `create_app`.
 
 ## Dependencies
 

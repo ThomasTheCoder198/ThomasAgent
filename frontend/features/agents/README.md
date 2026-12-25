@@ -38,7 +38,7 @@ An Agent whose KB ragx no longer has (`kbMissing`) shows a destructive "KB delet
 - `useAgentEditor.ts` — draft state and `persist()`. While a save is in flight the draft is frozen (`update`/`discard` are ignored), so the server's answer never overwrites typing. A failed save keeps the draft.
 - `model-choice.ts` — maps the Select's `__inherit__` sentinel (Radix forbids an empty-string value) to "no override" at the boundary.
 - `components/KnowledgeTab.tsx` — a Select; load failure shown as an error; a binding to a KB missing from the list stays selectable as an "unknown Knowledge Base" item with a warning.
-- `components/ModelsTab.tsx` — one Select per role (the inherited model is the org's effective role); `ToolsTab.tsx` — read-only list of the four KB tools, each "Tự động" (ruling C2-3).
+- `components/ModelsTab.tsx` — one Select per role (the inherited model is the org's effective role); `ToolsTab.tsx` — a read-only list of the four KB tools, each "Tự động" (ruling C2-3), above the source picker.
 - `MCP server` tab (`features/mcpserver`) — the Agent exposed to outside apps (tab id `mcp`, last tab). It loads its own keys client-side (no server prefetch) and has no Save bar: create, edit and revoke are separate requests. Not the Tools-page "MCP client" feature.
 - `tab-ids.ts` — tab ids and `TAB_QUERY_KEY` shared by the server page (`?tab=`) and the client.
 - `contract.ts` — org-scoped `AGENT_PATHS`, `agentRoles` and the field-length caps. The `Agent` shape is core's generated one (`lib/core/types.ts`).
@@ -46,7 +46,7 @@ An Agent whose KB ragx no longer has (`kbMissing`) shows a destructive "KB delet
 
 ## Dependencies
 
-- Uses: `components/ui` (Tabs, Select, SegmentedChoice, SettingsSection, Field, Input, Textarea, InlineAlert, Badge, Skeleton, Button), `components/metro` (LineBadge, LineDots), `components/lineIcons`, `features/shell` (PageHeader, EmptyState, MenuButton), `lib/useNotify`, `features/registry/types`, `features/knowledge-bases` (`listKnowledgeBases`), `components/ConfirmDelete`, `features/orgs/contract` (`orgHome`), `lib/api` (`serverFetchResult`, `Loaded`), `lib/core/types`, `lib/ragx/types`.
+- Uses: `components/ui` (Tabs, Select, SegmentedChoice, SettingsSection, Field, Input, Textarea, InlineAlert, Badge, Skeleton, Button), `components` (LineBadge, LineDots), `components/lineIcons`, `features/shell` (PageHeader, EmptyState, MenuButton), `lib/useNotify`, `features/registry/types`, `features/knowledge-bases` (`listKnowledgeBases`), `components/ConfirmDelete`, `features/orgs/contract` (`orgHome`), `lib/api` (`serverFetchResult`, `Loaded`), `lib/core/types`, `lib/ragx/types`.
 - Used by: `app/(workspace)/agents/*`.
 
 ## Run & test

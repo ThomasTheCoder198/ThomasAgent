@@ -10,7 +10,7 @@ rail, the mobile drawer, page headers, empty states and the route status pages.
 
 - `Sidebar.tsx` — presentational; a 256px (`w-64`) surface with a hairline right border, folding to a 64px icon rail through the `group/shell` `data-collapsed` variant. Rows are 40px (44px below md); the current page is a sand `sidebar-accent` fill with no outline, a violet icon and a 3px violet bar that slides between rows (`NavGroup` scopes it per sidebar). New chat is the primary `Button` (a link). The `org` slot renders the org switcher (`features/orgs`) under the brand.
 - `ShellFrame.tsx` + `useSidebarRail.ts` — below `md` the same sidebar opens in a left shadcn `Sheet` (named by `shell.nav`, closes on navigation and on any link inside it); pages without their own header get a 56px top bar with the menu button and the brand. On desktop the rail toggle (button or Cmd/Ctrl+B) is persisted in the `thomas_sidebar` cookie (`sidebar-state.ts`) so the server renders the right width.
-- `shell-menu.ts` — context for `MenuButton` / `CollapseButton`; `pageOwnsHeader()` lists routes whose header carries the mobile menu button (chat, agents, orgs).
+- `shell-menu.ts` — context for `MenuButton` / `CollapseButton`; `pageOwnsHeader()` lists routes whose header carries the mobile menu button (chat, agents, orgs, settings, usage, tools).
 - `MenuButton.tsx` — opens the drawer; renders nothing outside the shell.
 - `UserMenu.tsx` — shadcn `DropdownMenu` on the sidebar's settings button: theme and language radio items (`features/preferences`) and sign out. A failed sign-out toasts and stays; an expired session counts as signed out.
 - `NavLink.tsx` — `aria-current` from the live pathname (layouts persist across navigations).
@@ -22,7 +22,7 @@ rail, the mobile drawer, page headers, empty states and the route status pages.
 
 ## Dependencies
 
-- Uses: `components/metro`, `components/ui` (Sheet, DropdownMenu, Button, Skeleton), `features/preferences`, `features/auth`, `lib/useNotify`, `hooks/useMediaQuery`.
+- Uses: `components` (`LineBadge`, `LineDots`, `lineIcons`), `components/ui` (Sheet, DropdownMenu, Button, Skeleton), `features/preferences`, `features/auth`, `lib/useNotify`, `hooks/useMediaQuery`.
 - Used by: `app/(workspace)/layout.tsx`, workspace pages and the KB / chat / agent headers (`MenuButton`, `pageOwnsHeader`).
 
 ## Run & test

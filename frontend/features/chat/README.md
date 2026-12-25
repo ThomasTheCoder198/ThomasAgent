@@ -19,7 +19,6 @@ anything; core owns history.
   unknown progress labels remain literal and trailing transient progress is still removed.
   The composer tool total uses the same source endpoint as the Agent Tools editor, independent of source kind.
   Mock markers `[mock:mcp]` and `[mock:mcp-unavailable]` cover streamed and reloaded MCP parts.
-  Composio stations remain deferred until the owner's live setup.
 
 - `widgets/`: strict declarative `output.ui` renderer for table/cards/file/connect/chart; unknown and invalid UI
   keeps the generic summary. Connect links count down to expiry and then disable; they recheck the org's
@@ -81,7 +80,7 @@ npm run e2e -- e2e/chat.spec.ts
 - An empty stored conversation uses `shell.untitled` for the header title. The Agent picker's Manage agents row is at least 44px tall on phones.
 - When models exist but none is chosen (the org has no `chat.default`), the composer waits for an explicit pick.
 - `[n]` and `[n.k]` (block k of source n, R10) markers become 16px raised chips of source `n` only when a source
-  numbered `n` exists in the same message; `k` rides along as `block` and the viewer does not use it yet. FB-3b:
+  numbered `n` exists in the same message; `k` rides along as `block`, which the evidence viewer highlights (see `evidence/` above). FB-3b:
   `citation-normalize.ts` runs in `Answer` before Markdown (so stored history is fixed without a migration) and puts
   each marker cluster right after the final punctuation of its sentence (`[1].` and `. [1]` become `.[1]`, a bold or
   list label `**[1]** –` moves to the end of its line, duplicates collapse); unknown numbers, `[S9-x.md]` and code

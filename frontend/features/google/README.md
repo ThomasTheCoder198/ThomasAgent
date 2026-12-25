@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Google Docs and Sheets as KB sources (M5.4, ruling R11): the org's one Google connection (Settings → org tab →
+Google Docs and Sheets as KB sources (M5.4, ruling R11): the org's one Google connection (Knowledge Bases → Connectors tab →
 "Google Drive" row), the `/google/connected` popup page, and the KB page's "Nguồn Google" section with the Picker.
 Core owns OAuth, tokens and Drive; the browser only gets a short-lived `drive.file` token for the Picker.
 
@@ -27,7 +27,7 @@ Core owns OAuth, tokens and Drive; the browser only gets a short-lived `drive.fi
 
 - Uses: `lib/api/client`, `lib/notify`, `components/ui` (SettingsSection, Badge, DropdownMenu, AlertDialog via
   `components/ConfirmDelete`), `features/knowledge-bases` (`kbFileAnchor`, layout).
-- Used by: `features/settings/components/SettingsModels.tsx` (org tab), the KB detail page.
+- Used by: `features/knowledge-bases/connectors` (the Google Drive row), the KB detail page, `app/google/connected`.
 
 ## Run & test
 

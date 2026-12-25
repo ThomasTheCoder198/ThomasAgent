@@ -25,7 +25,7 @@ Core's API (operator only, `RequireOrg`): `GET|POST /api/v1/orgs/{orgId}/agents/
 
 ## Dependencies
 
-- Uses: `components/ui` (`SettingsSection`, `Table`, `Badge`, `Button`, `Dialog`, `AlertDialog`, `DropdownMenu`, `Field`, `Input`, `Select`, `InlineAlert`, `Skeleton`), `components/Pager`, `features/budget/usd-input` (cap parsing), `features/widget` (`useRemote`, `UnitInput`), `lib/notify`/`useNotify`.
+- Uses: `components/ui` (`SettingsSection`, `Table`, `Badge`, `Button`, `Dialog`, `AlertDialog`, `DropdownMenu`, `Field`, `Input`, `Select`, `InlineAlert`, `Skeleton`), `components/Pager`, `features/budget/usd-input` (cap parsing), `hooks/useRemote`, `components/ui/UnitInput`, `lib/notify`/`useNotify`.
 - Used by: `features/agents/AgentSettings.tsx` (tab `mcp`).
 
 ## Run & test

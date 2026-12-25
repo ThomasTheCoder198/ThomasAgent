@@ -12,7 +12,7 @@ Compose core's dependencies and run its API, worker, migrations, health probes a
 - `routes.go`, `server.go`: operator API (including `registerMCPKeyRoutes`), session/CSRF/org middleware, chat SSE and MCP OAuth callback registration. Chat streaming routes have their own deadline/tracing policy.
 - `widget_server.go`: the dedicated widget listener, static/frame routes and visitor-only public API/chat; no operator session routes. Enabled by `CORE_WIDGET_ENABLED`.
 - `worker.go`: outbox relay, Redis chat consumer and periodic jobs, plus worker health/readiness/metrics.
-- `mcp_server.go`: the MCP listener (`mcpEngine`, one `ANY /mcp/v1/agents/:agentId` route via `mcpserver/controller.ServeMCP`, no session/CSRF/`/api/v1`), the MCP services wiring (`newMCPServerServices`) and the worker's tool limiter (`newToolLimiter`: widget's HMAC key, else `CORE_MCP_SERVER_LIMITER_KEY`). Enabled by `CORE_MCP_SERVER_ENABLED`; `mcp_purge.go` is the job `mcp-conversations.purge`.
+- `mcp_server.go`: the MCP listener (`mcpEngine`, one `ANY /mcp/v1/agents/:agentId` route via `mcpserver/controller.ServeMCP`, no session/CSRF/`/api/v1`), the MCP services wiring (`newAgentMCPServices`) and the worker's tool limiter (`newToolLimiter`: widget's HMAC key, else `CORE_MCP_SERVER_LIMITER_KEY`). Enabled by `CORE_MCP_SERVER_ENABLED`; `mcp_purge.go` is the job `mcp-conversations.purge`.
 - `session_purge.go`, `conversation_purge.go`, `approval_sweep.go`, `widget_purge.go`: maintenance job wiring.
 - `mcp_oauth.go`: OAuth dependencies, state and token-refresh job wiring.
 - `eval.go`, `eval_flags.go`, `eval_deps.go`: `core eval` setup, estimate, run, jev-sweep and export-candidates commands.

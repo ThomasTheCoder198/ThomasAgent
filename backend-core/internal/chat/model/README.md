@@ -9,8 +9,8 @@ Defines chat requests, run events, citation metadata (flags and the regenerated 
 - `CitationMarker`, `CitationMarkerWithSpace`, `SourceIDPrefix`, `MetadataNamespace` — how a stored or streamed answer cites its sources; the run, the judge, the widget and the MCP server read answers with these.
 - `StatusLabelFor` — a status label with the App or server name filled in (`StatusCallingApp`: "Đang gọi {app}…" / "Calling {app}…"; `StatusMCPUnavailable` and `StatusComposioUnavailable`: "Không kết nối được {server}" / "Could not reach {server}").
 - `Status{Label, Key}` — `Label` is the localized text shown verbatim; `Key` is the machine name of the statuses the UI recognises (`mcp_unavailable`, `composio_unavailable`), empty for the rest. The stream encoder sends `{"label", "key"}` (key omitted when empty) and the stored part keeps both.
-- `LineKB`, `LineApp`, `LineMCP` — the station line of a tool (`LineMCP`: tools of an MCP server; the source is the server's name).
-- `Channel` (`ChannelApp`, `ChannelWidget`) — where a run started; it becomes the `ch` claim of the App token and drives the widget toolset filter.
+- `LineKB`, `LineApp`, `LineMCP`, `LineComposio` — the station line of a tool (`LineMCP`: tools of an MCP server; the source is the server's name).
+- `Channel` (`ChannelApp`, `ChannelWidget`, `ChannelMCP`) — where a run started; it becomes the `ch` claim of the App token and drives the widget toolset filter.
 
 - `ToolApprovalRequest` and `Finish.Parked` — a call that waits for the owner's approval, and the terminal event of a run that ended parked (the stream shows a plain `finish`). `ParkedRun` is the state stored in `runs.pending_approval` (version 1): the run's own messages ending with the model message that asked, one response slot per tool request (`nil` = the parked `ask` call), the source numbering (`Sources`, `NextSource` = the counter, the next new source is `NextSource+1`), `StepsUsed`, `ChainCostUSD` and `OriginRunID`.
 

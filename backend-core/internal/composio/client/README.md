@@ -1,7 +1,7 @@
 # Composio client
 
 ## Purpose
-Composio REST clients use the platform key and org-scoped user id passed per call, never stored. `RESTClient` owns session creation and one-page account reads; `CatalogClient` owns catalog pages, toolkit lookup, all account pages, authorization links and account deletion. `GuardConfig` is the outbound SSRF policy wired in `cmd/core`. Redirects are not followed; account ids remain internal. The clients record bounded operation names and status/duration without logging keys, user ids, session ids, account ids or link URLs.
+Composio REST clients use the platform key and org-scoped user id passed per call, never stored. `RESTClient` owns session creation, account reads (one page or all), catalog pages, toolkit lookup, authorization links and account deletion. `GuardConfig` is the outbound SSRF policy wired in `cmd/core`. Redirects are not followed; account ids remain internal. The clients record bounded operation names and status/duration without logging keys, user ids, session ids, account ids or link URLs.
 
 ## Entry points
 - `rest_client.go`, `catalog_client.go`, `tool_lister.go` (`ToolLister`: connect to an MCP endpoint through the shared `mcpx.Dialer`, list every page, close; the endpoint carries the key)

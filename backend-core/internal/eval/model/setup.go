@@ -6,7 +6,6 @@ import "github.com/google/uuid"
 type SetupState string
 
 const (
-	SetupAbsent  SetupState = "absent"
 	SetupCreated SetupState = "created"
 	SetupReady   SetupState = "ready"
 	SetupFailed  SetupState = "failed"

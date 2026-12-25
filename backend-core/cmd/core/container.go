@@ -485,7 +485,7 @@ func (rt *coreRuntime) newExternalCallerFactory(pool *pgxpool.Pool, redisClient 
 	oauth := rt.newMCPOAuthService(pool, redisClient, cipher, clients.MCPHTTP, repositories.MCPServerRepo, repositories.MCPOAuthRepo)
 	registry := rt.newMCPRegistry(pool, cipher, oauth)
 	return runCallerFactory{factory: mcpclient.NewRunCallerFactory(clients.MCPDialer, registry, registry, registry, rt.cfg.Chat.ToolOutputMaxChars, clients.CallLog, rt.log,
-		mcpclient.WithComposio(rt.newComposioService(pool, cipher, clients, repositories)), mcpclient.WithOAuthRenewal(oauth))}
+		mcpclient.WithComposio(rt.newComposioService(pool, clients, repositories)), mcpclient.WithOAuthRenewal(oauth))}
 }
 
 // MCPClientServices are the services of the MCP servers an org registers for its Agents to call (core as a client).
@@ -569,7 +569,7 @@ func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.P
 		InspectorService:  inspectorservice.NewInspectorService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.UsageRepo, membermiddleware.ContextPrincipalReader{}, rt.cfg.PhoenixURL),
 		CandidateService:  evalservice.NewCandidateService(pool, repositories.RunRepo, repositories.ConversationRepo, repositories.MessageRepo, repositories.CandidateRepo, rt.cfg.Eval.CandidateMaxRunes, time.Now),
 		DeadLetterService: jobsservice.NewDeadLetterService(pool, platformjobs.NewDeadLetters(redisClient, rt.cfg.Jobs.DeadLetterScanLimit), clients.Ragx),
-		ComposioService:   rt.newComposioService(pool, cipher, clients, repositories),
+		ComposioService:   rt.newComposioService(pool, clients, repositories),
 
 		OrganizationService: organizationService,
 		AppProxyService:     proxyservice.NewAppProxyService(clients.Ragx),

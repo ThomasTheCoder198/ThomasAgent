@@ -92,16 +92,6 @@ func (c *AppController) HandleUploadApp(ctx *gin.Context) {
 	httpx.Success(ctx, status, customappdto.NewAppDetailResponse(result.App))
 }
 
-func (c *AppController) HandleGetApp(ctx *gin.Context) {
-	id, err := appID(ctx)
-	if err != nil {
-		httpx.Fail(ctx, err)
-		return
-	}
-	detail, err := c.appService.Get(ctx.Request.Context(), id)
-	httpx.Respond(ctx, http.StatusOK, customappdto.NewAppDetailResponse(detail), err)
-}
-
 func (c *AppController) HandleDeleteApp(ctx *gin.Context) {
 	id, err := appID(ctx)
 	if err == nil {
@@ -151,17 +141,6 @@ func agentID(ctx *gin.Context) (uuid.UUID, error) {
 		return uuid.Nil, errors.ErrAgentNotFound
 	}
 	return id, nil
-}
-
-// HandleGetAgentToolSources is GET …/agents/{agentId}/tool-sources.
-func (c *AppController) HandleGetAgentToolSources(ctx *gin.Context) {
-	id, err := agentID(ctx)
-	if err != nil {
-		httpx.Fail(ctx, err)
-		return
-	}
-	sources, err := c.appService.AgentSources(ctx.Request.Context(), id)
-	httpx.Respond(ctx, http.StatusOK, customappdto.NewAgentToolSourcesResponse(sources), err)
 }
 
 // HandlePutAgentToolSources is PUT …/agents/{agentId}/tool-sources: it replaces the Apps enabled for the Agent and

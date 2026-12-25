@@ -51,7 +51,7 @@ func (s *OAuthServiceImpl) AccessToken(ctx context.Context, server mcpmodel.Serv
 	if !token.NeedsRefresh(s.flow.Now(), s.flow.RefreshSkew) {
 		return value, nil
 	}
-	return s.refresh(ctx, server, token, value, false)
+	return s.refresh(ctx, server, token, false)
 }
 
 // RenewAccessToken refreshes now, without looking at the expiry: the server answered 401 to the token, so whatever its
@@ -60,11 +60,11 @@ func (s *OAuthServiceImpl) RenewAccessToken(ctx context.Context, server mcpmodel
 	if !s.flowReady {
 		return errors.ErrMCPAuthRequired
 	}
-	token, value, err := s.readToken(ctx, server.ID)
+	token, _, err := s.readToken(ctx, server.ID)
 	if err != nil {
 		return err
 	}
-	_, err = s.refresh(ctx, server, token, value, true)
+	_, err = s.refresh(ctx, server, token, true)
 	return err
 }
 
@@ -92,7 +92,7 @@ func (s *OAuthServiceImpl) readToken(ctx context.Context, serverID uuid.UUID) (m
 
 // refresh runs one refresh under the server's lock. seen is the token the caller found stale: when the lock turns out to
 // guard a token that is no longer it, another run already refreshed and its result is used instead.
-func (s *OAuthServiceImpl) refresh(ctx context.Context, server mcpmodel.Server, seen mcpmodel.OAuthToken, seenValue string, force bool) (string, error) {
+func (s *OAuthServiceImpl) refresh(ctx context.Context, server mcpmodel.Server, seen mcpmodel.OAuthToken, force bool) (string, error) {
 	release, adopted, adoptedValue, err := s.acquireRefresh(ctx, server.ID, seen)
 	if err != nil {
 		return "", err

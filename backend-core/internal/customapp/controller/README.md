@@ -4,7 +4,7 @@
 HTTP handlers for `/api/v1/orgs/{orgId}/apps`, `…/tools/{toolId}`, `…/agents/{agentId}/tool-sources` and `…/tool-calls`: read the request, call `AppService`, write a DTO. `RequireOrg` has already scoped the request to the org. No business rule lives here. `SigningKeyController` publishes core's App-token public keys (the public JWKS and the Tools page list).
 
 ## Entry points
-- `AppController` / `NewAppController(service, manifestMaxBytes, appLimits, callLimits)` (`app_controller.go`): `HandleListApps`, `HandleUploadApp`, `HandleGetApp`, `HandleDeleteApp`, `HandleActivateVersion`, `HandleUpdateTool` (PATCH), `HandleGetAgentToolSources` and `HandlePutAgentToolSources`, `HandleListToolCalls`.
+- `AppController` / `NewAppController(service, manifestMaxBytes, appLimits, callLimits)` (`app_controller.go`): `HandleListApps`, `HandleUploadApp`, `HandleDeleteApp`, `HandleActivateVersion`, `HandleUpdateTool` (PATCH), `HandlePutAgentToolSources`, `HandleListToolCalls`.
 - `SigningKeyController` / `NewSigningKeyController(keys, jwksMaxAge)` (`signing_key_controller.go`; `keys` is the consumer-declared `KeyPublisher`, satisfied by `*apptoken.Signer`): `HandleJWKS` (`GET /.well-known/jwks.json`, `JWKSPath`) and `HandleListSigningKeys` (`GET /api/v1/apps/signing-keys`, `SigningKeysPath`).
 
 ## Dependencies

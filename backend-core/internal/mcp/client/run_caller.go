@@ -25,6 +25,8 @@ const (
 	// metricLabel is the one label pair every MCP tool call gets in the metrics: server slugs and tool names are
 	// chosen by orgs, so they stay in the log line only (R21).
 	metricLabel = "mcp"
+	// codeCancelled is what a call the user stopped records; it is not a failure, so the error catalog has no code for it.
+	codeCancelled = "CANCELLED"
 	// metricLabelComposio is the same for the Composio meta tools (R17).
 	metricLabelComposio = "composio"
 	// logStatusFailed is the line when a run could not store a server's health: the tool's own failure still reaches the model.
@@ -268,7 +270,7 @@ func (c *RunCaller) session(ctx context.Context, tool appmodel.OfferedExternalTo
 	switch {
 	case entry.err != nil:
 		delete(c.entries, serverID)
-		if dropsServer(entry.err) {
+		if mcpmodel.IsServerDown(entry.err) {
 			c.dropped[serverID] = entry.err // set under the same lock, so a call arriving next never dials again
 		}
 	case c.closed:
@@ -283,7 +285,7 @@ func (c *RunCaller) session(ctx context.Context, tool appmodel.OfferedExternalTo
 // dropIfDown remembers a server the run cannot use any more and writes its health, once. Only the codes R8 names drop a
 // server; a Stop is the run's own end, and the status write must not turn a tool's failure into another one.
 func (c *RunCaller) dropIfDown(ctx context.Context, tool appmodel.OfferedExternalTool, err error) {
-	if err == nil || !dropsServer(err) {
+	if err == nil || !mcpmodel.IsServerDown(err) {
 		return
 	}
 	c.mu.Lock()
@@ -314,13 +316,6 @@ func (c *RunCaller) markHealth(ctx context.Context, tool appmodel.OfferedExterna
 	if markErr := c.f.marker.MarkUnreachable(ctx, tool.ServerID, toolErrorCode(err)); markErr != nil && c.f.log != nil {
 		c.f.log.WarnContext(ctx, logStatusFailed, logServer, tool.ServerSlug, logging.FieldErrorCode, toolErrorCode(markErr))
 	}
-}
-
-// dropsServer is R8: a server that cannot be reached (connect or initialize failure, 5xx, timeout) or refuses the
-// credentials (401, 403).
-func dropsServer(err error) bool {
-	return stderrors.Is(err, errors.ErrMCPUnavailable) || stderrors.Is(err, errors.ErrMCPAuthRequired) ||
-		stderrors.Is(err, errors.ErrComposioUnavailable) || stderrors.Is(err, errors.ErrComposioRejected)
 }
 
 // dial connects a tool's source with the run's context: the org's Composio session, or an MCP server whose row is read
@@ -432,7 +427,7 @@ func (c *RunCaller) record(ctx context.Context, tool appmodel.OfferedExternalToo
 
 func toolErrorCode(err error) string {
 	if stderrors.Is(err, context.Canceled) {
-		return "CANCELLED"
+		return codeCancelled
 	}
 	return string(errors.CodeOf(err))
 }

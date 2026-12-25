@@ -1,6 +1,7 @@
 package model
 
 import (
+	stderrors "errors"
 	"net/url"
 	"regexp"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 )
 
 // AuthKind says how core authenticates to an MCP server (R10).
@@ -133,11 +135,18 @@ func validateName(name string) error {
 	return nil
 }
 
+// IsServerDown is R8: a server that cannot be reached (connect or initialize failure, 5xx, timeout) or refuses the
+// credentials (401, 403) is left out of the rest of the run. A tool's own isError, a bad response and a Stop do not.
+func IsServerDown(err error) bool {
+	return stderrors.Is(err, errors.ErrMCPUnavailable) || stderrors.Is(err, errors.ErrMCPAuthRequired) ||
+		stderrors.Is(err, errors.ErrComposioUnavailable) || stderrors.Is(err, errors.ErrComposioRejected)
+}
+
 // ValidateURLShape checks that raw is an absolute http(s) URL with a host. The SSRF policy (https, allowlist, address
 // ranges) is the service's, because it needs the configured allowlist.
 func ValidateURLShape(raw string) error {
 	parsed, err := url.Parse(raw)
-	if err != nil || !parsed.IsAbs() || parsed.Hostname() == "" || (parsed.Scheme != "https" && parsed.Scheme != "http") {
+	if err != nil || !parsed.IsAbs() || parsed.Hostname() == "" || !outbound.IsSupportedScheme(parsed.Scheme) {
 		return errors.FieldError(FieldURL, errors.FieldCodeInvalid)
 	}
 	return nil

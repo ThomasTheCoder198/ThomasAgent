@@ -123,15 +123,20 @@ func classifyExchange(err error) error {
 	return classify(err)
 }
 
-// logCall writes the boundary line: the operation, duration and catalog code, never a code, token or verifier.
 func (c *OAuthTokenClient) logCall(ctx context.Context, op string, elapsed time.Duration, err error) {
-	if c.log == nil {
+	logOAuthCall(ctx, c.log, op, elapsed, err)
+}
+
+// logOAuthCall writes the boundary line of an OAuth request: the operation, duration and catalog code, never a URL,
+// token, code, verifier or client id.
+func logOAuthCall(ctx context.Context, log *slog.Logger, op string, elapsed time.Duration, err error, extra ...any) {
+	if log == nil {
 		return
 	}
-	attrs := []any{logOp, op, logging.FieldDurationMS, elapsed.Milliseconds()}
+	attrs := append([]any{logOp, op, logging.FieldDurationMS, elapsed.Milliseconds()}, extra...)
 	if err != nil {
-		c.log.WarnContext(ctx, oauthLogMessage, append(attrs, logStatus, statusFailure, logging.FieldErrorCode, string(errors.CodeOf(err)))...)
+		log.WarnContext(ctx, oauthLogMessage, append(attrs, logStatus, statusFailure, logging.FieldErrorCode, string(errors.CodeOf(err)))...)
 		return
 	}
-	c.log.InfoContext(ctx, oauthLogMessage, append(attrs, logStatus, statusOK)...)
+	log.InfoContext(ctx, oauthLogMessage, append(attrs, logStatus, statusOK)...)
 }

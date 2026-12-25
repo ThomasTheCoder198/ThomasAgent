@@ -17,8 +17,9 @@ import (
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 )
 
 // Wire vocabulary of the MCP authorization discovery (RFC 9728, RFC 8414, RFC 7591). The fixed strings are protocol
@@ -35,25 +36,19 @@ const (
 	wellKnownOIDC          = "/.well-known/openid-configuration"
 	pkceMethodS256         = "S256"
 
-	registerClientName  = "ThomasAgent"
-	authMethodNone      = "none"
-	grantAuthzCode      = "authorization_code"
-	grantRefreshToken   = "refresh_token"
-	responseTypeCode    = "code"
-	probeProtocolHeader = "2025-11-25"
-	probeClientName     = "thomas-core-oauth-probe"
-	probeClientVersion  = "1"
-	probeRequestID      = 1
-	jsonRPCVersion      = "2.0"
-	methodInitialize    = "initialize"
+	registerClientName   = "ThomasAgent"
+	authMethodNone       = "none"
+	grantAuthzCode       = "authorization_code"
+	grantRefreshToken    = "refresh_token"
+	responseTypeCode     = "code"
+	probeProtocolVersion = "2025-11-25"
+	probeClientName      = "thomas-core-oauth-probe"
+	probeClientVersion   = "1"
+	probeRequestID       = 1
+	jsonRPCVersion       = "2.0"
+	methodInitialize     = "initialize"
 
-	headerAccept      = "Accept"
-	headerContentType = "Content-Type"
-	mediaJSON         = "application/json"
-	mediaEventStream  = "text/event-stream"
-
-	// clientIDMaxBytes mirrors the bound the operator-entered client id has (model.OAuthClientIDMaxBytes).
-	clientIDMaxBytes = mcpmodel.OAuthClientIDMaxBytes
+	mediaEventStream = "text/event-stream"
 )
 
 // OAuthDiscovery learns how to authorize against an MCP server and registers core as a client. Every request goes
@@ -171,19 +166,19 @@ func probeRequest(ctx context.Context, server mcpmodel.Server) (*http.Request, e
 	if server.Transport == mcpx.TransportSSE {
 		request, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL, http.NoBody)
 		if err == nil {
-			request.Header.Set(headerAccept, mediaEventStream)
+			request.Header.Set(httpx.HeaderAccept, mediaEventStream)
 		}
 		return request, err
 	}
 	body, err := json.Marshal(map[string]any{"jsonrpc": jsonRPCVersion, "id": probeRequestID, "method": methodInitialize, "params": map[string]any{
-		"protocolVersion": probeProtocolHeader, "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": probeClientName, "version": probeClientVersion}}})
+		"protocolVersion": probeProtocolVersion, "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": probeClientName, "version": probeClientVersion}}})
 	if err != nil {
 		return nil, err
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL, bytes.NewReader(body))
 	if err == nil {
-		request.Header.Set(headerContentType, mediaJSON)
-		request.Header.Set(headerAccept, mediaJSON+", "+mediaEventStream)
+		request.Header.Set(httpx.HeaderContentType, httpx.MediaTypeJSON)
+		request.Header.Set(httpx.HeaderAccept, httpx.MediaTypeJSON+", "+mediaEventStream)
 	}
 	return request, err
 }
@@ -194,7 +189,7 @@ func metadataURLOf(headers []string) string {
 		return "" // an unreadable challenge falls back to the well-known path, as RFC 9728 allows
 	}
 	for _, challenge := range challenges {
-		if challenge.Scheme == "bearer" {
+		if challenge.Scheme == tokenTypeBearer {
 			if value := challenge.Params[challengeParamMetadata]; value != "" {
 				return value
 			}
@@ -247,7 +242,7 @@ func sameURL(a, b string) bool {
 // httpURL accepts an absolute http(s) URL with a host and no credentials: javascript: or data: URLs never reach a browser.
 func httpURL(raw string) bool {
 	parsed, err := url.Parse(raw)
-	return err == nil && (parsed.Scheme == "https" || parsed.Scheme == "http") && parsed.Host != "" && parsed.User == nil
+	return err == nil && outbound.IsSupportedScheme(parsed.Scheme) && parsed.Host != "" && parsed.User == nil
 }
 
 // getFirstJSON tries the candidates in order and decodes the first that answers 200; a guard refusal stops at once.
@@ -274,7 +269,7 @@ func (d *OAuthDiscovery) getJSON(ctx context.Context, target string, out any) er
 	if err != nil {
 		return errors.ErrMCPOAuthFailed.WithCause(err)
 	}
-	request.Header.Set(headerAccept, mediaJSON)
+	request.Header.Set(httpx.HeaderAccept, httpx.MediaTypeJSON)
 	return d.doJSON(request, http.StatusOK, out)
 }
 
@@ -342,30 +337,23 @@ func (d *OAuthDiscovery) register(ctx context.Context, meta mcpmodel.OAuthMetada
 	if err != nil {
 		return "", errors.ErrMCPOAuthFailed.WithCause(err)
 	}
-	request.Header.Set(headerContentType, mediaJSON)
-	request.Header.Set(headerAccept, mediaJSON)
+	request.Header.Set(httpx.HeaderContentType, httpx.MediaTypeJSON)
+	request.Header.Set(httpx.HeaderAccept, httpx.MediaTypeJSON)
 	var registered registrationResponse
 	if err := d.doJSON(request, http.StatusCreated, &registered); err != nil {
 		return "", err
 	}
-	if registered.ClientID == "" || len(registered.ClientID) > clientIDMaxBytes {
+	if registered.ClientID == "" || len(registered.ClientID) > mcpmodel.OAuthClientIDMaxBytes {
 		return "", errors.ErrMCPOAuthFailed
 	}
 	return registered.ClientID, nil
 }
 
-// logCall writes the boundary line: the operation, the duration and the catalog code, never a URL, token or client id.
+// logCall adds the server's slug to the OAuth boundary line when the call knows it.
 func (d *OAuthDiscovery) logCall(ctx context.Context, op, slug string, elapsed time.Duration, err error) {
-	if d.log == nil {
-		return
-	}
-	attrs := []any{logOp, op, logging.FieldDurationMS, elapsed.Milliseconds()}
+	var attrs []any
 	if slug != "" {
-		attrs = append(attrs, logServer, slug)
+		attrs = []any{logServer, slug}
 	}
-	if err != nil {
-		d.log.WarnContext(ctx, oauthLogMessage, append(attrs, logStatus, statusFailure, logging.FieldErrorCode, string(errors.CodeOf(err)))...)
-		return
-	}
-	d.log.InfoContext(ctx, oauthLogMessage, append(attrs, logStatus, statusOK)...)
+	logOAuthCall(ctx, d.log, op, elapsed, err, attrs...)
 }

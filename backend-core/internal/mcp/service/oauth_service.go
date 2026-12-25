@@ -121,7 +121,7 @@ func (s *OAuthServiceImpl) store(ctx context.Context, tx pgx.Tx, id uuid.UUID, m
 
 func (s *OAuthServiceImpl) register(ctx context.Context, server mcpmodel.Server, stored mcpmodel.OAuthClient) error {
 	if s.redirectURL == "" {
-		return errors.ErrMCPOAuthFailed.WithMessage("CORE_MCP_OAUTH_REDIRECT_URL is not configured")
+		return errors.ErrMCPOAuthFailed.WithMessage(messageRedirectURLUnset)
 	}
 	clientID, err := s.discovery.Register(ctx, stored.OAuthMetadata, s.redirectURL)
 	if err != nil {
@@ -153,7 +153,7 @@ func (s *OAuthServiceImpl) SetClient(ctx context.Context, serverID uuid.UUID, pa
 			return err
 		}
 		if !found {
-			return errors.ErrConflict.WithMessage("test the server first so its OAuth metadata is discovered")
+			return errors.ErrConflict.WithMessage(messageDiscoveryRequired)
 		}
 		return s.applyClient(ctx, tx, server, current, patch)
 	})
@@ -204,7 +204,7 @@ func (s *OAuthServiceImpl) nextCredentials(ctx context.Context, tx pgx.Tx, curre
 // the secret in a Basic header, so control bytes are refused for both.
 func validateClientPatch(patch mcpmodel.OAuthClientPatch) error {
 	if patch.Empty() {
-		return errors.ErrValidationFailed.WithMessage("at least one field is required")
+		return errors.ErrValidationFailed.WithMessage(messageNoFieldsToUpdate)
 	}
 	if patch.ClientID != nil {
 		id := *patch.ClientID

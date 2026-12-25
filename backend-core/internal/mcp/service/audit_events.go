@@ -2,9 +2,6 @@ package service
 
 // Audit vocabulary of the MCP server registry (spec §12, R19).
 const (
-	auditActorUserPrefix = "user:"
-	auditActorSystem     = "system"
-
 	auditTargetServer = "mcp_server"
 	auditTargetTool   = "tool"
 
@@ -33,6 +30,11 @@ const (
 	metaFingerprint   = "fingerprint"
 
 	// The bearer scheme of the Authorization header an OAuth server receives.
-	headerAuthorization = "Authorization"
-	bearerPrefix        = "Bearer "
+)
+
+// Error messages the API returns from more than one place.
+const (
+	messageNoFieldsToUpdate  = "at least one field is required"
+	messageRedirectURLUnset  = "CORE_MCP_OAUTH_REDIRECT_URL is not configured"
+	messageDiscoveryRequired = "test the server first so its OAuth metadata is discovered"
 )

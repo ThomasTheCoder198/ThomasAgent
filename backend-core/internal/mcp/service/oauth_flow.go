@@ -80,7 +80,7 @@ func (s *OAuthServiceImpl) Start(ctx context.Context, serverID uuid.UUID) (strin
 		return "", errors.ErrUnauthenticated
 	}
 	if !s.flowReady || s.redirectURL == "" {
-		return "", errors.ErrMCPOAuthFailed.WithMessage("CORE_MCP_OAUTH_REDIRECT_URL is not configured")
+		return "", errors.ErrMCPOAuthFailed.WithMessage(messageRedirectURLUnset)
 	}
 	verifier, state, err := newAuthorizationSecrets()
 	if err != nil {
@@ -127,7 +127,7 @@ func (s *OAuthServiceImpl) connectable(ctx context.Context, tx pgx.Tx, serverID 
 		return mcpmodel.Server{}, mcpmodel.OAuthClient{}, err
 	}
 	if !found {
-		return mcpmodel.Server{}, mcpmodel.OAuthClient{}, errors.ErrConflict.WithMessage("test the server first so its OAuth metadata is discovered")
+		return mcpmodel.Server{}, mcpmodel.OAuthClient{}, errors.ErrConflict.WithMessage(messageDiscoveryRequired)
 	}
 	if client.NeedsClient() {
 		return mcpmodel.Server{}, mcpmodel.OAuthClient{}, errors.ErrConflict.WithMessage("enter an OAuth client id: the authorization server offers no dynamic registration")

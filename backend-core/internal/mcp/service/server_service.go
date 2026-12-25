@@ -13,7 +13,9 @@ import (
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/actor"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
@@ -177,7 +179,7 @@ func (s *MCPServerServiceImpl) Create(ctx context.Context, in mcpmodel.ServerInp
 
 func (s *MCPServerServiceImpl) Update(ctx context.Context, id uuid.UUID, patch mcpmodel.ServerPatch) (mcpmodel.Server, error) {
 	if patch.Empty() {
-		return mcpmodel.Server{}, errors.ErrValidationFailed.WithMessage("at least one field is required")
+		return mcpmodel.Server{}, errors.ErrValidationFailed.WithMessage(messageNoFieldsToUpdate)
 	}
 	var updated mcpmodel.Server
 	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
@@ -320,7 +322,7 @@ func (s *MCPServerServiceImpl) bearerHeader(ctx context.Context, server mcpmodel
 	if err != nil {
 		return nil, err
 	}
-	return http.Header{headerAuthorization: {bearerPrefix + token}}, nil
+	return http.Header{httpx.HeaderAuthorization: {httpx.AuthSchemeBearer + " " + token}}, nil
 }
 
 func (s *MCPServerServiceImpl) MarkUnreachable(ctx context.Context, id uuid.UUID, code string) error {
@@ -398,7 +400,7 @@ func (s *MCPServerServiceImpl) record(ctx context.Context, tx pgx.Tx, action str
 // actorOf names the signed-in user (RequireSession puts it in ctx); work without one is the system's.
 func actorOf(ctx context.Context) string {
 	if user, ok := authmiddleware.UserFromContext(ctx); ok {
-		return auditActorUserPrefix + user.ID.String()
+		return actor.UserPrefix + user.ID.String()
 	}
-	return auditActorSystem
+	return audit.ActorSystem
 }

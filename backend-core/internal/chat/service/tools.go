@@ -21,6 +21,7 @@ import (
 	appclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/client"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
@@ -292,7 +293,7 @@ func (r *run) fetchExternal(ctx context.Context, rej rejection, input json.RawMe
 // the rest of the run and the owner is told once (R8).
 func (r *run) callExternal(ctx context.Context, tool appmodel.OfferedExternalTool, input json.RawMessage) (mcpx.CallResult, error) {
 	result, err := r.external.Call(ctx, tool, input)
-	if err != nil && serverIsDown(err) && r.dropServer(tool.ServerID) {
+	if err != nil && mcpmodel.IsServerDown(err) && r.dropServer(tool.ServerID) {
 		key := model.StatusMCPUnavailable
 		if tool.Kind == appmodel.SourceKindComposio {
 			key = model.StatusComposioUnavailable
@@ -301,13 +302,6 @@ func (r *run) callExternal(ctx context.Context, tool appmodel.OfferedExternalToo
 		r.svc.deps.Log.WarnContext(ctx, logMCPServerDropped, logging.FieldRunID, r.in.Run.ID, fieldServer, tool.ServerSlug, logging.FieldErrorCode, codeOf(err))
 	}
 	return result, err
-}
-
-// serverIsDown is R8: the server cannot be reached or refused the credentials. A tool's own isError or a bad response
-// leaves the server in the run, and so does a Stop.
-func serverIsDown(err error) bool {
-	return stderrors.Is(err, errors.ErrMCPUnavailable) || stderrors.Is(err, errors.ErrMCPAuthRequired) ||
-		stderrors.Is(err, errors.ErrComposioUnavailable) || stderrors.Is(err, errors.ErrComposioRejected)
 }
 
 // validateAppInput runs the compiled input schema over the input as the model sent it. Numbers stay exact

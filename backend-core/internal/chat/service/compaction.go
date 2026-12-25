@@ -36,8 +36,6 @@ const (
 	speakerAssistant     = "Trợ lý"
 	paragraphBreak       = "\n\n"
 	attachedFilesNote    = "\n[Tệp đính kèm: %s]"
-	// messagesPerTurn matches M2a's LoadHistory (A2-15): a turn is one user message and one answer.
-	messagesPerTurn = 2
 )
 
 // compactIfNeeded is O1 with R18 and B2-5. When the latest finished run's largest step input reached the ratio of
@@ -81,7 +79,7 @@ func (r *run) compactIfNeeded() {
 // already folded; the page cap ends it with a backlog (logged), which later turns continue.
 func (r *run) foldPages(fast *genkitx.ChatModel, cutSeq int64) (string, int64, int) {
 	summary, through := r.history.Conversation.Summary, r.history.Conversation.SummaryThroughSeq
-	pageSize := r.svc.deps.Config.HistoryTurns * messagesPerTurn
+	pageSize := r.svc.deps.Config.HistoryTurns * convmodel.MessagesPerTurn
 	turns := 0
 	for page := 0; page < r.svc.deps.Config.CompactionMaxPages && through < cutSeq; page++ {
 		if r.overRunCap() { // every page is a model call; the pages already folded are kept
@@ -142,7 +140,7 @@ func (r *run) summarizePage(fast *genkitx.ChatModel, previous string, older []co
 }
 
 // historyGap reports unsummarized messages older than the loaded window. Seq is contiguous per conversation (M2a
-// InsertMessage takes MAX(seq)+1 under the conversation lock, and DropLastAssistant only removes the last one), so
+// InsertMessage takes MAX(seq)+1 under the conversation lock, and a regenerate only removes the last one), so
 // a window whose first message is above summary_through_seq+1 skipped some. The prompt then carries
 // SummaryPartialNote.
 func (r *run) historyGap() bool {
@@ -156,7 +154,7 @@ func (r *run) historyGap() bool {
 func (r *run) compactionCut() int64 {
 	messages := r.history.Messages
 	for i, kept := len(messages)-1, 0; i >= 0; i-- {
-		if messages[i].Role != roleUser {
+		if messages[i].Role != convmodel.RoleUser {
 			continue
 		}
 		if kept++; kept == r.svc.deps.Config.CompactionKeepTurns {
@@ -178,7 +176,7 @@ func summaryRequest(previous string, older []convmodel.Message) string {
 	b.WriteString(transcriptOpen)
 	for _, m := range older {
 		speaker := speakerAssistant
-		if m.Role == roleUser {
+		if m.Role == convmodel.RoleUser {
 			speaker = speakerUser
 		}
 		if text := messageText(m.Parts); text != "" {
@@ -189,34 +187,25 @@ func summaryRequest(previous string, older []convmodel.Message) string {
 	return b.String()
 }
 
-// messageText is the text parts of one stored message; tools, sources and data parts stay out of the summary.
+// messageText is the text of one stored message as the summary reads it: tools, sources, steers and data parts stay
+// out, and of the attached files only the names stay.
 func messageText(raw json.RawMessage) string {
-	var parts []uiPart
-	if json.Unmarshal(raw, &parts) != nil {
-		return ""
-	}
-	var b strings.Builder
-	var files []string
-	for _, part := range parts {
-		switch part.Type {
-		case uiPartText:
-			b.WriteString(part.Text)
-		case uiPartFile:
-			if file, ok := part.filePart(); ok {
-				files = append(files, file.Name)
-			}
+	stored := readStoredMessage(raw)
+	text := stored.text
+	if len(stored.files) > 0 {
+		names := make([]string, len(stored.files))
+		for i, file := range stored.files {
+			names[i] = file.Name
 		}
+		text += fmt.Sprintf(attachedFilesNote, strings.Join(names, ", "))
 	}
-	if len(files) > 0 { // the summary keeps which files the user attached, not their text
-		fmt.Fprintf(&b, attachedFilesNote, strings.Join(files, ", "))
-	}
-	return strings.TrimSpace(b.String())
+	return strings.TrimSpace(text)
 }
 
 func userTurns(messages []convmodel.Message) int {
 	n := 0
 	for _, m := range messages {
-		if m.Role == roleUser {
+		if m.Role == convmodel.RoleUser {
 			n++
 		}
 	}

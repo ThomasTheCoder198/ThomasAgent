@@ -36,13 +36,11 @@ import (
 )
 
 const (
-	// messagesPerTurn: one user and one assistant message make a turn (ruling A2-15).
-	messagesPerTurn = 2
-	fieldAgentID    = "agentId"
-	fieldMessage    = "message"
-	fieldAssistant  = "assistantMessageId"
-	fieldLocale     = "locale"
-	fieldStatus     = "status"
+	fieldAgentID   = "agentId"
+	fieldMessage   = "message"
+	fieldAssistant = "assistantMessageId"
+	fieldLocale    = "locale"
+	fieldStatus    = "status"
 	// fieldMessageParts is where a continuation that is missing a decision is reported (R3).
 	fieldMessageParts = "message.parts"
 
@@ -216,7 +214,7 @@ func (s *ChatStoreImpl) LoadHistory(ctx context.Context, conversationID uuid.UUI
 	if err != nil {
 		return model.History{}, errors.Normalize(err)
 	}
-	latest, err := s.messages.ListLatestExcept(ctx, s.pool, conversationID, turns*messagesPerTurn, excludeMessageID)
+	latest, err := s.messages.ListLatestExcept(ctx, s.pool, conversationID, turns*model.MessagesPerTurn, excludeMessageID)
 	if err != nil {
 		return model.History{}, errors.Normalize(err)
 	}

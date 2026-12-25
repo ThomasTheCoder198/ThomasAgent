@@ -13,6 +13,7 @@ import (
 
 	attachmentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
+	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
@@ -50,9 +51,9 @@ const (
 	attachmentToolSchema = "AttachmentSearchInput"
 )
 
-// pageMarker matches a page or sheet marker line of the extracted markdown (R4): `[trang N]` or `[sheet NAME]`.
 var blankLine = regexp.MustCompile(`\n[ \t]*\n`)
 
+// pageMarker matches a page or sheet marker line of the extracted markdown (R4): `[trang N]` or `[sheet NAME]`.
 var pageMarker = regexp.MustCompile(`(?m)^\[(trang (\d+)|sheet ([^\]\n]+))\][ \t]*$`)
 
 // attachmentContext is what a run knows about its conversation's attachments: the prompt block of each one, how many
@@ -144,7 +145,7 @@ func (r *run) historyFiles() []model.FilePart {
 	var files []model.FilePart
 	seen := map[uuid.UUID]bool{}
 	for _, m := range r.history.Messages {
-		if m.Role != roleUser || (r.history.Conversation.Summary != "" && m.Seq <= r.history.Conversation.SummaryThroughSeq) {
+		if m.Role != convmodel.RoleUser || (r.history.Conversation.Summary != "" && m.Seq <= r.history.Conversation.SummaryThroughSeq) {
 			continue
 		}
 		for _, file := range readStoredMessage(m.Parts).files {
@@ -183,11 +184,11 @@ func (r *run) inlineText(state *attachmentContext, a attachmentmodel.ResolvedAtt
 			r.citeAttachmentPage(n, a, page)
 		}
 		if i > 0 {
-			body.WriteString("\n\n")
+			body.WriteString(paragraphBreak)
 		}
 		if page.label != "" {
 			fmt.Fprintf(&body, pageLabelFormat, page.label, n)
-			body.WriteString("\n\n")
+			body.WriteString(paragraphBreak)
 		}
 		body.WriteString(page.text)
 	}
@@ -287,9 +288,4 @@ func (r *run) callAttachmentSearch(ctx context.Context, input json.RawMessage) (
 	ctx, cancel := context.WithTimeout(ctx, r.svc.deps.ToolTimeout)
 	defer cancel()
 	return searcher.CallAttachmentSearch(ctx, r.in.Run.ConversationID, input)
-}
-
-// presentAttachmentSearch numbers attachment_search results like kb_search ones; each source is an attachment page.
-func (r *run) presentAttachmentSearch(data json.RawMessage) (json.RawMessage, error) {
-	return r.presentResults(data, true)
 }

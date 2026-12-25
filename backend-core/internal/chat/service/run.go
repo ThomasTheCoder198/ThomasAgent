@@ -72,7 +72,6 @@ const (
 	logSteerApplied     = "chat steer applied"
 	fieldStatus         = "status"
 	fieldSteps          = "steps"
-	fieldCount          = "count"
 
 	// errorCodeCancelled is the error_code of a step or tool part that a Stop or an interruption cut short.
 	errorCodeCancelled = "CANCELLED"
@@ -120,7 +119,7 @@ type run struct {
 	parked           model.ParkedRun
 	// resume is the parked run this one continues (M3a R1); nil for an ordinary run. capBase is the cost the chain had
 	// spent before this run, which the run cap counts on top of this run's own cost (R6).
-	resume  *resumeState
+	resume  *continuationState
 	capBase float64
 
 	mu        sync.Mutex
@@ -157,7 +156,7 @@ type run struct {
 	regenerations int
 
 	deciderOnce      sync.Once
-	decided          Decider
+	resolvedDecider  Decider
 	decisionResolved llmmodel.ResolvedModel
 }
 
@@ -590,7 +589,7 @@ func (r *run) endRow(status convmodel.RunStatus, failure error) (convmodel.Run, 
 		if err != nil {
 			return convmodel.Run{}, convmodel.Message{}, err
 		}
-		assistant = convmodel.Message{ID: row.AssistantMessageID, Role: roleAssistant, Parts: parts, Metadata: r.builder.Metadata()}
+		assistant = convmodel.Message{ID: row.AssistantMessageID, Role: convmodel.RoleAssistant, Parts: parts, Metadata: r.builder.Metadata()}
 	}
 	if status == convmodel.RunStatusFailed {
 		row.ErrorCode = codeOf(failure)
@@ -935,7 +934,7 @@ func (r *run) applySteer(messages []*ai.Message, final bool) ([]*ai.Message, boo
 		messages = append(messages, ai.NewUserTextMessage(text))
 		r.emit(model.Steer{Text: text})
 	}
-	r.svc.deps.Log.InfoContext(r.ctx, logSteerApplied, logging.FieldRunID, r.in.Run.ID, fieldCount, len(texts))
+	r.svc.deps.Log.InfoContext(r.ctx, logSteerApplied, logging.FieldRunID, r.in.Run.ID, logging.FieldCount, len(texts))
 	r.upgradeToFullPath(reasonSteer)
 	return messages, true
 }

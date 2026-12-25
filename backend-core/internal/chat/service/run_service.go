@@ -27,8 +27,6 @@ import (
 
 const (
 	messageIDMaxLen = 128
-	roleUser        = "user"
-	roleAssistant   = "assistant"
 	fieldMessage    = "message"
 	fieldParts      = "message.parts"
 	fieldMessageID  = "messageId"

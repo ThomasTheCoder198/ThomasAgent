@@ -20,7 +20,6 @@ import (
 )
 
 const (
-	headerAcceptLanguage = "Accept-Language"
 	// PathParamRunID is the :runId segment of the run routes.
 	PathParamRunID = "runId"
 )
@@ -50,7 +49,7 @@ func (c *ChatController) HandleChat(ctx *gin.Context) {
 		httpx.Fail(ctx, errors.ErrUnauthenticated)
 		return
 	}
-	request, err := body.ToModel(user.ID, errors.LangFromHeader(ctx.GetHeader(headerAcceptLanguage)))
+	request, err := body.ToModel(user.ID, errors.LangFromHeader(ctx.GetHeader(httpx.HeaderAcceptLanguage)))
 	if err != nil {
 		httpx.Fail(ctx, err)
 		return

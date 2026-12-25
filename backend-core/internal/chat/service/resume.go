@@ -26,9 +26,9 @@ const (
 	auditStatusDenied = approvalmodel.AuditStatusDenied
 )
 
-// resumeState is what a continuation carries from the run it continues: the parked state, and the owner's decisions by
+// continuationState is what a continuation carries from the run it continues: the parked state, and the owner's decisions by
 // tool call id (the approval rows the parked run wrote and the continuation's Begin consumed).
-type resumeState struct {
+type continuationState struct {
 	parked    model.ParkedRun
 	approvals map[string]approvalmodel.Approval
 }
@@ -73,7 +73,7 @@ func (r *run) loadResume() error {
 		decided[approval.ToolCallID] = approval
 	}
 	r.builder, r.capBase = builder, parked.ChainCostUSD
-	r.resume = &resumeState{parked: parked, approvals: decided}
+	r.resume = &continuationState{parked: parked, approvals: decided}
 	return nil
 }
 

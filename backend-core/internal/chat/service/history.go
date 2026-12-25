@@ -74,7 +74,7 @@ func (r *run) initialMessages() []*ai.Message {
 			out = append(out, ai.NewUserTextMessage(steer))
 		}
 		switch {
-		case m.Role == roleUser:
+		case m.Role == convmodel.RoleUser:
 			out = append(out, r.userTurn(stored)...)
 		case len(stored.denied) > 0:
 			out = append(out, deniedTurn(stored)...)

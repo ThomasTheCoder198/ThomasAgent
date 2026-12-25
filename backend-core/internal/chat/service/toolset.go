@@ -71,17 +71,6 @@ type Toolset struct {
 // Refs is every tool the model is offered.
 func (t Toolset) Refs() []ai.ToolRef { return t.refs }
 
-// RefsWithoutKB is the App tools alone, for a run whose KB is gone (R8); nil when there are none.
-func (t Toolset) RefsWithoutKB() []ai.ToolRef {
-	var refs []ai.ToolRef
-	for i, tool := range t.Tools {
-		if tool.Kind != ToolKindKB {
-			refs = append(refs, t.refs[i])
-		}
-	}
-	return refs
-}
-
 // RefsWithout is the tool block minus the tools skip names; nil when nothing is left.
 func (t Toolset) RefsWithout(skip func(OfferedTool) bool) []ai.ToolRef {
 	var refs []ai.ToolRef

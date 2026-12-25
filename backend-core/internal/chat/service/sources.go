@@ -142,20 +142,16 @@ func (s *sourceRegistry) all() []evidenceBlock {
 func (r *run) present(tool ragx.ToolName, data json.RawMessage) (json.RawMessage, error) {
 	switch tool {
 	case ragx.ToolKBSearch:
-		return r.presentSearch(data)
+		return r.presentResults(data, false)
 	case ragx.ToolKBReadSection:
 		return r.presentSection(data)
 	case ragx.ToolAttachmentSearch:
-		return r.presentAttachmentSearch(data)
+		return r.presentResults(data, true)
 	}
 	if !json.Valid(data) {
 		return nil, errors.ErrRagxUnavailable
 	}
 	return data, nil
-}
-
-func (r *run) presentSearch(data json.RawMessage) (json.RawMessage, error) {
-	return r.presentResults(data, false)
 }
 
 // presentResults numbers a search output run-wide. With attachment set the output is attachment_search's: its fileId is
@@ -330,9 +326,9 @@ const (
 	snippetJoiner   = " "
 )
 
-// snippetOf is R10's snippet: the cited blocks' text joined and, when over max runes, cut at the last word boundary
-// before max with an ellipsis. A first word longer than max is cut hard. max <= 0 keeps the whole text.
-func snippetOf(blocks []evidenceBlock, max int) string {
+// snippetOf is R10's snippet: the cited blocks' text joined and, when over maxRunes, cut at the last word boundary
+// before maxRunes with an ellipsis. A first word longer than maxRunes is cut hard. maxRunes <= 0 keeps the whole text.
+func snippetOf(blocks []evidenceBlock, maxRunes int) string {
 	texts := make([]string, 0, len(blocks))
 	for _, b := range blocks {
 		if text := strings.TrimSpace(b.Text); text != "" {
@@ -340,16 +336,16 @@ func snippetOf(blocks []evidenceBlock, max int) string {
 		}
 	}
 	runes := []rune(strings.Join(texts, snippetJoiner))
-	if max <= 0 || len(runes) <= max {
+	if maxRunes <= 0 || len(runes) <= maxRunes {
 		return string(runes)
 	}
-	cut := max
-	if !unicode.IsSpace(runes[max]) {
+	cut := maxRunes
+	if !unicode.IsSpace(runes[maxRunes]) {
 		for cut > 0 && !unicode.IsSpace(runes[cut-1]) {
 			cut--
 		}
 		if cut == 0 {
-			cut = max
+			cut = maxRunes
 		}
 	}
 	return strings.TrimRightFunc(string(runes[:cut]), unicode.IsSpace) + snippetEllipsis

@@ -14,7 +14,7 @@ import (
 // parts.
 func historyFromParts(t *testing.T, parts string) []*ai.Message {
 	t.Helper()
-	r := &run{history: convmodel.History{Messages: []convmodel.Message{{ID: "asst_1", Role: roleAssistant, Seq: 1, Parts: []byte(parts)}}}}
+	r := &run{history: convmodel.History{Messages: []convmodel.Message{{ID: "asst_1", Role: convmodel.RoleAssistant, Seq: 1, Parts: []byte(parts)}}}}
 	return r.initialMessages()
 }
 

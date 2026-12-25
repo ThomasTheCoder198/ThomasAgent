@@ -10,6 +10,8 @@ import (
 const (
 	RoleUser      = "user"
 	RoleAssistant = "assistant"
+	// MessagesPerTurn: one user message and one answer make a turn (ruling A2-15).
+	MessagesPerTurn = 2
 
 	FieldTitle = "title"
 	// TitleMaxRunes bounds a title set by rename; the runtime's own titles use CORE_CHAT_TITLE_MAX_RUNES (M2b).
@@ -18,7 +20,7 @@ const (
 	LineKB = "kb"
 )
 
-// Channels a conversation can live on (conversations.channel); chat/model.Channel carries the same strings.
+// Channels a conversation can live on (conversations.channel); chat/model.Channel is built from them.
 const (
 	ChannelApp    = "app"
 	ChannelWidget = "widget"

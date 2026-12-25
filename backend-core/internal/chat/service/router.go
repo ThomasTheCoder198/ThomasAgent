@@ -46,9 +46,9 @@ func (r *run) decider() Decider {
 			r.logDeciderMissing(err)
 			return
 		}
-		r.decided, r.decisionResolved = decider, resolved
+		r.resolvedDecider, r.decisionResolved = decider, resolved
 	})
-	return r.decided
+	return r.resolvedDecider
 }
 
 func (r *run) logDeciderMissing(err error) {
@@ -150,10 +150,8 @@ func (r *run) fastPath(d RouteDecision) bool {
 
 // lastUserText is the newest user message: the question the router judges.
 func lastUserText(messages []*ai.Message) string {
-	for i := len(messages) - 1; i >= 0; i-- {
-		if messages[i].Role == ai.RoleUser {
-			return messages[i].Text()
-		}
+	if i := lastUserIndex(messages); i >= 0 {
+		return messages[i].Text()
 	}
 	return ""
 }

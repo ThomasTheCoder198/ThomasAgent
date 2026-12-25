@@ -250,24 +250,24 @@ func citedBlocks(blocks []evidenceBlock, n int, block string) []evidenceBlock {
 	return nil
 }
 
-// boundedSource joins the blocks of a source cited as [n]. Blocks that together pass max runes (0 = no bound) are cut to
+// boundedSource joins the blocks of a source cited as [n]. Blocks that together pass maxRunes (0 = no bound) are cut to
 // the ones that share the most words with the claim, in their own order, so a long page is judged by the paragraphs
 // that carry the claim, as a KB block would be.
-func boundedSource(blocks []evidenceBlock, claim string, max int) string {
+func boundedSource(blocks []evidenceBlock, claim string, maxRunes int) string {
 	texts := make([]string, 0, len(blocks))
 	for _, b := range blocks {
 		texts = append(texts, b.Text)
 	}
 	whole := strings.Join(texts, evidenceSeparator)
-	if max <= 0 || utf8.RuneCountInString(whole) <= max {
+	if maxRunes <= 0 || utf8.RuneCountInString(whole) <= maxRunes {
 		return whole
 	}
-	return boundedEvidence(texts, claim, max)
+	return boundedEvidence(texts, claim, maxRunes)
 }
 
 // boundedEvidence keeps the best-matching texts, taken by descending overlap with the claim (earlier first on a tie),
-// until max runes; the best one alone is cut hard if it is longer than max.
-func boundedEvidence(texts []string, claim string, max int) string {
+// until maxRunes; the best one alone is cut hard if it is longer than maxRunes.
+func boundedEvidence(texts []string, claim string, maxRunes int) string {
 	words := wordSet(claim)
 	type scored struct{ index, score int }
 	ranked := make([]scored, len(texts))
@@ -284,7 +284,7 @@ func boundedEvidence(texts []string, claim string, max int) string {
 	kept, used := map[int]bool{}, 0
 	for _, candidate := range ranked {
 		size := utf8.RuneCountInString(texts[candidate.index])
-		if len(kept) > 0 && used+size+len(evidenceSeparator) > max {
+		if len(kept) > 0 && used+size+len(evidenceSeparator) > maxRunes {
 			continue
 		}
 		kept[candidate.index] = true
@@ -297,8 +297,8 @@ func boundedEvidence(texts []string, claim string, max int) string {
 		}
 	}
 	joined := strings.Join(out, evidenceSeparator)
-	if runes := []rune(joined); len(runes) > max {
-		return string(runes[:max])
+	if runes := []rune(joined); len(runes) > maxRunes {
+		return string(runes[:maxRunes])
 	}
 	return joined
 }

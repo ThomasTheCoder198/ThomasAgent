@@ -10,22 +10,20 @@ import (
 	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
 	attachmentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
+	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
 
 const (
 	partTypeText = "text"
 	partTypeFile = "file"
-	roleUser     = "user"
 	fieldID      = "id"
 	fieldMessage = "message"
 	fieldParts   = "message.parts"
 
-	roleAssistant = "assistant"
 	// A continuation part is a tool part the owner answered: `dynamic-tool`, or `tool-<name>` for a static tool.
-	partTypeDynamicTool    = "dynamic-tool"
-	partTypeToolPrefix     = "tool-"
-	stateApprovalResponded = "approval-responded"
+	partTypeDynamicTool = "dynamic-tool"
+	partTypeToolPrefix  = "tool-"
 	// reasonAlwaysAllow is the reason the "Luôn cho phép" button sends with an approval (frontend ALWAYS_ALLOW_REASON).
 	reasonAlwaysAllow = "always-allow"
 )
@@ -117,7 +115,7 @@ func (r ChatRequest) ToModel(userID uuid.UUID, lang errors.Lang) (model.ChatRequ
 	if out.Trigger != model.TriggerSubmit {
 		return out, nil
 	}
-	if r.Message != nil && r.Message.Role == roleAssistant {
+	if r.Message != nil && r.Message.Role == convmodel.RoleAssistant {
 		continuation, err := r.continuation()
 		if err != nil {
 			return model.ChatRequest{}, err
@@ -125,7 +123,7 @@ func (r ChatRequest) ToModel(userID uuid.UUID, lang errors.Lang) (model.ChatRequ
 		out.Continuation = continuation
 		return out, nil
 	}
-	message, err := r.userMessage()
+	message, err := r.Message.UserMessage()
 	if err != nil {
 		return model.ChatRequest{}, err
 	}
@@ -133,15 +131,10 @@ func (r ChatRequest) ToModel(userID uuid.UUID, lang errors.Lang) (model.ChatRequ
 	return out, nil
 }
 
-// userMessage is the newest user message of a submit: its text parts joined and stored as one plain text part.
-func (r ChatRequest) userMessage() (model.UserMessage, error) {
-	return r.Message.UserMessage()
-}
-
 // UserMessage reads the user message of a submit (the widget body carries the same UIMessage): a nil message or another
 // role is invalid, every part is text or an attachment reference, and the stored parts are rebuilt from what was read.
 func (m *UIMessage) UserMessage() (model.UserMessage, error) {
-	if m == nil || m.Role != roleUser {
+	if m == nil || m.Role != convmodel.RoleUser {
 		return model.UserMessage{}, errors.FieldError(fieldMessage, errors.FieldCodeInvalid)
 	}
 	var text strings.Builder
@@ -204,7 +197,7 @@ func (m UIMessage) decisions() ([]approvalmodel.Decision, bool) {
 	var decisions []approvalmodel.Decision
 	approvals, calls := map[string]struct{}{}, map[string]struct{}{}
 	for _, part := range m.Parts {
-		if part.State != stateApprovalResponded || (part.Type != partTypeDynamicTool && !strings.HasPrefix(part.Type, partTypeToolPrefix)) {
+		if part.State != convmodel.PartStateApprovalResponded || (part.Type != partTypeDynamicTool && !strings.HasPrefix(part.Type, partTypeToolPrefix)) {
 			continue
 		}
 		decision, ok := part.decision()

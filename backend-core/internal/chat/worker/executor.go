@@ -10,7 +10,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
 
-// Executor runs a claimed chat run (2b-4 implements it). It owns the run's database writes: it records steps with
+// Executor runs a claimed chat run (chat/service implements it). It owns the run's database writes: it records steps with
 // RecordStep(lease, …) and ends the run with the fenced FinishRun(lease, …). It returns the terminal event for the
 // handler to write once FinishRun committed: Finish, or an Error naming the failure. A lost lease is reported as
 // errors.ErrRunLeaseLost (the handler then writes nothing; whoever ended the run writes its terminal event).

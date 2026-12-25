@@ -92,11 +92,13 @@ func TestBuildToolset_EveryNameFitsProviders(t *testing.T) {
 	}
 }
 
+func isKBTool(tool service.OfferedTool) bool { return tool.Kind == service.ToolKindKB }
+
 func TestBuildToolset_RefsWithoutKBKeepsAppTools(t *testing.T) {
 	ts, _, err := service.BuildToolset(kbDefs(t), []appmodel.OfferedAppTool{offered("s", "a", appmodel.PolicyAuto, false, false)}, nil, chatmodel.ChannelApp, 40)
 	require.NoError(t, err)
 	require.Len(t, ts.Refs(), 5)
-	require.Len(t, ts.RefsWithoutKB(), 1)
+	require.Len(t, ts.RefsWithout(isKBTool), 1)
 }
 
 func TestBuildToolset_InvalidAppSchemaIsDroppedNotFatal(t *testing.T) {
@@ -267,7 +269,7 @@ func TestBuildToolset_CapKeepsTheSortedPrefixAcrossKinds(t *testing.T) {
 func TestBuildToolset_RefsWithoutKBKeepsMCPTools(t *testing.T) {
 	ts, _, err := service.BuildToolset(kbDefs(t), nil, []appmodel.OfferedExternalTool{externalTool("notes", "a", appmodel.PolicyAuto)}, chatmodel.ChannelApp, 40)
 	require.NoError(t, err)
-	require.Len(t, ts.RefsWithoutKB(), 1)
+	require.Len(t, ts.RefsWithout(isKBTool), 1)
 }
 
 func TestBuildToolset_MCPRefCarriesDescriptionAndSchema(t *testing.T) {

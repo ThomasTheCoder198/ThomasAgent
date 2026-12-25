@@ -34,10 +34,11 @@ const (
 	logInterrupted = "chat run interrupted"
 	logDropped     = "chat run dropped"
 	logTerminal    = "chat run terminal event not written"
+	logHeartbeat   = "chat run heartbeat failed"
+	logCannotStart = "chat run cannot start"
 
 	fieldOwner   = "owner"
 	fieldReason  = "reason"
-	fieldOutcome = "outcome"
 	fieldQueueMS = "queue_ms"
 
 	reasonLeaseLost          = "lease_lost"
@@ -45,6 +46,7 @@ const (
 	reasonQueuedPastDeadline = "queued_past_deadline"
 	reasonExecutorFailed     = "executor_failed"
 	reasonControlUnavailable = "control_unavailable"
+	reasonAlreadyEnded       = "already_ended"
 
 	outcomeCompleted = "completed"
 	outcomeCancelled = "cancelled"
@@ -182,7 +184,7 @@ func (h *Handler) endUnclaimed(ctx context.Context, run convmodel.Run, code erro
 		return err
 	}
 	if !flipped {
-		h.Log.InfoContext(ctx, logDropped, logging.FieldRunID, run.ID, fieldReason, "already_ended")
+		h.Log.InfoContext(ctx, logDropped, logging.FieldRunID, run.ID, fieldReason, reasonAlreadyEnded)
 		return nil
 	}
 	h.Log.WarnContext(ctx, logInterrupted, logging.FieldRunID, run.ID, fieldReason, reason, logging.FieldErrorCode, string(code))
@@ -244,7 +246,7 @@ func (h *Handler) heartbeat(ctx context.Context, lease convmodel.Lease, cancel c
 			return
 		case <-ticker.C:
 			if err := h.renew(ctx, lease); err != nil {
-				h.Log.WarnContext(ctx, "chat run heartbeat failed", logging.FieldRunID, lease.RunID, logging.FieldError, err.Error())
+				h.Log.WarnContext(ctx, logHeartbeat, logging.FieldRunID, lease.RunID, logging.FieldError, err.Error())
 				cancel(errors.ErrRunLeaseLost)
 				return
 			}
@@ -327,7 +329,7 @@ func (h *Handler) failRun(ctx context.Context, run convmodel.Run, started time.T
 
 // abandon ends a run this worker claimed but cannot execute (the control channel is unreachable).
 func (h *Handler) abandon(ctx context.Context, run convmodel.Run, started time.Time, reason string, cause error) error {
-	h.Log.ErrorContext(ctx, "chat run cannot start", logging.FieldRunID, run.ID, fieldReason, reason, logging.FieldError, cause.Error())
+	h.Log.ErrorContext(ctx, logCannotStart, logging.FieldRunID, run.ID, fieldReason, reason, logging.FieldError, cause.Error())
 	return h.failRun(ctx, run, started, errors.CodeRunInterrupted, cause)
 }
 
@@ -345,7 +347,7 @@ func (h *Handler) logFinished(ctx context.Context, run convmodel.Run, started ti
 	elapsed := time.Since(started).Milliseconds()
 	if failure, isError := terminal.(model.Error); isError {
 		h.observeRun(outcomeFailed, started)
-		h.Log.WarnContext(ctx, logFinished, logging.FieldRunID, run.ID, fieldOutcome, outcomeError, logging.FieldErrorCode, failure.Code, logging.FieldDurationMS, elapsed)
+		h.Log.WarnContext(ctx, logFinished, logging.FieldRunID, run.ID, logging.FieldOutcome, outcomeError, logging.FieldErrorCode, failure.Code, logging.FieldDurationMS, elapsed)
 		return
 	}
 	outcome := outcomeCompleted
@@ -358,7 +360,7 @@ func (h *Handler) logFinished(ctx context.Context, run convmodel.Run, started ti
 		}
 	}
 	h.observeRun(outcome, started)
-	h.Log.InfoContext(ctx, logFinished, logging.FieldRunID, run.ID, fieldOutcome, outcome, logging.FieldDurationMS, elapsed)
+	h.Log.InfoContext(ctx, logFinished, logging.FieldRunID, run.ID, logging.FieldOutcome, outcome, logging.FieldDurationMS, elapsed)
 }
 
 // observeRun counts how a claimed run ended; the outcome words are a fixed set, so the metric stays low-cardinality.

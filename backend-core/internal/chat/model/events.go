@@ -6,13 +6,15 @@ import (
 	"encoding/json"
 
 	"github.com/google/uuid"
+
+	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 )
 
 // LineKB and SourceKB label KB tool stations (frontend components/lines.ts and run-view.ts). LineApp labels the
 // stations of Custom App tools; the source of such a station is the App's own name. LineMCP labels MCP tool stations;
 // their source is the server's name. LineComposio labels the Composio meta tools; their source is "Composio".
 const (
-	LineKB       = "kb"
+	LineKB       = convmodel.LineKB
 	LineApp      = "app"
 	LineMCP      = "mcp"
 	LineComposio = "composio"

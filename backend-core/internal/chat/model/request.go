@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 
 	approvalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/model"
+	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
 
@@ -14,16 +15,16 @@ import (
 type Channel string
 
 const (
-	ChannelApp    Channel = "app"
-	ChannelWidget Channel = "widget"
-	ChannelMCP    Channel = "mcp"
+	ChannelApp    Channel = convmodel.ChannelApp
+	ChannelWidget Channel = convmodel.ChannelWidget
+	ChannelMCP    Channel = convmodel.ChannelMCP
 )
 
 type Trigger string
 
 const (
-	TriggerSubmit     Trigger = "submit-message"
-	TriggerRegenerate Trigger = "regenerate-message"
+	TriggerSubmit     Trigger = convmodel.TriggerSubmitMessage
+	TriggerRegenerate Trigger = convmodel.TriggerRegenerateMessage
 )
 
 // FilePart is one attachment the user's message refers to. The part stores only the reference; the file's text is read

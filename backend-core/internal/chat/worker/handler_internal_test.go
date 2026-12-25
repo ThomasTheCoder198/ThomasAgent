@@ -73,7 +73,7 @@ func TestLogFinished_NamesTheOutcomeOfTheRun(t *testing.T) {
 
 			var line map[string]any
 			require.NoError(t, json.Unmarshal(out.Bytes(), &line))
-			require.Equal(t, tc.want, line[fieldOutcome])
+			require.Equal(t, tc.want, line[logging.FieldOutcome])
 			require.Equal(t, run.ID.String(), line[logging.FieldRunID])
 		})
 	}

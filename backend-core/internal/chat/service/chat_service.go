@@ -33,13 +33,10 @@ const (
 	logStreamEnded   = "chat stream ended"
 	logStopFailed    = "chat stop failed"
 	logStopRequested = "chat stop requested"
-	logFieldStatus   = "status"
 	logStatusFailed  = "chat run status unreadable"
 	logRelayFailed   = "chat relay lost the run stream"
 
 	outcomeClientGone = "client_gone"
-	outcomeRelayed    = "terminal_relayed"
-	outcomeNoTerminal = "no_terminal"
 )
 
 // ChatService is the API side of a chat run: it starts the run and relays what the worker streams (amendment W,
@@ -199,7 +196,7 @@ func publicContext(ctx context.Context, req model.ChatRequest) (context.Context,
 		if req.WidgetID == nil || req.AgentID == nil || req.VisitorID == "" {
 			return ctx, errors.ErrInternalError.WithCause(errors.ErrWidgetRequestIncomplete)
 		}
-		return WithVisitor(ctx, *req.WidgetID, req.VisitorID, req.SessionID), nil
+		return visitorctx.With(ctx, visitorctx.Visitor{ID: req.VisitorID, WidgetID: *req.WidgetID, SessionID: req.SessionID}), nil
 	case model.ChannelMCP:
 		if req.MCPKeyID == uuid.Nil || req.AgentID == nil {
 			return ctx, errors.ErrInternalError.WithCause(errors.ErrMCPRequestIncomplete)
@@ -297,11 +294,6 @@ func (s *ChatServiceImpl) preparePublic(ctx context.Context, req model.ChatReque
 	return runTarget{conversationID: req.ConversationID, agentID: agentID, assistantID: uuid.NewString()}, nil
 }
 
-// WithVisitor puts the widget visitor into ctx, where the conversation repositories read the owner of every query.
-func WithVisitor(ctx context.Context, widgetID uuid.UUID, visitorID string, sessionID uuid.UUID) context.Context {
-	return visitorctx.With(ctx, visitorctx.Visitor{ID: visitorID, WidgetID: widgetID, SessionID: sessionID})
-}
-
 // prepareRegenerate keeps the dropped answer's id for the new answer (R6). When the last message is the user's (the
 // run stopped before it saved an answer, W7) nothing is dropped and the answer needs an id of its own.
 func (s *ChatServiceImpl) prepareRegenerate(ctx context.Context, req model.ChatRequest) (runTarget, error) {
@@ -346,13 +338,13 @@ func (s *ChatServiceImpl) Follow(ctx context.Context, run model.StartedRun, emit
 		s.stopIfRunning(ctx, run)
 		s.logEnd(ctx, run, outcomeClientGone, started)
 	case outcome == runstream.TerminalRelayed:
-		s.logEnd(ctx, run, outcomeRelayed, started)
+		s.logEnd(ctx, run, string(runstream.TerminalRelayed), started)
 	default:
 		if err != nil {
 			s.deps.Log.WarnContext(ctx, logRelayFailed, logging.FieldRunID, run.RunID, logging.FieldErrorCode, codeOf(err))
 		}
 		_ = emit(s.endWithoutTerminal(ctx, run, outcome))
-		s.logEnd(ctx, run, outcomeNoTerminal, started)
+		s.logEnd(ctx, run, string(runstream.NoTerminal), started)
 	}
 }
 
@@ -389,7 +381,7 @@ func (s *ChatServiceImpl) stopIfRunning(ctx context.Context, run model.StartedRu
 func (s *ChatServiceImpl) Stop(ctx context.Context, runID uuid.UUID) (status convmodel.RunStatus, err error) {
 	// A stop has its own request id; run_id joins it to the run's trail (W9), also when the run is not found.
 	defer func() {
-		s.deps.Log.InfoContext(ctx, logStopRequested, logging.FieldRunID, runID, logFieldStatus, string(status), logging.FieldErrorCode, codeOf(err))
+		s.deps.Log.InfoContext(ctx, logStopRequested, logging.FieldRunID, runID, fieldStatus, string(status), logging.FieldErrorCode, codeOf(err))
 	}()
 	row, err := s.deps.Store.RunStatus(ctx, runID)
 	if err != nil {

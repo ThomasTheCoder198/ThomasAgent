@@ -12,7 +12,6 @@ import (
 )
 
 const (
-	partTypeFile = "file"
 	partKeyType  = "type"
 	partKeyURL   = "url"
 	partKeyMedia = "mediaType"
@@ -35,7 +34,7 @@ func withCanonicalFiles(message model.UserMessage, canonical []model.FilePart) (
 		return message, errors.ErrInternalError.WithCause(err)
 	}
 	for _, part := range parts {
-		if part[partKeyType] != partTypeFile {
+		if part[partKeyType] != uiPartFile {
 			continue
 		}
 		reference, _ := part[partKeyURL].(string)

@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	composiomodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/model"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/toolsync"
@@ -163,5 +164,5 @@ func (s *ComposioServiceImpl) reconcile(ctx context.Context, tx pgx.Tx, connecti
 // schema: those are Composio's words and can be large.
 func (s *ComposioServiceImpl) recordTool(ctx context.Context, tx postgres.DBTX, action string, toolID uuid.UUID, name, fingerprint string) error {
 	metadata := map[string]any{metaSource: sourceComposio, metaTool: name, metaFingerprint: fingerprint}
-	return s.audit.Record(ctx, tx, audit.Event{Actor: actorOf(ctx), Action: action, TargetType: auditTargetTool, TargetID: toolID.String(), Metadata: metadata})
+	return s.audit.Record(ctx, tx, audit.Event{Actor: authmiddleware.AuditActorFromContext(ctx), Action: action, TargetType: auditTargetTool, TargetID: toolID.String(), Metadata: metadata})
 }

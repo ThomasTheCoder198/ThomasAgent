@@ -12,7 +12,7 @@ The registry's business rules: validate, check the destination, write the `tool_
 - `audit_events.go`: audit actions `mcp.server.created|updated|deleted|secret.set` (the last carries no value), `mcp.server.oauth.registered`, `mcp.server.oauth.connected` (no token) and `mcp.server.oauth.client.set` (metadata only: `secretSet` says whether a secret was sent, never its value), target `mcp_server`; `tool.discovered|changed|missing` (sync, target `tool`).
 
 ## Dependencies
-- Uses: `mcp/model`, `platform/outbound` (`ValidateStaticURL`), `platform/audit`, `auth/middleware` (`UserFromContext`, for the actor)
+- Uses: `mcp/model`, `platform/outbound` (`ValidateStaticURL`), `platform/audit`, `auth/middleware` (`AuditActorFromContext`, for the actor)
 - Used by: `mcp/controller`
 
 ## Run & test

@@ -14,6 +14,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/util"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/actor"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 )
@@ -34,6 +35,15 @@ func UserIDFromContext(ctx context.Context) (uuid.UUID, error) {
 		return uuid.Nil, errors.ErrUnauthenticated
 	}
 	return user.ID, nil
+}
+
+// AuditActorFromContext is the Event.Actor of a write that a signed-in user or a job can make: "user:<id>" for the
+// authenticated user, else audit.ActorSystem.
+func AuditActorFromContext(ctx context.Context) string {
+	if user, ok := UserFromContext(ctx); ok {
+		return actor.UserPrefix + user.ID.String()
+	}
+	return audit.ActorSystem
 }
 
 // WithUser carries an already authenticated user into downstream work and tests.

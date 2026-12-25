@@ -4,11 +4,11 @@
 Gin middleware that guards routes: browser sessions with CSRF.
 
 ## Entry points
-- `RequireSession`, `UserFromContext`, `UserIDFromContext`, `WithUser` (`session_middleware.go`)
+- `RequireSession`, `UserFromContext`, `UserIDFromContext`, `AuditActorFromContext` (the `Event.Actor` of a write a user or a job can make), `WithUser` (`session_middleware.go`)
 
 ## Dependencies
-- Uses: `auth/service`, `auth/util`, `platform/httpx`, `platform/tenant`
-- Used by: `cmd/core/routes.go`, `auth/controller`
+- Uses: `auth/service`, `auth/util`, `platform/httpx`, `platform/tenant`, `platform/actor`, `platform/audit`
+- Used by: `cmd/core/routes.go`, `auth/controller`, and every controller or service that reads the signed-in user
 
 ## Run & test
 ```bash

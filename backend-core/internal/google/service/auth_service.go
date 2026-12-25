@@ -20,7 +20,6 @@ import (
 	googleclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/google/client"
 	googlemodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/google/model"
 	googlerepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/google/repository"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/actor"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
@@ -403,12 +402,5 @@ func (s *GoogleAuthServiceImpl) record(ctx context.Context, tx pgx.Tx, action st
 	if s.deps.Audit == nil {
 		return nil
 	}
-	return s.deps.Audit.Record(ctx, tx, audit.Event{Actor: actorOf(ctx), Action: action, TargetType: auditTargetGoogle, Metadata: meta})
-}
-
-func actorOf(ctx context.Context) string {
-	if user, ok := authmiddleware.UserFromContext(ctx); ok {
-		return actor.UserPrefix + user.ID.String()
-	}
-	return audit.ActorSystem
+	return s.deps.Audit.Record(ctx, tx, audit.Event{Actor: authmiddleware.AuditActorFromContext(ctx), Action: action, TargetType: auditTargetGoogle, Metadata: meta})
 }

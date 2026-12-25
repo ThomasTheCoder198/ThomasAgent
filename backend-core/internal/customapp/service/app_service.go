@@ -13,7 +13,6 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/manifest"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/actor"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
@@ -398,13 +397,5 @@ func (s *AppServiceImpl) detail(ctx context.Context, db postgres.DBTX, app appmo
 
 // record writes one audit row in the step's transaction; a failed write fails the step.
 func (s *AppServiceImpl) record(ctx context.Context, tx pgx.Tx, action, targetType, targetID string, metadata map[string]any) error {
-	return s.audit.Record(ctx, tx, audit.Event{Actor: actorOf(ctx), Action: action, TargetType: targetType, TargetID: targetID, Metadata: metadata})
-}
-
-// actorOf names the signed-in user (RequireSession puts it in ctx); work without one is the system's.
-func actorOf(ctx context.Context) string {
-	if user, ok := authmiddleware.UserFromContext(ctx); ok {
-		return actor.UserPrefix + user.ID.String()
-	}
-	return audit.ActorSystem
+	return s.audit.Record(ctx, tx, audit.Event{Actor: authmiddleware.AuditActorFromContext(ctx), Action: action, TargetType: targetType, TargetID: targetID, Metadata: metadata})
 }

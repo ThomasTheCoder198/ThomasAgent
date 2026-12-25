@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	googleclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/google/client"
 	googlemodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/google/model"
@@ -163,7 +164,7 @@ func (e *engine) record(ctx context.Context, tx pgx.Tx, action string, source go
 	if e.deps.Audit == nil {
 		return nil
 	}
-	return e.deps.Audit.Record(ctx, tx, audit.Event{Actor: actorOf(ctx), Action: action, TargetType: auditTargetSource, TargetID: source.ID.String(),
+	return e.deps.Audit.Record(ctx, tx, audit.Event{Actor: authmiddleware.AuditActorFromContext(ctx), Action: action, TargetType: auditTargetSource, TargetID: source.ID.String(),
 		Metadata: map[string]any{metaKBID: source.KBID.String(), metaDriveFileID: source.DriveFileID}})
 }
 

@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
@@ -234,5 +235,5 @@ func (s *OAuthServiceImpl) record(ctx context.Context, tx pgx.Tx, action string,
 	for key, value := range extra {
 		metadata[key] = value
 	}
-	return s.audit.Record(ctx, tx, audit.Event{Actor: actorOf(ctx), Action: action, TargetType: auditTargetServer, TargetID: server.ID.String(), Metadata: metadata})
+	return s.audit.Record(ctx, tx, audit.Event{Actor: authmiddleware.AuditActorFromContext(ctx), Action: action, TargetType: auditTargetServer, TargetID: server.ID.String(), Metadata: metadata})
 }

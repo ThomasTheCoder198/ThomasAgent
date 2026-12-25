@@ -11,7 +11,7 @@ Source changes lock the Agent and then selected apps in id order before checking
 - `audit_events.go`: the audit action, target and metadata names.
 
 ## Dependencies
-- Uses: `customapp/manifest` (`Parse`), `customapp/model`, `platform/config` (`CustomAppConfig`), `platform/audit`, `auth/middleware` (`UserFromContext`, for the actor)
+- Uses: `customapp/manifest` (`Parse`), `customapp/model`, `platform/config` (`CustomAppConfig`), `platform/audit`, `auth/middleware` (`AuditActorFromContext`, for the actor)
 - Used by: `customapp/controller`
 
 ## Run & test

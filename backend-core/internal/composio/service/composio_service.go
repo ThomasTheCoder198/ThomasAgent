@@ -17,7 +17,6 @@ import (
 	composiomodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/model"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/actor"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
@@ -355,14 +354,6 @@ func (s *ComposioServiceImpl) Accounts(ctx context.Context, params pagination.Pa
 func (s *ComposioServiceImpl) record(ctx context.Context, tx pgx.Tx, action string, connection composiomodel.Connection, extra map[string]any) error {
 	metadata := map[string]any{} // never nil: a row without extras stores an empty object
 	maps.Copy(metadata, extra)
-	return s.audit.Record(ctx, tx, audit.Event{Actor: actorOf(ctx), Action: action, TargetType: auditTargetComposio,
+	return s.audit.Record(ctx, tx, audit.Event{Actor: authmiddleware.AuditActorFromContext(ctx), Action: action, TargetType: auditTargetComposio,
 		TargetID: connection.SourceID.String(), Metadata: metadata})
-}
-
-// actorOf names the signed-in user (RequireSession puts it in ctx); work without one is the system's.
-func actorOf(ctx context.Context) string {
-	if user, ok := authmiddleware.UserFromContext(ctx); ok {
-		return actor.UserPrefix + user.ID.String()
-	}
-	return audit.ActorSystem
 }

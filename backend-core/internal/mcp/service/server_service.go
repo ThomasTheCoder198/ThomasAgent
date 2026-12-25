@@ -13,7 +13,6 @@ import (
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/actor"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
@@ -394,13 +393,5 @@ func (s *MCPServerServiceImpl) record(ctx context.Context, tx pgx.Tx, action str
 	for key, value := range extra {
 		metadata[key] = value
 	}
-	return s.audit.Record(ctx, tx, audit.Event{Actor: actorOf(ctx), Action: action, TargetType: auditTargetServer, TargetID: server.ID.String(), Metadata: metadata})
-}
-
-// actorOf names the signed-in user (RequireSession puts it in ctx); work without one is the system's.
-func actorOf(ctx context.Context) string {
-	if user, ok := authmiddleware.UserFromContext(ctx); ok {
-		return actor.UserPrefix + user.ID.String()
-	}
-	return audit.ActorSystem
+	return s.audit.Record(ctx, tx, audit.Event{Actor: authmiddleware.AuditActorFromContext(ctx), Action: action, TargetType: auditTargetServer, TargetID: server.ID.String(), Metadata: metadata})
 }

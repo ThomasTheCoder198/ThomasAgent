@@ -44,24 +44,24 @@ tools:
 
 The same file lives at [`examples/app-manifest.valid.yaml`](examples/app-manifest.valid.yaml).
 
-| Field                 | Rule                                                                                                                                            |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion`       | Constant `1`.                                                                                                                                   |
-| `id`                  | The App's slug. `^[a-z][a-z0-9]{1,19}$` (no `_`), unique among an org's live Apps.                                                              |
-| `name`                | 1 to 80 characters.                                                                                                                             |
-| `version`             | SemVer 2.0 without build metadata (`1.4.0`, `2.0.0-rc.1`).                                                                                      |
-| `description`         | Optional, at most 500 characters.                                                                                                               |
-| `service.baseUrl`     | Required for an uploaded App. `https`; `http` only when the `host:port` is on the operator's private allowlist. No userinfo, query or fragment. |
-| `tools`               | 1 to 32 tools.                                                                                                                                  |
-| `tools[].name`        | `^[a-z][a-z0-9_]{0,31}$`, unique within the manifest.                                                                                           |
-| `tools[].description` | 1 to 1024 characters. The model reads it.                                                                                                       |
-| `tools[].route`       | `^/[A-Za-z0-9._~/-]*$`, at most 512 characters, no `..` and no `//`.                                                                            |
-| `tools[].inputSchema` | A JSON Schema object (see the extra rules).                                                                                                     |
-| `tools[].timeoutMs`   | 100 to 30000, default 10000.                                                                                                                    |
-| `tools[].failureMode` | `skip` (default) or `abort` (section 5).                                                                                                        |
-| `tools[].readOnly`    | Default `false`. A read-only tool runs without asking; any other tool asks first by default.                                                    |
-| `tools[].idempotent`  | Default is the value of `readOnly`. Core retries a tool after a timeout or a 5xx only when this is `true`.                                      |
-| `tools[].public`      | Default `false`. The author's ceiling for the public widget; the org must also switch it on.                                                    |
+| Field | Rule |
+|---|---|
+| `schemaVersion` | Constant `1`. |
+| `id` | The App's slug. `^[a-z][a-z0-9]{1,19}$` (no `_`), unique among an org's live Apps. |
+| `name` | 1 to 80 characters. |
+| `version` | SemVer 2.0 without build metadata (`1.4.0`, `2.0.0-rc.1`). |
+| `description` | Optional, at most 500 characters. |
+| `service.baseUrl` | Required for an uploaded App. `https`; `http` only when the `host:port` is on the operator's private allowlist. No userinfo, query or fragment. |
+| `tools` | 1 to 32 tools. |
+| `tools[].name` | `^[a-z][a-z0-9_]{0,31}$`, unique within the manifest. |
+| `tools[].description` | 1 to 1024 characters. The model reads it. |
+| `tools[].route` | `^/[A-Za-z0-9._~/-]*$`, at most 512 characters, no `..` and no `//`. |
+| `tools[].inputSchema` | A JSON Schema object (see the extra rules). |
+| `tools[].timeoutMs` | 100 to 30000, default 10000. |
+| `tools[].failureMode` | `skip` (default) or `abort` (section 5). |
+| `tools[].readOnly` | Default `false`. A read-only tool runs without asking; any other tool asks first by default. |
+| `tools[].idempotent` | Default is the value of `readOnly`. Core retries a tool after a timeout or a 5xx only when this is `true`. |
+| `tools[].public` | Default `false`. The author's ceiling for the public widget; the org must also switch it on. |
 
 ### Naming (R9)
 
@@ -114,27 +114,28 @@ Every call carries a signed JWT in `Authorization: Bearer`. It lives for at most
 
 Header:
 
-| Field | Value                                                          |
-| ----- | -------------------------------------------------------------- |
-| `alg` | `EdDSA` (Ed25519)                                              |
-| `typ` | `thomas-app+jwt`                                               |
+| Field | Value |
+|---|---|
+| `alg` | `EdDSA` (Ed25519) |
+| `typ` | `thomas-app+jwt` |
 | `kid` | The id of the signing key; look it up in the JWKS (section 4). |
 
 Payload, in this order:
 
-| Claim | Meaning                                                                                         |
-| ----- | ----------------------------------------------------------------------------------------------- |
-| `iss` | Core's issuer name (`CORE_APP_TOKEN_ISSUER`). Configure the same value in the App.              |
+| Claim | Meaning |
+|---|---|
+| `iss` | Core's issuer name (`CORE_APP_TOKEN_ISSUER`). Configure the same value in the App. |
 | `aud` | The App id shown on the Tools page (a UUID). A token for one App cannot be replayed to another. |
-| `oid` | The organization id.                                                                            |
-| `ch`  | The channel: `app` (signed-in user) or `widget` (public visitor).                               |
-| `aid` | The Agent id that made the call.                                                                |
-| `vid` | The visitor id; present only when `ch` is `widget`.                                             |
-| `scp` | `tool:<name>`, using the manifest tool name (no `app_<id>_` prefix).                            |
-| `rid` | The request id, equal to `X-Request-Id`.                                                        |
-| `jti` | A unique token id.                                                                              |
-| `iat` | Issued-at, in seconds.                                                                          |
-| `exp` | Expiry, in seconds. `exp - iat` is at most 60.                                                  |
+| `oid` | The organization id. |
+| `ch` | The channel: `app` (signed-in user), `widget` (public visitor) or `mcp` (an outside app calling the Agent over MCP). |
+| `aid` | The Agent id that made the call. |
+| `vid` | The visitor id when `ch` is `widget`; the MCP key id (a UUID) when `ch` is `mcp`. Required for both, absent for `app`. |
+| `cv` | Optional conversation UUID, set by core from the route or run, never tool input. Ragx attachment routes require it. |
+| `scp` | `tool:<name>`, using the manifest tool name (no `app_<id>_` prefix). |
+| `rid` | The request id, equal to `X-Request-Id`. |
+| `jti` | A unique token id. |
+| `iat` | Issued-at, in seconds. |
+| `exp` | Expiry, in seconds. `exp - iat` is at most 60. |
 
 An App **MUST** verify, before doing anything else:
 
@@ -149,11 +150,7 @@ An App **MUST** verify, before doing anything else:
 Core publishes its public keys at `GET <core>/.well-known/jwks.json`. It needs no session and is not wrapped in the `{data}` envelope (RFC 7517):
 
 ```json
-{
-  "keys": [
-    { "kty": "OKP", "crv": "Ed25519", "x": "<base64url>", "kid": "<kid>", "alg": "EdDSA", "use": "sig" }
-  ]
-}
+{"keys":[{"kty":"OKP","crv":"Ed25519","x":"<base64url>","kid":"<kid>","alg":"EdDSA","use":"sig"}]}
 ```
 
 - The response carries `Cache-Control: public, max-age=<seconds>`. Cache the set, and refetch it when a token has a `kid` you do not know.
@@ -167,7 +164,7 @@ Core publishes its public keys at `GET <core>/.well-known/jwks.json`. It needs n
 Answer `2xx` with `Content-Type: application/json` and a JSON **object**. Core builds two views of it:
 
 - the model reads `_thomas.modelOutput` (a string or an object) when it is present; otherwise it reads the object without `_thomas`;
-- the user interface shows the object without `_thomas`. A `_thomas.ui` hint passes through, but this version renders only a generic summary.
+- the user interface shows the object without `_thomas`. `_thomas` is never shown. A top-level `ui` object with a known `type` (`table`, `cards`, `file`, `connect` or `chart`) is drawn as a widget in the chat; anything else shows a generic summary.
 
 The model's view is capped in length and wrapped in a `<tool_output>` delimiter that marks it as data.
 
@@ -178,18 +175,18 @@ A response that is not JSON, is not an object, has the wrong content type, or is
 To report a tool failure, answer `4xx` (except `429`, which follows the retry rules below) with the standard error body:
 
 ```json
-{ "error": { "code": "NOTE_TOO_LONG", "message": "The note is too long." } }
+{"error":{"code":"NOTE_TOO_LONG","message":"The note is too long."}}
 ```
 
 Core turns it into `APP_TOOL_FAILED` with `details.appCode` and `details.appMessage` (the message is cut to 500 characters, control characters removed). An error body is read up to 65536 bytes.
 
-| Core code                  | HTTP | Cause                                                                                                 |
-| -------------------------- | ---- | ----------------------------------------------------------------------------------------------------- |
-| `APP_TOOL_FAILED`          | 502  | the App answered `4xx` other than `429` with an error body                                            |
-| `APP_RESPONSE_INVALID`     | 502  | the response broke a success rule above                                                               |
-| `APP_UNAVAILABLE`          | 503  | `5xx`, `429` or a connection failure after the retries; or `Retry-After` is longer than the time left |
-| `APP_DESTINATION_REJECTED` | 502  | the address or a redirect is not allowed                                                              |
-| `DEPENDENCY_TIMEOUT`       | 504  | the call ran past `timeoutMs`                                                                         |
+| Core code | HTTP | Cause |
+|---|---|---|
+| `APP_TOOL_FAILED` | 502 | the App answered `4xx` other than `429` with an error body |
+| `APP_RESPONSE_INVALID` | 502 | the response broke a success rule above |
+| `APP_UNAVAILABLE` | 503 | `5xx`, `429` or a connection failure after the retries; or `Retry-After` is longer than the time left |
+| `APP_DESTINATION_REJECTED` | 502 | the address or a redirect is not allowed |
+| `DEPENDENCY_TIMEOUT` | 504 | the call ran past `timeoutMs` |
 
 ### Timeouts and retries (R12, R19)
 
@@ -208,3 +205,5 @@ Khách vãng lai không đáng tin: claim `ch=widget` và `vid` chỉ cho biết
 - Verify the token on every call (section 3). Do not log the token.
 - A non-`readOnly` tool changes data. Dedupe it on `Idempotency-Key` (section 2).
 - Core refuses private addresses such as loopback unless the operator allowlisted the exact `host:port`. Link-local ranges `169.254.0.0/16` and `fe80::/10` remain blocked even when allowlisted.
+
+Ragx attachment scopes are `attachment:read`, `attachment:write`, and `tool:attachment_search`. They require a valid `cv` UUID and reject `kb`; copy-to-kb instead requires `kb:write`, `cv`, and `kb`. Attachment search accepts only `{query}`.

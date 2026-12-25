@@ -164,7 +164,7 @@ Core publishes its public keys at `GET <core>/.well-known/jwks.json`. It needs n
 Answer `2xx` with `Content-Type: application/json` and a JSON **object**. Core builds two views of it:
 
 - the model reads `_thomas.modelOutput` (a string or an object) when it is present; otherwise it reads the object without `_thomas`;
-- the user interface shows the object without `_thomas`. A `_thomas.ui` hint passes through, but this version renders only a generic summary.
+- the user interface shows the object without `_thomas`. `_thomas` is never shown. A top-level `ui` object with a known `type` (`table`, `cards`, `file`, `connect` or `chart`) is drawn as a widget in the chat; anything else shows a generic summary.
 
 The model's view is capped in length and wrapped in a `<tool_output>` delimiter that marks it as data.
 

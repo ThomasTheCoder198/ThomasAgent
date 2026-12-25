@@ -7,3 +7,9 @@ describe("manifest limit", () => {
     expect(yaml).toContain(`CORE_CUSTOM_APP_MANIFEST_MAX_BYTES: "${MANIFEST_MAX_BYTES}"`);
   });
 });
+describe("served developer contract", () => {
+  it("is the contract from contracts/", () => {
+    const read = (path: string) => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+    expect(read("public/app-contract.md")).toBe(read("../contracts/app-contract.md"));
+  });
+});

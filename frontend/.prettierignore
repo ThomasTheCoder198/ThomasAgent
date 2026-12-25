@@ -10,3 +10,4 @@ public/widget-preview/**
 next-env.d.ts
 .vitest/
 lib/permissions/catalog.gen.ts
+public/app-contract.md

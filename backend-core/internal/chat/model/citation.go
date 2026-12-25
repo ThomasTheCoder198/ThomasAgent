@@ -103,3 +103,7 @@ type RunUsage struct {
 	DurationMS    int64    `json:"durationMs"`
 	ContextWindow int      `json:"contextWindow"`
 }
+
+// CitationMarkerWithSpace matches a marker together with the space before it, so removing it leaves "ngày [1.2]."
+// as "ngày.".
+var CitationMarkerWithSpace = regexp.MustCompile(`\s*\[\d+(?:\.\d+)?\]`)

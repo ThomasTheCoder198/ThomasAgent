@@ -13,22 +13,19 @@ import (
 	"github.com/google/uuid"
 
 	authutil "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/util"
+	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 )
 
 const (
 	loginPath          = "/api/v1/auth/login"
 	chatPathFormat     = "/api/v1/orgs/%s/chat"
 	inspectorPathFmt   = "/api/v1/orgs/%s/runs/%s/inspector"
-	triggerSubmit      = "submit-message"
-	messageRoleUser    = "user"
 	partTypeText       = "text"
-	headerContentType  = "Content-Type"
-	mediaTypeJSON      = "application/json"
 	maxErrorBodyBytes  = 1 << 16
 	maxResponseBytes   = 8 << 20
-	routerStepKind     = "router"
 	errUnexpectedBody  = "eval: %s answered %d"
 	errUnreadableBody  = "eval: unreadable %s response: %w"
 	operationLogin     = "login"
@@ -92,8 +89,8 @@ type chatBody struct {
 // Ask posts one user message into the conversation and reads the stream to its finish. The run id comes from the
 // stream's first chunk (`start.messageMetadata.runId`): the route has no run id header.
 func (c *ChatClient) Ask(ctx context.Context, orgID, agentID string, conversationID uuid.UUID, text string) (model.Turn, error) {
-	body, err := json.Marshal(chatBody{ID: conversationID.String(), AgentID: agentID, Trigger: triggerSubmit,
-		Message: chatMessage{ID: "u-" + uuid.NewString(), Role: messageRoleUser, Parts: []chatPart{{Type: partTypeText, Text: text}}}})
+	body, err := json.Marshal(chatBody{ID: conversationID.String(), AgentID: agentID, Trigger: convmodel.TriggerSubmitMessage,
+		Message: chatMessage{ID: "u-" + uuid.NewString(), Role: convmodel.RoleUser, Parts: []chatPart{{Type: partTypeText, Text: text}}}})
 	if err != nil {
 		return model.Turn{}, fmt.Errorf("eval: encode chat request: %w", err)
 	}
@@ -139,7 +136,7 @@ func (c *ChatClient) readInspector(ctx context.Context, orgID string, turn *mode
 	}
 	turn.Route = out.Data.Run.Route
 	for _, step := range out.Data.Steps {
-		if step.Kind == routerStepKind {
+		if step.Kind == string(convmodel.StepKindRouter) {
 			turn.Confidence = step.Detail.Confidence
 			break
 		}
@@ -154,7 +151,7 @@ func (c *ChatClient) do(ctx context.Context, method, path string, body []byte, o
 		return fmt.Errorf("eval: build %s request: %w", operation, err)
 	}
 	if body != nil {
-		req.Header.Set(headerContentType, mediaTypeJSON)
+		req.Header.Set(httpx.HeaderContentType, httpx.MediaTypeJSON)
 	}
 	if method != http.MethodGet && c.csrf != "" {
 		req.Header.Set(authutil.CSRFHeader, c.csrf)

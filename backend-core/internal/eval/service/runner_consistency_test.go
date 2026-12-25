@@ -6,6 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 )
 
 // 6.1-9 item 5: B2 reported faithfulness value 0.632 over 212 items next to runs averaging 0.716, because the runs only
@@ -52,7 +53,7 @@ func TestReport_ValueEqualsTheMeanOfRunsForEveryMetricOfOneRun(t *testing.T) {
 func TestReport_ASmalltalkItemIsNotScoredOnEvidenceMetrics(t *testing.T) {
 	item := model.Item{ID: "g-a1", Category: model.CategoryNoRetrieval, Question: "chào bạn", ExpectedAnswer: "Chào bạn!"}
 	l := newFakeLedger()
-	driver := &fakeDriver{ledger: l, turns: map[string]model.Turn{item.Question: {Answer: "Chào bạn!", Route: model.RouteSmalltalk}}}
+	driver := &fakeDriver{ledger: l, turns: map[string]model.Turn{item.Question: {Answer: "Chào bạn!", Route: config.RouteSmalltalk}}}
 	r := newRunner(t, driver, newLedgeredJudge(l, 0), l)
 	rep, err := r.Run(ctx, model.RunInput{Items: []model.Item{item}, Repeats: 1})
 	require.NoError(t, err)

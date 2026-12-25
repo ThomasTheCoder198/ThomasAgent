@@ -7,15 +7,10 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
+	llmmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/llmprovider/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
-)
-
-const (
-	// judgeRole is llmmodel.RoleEvalJudge; the usage ledger stores roles as free text.
-	judgeRole = "eval_judge"
-	// judgeKeyPrefix starts every judge call key: eval-judge:<eval run id>:<item>:<metric>:<repeat>.
-	judgeKeyPrefix = "eval-judge:"
 )
 
 // JudgeSpendRepo reads the eval_judge ledger rows one eval run wrote. The tenant is always the one in ctx.
@@ -36,7 +31,7 @@ func (judgeSpendRepo) JudgeSpend(ctx context.Context, db postgres.DBTX, evalRunI
 	var spent float64
 	err = db.QueryRow(ctx, `SELECT COALESCE(sum(cost_usd), 0)::float8 FROM llm_usage
 		WHERE tenant_id = $1 AND role = $2 AND run_id IS NULL AND starts_with(call_key, $3)`,
-		tenantID, judgeRole, judgeKeyPrefix+evalRunID.String()+":").Scan(&spent)
+		tenantID, llmmodel.RoleEvalJudge, model.JudgeKeyPrefix+evalRunID.String()+":").Scan(&spent)
 	if err != nil {
 		return 0, fmt.Errorf("sum eval judge spend: %w", err)
 	}

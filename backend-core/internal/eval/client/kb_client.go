@@ -15,6 +15,7 @@ import (
 
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/appproxy/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 )
 
@@ -31,7 +32,6 @@ const (
 	confirmKeyBase  = "eval-confirm-"
 	operationKB     = "ragx"
 	operationStore  = "storage"
-	contentTypeJSON = "application/json"
 )
 
 // Forwarder is core's ragx proxy (ragx.Caller satisfies it); the org it signs for comes from ctx.
@@ -158,7 +158,7 @@ func (c *KBClient) postToStorage(ctx context.Context, ticket uploadTicket, conte
 	if err != nil {
 		return fmt.Errorf("eval: build storage request: %w", err)
 	}
-	req.Header.Set(headerContentType, contentType)
+	req.Header.Set(httpx.HeaderContentType, contentType)
 	res, err := c.storage.Do(req)
 	if err != nil {
 		return fmt.Errorf("eval: %s request failed: %w", operationStore, err)
@@ -215,7 +215,7 @@ func (c *KBClient) callWithKey(ctx context.Context, method, path, rawQuery strin
 	scope, _ := appmodel.ScopeFor(method)
 	in := ragx.ForwardRequest{Method: method, Path: path, RawQuery: rawQuery, IdempotencyKey: idempotencyKey, Body: body, Scope: scope}
 	if body != nil {
-		in.ContentType = contentTypeJSON
+		in.ContentType = httpx.MediaTypeJSON
 	}
 	res, err := c.forwarder.Forward(ctx, in)
 	if err != nil {

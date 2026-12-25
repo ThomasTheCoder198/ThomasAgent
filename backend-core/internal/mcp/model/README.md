@@ -9,6 +9,7 @@ Domain types of an MCP server and the rules that need no I/O: field validation, 
 - `Server`, `ServerInput`, `ServerPatch`, `AuthKind` (`none|header|oauth`), `Status` (`unknown|ok|unreachable|auth_required|error`) (`server.go`).
 - `NormalizeInput`, `Server.Apply` (patch merged onto the stored server; reports whether the endpoint or credentials changed, which resets `status` to `unknown`), `ValidateHeaderName`, `ValidateURLShape`.
 - `ModelToolName(slug, toolName, taken)` (`naming.go`): `mcp_<slug>_<tool>`, R3. `ModelToolNames(slug, names)` (`tool.go`) names every tool of one server in byte order, so a list and a PATCH settle a collision the same way.
+- `IsServerDown` (R8: the failures that drop a server from the rest of a run).
 - `DefaultPolicy` (R5), `StatusForError` (probe failure → status and catalog code), `TestResult`, `ServerDetail`, `StatusUpdate` (`tool.go`).
 
 ## Dependencies

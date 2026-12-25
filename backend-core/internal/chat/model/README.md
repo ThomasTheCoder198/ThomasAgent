@@ -6,6 +6,7 @@ Defines chat requests, run events, citation metadata (flags and the regenerated 
 ## Entry points
 - `Event` — contract emitted by the run service and consumed by the stream encoder.
 - `ChatRequest` — input assembled by the chat controller.
+- `CitationMarker`, `CitationMarkerWithSpace`, `SourceIDPrefix`, `MetadataNamespace` — how a stored or streamed answer cites its sources; the run, the judge, the widget and the MCP server read answers with these.
 - `StatusLabelFor` — a status label with the App or server name filled in (`StatusCallingApp`: "Đang gọi {app}…" / "Calling {app}…"; `StatusMCPUnavailable` and `StatusComposioUnavailable`: "Không kết nối được {server}" / "Could not reach {server}").
 - `Status{Label, Key}` — `Label` is the localized text shown verbatim; `Key` is the machine name of the statuses the UI recognises (`mcp_unavailable`, `composio_unavailable`), empty for the rest. The stream encoder sends `{"label", "key"}` (key omitted when empty) and the stored part keeps both.
 - `LineKB`, `LineApp`, `LineMCP` — the station line of a tool (`LineMCP`: tools of an MCP server; the source is the server's name).
@@ -15,7 +16,7 @@ Defines chat requests, run events, citation metadata (flags and the regenerated 
 
 ## Dependencies
 - Uses: shared error catalog and UUIDs.
-- Used by: chat run service and `internal/chat/uistream`.
+- Used by: chat run service, `internal/chat/uistream`, `eval`, `mcpserver` and `widget`.
 
 ## Run & test
 ```bash

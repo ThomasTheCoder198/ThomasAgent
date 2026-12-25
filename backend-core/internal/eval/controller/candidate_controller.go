@@ -36,14 +36,14 @@ func NewCandidateController(candidates service.CandidateService, paging config.C
 	return &CandidateController{candidates: candidates, limits: pagination.Limits{Default: paging.PageDefaultLimit, Max: paging.PageMaxLimit}, maxBodyBytes: maxBodyBytes}
 }
 
-// sessionUser is the signed-in user; a malformed id elsewhere is NOT_FOUND, never a 400 that confirms a route shape.
+// sessionUser is the signed-in user; without one it answers the request and returns false.
 func sessionUser(ctx *gin.Context) (uuid.UUID, bool) {
-	user, ok := authmiddleware.UserFromContext(ctx.Request.Context())
-	if !ok || user.ID == uuid.Nil {
-		httpx.Fail(ctx, errors.ErrUnauthenticated)
+	userID, err := authmiddleware.UserIDFromContext(ctx.Request.Context())
+	if err != nil {
+		httpx.Fail(ctx, err)
 		return uuid.Nil, false
 	}
-	return user.ID, true
+	return userID, true
 }
 
 // HandleAddCandidate answers 201 for a new candidate and 200 with the stored one for a repeat. A run the caller

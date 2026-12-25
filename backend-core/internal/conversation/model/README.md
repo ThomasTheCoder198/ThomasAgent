@@ -7,6 +7,7 @@ Domain types of conversations, messages, runs and run steps, plus the paging typ
 - `Conversation`, `Message`, `History`, `ConversationSummary`, `ConversationDetail`, `Scope`, `Page`, `PageMeta` (`conversation.go`)
 - `Run` (with `RequestID`, `RequestedModelID`, `Locale`, `CostUSD`: the run's priced LLM spend, nil when nothing was priced), `RunStep`, `RunStatus*`, `StepKind*`, `StepOutcome*` (`run.go`)
 - `Lease`, `ClaimResult*`, `BeginRunInput`, `Trigger*`, `RunSummary`, `ChatRunJob`, `StreamChatRuns` (`run.go`): the run lease and the job that carries a run to the worker. They live here, not in `chat`, so `conversation/service` (BeginRun) and `chat/worker` share them without an import cycle.
+- `MessagesPerTurn` (what a history window of N turns holds) and `HideUnseen` (another user's run or conversation reads as `NOT_FOUND`).
 - `BeginRunInput.CreateConversation` asks the store to create a first conversation in the run transaction; the tenant and authenticated user still come from context.
 - `ConversationDetail.LastRun` is the latest run as a `RunSummary` (nil when none); `RunSummary.CostUSD` is nil for an open run or when nothing was priced, never 0 for unknown.
 

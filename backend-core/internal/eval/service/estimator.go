@@ -1,10 +1,9 @@
 package service
 
-import "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
-
-// judgeMetricsPerItem is faithfulness, citationPrecision, answerRelevance and answerCorrectness: one judge call each
-// per repeat. It is the worst case; an item a metric does not apply to costs less, never more.
-const judgeMetricsPerItem = 4
+import (
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+)
 
 // tokensPerMTok converts the ledger's price per million tokens into a price per token.
 const tokensPerMTok = 1_000_000
@@ -21,10 +20,11 @@ type Estimator struct{ cfg config.EvalConfig }
 
 func NewEstimator(cfg config.EvalConfig) Estimator { return Estimator{cfg: cfg} }
 
-// Judge is items x repeats x judgeMetricsPerItem x (input tokens x input price + output tokens x output price).
+// Judge is items x repeats x judged metrics x (input tokens x input price + output tokens x output price): one judge
+// call per metric and repeat. It is the worst case; an item a metric does not apply to costs less, never more.
 func (e Estimator) Judge(items, repeats int, p Price) float64 {
 	perCall := float64(e.cfg.JudgeInputTokens)*p.InputUSDPerToken + float64(e.cfg.JudgeOutputTokens)*p.OutputUSDPerToken
-	return float64(items*repeats*judgeMetricsPerItem) * perCall
+	return float64(items*repeats*len(model.JudgeMetrics)) * perCall
 }
 
 // Chat is (items + warm-up turns) x the cost of one baseline run; chat runs once per item whatever the repeats.

@@ -28,9 +28,6 @@ const (
 	OutcomeSkippedDegraded = "skipped_degraded"
 	OutcomeError           = "error"
 
-	RouteSmalltalk  = "smalltalk"
-	RouteOutOfScope = "out_of_scope"
-
 	SliceKindCategory = "category"
 	SliceKindLang     = "lang"
 	SliceKindFormat   = "format"
@@ -147,3 +144,6 @@ type RunInput struct {
 	// CitationPairsOut collects cited pairs from scored A2/A6 turns for an opt-in, local sweep input.
 	CitationPairsOut *[]Pair
 }
+
+// JudgeKeyPrefix starts every judge ledger call key; a run's judge spend is read back by it.
+const JudgeKeyPrefix = "eval-judge:"

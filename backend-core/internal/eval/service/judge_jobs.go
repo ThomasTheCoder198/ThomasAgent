@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"fmt"
-	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
@@ -12,13 +11,6 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
 )
-
-// sourceMarker finds the citation markers of an answer: `[n]` cites source S{n} and `[n.k]` its block k (prompt.go and
-// ragx LABEL_FORMAT; the chat's own citation check reads the same two forms).
-var sourceMarker = regexp.MustCompile(`\[(\d+)(?:\.(\d+))?\]`)
-
-// markerWithSpace removes a marker with the space before it, so "ngày [1.2]." reads "ngày.".
-var markerWithSpace = regexp.MustCompile(`\s*\[\d+(?:\.\d+)?\]`)
 
 const (
 	// blockLabelFormat is ragx's LABEL_FORMAT, which core keeps when it renumbers sources run-wide.
@@ -73,13 +65,13 @@ func citationPairs(turn model.Turn) []model.Pair {
 	var pairs []model.Pair
 	for _, sentence := range strings.FieldsFunc(turn.Answer, func(r rune) bool { return r == '\n' }) {
 		var cited []string
-		for _, match := range sourceMarker.FindAllStringSubmatch(sentence, -1) {
+		for _, match := range chatmodel.CitationMarker.FindAllStringSubmatch(sentence, -1) {
 			if text := evidenceFor(turn.Sources, match[1], match[2]); text != "" {
 				cited = append(cited, text)
 			}
 		}
 		if len(cited) > 0 {
-			pairs = append(pairs, model.Pair{Claim: strings.TrimSpace(markerWithSpace.ReplaceAllString(sentence, "")), Evidence: strings.Join(cited, "\n")})
+			pairs = append(pairs, model.Pair{Claim: strings.TrimSpace(chatmodel.CitationMarkerWithSpace.ReplaceAllString(sentence, "")), Evidence: strings.Join(cited, "\n")})
 		}
 	}
 	return pairs

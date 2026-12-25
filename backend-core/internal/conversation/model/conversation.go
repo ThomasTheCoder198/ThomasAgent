@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
 
 const (
@@ -141,4 +142,14 @@ type ConversationDetail struct {
 	LastRun   *RunSummary
 	Source    string
 	CreatedBy *Creator
+}
+
+// HideUnseen turns what the user cannot see into NOT_FOUND; an outage stays an outage, never a 404.
+func HideUnseen(err error) error {
+	switch errors.CodeOf(err) {
+	case errors.CodeRunNotActive, errors.CodeConversationNotFound:
+		return errors.ErrNotFound
+	default:
+		return errors.Normalize(err)
+	}
 }

@@ -76,12 +76,12 @@ func NewInspectorService(db postgres.DBTX, runs RunSource, conversations Convers
 func (s *InspectorServiceImpl) Inspect(ctx context.Context, runID, userID uuid.UUID) (model.Inspection, error) {
 	run, err := s.runs.GetRun(ctx, s.db, runID)
 	if err != nil {
-		return model.Inspection{}, hideUnseen(err)
+		return model.Inspection{}, convmodel.HideUnseen(err)
 	}
 	includeOthers := convaccess.Holds(ctx, s.principals, permission.ConversationsRead)
 	conversation, err := s.conversations.GetReadable(ctx, s.db, run.ConversationID, includeOthers)
 	if err != nil {
-		return model.Inspection{}, hideUnseen(err)
+		return model.Inspection{}, convmodel.HideUnseen(err)
 	}
 	if !includeOthers && conversation.UserID != userID {
 		return model.Inspection{}, errors.ErrNotFound
@@ -130,16 +130,6 @@ func withoutMoney(in model.Inspection) model.Inspection {
 	}
 	in.Steps = steps
 	return in
-}
-
-// hideUnseen turns what the user cannot see into NOT_FOUND; an outage stays an outage, never a 404.
-func hideUnseen(err error) error {
-	switch errors.CodeOf(err) {
-	case errors.CodeRunNotActive, errors.CodeConversationNotFound:
-		return errors.ErrNotFound
-	default:
-		return errors.Normalize(err)
-	}
 }
 
 // stepTotals folds the ledger rows of one step.

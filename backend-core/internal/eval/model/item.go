@@ -150,3 +150,8 @@ func (i Item) validateEvidence() error {
 	}
 	return nil
 }
+
+// SuitsFastPath reports whether the router's fast path is the right one for the item: A1 and A4 need no retrieval.
+func (i Item) SuitsFastPath() bool {
+	return i.Category == CategoryNoRetrieval || i.Category == CategoryOutOfScope
+}

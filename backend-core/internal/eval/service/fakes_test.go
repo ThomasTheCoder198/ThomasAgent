@@ -142,7 +142,7 @@ func (l *fakeLedger) JudgeSpend(_ context.Context, _ postgres.DBTX, evalRunID uu
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	var sum float64
-	prefix := judgeKeyPrefix + evalRunID.String() + ":"
+	prefix := model.JudgeKeyPrefix + evalRunID.String() + ":"
 	for _, e := range l.all {
 		if e.Role == string(llmmodel.RoleEvalJudge) && len(e.CallKey) > len(prefix) && e.CallKey[:len(prefix)] == prefix && e.CostUSD != nil {
 			sum += *e.CostUSD

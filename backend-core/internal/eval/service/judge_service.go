@@ -21,9 +21,7 @@ import (
 )
 
 const (
-	// judgeKeyPrefix starts every judge ledger call key; eval/repository reads a run's judge spend back by it.
-	judgeKeyPrefix = "eval-judge:"
-	judgeKeyFormat = judgeKeyPrefix + "%s:%s:%s:%d"
+	judgeKeyFormat = model.JudgeKeyPrefix + "%s:%s:%s:%d"
 	minScore       = 0.0
 	maxScore       = 1.0
 	dataOpen       = "<data>"

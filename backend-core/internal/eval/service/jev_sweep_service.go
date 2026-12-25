@@ -156,7 +156,7 @@ func routePoint(decisions []routed, threshold float64) model.RoutePoint {
 	point := model.RoutePoint{Threshold: threshold}
 	fastItems := 0
 	for _, r := range decisions {
-		legit := fastRoute(r.item)
+		legit := r.item.SuitsFastPath()
 		if legit {
 			fastItems++
 		}
@@ -181,11 +181,6 @@ func routePoint(decisions []routed, threshold float64) model.RoutePoint {
 
 func takesFastPath(decision chatservice.RouteDecision, threshold float64) bool {
 	return decision.Calibrated && decision.FastRoute() && decision.FastScore() >= threshold
-}
-
-// fastRoute reports whether the fast path is the right one for the item: A1 and A4 need no retrieval.
-func fastRoute(item model.Item) bool {
-	return item.Category == model.CategoryNoRetrieval || item.Category == model.CategoryOutOfScope
 }
 
 func (s *JevSweepServiceImpl) CitationAgreement(ctx context.Context, pairs []model.Pair) (model.CitationAgreement, error) {

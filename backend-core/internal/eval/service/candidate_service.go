@@ -80,11 +80,11 @@ func (s *CandidateServiceImpl) Add(ctx context.Context, userID, runID uuid.UUID,
 	}
 	run, err := s.runs.GetRun(ctx, s.db, runID)
 	if err != nil {
-		return model.Candidate{}, hideUnseen(err)
+		return model.Candidate{}, convmodel.HideUnseen(err)
 	}
 	conversation, err := s.conversations.GetConversation(ctx, s.db, run.ConversationID)
 	if err != nil {
-		return model.Candidate{}, hideUnseen(err)
+		return model.Candidate{}, convmodel.HideUnseen(err)
 	}
 	if conversation.UserID != userID {
 		return model.Candidate{}, errors.ErrNotFound
@@ -232,14 +232,4 @@ func joinText(parts []part) string {
 		}
 	}
 	return strings.Join(texts, answerPartSeparator)
-}
-
-// hideUnseen turns what the user cannot see into NOT_FOUND; an outage stays an outage, never a 404.
-func hideUnseen(err error) error {
-	switch errors.CodeOf(err) {
-	case errors.CodeRunNotActive, errors.CodeConversationNotFound:
-		return errors.ErrNotFound
-	default:
-		return errors.Normalize(err)
-	}
 }

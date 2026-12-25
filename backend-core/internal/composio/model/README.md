@@ -5,6 +5,7 @@ Domain types and rules of the org's Composio connection: `Connection` (the `comp
 
 ## Entry points
 - `connection.go`, `policy.go`, `toolkit.go` (catalog view, auth/state enums and state derivation)
+- `Connection.ReplaceToolkits` (a new toolkit list drops the stored session and its health), `ValidToolkitSlug`, `HeaderAPIKey` and the `Detail*` keys of Composio error details.
 
 ## Dependencies
 - Uses: `mcp/model` (`DefaultPolicy`), `customapp/model` (`Policy`), `platform/mcpx` (`ToolAnnotations`), `internal/errors`

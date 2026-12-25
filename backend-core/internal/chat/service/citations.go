@@ -36,8 +36,6 @@ const (
 )
 
 var (
-	// markerWithSpace removes a marker and the space before it, so "đổi trả [2.1]." reads "đổi trả.".
-	markerWithSpace = regexp.MustCompile(`\s*\[\d+(?:\.\d+)?\]`)
 	// leadingMarkers are markers written after the previous sentence's full stop.
 	leadingMarkers = regexp.MustCompile(`^\s*(?:\[\d+(?:\.\d+)?\]\s*)+`)
 )
@@ -386,7 +384,7 @@ func trailingCitationEnd(runes []rune, start int) int {
 
 // cleanClaim removes markers and outer space; a sentence of only punctuation is no claim.
 func cleanClaim(sentence string) string {
-	claim := strings.TrimSpace(markerWithSpace.ReplaceAllString(sentence, ""))
+	claim := strings.TrimSpace(model.CitationMarkerWithSpace.ReplaceAllString(sentence, ""))
 	if strings.TrimFunc(claim, func(c rune) bool { return unicode.IsSpace(c) || unicode.IsPunct(c) }) == "" {
 		return ""
 	}

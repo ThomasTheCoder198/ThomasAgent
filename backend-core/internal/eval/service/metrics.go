@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 )
 
 const (
@@ -102,11 +103,11 @@ func noEvidenceScore(turn model.Turn) float64 {
 func routerFastPrecision(results []itemResult) (precision float64, fast int) {
 	correct := 0
 	for _, r := range results {
-		if r.turn.Route != model.RouteSmalltalk && r.turn.Route != model.RouteOutOfScope {
+		if r.turn.Route != config.RouteSmalltalk && r.turn.Route != config.RouteOutOfScope {
 			continue
 		}
 		fast++
-		if r.item.Category == model.CategoryNoRetrieval || r.item.Category == model.CategoryOutOfScope {
+		if r.item.SuitsFastPath() {
 			correct++
 		}
 	}

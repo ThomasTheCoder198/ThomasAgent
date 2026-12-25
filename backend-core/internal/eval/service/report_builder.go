@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -32,7 +33,7 @@ func (s *RunnerServiceImpl) buildReport(ctx context.Context, evalRunID uuid.UUID
 		scores[i] = itemScores(r)
 	}
 	report := model.Report{
-		Schema: model.ReportSchema, Kind: model.ReportKindE2E, Label: in.Label, GeneratedAt: s.deps.Now().UTC().Format("2006-01-02T15:04:05Z07:00"),
+		Schema: model.ReportSchema, Kind: model.ReportKindE2E, Label: in.Label, GeneratedAt: s.deps.Now().UTC().Format(time.RFC3339),
 		SetSha256: in.SetSha256, Toggles: in.Toggles, CostSource: model.CostSourceLedger, Incomplete: set.incomplete,
 		SkippedIDs: skippedIDs(set.results), Counts: model.Counts{Items: len(in.Items), Scored: len(scored), SkippedDegraded: countStatus(set.results, model.OutcomeSkippedDegraded)},
 		Metrics: s.metricsOf(scored, scores), Slices: slicesOf(scored, scores), SliceIDs: sliceIDsOf(in.Items),

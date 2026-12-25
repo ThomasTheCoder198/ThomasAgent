@@ -146,17 +146,9 @@ func newAppHTTPClient(cfg config.CustomAppConfig, recorder outbound.Recorder) (*
 	return &http.Client{Transport: outbound.Instrument(guarded.Transport, outbound.TargetApp, recorder, true), CheckRedirect: guarded.CheckRedirect}, nil
 }
 
-// newMCPDialer is the transport chain of MCP calls: the SSRF guard inside the outbound metrics (`target="mcp"`). Unlike
-// Apps, MCP servers are third parties: X-Request-Id is not forwarded (R17). Timeouts belong to the dialer and each call.
-func newMCPDialer(cfg config.MCPConfig, recorder outbound.Recorder) (mcpx.Dialer, error) {
-	client, err := newMCPHTTPClient(cfg, recorder)
-	if err != nil {
-		return nil, err
-	}
-	return mcpx.NewDialer(client, cfg), nil
-}
-
-// newMCPHTTPClient is the guarded, instrumented client shared by the dialer and OAuth discovery.
+// newMCPHTTPClient is the transport chain of MCP calls, shared by the dialer and OAuth discovery: the SSRF guard inside
+// the outbound metrics (`target="mcp"`). Unlike Apps, MCP servers are third parties: X-Request-Id is not forwarded
+// (R17). Timeouts belong to the dialer and each call.
 func newMCPHTTPClient(cfg config.MCPConfig, recorder outbound.Recorder) (*http.Client, error) {
 	guarded, err := outbound.NewGuardedClientWith(mcpx.GuardConfig(cfg), &net.Resolver{}, &net.Dialer{Timeout: cfg.ConnectTimeout})
 	if err != nil {
@@ -184,11 +176,7 @@ func (rt *coreRuntime) initClientContainer(signingKey ed25519.PrivateKey) (Clien
 	breaker := retry.NewBreaker(providerCatalogBreaker, rt.cfg.ProviderBreaker)
 	modelCatalog := llmclient.NewHTTPModelCatalogWithClient(retry.NewPolicy(rt.cfg.Retry), httpClient, rt.cfg.ProviderMaxResponseBytes, breaker, rt.log, rt.cfg.ProviderMaxBreakers)
 	modelCatalog.Metrics = rt.metrics
-	var recorder outbound.Recorder
-	var llmRecorder calllog.LLMRecorder
-	if rt.metrics != nil { // a nil *Metrics inside an interface would panic on the first call
-		recorder, llmRecorder = rt.metrics, rt.metrics
-	}
+	recorder := rt.outboundRecorder()
 	llmHTTP := *httpClient
 	llmHTTP.Timeout = 0
 	llmHTTP.Transport = outbound.Instrument(httpClient.Transport, outbound.TargetLLM, recorder, false)
@@ -198,7 +186,7 @@ func (rt *coreRuntime) initClientContainer(signingKey ed25519.PrivateKey) (Clien
 	})
 	// The Settings Test button is one attempt bounded by its timeout, so it never uses the run's retry budget.
 	probeRegistry := genkitx.NewModelRegistry(genkitx.Config{CacheSize: rt.cfg.LLM.GenkitCacheSize, HTTPClient: &llmHTTP})
-	callLog := calllog.New(rt.log, llmRecorder, rt.cfg.LLMLog)
+	callLog := calllog.New(rt.log, rt.llmRecorder(), rt.cfg.LLMLog)
 	// The JWKS lists these keys, so a typo must stop startup (serve, worker and eval alike), not publish a short list.
 	if _, err := apptoken.ParsePreviousPublicKeys(rt.cfg.App.PreviousPublicKeys); err != nil {
 		return ClientContainer{}, err
@@ -370,6 +358,12 @@ func (rt *coreRuntime) newBudgetService(pool *pgxpool.Pool, repositories Reposit
 	return budgetservice.NewBudgetService(pool, repositories.BudgetRepo, repositories.UsageRepo, rt.cfg.Budget, time.Now)
 }
 
+// newChatStore is the persistence port of the run: the API's Begin, the chat.runs handler and the approval sweep that
+// closes parked runs all go through it.
+func (rt *coreRuntime) newChatStore(pool *pgxpool.Pool) convservice.ChatStore {
+	return convservice.NewChatStore(pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(), convrepository.NewRunRepo(), agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), apprepository.NewToolRepo(), rt.cfg.Chat.FinishTimeout, rt.log)
+}
+
 // newRunService is the one place the run loop is assembled, so the API's pre-run checks and the worker's executor use
 // the same model resolution and ragx caller.
 func (rt *coreRuntime) newRunService(store convservice.ChatStore, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, budget budgetservice.BudgetService, clients ClientContainer, appTools chatservice.AppToolSource, externalTools chatservice.ExternalToolSource, externalCalls chatservice.ExternalCallerFactory, attachments chatservice.AttachmentResolver, vision chatservice.VisionDescriber, auditDB postgres.DBTX, toolQuotaRedis *redis.Client) (chatservice.RunService, error) {
@@ -459,7 +453,7 @@ func (rt *coreRuntime) initWorkerRunService(pool *pgxpool.Pool, redisClient *red
 	repositories := rt.initRepositoryContainer(pool)
 	_, resolveService := newModelServices(pool, cipher, clients, repositories)
 	agentService := agentservice.NewAgentService(pool, repositories.AgentRepo, clients.Ragx, resolveService, rt.log)
-	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, repositories.CustomToolRepo, rt.cfg.Chat.FinishTimeout, rt.log)
+	chatStore := rt.newChatStore(pool)
 	// Only the worker executes runs, so only it reads the Agent's App and MCP tools; `core serve` uses the service for pre-run checks.
 	appService := rt.newCustomAppService(pool, repositories, clients)
 	runService, err := rt.newRunService(chatStore, agentService, resolveService, newLedgerService(pool, repositories), rt.newBudgetService(pool, repositories), clients,
@@ -478,18 +472,22 @@ func (f runCallerFactory) NewRunCaller(ctx context.Context) chatservice.External
 	return f.factory.NewRunCaller(ctx)
 }
 
+// newMCPRegistry is the MCP server registry: the API serves it, and the run loop and the refresh job read server rows
+// and auth headers through it.
+func (rt *coreRuntime) newMCPRegistry(pool *pgxpool.Pool, cipher *vault.Cipher, oauth mcpservice.OAuthService) mcpservice.MCPServerService {
+	return mcpservice.NewMCPServerService(mcprepository.NewMCPServerRepo(), apprepository.NewToolRepo(), apprepository.NewAgentSourceRepo(),
+		vault.NewStore(cipher), postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist, mcpservice.WithOAuthTokens(oauth))
+}
+
 // newExternalCallerFactory is the MCP side of a run: it reads the server row and its auth header through the registry
 // on every dial, and logs each call through the shared call logger (`tool.call`, bounded metric labels).
 func (rt *coreRuntime) newExternalCallerFactory(pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) chatservice.ExternalCallerFactory {
 	oauth := rt.newMCPOAuthService(pool, redisClient, cipher, clients.MCPHTTP, repositories.MCPServerRepo, repositories.MCPOAuthRepo)
-	registry := mcpservice.NewMCPServerService(repositories.MCPServerRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
-		vault.NewStore(cipher), postgres.NewTransactor(pool), audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist, mcpservice.WithOAuthTokens(oauth))
+	registry := rt.newMCPRegistry(pool, cipher, oauth)
 	return runCallerFactory{factory: mcpclient.NewRunCallerFactory(clients.MCPDialer, registry, registry, registry, rt.cfg.Chat.ToolOutputMaxChars, clients.CallLog, rt.log,
 		mcpclient.WithComposio(rt.newComposioService(pool, cipher, clients, repositories)), mcpclient.WithOAuthRenewal(oauth))}
 }
 
-// newMCPServices builds the MCP registry and its sync. The tool client reads the auth header (or the OAuth bearer)
-// through the registry on every request, so a rotated secret or a new token applies at once.
 // MCPClientServices are the services of the MCP servers an org registers for its Agents to call (core as a client).
 type MCPClientServices struct {
 	MCPServerService mcpservice.MCPServerService
@@ -497,26 +495,21 @@ type MCPClientServices struct {
 	MCPOAuthService  mcpservice.OAuthService
 }
 
+// newMCPClientServices builds the MCP registry, its sync and OAuth. The tool client reads the auth header (or the OAuth
+// bearer) through the registry on every request, so a rotated secret or a new token applies at once.
 func (rt *coreRuntime) newMCPClientServices(pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) MCPClientServices {
-	registry, sync, oauth := rt.newMCPServices(pool, redisClient, cipher, clients, repositories)
-	return MCPClientServices{MCPServerService: registry, MCPSyncService: sync, MCPOAuthService: oauth}
-}
-
-func (rt *coreRuntime) newMCPServices(pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) (mcpservice.MCPServerService, mcpservice.MCPSyncService, mcpservice.OAuthService) {
-	transactor := postgres.NewTransactor(pool)
 	oauth := rt.newMCPOAuthService(pool, redisClient, cipher, clients.MCPHTTP, repositories.MCPServerRepo, repositories.MCPOAuthRepo)
-	registry := mcpservice.NewMCPServerService(repositories.MCPServerRepo, repositories.CustomToolRepo, repositories.AgentSourceRepo,
-		vault.NewStore(cipher), transactor, audit.NewWriter(), rt.cfg.MCP.PrivateAllowlist, mcpservice.WithOAuthTokens(oauth))
+	registry := rt.newMCPRegistry(pool, cipher, oauth)
 	toolClient := mcpclient.NewMCPToolClient(clients.MCPDialer, registry, rt.cfg.MCP.ToolTimeout, rt.log)
-	sync := mcpservice.NewMCPSyncService(repositories.MCPServerRepo, repositories.CustomToolRepo, toolClient, transactor, audit.NewWriter(), time.Now,
+	sync := mcpservice.NewMCPSyncService(repositories.MCPServerRepo, repositories.CustomToolRepo, toolClient, postgres.NewTransactor(pool), audit.NewWriter(), time.Now,
 		mcpservice.WithOAuthDiscovery(oauth))
-	return registry, sync, oauth
+	return MCPClientServices{MCPServerService: registry, MCPSyncService: sync, MCPOAuthService: oauth}
 }
 
 // newChatServices builds the API side of the chat run: its store, the run service whose pre-run checks the API makes (the
 // worker executes the loop) and the chat service the app, the widget and the MCP server share.
 func (rt *coreRuntime) newChatServices(pool *pgxpool.Pool, redisClient *redis.Client, repositories RepositoryContainer, clients ClientContainer, agents agentservice.AgentService, resolve llmservice.ResolveService, ledger usageservice.LedgerService, budget budgetservice.BudgetService) (convservice.ChatStore, chatservice.RunService, chatservice.ChatService, error) {
-	chatStore := convservice.NewChatStore(pool, repositories.ConversationRepo, repositories.MessageRepo, repositories.RunRepo, repositories.AgentRepo, repositories.ApprovalRepo, repositories.CustomToolRepo, rt.cfg.Chat.FinishTimeout, rt.log)
+	chatStore := rt.newChatStore(pool)
 	runService, err := rt.newRunService(chatStore, agents, resolve, ledger, budget, clients, nil, nil, nil, nil, rt.newVisionDescriber(pool, repositories, clients, resolve, ledger), nil, nil) // the API only runs the pre-run checks
 	if err != nil {
 		return nil, nil, nil, err
@@ -524,7 +517,6 @@ func (rt *coreRuntime) newChatServices(pool *pgxpool.Pool, redisClient *redis.Cl
 	return chatStore, runService, rt.newChatService(pool, redisClient, chatStore, runService, rt.newAttachmentResolver(pool, repositories, clients)), nil
 }
 
-// initServiceContainer also bootstraps the owner account, so startup fails before serving if it cannot.
 // provisionPolicy uses CORE_RAGX_PROVISION_ATTEMPTS, not cfg.Retry.MaxAttempts: the config checks this budget against the request timeout.
 func (rt *coreRuntime) provisionPolicy() retry.Policy {
 	return retry.NewPolicy(config.RetryConfig{
@@ -532,6 +524,7 @@ func (rt *coreRuntime) provisionPolicy() retry.Policy {
 	})
 }
 
+// initServiceContainer also bootstraps the owner account, so startup fails before serving if it cannot.
 func (rt *coreRuntime) initServiceContainer(ctx context.Context, pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, clients ClientContainer, repositories RepositoryContainer) (ServiceContainer, error) {
 	authService := authservice.NewAuthService(repositories.UserRepo, repositories.SessionRepo, pool, rt.cfg.Auth, time.Now, rt.googleLoginOptions(redisClient)...)
 	if err := authService.EnsureOwner(tenant.WithID(ctx, tenant.PlatformID)); err != nil {

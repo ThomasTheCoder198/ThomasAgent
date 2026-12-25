@@ -2,13 +2,13 @@ package main
 
 import (
 	"context"
-	"errors"
+	stderrors "errors"
 	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
 
-	apperrors "github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
 
 const (
@@ -37,7 +37,7 @@ func runProcess() int {
 	defer stop()
 	if err := executeCommand(ctx, os.Args[1], os.Args[minArgsWithCommand:]); err != nil {
 		var logged alreadyLoggedError
-		if !errors.As(err, &logged) {
+		if !stderrors.As(err, &logged) {
 			fmt.Fprintln(os.Stderr, "core:", err)
 		}
 		return exitFailure
@@ -84,7 +84,7 @@ func runHealthcheck(ctx context.Context, rt *coreRuntime, args []string) error {
 		return checkHTTPHealth(ctx, rt.cfg.HTTPAddr)
 	}
 	if len(args) != targetFlagArgs || args[0] != targetFlag {
-		return apperrors.ErrHealthcheckTargetInvalid
+		return errors.ErrHealthcheckTargetInvalid
 	}
 	switch args[1] {
 	case apiTarget:
@@ -92,6 +92,6 @@ func runHealthcheck(ctx context.Context, rt *coreRuntime, args []string) error {
 	case workerCommand:
 		return checkHTTPHealth(ctx, rt.cfg.Worker.Addr)
 	default:
-		return apperrors.ErrHealthcheckTargetInvalid
+		return errors.ErrHealthcheckTargetInvalid
 	}
 }

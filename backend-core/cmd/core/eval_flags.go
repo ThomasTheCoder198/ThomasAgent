@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	apperrors "github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	evalutil "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/util"
 )
 
@@ -61,7 +61,7 @@ func newFlagSet(name string) *flag.FlagSet {
 }
 
 func parseEvalRunFlags(args []string) (evalRunOptions, error) {
-	fs := newFlagSet("run")
+	fs := newFlagSet(evalRunCommand)
 	var opts evalRunOptions
 	var toggles, ids string
 	fs.StringVar(&opts.set, "set", defaultSetFile, "golden set (JSONL)")
@@ -77,14 +77,14 @@ func parseEvalRunFlags(args []string) (evalRunOptions, error) {
 	fs.BoolVar(&opts.scoreRegenerated, "score-regenerated", false, "judge the regenerated answer (data-citation-regenerated) of an item that has one instead of the flagged answer")
 	fs.StringVar(&ids, "ids", "", "g-1,g-2 run only these items of the set (default: all); the report keeps the frozen set's hash")
 	if err := fs.Parse(args); err != nil {
-		return evalRunOptions{}, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
+		return evalRunOptions{}, fmt.Errorf("%w: %w", errors.ErrEvalUsage, err)
 	}
 	var err error
 	if opts.toggles, err = evalutil.ParseToggles(toggles); err != nil {
 		return evalRunOptions{}, err
 	}
 	if opts.ids, err = evalutil.ParseIDs(ids); err != nil {
-		return evalRunOptions{}, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
+		return evalRunOptions{}, fmt.Errorf("%w: %w", errors.ErrEvalUsage, err)
 	}
 	return opts, opts.validate()
 }
@@ -92,15 +92,15 @@ func parseEvalRunFlags(args []string) (evalRunOptions, error) {
 func (o evalRunOptions) validate() error {
 	switch {
 	case o.label == "":
-		return fmt.Errorf("%w: --label is required", apperrors.ErrEvalUsage)
+		return fmt.Errorf("%w: --label is required", errors.ErrEvalUsage)
 	case o.agent == "":
-		return fmt.Errorf("%w: --agent is required", apperrors.ErrEvalUsage)
+		return fmt.Errorf("%w: --agent is required", errors.ErrEvalUsage)
 	case o.out == "":
-		return fmt.Errorf("%w: --out is required", apperrors.ErrEvalUsage)
+		return fmt.Errorf("%w: --out is required", errors.ErrEvalUsage)
 	case o.repeats < 1:
-		return fmt.Errorf("%w: --repeats must be at least 1", apperrors.ErrEvalUsage)
+		return fmt.Errorf("%w: --repeats must be at least 1", errors.ErrEvalUsage)
 	case o.baselineRunUSD < 0:
-		return fmt.Errorf("%w: --baseline-run-usd must not be negative", apperrors.ErrEvalUsage)
+		return fmt.Errorf("%w: --baseline-run-usd must not be negative", errors.ErrEvalUsage)
 	}
 	return validatePairsOut(o.pairsOut, o.out)
 }
@@ -122,27 +122,27 @@ func validatePairsOut(pairsOut, reportOut string) error {
 		return err
 	}
 	if path == reportPath {
-		return fmt.Errorf("%w: --pairs-out must differ from --out", apperrors.ErrEvalUsage)
+		return fmt.Errorf("%w: --pairs-out must differ from --out", errors.ErrEvalUsage)
 	}
 	rel, err := filepath.Rel(root, path)
 	if err != nil || !filepath.IsLocal(rel) {
-		return fmt.Errorf("%w: --pairs-out must be under %s", apperrors.ErrEvalUsage, goldenDir)
+		return fmt.Errorf("%w: --pairs-out must be under %s", errors.ErrEvalUsage, goldenDir)
 	}
 	return validatePairsFilePath(path)
 }
 
 func validatePairsFilePath(path string) error {
 	if info, err := os.Stat(path); err == nil && info.IsDir() {
-		return fmt.Errorf("%w: --pairs-out must be a file", apperrors.ErrEvalUsage)
+		return fmt.Errorf("%w: --pairs-out must be a file", errors.ErrEvalUsage)
 	}
 	if _, err := os.Stat(filepath.Dir(path)); err != nil {
-		return fmt.Errorf("%w: --pairs-out directory must exist: %w", apperrors.ErrEvalUsage, err)
+		return fmt.Errorf("%w: --pairs-out directory must exist: %w", errors.ErrEvalUsage, err)
 	}
 	return nil
 }
 
 func parseEvalEstimateFlags(args []string) (evalRunOptions, error) {
-	fs := newFlagSet("estimate")
+	fs := newFlagSet(evalEstimateCommand)
 	var opts evalRunOptions
 	fs.StringVar(&opts.set, "set", defaultSetFile, "golden set (JSONL)")
 	fs.IntVar(&opts.repeats, "repeats", defaultRepeats, "judge repeats per metric")
@@ -150,20 +150,20 @@ func parseEvalEstimateFlags(args []string) (evalRunOptions, error) {
 	var ids string
 	fs.StringVar(&ids, "ids", "", "g-1,g-2 estimate only these items of the set (default: all)")
 	if err := fs.Parse(args); err != nil {
-		return evalRunOptions{}, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
+		return evalRunOptions{}, fmt.Errorf("%w: %w", errors.ErrEvalUsage, err)
 	}
 	if opts.repeats < 1 || opts.baselineRunUSD < 0 {
-		return evalRunOptions{}, fmt.Errorf("%w: --repeats must be at least 1 and --baseline-run-usd not negative", apperrors.ErrEvalUsage)
+		return evalRunOptions{}, fmt.Errorf("%w: --repeats must be at least 1 and --baseline-run-usd not negative", errors.ErrEvalUsage)
 	}
 	var err error
 	if opts.ids, err = evalutil.ParseIDs(ids); err != nil {
-		return evalRunOptions{}, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
+		return evalRunOptions{}, fmt.Errorf("%w: %w", errors.ErrEvalUsage, err)
 	}
 	return opts, nil
 }
 
 func parseEvalJevSweepFlags(args []string) (evalJevSweepOptions, error) {
-	fs := newFlagSet("jev-sweep")
+	fs := newFlagSet(evalJevSweepCommand)
 	var opts evalJevSweepOptions
 	var thresholds string
 	fs.StringVar(&opts.set, "set", defaultSetFile, "golden set (JSONL)")
@@ -173,20 +173,20 @@ func parseEvalJevSweepFlags(args []string) (evalJevSweepOptions, error) {
 	fs.StringVar(&opts.pairs, "pairs", "", "JSONL of {claim, evidence} pairs for the citation half (omit to skip it)")
 	fs.StringVar(&opts.out, "out", "", "report path, e.g. docs/golden/reports/s4b.json")
 	if err := fs.Parse(args); err != nil {
-		return evalJevSweepOptions{}, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
+		return evalJevSweepOptions{}, fmt.Errorf("%w: %w", errors.ErrEvalUsage, err)
 	}
 	if opts.agent == "" || opts.out == "" {
-		return evalJevSweepOptions{}, fmt.Errorf("%w: --agent and --out are required", apperrors.ErrEvalUsage)
+		return evalJevSweepOptions{}, fmt.Errorf("%w: --agent and --out are required", errors.ErrEvalUsage)
 	}
 	var err error
 	if opts.thresholds, err = evalutil.ParseThresholds(thresholds); err != nil {
-		return evalJevSweepOptions{}, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
+		return evalJevSweepOptions{}, fmt.Errorf("%w: %w", errors.ErrEvalUsage, err)
 	}
 	return opts, nil
 }
 
 func parseEvalSetupFlags(args []string) (evalSetupOptions, error) {
-	fs := newFlagSet("setup")
+	fs := newFlagSet(evalSetupCommand)
 	var opts evalSetupOptions
 	fs.StringVar(&opts.variant, "variant", "", "KB and Agent variant: baseline, 6.3-2-after, ...")
 	fs.StringVar(&opts.manifest, "manifest", defaultManifest, "golden manifest")
@@ -194,10 +194,10 @@ func parseEvalSetupFlags(args []string) (evalSetupOptions, error) {
 	fs.StringVar(&opts.state, "state", defaultSetupFile, "resume state file")
 	fs.BoolVar(&opts.externalParsing, "external-parsing", true, "external (Datalab) parsing when setup has to create the org")
 	if err := fs.Parse(args); err != nil {
-		return evalSetupOptions{}, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
+		return evalSetupOptions{}, fmt.Errorf("%w: %w", errors.ErrEvalUsage, err)
 	}
 	if opts.variant == "" {
-		return evalSetupOptions{}, fmt.Errorf("%w: --variant is required (baseline, 6.3-2-after, ...)", apperrors.ErrEvalUsage)
+		return evalSetupOptions{}, fmt.Errorf("%w: --variant is required (baseline, 6.3-2-after, ...)", errors.ErrEvalUsage)
 	}
 	return opts, nil
 }
@@ -224,10 +224,10 @@ func parseEvalExportCandidatesFlags(args []string) (evalExportCandidatesOptions,
 	fs.StringVar(&opts.org, "org", "", "organization id whose eval candidates are exported")
 	fs.StringVar(&opts.out, "out", defaultCandidatesFile, "JSONL file to write, under docs/golden")
 	if err := fs.Parse(args); err != nil {
-		return evalExportCandidatesOptions{}, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
+		return evalExportCandidatesOptions{}, fmt.Errorf("%w: %w", errors.ErrEvalUsage, err)
 	}
 	if opts.org == "" {
-		return evalExportCandidatesOptions{}, fmt.Errorf("%w: --org is required", apperrors.ErrEvalUsage)
+		return evalExportCandidatesOptions{}, fmt.Errorf("%w: --org is required", errors.ErrEvalUsage)
 	}
 	if err := validateCandidatesOut(opts.out); err != nil {
 		return evalExportCandidatesOptions{}, err
@@ -243,10 +243,10 @@ func validateCandidatesOut(out string) error {
 	}
 	resolvedRoot, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		return fmt.Errorf("%w: --out directory is unavailable: %w", apperrors.ErrEvalUsage, err)
+		return fmt.Errorf("%w: --out directory is unavailable: %w", errors.ErrEvalUsage, err)
 	}
 	if resolvedRoot != root {
-		return fmt.Errorf("%w: %s must be a directory, not a link", apperrors.ErrEvalUsage, goldenDir)
+		return fmt.Errorf("%w: %s must be a directory, not a link", errors.ErrEvalUsage, goldenDir)
 	}
 	path, err := filepath.Abs(out)
 	if err != nil {
@@ -254,10 +254,10 @@ func validateCandidatesOut(out string) error {
 	}
 	parent, err := filepath.EvalSymlinks(filepath.Dir(path))
 	if err != nil {
-		return fmt.Errorf("%w: --out directory is unavailable: %w", apperrors.ErrEvalUsage, err)
+		return fmt.Errorf("%w: --out directory is unavailable: %w", errors.ErrEvalUsage, err)
 	}
 	if rel, err := filepath.Rel(root, parent); err != nil || (!filepath.IsLocal(rel) && rel != ".") {
-		return fmt.Errorf("%w: --out must be under %s", apperrors.ErrEvalUsage, goldenDir)
+		return fmt.Errorf("%w: --out must be under %s", errors.ErrEvalUsage, goldenDir)
 	}
 	return nil
 }

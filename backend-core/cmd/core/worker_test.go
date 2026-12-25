@@ -20,7 +20,7 @@ import (
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	tcredis "github.com/testcontainers/testcontainers-go/modules/redis"
 
-	apperrors "github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	platformjobs "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
@@ -287,7 +287,7 @@ func TestWorker_RunsPeriodicJobsWithJobRequestID(t *testing.T) {
 	go func() { done <- rt.runWorker(ctx) }()
 	require.Eventually(t, func() bool { return len(out.find(t, "periodic job completed")) > 0 }, workerWait, 20*time.Millisecond, "the session purge job must run in the worker")
 	record := out.find(t, "periodic job completed")[0]
-	require.Equal(t, sessionPurgeJob, record["job"])
+	require.Equal(t, sessionPurgeJobName, record["job"])
 	id, _ := record["request_id"].(string)
 	require.True(t, strings.HasPrefix(id, requestid.JobPrefix))
 	cancel()
@@ -452,7 +452,7 @@ func TestWorker_InvalidPeriodicJobEndsTheWorkerWithAnError(t *testing.T) {
 	run := startServeWorker(t, rt, env, []periodic.Job{broken})
 	select {
 	case err := <-run.done:
-		require.ErrorIs(t, err, apperrors.ErrPeriodicJobInvalid)
+		require.ErrorIs(t, err, errors.ErrPeriodicJobInvalid)
 	case <-time.After(workerWait):
 		t.Fatal("a worker that cannot run its jobs must not idle silently")
 	}
@@ -465,6 +465,6 @@ func TestHealthcheck_RejectsUnknownTarget(t *testing.T) {
 	t.Setenv("CORE_REDIS_URL", "redis://127.0.0.1:1")
 	t.Setenv("CORE_LOGS_OTLP_ENDPOINT", "")
 	for _, args := range [][]string{{"--target", "bogus"}, {"--target"}, {"bogus", "api"}} {
-		require.ErrorIs(t, executeCommand(t.Context(), "healthcheck", args), apperrors.ErrHealthcheckTargetInvalid, args)
+		require.ErrorIs(t, executeCommand(t.Context(), "healthcheck", args), errors.ErrHealthcheckTargetInvalid, args)
 	}
 }

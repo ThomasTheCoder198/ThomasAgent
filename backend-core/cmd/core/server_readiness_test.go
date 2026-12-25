@@ -16,7 +16,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 
-	apperrors "github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 )
 
@@ -71,7 +71,7 @@ func TestAPI_ReadyzAnswersWithinTheReadinessTimeoutWhenADependencyHangs(t *testi
 		Error httpx.ErrorDetail `json:"error"`
 	}
 	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &body))
-	require.Equal(t, string(apperrors.CodeInternalError), body.Error.Code)
+	require.Equal(t, string(errors.CodeInternalError), body.Error.Code)
 	require.Empty(t, body.Error.Details)
 	require.NotEmpty(t, body.Error.RequestID)
 }

@@ -10,8 +10,9 @@ import (
 	agentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/repository"
 )
 
-// agentLookup answers the Custom App service's AgentReader from the agent repository: a tenant-scoped read that is
-// AGENT_NOT_FOUND for another org's id, without the ragx KB lookup the agent service also makes.
+// agentLookup is the AgentReader of the services that only need the Agent row (Custom Apps, widgets, the MCP server): a
+// tenant-scoped read that is AGENT_NOT_FOUND for another org's id, without the ragx KB lookup the agent service also
+// makes.
 type agentLookup struct {
 	pool *pgxpool.Pool
 	repo agentrepository.AgentRepo

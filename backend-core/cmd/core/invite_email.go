@@ -56,13 +56,7 @@ func (rt *coreRuntime) inviteEmailConsumer(ctx context.Context, pool *pgxpool.Po
 		Log: rt.log,
 		Now: time.Now,
 	})
-	consumer := &jobs.Consumer{Redis: redisClient, Stream: membermodel.StreamInviteEmail, GroupName: inviteEmailGroup,
-		ConsumerName: workerOwner(), MaxDeliveries: rt.cfg.Stream.MaxDeliveries, VisibilityTimeout: rt.cfg.Stream.VisibilityTimeout,
-		BlockTimeout: rt.cfg.Stream.BlockTimeout, BatchSize: 1, Concurrency: 1, DrainTimeout: rt.cfg.Worker.DrainTimeout, Log: rt.log}
-	consumer.Retryable = retry.IsRetryable
-	if rt.metrics != nil {
-		consumer.Metrics = rt.metrics
-	}
+	consumer := rt.newSerialConsumer(redisClient, membermodel.StreamInviteEmail, inviteEmailGroup)
 	if err := consumer.EnsureGroup(ctx); err != nil {
 		return nil, nil, err
 	}

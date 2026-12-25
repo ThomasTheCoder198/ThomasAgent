@@ -12,7 +12,6 @@ import (
 	googleservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/google/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/apptoken"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/calllog"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/periodic"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/vault"
@@ -21,13 +20,8 @@ import (
 // newGoogleSyncService is the worker's periodic re-sync. It builds its own ragx caller: the worker's run service keeps its
 // clients to itself, and the import needs only the signer.
 func (rt *coreRuntime) newGoogleSyncService(pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, signingKey ed25519.PrivateKey) (googleservice.SyncService, error) {
-	var recorder outbound.Recorder
-	var llmRecorder calllog.LLMRecorder
-	if rt.metrics != nil {
-		recorder, llmRecorder = rt.metrics, rt.metrics
-	}
 	signer := apptoken.NewAppTokenSigner(signingKey, rt.cfg.App, time.Now, uuid.NewString)
-	importer, err := ragx.NewRagxCaller(rt.cfg.Ragx, signer, recorder, rt.log, calllog.New(rt.log, llmRecorder, rt.cfg.LLMLog))
+	importer, err := ragx.NewRagxCaller(rt.cfg.Ragx, signer, rt.outboundRecorder(), rt.log, calllog.New(rt.log, rt.llmRecorder(), rt.cfg.LLMLog))
 	if err != nil {
 		return nil, fmt.Errorf("ragx client: %w", err)
 	}

@@ -3,14 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
+	stderrors "errors"
 	"fmt"
 	"os"
 	"slices"
 	"time"
 
 	agentmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/model"
-	apperrors "github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	evalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
 	evalservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/service"
 	evalutil "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/util"
@@ -31,7 +31,7 @@ const (
 // judge model before it opens a database or a provider: serve and worker start without one, the eval does not.
 func (rt *coreRuntime) runEval(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("%w; %s", apperrors.ErrEvalUsage, evalUsageMessage)
+		return fmt.Errorf("%w; %s", errors.ErrEvalUsage, evalUsageMessage)
 	}
 	rest := args[1:]
 	switch args[0] {
@@ -74,7 +74,7 @@ func (rt *coreRuntime) runJudgedEval(ctx context.Context, command string, rest [
 		}
 		return rt.withJudge(func() error { return rt.evalJevSweep(ctx, opts) })
 	default:
-		return fmt.Errorf("%w; %s", apperrors.ErrEvalUsage, evalUsageMessage)
+		return fmt.Errorf("%w; %s", errors.ErrEvalUsage, evalUsageMessage)
 	}
 }
 
@@ -108,7 +108,7 @@ func (rt *coreRuntime) evalSetup(ctx context.Context, opts evalSetupOptions) err
 	result, setupErr := setup.Setup(tenant.WithID(ctx, tenant.PlatformID), evalmodel.SetupInput{Variant: opts.variant, Documents: docs, ExternalParsing: opts.externalParsing})
 	// What exists is printed also when setup stopped part-way: the coordinator reads which files still need a rerun.
 	if err := printJSON(result); err != nil {
-		return errors.Join(setupErr, err)
+		return stderrors.Join(setupErr, err)
 	}
 	return setupErr
 }
@@ -140,7 +140,7 @@ func (rt *coreRuntime) evalEstimate(ctx context.Context, opts evalRunOptions) er
 		return err
 	}
 	if !estimate.Fits {
-		return fmt.Errorf("%w: %s", apperrors.ErrEvalBudgetRefused, estimate.Reason)
+		return fmt.Errorf("%w: %s", errors.ErrEvalBudgetRefused, estimate.Reason)
 	}
 	return nil
 }
@@ -156,7 +156,7 @@ type runInputs struct {
 func selectItems(items []evalmodel.Item, ids []string) ([]evalmodel.Item, error) {
 	picked, err := evalutil.SelectItems(items, ids)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", apperrors.ErrEvalUsage, err)
+		return nil, fmt.Errorf("%w: %w", errors.ErrEvalUsage, err)
 	}
 	return picked, nil
 }
@@ -171,7 +171,7 @@ func loadRunInputs(opts evalRunOptions) (runInputs, error) {
 		return runInputs{}, err
 	}
 	if frozen != setSha {
-		return runInputs{}, fmt.Errorf("%w: %s", apperrors.ErrEvalSetChanged, opts.set)
+		return runInputs{}, fmt.Errorf("%w: %s", errors.ErrEvalSetChanged, opts.set)
 	}
 	if items, err = selectItems(items, opts.ids); err != nil {
 		return runInputs{}, err
@@ -232,7 +232,7 @@ func writeEvalPairs(path string, pairs []evalmodel.Pair, incomplete bool) error 
 		return nil
 	}
 	if len(pairs) == 0 {
-		return fmt.Errorf("%w: no cited A2/A6 pairs to write", apperrors.ErrEvalUsage)
+		return fmt.Errorf("%w: no cited A2/A6 pairs to write", errors.ErrEvalUsage)
 	}
 	return evalutil.WritePairsAtomic(path, pairs)
 }
@@ -320,7 +320,7 @@ func (rt *coreRuntime) evalExportCandidates(ctx context.Context, opts evalExport
 		return err
 	}
 	if !slices.ContainsFunc(orgs, func(org orgmodel.Organization) bool { return org.ID == opts.org }) {
-		return fmt.Errorf("%w: organization %q", apperrors.ErrNotFound, opts.org)
+		return fmt.Errorf("%w: organization %q", errors.ErrNotFound, opts.org)
 	}
 	lines, err := evalservice.NewCandidateExporter(deps.pool, deps.repos.CandidateRepo).Export(tenant.WithID(ctx, opts.org))
 	if err != nil {

@@ -47,7 +47,7 @@ func TestConversationPurgeJobLogsAndStops(t *testing.T) {
 	records := output.find(t, "periodic job completed")
 	require.NotEmpty(t, records)
 	record := records[0]
-	require.Equal(t, conversationPurgeJob, record["job"])
+	require.Equal(t, conversationPurgeJobName, record["job"])
 	require.EqualValues(t, 3, record[logging.FieldCount])
 	require.Contains(t, record, logging.FieldDurationMS)
 	id, _ := record["request_id"].(string)

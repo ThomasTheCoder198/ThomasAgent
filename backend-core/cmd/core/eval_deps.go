@@ -15,7 +15,7 @@ import (
 	agentservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/service"
 	budgetservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/service"
 	chatservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/service"
-	apperrors "github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	evalclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/client"
 	evalmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
 	evalrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/repository"
@@ -93,7 +93,7 @@ func (d *evalDeps) evalOrgContext(ctx context.Context) (context.Context, string,
 			return tenant.WithID(ctx, org.ID), org.ID, nil
 		}
 	}
-	return nil, "", apperrors.ErrEvalNotSetUp
+	return nil, "", errors.ErrEvalNotSetUp
 }
 
 func (d *evalDeps) agent(evalCtx context.Context, name string) (agentmodel.Agent, error) {
@@ -106,7 +106,7 @@ func (d *evalDeps) agent(evalCtx context.Context, name string) (agentmodel.Agent
 			return agent, nil
 		}
 	}
-	return agentmodel.Agent{}, apperrors.ErrEvalNotSetUp
+	return agentmodel.Agent{}, errors.ErrEvalNotSetUp
 }
 
 func (d *evalDeps) agentID(evalCtx context.Context, name string) (string, error) {
@@ -144,7 +144,7 @@ func (d *evalDeps) sweeper(evalCtx context.Context, agent agentmodel.Agent, judg
 func (d *evalDeps) loggedInDriver(ctx context.Context) (evalservice.ChatDriver, error) {
 	cfg := d.rt.cfg.Eval
 	if cfg.Email == "" || cfg.Password == "" {
-		return nil, apperrors.ErrEvalCredentialsMissing
+		return nil, errors.ErrEvalCredentialsMissing
 	}
 	jar, err := cookiejar.New(nil)
 	if err != nil {

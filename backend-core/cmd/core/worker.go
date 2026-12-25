@@ -17,7 +17,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
-	agentrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/agent/repository"
 	approvalrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/repository"
 	approvalservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/approval/service"
 	authrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/repository"
@@ -38,10 +37,11 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	platformjobs "github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/jobs"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
-	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/periodic"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/redisx"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/retry"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/vault"
 	widgetrepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/repository"
@@ -71,12 +71,6 @@ func workerOwner() string {
 	return fmt.Sprintf("%s-%d-%s", host, os.Getpid(), uuid.NewString()[:ownerSuffixLength])
 }
 
-// newChatStore is the persistence port of the run, for the chat.runs handler and for the approval sweep that closes
-// parked runs through it.
-func (rt *coreRuntime) newChatStore(pool *pgxpool.Pool) convservice.ChatStore {
-	return convservice.NewChatStore(pool, convrepository.NewConversationRepo(), convrepository.NewMessageRepo(), convrepository.NewRunRepo(), agentrepository.NewAgentRepo(), approvalrepository.NewApprovalRepo(), apprepository.NewToolRepo(), rt.cfg.Chat.FinishTimeout, rt.log)
-}
-
 // chatRunConsumer wires the chat.runs consumer to the run handler; the executor is the run loop (chat/service).
 func (rt *coreRuntime) chatRunConsumer(pool *pgxpool.Pool, redisClient *redis.Client, executor chatworker.Executor) (*platformjobs.Consumer, *chatworker.Handler) {
 	owner := workerOwner()
@@ -97,6 +91,33 @@ func (rt *coreRuntime) chatRunConsumer(pool *pgxpool.Pool, redisClient *redis.Cl
 		consumer.Metrics = rt.metrics
 	}
 	return consumer, handler
+}
+
+// newSerialConsumer is a consumer that takes one job at a time and retries only retryable failures.
+func (rt *coreRuntime) newSerialConsumer(client *redis.Client, stream, group string) *platformjobs.Consumer {
+	consumer := &platformjobs.Consumer{Redis: client, Stream: stream, GroupName: group,
+		ConsumerName: workerOwner(), MaxDeliveries: rt.cfg.Stream.MaxDeliveries, VisibilityTimeout: rt.cfg.Stream.VisibilityTimeout,
+		BlockTimeout: rt.cfg.Stream.BlockTimeout, BatchSize: 1, Concurrency: 1, DrainTimeout: rt.cfg.Worker.DrainTimeout, Log: rt.log}
+	consumer.Retryable = retry.IsRetryable
+	if rt.metrics != nil { // a nil *Metrics inside the interface would panic on the first call
+		consumer.Metrics = rt.metrics
+	}
+	return consumer
+}
+
+func (rt *coreRuntime) workerConsumers(ctx context.Context, pool *pgxpool.Pool, redisClient *redis.Client, executor chatworker.Executor) (*platformjobs.Consumer, *chatworker.Handler, *platformjobs.Consumer, platformjobs.Handler, error) {
+	chatConsumer, chatHandler := rt.chatRunConsumer(pool, redisClient, executor)
+	if err := chatConsumer.EnsureGroup(ctx); err != nil {
+		return nil, nil, nil, nil, err
+	}
+	deleteConsumer, deleteHandler, err := rt.organizationDeleteConsumer(pool, redisClient)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	if err := deleteConsumer.EnsureGroup(ctx); err != nil {
+		return nil, nil, nil, nil, err
+	}
+	return chatConsumer, chatHandler, deleteConsumer, deleteHandler, nil
 }
 
 func (rt *coreRuntime) workerJobs(pool *pgxpool.Pool, refresh *mcpservice.MCPRefreshJob, attachments attachmentservice.AttachmentPurgeService, googleSync googleservice.SyncService) []periodic.Job {
@@ -127,28 +148,17 @@ func (rt *coreRuntime) workerJobs(pool *pgxpool.Pool, refresh *mcpservice.MCPRef
 }
 
 func (rt *coreRuntime) newMCPRefreshJob(pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher) (*mcpservice.MCPRefreshJob, error) {
-	var recorder outbound.Recorder
-	if rt.metrics != nil {
-		recorder = rt.metrics
-	}
-	dialer, err := newMCPDialer(rt.cfg.MCP, recorder)
+	mcpHTTP, err := newMCPHTTPClient(rt.cfg.MCP, rt.outboundRecorder())
 	if err != nil {
 		return nil, err
 	}
 	servers := mcprepository.NewMCPServerRepo()
-	tools := apprepository.NewToolRepo()
-	transactor := postgres.NewTransactor(pool)
 	// The job probes OAuth servers too: it discovers one that starts asking for authorization and sends the stored bearer.
-	mcpHTTP, err := newMCPHTTPClient(rt.cfg.MCP, recorder)
-	if err != nil {
-		return nil, err
-	}
 	oauth := rt.newMCPOAuthService(pool, redisClient, cipher, mcpHTTP, servers, mcprepository.NewOAuthClientRepo())
-	registry := mcpservice.NewMCPServerService(servers, tools, apprepository.NewAgentSourceRepo(), vault.NewStore(cipher), transactor, audit.NewWriter(),
-		rt.cfg.MCP.PrivateAllowlist, mcpservice.WithOAuthTokens(oauth))
 	// The job owns the per-server failure log; HTTP metrics still come from the instrumented transport.
-	client := mcpclient.NewMCPToolClient(dialer, registry, rt.cfg.MCP.ToolTimeout, nil)
-	sync := mcpservice.NewMCPSyncService(servers, tools, client, transactor, audit.NewWriter(), time.Now, mcpservice.WithOAuthDiscovery(oauth))
+	client := mcpclient.NewMCPToolClient(mcpx.NewDialer(mcpHTTP, rt.cfg.MCP), rt.newMCPRegistry(pool, cipher, oauth), rt.cfg.MCP.ToolTimeout, nil)
+	sync := mcpservice.NewMCPSyncService(servers, apprepository.NewToolRepo(), client, postgres.NewTransactor(pool), audit.NewWriter(), time.Now,
+		mcpservice.WithOAuthDiscovery(oauth))
 	return mcpservice.NewMCPRefreshJob(mcprepository.NewMCPRefreshRepo(), pool, sync, rt.log, time.Now), nil
 }
 

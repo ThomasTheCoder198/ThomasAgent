@@ -9,10 +9,13 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"go.opentelemetry.io/otel/trace/noop"
 
+	attachmentcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/controller"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/calllog"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mailer"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/metrics"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/telemetry"
 )
 
@@ -62,6 +65,30 @@ func (rt *coreRuntime) shutdownTelemetry() error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), rt.cfg.ShutdownTimeout)
 	defer cancel()
 	return stderrors.Join(rt.telemetry.Shutdown(shutdownCtx), rt.tracingShutdown(shutdownCtx))
+}
+
+// outboundRecorder is the metric sink of outbound calls. Without metrics it is a nil interface, because a nil *Metrics
+// inside one would panic on the first call; llmRecorder and attachmentRecorder follow the same rule.
+func (rt *coreRuntime) outboundRecorder() outbound.Recorder {
+	if rt.metrics == nil {
+		return nil
+	}
+	return rt.metrics
+}
+
+func (rt *coreRuntime) llmRecorder() calllog.LLMRecorder {
+	if rt.metrics == nil {
+		return nil
+	}
+	return rt.metrics
+}
+
+// attachmentRecorder is the attachment controller's metric sink.
+func (rt *coreRuntime) attachmentRecorder() attachmentcontroller.RequestRecorder {
+	if rt.metrics == nil {
+		return nil
+	}
+	return rt.metrics
 }
 
 // tracingShutdown flushes the span batch; a runtime built without tracing (tests) has nothing to flush.

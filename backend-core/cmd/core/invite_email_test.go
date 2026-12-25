@@ -5,7 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	apperrors "github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
 
 func TestNewCoreRuntime_RejectsUnknownMailProvider(t *testing.T) {
@@ -16,7 +16,7 @@ func TestNewCoreRuntime_RejectsUnknownMailProvider(t *testing.T) {
 	t.Setenv("CORE_MAIL_PROVIDER", "sendgrid")
 
 	_, err := newCoreRuntime(t.Context())
-	require.ErrorIs(t, err, apperrors.ErrMailProviderUnknown)
+	require.ErrorIs(t, err, errors.ErrMailProviderUnknown)
 }
 
 func TestInviteEmailConsumer_ReturnsNilWhenDisabled(t *testing.T) {

@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 
-	attachmentcontroller "github.com/thomasthecoder198/thomastheragx/backend-core/internal/attachment/controller"
 	googleclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/google/client"
 	googlerepository "github.com/thomasthecoder198/thomastheragx/backend-core/internal/google/repository"
 	googleservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/google/service"
@@ -28,11 +27,7 @@ type GoogleServices struct {
 // newGoogleHTTPClient is the transport of every Google call (OAuth and Drive): bounded by CORE_GOOGLE_HTTP_TIMEOUT and
 // counted as `target="google"`. Google is a third party, so X-Request-Id is never forwarded (R17).
 func (rt *coreRuntime) newGoogleHTTPClient() *http.Client {
-	var recorder outbound.Recorder
-	if rt.metrics != nil { // a nil *Metrics inside an interface would panic on the first call
-		recorder = rt.metrics
-	}
-	return &http.Client{Transport: outbound.Instrument(http.DefaultTransport, outbound.TargetGoogle, recorder, false), Timeout: rt.cfg.Google.HTTPTimeout}
+	return &http.Client{Transport: outbound.Instrument(http.DefaultTransport, outbound.TargetGoogle, rt.outboundRecorder(), false), Timeout: rt.cfg.Google.HTTPTimeout}
 }
 
 func (rt *coreRuntime) newGoogleAuthService(pool *pgxpool.Pool, redisClient *redis.Client, cipher *vault.Cipher, httpClient *http.Client) googleservice.GoogleAuthService {
@@ -54,14 +49,6 @@ func (rt *coreRuntime) newGoogleSourceDeps(pool *pgxpool.Pool, redisClient *redi
 		deps.Metrics = rt.metrics
 	}
 	return deps
-}
-
-// attachmentRecorder is the attachment controller's metric sink; without metrics it is nil, not a typed-nil interface.
-func (rt *coreRuntime) attachmentRecorder() attachmentcontroller.RequestRecorder {
-	if rt.metrics == nil {
-		return nil
-	}
-	return rt.metrics
 }
 
 // newGoogleServices is what `core serve` mounts.

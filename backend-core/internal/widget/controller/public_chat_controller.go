@@ -17,7 +17,6 @@ import (
 )
 
 const (
-	headerAcceptLanguage = "Accept-Language"
 	// HeaderConversationID tells the frame which conversation a first message created, before the first stream byte.
 	HeaderConversationID = "X-Conversation-Id"
 	pathRunID            = "runId"
@@ -56,7 +55,7 @@ func (c *PublicChatController) HandleChat(ctx *gin.Context) {
 	}
 	started, visibility, err := c.chat.Begin(ctx.Request.Context(), claims, service.PublicChatInput{
 		ConversationID: body.ConversationID, Message: message, ClientIP: c.clientIPs.Resolve(ctx.Request),
-		Lang: errors.LangFromHeader(ctx.GetHeader(headerAcceptLanguage)),
+		Lang: errors.LangFromHeader(ctx.GetHeader(httpx.HeaderAcceptLanguage)),
 	})
 	if err != nil {
 		failWithRetryAfter(ctx, err)

@@ -258,3 +258,6 @@ type WidgetView struct {
 	EmbedSnippet  string
 	TodaySpendUSD float64
 }
+
+// LogFieldWidgetID is the log field that names a widget.
+const LogFieldWidgetID = "widget_id"

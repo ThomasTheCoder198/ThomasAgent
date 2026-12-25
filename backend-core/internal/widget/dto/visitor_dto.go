@@ -62,11 +62,7 @@ type VisitorTranscriptResponse struct {
 }
 
 func NewVisitorTranscriptResponse(t model.VisitorTranscript) VisitorTranscriptResponse {
-	result := VisitorTranscriptResponse{VisitorConversationResponse: newVisitorConversationResponse(t.Conversation), Messages: make([]VisitorMessageResponse, 0, len(t.Messages))}
-	for _, m := range t.Messages {
-		result.Messages = append(result.Messages, VisitorMessageResponse{ID: m.ID, Role: m.Role, Parts: m.Parts, Metadata: m.Metadata, CreatedAt: m.CreatedAt})
-	}
-	return result
+	return VisitorTranscriptResponse{VisitorConversationResponse: newVisitorConversationResponse(t.Conversation), Messages: NewVisitorMessageResponses(t.Messages)}
 }
 
 func NewVisitorMessageResponses(messages []convmodel.Message) []VisitorMessageResponse {
@@ -76,12 +72,8 @@ func NewVisitorMessageResponses(messages []convmodel.Message) []VisitorMessageRe
 	}
 	return result
 }
-func NewPublicMessageResponses(messages []convmodel.Message, visibility ...model.CitationVisibility) []VisitorMessageResponse {
-	mode := model.CitationSnippet
-	if len(visibility) > 0 {
-		mode = visibility[0]
-	}
-	return NewVisitorMessageResponses(model.FilterMessages(messages, mode))
+func NewPublicMessageResponses(messages []convmodel.Message, visibility model.CitationVisibility) []VisitorMessageResponse {
+	return NewVisitorMessageResponses(model.FilterMessages(messages, visibility))
 }
 func NewPublicTranscriptResponse(transcript model.VisitorTranscript) VisitorTranscriptResponse {
 	return VisitorTranscriptResponse{VisitorConversationResponse: newVisitorConversationResponse(transcript.Conversation), Messages: NewPublicMessageResponses(transcript.Messages, transcript.CitationVisibility)}

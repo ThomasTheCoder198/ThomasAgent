@@ -155,7 +155,7 @@ func (s *MCPKeyServiceImpl) Create(ctx context.Context, agentID uuid.UUID, in mo
 			return err
 		}
 		// The audit row names the Agent only: neither the secret nor its hash nor the key's name reaches it.
-		return s.Audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionCreated, TargetType: auditTargetKey,
+		return s.Audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionCreated, TargetType: auditTargetKey,
 			TargetID: created.ID.String(), Metadata: map[string]any{auditFieldAgentID: agentID.String()}})
 	})
 	if err != nil {
@@ -182,7 +182,7 @@ func (s *MCPKeyServiceImpl) Update(ctx context.Context, agentID, keyID uuid.UUID
 		if saved, err = s.Keys.Update(ctx, tx, next); err != nil {
 			return err
 		}
-		return s.Audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionUpdated, TargetType: auditTargetKey,
+		return s.Audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionUpdated, TargetType: auditTargetKey,
 			TargetID: saved.ID.String(), Metadata: map[string]any{auditFieldAgentID: agentID.String(), auditFieldChanged: model.ChangedFields(current, saved)}})
 	})
 	if err != nil {
@@ -207,7 +207,7 @@ func (s *MCPKeyServiceImpl) Revoke(ctx context.Context, agentID, keyID uuid.UUID
 		if current.RevokedAt != nil {
 			return nil // already revoked: nothing changed, so nothing to audit
 		}
-		return s.Audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionRevoked, TargetType: auditTargetKey,
+		return s.Audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionRevoked, TargetType: auditTargetKey,
 			TargetID: saved.ID.String(), Metadata: map[string]any{auditFieldAgentID: agentID.String()}})
 	})
 	if err != nil {
@@ -231,7 +231,7 @@ func (s *MCPKeyServiceImpl) views(ctx context.Context, keys []model.Key) ([]mode
 	for _, k := range keys {
 		ids = append(ids, k.ID)
 	}
-	usage, err := s.Keys.UsageToday(ctx, s.DB, ids, time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC))
+	usage, err := s.Keys.UsageToday(ctx, s.DB, ids, utcDay(now))
 	if err != nil {
 		return nil, errors.Normalize(err)
 	}

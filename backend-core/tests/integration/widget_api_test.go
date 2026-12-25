@@ -86,7 +86,7 @@ func newWidgetAPIFixture(t *testing.T) *widgetAPIFixture {
 		Audit:        audit.NewWriter(),
 		Messages:     convrepository.NewMessageRepo(),
 		HistoryLimit: 2,
-	}), pagination.Limits{Default: 2, Max: 100})
+	}), pagination.Limits{Default: 2, Max: 100}, pagination.Limits{Default: 2, Max: 100}, pagination.Limits{Default: 2, Max: 100})
 	router.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors", vc.HandleListVisitors)
 	router.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId/conversations", vc.HandleVisitorConversations)
 	router.GET("/api/v1/orgs/:orgId/agents/:agentId/widget/visitors/:visitorId/conversations/:conversationId", vc.HandleVisitorTranscript)

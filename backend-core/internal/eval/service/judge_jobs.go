@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	chatmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/eval/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/genkitx"
 )
@@ -20,7 +21,6 @@ var sourceMarker = regexp.MustCompile(`\[(\d+)(?:\.(\d+))?\]`)
 var markerWithSpace = regexp.MustCompile(`\s*\[\d+(?:\.\d+)?\]`)
 
 const (
-	sourceIDPrefix = "S"
 	// blockLabelFormat is ragx's LABEL_FORMAT, which core keeps when it renumbers sources run-wide.
 	blockLabelFormat = "[%s.%s]"
 )
@@ -88,7 +88,7 @@ func citationPairs(turn model.Turn) []model.Pair {
 // evidenceFor is the text a marker points at: one block when the marker names it, else all blocks of the source.
 func evidenceFor(sources []model.Source, number, block string) string {
 	for _, source := range sources {
-		if source.ID != sourceIDPrefix+number {
+		if source.ID != chatmodel.SourceIDPrefix+number {
 			continue
 		}
 		if block == "" {

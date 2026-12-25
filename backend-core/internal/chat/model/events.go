@@ -141,3 +141,10 @@ func (Steer) isEvent()                {}
 func (Usage) isEvent()                {}
 func (Error) isEvent()                {}
 func (Finish) isEvent()               {}
+
+// SourceIDPrefix starts every source id of an answer (S1, S2, …); MetadataNamespace is the key of core's own part
+// metadata in a UIMessage. Readers of stored and streamed answers use the same two.
+const (
+	SourceIDPrefix    = "S"
+	MetadataNamespace = "thomas"
+)

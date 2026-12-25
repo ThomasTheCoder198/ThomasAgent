@@ -13,6 +13,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ratelimit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
@@ -196,7 +197,7 @@ func (s *MCPAuthServiceImpl) touch(ctx context.Context, key model.Key) {
 		return
 	}
 	if err := s.Keys.TouchLastUsed(ctx, s.DB, key.ID, now.Add(-resolution)); err != nil {
-		s.Log.WarnContext(ctx, "mcp key last_used_at update failed", "mcp_key_id", key.ID.String(), "error", err)
+		s.Log.WarnContext(ctx, "mcp key last_used_at update failed", model.LogFieldKeyID, key.ID.String(), logging.FieldError, err)
 	}
 }
 

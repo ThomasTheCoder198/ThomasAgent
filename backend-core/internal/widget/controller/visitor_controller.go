@@ -25,15 +25,10 @@ type VisitorController struct {
 	publicConversationLimits pagination.Limits
 }
 
-func NewVisitorController(visitors service.VisitorService, limits pagination.Limits, messageLimits ...pagination.Limits) *VisitorController {
-	controller := &VisitorController{visitors: visitors, limits: limits, messageLimits: limits, publicConversationLimits: limits}
-	if len(messageLimits) > 0 {
-		controller.messageLimits = messageLimits[0]
-	}
-	if len(messageLimits) > 1 {
-		controller.publicConversationLimits = messageLimits[1]
-	}
-	return controller
+// NewVisitorController takes one page limit per listing: the operator's lists, a transcript's messages and the
+// visitor's own conversation list.
+func NewVisitorController(visitors service.VisitorService, limits, messageLimits, publicConversationLimits pagination.Limits) *VisitorController {
+	return &VisitorController{visitors: visitors, limits: limits, messageLimits: messageLimits, publicConversationLimits: publicConversationLimits}
 }
 func (c *VisitorController) HandleListVisitors(ctx *gin.Context) {
 	agent, err := agentID(ctx, errors.ErrWidgetNotFound)

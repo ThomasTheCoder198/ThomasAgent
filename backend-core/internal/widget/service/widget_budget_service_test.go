@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	budgetmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
@@ -102,7 +103,7 @@ func scopeOf(t *testing.T, err error) string {
 	require.ErrorIs(t, err, errors.ErrWidgetBudgetExceeded)
 	var app *errors.AppError
 	require.ErrorAs(t, err, &app)
-	return app.Details[detailBudgetScope].(string)
+	return app.Details[budgetmodel.DetailScope].(string)
 }
 
 func TestWidgetBudget_NullCapsAndLowSpendPass(t *testing.T) {

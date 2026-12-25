@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	budgetmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
@@ -19,7 +20,6 @@ const (
 	keyRateLimitName = "mcp-key-minute"
 	keyRateWindow    = time.Minute
 
-	detailScope    = "scope"
 	detailResetsAt = "resetsAt"
 	// ScopeKey is the details.scope of MCP_BUDGET_EXCEEDED when the key's own daily cap refused; org and platform
 	// scopes come from the budget service unchanged.
@@ -69,7 +69,7 @@ func (l *LimitsImpl) Check(ctx context.Context, key model.Key) error {
 	err := l.Budget.CheckDaily(tenant.WithID(ctx, key.TenantID))
 	var app *errors.AppError
 	if stderrors.As(err, &app) && app.Code == errors.CodeBudgetDailyExceeded {
-		scope, _ := app.Details[detailScope].(string)
+		scope, _ := app.Details[budgetmodel.DetailScope].(string)
 		return budgetExceeded(scope, next)
 	}
 	return err
@@ -106,12 +106,17 @@ func (l *LimitsImpl) checkKeyCap(ctx context.Context, key model.Key, day, next t
 
 // budgetExceeded names the scope and when the cap starts over, never a spend figure.
 func budgetExceeded(scope string, resetsAt time.Time) error {
-	return errors.ErrMCPBudgetExceeded.WithDetails(map[string]any{detailScope: scope, detailResetsAt: resetsAt.Format(time.RFC3339)})
+	return errors.ErrMCPBudgetExceeded.WithDetails(map[string]any{budgetmodel.DetailScope: scope, detailResetsAt: resetsAt.Format(time.RFC3339)})
 }
 
 // today is the UTC day the clock is in and the instant it ends, the same day every budget in core uses.
 func (l *LimitsImpl) today() (day, next time.Time) {
-	now := l.Now().UTC()
-	day = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	day = utcDay(l.Now())
 	return day, day.AddDate(0, 0, 1)
+}
+
+// utcDay is the start of the UTC day t falls in.
+func utcDay(t time.Time) time.Time {
+	t = t.UTC()
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }

@@ -168,10 +168,7 @@ func (visitorRepo) Transcript(ctx context.Context, db postgres.DBTX, wid uuid.UU
 	if stderrors.Is(err, pgx.ErrNoRows) {
 		return result, errors.ErrConversationNotFound
 	}
-	if err != nil {
-		return result, err
-	}
-	return result, nil
+	return result, err
 }
 
 func (visitorRepo) Running(ctx context.Context, db postgres.DBTX, wid uuid.UUID, id string) ([]convmodel.Run, error) {

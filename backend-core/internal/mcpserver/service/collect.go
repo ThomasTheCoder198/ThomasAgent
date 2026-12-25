@@ -13,7 +13,6 @@ import (
 )
 
 const (
-	langEN = string(errors.LangEN)
 	// sourceListSeparator splits the answer from the source list in the text block.
 	sourceListSeparator = "\n\n"
 	pageLabelVI         = "trang"
@@ -112,7 +111,7 @@ func sourceDocumentName(s chatmodel.SourceDocument) string {
 
 // sourceNumber reads n from a source id of the form "S<n>".
 func sourceNumber(sourceID string) (int, bool) {
-	n, err := strconv.Atoi(strings.TrimLeft(sourceID, "S"))
+	n, err := strconv.Atoi(strings.TrimLeft(sourceID, chatmodel.SourceIDPrefix))
 	return n, err == nil && n > 0
 }
 
@@ -123,7 +122,7 @@ func FormatText(out dto.AskOutput, lang string) string {
 		return out.Answer
 	}
 	label := pageLabelVI
-	if lang == langEN {
+	if lang == string(errors.LangEN) {
 		label = pageLabelEN
 	}
 	lines := make([]string, 0, len(out.Sources))

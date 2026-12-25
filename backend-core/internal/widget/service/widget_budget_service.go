@@ -9,14 +9,15 @@ import (
 
 	"github.com/google/uuid"
 
+	budgetmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/budget/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
 )
 
 const (
-	detailBudgetScope = "scope"
 	// detailBudgetResetsAt is when the cap that refused the run starts over: the next 00:00 UTC.
 	detailBudgetResetsAt = "resetsAt"
 	budgetAlertKeyPrefix = "budget-exceeded"
@@ -76,7 +77,7 @@ func (s *WidgetBudgetImpl) Check(ctx context.Context, w model.Widget, visitorID 
 	if err := s.Platform.CheckDaily(ctx); err != nil {
 		var app *errors.AppError
 		if stderrors.As(err, &app) && app.Code == errors.CodeBudgetDailyExceeded {
-			scope, _ := app.Details[detailBudgetScope].(string)
+			scope, _ := app.Details[budgetmodel.DetailScope].(string)
 			return s.blocked(ctx, w, scope, day, next)
 		}
 		return err
@@ -112,7 +113,7 @@ func (s *WidgetBudgetImpl) blocked(ctx context.Context, w model.Widget, scope st
 		s.alertOnce(ctx, w, scope, day, next)
 	}
 	return errors.ErrWidgetBudgetExceeded.WithDetails(map[string]any{
-		detailBudgetScope: scope, detailBudgetResetsAt: next.Format(time.RFC3339),
+		budgetmodel.DetailScope: scope, detailBudgetResetsAt: next.Format(time.RFC3339),
 	})
 }
 
@@ -121,24 +122,23 @@ func (s *WidgetBudgetImpl) alertOnce(ctx context.Context, w model.Widget, scope 
 	first, err := s.Gate.First(ctx, key, max(next.Sub(s.Now()), time.Second))
 	if err != nil {
 		// Unknown whether the alert already went out: skip it rather than repeat it on every blocked request.
-		s.Log.WarnContext(ctx, "widget budget alert gate unavailable", "widget_id", w.ID.String(), "scope", scope, "error", err)
+		s.Log.WarnContext(ctx, "widget budget alert gate unavailable", model.LogFieldWidgetID, w.ID.String(), budgetmodel.DetailScope, scope, logging.FieldError, err)
 		return
 	}
 	if !first {
 		return
 	}
 	s.Metrics.ObserveWidgetBudgetBlocked(scope)
-	err = s.Audit.Record(ctx, s.DB, audit.Event{Actor: auditActorSystem, Action: auditActionBudgetExceeded,
+	err = s.Audit.Record(ctx, s.DB, audit.Event{Actor: audit.ActorSystem, Action: auditActionBudgetExceeded,
 		TargetType: auditTargetWidget, TargetID: w.ID.String(),
 		Metadata: map[string]any{auditFieldScope: scope, auditFieldDay: day.Format(time.DateOnly)}})
 	if err != nil {
-		s.Log.WarnContext(ctx, "widget budget audit failed", "widget_id", w.ID.String(), "scope", scope, "error", err)
+		s.Log.WarnContext(ctx, "widget budget audit failed", model.LogFieldWidgetID, w.ID.String(), budgetmodel.DetailScope, scope, logging.FieldError, err)
 	}
 }
 
 // today is the UTC day the clock is in and the instant it ends, the same day the budget service uses (D3).
 func (s *WidgetBudgetImpl) today() (day, next time.Time) {
-	now := s.Now().UTC()
-	day = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	day = utcDay(s.Now())
 	return day, day.AddDate(0, 0, 1)
 }

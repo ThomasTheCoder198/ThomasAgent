@@ -272,3 +272,6 @@ func equalTimes(a, b *time.Time) bool {
 	}
 	return a.Equal(*b)
 }
+
+// LogFieldKeyID is the log field that names the key of a call.
+const LogFieldKeyID = "mcp_key_id"

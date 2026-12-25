@@ -12,9 +12,8 @@ import (
 )
 
 const (
-	HeaderName        = "x-vercel-ai-ui-message-stream"
-	HeaderValue       = "v1"
-	metadataNamespace = "thomas"
+	HeaderName  = "x-vercel-ai-ui-message-stream"
+	HeaderValue = "v1"
 
 	chunkStart               = "start"
 	chunkFinish              = "finish"
@@ -244,7 +243,7 @@ func (e *Encoder) chunks(event model.Event) ([]any, error) {
 		return []any{deltaChunk{Type: chunkReasoningDelta, ID: ev.ID, Delta: ev.Delta}}, nil
 	case model.ReasoningEnd:
 		return []any{reasoningEndChunk{Type: chunkReasoningEnd, ID: ev.ID,
-			ProviderMetadata: map[string]durationMeta{metadataNamespace: {DurationMS: ev.DurationMS}}}}, nil
+			ProviderMetadata: map[string]durationMeta{model.MetadataNamespace: {DurationMS: ev.DurationMS}}}}, nil
 	case model.ToolInputAvailable:
 		meta := toolMetadata{Line: ev.Line, Source: ev.Source}
 		e.tools[ev.CallID] = meta
@@ -282,7 +281,7 @@ func (e *Encoder) remainingChunks(event model.Event) ([]any, error) {
 	case model.SourceDocument:
 		return []any{sourceChunk{Type: chunkSourceDocument, SourceID: ev.SourceID, MediaType: mediaTypeOf(ev.FileName),
 			Title: ev.Title, Filename: ev.FileName,
-			ProviderMetadata: map[string]model.CitationLocator{metadataNamespace: ev.Locator}}}, nil
+			ProviderMetadata: map[string]model.CitationLocator{model.MetadataNamespace: ev.Locator}}}, nil
 	case model.TextStart:
 		return []any{idChunk{Type: chunkTextStart, ID: ev.ID}}, nil
 	case model.TextDelta:

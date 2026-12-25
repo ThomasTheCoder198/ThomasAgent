@@ -17,7 +17,6 @@ import (
 )
 
 const (
-	sourceIDPrefix = "S"
 	titleSeparator = " › "
 	labelFormat    = "[%d.%d]"
 	labelOpen      = "["
@@ -290,7 +289,7 @@ func (r *run) cite(n int, c citedSource) {
 		locator.N, locator.Title, locator.Snippet = n, title, snippetOf(c.Blocks, r.svc.deps.SnippetMaxRunes)
 	}
 	r.emit(model.SourceDocument{
-		SourceID: sourceIDPrefix + strconv.Itoa(n), Title: title, FileName: c.FileName,
+		SourceID: model.SourceIDPrefix + strconv.Itoa(n), Title: title, FileName: c.FileName,
 		Locator: locator,
 	})
 }

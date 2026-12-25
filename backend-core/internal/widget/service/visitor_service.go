@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"regexp"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,10 +18,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/repository"
 )
 
-var visitorIDRe = regexp.MustCompile(visitorIDPattern)
-
 const (
-	visitorIDPattern         = `^vis_[0-9A-Za-z]{22}$`
 	auditActorOperator       = "operator"
 	auditActorVisitor        = "visitor"
 	auditActionVisitorErased = "widget.visitor.erased"
@@ -75,7 +71,7 @@ func decodeVisitorCursor(cursor string) (time.Time, string, error) {
 	if err != nil {
 		return time.Time{}, "", err
 	}
-	if !visitorIDRe.MatchString(id) {
+	if !model.IsVisitorID(id) {
 		return time.Time{}, "", errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
 	}
 	return at, id, nil

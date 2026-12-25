@@ -16,7 +16,6 @@ import (
 )
 
 const (
-	headerRetryAfter   = "Retry-After"
 	fieldPageSessionID = "pageSessionId"
 )
 
@@ -108,7 +107,7 @@ func (c *PublicWidgetController) HandleEraseVisitor(ctx *gin.Context) {
 func failWithRetryAfter(ctx *gin.Context, err error) {
 	if appErr := errors.ToAppError(err); appErr.Code == errors.CodeRateLimited {
 		if seconds, ok := appErr.Details[service.RetryAfterSecondsDetail].(int64); ok {
-			ctx.Writer.Header().Set(headerRetryAfter, strconv.FormatInt(seconds, 10))
+			ctx.Writer.Header().Set(httpx.HeaderRetryAfter, strconv.FormatInt(seconds, 10))
 		}
 	}
 	httpx.Fail(ctx, err)

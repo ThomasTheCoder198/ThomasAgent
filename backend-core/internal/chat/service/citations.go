@@ -214,7 +214,7 @@ func (r *run) citedEvidence(sentence citedSentence) citedEvidence {
 	for _, m := range markers {
 		if !seenSources[m.n] {
 			seenSources[m.n] = true
-			cited.sourceIDs = append(cited.sourceIDs, sourceIDPrefix+strconv.Itoa(m.n))
+			cited.sourceIDs = append(cited.sourceIDs, model.SourceIDPrefix+strconv.Itoa(m.n))
 		}
 		text := m.blocks[0].Text
 		if !m.named {

@@ -7,12 +7,11 @@ import (
 
 	"github.com/google/uuid"
 
+	chatmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/uistream"
 	convmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/conversation/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/ragx"
 )
-
-const sourceIDPrefix = "S"
 
 // SourcePreview is what the viewer shows for one cited source: ragx's blocks of the file and the ids of the blocks the
 // answer cited, which the viewer highlights.
@@ -30,7 +29,7 @@ type SourceRef struct {
 // FindSource returns source n as the conversation stores it. Source numbers restart with every run, so the newest
 // message that stored an S<n> wins, which is the one the visitor is looking at.
 func FindSource(messages []convmodel.Message, n int) (SourceRef, bool) {
-	wantID := sourceIDPrefix + strconv.Itoa(n)
+	wantID := chatmodel.SourceIDPrefix + strconv.Itoa(n)
 	var (
 		found    SourceRef
 		foundAt  time.Time
@@ -55,7 +54,7 @@ func FindSource(messages []convmodel.Message, n int) (SourceRef, bool) {
 
 func sourceRef(part uistream.Part) (SourceRef, bool) {
 	metadata, _ := part[partMetadata].(map[string]any)
-	locator, _ := metadata[locatorNamespace].(map[string]any)
+	locator, _ := metadata[chatmodel.MetadataNamespace].(map[string]any)
 	kb, kbErr := uuid.Parse(stringField(locator, "kbId"))
 	file, fileErr := uuid.Parse(stringField(locator, fieldFileID))
 	if kbErr != nil || fileErr != nil {

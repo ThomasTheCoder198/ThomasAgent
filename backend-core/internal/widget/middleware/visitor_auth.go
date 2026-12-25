@@ -17,9 +17,6 @@ import (
 const (
 	// PathParamKey is the widget key route parameter.
 	PathParamKey = "key"
-
-	headerAuthorization = "Authorization"
-	bearerScheme        = "Bearer"
 )
 
 type claimsKey struct{}
@@ -44,7 +41,7 @@ func ClaimsFromContext(ctx context.Context) (model.VisitorClaims, bool) {
 // VISITOR_TOKEN_INVALID, so a caller learns nothing about which check failed. The tenant of the request is the token's.
 func VisitorAuth(authenticator VisitorAuthenticator) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		token, ok := bearerToken(c.GetHeader(headerAuthorization))
+		token, ok := bearerToken(c.GetHeader(httpx.HeaderAuthorization))
 		if !ok {
 			httpx.Fail(c, errors.ErrVisitorTokenInvalid)
 			return
@@ -65,7 +62,7 @@ func VisitorAuth(authenticator VisitorAuthenticator) gin.HandlerFunc {
 
 func bearerToken(header string) (string, bool) {
 	scheme, token, found := strings.Cut(header, " ")
-	if !found || !strings.EqualFold(scheme, bearerScheme) || token == "" || strings.ContainsAny(token, " \t") {
+	if !found || !strings.EqualFold(scheme, httpx.AuthSchemeBearer) || token == "" || strings.ContainsAny(token, " \t") {
 		return "", false
 	}
 	return token, true

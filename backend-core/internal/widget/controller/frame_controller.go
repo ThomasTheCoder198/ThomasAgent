@@ -22,7 +22,6 @@ import (
 const (
 	framePolicy      = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; frame-ancestors "
 	framePolicyEnd   = "; base-uri 'none'; form-action 'none'"
-	cacheNoStore     = "no-store"
 	cacheLoader      = "public, max-age=300"
 	cacheImmutable   = "public, max-age=31536000, immutable"
 	mediaJS          = "text/javascript; charset=utf-8"
@@ -118,29 +117,29 @@ func setFrameHeaders(ctx *gin.Context, origins []string) {
 	if len(origins) > 0 {
 		ancestors = strings.Join(origins, " ")
 	}
-	ctx.Header("Content-Security-Policy", framePolicy+ancestors+framePolicyEnd)
-	ctx.Header("X-Content-Type-Options", "nosniff")
-	ctx.Header("Referrer-Policy", "no-referrer")
-	ctx.Header("Cache-Control", cacheNoStore)
+	ctx.Header(headerContentSecurityPolicy, framePolicy+ancestors+framePolicyEnd)
+	ctx.Header(httpx.HeaderContentTypeOptions, httpx.ContentTypeOptionsNoSniff)
+	ctx.Header(headerReferrerPolicy, referrerPolicyNone)
+	ctx.Header(httpx.HeaderCacheControl, httpx.CacheControlNoStore)
 }
 
 func (c *FrameController) unavailable(ctx *gin.Context) {
-	ctx.Header("Cache-Control", cacheNoStore)
+	ctx.Header(httpx.HeaderCacheControl, httpx.CacheControlNoStore)
 	ctx.Data(http.StatusServiceUnavailable, mediaHTML, []byte(frameUnavailable))
 }
 
 func (c *FrameController) HandleLoader(ctx *gin.Context) {
-	ctx.Header("X-Content-Type-Options", "nosniff")
+	ctx.Header(httpx.HeaderContentTypeOptions, httpx.ContentTypeOptionsNoSniff)
 	if c.assets == nil {
 		c.unavailable(ctx)
 		return
 	}
-	ctx.Header("Cache-Control", cacheLoader)
+	ctx.Header(httpx.HeaderCacheControl, cacheLoader)
 	ctx.Data(http.StatusOK, mediaJS, c.assets[c.manifest.Loader])
 }
 
 func (c *FrameController) HandleAsset(ctx *gin.Context) {
-	ctx.Header("X-Content-Type-Options", "nosniff")
+	ctx.Header(httpx.HeaderContentTypeOptions, httpx.ContentTypeOptionsNoSniff)
 	if c.assets == nil {
 		c.unavailable(ctx)
 		return
@@ -154,6 +153,13 @@ func (c *FrameController) HandleAsset(ctx *gin.Context) {
 	if name == c.manifest.Frame.CSS {
 		media = mediaCSS
 	}
-	ctx.Header("Cache-Control", cacheImmutable)
+	ctx.Header(httpx.HeaderCacheControl, cacheImmutable)
 	ctx.Data(http.StatusOK, media, c.assets[name])
 }
+
+// Response headers only the frame documents set.
+const (
+	headerContentSecurityPolicy = "Content-Security-Policy"
+	headerReferrerPolicy        = "Referrer-Policy"
+	referrerPolicyNone          = "no-referrer"
+)

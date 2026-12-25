@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
-	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/dto"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcpserver/service"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
@@ -40,9 +40,6 @@ const (
 	outcomeRateLimited  = "rate_limited"
 
 	headerWWWAuthenticate = "WWW-Authenticate"
-	headerRetryAfter      = "Retry-After"
-	headerAuthorization   = "Authorization"
-	schemeBearer          = "Bearer"
 	bearerFields          = 2
 
 	propQuestion = "question"
@@ -50,8 +47,6 @@ const (
 	logAskFinished  = "mcp ask finished"
 	logAuthRefused  = "mcp authentication refused"
 	logFieldAgentID = "agent_id"
-	logFieldKeyID   = "mcp_key_id"
-	logFieldOutcome = "outcome"
 )
 
 // Metrics counts MCP requests; metrics.Metrics implements it.
@@ -139,8 +134,8 @@ func (h *mcpToolHandler) gate(next http.Handler) http.Handler {
 }
 
 func bearerSecret(r *http.Request) (string, bool) {
-	fields := strings.Fields(r.Header.Get(headerAuthorization))
-	if len(fields) != bearerFields || !strings.EqualFold(fields[0], schemeBearer) {
+	fields := strings.Fields(r.Header.Get(httpx.HeaderAuthorization))
+	if len(fields) != bearerFields || !strings.EqualFold(fields[0], httpx.AuthSchemeBearer) {
 		return "", false
 	}
 	return fields[1], true
@@ -151,11 +146,11 @@ func (h *mcpToolHandler) refuse(w http.ResponseWriter, r *http.Request, err erro
 	outcome := outcomeFailed
 	switch appErr := errors.ToAppError(err); {
 	case stderrors.Is(err, auth.ErrInvalidToken) || appErr.Code == errors.CodeMCPKeyInvalid:
-		w.Header().Set(headerWWWAuthenticate, schemeBearer)
+		w.Header().Set(headerWWWAuthenticate, httpx.AuthSchemeBearer)
 		refusal, outcome = errors.ErrMCPKeyInvalid, outcomeUnauthorized
 	case appErr.Code == errors.CodeRateLimited:
 		if seconds, ok := appErr.Details[service.RetryAfterSecondsDetail].(int64); ok {
-			w.Header().Set(headerRetryAfter, strconv.FormatInt(seconds, 10))
+			w.Header().Set(httpx.HeaderRetryAfter, strconv.FormatInt(seconds, 10))
 		}
 		refusal, outcome = appErr, outcomeRateLimited
 	default:
@@ -167,7 +162,7 @@ func (h *mcpToolHandler) refuse(w http.ResponseWriter, r *http.Request, err erro
 	httpx.WriteError(w, r, refusal)
 	duration := time.Since(start)
 	h.Metrics.ObserveMCPRequest(outcome, duration)
-	h.Log.LogAttrs(r.Context(), slog.LevelInfo, logAuthRefused, slog.String(logFieldOutcome, outcome),
+	h.Log.LogAttrs(r.Context(), slog.LevelInfo, logAuthRefused, slog.String(logging.FieldOutcome, outcome),
 		slog.Int64(logging.FieldDurationMS, duration.Milliseconds()))
 }
 
@@ -234,13 +229,11 @@ func (h *mcpToolHandler) finish(ctx context.Context, caller service.Caller, outc
 	duration := time.Since(start)
 	h.Metrics.ObserveMCPRequest(outcome, duration)
 	attrs := append([]any{
-		logFieldAgentID, uuidString(caller.AgentID), logFieldKeyID, uuidString(caller.KeyID),
-		logFieldOutcome, outcome, logging.FieldDurationMS, duration.Milliseconds(),
+		logFieldAgentID, caller.AgentID.String(), model.LogFieldKeyID, caller.KeyID.String(),
+		logging.FieldOutcome, outcome, logging.FieldDurationMS, duration.Milliseconds(),
 	}, extra...)
 	h.Log.InfoContext(ctx, logAskFinished, attrs...)
 }
-
-func uuidString(id uuid.UUID) string { return id.String() }
 
 // progressSender sends notifications/progress when the client asked for them with a progress token; otherwise it
 // sends nothing. The counter only goes up, as the protocol wants.

@@ -1,8 +1,7 @@
 package service
 
 const (
-	auditActorOwner = "owner"
-	auditTargetKey  = "mcp_key"
+	auditTargetKey = "mcp_key"
 
 	auditActionCreated = "mcp_key.created"
 	auditActionUpdated = "mcp_key.updated"

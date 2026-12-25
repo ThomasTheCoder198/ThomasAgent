@@ -10,8 +10,6 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
 )
 
-const fieldWidgetID = "widget_id"
-
 // LogAccess preserves the shared HTTP log fields and adds only a server-resolved widget id. Requests refused before
 // lookup carry an empty id; logging must never spend a database lookup or trust an unverified claim to fill it.
 func LogAccess(log *slog.Logger) gin.HandlerFunc {
@@ -25,7 +23,7 @@ func LogAccess(log *slog.Logger) gin.HandlerFunc {
 type widgetLogHandler struct{ slog.Handler }
 
 func (h widgetLogHandler) Handle(ctx context.Context, record slog.Record) error {
-	record.AddAttrs(slog.String(fieldWidgetID, model.RequestWidgetID(ctx)))
+	record.AddAttrs(slog.String(model.LogFieldWidgetID, model.RequestWidgetID(ctx)))
 	return h.Handler.Handle(ctx, record)
 }
 

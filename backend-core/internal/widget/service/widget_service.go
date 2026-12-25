@@ -117,7 +117,7 @@ func (s *WidgetServiceImpl) Put(ctx context.Context, agentID uuid.UUID, in model
 		if err != nil {
 			return err
 		}
-		return s.Audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionUpdated, TargetType: auditTargetWidget,
+		return s.Audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionUpdated, TargetType: auditTargetWidget,
 			TargetID: saved.ID.String(), Metadata: map[string]any{auditFieldAgentID: agentID.String(), auditFieldChanged: model.ChangedFields(current, saved)}})
 	})
 	if err != nil {
@@ -135,7 +135,7 @@ func (s *WidgetServiceImpl) create(ctx context.Context, tx pgx.Tx, agentID uuid.
 	if err != nil {
 		return model.Widget{}, err
 	}
-	return created, s.Audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionCreated, TargetType: auditTargetWidget,
+	return created, s.Audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionCreated, TargetType: auditTargetWidget,
 		TargetID: created.ID.String(), Metadata: map[string]any{auditFieldAgentID: agentID.String()}})
 }
 
@@ -157,7 +157,7 @@ func (s *WidgetServiceImpl) RotateKey(ctx context.Context, agentID uuid.UUID) (m
 			return err
 		}
 		// The keys stay out of the audit row: the old one is dead and the new one is read through the API.
-		return s.Audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionKeyRotated, TargetType: auditTargetWidget,
+		return s.Audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionKeyRotated, TargetType: auditTargetWidget,
 			TargetID: rotated.ID.String(), Metadata: map[string]any{auditFieldAgentID: agentID.String()}})
 	})
 	if err != nil {
@@ -182,16 +182,21 @@ func (s *WidgetServiceImpl) Delete(ctx context.Context, agentID uuid.UUID) (int,
 		if err := s.Widgets.Delete(ctx, tx, current.ID); err != nil {
 			return err
 		}
-		return s.Audit.Record(ctx, tx, audit.Event{Actor: auditActorOwner, Action: auditActionDeleted, TargetType: auditTargetWidget,
+		return s.Audit.Record(ctx, tx, audit.Event{Actor: audit.ActorOwner, Action: auditActionDeleted, TargetType: auditTargetWidget,
 			TargetID: current.ID.String(), Metadata: map[string]any{auditFieldAgentID: agentID.String(), auditFieldRemovedConversations: removed}})
 	})
 	return removed, errors.Normalize(err)
 }
 
+// utcDay is the start of the UTC day t falls in.
+func utcDay(t time.Time) time.Time {
+	t = t.UTC()
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
+}
+
 // view adds the derived fields. "Today" is the UTC day, like every budget in core (D3).
 func (s *WidgetServiceImpl) view(ctx context.Context, widget model.Widget) (model.WidgetView, error) {
-	now := s.Now().UTC()
-	spend, err := s.Widgets.SpendSince(ctx, s.DB, widget.ID, time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC))
+	spend, err := s.Widgets.SpendSince(ctx, s.DB, widget.ID, utcDay(s.Now()))
 	if err != nil {
 		return model.WidgetView{}, errors.Normalize(err)
 	}

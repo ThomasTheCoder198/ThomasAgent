@@ -1,15 +1,15 @@
 package model
 
 import (
+	chatmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/chat/uistream"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
 
 const (
-	partType         = "type"
-	partState        = "state"
-	partMetadata     = "providerMetadata"
-	locatorNamespace = "thomas"
+	partType     = "type"
+	partState    = "state"
+	partMetadata = "providerMetadata"
 )
 
 const (
@@ -127,7 +127,7 @@ func filterSource(part uistream.Part, visibility CitationVisibility) uistream.Pa
 	if !ok {
 		return safe
 	}
-	locator, ok := metadata[locatorNamespace].(map[string]any)
+	locator, ok := metadata[chatmodel.MetadataNamespace].(map[string]any)
 	if !ok {
 		return safe
 	}
@@ -135,7 +135,7 @@ func filterSource(part uistream.Part, visibility CitationVisibility) uistream.Pa
 	if visibility == CitationViewer {
 		fields = append(fields, fieldFileID, fieldBlockIDs)
 	}
-	safe[partMetadata] = map[string]any{locatorNamespace: selectFields(locator, fields...)}
+	safe[partMetadata] = map[string]any{chatmodel.MetadataNamespace: selectFields(locator, fields...)}
 	return safe
 }
 

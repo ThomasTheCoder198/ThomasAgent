@@ -35,7 +35,6 @@ const (
 	SessionRejected = "rejected"
 
 	logSessionMessage = "widget session"
-	logFieldWidgetID  = "widget_id"
 )
 
 // PublicMetrics counts the public routes' events (R16); metrics.Metrics implements it.
@@ -132,7 +131,7 @@ func (s *PublicWidgetServiceImpl) CreateSession(ctx context.Context, in model.Se
 	}
 	s.Metrics.ObserveWidgetSession(outcome)
 	if s.Log != nil && err == nil {
-		s.Log.InfoContext(ctx, logSessionMessage, logFieldWidgetID, w.ID.String(), logging.FieldOutcome, outcome)
+		s.Log.InfoContext(ctx, logSessionMessage, model.LogFieldWidgetID, w.ID.String(), logging.FieldOutcome, outcome)
 	}
 	return session, err
 }

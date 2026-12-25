@@ -202,7 +202,7 @@ func (p *previewVisitors) PublicSourcePreview(_ context.Context, _ model.Visitor
 
 func previewRouter(v *previewVisitors) *gin.Engine {
 	router := httpx.NewRouter(nil)
-	c := NewVisitorController(v, pagination.Limits{Default: 2, Max: 2})
+	c := NewVisitorController(v, pagination.Limits{Default: 2, Max: 2}, pagination.Limits{Default: 2, Max: 2}, pagination.Limits{Default: 2, Max: 2})
 	router.GET("/c/:conversationId/sources/:n/preview", func(ctx *gin.Context) {
 		ctx.Request = ctx.Request.WithContext(middleware.WithClaims(ctx.Request.Context(), visitorClaims))
 	}, c.HandlePublicSourcePreview)

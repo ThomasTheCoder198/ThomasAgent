@@ -8,10 +8,6 @@ export const INHERIT_VALUE = "__inherit__";
 
 type Overrides = Partial<Record<AgentRole, string>>;
 
-export function toSelectValue(override: string | undefined): string {
-  return override ?? INHERIT_VALUE;
-}
-
 export function fromSelectValue(value: string): string | undefined {
   return value === INHERIT_VALUE ? undefined : value;
 }

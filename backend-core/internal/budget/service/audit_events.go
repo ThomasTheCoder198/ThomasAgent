@@ -15,7 +15,7 @@ const (
 	auditMetaOverride           = "todayOverrideUsd"
 )
 
-// Keys of the BUDGET_DAILY_EXCEEDED details beside model.DetailScope.
+// Keys of the BUDGET_DAILY_EXCEEDED details beside model.DetailScope and model.DetailResetsAt.
 const (
 	detailSpentUSD = "spentUsd"
 	detailLimitUSD = "limitUsd"

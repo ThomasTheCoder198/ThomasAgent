@@ -28,8 +28,6 @@ const (
 	metaSecretSet     = "secretSet"
 	metaTool          = "tool"
 	metaFingerprint   = "fingerprint"
-
-	// The bearer scheme of the Authorization header an OAuth server receives.
 )
 
 // Error messages the API returns from more than one place.

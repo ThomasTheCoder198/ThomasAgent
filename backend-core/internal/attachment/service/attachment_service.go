@@ -312,7 +312,7 @@ func (s *AttachmentServiceImpl) expiredView(row model.Attachment) model.View {
 	return model.View{Attachment: row, Info: model.Info{Status: model.StatusExpired}, ExpiresAt: row.CreatedAt.Add(s.deps.Config.Retention)}
 }
 
-// view combines core's row with ragx's answer; ragx owns status, mode, page count and error code.
+// newView combines core's row with ragx's answer; ragx owns status, mode, page count and error code.
 func (s *AttachmentServiceImpl) newView(row model.Attachment, info ragx.ChatAttachment) model.View {
 	out := model.Info{Status: model.Status(info.Status), PageCount: info.PageCount, ErrorCode: info.ErrorCode}
 	if info.Mode != nil {

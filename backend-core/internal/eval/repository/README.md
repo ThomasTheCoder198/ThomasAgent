@@ -8,7 +8,7 @@ SQL of `core eval`: the judge spend one eval run wrote to the ledger, and the `e
 - `CandidateRepo` / `NewCandidateRepo` (`candidate_repository.go`: `Insert`, `List` keyset on `(created_at, id)`, `ListForExport` for the operator export, `Delete`)
 
 ## Dependencies
-- Uses: `platform/postgres`, `platform/tenant`
+- Uses: `platform/postgres`, `platform/tenant`, `eval/model` (candidates, `JudgeKeyPrefix`), `llmprovider/model` (`RoleEvalJudge`)
 - Used by: `eval/service` (the runner's `JudgeSpendReader`, `CandidateService`, `CandidateExporter`), `cmd/core`
 
 ## Run & test

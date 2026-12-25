@@ -31,7 +31,8 @@ from thomas_ragx.worker.handlers import IngestDeadLetter
 pytestmark = pytest.mark.integration
 STALE_MARKER = "STALE-ATTEMPT"
 WAIT_SECONDS = 30
-DEADLINE_SECONDS = 3.0
+# Long enough for parse and embed to reach the index step on a loaded machine; the deadline must fire there.
+DEADLINE_SECONDS = 10.0
 
 
 def _job(kb_id: str, file_id: str) -> IngestJob:

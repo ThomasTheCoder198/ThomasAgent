@@ -80,9 +80,6 @@ type ToolResponse struct {
 	Annotations json.RawMessage `json:"annotations,omitempty"`
 }
 
-// externalFailureMode is what an MCP or Composio tool reports: a failed call never aborts the run (R9).
-const externalFailureMode = "skip"
-
 func NewToolResponse(v appmodel.ToolView) ToolResponse {
 	out := ToolResponse{ID: v.ID, Name: v.Name, ModelName: v.ModelName, Policy: string(v.Policy), Public: v.Public, ManifestPublic: v.ManifestPublic}
 	if v.Def != nil {
@@ -100,7 +97,8 @@ func NewToolResponse(v appmodel.ToolView) ToolResponse {
 func fillExternal(out *ToolResponse, v appmodel.ToolView) {
 	ext := v.External
 	out.Source, out.Description, out.NeedsReview, out.Missing = string(ext.Kind), ext.Description, ext.NeedsReview, ext.Missing
-	out.FailureMode, out.InActiveVersion, out.Annotations = externalFailureMode, !ext.Missing, ext.Annotations
+	// A failed MCP or Composio call never aborts the run (R9).
+	out.FailureMode, out.InActiveVersion, out.Annotations = string(appmodel.FailureModeSkip), !ext.Missing, ext.Annotations
 	var hints struct {
 		ReadOnly   bool `json:"readOnlyHint"`
 		Idempotent bool `json:"idempotentHint"`

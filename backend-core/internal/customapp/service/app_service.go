@@ -13,6 +13,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/manifest"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/actor"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
@@ -141,19 +142,12 @@ func NewAppService(apps AppRepository, tools ToolRepository, sources AgentSource
 }
 
 func (s *AppServiceImpl) List(ctx context.Context, params pagination.Params) (pagination.Page[appmodel.AppSummary], error) {
-	var after *pagination.Position
-	if params.Cursor != "" {
-		pos, err := pagination.Decode(params.Cursor)
-		if err != nil {
-			return pagination.Page[appmodel.AppSummary]{}, err
-		}
-		if _, err := uuid.Parse(pos.ID); err != nil {
-			return pagination.Page[appmodel.AppSummary]{}, errors.FieldError(pagination.QueryCursor, errors.FieldCodeInvalid)
-		}
-		after = &pos
+	after, err := uuidPosition(params.Cursor)
+	if err != nil {
+		return pagination.Page[appmodel.AppSummary]{}, err
 	}
 	var list []appmodel.AppSummary
-	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
+	err = s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
 		var err error
 		list, err = s.apps.List(ctx, tx, after, params.Fetch())
 		return err
@@ -410,7 +404,7 @@ func (s *AppServiceImpl) record(ctx context.Context, tx pgx.Tx, action, targetTy
 // actorOf names the signed-in user (RequireSession puts it in ctx); work without one is the system's.
 func actorOf(ctx context.Context) string {
 	if user, ok := authmiddleware.UserFromContext(ctx); ok {
-		return auditActorUserPrefix + user.ID.String()
+		return actor.UserPrefix + user.ID.String()
 	}
-	return auditActorSystem
+	return audit.ActorSystem
 }

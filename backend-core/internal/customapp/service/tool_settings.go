@@ -22,7 +22,6 @@ const (
 	fieldPublic    = "public"
 	fieldReviewed  = "reviewed"
 	fieldSourceIDs = "sourceIds"
-	fieldCursor    = "cursor"
 )
 
 func validPolicy(p appmodel.Policy) bool {

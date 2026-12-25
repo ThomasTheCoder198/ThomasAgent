@@ -102,8 +102,6 @@ func modelView(hints json.RawMessage, fallback json.RawMessage) json.RawMessage 
 	return fallback
 }
 
-// toolFailure turns an App's 4xx into APP_TOOL_FAILED with its standard error body ({"error":{"code","message"}}),
-// whatever the body really holds: a missing code is UNKNOWN, text is stripped of control characters and cut.
 func (c *AppClient) toolFailureOutcome(ctx context.Context, res *http.Response) outcome {
 	failure := toolFailure(res.Body, res.StatusCode, c.cfg.MaxErrorBodyBytes)
 	if ctx.Err() != nil {
@@ -112,6 +110,8 @@ func (c *AppClient) toolFailureOutcome(ctx context.Context, res *http.Response) 
 	return terminal(failure)
 }
 
+// toolFailure turns an App's 4xx into APP_TOOL_FAILED with its standard error body ({"error":{"code","message"}}),
+// whatever the body really holds: a missing code is UNKNOWN, text is stripped of control characters and cut.
 func toolFailure(body io.Reader, status int, limit int64) *errors.AppError {
 	raw, _ := io.ReadAll(io.LimitReader(body, limit))
 	var parsed struct {

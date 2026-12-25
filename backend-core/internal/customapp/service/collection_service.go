@@ -34,11 +34,6 @@ type CollectionService interface {
 	AgentSources(context.Context, uuid.UUID, pagination.Params) (model.AgentSources, string, error)
 }
 
-func (s *CollectionServiceImpl) App(ctx context.Context, id uuid.UUID) (model.App, error) {
-	source, err := s.repo.Source(ctx, s.db, model.SourceKindApp, id)
-	return source.App, errors.Normalize(err)
-}
-
 type CollectionServiceImpl struct {
 	db     postgres.DBTX
 	repo   CollectionRepository
@@ -49,7 +44,13 @@ func NewCollectionService(db postgres.DBTX, repo CollectionRepository, agents Ag
 	return &CollectionServiceImpl{db: db, repo: repo, agents: agents}
 }
 
-func collectionPosition(cursor string) (*pagination.Position, error) {
+func (s *CollectionServiceImpl) App(ctx context.Context, id uuid.UUID) (model.App, error) {
+	source, err := s.repo.Source(ctx, s.db, model.SourceKindApp, id)
+	return source.App, errors.Normalize(err)
+}
+
+// uuidPosition is the page position of a listing ordered by (value, id); a first page has none.
+func uuidPosition(cursor string) (*pagination.Position, error) {
 	if cursor == "" {
 		return nil, nil
 	}
@@ -64,7 +65,7 @@ func collectionPosition(cursor string) (*pagination.Position, error) {
 }
 
 func (s *CollectionServiceImpl) Tools(ctx context.Context, kind model.SourceKind, id uuid.UUID, params pagination.Params) (pagination.Page[model.ToolView], error) {
-	after, err := collectionPosition(params.Cursor)
+	after, err := uuidPosition(params.Cursor)
 	if err != nil {
 		return pagination.Page[model.ToolView]{}, err
 	}
@@ -129,7 +130,7 @@ func collectionToolView(source model.CollectionSource, row model.ExternalToolRow
 }
 
 func (s *CollectionServiceImpl) Versions(ctx context.Context, id uuid.UUID, params pagination.Params) (pagination.Page[model.AppVersion], *uuid.UUID, error) {
-	after, err := collectionPosition(params.Cursor)
+	after, err := uuidPosition(params.Cursor)
 	if err == nil && after != nil {
 		// The key is a timestamp the SQL casts; a junk one must be a 400, not a database error.
 		_, err = time.Parse(time.RFC3339Nano, after.Key)
@@ -154,7 +155,7 @@ func (s *CollectionServiceImpl) Versions(ctx context.Context, id uuid.UUID, para
 }
 
 func (s *CollectionServiceImpl) AgentSources(ctx context.Context, id uuid.UUID, params pagination.Params) (model.AgentSources, string, error) {
-	after, err := collectionPosition(params.Cursor)
+	after, err := uuidPosition(params.Cursor)
 	if err != nil {
 		return model.AgentSources{}, "", err
 	}

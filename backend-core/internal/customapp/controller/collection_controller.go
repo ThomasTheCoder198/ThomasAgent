@@ -17,12 +17,12 @@ import (
 const collectionServerID = "serverId"
 
 type CollectionController struct {
-	service service.CollectionService
-	limits  pagination.Limits
+	collections service.CollectionService
+	limits      pagination.Limits
 }
 
-func NewCollectionController(service service.CollectionService, limits pagination.Limits) *CollectionController {
-	return &CollectionController{service: service, limits: limits}
+func NewCollectionController(collections service.CollectionService, limits pagination.Limits) *CollectionController {
+	return &CollectionController{collections: collections, limits: limits}
 }
 
 func (c *CollectionController) HandleAppDetail(ctx *gin.Context) {
@@ -31,7 +31,7 @@ func (c *CollectionController) HandleAppDetail(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	app, err := c.service.App(ctx.Request.Context(), id)
+	app, err := c.collections.App(ctx.Request.Context(), id)
 	httpx.Respond(ctx, http.StatusOK, dto.NewAppDetailResponse(model.AppDetail{App: app}), err)
 }
 
@@ -60,7 +60,7 @@ func (c *CollectionController) tools(ctx *gin.Context, kind model.SourceKind, pa
 		httpx.Fail(ctx, err)
 		return
 	}
-	page, err := c.service.Tools(ctx.Request.Context(), kind, id, params)
+	page, err := c.collections.Tools(ctx.Request.Context(), kind, id, params)
 	httpx.RespondPage(ctx, http.StatusOK, dto.NewToolResponses(page.Items), page.Info(params), err)
 }
 func (c *CollectionController) HandleAppVersions(ctx *gin.Context) {
@@ -74,7 +74,7 @@ func (c *CollectionController) HandleAppVersions(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	page, active, err := c.service.Versions(ctx.Request.Context(), id, params)
+	page, active, err := c.collections.Versions(ctx.Request.Context(), id, params)
 	httpx.RespondPage(ctx, http.StatusOK, dto.NewAppVersionResponses(page.Items, active), page.Info(params), err)
 }
 func (c *CollectionController) HandleAgentSources(ctx *gin.Context) {
@@ -88,7 +88,7 @@ func (c *CollectionController) HandleAgentSources(ctx *gin.Context) {
 		httpx.Fail(ctx, err)
 		return
 	}
-	selection, next, err := c.service.AgentSources(ctx.Request.Context(), id, params)
+	selection, next, err := c.collections.AgentSources(ctx.Request.Context(), id, params)
 	page := pagination.Page[uuid.UUID]{NextCursor: next}
 	httpx.RespondPage(ctx, http.StatusOK, dto.NewAgentToolSourcesResponse(selection), page.Info(params), err)
 }

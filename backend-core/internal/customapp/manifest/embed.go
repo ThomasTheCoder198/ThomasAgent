@@ -14,9 +14,6 @@ import (
 //go:embed app-manifest.schema.json
 var schemaJSON []byte
 
-// SchemaJSON is the embedded manifest schema, for the drift test against contracts/.
-func SchemaJSON() []byte { return schemaJSON }
-
 var loaderCalls atomic.Int64
 
 // denyLoader refuses every URL: a remote $ref would be SSRF at upload time. It counts calls so a test can prove
@@ -27,9 +24,6 @@ func (denyLoader) Load(url string) (any, error) {
 	loaderCalls.Add(1)
 	return nil, fmt.Errorf("loading %q is not allowed", url)
 }
-
-// LoaderCallsForTest reports how many times the compiler asked the deny loader for a document.
-func LoaderCallsForTest() int { return int(loaderCalls.Load()) }
 
 func newCompiler() *jsonschema.Compiler {
 	compiler := jsonschema.NewCompiler()

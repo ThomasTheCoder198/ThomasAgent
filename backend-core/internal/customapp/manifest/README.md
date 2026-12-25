@@ -8,7 +8,7 @@ Parses and validates a Custom App manifest (YAML) into `appmodel.Manifest` plus 
 
 - `Parse(raw, Limits)` — returns the manifest with defaults applied, the hex sha256 of its canonical JSON, or `VALIDATION_FAILED` with `details.fields[]` (`field` is a JSON-pointer-like path such as `tools/0/timeoutMs`, `code` one of the `errors.FieldCode*` constants).
 - `CompileInputSchema(schema)` — compiles one tool `inputSchema` with the deny loader; `Parse` uses it to reject a schema that does not compile, and the call path (3a.3-2) uses it to validate model input.
-- `SchemaJSON()` — the embedded schema, for the drift test against `contracts/app-manifest.schema.json`.
+- `export_test.go` exposes the embedded schema (`SchemaJSON`) to the drift test against `contracts/app-manifest.schema.json`, and the deny loader's call count to the `$ref` test.
 - `app-manifest.schema.json` — copied from `contracts/` by `task gen` and embedded; never edit it here.
 - `closed.go` — the extra rules over each `inputSchema`; `limits.go` — `Limits` and the named constants (`maxSchemaDepth`, `defaultTimeoutMS`, field paths).
 

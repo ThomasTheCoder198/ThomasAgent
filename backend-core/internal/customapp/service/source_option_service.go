@@ -36,7 +36,7 @@ func (s *SourceOptionServiceImpl) List(ctx context.Context, agentID uuid.UUID, q
 	if err := validateSourceOptionQuery(q); err != nil {
 		return out, err
 	}
-	after, err := collectionPosition(q.Params.Cursor)
+	after, err := uuidPosition(q.Params.Cursor)
 	if err != nil {
 		return out, err
 	}

@@ -8,6 +8,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/periodic"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 )
 
@@ -36,19 +37,16 @@ func NewRetention(db postgres.DBTX, cfg config.AuditRetentionConfig, now func() 
 func (r *Retention) PurgeToolCalls(ctx context.Context) (int64, error) {
 	started := time.Now()
 	cutoff := r.now().Add(-r.cfg.ToolCallRetention)
-	var deleted int64
-	for {
-		if err := ctx.Err(); err != nil {
-			return deleted, err
-		}
+	deleted, err := periodic.PurgeInBatches(ctx, r.cfg.RetentionBatch, func(ctx context.Context) (int64, error) {
 		batch, err := r.db.Exec(ctx, purgeToolCallsSQL, cutoff, r.cfg.RetentionBatch)
 		if err != nil {
-			return deleted, errors.ErrInternalError.WithCause(err)
+			return 0, errors.ErrInternalError.WithCause(err)
 		}
-		deleted += batch.RowsAffected()
-		if batch.RowsAffected() < int64(r.cfg.RetentionBatch) {
-			r.log.InfoContext(ctx, "tool call audit purged", logKeyDeleted, deleted, logging.FieldDurationMS, time.Since(started).Milliseconds())
-			return deleted, nil
-		}
+		return batch.RowsAffected(), nil
+	})
+	if err != nil {
+		return deleted, err
 	}
+	r.log.InfoContext(ctx, "tool call audit purged", logKeyDeleted, deleted, logging.FieldDurationMS, time.Since(started).Milliseconds())
+	return deleted, nil
 }

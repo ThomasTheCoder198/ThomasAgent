@@ -11,6 +11,7 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/periodic"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/widget/model"
@@ -72,23 +73,13 @@ func (s *RetentionServiceImpl) PurgeInactiveConversations(ctx context.Context) (
 	return total, nil
 }
 func (s *RetentionServiceImpl) purgeBatches(ctx context.Context, wid uuid.UUID, cutoff time.Time, purge func(context.Context, postgres.DBTX, uuid.UUID, time.Time, int) (int64, error)) (int64, error) {
-	var total int64
-	for {
-		if err := ctx.Err(); err != nil {
-			return total, err
-		}
+	return periodic.PurgeInBatches(ctx, s.cfg.PurgeBatch, func(ctx context.Context) (int64, error) {
 		var count int64
 		err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
 			var err error
 			count, err = purge(ctx, tx, wid, cutoff, s.cfg.PurgeBatch)
 			return err
 		})
-		if err != nil {
-			return total, err
-		}
-		total += count
-		if count < int64(s.cfg.PurgeBatch) {
-			return total, nil
-		}
-	}
+		return count, err
+	})
 }

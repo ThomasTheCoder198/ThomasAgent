@@ -16,7 +16,7 @@ Explicit platform boundaries set the [Platform tenant](../../../../docs/glossary
 
 ## Dependencies
 
-- Uses: `postgres.DBTX`, JSON encoding, and the `requestid` context.
+- Uses: `postgres.DBTX`, JSON encoding, the `requestid` context and `platform/periodic` (`PurgeInBatches`).
 - Used by: core domain services and the forthcoming HTTP/startup wiring.
 
 ## Run & test

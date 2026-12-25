@@ -5,11 +5,12 @@ Runs scheduled core jobs (session purge, conversation retention) inside the work
 
 ## Entry points
 - `Runner.Run(ctx, jobs)`: called by `core worker`. Validates every job, ticks each one, and returns once ctx is cancelled and the runs already in flight have finished.
+- `PurgeInBatches(ctx, batch, purge)` (`batches.go`): the loop a purge `Job.Run` uses to delete in bounded batches until one comes back short; it returns the total of the finished batches, also on error.
 - `Job{Name, Interval, Timeout, Run}`: `Name`, `Run`, a positive `Interval` and a positive `Timeout` are required; otherwise `Run` returns `errors.ErrPeriodicJobInvalid` before starting anything. A zero interval no longer disables a job: do not register a job to turn it off.
 
 ## Dependencies
 - Uses: go-redis (lock `lock:job:<name>`), `requestid`, `logging`, `metrics` outcome names, slog.
-- Used by: `cmd/core/worker.go` (session and conversation purge jobs).
+- Used by: `cmd/core/worker.go` (the periodic jobs); `PurgeInBatches` by conversation, widget and audit retention.
 - Interfaces: `JobRecorder.ObserveJob(stream, outcome)` is optional; outcomes are recorded under `periodic:<job name>`.
 
 ## Run & test

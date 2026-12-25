@@ -118,7 +118,7 @@ test("steers a running run and shows the note on its line", async ({ page }) => 
   await ask(page, "Chính sách hoàn tiền 2026 thay đổi gì?");
   // The run id arrives with the first chunk; until then the steer button stays disabled.
   const steer = page.getByRole("button", { name: "Gửi chỉ dẫn" });
-  await expect(page.getByRole("button", { name: "Dừng" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Dừng", exact: true })).toBeVisible();
   await field(page).fill("Chỉ cần bảng giá");
   await expect(steer).toBeEnabled({ timeout: RUN_TIMEOUT });
   await steer.click();
@@ -168,7 +168,7 @@ test("steer to a finished run is refused with RUN_NOT_ACTIVE", async ({ page }) 
 
 test("Stop ends the run, keeps the partial answer and offers to retry", async ({ page }) => {
   await ask(page, "Chính sách hoàn tiền 2026 thay đổi gì?");
-  const stop = page.getByRole("button", { name: "Dừng" });
+  const stop = page.getByRole("button", { name: "Dừng", exact: true });
   await expect(stop).toBeVisible();
   const stopped = page.waitForResponse(
     (res) => /\/runs\/[^/]+\/stop$/.test(res.url()) && res.status() === 202,

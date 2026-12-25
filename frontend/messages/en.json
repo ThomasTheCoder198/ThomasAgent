@@ -742,7 +742,6 @@
     },
     "noOrgTitle": "No organization yet",
     "noOrgBody": "Create an organization first, then add agents and chat inside it.",
-    "noOrgAction": "Open organizations",
     "searchLabel": "Search organizations",
     "searchPlaceholder": "Search organizations…",
     "noMatch": "No organization matches",
@@ -1081,7 +1080,6 @@
     "loadFailed": "Could not load the failed jobs",
     "noOrgTitle": "No organization yet",
     "noOrgBody": "Failed jobs belong to an organization. Create one first.",
-    "noOrgAction": "Open organizations",
     "sources": {
       "chatRuns": "Chat runs",
       "ingest": "Document ingest",

@@ -742,7 +742,6 @@
     },
     "noOrgTitle": "Chưa có tổ chức",
     "noOrgBody": "Tạo một tổ chức trước, rồi tạo agent và trò chuyện trong đó.",
-    "noOrgAction": "Mở danh sách tổ chức",
     "searchLabel": "Tìm tổ chức",
     "searchPlaceholder": "Tìm tổ chức…",
     "noMatch": "Không có tổ chức khớp",
@@ -1081,7 +1080,6 @@
     "loadFailed": "Không tải được danh sách job lỗi",
     "noOrgTitle": "Chưa có tổ chức",
     "noOrgBody": "Job lỗi thuộc về một tổ chức. Hãy tạo tổ chức trước.",
-    "noOrgAction": "Mở danh sách tổ chức",
     "sources": {
       "chatRuns": "Lượt chat",
       "ingest": "Nạp tài liệu",

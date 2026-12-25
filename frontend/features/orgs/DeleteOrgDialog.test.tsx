@@ -78,6 +78,15 @@ describe("organization deletion", () => {
     expect(accepted).toHaveBeenCalledOnce();
     expect(mocks.refresh).toHaveBeenCalledOnce();
   });
+  it("goes to the chat page, which offers to create one, when no other organization is left", async () => {
+    mocks.remove.mockResolvedValue({ ...org, ragxStatus: "deleting" });
+    mocks.page.mockResolvedValue({ data: [], page: { cursor: null, limit: 5 } });
+    mount();
+    await userEvent.click(screen.getByRole("button", { name: messages.orgs.delete }));
+    await userEvent.type(screen.getByLabelText(messages.orgs.deleteConfirmName), org.name);
+    await userEvent.click(screen.getByRole("button", { name: messages.orgs.delete }));
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/chat"));
+  });
   it("shows the deleting status in switcher rows", () => {
     render(
       <NextIntlClientProvider locale="en" messages={messages}>

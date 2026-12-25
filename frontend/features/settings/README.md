@@ -59,7 +59,7 @@ A failed model Test shows its reason inline in the row. `RoleBody` stores the ca
 - A failed Test keeps its inline alert visible until the next Test or model choice; other mutation errors use the shared toast.
 - A model appears under "Không đủ năng lực" → its capabilities lack what the role needs, or are unknown (use "Sửa" if core allows it).
 - Test answers "Provider từ chối key hoặc cấu hình" → the provider has no valid key; add one from the provider's menu.
-- The org tab says there is no organization → core lists none; create one on `/orgs`.
+- The org tab says there is no organization → core lists none; create one from that tab or the org switcher.
 
 Assignable core roles are chat.default, chat.fast, vision and decision. Vision is retained for M5 chat image attachments when the chat model cannot read images.
 

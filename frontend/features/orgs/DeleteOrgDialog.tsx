@@ -23,7 +23,7 @@ import { ErrorCode } from "@/lib/errors/codes.gen";
 import { useNotify } from "@/lib/useNotify";
 
 import { deleteOrganization, listOrganizationsPage } from "./api";
-import { orgHome, PLATFORM_ORG_ID, SECONDS_PER_DAY, type Organization } from "./contract";
+import { NEW_CHAT_ROUTE, orgHome, PLATFORM_ORG_ID, SECONDS_PER_DAY, type Organization } from "./contract";
 import { PAGE_SIZE } from "@/lib/pagination";
 
 export function DeleteOrgDialog({ org, onAccepted }: { org: Organization; onAccepted: () => void }) {
@@ -66,7 +66,8 @@ export function DeleteOrgDialog({ org, onAccepted }: { org: Organization; onAcce
           break;
         }
         cursor = page.page.cursor;
-        if (!cursor) router.replace("/orgs");
+        // No org is left: the chat page offers to create one.
+        if (!cursor) router.replace(NEW_CHAT_ROUTE);
       } while (cursor);
       router.refresh();
     } catch (failure) {

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 import {
@@ -14,6 +13,7 @@ import {
 } from "@/components/ui/AlertDialog";
 import { Button } from "@/components/ui/Button";
 import { InlineAlert } from "@/components/ui/InlineAlert";
+import { CreateOrgButton } from "@/features/orgs/CreateOrgButton";
 
 /** Asked when leaving a scope tab that holds unsaved role edits. */
 export function DiscardDialog({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) {
@@ -43,9 +43,7 @@ export function NoOrg({ failed }: { failed: boolean }) {
   return (
     <div className="flex flex-col items-start gap-3">
       <p className="text-muted-foreground text-sm">{t("noOrg")}</p>
-      <Button asChild variant="outline" size="sm">
-        <Link href="/orgs">{t("noOrgAction")}</Link>
-      </Button>
+      <CreateOrgButton variant="outline" size="sm" label={t("noOrgAction")} />
     </div>
   );
 }

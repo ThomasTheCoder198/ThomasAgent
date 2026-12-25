@@ -4,7 +4,7 @@
 
 The operator's Knowledge Base screens for one organization: the KB list, a KB's documents with upload, download,
 retry and delete, and the stations that stand in for them while ragx has not prepared the org. Ragx owns the data;
-this module only speaks to it through core. Preview UI arrives with M1.3.
+this module only speaks to it through core. The document preview opens in the chat's Evidence panel (`features/chat/evidence`), which reads `RAGX_PATHS.preview`.
 
 ## Entry points
 

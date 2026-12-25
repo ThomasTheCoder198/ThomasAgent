@@ -65,7 +65,7 @@ beforeEach(() => {
 });
 
 /**
- * DESIGN.md Settings: "Save and discard use the shared sticky bar; leaving a tab with unsaved edits asks first." The
+ * Save and discard use the shared sticky bar, and leaving a tab with unsaved edits asks first. The
  * org's caps follow it like the platform caps do, so an unsaved org cap is never dropped without a prompt.
  */
 describe("Settings org Budget row on the page", () => {

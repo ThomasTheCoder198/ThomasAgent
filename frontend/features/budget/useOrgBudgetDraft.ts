@@ -103,7 +103,7 @@ function useOrgBudgetSend(
 
 /**
  * The org tab's two caps being edited (M6 6.2-5). Like the platform caps, the draft lives in the Settings page, not
- * in the row, so it feeds the one sticky Save bar and the "leave this tab?" prompt (DESIGN.md Settings). Clearing
+ * in the row, so it feeds the one sticky Save bar and the "leave this tab?" prompt (.impeccable/surfaces/settings.md). Clearing
  * both caps is a direct action, like raising today's cap.
  */
 export function useOrgBudgetDraft(orgId: string | null, status: OrgBudgetStatus | null) {

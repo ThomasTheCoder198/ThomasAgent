@@ -19,7 +19,7 @@ next to their code.
   composer count, mixed blue MCP/orange Composio live stations, exact Composio metadata and stored warning shape,
   collapsed and expanded warning persistence; 390/1280 light/dark captures and clean console/network checks.
 
-- `composio.spec.ts`: isolated org and scoped reset per test; synthetic key setup, toolkit validation/add/remove, refresh, OD-2 defaults, policy persistence, live accounts, unavailable retry and confirmed deletion. Screenshots at 390/768/1280 in light/dark, with clean console/network assertions on the successful flow.
+- `composio.spec.ts`: a new org and a scoped mock reset per test; no key input (the key is the platform's), search and one-click Connect, tool refresh, default policies and their persistence, Disconnect behind a confirmation, the unavailable retry and the not-configured notice. Screenshots and an overflow check at 390 and 1280, with clean console/network assertions on the main flow.
 
 - `mcp-agent-chat.spec.ts`: isolated Agent/server setup, MCP source save/reload, composer total, scripted MCP
   success/unavailable and reloaded status; asserts the exact `{label, key}` wire and stored payload, and the

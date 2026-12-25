@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
 	mcpservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/service"
@@ -87,8 +88,8 @@ func (f *fakes) SoftDelete(_ context.Context, _ postgres.DBTX, id uuid.UUID) err
 	return nil
 }
 
-func (f *fakes) InsertSource(_ context.Context, _ postgres.DBTX, kind string) (uuid.UUID, error) {
-	f.sources = append(f.sources, kind)
+func (f *fakes) InsertSource(_ context.Context, _ postgres.DBTX, kind appmodel.SourceKind) (uuid.UUID, error) {
+	f.sources = append(f.sources, string(kind))
 	return uuid.New(), nil
 }
 

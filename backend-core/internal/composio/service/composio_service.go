@@ -53,7 +53,7 @@ type ConnectionRepository interface {
 
 // ToolSourceRepository creates the shared tool_sources row (owned by customapp/repository, index R1).
 type ToolSourceRepository interface {
-	InsertSource(ctx context.Context, db postgres.DBTX, kind string) (uuid.UUID, error)
+	InsertSource(ctx context.Context, db postgres.DBTX, kind appmodel.SourceKind) (uuid.UUID, error)
 }
 
 // SessionClient is Composio's REST API; composioclient.RESTClient implements it.
@@ -200,7 +200,7 @@ func (s *ComposioServiceImpl) connectionForUpdate(ctx context.Context, tx pgx.Tx
 	if err != nil {
 		return composiomodel.Connection{}, err
 	}
-	sourceID, err := s.sources.InsertSource(ctx, tx, composiomodel.SourceKind)
+	sourceID, err := s.sources.InsertSource(ctx, tx, appmodel.SourceKindComposio)
 	if err != nil {
 		return composiomodel.Connection{}, err
 	}

@@ -19,8 +19,6 @@ import (
 const (
 	// fieldAppSlug is the manifest field a duplicate live slug is reported on.
 	fieldAppSlug = "id"
-	// sourceKindApp is tool_sources.kind of an App's source (ck_tool_sources_kind).
-	sourceKindApp = "app"
 )
 
 // appSelect joins the App's tool source, so every read returns the id Agents enable.
@@ -159,7 +157,7 @@ func (appRepo) InsertSource(ctx context.Context, db postgres.DBTX, appID uuid.UU
 	}
 	var id uuid.UUID
 	if err := db.QueryRow(ctx, `INSERT INTO tool_sources (tenant_id, kind, app_id) VALUES ($1, $2, $3) RETURNING id`,
-		tenantID, sourceKindApp, appID).Scan(&id); err != nil {
+		tenantID, appmodel.SourceKindApp, appID).Scan(&id); err != nil {
 		return uuid.Nil, fmt.Errorf("insert tool source: %w", err)
 	}
 	return id, nil

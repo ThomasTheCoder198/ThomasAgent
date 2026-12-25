@@ -32,7 +32,7 @@ const liveSourceClause = `NOT EXISTS (SELECT 1 FROM tool_sources s JOIN apps a O
 // ToolRepo stores the operator's per-tool rows; every method scopes by the tenant in ctx.
 type ToolRepo interface {
 	// InsertSource creates a tool_sources row for a source kind that has no app row (mcp, composio) and returns its id.
-	InsertSource(ctx context.Context, db postgres.DBTX, kind string) (uuid.UUID, error)
+	InsertSource(ctx context.Context, db postgres.DBTX, kind appmodel.SourceKind) (uuid.UUID, error)
 	ListBySource(ctx context.Context, db postgres.DBTX, sourceID uuid.UUID) ([]appmodel.Tool, error)
 	Upsert(ctx context.Context, db postgres.DBTX, tool appmodel.Tool) (appmodel.Tool, error)
 	Get(ctx context.Context, db postgres.DBTX, id uuid.UUID) (appmodel.Tool, error)
@@ -129,7 +129,7 @@ func (toolRepo) ListBySource(ctx context.Context, db postgres.DBTX, sourceID uui
 	return tools, nil
 }
 
-func (toolRepo) InsertSource(ctx context.Context, db postgres.DBTX, kind string) (uuid.UUID, error) {
+func (toolRepo) InsertSource(ctx context.Context, db postgres.DBTX, kind appmodel.SourceKind) (uuid.UUID, error) {
 	tenantID, err := tenant.ID(ctx)
 	if err != nil {
 		return uuid.Nil, err

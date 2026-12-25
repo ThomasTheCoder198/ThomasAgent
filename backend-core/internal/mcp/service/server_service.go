@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	authmiddleware "github.com/thomasthecoder198/thomastheragx/backend-core/internal/auth/middleware"
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	mcpmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/mcp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
@@ -31,7 +32,7 @@ type ServerRepository interface {
 
 // ToolSourceRepository creates the shared tool_sources row (owned by customapp/repository, index R1).
 type ToolSourceRepository interface {
-	InsertSource(ctx context.Context, db postgres.DBTX, kind string) (uuid.UUID, error)
+	InsertSource(ctx context.Context, db postgres.DBTX, kind appmodel.SourceKind) (uuid.UUID, error)
 }
 
 // AgentSourceRepository removes a source from every Agent when its server is deleted.
@@ -159,7 +160,7 @@ func (s *MCPServerServiceImpl) Create(ctx context.Context, in mcpmodel.ServerInp
 	}
 	var created mcpmodel.Server
 	err := s.tx.WithTransaction(ctx, func(tx pgx.Tx) error {
-		sourceID, err := s.sources.InsertSource(ctx, tx, sourceKindMCP)
+		sourceID, err := s.sources.InsertSource(ctx, tx, appmodel.SourceKindMCP)
 		if err != nil {
 			return err
 		}

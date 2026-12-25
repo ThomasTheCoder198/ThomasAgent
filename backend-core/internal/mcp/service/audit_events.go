@@ -32,9 +32,6 @@ const (
 	metaTool          = "tool"
 	metaFingerprint   = "fingerprint"
 
-	// sourceKindMCP is the tool_sources.kind of an MCP server.
-	sourceKindMCP = "mcp"
-
 	// The bearer scheme of the Authorization header an OAuth server receives.
 	headerAuthorization = "Authorization"
 	bearerPrefix        = "Bearer "

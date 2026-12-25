@@ -12,6 +12,7 @@ import (
 	composioclient "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/client"
 	composiomodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/model"
 	composioservice "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/service"
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
@@ -97,7 +98,7 @@ func (r fakeRepo) DeleteSource(ctx context.Context, _ postgres.DBTX, _ composiom
 
 type fakeSources struct{ w *world }
 
-func (s fakeSources) InsertSource(context.Context, postgres.DBTX, string) (uuid.UUID, error) {
+func (s fakeSources) InsertSource(context.Context, postgres.DBTX, appmodel.SourceKind) (uuid.UUID, error) {
 	s.w.sources++
 	return uuid.New(), nil
 }

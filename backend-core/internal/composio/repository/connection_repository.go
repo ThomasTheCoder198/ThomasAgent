@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	composiomodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/model"
+	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/tenant"
@@ -118,7 +119,7 @@ func (connectionRepo) DeleteSource(ctx context.Context, db postgres.DBTX, c comp
 	if err != nil {
 		return err
 	}
-	tag, err := db.Exec(ctx, `DELETE FROM tool_sources WHERE id = $1 AND tenant_id = $2 AND kind = $3`, c.SourceID, tenantID, composiomodel.SourceKind)
+	tag, err := db.Exec(ctx, `DELETE FROM tool_sources WHERE id = $1 AND tenant_id = $2 AND kind = $3`, c.SourceID, tenantID, appmodel.SourceKindComposio)
 	if err != nil {
 		return fmt.Errorf("delete composio tool source: %w", err)
 	}

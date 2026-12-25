@@ -11,9 +11,6 @@ import (
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 )
 
-// SourceKind is the tool_sources.kind of the org's Composio connection (R2).
-const SourceKind = "composio"
-
 // UserIDPrefix starts the Composio user_id of an org (OD-3): the id is derived from the trusted tenant, never taken
 // from a client parameter, so each org owns its connected accounts.
 const UserIDPrefix = "thomas-org-"

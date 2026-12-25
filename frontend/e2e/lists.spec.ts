@@ -48,7 +48,8 @@ test("the org switcher shows 5 orgs and loads the 6th when the menu scrolls", as
   await openNav(page, testInfo);
   await page.getByRole("button", { name: SWITCH_LABEL }).click();
   const menu = page.getByRole("menu");
-  const orgLinks = menu.locator("a[role='menuitem'][href*='/orgs/']");
+  // Org rows are the titled menu items; picking one runs a server action, so they are not links.
+  const orgLinks = menu.locator("[role='menuitem'][title]");
   await expect(orgLinks).toHaveCount(SWITCHER_PAGE);
   await expect(menu.getByRole("searchbox", { name: "Tìm tổ chức" })).toBeVisible();
   await orgLinks.last().scrollIntoViewIfNeeded();

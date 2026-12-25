@@ -67,4 +67,4 @@ bubble shows a "run task widget:build" hint instead of the bot.
 - ESLint crashes with `contextOrFilename.getFilename is not a function` → eslint-plugin-react version detection on ESLint 10 → keep `settings.react.version` pinned in `eslint.config.mjs`.
 - `getByRole("alert")` matches two elements → Next's route announcer is also `role="alert"` → scope the locator.
 
-The proxy also matches `/login`: credential-bearing query strings and native POSTs redirect to a clean GET without reading the request body, logging the query, or setting cookies. Secret forms explicitly use POST and guard submission until hydration.
+The proxy also matches `/login`: credential-bearing query strings and native POSTs (not server actions) redirect to a clean GET without reading the request body, logging the query, or setting cookies. Secret forms explicitly use POST and guard submission until hydration.

@@ -9,7 +9,9 @@ export function proxy(request: NextRequest) {
   if (request.nextUrl.pathname === LOGIN_ROUTE) {
     const hasCredentials =
       request.nextUrl.searchParams.has("email") || request.nextUrl.searchParams.has("password");
-    if (hasCredentials || request.method === "POST") {
+    // A server action (the language menu) is a POST too; only a native form submission can carry the typed password.
+    const nativePost = request.method === "POST" && !request.headers.has(SERVER_ACTION_HEADER);
+    if (hasCredentials || nativePost) {
       // Discard native submissions without reading their body; 303 changes the follow-up to GET.
       const response = NextResponse.redirect(new URL(LOGIN_ROUTE, request.url), HTTP_SEE_OTHER);
       response.headers.set("Cache-Control", "no-store");
@@ -36,6 +38,8 @@ export function proxy(request: NextRequest) {
 }
 
 const HTTP_SEE_OTHER = 303;
+/** The header Next puts on the POST of a server action. */
+const SERVER_ACTION_HEADER = "next-action";
 
 /**
  * Everything except API calls, static assets and the installable-app files runs the session check. The manifest,

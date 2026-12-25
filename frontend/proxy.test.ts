@@ -29,6 +29,13 @@ describe("proxy", () => {
     expect(response.cookies.getAll()).toEqual([]);
     expect(request.bodyUsed).toBe(false);
   });
+  it("lets a server action on login through, so the language menu works", () => {
+    const request = new NextRequest("http://localhost/login", {
+      method: "POST",
+      headers: { "next-action": "synthetic-action-id" },
+    });
+    expect(proxy(request).headers.get("x-middleware-next")).toBe("1");
+  });
   it("allows clean login and safe next queries without authentication", () => {
     expect(config.matcher).toContain("/login");
     const response = proxy(new NextRequest("http://localhost/login?next=%2Fchat"));

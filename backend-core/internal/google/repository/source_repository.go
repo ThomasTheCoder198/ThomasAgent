@@ -93,7 +93,7 @@ func (sourceRepo) List(ctx context.Context, db postgres.DBTX, kbID uuid.UUID, pa
 	query := `SELECT ` + sourceColumns + ` FROM kb_sources WHERE tenant_id = $1 AND kb_id = $2`
 	args := []any{tenantID, kbID}
 	if params.Cursor != "" {
-		at, id, err := pagination.DecodeTime(params.Cursor)
+		at, id, err := pagination.DecodeTimeID(params.Cursor)
 		if err != nil {
 			return pagination.Page[googlemodel.KBSource]{}, err
 		}

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
@@ -83,4 +84,19 @@ func TestSearchPattern(t *testing.T) {
 
 func TestEscapeLike(t *testing.T) {
 	require.Equal(t, `100\%\_\\x`, EscapeLike(`100%_\x`))
+}
+
+func TestDecodeTimeID(t *testing.T) {
+	at := time.Date(2026, 1, 2, 3, 4, 5, 6, time.UTC)
+	id := uuid.New()
+
+	gotAt, gotID, err := DecodeTimeID(EncodeTime(at, id.String()))
+
+	require.NoError(t, err)
+	require.True(t, at.Equal(gotAt))
+	require.Equal(t, id, gotID)
+	for _, cursor := range []string{EncodeTime(at, "not-a-uuid"), Encode("not-a-time", id.String()), "!!!"} {
+		_, _, err := DecodeTimeID(cursor)
+		require.Equal(t, errors.CodeValidationFailed, errors.CodeOf(err), cursor)
+	}
 }

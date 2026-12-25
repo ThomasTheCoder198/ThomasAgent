@@ -8,11 +8,12 @@ The one cursor-paging helper of core (plan D1). It parses `cursor` + `limit`, en
 - `Params.Fetch()` — rows a repository must read (`limit+1`). **The service passes `Fetch()` to the repository; repositories apply it as a plain `LIMIT`.** Nothing else adds the extra row.
 - `Trim(rows, params, cursorOf)` → `Page[T]{Items, NextCursor}`; `Page.Info(params)` → `httpx.PageInfo` for `httpx.RespondPage` (`meta.page {cursor, limit}`, cursor `null` on the last page). `Items` is never nil.
 - `Encode(key, id)` / `Decode(cursor)` — `base64url("<key>|<id>")`. `EncodeTime` / `DecodeTime` use an RFC3339Nano UTC timestamp as the key (the format conversations, eval candidates, tool calls and widget visitors already used, so old cursors still decode). `Decode` splits on the **last** `|`, so a name key may contain one; ids never do. A bad cursor is `VALIDATION_FAILED` on `cursor`.
+- `DecodeTimeID(cursor)` — `DecodeTime` for a list whose ids are uuids; an id that is not one is `VALIDATION_FAILED` on `cursor`, so it never reaches a `::uuid` cast.
 - `SearchPattern(q)` / `EscapeLike` — the `ILIKE` argument of the optional `q` "name contains" filter (`QueryText`). `%`, `_` and `\` in `q` are literal.
 
 ## Dependencies
-- Uses: `internal/errors`, `platform/httpx` (`PageInfo`), gin.
-- Used by: the controllers/services of conversation, eval, customapp, widget, organization, agent, llmprovider, mcp, composio.
+- Uses: `internal/errors`, `platform/httpx` (`PageInfo`), gin, `google/uuid`.
+- Used by: the controllers/services of conversation, eval, customapp, widget, organization, agent, attachment, llmprovider, mcp, mcpserver, composio, and the google source repository.
 
 ## Run & test
 ```bash

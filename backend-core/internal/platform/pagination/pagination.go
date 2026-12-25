@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
@@ -107,6 +108,20 @@ func DecodeTime(cursor string) (time.Time, string, error) {
 		return time.Time{}, "", errors.FieldError(QueryCursor, errors.FieldCodeInvalid)
 	}
 	return at, pos.ID, nil
+}
+
+// DecodeTimeID is DecodeTime for a list whose ids are uuids. A forged id is refused here: it would otherwise reach a
+// uuid cast and answer as a database error.
+func DecodeTimeID(cursor string) (time.Time, uuid.UUID, error) {
+	at, raw, err := DecodeTime(cursor)
+	if err != nil {
+		return time.Time{}, uuid.Nil, err
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		return time.Time{}, uuid.Nil, errors.FieldError(QueryCursor, errors.FieldCodeInvalid)
+	}
+	return at, id, nil
 }
 
 // Page is one page of a list; NextCursor is empty on the last page.

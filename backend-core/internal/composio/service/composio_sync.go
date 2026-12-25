@@ -12,6 +12,7 @@ import (
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/toolsync"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/postgres"
 )
@@ -27,10 +28,7 @@ const (
 	// sourceComposio is metadata.source of every Composio audit row of a tool (R17).
 	sourceComposio = "composio"
 
-	headerAPIKey = "x-api-key"
-
 	logToolsDropped = "composio tools dropped"
-	logCount        = "count"
 )
 
 // ToolStore is the shared tools table as the sync uses it (owned by customapp/repository, index R1).
@@ -96,7 +94,7 @@ func endpointOf(session composiomodel.Session, key string) mcpx.Endpoint {
 	return mcpx.Endpoint{URL: session.MCPURL, Transport: mcpx.TransportStreamableHTTP,
 		Headers: func(context.Context) (http.Header, error) {
 			headers := http.Header{}
-			headers.Set(headerAPIKey, key)
+			headers.Set(composiomodel.HeaderAPIKey, key)
 			return headers, nil
 		}}
 }
@@ -122,7 +120,7 @@ func (s *ComposioServiceImpl) Refresh(ctx context.Context) (composiomodel.SyncRe
 		return composiomodel.SyncResult{}, err
 	}
 	if result.Dropped > 0 && s.log != nil {
-		s.log.WarnContext(ctx, logToolsDropped, logCount, result.Dropped)
+		s.log.WarnContext(ctx, logToolsDropped, logging.FieldCount, result.Dropped)
 	}
 	return result, nil
 }

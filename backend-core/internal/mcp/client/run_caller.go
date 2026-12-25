@@ -167,7 +167,7 @@ func (c *RunCaller) rewriteConnect(tool appmodel.OfferedExternalTool, result mcp
 	if rewriteErr != nil {
 		var app *errors.AppError
 		if stderrors.As(rewriteErr, &app) {
-			c.f.log.WarnContext(c.runCtx, logConnectRefused, "host", app.Details["host"], "field", app.Details["field"])
+			c.f.log.WarnContext(c.runCtx, logConnectRefused, composiomodel.DetailHost, app.Details[composiomodel.DetailHost], composiomodel.DetailField, app.Details[composiomodel.DetailField])
 		}
 	}
 	return rewritten, rewriteErr

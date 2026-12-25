@@ -4,6 +4,7 @@ import (
 	"context"
 	stderrors "errors"
 	"log/slog"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	composiomodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/model"
 	appmodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/customapp/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/actor"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/audit"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
@@ -26,9 +28,7 @@ import (
 
 // Audit vocabulary of the Composio settings (spec §12). Metadata never carries the key.
 const (
-	auditActorUserPrefix = "user:"
-	auditActorSystem     = "system"
-	auditTargetComposio  = "composio"
+	auditTargetComposio = "composio"
 
 	auditActionToolkitsUpdated = "composio.toolkits.updated"
 	auditActionDeleted         = "composio.deleted"
@@ -223,9 +223,7 @@ func (s *ComposioServiceImpl) SetToolkits(ctx context.Context, toolkits []string
 			if err != nil {
 				return err
 			}
-			connection.Toolkits = normalized
-			connection.SessionID, connection.MCPURL = "", ""
-			connection.Status, connection.LastErrorCode = composiomodel.StatusUnknown, ""
+			connection.ReplaceToolkits(normalized)
 			if err := s.connections.UpdateSettings(ctx, tx, connection); err != nil {
 				return err
 			}
@@ -355,10 +353,8 @@ func (s *ComposioServiceImpl) Accounts(ctx context.Context, params pagination.Pa
 
 // record writes one audit row in the step's transaction; a failed write fails the step.
 func (s *ComposioServiceImpl) record(ctx context.Context, tx pgx.Tx, action string, connection composiomodel.Connection, extra map[string]any) error {
-	metadata := map[string]any{}
-	for key, value := range extra {
-		metadata[key] = value
-	}
+	metadata := map[string]any{} // never nil: a row without extras stores an empty object
+	maps.Copy(metadata, extra)
 	return s.audit.Record(ctx, tx, audit.Event{Actor: actorOf(ctx), Action: action, TargetType: auditTargetComposio,
 		TargetID: connection.SourceID.String(), Metadata: metadata})
 }
@@ -366,7 +362,7 @@ func (s *ComposioServiceImpl) record(ctx context.Context, tx pgx.Tx, action stri
 // actorOf names the signed-in user (RequireSession puts it in ctx); work without one is the system's.
 func actorOf(ctx context.Context) string {
 	if user, ok := authmiddleware.UserFromContext(ctx); ok {
-		return auditActorUserPrefix + user.ID.String()
+		return actor.UserPrefix + user.ID.String()
 	}
-	return auditActorSystem
+	return audit.ActorSystem
 }

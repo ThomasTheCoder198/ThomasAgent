@@ -26,8 +26,6 @@ const (
 	auditActionDisconnected   = "composio.toolkit.disconnected"
 	metaToolkit               = "toolkit"
 
-	detailReasonKey = "reason"
-
 	cacheKeySeparator = "\x1f"
 	// toolkitFetchWorkers bounds the parallel catalog lookups that name the org's own toolkits.
 	toolkitFetchWorkers = 8
@@ -212,9 +210,7 @@ func (s *ComposioServiceImpl) changeToolkits(ctx context.Context, action, slug s
 				return err
 			}
 			if !slices.Equal(next, connection.Toolkits) {
-				connection.Toolkits = next
-				connection.SessionID, connection.MCPURL = "", ""
-				connection.Status, connection.LastErrorCode = composiomodel.StatusUnknown, ""
+				connection.ReplaceToolkits(next)
 				if err := s.connections.UpdateSettings(ctx, tx, connection); err != nil {
 					return err
 				}
@@ -280,7 +276,7 @@ func (s *ComposioServiceImpl) openLink(ctx context.Context, slug string) (string
 		return "", err
 	}
 	if !allowedLink(link, s.connectHosts) {
-		return "", errors.ErrComposioRejected.WithDetails(map[string]any{detailReasonKey: reasonConnectHost})
+		return "", errors.ErrComposioRejected.WithDetails(map[string]any{composiomodel.DetailReason: reasonConnectHost})
 	}
 	return link, nil
 }

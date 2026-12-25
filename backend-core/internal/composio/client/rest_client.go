@@ -17,6 +17,7 @@ import (
 	composiomodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/config"
+	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/httpx"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/logging"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/outbound"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/pagination"
@@ -28,8 +29,6 @@ const (
 	queryUserIDs         = "user_ids"
 	queryCursor          = "cursor"
 	queryLimit           = "limit"
-	headerAPIKey         = "x-api-key"
-	contentTypeJSON      = "application/json"
 
 	// maxResponseBytes bounds any Composio REST answer: a session or an account list is a few KB.
 	maxResponseBytes = 1 << 20
@@ -42,7 +41,6 @@ const (
 	opListAccounts    = "list_connected_accounts"
 	statusOK          = "ok"
 	statusFailure     = "failure"
-	detailReason      = "reason"
 	reasonRedirect    = "redirect"
 	reasonOrigin      = "mcp_origin"
 	reasonBadResponse = "bad_response"
@@ -123,10 +121,10 @@ func (c *RESTClient) createSession(ctx context.Context, apiKey, userID string, t
 	}
 	var reply createSessionReply
 	if err := json.Unmarshal(body, &reply); err != nil || reply.SessionID == "" {
-		return Session{}, errors.ErrComposioRejected.WithDetails(map[string]any{detailReason: reasonBadResponse})
+		return Session{}, errors.ErrComposioRejected.WithDetails(map[string]any{composiomodel.DetailReason: reasonBadResponse})
 	}
 	if !c.allowedMCPURL(reply.MCP.URL) {
-		return Session{}, errors.ErrComposioRejected.WithDetails(map[string]any{detailReason: reasonOrigin})
+		return Session{}, errors.ErrComposioRejected.WithDetails(map[string]any{composiomodel.DetailReason: reasonOrigin})
 	}
 	return Session{SessionID: reply.SessionID, MCPURL: reply.MCP.URL}, nil
 }
@@ -175,7 +173,7 @@ func (c *RESTClient) listAccounts(ctx context.Context, apiKey, userID string, pa
 	}
 	var reply accountsReply
 	if err := json.Unmarshal(body, &reply); err != nil {
-		return pagination.Page[composiomodel.Account]{}, errors.ErrComposioUnavailable.WithDetails(map[string]any{detailReason: reasonBadResponse})
+		return pagination.Page[composiomodel.Account]{}, errors.ErrComposioUnavailable.WithDetails(map[string]any{composiomodel.DetailReason: reasonBadResponse})
 	}
 	accounts := make([]composiomodel.Account, 0, len(reply.Items))
 	for _, item := range reply.Items {
@@ -202,10 +200,10 @@ func (c *RESTClient) doMapped(ctx context.Context, method, path, query, apiKey s
 	if err != nil {
 		return nil, fmt.Errorf("build composio request: %w", err)
 	}
-	req.Header.Set(headerAPIKey, apiKey)
-	req.Header.Set("Accept", contentTypeJSON)
+	req.Header.Set(composiomodel.HeaderAPIKey, apiKey)
+	req.Header.Set(httpx.HeaderAccept, httpx.MediaTypeJSON)
 	if payload != nil {
-		req.Header.Set("Content-Type", contentTypeJSON)
+		req.Header.Set(httpx.HeaderContentType, httpx.MediaTypeJSON)
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
@@ -220,7 +218,7 @@ func (c *RESTClient) doMapped(ctx context.Context, method, path, query, apiKey s
 		return nil, errors.ErrComposioUnavailable
 	}
 	if len(body) > maxResponseBytes {
-		return nil, errors.ErrComposioUnavailable.WithDetails(map[string]any{detailReason: reasonBadResponse})
+		return nil, errors.ErrComposioUnavailable.WithDetails(map[string]any{composiomodel.DetailReason: reasonBadResponse})
 	}
 	return body, nil
 }
@@ -240,7 +238,7 @@ func networkError(err error) error {
 func statusError(status int) error {
 	switch {
 	case status >= http.StatusMultipleChoices && status < http.StatusBadRequest:
-		return errors.ErrComposioRejected.WithDetails(map[string]any{detailReason: reasonRedirect})
+		return errors.ErrComposioRejected.WithDetails(map[string]any{composiomodel.DetailReason: reasonRedirect})
 	case status == http.StatusTooManyRequests || status >= http.StatusInternalServerError:
 		return errors.ErrComposioUnavailable
 	default:

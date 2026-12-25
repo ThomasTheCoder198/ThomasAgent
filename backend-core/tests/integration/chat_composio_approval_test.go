@@ -44,7 +44,7 @@ func newComposioApprovalFixture(t *testing.T) (*chatHTTPFixture, *fakeComposio) 
 		dialer := mcpx.NewDialer(nil, mcpCfg)
 		tools, sources := customapprepository.NewToolRepo(), customapprepository.NewAgentSourceRepo()
 		transactor := postgres.NewTransactor(wf.pool)
-		svc := composioservice.NewComposioService(composiorepository.NewComposioRepo(), tools, composioRunKey,
+		svc := composioservice.NewComposioService(composiorepository.NewConnectionRepo(), tools, composioRunKey,
 			composioclient.NewComposioRESTClient(guarded, composioCfg, logger(t, wf.logs)), transactor, audit.NewWriter(), composioMaxToolkit, logger(t, wf.logs),
 			composioservice.WithSync(tools, composioclient.NewToolLister(dialer), time.Now))
 		_, err = svc.SetToolkits(wf.ctx, []string{"github"})

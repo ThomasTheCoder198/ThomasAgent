@@ -284,7 +284,7 @@ func (rt *coreRuntime) initRepositoryContainer(pool *pgxpool.Pool) RepositoryCon
 		ToolCallRepo:     apprepository.NewToolCallRepo(),
 		MCPServerRepo:    mcprepository.NewMCPServerRepo(),
 		MCPOAuthRepo:     mcprepository.NewOAuthClientRepo(),
-		ComposioRepo:     composiorepository.NewComposioRepo(),
+		ComposioRepo:     composiorepository.NewConnectionRepo(),
 
 		OrganizationRepo: orgrepository.NewOrganizationRepo(),
 	}

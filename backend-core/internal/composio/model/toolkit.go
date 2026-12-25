@@ -156,7 +156,7 @@ func IsPending(account Account) bool {
 // authorized and not a sign-in that never completed.
 func summarizeAccounts(accounts []Account) (hasActive bool, label string, settled int) {
 	for _, account := range accounts {
-		if slices.Contains(accountPending, strings.ToUpper(account.Status)) || account.NeverAuthorized || strings.EqualFold(account.Status, statusFailed) {
+		if IsPending(account) || account.NeverAuthorized || strings.EqualFold(account.Status, statusFailed) {
 			continue
 		}
 		settled++
@@ -172,7 +172,7 @@ func summarizeAccounts(accounts []Account) (hasActive bool, label string, settle
 
 // NormalizeToolkitSlug validates one slug taken from a route.
 func NormalizeToolkitSlug(slug string) (string, error) {
-	if !toolkitPattern.MatchString(slug) {
+	if !ValidToolkitSlug(slug) {
 		return "", errors.ErrComposioToolkitNotFound
 	}
 	return slug, nil

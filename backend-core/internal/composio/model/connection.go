@@ -30,6 +30,27 @@ const (
 
 var toolkitPattern = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 
+// HeaderAPIKey carries the platform key, on REST calls and on the session's MCP endpoint.
+const HeaderAPIKey = "x-api-key"
+
+// Keys of the AppError details Composio failures carry; the MCP run caller logs the refused link's host and field.
+const (
+	DetailReason = "reason"
+	DetailHost   = "host"
+	DetailField  = "field"
+)
+
+// ValidToolkitSlug says whether a name has the shape of a toolkit slug, so it may be stored, shown and sent to the model.
+func ValidToolkitSlug(name string) bool { return toolkitPattern.MatchString(name) }
+
+// ReplaceToolkits enables a new toolkit list. The stored session was opened for the old one, so it is dropped together
+// with what was known about its health.
+func (c *Connection) ReplaceToolkits(toolkits []string) {
+	c.Toolkits = toolkits
+	c.SessionID, c.MCPURL = "", ""
+	c.Status, c.LastErrorCode = StatusUnknown, ""
+}
+
 // UserID is the Composio user of an org.
 func UserID(tenantID string) string { return UserIDPrefix + tenantID }
 

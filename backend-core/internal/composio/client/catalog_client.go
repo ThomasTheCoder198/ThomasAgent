@@ -122,7 +122,7 @@ func (c *RESTClient) listToolkits(ctx context.Context, apiKey string, query Cata
 		NextCursor string        `json:"next_cursor"`
 	}
 	if err := json.Unmarshal(body, &reply); err != nil {
-		return pagination.Page[composiomodel.CatalogToolkit]{}, errors.ErrComposioUnavailable.WithDetails(map[string]any{detailReason: reasonBadResponse})
+		return pagination.Page[composiomodel.CatalogToolkit]{}, errors.ErrComposioUnavailable.WithDetails(map[string]any{composiomodel.DetailReason: reasonBadResponse})
 	}
 	items := make([]composiomodel.CatalogToolkit, 0, len(reply.Items))
 	for _, item := range reply.Items {
@@ -146,7 +146,7 @@ func (c *RESTClient) getToolkit(ctx context.Context, apiKey, slug string) (compo
 	}
 	var item toolkitItem
 	if err := json.Unmarshal(body, &item); err != nil || item.Slug == "" {
-		return composiomodel.CatalogToolkit{}, errors.ErrComposioUnavailable.WithDetails(map[string]any{detailReason: reasonBadResponse})
+		return composiomodel.CatalogToolkit{}, errors.ErrComposioUnavailable.WithDetails(map[string]any{composiomodel.DetailReason: reasonBadResponse})
 	}
 	return item.model(), nil
 }
@@ -212,7 +212,7 @@ func (c *RESTClient) createLink(ctx context.Context, apiKey, sessionID, toolkit,
 		RedirectURL string `json:"redirect_url"`
 	}
 	if err := json.Unmarshal(body, &reply); err != nil || reply.RedirectURL == "" {
-		return "", errors.ErrComposioRejected.WithDetails(map[string]any{detailReason: reasonLinkMissing})
+		return "", errors.ErrComposioRejected.WithDetails(map[string]any{composiomodel.DetailReason: reasonLinkMissing})
 	}
 	return reply.RedirectURL, nil
 }

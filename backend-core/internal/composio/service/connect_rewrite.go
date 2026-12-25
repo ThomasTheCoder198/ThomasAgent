@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	composiomodel "github.com/thomasthecoder198/thomastheragx/backend-core/internal/composio/model"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/errors"
 	"github.com/thomasthecoder198/thomastheragx/backend-core/internal/platform/mcpx"
 )
@@ -56,9 +57,6 @@ func onAllowedHost(raw string, allowedHosts []string) bool {
 // proseKey is the field of an MCP text content item; its value is free text, not a keyed field.
 const proseKey = "text"
 
-// toolkitSlug is the shape of a toolkit name that may be shown and sent to the model.
-var toolkitSlug = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
-
 // toolkitKeys are the fields next to a link that name its toolkit.
 var toolkitKeys = []string{"toolkit", "toolkit_slug", "slug"}
 
@@ -92,7 +90,7 @@ func rewriteConnectResult(result mcpx.CallResult, now time.Time, ttl time.Durati
 		if !allowedLink(link.url, allowedHosts) {
 			// The host and the field name are not secrets (the path and query are), and they are what makes a refusal diagnosable.
 			return mcpx.CallResult{}, errors.ErrMCPToolFailed.WithDetails(map[string]any{
-				"toolMessage": messageConnectHost, "reason": reasonConnectHost, "host": hostOf(link.url), "field": link.field,
+				"toolMessage": messageConnectHost, composiomodel.DetailReason: reasonConnectHost, composiomodel.DetailHost: hostOf(link.url), composiomodel.DetailField: link.field,
 			})
 		}
 	}
@@ -164,7 +162,7 @@ func collectTextLinks(text, toolkit, field string, allowedHosts []string, out *[
 // toolkitOf is the toolkit an object names itself, else the one it is keyed by.
 func toolkitOf(object map[string]any, hint string) string {
 	for _, key := range toolkitKeys {
-		if name, ok := object[key].(string); ok && toolkitSlug.MatchString(name) {
+		if name, ok := object[key].(string); ok && composiomodel.ValidToolkitSlug(name) {
 			return name
 		}
 	}
@@ -173,7 +171,7 @@ func toolkitOf(object map[string]any, hint string) string {
 
 // childHint is the toolkit a child object belongs to: its own key when that is a toolkit name, else the parent's.
 func childHint(key, parent string) string {
-	if toolkitSlug.MatchString(key) && !slices.Contains(envelopeKeys, key) {
+	if composiomodel.ValidToolkitSlug(key) && !slices.Contains(envelopeKeys, key) {
 		return key
 	}
 	return parent

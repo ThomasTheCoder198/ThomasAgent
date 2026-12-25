@@ -35,7 +35,7 @@ type ConnectionRepo interface {
 
 type connectionRepo struct{}
 
-func NewComposioRepo() ConnectionRepo { return connectionRepo{} }
+func NewConnectionRepo() ConnectionRepo { return connectionRepo{} }
 
 func scanConnection(row pgx.Row) (composiomodel.Connection, error) {
 	var c composiomodel.Connection

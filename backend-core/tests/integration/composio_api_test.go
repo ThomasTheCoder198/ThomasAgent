@@ -158,7 +158,7 @@ func newComposioFixture(t *testing.T) *composioFixture {
 	require.NoError(t, err)
 	logs := &bytes.Buffer{}
 	rest := composioclient.NewComposioRESTClient(guarded, cfg, slog.New(slog.NewJSONHandler(logs, nil)))
-	svc := composioservice.NewComposioService(composiorepository.NewComposioRepo(), customapprepository.NewToolRepo(), composioTestKey, rest,
+	svc := composioservice.NewComposioService(composiorepository.NewConnectionRepo(), customapprepository.NewToolRepo(), composioTestKey, rest,
 		postgres.NewTransactor(auth.pool), audit.NewWriter(), composioMaxToolkit, nil,
 		composioservice.WithConnectLinks([]string{"connect.composio.dev"}, 10*time.Minute),
 		composioservice.WithCatalog(time.Minute, 10, "https://app.example.test/tools/composio/connected"))

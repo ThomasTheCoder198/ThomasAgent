@@ -163,7 +163,7 @@ func newComposioRunWorld(t *testing.T, f *workerFixture) *composioRunWorld {
 	dialer := mcpx.NewDialer(nil, mcpCfg)
 	tools, sources := customapprepository.NewToolRepo(), customapprepository.NewAgentSourceRepo()
 	transactor := postgres.NewTransactor(f.pool)
-	svc := composioservice.NewComposioService(composiorepository.NewComposioRepo(), tools, composioRunKey, rest, transactor, audit.NewWriter(),
+	svc := composioservice.NewComposioService(composiorepository.NewConnectionRepo(), tools, composioRunKey, rest, transactor, audit.NewWriter(),
 		composioMaxToolkit, logger(t, f.logs), composioservice.WithSync(tools, composioclient.NewToolLister(dialer), time.Now),
 		composioservice.WithConnectLinks([]string{composioConnectHost}, composioConnectTTL))
 	_, err = svc.SetToolkits(f.ctx, []string{"github"})

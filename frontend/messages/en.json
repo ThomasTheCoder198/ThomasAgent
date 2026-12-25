@@ -229,6 +229,7 @@
     "deleted": "App deleted",
     "missing": "App not found",
     "missingBody": "This App may have been removed from the selected organization.",
+    "back": "All Tools",
     "policies": {
       "auto": "Automatic",
       "ask": "Ask first",

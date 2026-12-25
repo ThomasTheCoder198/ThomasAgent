@@ -229,6 +229,7 @@
     "deleted": "Đã xoá App",
     "missing": "Không tìm thấy App",
     "missingBody": "App này có thể đã bị xoá khỏi tổ chức đang chọn.",
+    "back": "Tất cả Tools",
     "policies": {
       "auto": "Tự động",
       "ask": "Hỏi trước",
